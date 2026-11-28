@@ -712,9 +712,49 @@ function awayNobles(app) {
   return n;
 }
 
+// Wat heb je nodig voor een edelman? Een lijstje met vinkjes, en bij wat ontbreekt precies hoeveel en wat je eraan doet.
+// (zelfde voorwaarden als checkTrain in sim.js)
+export function nobleNeeds(app, live) {
+  const d = app.data;
+  const u = UNITS.noble;
+  const now = app.now();
+  const out = [];
+  const add = (ok, label, why = '') => out.push({ ok, label, why });
+  add(age(live) >= u.age, `${AGES[u.age].name}`, age(live) >= u.age ? '' : `Je zit nog in het ${AGES[age(live)].name}.`);
+  const L = bLevel(live, 'court');
+  const job = live.builds.find((j) => live.buildings.some((x) => x.id === j.bid && x.type === 'court'));
+  add(L >= u.bl, 'Adelshof gebouwd', L >= u.bl ? '' : job ? `Het Adelshof wordt nog gebouwd: klaar over ${fmtDuration(job.end - now)}.` : 'Bouw eerst een Adelshof.');
+  const q = (live.queues.court || [])[0];
+  add(!q, 'Geen edelman in opleiding', q ? `Er wordt al een edelman opgeleid${q.start ? `: klaar over ${fmtDuration(q.start + q.dur - now)}` : ''}. Je leidt er één tegelijk op.` : '');
+  const have = noblesOwned(live, awayNobles(app)); const max = noblesMax(live);
+  add(have < max || !L, `Plaats voor een edelman (${have}/${Math.max(1, max)})`, have >= max && L ? `Per niveau van het Adelshof mag je één edelman hebben (ook als hij onderweg is of in opleiding).${L < BUILDINGS.court.maxLevel ? ' Verbeter je Adelshof voor een extra edelman.' : ''}` : '');
+  const free = popCap(live) - homePop(live) - (d.awayPop || 0);
+  add(free >= u.pop, `${u.pop} plaatsen in je bevolking (${Math.max(0, free)} vrij)`, free >= u.pop ? '' : `Een edelman neemt ${u.pop} plaatsen in. Bouw of verbeter huizen, of ontsla troepen of dorpelingen.`);
+  const miss = {}; let wait = 0;
+  const r = rates(live, d.world.speed);
+  for (const k of RES) {
+    const m = (u.cost[k] || 0) - live.res[k];
+    if (m > 0) { miss[k] = Math.ceil(m); wait = Math.max(wait, r[k] > 0 ? (m / r[k]) * 3600000 : Infinity); }
+  }
+  const short = Object.keys(miss).length;
+  const cap = capacity(live);
+  const tooBig = RES.filter((k) => (u.cost[k] || 0) > cap);
+  add(!short, 'Grondstoffen', !short ? '' : `Nog nodig: ${costHtml(miss)}${tooBig.length ? ` Je opslag (${fmt(cap)}) is te klein: bouw een opslagplaats.` : Number.isFinite(wait) ? ` (± ${fmtDuration(wait)} bij je huidige opbrengst, of ruil op de markt)` : ''}`);
+  return out;
+}
+
+function nobleNeedsHtml(app, live) {
+  const list = nobleNeeds(app, live);
+  const ok = list.every((x) => x.ok);
+  return `<div class="card noble-needs"><h3>${icon('crown')} ${ok ? 'Je kan een edelman opleiden' : 'Wat heb je nodig voor een edelman?'}</h3>
+    ${list.map((x) => `<div class="need ${x.ok ? 'ok' : 'no'}">${icon(x.ok ? 'check' : 'cross')}<div><b>${x.label}</b>${x.why ? `<div class="small">${x.why}</div>` : ''}</div></div>`).join('')}
+    ${!ok && list.find((x) => !x.ok && x.label.includes('bevolking')) ? `<div class="actions"><button class="btn small" data-action="dismissOpen" data-need="noble" ${app.canAct ? '' : 'disabled'}>${icon('minus')} Troepen of dorpelingen ontslaan</button></div>` : ''}
+  </div>`;
+}
+
 function courtHtml(app, live, b) {
   const have = noblesOwned(live, awayNobles(app));
-  return `<div class="card"><dl class="kv"><dt>Edelmannen</dt><dd>${have}/${noblesMax(live)}</dd>
+  return nobleNeedsHtml(app, live) + `<div class="card"><dl class="kv"><dt>Edelmannen</dt><dd>${have}/${noblesMax(live)}</dd>
     <dt>Je vazallen</dt><dd>${(app.data.vassals || []).length}/${VASSAL.maxPerLord}</dd></dl>
     <p class="small muted" style="margin:6px 0 0">Stuur een edelman mee met een aanval op een speler. Wint je leger en overleeft hij, dan daalt de trouw van die stad met ${LOYALTY.hit}
     (per edelman). Bij 0 wordt de stad ${VASSAL.ms / 86400000} dagen je <b>vazal</b>: ze stuurt je schatting en je krijgt een deel van haar punten.
