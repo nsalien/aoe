@@ -63,6 +63,9 @@ const P = {
   plus: `<path d="M12 5v14M5 12h14" stroke="${O}" stroke-width="2.4" stroke-linecap="round"/>`,
   minus: `<path d="M5 12h14" stroke="${O}" stroke-width="2.4" stroke-linecap="round"/>`,
   close: `<path d="M6 6l12 12M18 6L6 18" stroke="${O}" stroke-width="2.2" stroke-linecap="round"/>`,
+  // vinkje (in orde) en kruisje (ontbreekt) voor lijstjes met voorwaarden
+  check: `<circle cx="12" cy="12" r="9" fill="#4c9f45" ${S}/><path d="M7.5 12.3l3 3 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  cross: `<circle cx="12" cy="12" r="9" fill="#c0392b" ${S}/><path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`,
   back: `<path d="M14.5 5L7.5 12l7 7" fill="none" stroke="${O}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   play: `<path d="M7 4.5v15l12.5-7.5z" fill="#d9a43a" ${S}/>`,
   pause: `<path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="#d9a43a" ${S}/>`,

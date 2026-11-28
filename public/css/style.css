@@ -305,6 +305,12 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .cost span { display: inline-flex; align-items: center; gap: 3px; }
 .cost .no { color: var(--red); }
 .req { font-size: 12px; color: var(--red); font-weight: 600; margin-top: 6px; }
+.noble-needs .need { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-top: 1px dashed rgba(139, 106, 58, 0.25); font-size: 13px; }
+.noble-needs .need:first-of-type { border-top: 0; }
+.noble-needs .need .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.noble-needs .need.no b { color: var(--red); }
+.noble-needs .need .small { color: var(--ink2); margin-top: 2px; }
+.noble-needs .need .cost { display: inline-flex; gap: 8px; vertical-align: middle; }
 .timer { font-variant-numeric: tabular-nums; font-weight: 700; color: #6b4c12; }
 .bar { height: 8px; background: rgba(0, 0, 0, 0.12); border-radius: 4px; overflow: hidden; margin-top: 4px; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #d9a43a, #f2c95a); border-radius: 4px; }
