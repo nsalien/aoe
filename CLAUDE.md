@@ -128,7 +128,8 @@ Daarom:
   in `sim.js` (`units` = soldaten thuis in `s.units`; `vill` = dorpelingen per taak, `VILL_JOBS` = 'idle' + `JOBS`; je houdt er
   altijd `DISMISS.minVillagers` over; `DISMISS.refund` van de kosten terug), route `/dismiss` (`units`, `villagers`; geweigerd
   zolang er een slag in je stad loopt of wacht op een keuze). Browser: venster `dismissHtml` (`openModal('dismiss', { need, first })`;
-  `need` = wat je wilde trainen: rekent uit of er genoeg plaats vrijkomt; toont ook hoeveel je dorp per uur minder opbrengt),
+  `need` = wat je wilde trainen: rekent uit of er genoeg plaats vrijkomt; toont ook hoeveel je dorp per uur minder opbrengt;
+  `need: 'noble'` vanuit het Adelshof),
   knoppen bij Leger thuis, bij Dorpelingen (`villDismissable`), bij een eenheid die niet past (`popFull` in `trainHtml`) en een
   kaartje Ontslaan in het tabblad Mijn leger.
   Gebouwen verplaatsen (gratis): `checkMove`/`doMove` (`canPlaceAt(..., ignoreId)`; stadscentrum en muren niet), route `/move`.
@@ -296,7 +297,7 @@ Daarom:
   (vormen: convexe veelvlakken, cilinders, kegels, ellipsoïden, capsules; procedurele materialen; zon, slagschaduw,
   omgevingsschaduw). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` = mensen en
   ruiters (8 beelden per loop-/werkcyclus). `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen veranderen; nu 11) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen veranderen; nu 12) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
@@ -313,6 +314,12 @@ Daarom:
   met houten wachtkamer → steen, traptorentje, wachthuisje → mezekouwen, hoektorentjes → open bovenverdieping met vuurbaken,
   anker `glow`). Verhoog `VERSION` in `sprite3d.js`. Ankers die een model teruggeeft moeten altijd `[x, y, z]` zijn (geen
   `undefined`): mislukt een model in de werker, dan valt het spel stil terug op de 2D-tekening (test in `tests/game.test.js`).
+  **Adelshof** (`court`, 1x1): paleis met portiek, rode loper, vaandels (`wallBanner`) en wachters; 2 hoektorens, balkon,
+  wapenschild (`crest`) met kroontje, tuintje met fontein; 3 uitkijktoren met een grote gouden kroon (`crown()`, anker `glow`).
+  **Monument** (4x4): per volk een eigen wereldwonder (`WONDER` in `models3d.js`, rechtstreeks in `build()`, niet via `BIG`):
+  `greekWonder` tempel met zuilengang, `egyptWonder` piramide (`pyramid()` = convex veelvlak, afgeknot + gouden top),
+  `babylonWonder` ziggurat met hangende tuinen, `yamatoWonder` pagode (2/3/5 verdiepingen) met torii, `persiaWonder` koepelpaleis
+  met minaretten en tuin; gedeeld plein `wonderPlaza`. Zonder volk: het oude plein met de obelisk (`monument` + `monumentYard`).
   De boerderij is ook 3D (akker met ruggen, graan, hek; de wieken van het molentje
   tekent `drawOverlay3d` via het anker `blades`). Kameel en strijdwagen zijn nog getekend.
   **Olifant en stormram** zijn 3D-figuren (`figmodels.js`: `elephant` = soort `e`, `ram` = soort `r`; materiaal `hide` in

@@ -646,6 +646,14 @@ minuut een bot aan de beurt als niemand online is.
     uitzoomen 275 → 90 ms (proef-gsm 4x vertraagd, zonder GPU). Nieuwsartikel nr. 8. Nog niet op een echt Android-toestel
     nagemeten: vraag de gebruiker om een nieuwe video. Zie CLAUDE.md › Snelheid.
 
+71. **Adelshof: waarom geen edelman? En Adelshof en monument mooier** (gevraagd: "waarom kan je in het edelhuis geen edelmannen
+    maken? Maak dit gebouw mooier, momenteel niet speciaal genoeg; hetzelfde voor het monument"). De code werkte (nagebootst in een
+    stad in het Kroontijdperk); de reden stond enkel als klein rood zinnetje. Nu een lijstje met vinkjes in het Adelshof
+    (`nobleNeeds`/`nobleNeedsHtml` in `ui.js`, iconen `check`/`cross`): Kroontijdperk, Adelshof af, geen edelman in opleiding,
+    plaats (1 per niveau, ook onderweg), 5 plaatsen in de bevolking (knop ontslaan) en grondstoffen (wat ontbreekt + hoe lang nog).
+    Adelshof opnieuw ontworpen als paleis met een gouden kroon; monument per volk een wereldwonder (zie CLAUDE.md › 3D).
+    `VERSION` 12. Nieuwsartikel nr. 9. Nagekeken met modelbladen (alle volkeren en niveaus) en in het spel op pc en gsm.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
