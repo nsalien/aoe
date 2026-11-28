@@ -13,6 +13,44 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 9,
+    at: '2026-11-29T12:00:00+01:00',
+    tag: 'Grafisch',
+    icon: 'crown',
+    title: 'Een paleis voor je edelen en een echt wereldwonder',
+    intro: 'Het Adelshof en het monument zijn de duurste gebouwen van het spel, maar zagen er niet zo uit. Dat is nu anders: het '
+      + 'Adelshof is een paleis met een gouden kroon, en elk volk bouwt zijn eigen wereldwonder.',
+    body: [
+      {
+        h: 'Het Adelshof', icon: 'crown',
+        ul: [
+          '<b>Niveau 1</b>: een herenhuis van twee verdiepingen met een zuilenportiek, een trap met een rode loper, vaandels aan de gevel en twee wachters bij de trap.',
+          '<b>Niveau 2</b>: twee hoektorens, een balkon, een groot wapenschild met een kroontje, een gouden kroonlijst en een tuintje met een fontein.',
+          '<b>Niveau 3</b>: een uitkijktoren met een grote <b>gouden kroon</b> vol edelstenen, gouden beelden en lantaarns.',
+          'Elk volk bouwt het met zijn eigen muren, daken en kleuren.',
+        ],
+      },
+      {
+        h: 'Waarom kan ik geen edelman opleiden?', icon: 'check',
+        p: 'In het Adelshof staat nu een lijstje met alles wat je nodig hebt, met een vinkje of een kruisje: het Kroontijdperk, '
+          + 'een afgewerkt Adelshof, geen andere edelman in opleiding, plaats voor nog een edelman (één per niveau), '
+          + '<b>5 plaatsen</b> in je bevolking en de grondstoffen (onder meer <b>7.000 goud</b>). Ontbreekt er iets, dan zie je '
+          + 'precies hoeveel en wat je eraan kan doen, met een knop om plaats te maken als je bevolking vol zit.',
+      },
+      {
+        h: 'Een wereldwonder per volk', icon: 'star',
+        ul: [
+          '<b>Grieken</b>: een tempel met een zuilengang, een beschilderde fries, beelden in het fronton en een gouden beeld.',
+          '<b>Egyptenaren</b>: van een lage mastaba over een trappenpiramide tot een gladde piramide met een gouden top, obelisken en sfinxen.',
+          '<b>Babyloniërs</b>: een ziggurat met terrassen, hangende tuinen, blauwe tegels met gouden rozetten en een blauwe poort.',
+          '<b>Yamato</b>: een pagode die tot vijf verdiepingen groeit, met een rode poort, kersenbomen, stenen lantaarns en een vijver.',
+          '<b>Perzen</b>: een paleis met een grote koepel, minaretten, een tegelpoort en een tuin met een waterkanaal en cipressen.',
+          'Op elk niveau komt er iets bij; op niveau 5 schittert alles van het goud.',
+        ],
+      },
+    ],
+  },
+  {
     id: 8,
     at: '2026-11-28T21:00:00+01:00',
     tag: 'Snelheid',
