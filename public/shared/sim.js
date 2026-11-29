@@ -192,7 +192,12 @@ export function buildTime(s, type, level, speed = 1) {
 // ---------- trouw ----------
 export const isVassal = (s, t = s.t) => !!(s.vas && s.vas.until > t);
 export const loyalty = (s) => (s.loy == null ? LOYALTY.max : s.loy);
-export const loyaltyRegen = (s) => LOYALTY.regen + BUILDINGS.cathedral.loyalty * bLevel(s, 'cathedral');
+// trouw per uur: vast herstel + kathedraal en monument (BUILDINGS[type].loyalty per niveau)
+export const loyaltyRegen = (s) => {
+  let v = LOYALTY.regen;
+  for (const b of s.buildings) if (b.level > 0 && BUILDINGS[b.type].loyalty) v += BUILDINGS[b.type].loyalty * b.level;
+  return v;
+};
 
 function accrue(s, t, speed) {
   const dt = (t - s.t) / 3600000;
