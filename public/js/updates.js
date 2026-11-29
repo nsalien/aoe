@@ -13,6 +13,39 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 12,
+    at: '2026-11-29T16:00:00+01:00',
+    tag: 'Nieuwe eenheid',
+    icon: 'hammer',
+    title: 'De katapult: muren kapotschieten van op afstand',
+    intro: 'Naast de stormram bouwt je belegwerkplaats nu ook katapulten. Ze schieten van ver op muren, poorten en torens, '
+      + 'maar wie op de muur staat, kan ze ook raken.',
+    body: [
+      {
+        h: 'Eerst onderzoeken', icon: 'book',
+        ul: [
+          'In de <b>Academie</b> is er een nieuwe soort onderzoek: <b>Belegering</b>.',
+          '<b>Katapult</b> (vanaf het IJzertijdperk): daarna bouwt je belegwerkplaats katapulten.',
+          '<b>Brandende projectielen</b> (vanaf het Gildentijdperk): je katapulten slingeren brandende keien. Ze doen 50% meer '
+            + 'schade aan muren, poorten en torens, en de vlammen raken ook de soldaten die vlak bij de inslag staan, '
+            + 'bijvoorbeeld de schutters op het muurstuk dat je beschiet.',
+        ],
+      },
+      {
+        h: 'Hoe gebruik je hem?', icon: 'target',
+        ul: [
+          'Een katapult is <b>heel traag</b> (nog trager dan een ram) en neemt 3 plaatsen in je bevolking in.',
+          'Hij schiet van <b>6 tegels</b> ver. Dat is precies zo ver als een <b>schutter op de muur</b>: wie je muur beschiet, '
+            + 'kan dus terug geraakt worden. Bescherm je katapulten met je eigen schutters, of schiet eerst de schutters van de muur.',
+          '<b>Torens</b> schieten nu verder naarmate ze hoger zijn: 6 tegels op niveau 1, tot 8 op niveau 5 (met torenkruisbogen +1). '
+            + 'Een toren vlak achter je muur raakt een katapult vanaf niveau 2.',
+          'In een automatische slag telt een katapult als anderhalve stormram tegen je muur (met brandende projectielen meer).',
+          'Probeer het in de <b>oefenslag</b>: de aanvaller heeft er nu een katapult bij.',
+        ],
+      },
+    ],
+  },
+  {
     id: 11,
     at: '2026-11-29T14:00:00+01:00',
     tag: 'Nieuwe eenheid',
