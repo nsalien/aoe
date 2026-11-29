@@ -99,12 +99,12 @@ const frameOf = (phase) => {
 };
 // Welke eenheden een aanvalsbeweging hebben, en in welke houding ze wachten op hun volgende slag of schot
 // (zwaard omhoog, speer naar achter, boog helemaal aangespannen).
-const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram']);
+const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult']);
 export const hasAttackAnim = (k) => ATK_KINDS.has(k);
 // (ram: stam naar achter getrokken; olifant: kop en slurf omhoog)
 export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' ? 0.9
   : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' ? 0.6
-    : k === 'ram' ? 0.55 : 0.8);
+    : k === 'ram' ? 0.55 : k === 'catapult' ? 0.75 : 0.8);
 
 // mode en beeld van een figuur. o.attack = fase in de aanvalscyclus (0..1, 0 = de slag of het schot): dan 'atk'.
 function modeOf(o) {
@@ -1027,6 +1027,17 @@ export function ram3d(ctx, x, y, s, o = {}) {
   const f3 = S3.getFig('r', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3));
   if (!f3) return false;
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 2 * s, y - 1 * s, 15 * s, 4.4 * s, 0, 0, TAU); ctx.fill();
+  ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
+  return true;
+}
+
+// katapult in 3D (o.fire = brandende kei in de kom); false als het beeld nog niet klaar is
+export function catapult3d(ctx, x, y, s, o = {}) {
+  const s3 = s * 0.82;
+  const [mode, f] = modeOf(o);
+  const f3 = S3.getFig('c', { team: o.team, fire: o.fire ? 1 : undefined, thumb: o.thumb }, mode, f, needOf(ctx, s3));
+  if (!f3) return false;
+  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y - 1 * s, 14 * s, 4.2 * s, 0, 0, TAU); ctx.fill();
   ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
   return true;
 }

@@ -747,6 +747,91 @@ export function ram(s, L, mode, f) {
   s.ell(-0.225, wave + 0.004, 0.75, 0.02, 0.004, 0.02, { k: 'gold' });
 }
 
+// Katapult (mangonel): een onderstel op vier spaakwielen, een torsiebundel van touw, twee staanders met een beklede
+// stootbalk, een werparm met een kom (en een kei: brandend met het onderzoek 'Brandende projectielen', L.fire), een windas
+// achteraan en een vaandel in de teamkleur. Rijden: de wielen draaien. Aanval (0 = het schot): de arm slaat tegen de stootbalk,
+// zakt dan terug, wordt opgewonden en geladen.
+const CAT_ANG = [1.08, 1.2, 1.7, 2.3, 2.75, 2.98, 2.98, 2.98]; // hoek van de arm (radialen, 0 = vooruit, PI = achteruit)
+export function catapult(s, L, mode, f) {
+  const walk = mode === 'walk'; const atk = mode === 'atk';
+  const team = L.team || '#c0392b';
+  const timber = wood('#6e4826'); const timberD = wood('#4f331b');
+  const iron = metal('#5f666e');
+  const spin = walk ? (f / 8) * (Math.PI / 4) : 0;
+  const R = 0.072; const wz = 0.072;
+  for (const wx of [-0.22, 0.2]) {
+    for (const side of [1, -1]) {
+      const wy = side * 0.165;
+      s.hcyl('y', wx, wz, R, wy - 0.015, wy + 0.015, wood('#5a3a1e'));
+      const fy = wy + side * 0.017;
+      for (let k = 0; k < 4; k++) {
+        const an = spin + (k / 4) * Math.PI;
+        s.cap([wx + Math.cos(an) * R * 0.82, fy, wz + Math.sin(an) * R * 0.82], [wx - Math.cos(an) * R * 0.82, fy, wz - Math.sin(an) * R * 0.82], 0.0075, wood('#8a6238'));
+      }
+      for (let k = 0; k < 12; k++) {
+        const a0 = (k / 12) * TAU; const a1 = ((k + 1) / 12) * TAU;
+        s.cap([wx + Math.cos(a0) * R, fy - side * 0.004, wz + Math.sin(a0) * R], [wx + Math.cos(a1) * R, fy - side * 0.004, wz + Math.sin(a1) * R], 0.0085, iron);
+      }
+      s.hcyl('y', wx, wz, 0.018, side > 0 ? wy : wy - 0.028, side > 0 ? wy + 0.028 : wy, iron);
+    }
+    s.hcyl('y', wx, wz, 0.011, -0.17, 0.17, iron);
+  }
+  // onderstel: twee lange balken en dwarsbalken
+  for (const side of [1, -1]) s.box(-0.4, side > 0 ? 0.11 : -0.145, 0.105, 0.36, side > 0 ? 0.145 : -0.11, 0.15, timber);
+  for (const x of [-0.36, -0.08, 0.32]) s.box(x - 0.02, -0.145, 0.11, x + 0.02, 0.145, 0.145, timberD);
+  // torsiebundel (touw) tussen de balken, met houten schijven en ijzeren hendels
+  const px = -0.08; const pz = 0.17;
+  s.hcyl('y', px, pz, 0.05, -0.1, 0.1, { k: 'cloth', c: rgb('#b89a62') });
+  for (const side of [1, -1]) {
+    s.hcyl('y', px, pz, 0.066, side * 0.1 - 0.012, side * 0.1 + 0.012, timberD);
+    s.cap([px - 0.07, side * 0.118, pz], [px + 0.07, side * 0.118, pz], 0.008, iron);
+  }
+  // twee staanders vooraan met schoren en een beklede stootbalk
+  const bx = 0.12; const bz = 0.5;
+  for (const side of [1, -1]) {
+    s.cap([bx, side * 0.12, 0.14], [bx, side * 0.12, bz], 0.02, timber);
+    s.cap([bx + 0.17, side * 0.12, 0.14], [bx, side * 0.12, bz - 0.1], 0.014, timberD);
+    s.cap([bx - 0.13, side * 0.12, 0.14], [bx, side * 0.12, bz - 0.14], 0.012, timberD);
+  }
+  s.hcyl('y', bx, bz, 0.026, -0.14, 0.14, timber);
+  s.hcyl('y', bx - 0.012, bz, 0.03, -0.07, 0.07, { k: 'leather', c: rgb('#7a4a2a') }); // kussen
+  // werparm met een kom; geladen ligt hij naar achter, bij het schot slaat hij tegen de stootbalk
+  const ang = atk ? CAT_ANG[f] : 2.98;
+  const AL = 0.46;
+  const tip = [px + Math.cos(ang) * AL, 0, pz + Math.sin(ang) * AL];
+  s.cap([px, 0, pz], tip, 0.019, wood('#7a5530'));
+  for (const t of [0.35, 0.7]) s.cap([px + Math.cos(ang) * AL * t, 0, pz + Math.sin(ang) * AL * t], [px + Math.cos(ang) * (AL * t + 0.025), 0, pz + Math.sin(ang) * (AL * t + 0.025)], 0.022, iron);
+  const up = [Math.cos(ang + Math.PI / 2), Math.sin(ang + Math.PI / 2)]; // kant van de kom (boven als hij geladen ligt)
+  const cup = [tip[0] + up[0] * 0.035, 0, tip[2] + up[1] * 0.035];
+  s.ell(cup[0], 0, cup[2], 0.05, 0.05, 0.03, wood('#5a3a1e'));
+  const loaded = !atk || f >= 4;
+  if (loaded) {
+    const k = [cup[0] + up[0] * 0.03, 0, cup[2] + up[1] * 0.03];
+    if (L.fire) {
+      s.ell(k[0], k[1], k[2], 0.04, 0.04, 0.04, plain('#ff8a1e', true));
+      s.ell(k[0], k[1], k[2] + 0.04, 0.026, 0.026, 0.04, plain('#ffd36a', true)); // vlam
+    } else s.ell(k[0], k[1], k[2], 0.04, 0.04, 0.038, { k: 'rock', c: rgb('#9a958c') });
+  }
+  // windas achteraan met twee handvatten en een touw naar de arm
+  s.hcyl('y', -0.33, 0.2, 0.028, -0.13, 0.13, timberD);
+  for (const side of [1, -1]) {
+    s.cap([-0.33, side * 0.11, 0.15], [-0.33, side * 0.11, 0.24], 0.014, timber);
+    const ha = (atk ? f : 0) * 0.8;
+    s.cap([-0.33, side * 0.15, 0.2], [-0.33 + Math.cos(ha) * 0.06, side * 0.15, 0.2 + Math.sin(ha) * 0.06], 0.006, iron);
+  }
+  if (loaded) s.cap([-0.33, 0, 0.225], [tip[0] * 0.6 + px * 0.4, 0, tip[2] * 0.6 + pz * 0.4], 0.004, plain('#cdbb92'));
+  // schilden in de teamkleur op de zijkant en een vaandel achteraan
+  for (const x of [-0.24, 0.2]) {
+    s.ell(x, 0.152, 0.13, 0.045, 0.008, 0.035, wood('#4a3020'));
+    s.ell(x, 0.157, 0.13, 0.039, 0.007, 0.03, cloth(team));
+  }
+  s.cap([-0.38, -0.12, 0.15], [-0.38, -0.12, 0.62], 0.008, timberD);
+  s.ell(-0.38, -0.12, 0.63, 0.012, 0.012, 0.012, { k: 'gold' });
+  const wave = walk ? Math.sin((f / 8) * TAU) * 0.008 : 0;
+  s.ell(-0.315, -0.12 + wave, 0.565, 0.065, 0.006, 0.045, cloth(team));
+  s.ell(-0.305, -0.116 + wave, 0.565, 0.02, 0.004, 0.02, { k: 'gold' });
+}
+
 // de opties van de getekende figuur → een scène
 export function figureScene(kind, L, mode, f) {
   const s = new Scene();
@@ -755,6 +840,7 @@ export function figureScene(kind, L, mode, f) {
   else if (kind === 'b') boar(s, L, mode, f);
   else if (kind === 'e') elephant(s, L, mode, f);
   else if (kind === 'r') ram(s, L, mode, f);
+  else if (kind === 'c') catapult(s, L, mode, f);
   else person(s, L, mode, f);
   return s;
 }
@@ -768,4 +854,5 @@ export const GALLERY = [
   ['ridder', () => figureScene('h', { team: '#c0392b', body: '#9aa1ab', helmet: '#c9ced6', armor: true, weapon: 'spear', horse: '#3d3530' }, 'walk', 3), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
   ['olifant', () => figureScene('e', { team: '#c0392b' }, 'walk', 2), { ground: false, scale: 4, show: 2, fill: 0.5, ao: 3 }],
   ['ram', () => figureScene('r', { team: '#c0392b' }, 'idle', 0), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
+  ['katapult', () => figureScene('c', { team: '#c0392b' }, 'idle', 0), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
 ];

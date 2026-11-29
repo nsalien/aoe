@@ -3,7 +3,7 @@
 // Coördinaten: (x, y) in tegels t.o.v. het midden van het grondvlak, z in pixels omhoog.
 import { groundTexture } from './nature.js';
 import * as S3 from './sprite3d.js';
-import { ram3d } from './figures.js';
+import { ram3d, catapult3d } from './figures.js';
 
 // een 3D-model van een stuk aankleding (propmodels.js) tekenen met zijn voet op (x, y); false = nog niet klaar
 export function prop3d(ctx, kind, v, x, y, s = 1) {
@@ -119,6 +119,16 @@ function texFace(ctx, map, u0, u1, z0, z1, kind, ao) {
   const quad = (ua, ub, za, zb) => { ctx.beginPath(); ctx.moveTo(...map(ua, za)); ctx.lineTo(...map(ub, za)); ctx.lineTo(...map(ub, zb)); ctx.lineTo(...map(ua, zb)); ctx.closePath(); };
   const seg = (ua, za, ub, zb) => { ctx.beginPath(); ctx.moveTo(...map(ua, za)); ctx.lineTo(...map(ub, zb)); ctx.stroke(); };
   ctx.lineWidth = 0.55;
+  if (kind === 'firestone') { // brandende kei met een vlammenspoor
+    ctx.fillStyle = 'rgba(255,140,40,0.25)'; ctx.beginPath(); ctx.ellipse(-8, 0, 10, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,200,80,0.55)'; ctx.beginPath(); ctx.ellipse(-4, 0, 6, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5a4030'; ctx.strokeStyle = '#2f2a24'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(0.6, -0.6, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(0.9, -0.9, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
   if (kind === 'stone') {
     // gekapte blokken van ongelijke breedte met een lichte bovenrand en een schaduw onderaan
     const rh = 4.8;
@@ -1435,6 +1445,36 @@ export function ram(ctx, x, y, s = 1, o = null) {
 export { person, horseman } from './figures.js';
 
 // stenenwerper: houten werparm met een kei, op wielen
+// katapult: in 3D als het beeld klaar is (o = { team, walking, phase, attack, fire }), anders getekend
+export function catapult(ctx, x, y, s = 1, o = {}) {
+  if (o && !o.thumb && catapult3d(ctx, x, y, s, o)) return true;
+  const team = (o && o.team) || '#c0392b';
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+  // onderstel
+  ctx.fillStyle = '#6b4826'; ctx.fillRect(-12, -7.5, 24, 3.6);
+  ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 0.6; ctx.strokeRect(-12, -7.5, 24, 3.6);
+  // staanders met de stootbalk (vooraan, rechts)
+  ctx.strokeStyle = '#7a5129'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(4, -7.5); ctx.lineTo(5, -19); ctx.moveTo(9, -7.5); ctx.lineTo(5.5, -16); ctx.stroke();
+  ctx.fillStyle = '#7a4a2a'; ctx.beginPath(); ctx.arc(5, -19, 1.8, 0, Math.PI * 2); ctx.fill();
+  // torsiebundel en werparm naar achter (geladen), met een kei in de kom
+  ctx.fillStyle = '#b89a62'; ctx.beginPath(); ctx.ellipse(-2, -8.5, 3, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a6238'; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.moveTo(-2, -8.5); ctx.lineTo(-13, -13); ctx.stroke();
+  ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.ellipse(-13.5, -14, 2.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = o && o.fire ? '#ff8a1e' : '#9a958c'; ctx.beginPath(); ctx.arc(-13.5, -15.6, 1.9, 0, Math.PI * 2); ctx.fill();
+  // vaandel in de teamkleur achteraan
+  ctx.strokeStyle = '#3e2a18'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-10, -7); ctx.lineTo(-10, -25); ctx.stroke();
+  ctx.fillStyle = team; ctx.beginPath(); ctx.moveTo(-10, -25); ctx.lineTo(-4, -23); ctx.lineTo(-10, -21); ctx.closePath(); ctx.fill();
+  // wielen
+  for (const wx of [-8, 7]) {
+    ctx.fillStyle = '#4a3220'; ctx.beginPath(); ctx.arc(wx, -2.8, 3.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.arc(wx, -2.8, 1, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  return false;
+}
+
 export function stoneThrower(ctx, x, y, s = 1, t = 0) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
@@ -1602,6 +1642,16 @@ export function smoke(ctx, x, y, t, seed = 0, s = 1) {
 export function shot(ctx, x, y, ang, k = 1, kind = 'arrow') {
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(k, k);
   ctx.lineCap = 'round';
+  if (kind === 'firestone') { // brandende kei met een vlammenspoor
+    ctx.fillStyle = 'rgba(255,140,40,0.25)'; ctx.beginPath(); ctx.ellipse(-8, 0, 10, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,200,80,0.55)'; ctx.beginPath(); ctx.ellipse(-4, 0, 6, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5a4030'; ctx.strokeStyle = '#2f2a24'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(0.6, -0.6, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(0.9, -0.9, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
   if (kind === 'stone') {
     ctx.strokeStyle = 'rgba(255,246,220,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-4, 0); ctx.stroke();
     ctx.fillStyle = '#8f887c'; ctx.strokeStyle = '#2f2a24'; ctx.lineWidth = 0.9;
