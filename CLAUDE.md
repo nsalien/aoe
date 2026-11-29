@@ -56,7 +56,15 @@ Daarom:
   **5 tijdperken** (`AGES`, `MAX_AGE`): niveau N van een gebouw vraagt tijdperk N (`levelAge`, of `levelAges` per gebouw).
   Nieuwe gebouwen: molen en gildehuis (`boost` = productiebonus), bouwloods (`builders`, `buildSpeed` → `maxBuilds`/`buildTime`
   in `sim.js`; gebruik altijd `buildTime(s, ...)`, niet `levelTime`, voor bouwen), Academie (`research`), Adelshof (edelman),
-  kathedraal (`loyalty`, `score`). **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
+  kathedraal (`loyalty`, `score`, `trains` = priesters). `loyaltyRegen` telt `BUILDINGS[type].loyalty × niveau` van elk gebouw op
+  (kathedraal 1, monument 0,5 per uur). **Priester** (`UNITS.priest`, `support: true`, kathedraal, Kroontijd; `PRIEST` en
+  `faith()` in `rules.js`): automatische slag (`battle.js`): `faith` (priesters × `per` / soldaten, max. 1) → aanval/verdediging
+  × (1 + `auto` × faith) en de angst voor olifanten × (1 − faith van de verdediger). Live slag (`fieldbattle.js`): `blessTick` zet
+  elke tik `r.bl` (regiment binnen `aura` van een levende priester van zijn kant); `moLoss` × `PRIEST.moLoss`, vluchten onder
+  `PRIEST.rout` i.p.v. `FB.rout`, moed `regen`× sneller terug. `isSup(k)`: priesters staan in `groupPlan` achter de schutters
+  en worden door de AI niet in de aanval gestuurd maar volgen het grootste eigen regiment (`aiFollow`). Vaandel: zon-teken
+  (`glyph` 'sup') en een gouden puntje bij `r.bl` (`siegeview.js`). Uitzicht: `look: 'priest'`, `weapon: 'staff'` (`troops.js`,
+  `figmodels.js`, `figures.js`). De oefenslag (`PRACTICE`) heeft 2 priesters per kant. **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
   `s.research` (`doResearch`/`checkResearch`, klaar in `advance()`); in de automatische slag via `auto` → `techMods` (`battle.js`:
   `attTech`/`defTech`), in de live slag via `st.tk` en `TK()` (`fieldbattle.js`; schildmuur, vuurpijlen, taxusboog, pijlenregen,
   hoefijzers `reg.sp`, lansen, flankrit, krijgsdrill `moLoss`, strijdkreet, kokende pek `pourPitch` → `g.pt`, torenkruisbogen,
