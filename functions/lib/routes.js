@@ -11,7 +11,7 @@ import {
 import {
   getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, gameTime, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo,
   battleView, setBattleMode, battleOrder, myBattles, startPractice, startRaid,
-  freshCampState, loadReplay,
+  freshCampState, loadReplay, turnBack,
 } from './game.js';
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
@@ -19,10 +19,10 @@ import {
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doMoveWalls, doBoat, doDismiss, VILL_JOBS,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
-import { slowestSpeed, countUnits } from '../../public/shared/battle.js';
+import { slowestSpeed, countUnits, interceptPlan } from '../../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
-  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration,
+  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -205,14 +205,15 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const team = townRow.team_name != null ? { id: player.team_id, name: townRow.team_name, color: townRow.team_color } : null;
   const marches = (await db.prepare(
     `SELECT m.*, p.name AS player_name, ft.name AS from_name,
-            CASE WHEN m.target_kind = 'town' THEN tt.name ELSE 'Roverskamp' END AS to_name
+            CASE WHEN m.target_kind = 'town' THEN tt.name WHEN m.target_kind = 'march' THEN 'Open veld' ELSE 'Roverskamp' END AS to_name
      FROM marches m JOIN players p ON p.id = m.player_id JOIN towns ft ON ft.id = m.from_town
      LEFT JOIN towns tt ON tt.id = m.target_id AND m.target_kind = 'town'
      WHERE m.team_id = ? OR m.target_team = ?`,
   ).bind(player.team_id, player.team_id).all()).results.map((m) => {
     const own = m.team_id === player.team_id;
     // een aanval of verkenning op een stad van onze clan is vijandig, ook van een clanlid (verraad)
-    const hostile = (m.kind === 'attack' || m.kind === 'scout') && m.target_kind === 'town' && m.target_team === player.team_id;
+    const hostile = ((m.kind === 'attack' || m.kind === 'scout') && m.target_kind === 'town' && m.target_team === player.team_id)
+      || (m.kind === 'intercept' && m.target_team === player.team_id && m.team_id !== player.team_id); // troepen die ons leger tegemoet gaan
     // versterking, karavanen en schatting naar ons (bv. van een vazal uit een andere clan) zijn vriendelijk
     const friendly = m.player_id === player.id || (!hostile && (own || (['support', 'trade', 'tribute'].includes(m.kind) && m.target_team === player.team_id)));
     return {
@@ -222,7 +223,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
       to: { kind: m.target_kind, id: m.target_id, name: m.to_name, x: m.to_x, y: m.to_y },
       targetTeam: m.target_team, teamId: m.team_id,
       units: friendly ? JSON.parse(m.units) : null, res: friendly ? JSON.parse(m.res) : null,
-      departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null,
+      departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null, fought: m.fought ? 1 : 0,
     };
   });
   const supportHere = (await db.prepare(
@@ -627,6 +628,39 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   // de verdediger krijgt meteen een melding op zijn gsm (als hij die aan heeft)
   if (kind === 'attack' && tkind === 'town' && ins.meta && ins.meta.last_row_id) ctx.later((d) => notifyAttack(d, ins.meta.last_row_id, now));
   return json({ ok: true, arriveAt: now + dur, betray });
+});
+
+// open veldslag: een aanval op je stad onderweg tegemoet gaan (troepen van thuis; geen edelman)
+route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
+  const { db, world, player, now } = ctx;
+  const body = await readJson(ctx.request);
+  const home = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(player.id).first();
+  const m = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind = 'attack' AND status = 'out' AND target_kind = 'town' AND target_id = ?")
+    .bind(int(body.march), home.id).first();
+  if (!m) throw new GameError('Dit leger valt jouw stad niet (meer) aan.');
+  const busy = await db.prepare("SELECT id FROM marches WHERE kind = 'intercept' AND target_kind = 'march' AND target_id = ? AND status IN ('out', 'battle')").bind(m.id).first();
+  if (busy) throw new GameError('Je stuurde al troepen naar dit leger.');
+  const units = {};
+  for (const k of ARMY_UNITS) { if (k === 'noble') continue; const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
+  if (!countUnits(units)) throw new GameError('Kies troepen.');
+  const tech = JSON.parse(home.state).tech || null;
+  const plan = interceptPlan({ fx: m.from_x, fy: m.from_y, tx: m.to_x, ty: m.to_y, dep: m.depart_at, arr: m.arrive_at }, home, slowestSpeed(units, tech), now, world.speed);
+  if (plan.left < INTERCEPT.minMs) throw new GameError('Te laat: dit leger staat al bijna aan je poort.');
+  await mutateTown(db, world, home.id, now, (s) => {
+    for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
+    for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
+  });
+  await db.prepare(
+    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
+       units, res, depart_at, arrive_at, status) VALUES (?, ?, 'intercept', ?, ?, ?, 'march', ?, ?, ?, ?, ?, '{}', ?, ?, 'out')`,
+  ).bind(player.id, player.team_id, home.id, home.x, home.y, m.id, m.team_id, plan.x, plan.y, JSON.stringify(units), now, plan.at).run();
+  return json({ ok: true, meetAt: plan.at });
+});
+
+// na een gewonnen (of verloren) open veldslag: het leger keert terug in plaats van door te stoten naar de stad
+route('POST', '/march/turnback', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  return json({ ok: true, ...(await turnBack(ctx.db, ctx.world, ctx.player.id, int(body.id), ctx.now)) });
 });
 
 // troepen bij een bondgenoot terugroepen (door de eigenaar) of terugsturen (door de gastheer)
