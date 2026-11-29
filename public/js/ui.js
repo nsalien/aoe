@@ -5,7 +5,7 @@ import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_LINES, TECH_LINE_IDS, techAt, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
-  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS,
+  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -15,7 +15,7 @@ import {
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, toPlace, VILL_JOBS, tradeWait,
 } from '../shared/sim.js';
-import { wallHp } from '../shared/fieldbattle.js';
+import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
 import { attackPower, carryCapacity, slowestSpeed } from '../shared/battle.js';
 import { icon } from './icons.js';
@@ -147,6 +147,7 @@ function makeUnitThumb(unit, team) {
     case 'knight': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#9aa1ab', helmet: '#c9ced6', armor: true, weapon: 'spear', horse: '#3d3530' }); break;
     case 'ram': A.ram(ctx, 21, 34, 1.5); break;
     case 'noble': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#5b2a7a', look: 'noble', horse: '#efe6d6', kit: 'B' }); break;
+    case 'priest': A.person(ctx, 21, 40, { ...o, body: '#ece4d0', look: 'priest', weapon: 'staff' }); break;
     case 'stonethrower': A.stoneThrower(ctx, 22, 38, 1.5); break;
     default:
   }
@@ -890,7 +891,7 @@ export function gainsHtml(app, live, b, to) {
     case 'tc':
       trainRows(rows, notes, live, nx, ['villager', ...(CIVS[live.civ] ? CIVS[live.civ].units : [])], L, to, speed);
       break;
-    case 'barracks': case 'range': case 'stable': case 'workshop':
+    case 'barracks': case 'range': case 'stable': case 'workshop': case 'cathedral':
       trainRows(rows, notes, live, nx, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type), L, to, speed);
       break;
     case 'smithy': {
@@ -1095,6 +1096,18 @@ function harborHtml(app, live, b) {
     <p class="small muted" style="margin:6px 0 0">Elk niveau: een bootje meer (hooguit ${FISH.boats[FISH.boats.length - 1]}) en ${Math.round(FISH.levelBonus * 100)}% sneller vissen. Niveau 3: kraan en lantaarn, 4: visafslag, 5: vuurtoren.</p></div>`;
 }
 
+// Wat een priester doet (kathedraal): in gewone taal, met de getallen uit de regels
+function priestHelpHtml() {
+  return `<div class="card"><h3>${icon('star')} Wat doet een priester?</h3>
+    <p class="small" style="margin:0 0 4px">Stuur priesters mee met je leger (of hou ze thuis bij je verdedigers). Ze vechten zelf amper, maar hun geloof geeft je soldaten moed:</p>
+    <ul class="small unlock-list">
+      <li>In een slag die je <b>zelf bestuurt</b>: elk regiment binnen ${PRIEST.aura} tegels van een priester verliest ${Math.round((1 - PRIEST.moLoss) * 100)}% minder moed,
+        slaat pas op de vlucht onder ${PRIEST.rout}% moed (anders ${FB.rout}%) en krijgt zijn moed ${PRIEST.regen}× zo snel terug. Je ziet het aan een <b>gouden zonnetje</b> boven de vlag.
+        Laat je de computer sturen, dan volgen de priesters je grootste regiment.</li>
+      <li>In een <b>automatische</b> slag: één priester per ${PRIEST.per} soldaten geeft volle steun: +${Math.round(PRIEST.auto * 100)}% kracht, en je soldaten zijn niet bang van olifanten.</li>
+    </ul></div>`;
+}
+
 // Molen en gildehuis werken vanzelf: je maakt of traint er niets. Toon wat ze nu per uur opleveren (de stad met en
 // zonder dit gebouw uitgerekend) en wanneer het volgende niveau kan.
 function boostHtml(app, live, b) {
@@ -1147,7 +1160,7 @@ function buildingInfo(app, live, b) {
     case 'lodge': return `<div class="card"><dl class="kv"><dt>Bouwers</dt><dd>${maxBuilds(live)} (+${BUILDINGS.lodge.builders})</dd><dt>Sneller bouwen</dt><dd>${L * 5}%</dd></dl></div>`;
     case 'academy': return academyHtml(app, live, b);
     case 'court': return courtHtml(app, live, b);
-    case 'cathedral': return `<div class="card"><dl class="kv"><dt>Trouw van je volk</dt><dd>${Math.floor(loyalty(live))}/100</dd>
+    case 'cathedral': return trainHtml(app, live, b, ['priest']) + priestHelpHtml() + `<div class="card"><dl class="kv"><dt>Trouw van je volk</dt><dd>${Math.floor(loyalty(live))}/100</dd>
       <dt>Herstel</dt><dd>${dec(loyaltyRegen(live))} per uur</dd><dt>Punten</dt><dd>+${fmt(600 * L)}</dd></dl></div>`;
     case 'tower': {
       const top = TOWER.hp.length - 1;
@@ -1816,7 +1829,7 @@ export function helpHtml(w, peaceEnd) {
     train je daar twee elite-eenheden die enkel jouw volk heeft:</p>
     <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${CIVS[c].units.map((k) => `<b>${UNITS[k].name}</b> (${UNITS[k].desc.charAt(0).toLowerCase()}${UNITS[k].desc.slice(1).replace(/\.$/, '')})`).join(' en ')}.</li>`).join('')}</ul>
     <h3>Vijf tijdperken</h3>
-    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen en de <b>Academie</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b>'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
+    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen en de <b>Academie</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
     en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
     <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
@@ -1827,7 +1840,9 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Smidse</b>: +5% aanval en verdediging per niveau, en betere uitrusting: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).</li>
     <li><b>Academie</b>: onderzoek in vier soorten (voetvolk, schutters, ruiterij, stad), drie rijen diep. Geen ruwe kracht maar nieuwe vaardigheden:
     ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.</li>
-    <li><b>Kathedraal</b>: punten en een trouw die sneller herstelt.</li></ul>
+    <li><b>Kathedraal</b>: punten, een trouw die sneller herstelt, en <b>priesters</b>. Een priester vecht amper, maar geeft je soldaten moed:
+    wie bij hem staat, verliest minder moed en slaat veel later op de vlucht (in een automatische slag: tot +${Math.round(PRIEST.auto * 100)}% kracht en geen angst voor olifanten).</li>
+    <li><b>Monument</b>: veel punten, en de trouw herstelt per niveau ${dec(BUILDINGS.monument.loyalty)} per uur sneller.</li></ul>
     <h3>Edelmannen en vazallen</h3>
     <p>In de Kroon train je in het <b>Adelshof</b> een <b>edelman</b> (één per niveau van het Adelshof). Stuur hem mee met een aanval op een speler.
     Wint je leger en overleeft hij, dan daalt de <b>trouw</b> van die stad met ${LOYALTY.hit} per edelman (de trouw herstelt vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau)).
