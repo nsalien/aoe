@@ -1209,7 +1209,7 @@ test('moed: wie zwaar verliest, slaat op de vlucht, luistert niet meer en hergro
 // ---------- computerspelers (bots) ----------
 import { ensureBots, botTick } from '../functions/lib/bots.js';
 import { botEconomy, wallPlan } from '../functions/lib/botbrain.js';
-import { age, ensureTerritory as ensureTerr2 } from '../public/shared/sim.js';
+import { age, ensureTerritory as ensureTerr2, loyaltyRegen } from '../public/shared/sim.js';
 import { getWorld } from '../functions/lib/game.js';
 
 test('bots: het brein bouwt een stad uit (tijdperken, muur met poorten, leger) met de gewone regels', () => {
@@ -1482,6 +1482,13 @@ test('edelman: in het Adelshof, één tegelijk, zoveel als het niveau', () => {
   t.vas = { lord: 1, until: 99 * 3600000 };
   advance(t, 3 * 3600000, 1);
   assert.ok(Math.abs(loyOf(t) - (50 + LOYALTY.regen * 2 + 2)) < 1e-6, 'een vazal herstelt niet');
+  // het monument helpt ook: +0,5 per uur per niveau (naast de kathedraal)
+  const m = bigTown(5);
+  const r0 = loyaltyRegen(m);
+  addB(m, 'monument', 4, 0, 0);
+  assert.equal(loyaltyRegen(m), r0 + 4 * BLD.monument.loyalty);
+  addB(m, 'cathedral', 3, 7, 1);
+  assert.equal(loyaltyRegen(m), LOYALTY.regen + 3 * BLD.cathedral.loyalty + 4 * BLD.monument.loyalty);
 });
 
 test('vazallen: edelmannen onderwerpen een stad, schatting, geen aanvallen, losgeld, bescherming en bevrijding', async () => {

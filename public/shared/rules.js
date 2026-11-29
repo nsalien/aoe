@@ -98,8 +98,8 @@ export const BUILDINGS = {
   },
   monument: {
     name: 'Monument', size: 4, max: 1, maxLevel: 5, age: 4, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
-    time: 8 * 3600, growth: 1.35, score: 1500,
-    desc: 'Een wereldwonder. Elk niveau levert 1500 extra punten op. Rammen kunnen het beschadigen!',
+    time: 8 * 3600, growth: 1.35, score: 1500, loyalty: 0.5,
+    desc: 'Een wereldwonder. Elk niveau levert 1500 extra punten op, en je volk is er trots op: de trouw herstelt per niveau 0,5 per uur sneller. Rammen kunnen het beschadigen!',
   },
   harbor: {
     name: 'Havenhuis', size: 1, max: 1, maxLevel: 5, age: 2, cost: { wood: 260, food: 100, stone: 40 }, time: 1800, shore: true,

@@ -25,6 +25,10 @@ export const AGES_NAME = (a) => AGES[a].name;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fmt = (n) => Math.floor(n || 0).toLocaleString('nl-BE');
+// getal met hooguit één decimaal, op zijn Belgisch (2,5)
+const dec = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+// wie helpt de trouw herstellen (kathedraal, monument)
+const loyaltyHelpers = (s) => { const n = ['cathedral', 'monument'].filter((t) => bLevel(s, t) > 0).map((t) => (t === 'cathedral' ? 'je kathedraal' : 'je monument')); return n.length ? ` (dankzij ${n.join(' en ')})` : ''; };
 
 // ---------- iconen ----------
 const svg = (body) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`)}`;
@@ -660,7 +664,7 @@ function loyaltyCardHtml(app, live) {
       <div class="actions"><button class="btn primary" data-action="ransom" ${app.canAct && canAfford(live.res, cost) ? '' : 'disabled'}>${icon('scales')} Losgeld betalen</button></div></div>`;
   } else if (v < LOYALTY.max || (live.loyShield && live.loyShield > now)) {
     html += `<div class="card"><h3>${icon('crown')} Trouw van je volk</h3>${loyBar(v, v < 50 ? 'low' : '')}
-      <p class="small muted" style="margin:6px 0 0">${v < LOYALTY.max ? `Edelmannen van een vijand hebben je volk opgestookt. De trouw herstelt met ${loyaltyRegen(live)} per uur${bLevel(live, 'cathedral') ? ' (dankzij je kathedraal)' : ''}. Bij 0 word je vazal.` : ''}
+      <p class="small muted" style="margin:6px 0 0">${v < LOYALTY.max ? `Edelmannen van een vijand hebben je volk opgestookt. De trouw herstelt met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}. Bij 0 word je vazal.` : ''}
       ${live.loyShield && live.loyShield > now ? `Je bent net bevrijd: nog ${timer(live.loyShield)} beschermd tegen edelmannen.` : ''}</p></div>`;
   }
   if (mine.length) {
@@ -878,7 +882,7 @@ export function gainsHtml(app, live, b, to) {
   }
   add('Basisverdediging van de stad', fmt(townBaseDef(live)), fmt(townBaseDef(nx)));
   add('Verdediging van je torens', fmt(towerDefense(live)), fmt(towerDefense(nx)));
-  add('Herstel van de trouw', `${loyaltyRegen(live)} per uur`, `${loyaltyRegen(nx)} per uur`);
+  add('Herstel van de trouw', `${dec(loyaltyRegen(live))} per uur`, `${dec(loyaltyRegen(nx))} per uur`);
   add('Edelmannen', String(noblesMax(live)), String(noblesMax(nx)));
 
   // per soort gebouw
@@ -1144,7 +1148,7 @@ function buildingInfo(app, live, b) {
     case 'academy': return academyHtml(app, live, b);
     case 'court': return courtHtml(app, live, b);
     case 'cathedral': return `<div class="card"><dl class="kv"><dt>Trouw van je volk</dt><dd>${Math.floor(loyalty(live))}/100</dd>
-      <dt>Herstel</dt><dd>${loyaltyRegen(live)} per uur</dd><dt>Punten</dt><dd>+${fmt(600 * L)}</dd></dl></div>`;
+      <dt>Herstel</dt><dd>${dec(loyaltyRegen(live))} per uur</dd><dt>Punten</dt><dd>+${fmt(600 * L)}</dd></dl></div>`;
     case 'tower': {
       const top = TOWER.hp.length - 1;
       const n = Math.max(1, Math.min(top, L));
@@ -1165,7 +1169,8 @@ function buildingInfo(app, live, b) {
       <div class="actions" style="flex-wrap:wrap"><button class="btn primary" data-action="wallMode" ${L && app.canAct ? '' : 'disabled'}>${icon('hammer')} Muren plaatsen</button>
         <button class="btn" data-action="gateMode" ${L && app.canAct ? '' : 'disabled'}>Poort maken</button></div></div>`;
     }
-    case 'monument': return `<div class="card"><dl class="kv"><dt>Punten van dit monument</dt><dd>${fmt(1500 * L)}+</dd></dl>
+    case 'monument': return `<div class="card"><dl class="kv"><dt>Punten van dit monument</dt><dd>${fmt(1500 * L)}+</dd>
+      <dt>Trouw herstelt sneller</dt><dd>+${dec(BUILDINGS.monument.loyalty * L)} per uur</dd><dt>Herstel in totaal</dt><dd>${dec(loyaltyRegen(live))} per uur</dd></dl>
       <p class="small muted" style="margin:6px 0 0">Bescherm het goed: vijandelijke rammen kunnen het afbreken.</p></div>`;
     case 'market': return marketHtml(app, live);
     default: return '';
@@ -1825,7 +1830,7 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Kathedraal</b>: punten en een trouw die sneller herstelt.</li></ul>
     <h3>Edelmannen en vazallen</h3>
     <p>In de Kroon train je in het <b>Adelshof</b> een <b>edelman</b> (één per niveau van het Adelshof). Stuur hem mee met een aanval op een speler.
-    Wint je leger en overleeft hij, dan daalt de <b>trouw</b> van die stad met ${LOYALTY.hit} per edelman (de trouw herstelt vanzelf met ${LOYALTY.regen} per uur).
+    Wint je leger en overleeft hij, dan daalt de <b>trouw</b> van die stad met ${LOYALTY.hit} per edelman (de trouw herstelt vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau)).
     Bij 0 wordt de stad <b>${VASSAL.ms / 86400000} dagen je vazal</b>: niemand verliest zijn stad, maar een vazal</p>
     <ul><li>stuurt om de ${VASSAL.tributeMs / 3600000} uur een karavaan met <b>schatting</b> (${Math.round(VASSAL.tribute * 100)}% van zijn productie);</li>
     <li>kan zijn heer niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>
