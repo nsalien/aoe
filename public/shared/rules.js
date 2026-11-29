@@ -191,6 +191,12 @@ export const UNITS = {
     atk: 35, def: { inf: 20, cav: 10, rng: 60 }, speed: 5, carry: 0, pop: 3, siege: true,
     desc: 'Traag, maar beschadigt muren en monumenten na een gewonnen gevecht.',
   },
+  // katapult: vraagt het onderzoek 'Katapult' in de Academie (tech); schiet van op afstand op muren, poorten en torens
+  catapult: {
+    name: 'Katapult', type: 'rng', building: 'workshop', bl: 1, age: 3, tech: 'catapult', cost: { wood: 320, stone: 80, gold: 160 }, time: 900,
+    atk: 40, def: { inf: 10, cav: 6, rng: 35 }, speed: 4, carry: 0, pop: 3, siege: true, artillery: true, walls: 1.5,
+    desc: 'Heel traag, maar schiet van op afstand muren, poorten en torens kapot. Let op: zo ver reiken ook de schutters op de muur.',
+  },
   priest: {
     name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 5, cost: { food: 100, gold: 180 }, time: 600,
     atk: 2, def: { inf: 8, cav: 8, rng: 10 }, speed: 8, carry: 0, pop: 1, support: true,
@@ -230,7 +236,10 @@ export const DEMOLISH = { built: 0.25, job: 0.5 };
 // Van de dorpelingen hou je er minstens minVillagers over (in totaal, ook wie in je gebied rondloopt), anders loopt je stad vast.
 export const DISMISS = { refund: 0.25, minVillagers: 5 };
 // Torens in een veldslag: levenspunten en schade per niveau
-export const TOWER = { hp: [0, 220, 320, 450, 600, 780], dmg: [0, 9, 13, 18, 23, 29], range: 6, rate: 2000 };
+// range = bereik per niveau (tegels): een hogere toren ziet en schiet verder (torenkruisbogen: +1). Een katapult schiet van
+// even ver als een schutter op de muur; een toren vlak achter de muur raakt hem pas vanaf niveau 2 à 3.
+export const TOWER = { hp: [0, 220, 320, 450, 600, 780], dmg: [0, 9, 13, 18, 23, 29], range: [0, 6, 6.5, 7, 7.5, 8], rate: 2000 };
+export const towerRange = (L, xbow = false) => TOWER.range[Math.max(1, Math.min(TOWER.range.length - 1, L || 1))] + (xbow ? 1 : 0);
 
 // ---------- volkeren ----------
 // Elk volk heeft een eigen bouwstijl en twee eigen eenheden. Die train je in het kasteel: het stadscentrum
@@ -317,12 +326,13 @@ Object.assign(UNITS, {
   }),
 });
 UNITS.ram.walls = 1;
+UNITS.stonethrower.artillery = true; // schiet van op afstand op muren (zoals de katapult)
 
 // Levenspunten (hp), schade per slag (dmg) en tijd tussen twee slagen (rate, ms) voor gevechten in je eigen gebied.
 // Hoe beter de eenheid, hoe meer levenspunten. ranged = schiet van op afstand.
 const HP = {
   villager: [25, 3, 1500], spear: [45, 5, 1500], sword: [60, 8, 1500], archer: [35, 6, 1800, true], scout: [45, 2, 1500],
-  rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500],
+  rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500], catapult: [110, 12, 3400, true],
   chariot: [90, 11, 1600], camel: [80, 8, 1500], hoplite: [80, 7, 1500], peltast: [40, 7, 1700, true],
   samurai: [75, 11, 1400], yabusame: [70, 8, 1700, true], lionguard: [85, 8, 1500], stonethrower: [100, 14, 3000, true],
   elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
@@ -331,13 +341,17 @@ const HP = {
 for (const [k, [hp, dmg, rate, ranged]] of Object.entries(HP)) Object.assign(UNITS[k], { hp, dmg, rate, ranged: !!ranged });
 
 export const UNIQUE_UNITS = CIV_IDS.flatMap((c) => CIVS[c].units);
-export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', ...UNIQUE_UNITS, 'priest', 'noble'];
+export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', 'catapult', ...UNIQUE_UNITS, 'priest', 'noble'];
 
 // Priesters (kathedraal): steun voor het leger. In een live slag krijgen regimenten van hun kant binnen `aura` tegels
 // van een levende priester moed: ze verliezen minder moed (`moLoss`), slaan pas onder `rout` op de vlucht (normaal 30)
 // en krijgen hun moed sneller terug (`regen`). In een automatisch uitgerekende slag: `faith` = priesters × `per` / soldaten
 // (hooguit 1) geeft tot `auto` extra aanval of verdediging en neemt evenveel van de angst (olifanten) weg.
 export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 15, auto: 0.1 };
+
+// Katapult (live slag): brandende projectielen (onderzoek 'firestones') doen `fire`× zoveel schade aan muren, poorten en torens;
+// bij een treffer op soldaten krijgt wie binnen `splash` tegels van de inslag staat `splashK` van die schade (vlammen).
+export const CATAPULT = { fire: 1.5, splash: 1, splashK: 0.35 };
 export function faith(units) {
   const p = (units && units.priest) || 0;
   if (p <= 0) return 0;
@@ -349,7 +363,7 @@ export function faith(units) {
 // Eenheden die je zelf door je gebied stuurt (echte tijd: dit is je eigen terrein, er zijn geen andere spelers).
 export const FIELD = {
   speed: {
-    villager: 1.1, spear: 1.1, sword: 1.0, archer: 1.1, scout: 2.4, rider: 2.0, knight: 1.6, ram: 0.6,
+    villager: 1.1, spear: 1.1, sword: 1.0, archer: 1.1, scout: 2.4, rider: 2.0, knight: 1.6, ram: 0.6, catapult: 0.5,
     chariot: 2.2, camel: 1.8, hoplite: 1.0, peltast: 1.3, samurai: 1.1, yabusame: 2.1, lionguard: 1.0, stonethrower: 0.6, elephant: 0.9, immortal: 1.1,
     noble: 0.8, priest: 1.0,
   }, // tegels per seconde
@@ -448,10 +462,11 @@ export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merch
 // Een raster van 4 soorten x 3 rijen. Rij r vraagt Academie niveau r (= tijdperk r + 2) en het onderzoek ervoor
 // in dezelfde soort. Geen ruwe kracht (dat doet de smidse): elk onderzoek verandert hoe je troepen vechten.
 // auto = wat het betekent in een automatisch uitgerekende slag (battle.js).
+// Belegering heeft 2 rijen: de katapult (belegwerkplaats) en daarna brandende projectielen.
 export const TECH_LINES = {
-  inf: { name: 'Voetvolk' }, rng: { name: 'Schutters' }, cav: { name: 'Ruiterij' }, town: { name: 'Stad' },
+  inf: { name: 'Voetvolk' }, rng: { name: 'Schutters' }, cav: { name: 'Ruiterij' }, town: { name: 'Stad' }, siege: { name: 'Belegering' },
 };
-export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town'];
+export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town', 'siege'];
 const T1 = { food: 800, wood: 600, gold: 900 };
 const T2 = { food: 2400, wood: 2000, gold: 3200 };
 const T3 = { food: 6000, wood: 5000, stone: 2000, gold: 8000 };
@@ -478,6 +493,11 @@ export const TECHS = {
     desc: 'Wie aan je poort staat, krijgt kokende pek over zich heen.' },
   xbow: { line: 'town', row: 2, name: 'Torenkruisbogen', cost: { food: 1500, wood: 2500, stone: 3000, gold: 2500 }, time: 5 * 3600, auto: { towers: 0.2 },
     desc: 'Wachttorens schieten een tegel verder en 20% harder.' },
+  catapult: { line: 'siege', row: 1, name: 'Katapult', cost: { wood: 1400, stone: 700, gold: 900 }, time: 3 * 3600, auto: {},
+    desc: 'Je belegwerkplaats bouwt katapulten: ze schieten van op afstand muren, poorten en torens kapot.' },
+  firestones: { line: 'siege', row: 2, name: 'Brandende projectielen', cost: { food: 1200, wood: 3000, stone: 1500, gold: 2500 }, time: 5 * 3600,
+    auto: { towers: -0.15, siegeWalls: 0.5 },
+    desc: 'Katapulten slingeren brandende keien: 50% meer schade aan muren, poorten en torens, en de vlammen raken ook wie ernaast staat.' },
   ironbound: { line: 'town', row: 3, name: 'IJzerbeslag', cost: { food: 3000, wood: 5000, stone: 8000, gold: 6000 }, time: 10 * 3600, auto: { rams: 0.67 },
     desc: 'Poorten houden 50% langer stand tegen rammen en soldaten.' },
 };

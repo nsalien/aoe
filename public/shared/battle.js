@@ -21,7 +21,7 @@ const bonusVs = (u, comp) => (u.bonus && comp ? Object.keys(u.bonus).reduce((a, 
 
 // wat het onderzoek van de Academie betekent in een automatisch uitgerekende slag
 export function techMods(tech) {
-  const m = { atk: { inf: 0, cav: 0, rng: 0 }, def: { inf: {}, cav: {}, rng: {} }, towers: 0, wall: 0, rams: 1 };
+  const m = { atk: { inf: 0, cav: 0, rng: 0 }, def: { inf: {}, cav: {}, rng: {} }, towers: 0, wall: 0, rams: 1, siegeWalls: 0 };
   for (const id of Object.keys(tech || {})) {
     const a = TECHS[id] && TECHS[id].auto;
     if (!a) continue;
@@ -30,6 +30,7 @@ export function techMods(tech) {
     if (a.towers) m.towers += a.towers;
     if (a.wall) m.wall += a.wall;
     if (a.rams) m.rams *= a.rams;
+    if (a.siegeWalls) m.siegeWalls += a.siegeWalls;
   }
   return m;
 }
@@ -76,8 +77,8 @@ function survivors(units, loss) {
   return out;
 }
 
-// hoeveel 'stormrammen' een leger telt tegen muren
-const wallBreakers = (units) => Object.keys(units || {}).reduce((a, k) => a + ((UNITS[k] && UNITS[k].walls) || 0) * (units[k] || 0), 0);
+// hoeveel 'stormrammen' een leger telt tegen muren (art = extra voor katapulten en stenenwerpers: brandende projectielen)
+const wallBreakers = (units, art = 0) => Object.keys(units || {}).reduce((a, k) => a + ((UNITS[k] && UNITS[k].walls) || 0) * (units[k] || 0) * (UNITS[k] && UNITS[k].artillery ? 1 + art : 1), 0);
 
 export function subtractUnits(a, b) {
   const out = {};
@@ -99,7 +100,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const A = att.total * (1 + PRIEST.auto * fA);
   const shares = { inf: 1, cav: 0, rng: 0 };
   if (A > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
-  const rams = wallBreakers(attUnits) * td.rams;
+  const rams = wallBreakers(attUnits, ta.siegeWalls) * td.rams;
   if (wall > 0 && td.wall) wall += td.wall; // kokende pek
   const tDef = towerDef * Math.max(0, 1 + td.towers + Math.min(0, ta.towers)); // torenkruisbogen / vuurpijlen
   const wallEff = Math.max(0, wall - rams / COMBAT.ramsPerWallLevel);
@@ -125,7 +126,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   let wallDamage = 0;
   let monumentDamage = 0;
   if (attWins) {
-    const pts = Math.floor((wallBreakers(attLeft) * td.rams) / COMBAT.ramsPerWallLevel);
+    const pts = Math.floor((wallBreakers(attLeft, ta.siegeWalls) * td.rams) / COMBAT.ramsPerWallLevel);
     wallDamage = Math.min(pts, COMBAT.maxWallDamage, Math.floor(wall));
     if (pts - wallDamage >= 1 && wall - wallDamage <= 0) monumentDamage = 1;
   }
