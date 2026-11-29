@@ -16,7 +16,7 @@ import {
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, toPlace, VILL_JOBS, tradeWait,
 } from '../shared/sim.js';
 import { wallHp } from '../shared/fieldbattle.js';
-import { territory, exHas } from '../shared/territory.js';
+import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
 import { attackPower, carryCapacity, slowestSpeed } from '../shared/battle.js';
 import { icon } from './icons.js';
 
@@ -240,12 +240,13 @@ export function buildBarHtml(live, placing, team) {
     const def = BUILDINGS[type];
     const have = findType(live, type).length;
     const err = checkBuild(live, type);
-    const locked = age(live) < def.age || have >= def.max;
+    const later = age(live) < def.age; // komt pas in een later tijdperk: zeg welk (ook zichtbaar op een gsm, zonder muis)
+    const locked = later || have >= def.max;
     const poor = !canAfford(live.res, levelCost(type, 1));
     const cost = levelCost(type, 1);
     const title = err ? `${def.name}: ${err}` : `${def.name} — ${def.desc}`;
-    return `<button class="bcard ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${placing === type ? 'active' : ''}" data-action="place" data-type="${type}" title="${esc(title)}">
-      <span class="cnt">${have}/${def.max}</span>
+    return `<button class="bcard ${locked ? 'locked' : ''} ${later ? 'later' : ''} ${poor ? 'poor' : ''} ${placing === type ? 'active' : ''}" data-action="place" data-type="${type}" title="${esc(title)}">
+      ${later ? `<span class="cnt agetag">${AGES[def.age].short}tijd</span>` : `<span class="cnt">${have}/${def.max}</span>`}
       <img src="${buildingThumb(type, 1, team)}" alt="">
       <span class="bn">${def.name}</span>
       <span class="bc">${RES.filter((r) => cost[r]).map((r) => `<span>${resImg(r, '')}${fmt(cost[r])}</span>`).join('')}</span>
@@ -965,7 +966,7 @@ export function buildingPanelHtml(app, live, b) {
   }
   if (job) {
     html += `<div class="card"><h3>${icon('hammer')} ${lvl ? (b.type === 'tc' ? `Naar het ${AGES[job.to].name}` : `Verbeteren naar niveau ${job.to}`) : 'In aanbouw'}</h3>${bar(job.start, job.end)}
-      <div class="row small" style="margin-top:6px"><span class="grow muted">Klaar over</span>${timer(job.end)}</div>${gainsHtml(app, live, b, job.to)}</div>`;
+      <div class="row small" style="margin-top:6px"><span class="grow muted">Klaar over</span>${timer(job.end)}</div>${gainsHtml(app, live, b, job.to)}${b.type === 'tc' ? unlocksHtml(app, live, job.to) : ''}</div>`;
   }
   html += buildingInfo(app, live, b);
   if (!job && lvl < def.maxLevel) {
@@ -973,10 +974,9 @@ export function buildingPanelHtml(app, live, b) {
     const cost = levelCost(b.type, to);
     const err = checkUpgrade(live, b.id);
     const title = b.type === 'tc' ? `Naar het ${AGES[to].name}` : (lvl === 0 ? 'Bouwen' : `Verbeteren naar niveau ${to}`);
-    html += `<div class="card"><h3>${icon('up')} ${title}</h3>${gainsHtml(app, live, b, to)}
+    html += `<div class="card"><h3>${icon('up')} ${title}</h3>${gainsHtml(app, live, b, to)}${b.type === 'tc' ? unlocksHtml(app, live, to) : ''}
       <div class="gcost">${costHtml(cost, live.res)}
       <div class="small muted" style="margin-top:4px">${icon('clock')} ${fmtDuration(buildTime(live, b.type, to, d.world.speed))}</div></div>`;
-    if (b.type === 'tc') html += unlocksHtml(to, live.civ);
     if (err && err !== 'Niet genoeg grondstoffen.') html += `<p class="req">${err}</p>`;
     html += `<div class="actions"><button class="btn primary" data-action="upgrade" data-id="${b.id}" ${!canAct || err ? 'disabled' : ''}>${b.type === 'tc' ? 'Nieuw tijdperk' : (lvl === 0 ? 'Bouwen' : 'Verbeteren')}</button></div></div>`;
   } else if (lvl >= def.maxLevel) {
@@ -1010,13 +1010,38 @@ function castleHtml(app, live, b) {
   return trainHtml(app, live, b, civ.units, head, 'castle-card');
 }
 
-function unlocksHtml(a, civ) {
-  const bs = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => BUILDINGS[t].name);
-  const us = Object.keys(UNITS).filter((k) => UNITS[k].age === a && UNITS[k].building && (!UNITS[k].civ || UNITS[k].civ === civ)).map((k) => UNITS[k].name);
-  if (a === CASTLE_LEVEL && CIVS[civ]) us.push('het kasteel');
-  const more = a === 3 ? ['een derde bouwer'] : [];
-  const all = [...bs, ...us, ...more, 'hogere gebouwniveaus', '+10% productie'];
-  return `<p class="small" style="margin:6px 0 0"><b>Ontgrendelt:</b> ${all.join(', ')}.</p>`;
+// Wat een nieuw tijdperk brengt (stadscentrum verbeteren): nieuwe gebouwen en eenheden met een plaatje, en de rest als lijstje.
+// Rekent alles uit de regels, zodat het klopt als de balans verandert. (Bevolking, opslag, productie per uur en punten
+// staan al in 'Wat levert het op?'.)
+function unlocksHtml(app, live, a) {
+  const civ = live.civ;
+  const team = app.data.team.color;
+  const row = (img, name, desc) => `<div class="row small castle-preview unlock-row"><img src="${img}" alt=""><span class="grow"><b>${name}</b><br><span class="muted">${desc}</span></span></div>`;
+  const rows = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => row(buildingThumb(t, 1, team, civ), BUILDINGS[t].name, BUILDINGS[t].desc));
+  for (const k of Object.keys(UNITS)) {
+    const u = UNITS[k];
+    if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team), u.name, u.desc || ''));
+  }
+  if (a === CASTLE_LEVEL && CIVS[civ]) {
+    for (const k of CIVS[civ].units) rows.push(row(unitThumb(k, team), `${UNITS[k].name} <span class="elite-tag">elite</span>`, `In het kasteel. ${UNITS[k].desc}`));
+  }
+  const more = [];
+  more.push(`Gebouwen kunnen naar <b>niveau ${a}</b> (bv. huizen +${BUILDINGS.house.pop} bevolking, meer werkplekken, sterkere muren en torens)`);
+  const acad = BUILDINGS.academy.levelAges.indexOf(a);
+  if (acad >= 0) {
+    const L = acad + 1;
+    more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${TECH_LINE_IDS.map((line) => TECHS[techAt(line, L)].name).join(', ')})`);
+  }
+  more.push('+10% opbrengst van al je dorpelingen');
+  if (a === 3) more.push('een derde bouwer');
+  if (ringForAge(a) > ringForAge(a - 1)) more.push('meer <b>bouwgrond</b> (een ring rond je stad)');
+  if (WAR.carry[a] > WAR.carry[a - 1]) more.push(`je troepen dragen meer <b>buit</b> (×${String(WAR.carry[a - 1]).replace('.', ',')} → ×${String(WAR.carry[a]).replace('.', ',')})`);
+  more.push('<b>vondsten</b> rond je stad (schapen, eiken, rotsblokken, goud) brengen meer op');
+  const warn = 'Let op: het barbarenkamp en de overvallen op je dorp worden ook groter.';
+  return `<div class="gains unlocks"><div class="gh">Nieuw in het ${AGES[a].name}</div>
+    ${rows.join('')}
+    <ul class="small unlock-list">${more.map((m) => `<li>${m}</li>`).join('')}</ul>
+    <p class="small muted gnote">${warn}</p></div>`;
 }
 
 // het muurstuk of de poort die je aantikte
@@ -1066,6 +1091,35 @@ function harborHtml(app, live, b) {
     <p class="small muted" style="margin:6px 0 0">Elk niveau: een bootje meer (hooguit ${FISH.boats[FISH.boats.length - 1]}) en ${Math.round(FISH.levelBonus * 100)}% sneller vissen. Niveau 3: kraan en lantaarn, 4: visafslag, 5: vuurtoren.</p></div>`;
 }
 
+// Molen en gildehuis werken vanzelf: je maakt of traint er niets. Toon wat ze nu per uur opleveren (de stad met en
+// zonder dit gebouw uitgerekend) en wanneer het volgende niveau kan.
+function boostHtml(app, live, b) {
+  const def = BUILDINGS[b.type];
+  const bo = def.boost;
+  const L = b.level;
+  const rs = RES.filter((r) => bo[r]);
+  const all = rs.length === RES.length;
+  const speed = app.data.world.speed;
+  const now = rates(live, speed);
+  const without = rates({ ...live, buildings: live.buildings.filter((x) => x.id !== b.id) }, speed);
+  const extra = `<div class="cost" style="justify-content:flex-end">${rs.map((r) => `<span>${resImg(r, '')}+${fmt(now[r] - without[r])}/u</span>`).join('')}</div>`;
+  const tot = boost(live);
+  const what = all ? 'voedsel, hout, steen en goud' : rs.map((r) => RES_NAMES[r].toLowerCase()).join(', ');
+  const who = b.type === 'guild' ? 'Je handelaars en ambachtslieden laten' : 'De molen laat';
+  let next = '';
+  if (L < def.maxLevel) {
+    const a = levelAge(b.type, L + 1);
+    next = `Niveau ${L + 1}: +${pct(bo[rs[0]] * (L + 1))}${age(live) < a ? ` (kan pas in het ${AGES[a].name})` : ''}.`;
+  }
+  return `<div class="card"><h3>${icon('star')} Werkt vanzelf</h3>
+    <p class="small" style="margin:0 0 6px">Hier maak of train je niets. ${who} al je werkende dorpelingen in de stad (ook
+    vissers) meer opbrengen: <b>+${pct(bo[rs[0]])} ${what} per niveau</b>. Hoe meer dorpelingen aan het werk, hoe meer het oplevert.</p>
+    <dl class="kv"><dt>Bonus van dit gebouw</dt><dd>+${pct(bo[rs[0]] * L)} ${all ? 'van alles' : what}</dd>
+      <dt>Levert je nu op</dt><dd>${extra}</dd>
+      ${b.type === 'guild' ? `<dt>Alle bonussen samen</dt><dd><div class="cost" style="justify-content:flex-end">${RES.map((r) => `<span>${resImg(r, '')}+${Math.round(tot[r] * 100)}%</span>`).join('')}</div></dd>` : ''}</dl>
+    ${next ? `<p class="small muted" style="margin:6px 0 0">${next}</p>` : ''}</div>`;
+}
+
 function buildingInfo(app, live, b) {
   const d = app.data;
   const L = b.level;
@@ -1084,10 +1138,8 @@ function buildingInfo(app, live, b) {
     case 'smithy': return `<div class="card"><dl class="kv"><dt>Bonus aanval en verdediging</dt><dd>+${5 * L}%</dd>
       <dt>Uitrusting van je troepen</dt><dd>${['leer en brons', 'ijzer en maliën', 'plaatharnas'][gearOf(L)]}</dd></dl>
       <p class="small muted" style="margin:6px 0 0">Op niveau 3 krijgen je soldaten ijzeren helmen en maliën, op niveau 5 een glanzend plaatharnas.</p></div>`;
-    case 'mill': return `<div class="card"><dl class="kv"><dt>Extra voedsel</dt><dd>+${5 * L}%</dd></dl></div>`;
+    case 'mill': case 'guild': return boostHtml(app, live, b);
     case 'harbor': return harborHtml(app, live, b);
-    case 'guild': { const bo = boost(live); return `<div class="card"><dl class="kv"><dt>Extra productie</dt><dd>+${3 * L}% van alles</dd>
-      <dt>In totaal</dt><dd>${RES.map((r) => `${RES_NAMES[r].toLowerCase()} +${Math.round(bo[r] * 100)}%`).join(' · ')}</dd></dl></div>`; }
     case 'lodge': return `<div class="card"><dl class="kv"><dt>Bouwers</dt><dd>${maxBuilds(live)} (+${BUILDINGS.lodge.builders})</dd><dt>Sneller bouwen</dt><dd>${L * 5}%</dd></dl></div>`;
     case 'academy': return academyHtml(app, live, b);
     case 'court': return courtHtml(app, live, b);
@@ -1753,7 +1805,7 @@ export function helpHtml(w, peaceEnd) {
     <li>Elke grondstof heeft <b>werkplekken</b>: bouw boerderijen, houthakkerskampen, steengroeves en goudmijnen.</li>
     <li>Bouw <b>huizen</b> voor meer bevolking en een <b>opslagplaats</b> zodat je niets verspilt.</li>
     <li>Breng je stadscentrum naar een nieuw <b>tijdperk</b> om nieuwe gebouwen en troepen te ontgrendelen.
-    Elk tijdperk wordt je <b>bouwgrond</b> groter (de stippellijn rond je stad).</li></ul>
+    Tot en met het ${AGES[MAX_RING + 1].name} wordt je <b>bouwgrond</b> elk tijdperk groter (de stippellijn rond je stad).</li></ul>
     <h3>Volkeren</h3>
     <p>Elk rijk hoort bij een volk met een eigen bouwstijl. Zodra je stadscentrum een <b>kasteel</b> wordt (${AGES[CASTLE_LEVEL].name}),
     train je daar twee elite-eenheden die enkel jouw volk heeft:</p>
@@ -1763,7 +1815,8 @@ export function helpHtml(w, peaceEnd) {
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
     en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
     <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
-    <ul><li><b>Molen</b>: +5% voedsel per niveau. <b>Gildehuis</b>: +3% van alle grondstoffen per niveau. <b>Bouwloods</b>: een bouwer extra en sneller bouwen.</li>
+    <ul><li><b>Molen</b> en <b>gildehuis</b> werken vanzelf (je maakt er niets): de molen geeft +5% voedsel per niveau, het gildehuis +3% van alle grondstoffen per niveau.
+    <b>Bouwloods</b>: een bouwer extra en sneller bouwen.</li>
     <li><b>Havenhuis</b> (vanaf het Brons): bouw het op een blauwe plek aan de vijver bij je dorp. Bouw er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]})
     en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje): een visser vangt ${FISH.rate} voedsel per uur, een boer haalt er ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.</li>
     <li><b>Smidse</b>: +5% aanval en verdediging per niveau, en betere uitrusting: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).</li>
