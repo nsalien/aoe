@@ -33,6 +33,7 @@ export const FB = {
   margin: 11, // zoveel tegels rond de stad horen bij het slagveld
   zone: 9, // hooguit zo diep is de opstelplaats van de aanvaller (en minstens 4 tegels van de stad)
   melee: 0.85, ranged: 4.4, siegeRange: 5.6, wallRange: 1.6,
+  fieldGap: 4, // open veldslag: de aanvaller stelt zich op vanaf zoveel tegels voorbij het midden (de verdediger erachter)
   aggro: 4, // de computer: zo dicht bij een vijand begint hij te vechten
   hold: 1.5, leash: 2.6, // wie op zijn plek staat, slaat vijanden binnen 'hold' en loopt hooguit 'leash' van zijn plek
   contact: 1.7, // zo dicht bij het doelwit begint een regiment echt te vechten (elk zoekt dan een tegenstander)
@@ -571,13 +572,13 @@ function fateTick(st, nv, M) {
 // legers en richting, de computer aan beide kanten, en de vaste uitslag.
 export function replayBattle(rec) {
   const v = rec.view || {};
-  const camp = rec.kind === 'camp';
+  const camp = rec.kind === 'camp' || rec.kind === 'field'; // geen stad: roverskamp of open veld
   const town = camp ? null : {
     buildings: (v.buildings || []).map((b) => ({ ...b })), walls: [...(v.walls || [])], gates: [...(v.gates || [])], civ: v.civ || null,
     terr: { seed: v.seed, cl: v.cl || [], lots: v.lots || [] }, tech: rec.techD || null,
   };
   const st = createBattle({
-    kind: camp ? 'camp' : 'town', att: rec.att, defGroups: rec.defGroups, town, townId: v.seed, campSeed: rec.campSeed,
+    kind: rec.kind === 'field' ? 'field' : camp ? 'camp' : 'town', att: rec.att, defGroups: rec.defGroups, town, townId: v.seed, campSeed: rec.campSeed,
     dir: rec.dir, aiAtt: true, aiDef: true, now: 0, techA: rec.techA, techD: rec.techD, smithyA: rec.smithyA, smithyD: rec.smithyD,
   });
   // het stadscentrum schiet mee (de bezetting en de dorpelingen: in het automatische gevecht een deel van de verdediging)
@@ -631,6 +632,7 @@ export function createBattle(o) {
     cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
   };
   if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
+  else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);
   else campMap(st, o.campSeed || 1);
   let dx = Number(o.dir && o.dir.x) || 0; let dy = Number(o.dir && o.dir.y) || 0;
   const dl = Math.sqrt(dx * dx + dy * dy);
@@ -647,7 +649,7 @@ export function createBattle(o) {
     if (nv.p0[c] && !inside(nv, c)) pmax = Math.max(pmax, pr);
   }
   // een brede strook aan de kant van de aanvaller, niet tegen de muur aan
-  st.zmin = R3(Math.min(pmax - 3, Math.max(pmax - FB.zone, edge + 4)));
+  st.zmin = st.kind === 'field' ? FB.fieldGap : R3(Math.min(pmax - 3, Math.max(pmax - FB.zone, edge + 4)));
   // het leger kapte het bos tussen zijn kamp en de stad: een open veld voor de muur aan die kant
   let cut = '';
   for (let c = 0; c < nv.N; c++) {
@@ -779,6 +781,28 @@ function campMap(st, seed) {
   st.towerDefs = [];
 }
 
+// open veldslag (een leger dat een aanval onderweg tegemoet gaat): een open plek in het landschap, zonder muren of
+// gebouwen; de verdediger staat aan de ene kant van het midden, de aanvaller komt van de andere kant
+function fieldMap(st, seed) {
+  const terr = territory(seed);
+  const x0 = -10; const y0 = -10; const x1 = 22; const y1 = 22;
+  st.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
+  st.plaza = { x: 6, y: 6 };
+  st.tents = [];
+  let grid = '';
+  for (let j = y0; j < y1; j++) {
+    for (let i = x0; i < x1; i++) {
+      const idx = tileIndex(i, j);
+      let ch = '.';
+      if (terr.tiles[idx] === TILE.WATER && ringOf(i, j) > 3) ch = '~';
+      else if (terr.tiles[idx] === TILE.FOREST && ringOf(i, j) > 5) ch = 'f';
+      grid += ch;
+    }
+  }
+  st.grid = grid; st.ins = null; st.enc = false; st.ring = 4; st.wallL = 0;
+  st.towerDefs = [];
+}
+
 // ---------- opstelling ----------
 // waar mag deze kant zich opstellen?
 export function inZone(st, nv, side, c) {
@@ -788,6 +812,7 @@ export function inZone(st, nv, side, c) {
   if (side === 0) return !!nv.p0[c] && !inside(nv, c) && proj(st, cx, cy) >= st.zmin;
   if (!nv.p1[c]) return false;
   if (st.kind === 'camp') return SQ(cx - st.plaza.x) + SQ(cy - st.plaza.y) <= 36;
+  if (st.kind === 'field') return SQ(cx - st.plaza.x) + SQ(cy - st.plaza.y) <= 100 && proj(st, cx, cy) < 0.5;
   if (st.enc) return inside(nv, c) || nv.p1[c] === 3 || nv.p1[c] === 4;
   return ringOf(i, j) <= st.ring && proj(st, cx, cy) < st.zmin - 2;
 }
@@ -945,6 +970,7 @@ function deployDefense(st, nv) {
   const by = (ro) => regs.filter((r) => role(r.k) === ro);
   const inf = by('inf'); const rng = by('rng'); const cav = [...by('cav'), ...by('siege')];
   if (st.kind === 'camp') { place([...inf, ...rng, ...cav], P.x + d.x * 1.8, P.y + d.y * 1.8); return; }
+  if (st.kind === 'field') { place([...inf, ...rng, ...cav], P.x - d.x * 2.5, P.y - d.y * 2.5); return; } // tegenover de aanvaller
   const alive = st.walls.map((w, k) => ({ w, k })).filter(({ w }) => w.hp > 0);
   const wallCells = st.enc ? alive.filter(({ w }) => !w.g).sort((a, b) => proj(st, b.w.i + 0.5, b.w.j + 0.5) - proj(st, a.w.i + 0.5, a.w.j + 0.5) || a.k - b.k) : [];
   if (wallCells.length) {
@@ -1815,7 +1841,7 @@ function aiDefend(st, nv, alive, M) {
   const regs = st.regs.filter((r) => r.s === 1 && M.has(r.id) && r.st !== 'rout');
   const pc = cellOf(st, st.plaza.x, st.plaza.y);
   // de vijand kan tot op het plein (open stad of bres) en komt dichtbij: iedereen in de aanval
-  const P = st.plaza; const R = st.kind === 'camp' ? 7 : 8;
+  const P = st.plaza; const R = st.kind === 'camp' ? 7 : st.kind === 'field' ? 9 : 8;
   const breach = att.some((a) => { const c = cellOf(st, a.x, a.y); return c >= 0 && nv.lab0[c] >= 0 && nv.lab0[c] === nv.lab0[pc]; })
     && att.some((a) => SQ(a.x - P.x) + SQ(a.y - P.y) <= R * R || (st.enc && inside(nv, cellOf(st, a.x, a.y))));
   const cx = att.reduce((a, u) => a + u.x, 0) / att.length; const cy = att.reduce((a, u) => a + u.y, 0) / att.length;
