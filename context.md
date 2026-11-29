@@ -695,6 +695,15 @@ minuut een bot aan de beurt als niemand online is.
     automatische slag, live slag (van op afstand, terug geraakt, bres, vlammen, deterministisch), replay. Nieuwsartikel nr. 12.
     Nagekeken in het spel (Academie, belegwerkplaats, oefenslag op pc en gsm).
 
+75. **Open veldslag** (gevraagd: "als je aangevallen wordt, kan je de aanvallers tegemoet gaan voor een open veldslag om je
+    grondstoffen te beschermen; win je, dan keren de overlevers per team naar huis; verlies je, dan kan de aanvaller beslissen verder te
+    gaan naar de stad met wat overblijft; troepen tegemoet sturen door op de troepen onderweg te klikken op de kaart"). Zie CLAUDE.md.
+    Keuzes: enkel je eigen troepen van thuis (geen edelman), enkel tegen een aanval op je eigen stad, één onderschepping per aanval;
+    de aanvaller stoot standaard door en kan daarna nog terugkeren (knop Terugkeren); bij beide offline automatisch. Gemeten in
+    proefslagen op het open veld: legers starten ±8-10 tegels uit elkaar, een slag duurt ±15-50 s. Bots gaan (nog) niemand tegemoet.
+    Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
+    replay. Nieuwsartikel nr. 13. Nagekeken in het spel (wereldkaart gsm en pc, venster, keuze, live slag, rapport, replay).
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
