@@ -74,7 +74,22 @@ Daarom:
   inslag krijgen `splashK` × de schade die de katapult hen zou doen; met `fateCap` in een replay). Automatische slag:
   `wallBreakers(units, ta.siegeWalls)`. Tekenen: 3D-figuur soort `c` (`catapult` in `figmodels.js`, arm `CAT_ANG`, `L.fire` =
   brandende kei; `fire` staat in `FIG_KEYS`), `FIG.catapult3d`, `A.catapult` (getekende terugval/kaartje), projectiel
-  `A.shot(..., 'firestone')`, inslag met vlammen in `siegeview.js`. Oefenslag: 1 ram + 1 katapult. **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
+  `A.shot(..., 'firestone')`, inslag met vlammen in `siegeview.js`. Oefenslag: 1 ram + 1 katapult.
+  **Open veldslag** (een aanval onderweg tegemoet gaan; `game.js`, migratie `0014` = `marches.fought`): route `/intercept`
+  (`march`, `units` van thuis, geen edelman; enkel een aanval op je eigen stad, één onderschepping tegelijk, niet meer binnen
+  `INTERCEPT.minMs`) maakt een mars `kind = 'intercept'`, `target_kind = 'march'`, `target_id` = de aanval, `to_x/to_y` = het
+  ontmoetingspunt en `arrive_at` = het moment (`interceptPlan` in `battle.js`, gedeeld met de browser; ze lopen recht naar het leger,
+  het leger loopt verder). Bij aankomst (`interceptArrive`): iemand online → keuze zoals bij een stad (`maybeOfferField`, `battles`
+  met `target_kind = 'field'`, `march_id` = de aanval, `target_id` = de onderschepping, beide marsen status `battle`), anders
+  `fieldClash` (automatisch, `resolveBattle` zonder muren/torens; ook de verwerking van een live slag via `override`). Winnaar
+  aanvaller: de mars trekt met de overlevenden verder (zelfde lijn: `depart_at`/`arrive_at` zo gekozen dat hij nu op het
+  ontmoetingspunt staat; `notified = 0`, `fought = 1`); anders keert hij om vanaf dat punt (of verdwijnt). De onderschepping keert
+  altijd terug (`sendBack`, met de krijgsbuit als ze won). `/march/turnback` (enkel met `fought`) = terugkeren. Rapport `type: 'field'`,
+  replay `kind: 'field'`. Slagveld: `kind: 'field'` in `fieldbattle.js` (`fieldMap`: open plek, verdediger achter het midden,
+  aanvaller vanaf `FB.fieldGap`), in de browser als 'kamp' zonder tenten (`view: { camp, field }`). Browser: legers aantikken op
+  de wereldkaart (`pick` → `{ kind: 'march' }`, `marchPanelHtml`), knop Tegemoet gaan (`canIntercept`, venster `sendHtml` met
+  `kind: 'intercept'` en ontmoetingstijd in `sendSummaryHtml`), Terugkeren in `marchItem`; een aanval in een open slag staat
+  op de kaart stil op het slagveld (`marchPos`). **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
   `s.research` (`doResearch`/`checkResearch`, klaar in `advance()`); in de automatische slag via `auto` → `techMods` (`battle.js`:
   `attTech`/`defTech`), in de live slag via `st.tk` en `TK()` (`fieldbattle.js`; schildmuur, vuurpijlen, taxusboog, pijlenregen,
   hoefijzers `reg.sp`, lansen, flankrit, krijgsdrill `moLoss`, strijdkreet, kokende pek `pourPitch` → `g.pt`, torenkruisbogen,
