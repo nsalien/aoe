@@ -73,6 +73,7 @@ export async function freeVassal(db, world, row, t, why) {
     time: [`${town.name} is weer vrij`, `${town.name} is niet langer je vazal`],
     ransom: [`Losgeld betaald: ${town.name} is vrij`, `${town.name} kocht zich vrij`],
     attack: [`${town.name} is bevrijd`, `${town.name} werd bevrijd`],
+    gone: [`${town.name} is weer vrij`, `${town.name} is vrij`],
   }[why] || [`${town.name} is vrij`, `${town.name} is vrij`];
   const data = { type: 'vassal', event: 'free', why, town: town.name, lord: lname, shieldUntil: t + LOYALTY.shieldMs };
   await addReport(db, row.player_id, t, 'vassal', text[0], data);

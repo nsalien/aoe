@@ -73,6 +73,12 @@
   </div>
 
   <div class="box">
+    <h2>Speler verwijderen</h2>
+    <p class="note">Voor wie niet meer speelt: de speler, zijn stad en zijn legers verdwijnen; legers van anderen naar zijn stad keren om en zijn vazallen zijn vrij. Wordt zijn clan zo leeg, dan verdwijnt ook die. Geef de naam van de speler of van zijn stad. Dit kan je niet ongedaan maken.</p>
+    <div class="row"><input id="remName" class="field grow" placeholder="naam van de speler of van zijn stad"><button class="btn" id="btnRemove">Verwijderen</button></div>
+  </div>
+
+  <div class="box">
     <h2>Bericht aan alle spelers</h2>
     <div class="row"><input id="msg" class="field grow" maxlength="300" placeholder="bv. De oorlog begint morgen om 20u!"><button class="btn" id="btnMsg">Versturen</button></div>
   </div>
@@ -134,6 +140,17 @@ $('#btnRelocate').onclick = async () => {
   try {
     const r = await call('POST', '/admin/relocate', { team });
     alert(`${r.team}: ${r.moved.map((m) => `${m.name} (${m.from.x}, ${m.from.y}) → (${m.to.x}, ${m.to.y})`).join(', ')}. Dichtste andere stad: ${r.dist} tegels.`);
+  } catch (e) { alert('Fout: ' + e.message); }
+};
+$('#btnRemove').onclick = async () => {
+  const name = $('#remName').value.trim();
+  if (!name || !confirm(`${name} definitief uit het spel halen? Dit kan je niet ongedaan maken.`)) return;
+  try {
+    const r = await call('POST', '/admin/remove', { name });
+    const clans = r.clans.map((c) => (c.removed ? `clan ${c.name} verwijderd` : `clan ${c.name} blijft (${c.kept} leden)`)).join(', ');
+    alert(`Verwijderd: ${r.removed.map((p) => `${p.name} (${p.town})`).join(', ')}${clans ? `. ${clans[0].toUpperCase()}${clans.slice(1)}.` : '.'}`);
+    $('#remName').value = '';
+    status();
   } catch (e) { alert('Fout: ' + e.message); }
 };
 if ($('#key').value) status();

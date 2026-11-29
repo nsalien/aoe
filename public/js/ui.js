@@ -1765,7 +1765,7 @@ export function reportDetailHtml(r) {
   if (d.type === 'support') return `<p class="outcome win">Versterking aangekomen</p><p>${esc(d.from)} stuurde: ${unitsText(d.units)}.</p>`;
   if (d.type === 'trade') return `<p class="outcome win">${d.tribute ? 'Schatting aangekomen' : 'Karavaan aangekomen'}</p><p>${esc(d.from)} stuurde${d.tribute ? ' (als vazal)' : ''}:</p>${costHtml(d.res)}`;
   if (d.type === 'vassal') {
-    const why = { time: 'De tijd als vazal is voorbij.', ransom: 'Er werd losgeld betaald.', attack: 'Een clanlid versloeg de heer.' }[d.why] || '';
+    const why = { time: 'De tijd als vazal is voorbij.', ransom: 'Er werd losgeld betaald.', attack: 'Een clanlid versloeg de heer.', gone: 'De heer speelt niet meer mee.' }[d.why] || '';
     return `<p class="outcome win">${icon('crown')} ${esc(d.town)} is vrij</p><p>${why} Heer was: ${esc(d.lord)}.</p>
       <p class="small muted">De stad is nu ${LOYALTY.shieldMs / 3600000} uur beschermd tegen edelmannen.</p>`;
   }

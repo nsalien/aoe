@@ -2178,7 +2178,7 @@ test('clan verplaatsen: willekeurige plek op land, ver van de andere steden, cla
   assert.deepEqual(all('SELECT x, y FROM towns WHERE id = 4').map((t) => [t.x, t.y])[0], [a.x, a.y]);
   // de echte opdracht stopt na zijn datum; ook via beheer kan het
   assert.equal(ONE_OFF[0].team, 'Rozenwacht');
-  assert.equal((await runOneOff(db, world, ONE_OFF[0].until + 1)).length, 0);
+  assert.equal((await runOneOff(db, world, ONE_OFF[0].until + 1, [ONE_OFF[0]])).length, 0);
   const res = await call('POST', '/admin/relocate', { team: 'Wolvenclan' });
   assert.equal(res.ok, true);
   assert.equal(res.moved.length, 1);
