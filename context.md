@@ -52,7 +52,12 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Gebouwen**: stadscentrum, huis, boerderij, houthakkerskamp, steengroeve, goudmijn, opslagplaats, kazerne, stadsmuur
   (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.) (2); belegwerkplaats, **Academie** (3);
   monument, **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof** (edelmannen), **kathedraal** (trouw +1/u per niveau,
-  600 punten/niv.) (5). Productiebonussen: `boost()` in `sim.js`.
+  600 punten/niv.) (5). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
+  de bonus geldt voor dorpelingen in de stad en vissers, niet voor oogsten in je gebied).
+- **Wat het Kroontijdperk (5) brengt** t.o.v. Gilden (4): Adelshof + edelman, kathedraal, niveau 5 voor bijna alle gebouwen,
+  Academie niveau 3 (derde rij onderzoek), productie ×1,3 → ×1,4, +10 bevolking en +3000 opslag (stadscentrum), buit ×3,5 → ×4,
+  vondsten groter, +50 basisverdediging, +2520 punten. **Geen** extra bouwgrond (`MAX_RING` = 3 is al bereikt in tijdperk 4).
+  Nadeel: barbarenkamp (2 + 2×tijdperk) en overvallen (3 + 2,5×tijdperk) groeien mee.
 - **Smidse**: +5% aanval/verdediging per niveau én het uitzicht van alle soldaten (`gearOf`: leer en brons, ijzer en maliën
   vanaf niveau 3, plaatharnas op 5).
 - **Academie** (gevraagd: "onderzoek naar betere wapens, zichtbaar per upgrade"): `TECHS` in `rules.js`, 4 soorten
@@ -653,6 +658,18 @@ minuut een bot aan de beurt als niemand online is.
     plaats (1 per niveau, ook onderweg), 5 plaatsen in de bevolking (knop ontslaan) en grondstoffen (wat ontbreekt + hoe lang nog).
     Adelshof opnieuw ontworpen als paleis met een gouden kroon; monument per volk een wereldwonder (zie CLAUDE.md › 3D).
     `VERSION` 12. Nieuwsartikel nr. 9. Nagekeken met modelbladen (alle volkeren en niveaus) en in het spel op pc en gsm.
+
+72. **Gildehuis: hoe werkt het, en wat brengt de Kroontijd?** (gevraagd: "ik kan er niets maken in de 4e tijd en zie niet waarom;
+    het gebouw lijkt niet op de mocks; er zijn geen nieuwe gebouwen in het 5e tijdperk, wat zijn de voordelen?"). Het gildehuis was
+    altijd al passief (+3% van alles per niveau); het paneel zei dat niet. Nu een kaart **Werkt vanzelf** (`boostHtml`, ook voor de
+    molen) met de opbrengst per uur (stad met en zonder het gebouw), alle bonussen samen en wanneer het volgende niveau kan;
+    beschrijving en hulp aangepast. 'De mocks' = het getekende kaartje in het bouwmenu (stenen huis met trapgevel); het 3D-model was
+    op niveau 1 vakwerk met riet. Nu trapgevel + pannen vanaf niveau 1 (verschil per niveau nog 21-43%), `VERSION` 13.
+    De Kroontijd had wel nieuwe gebouwen (Adelshof, kathedraal), maar dat stond enkel in een klein zinnetje bij het stadscentrum en
+    als 'grijs' kaartje. Nu 'Nieuw in het …' (`unlocksHtml`: gebouwen/eenheden met plaatje + lijstje) en een label 'Kroontijd' op
+    gebouwen van een later tijdperk in het bouwmenu. Hulp: bouwgrond groeit tot en met het Gildentijdperk (niet in de Kroon).
+    Nieuwsartikel nr. 10. Nagekeken in het spel op pc, gsm en liggend, en met een modelblad (alle volkeren en niveaus).
+    Idee (nog niet gebouwd, de gebruiker beslist): het gildehuis een actieve functie geven.
 
 ## 8. Bekende beperkingen en ideeën
 

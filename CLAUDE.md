@@ -297,7 +297,7 @@ Daarom:
   (vormen: convexe veelvlakken, cilinders, kegels, ellipsoïden, capsules; procedurele materialen; zon, slagschaduw,
   omgevingsschaduw). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` = mensen en
   ruiters (8 beelden per loop-/werkcyclus). `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen veranderen; nu 12) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen veranderen; nu 13) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
@@ -316,6 +316,10 @@ Daarom:
   `undefined`): mislukt een model in de werker, dan valt het spel stil terug op de 2D-tekening (test in `tests/game.test.js`).
   **Adelshof** (`court`, 1x1): paleis met portiek, rode loper, vaandels (`wallBanner`) en wachters; 2 hoektorens, balkon,
   wapenschild (`crest`) met kroontje, tuintje met fontein; 3 uitkijktoren met een grote gouden kroon (`crown()`, anker `glow`).
+  **Gildehuis** (`guild`, 2x2): uitzondering op 'niveau 1 = hout en riet' (het is een gebouw van het Gildentijdperk): al op
+  niveau 1 steen, trapgevel en pannen, zoals het getekende kaartje in het bouwmenu (`art.js` `guild`), want de speler vergelijkt
+  die twee. Kaartjes in menu's en panelen zijn altijd de getekende versie (`buildingThumb`): wijkt een 3D-model sterk af van
+  zijn tekening, pas dan een van beide aan.
   **Monument** (4x4): per volk een eigen wereldwonder (`WONDER` in `models3d.js`, rechtstreeks in `build()`, niet via `BIG`):
   `greekWonder` tempel met zuilengang, `egyptWonder` piramide (`pyramid()` = convex veelvlak, afgeknot + gouden top),
   `babylonWonder` ziggurat met hangende tuinen, `yamatoWonder` pagode (2/3/5 verdiepingen) met torii, `persiaWonder` koepelpaleis
@@ -371,7 +375,10 @@ Daarom:
   `worldmap.js` bakt de wereldkaart (hoogteveld uit `worldgen.fieldAt`, kolom per kolom getekend, bossen, akkers, wegen).
   Teken nooit `A.box` met textuur per beeld (duur): cache als afbeelding zoals `drawWallPiece`/`gatePart`.
 - `public/js/ui.js` — HTML-sjablonen (`gainsHtml` = wat een niveau hoger oplevert: rekent de stad uit met het gebouw +1 niveau;
-  nieuwe effecten van gebouwen daar ook tonen); `icons.js` — SVG-iconen (gebruik deze, geen emoji); `main.js` — spelverloop in de browser.
+  nieuwe effecten van gebouwen daar ook tonen; `unlocksHtml` = 'Nieuw in het …' bij het stadscentrum: nieuwe gebouwen en
+  eenheden met plaatje + wat er verder verandert, uit de regels berekend — nieuw effect per tijdperk? Zet het daar ook bij;
+  `boostHtml` = molen en gildehuis 'Werkt vanzelf' met de opbrengst per uur, de stad met en zonder het gebouw uitgerekend;
+  in het bouwmenu krijgt een gebouw van een later tijdperk een label `agetag`, bv. 'Kroontijd'); `icons.js` — SVG-iconen (gebruik deze, geen emoji); `main.js` — spelverloop in de browser.
 - **Tabbladen onderaan de stad** (`#buildwrap`): Bouwen, Mijn leger, Bouwadvies (`app.bbTab`, onthouden; tijdens bouwen/muren
   altijd Bouwen: `bbTabNow`). Zelfde strook (`#buildbar`), ander inhoud: `buildBarHtml`, `armyBarHtml` (`armySummary`: per soort
   thuis / in je gebied / onderweg of bij een bondgenoot / in opleiding) en `adviceBarHtml` (bouwers + `upgradeAdvice`: wat in dit
