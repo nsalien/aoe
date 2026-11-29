@@ -51,8 +51,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   monument 4x4; de rest 1x1 (zie 66).
 - **Gebouwen**: stadscentrum, huis, boerderij, houthakkerskamp, steengroeve, goudmijn, opslagplaats, kazerne, stadsmuur
   (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.) (2); belegwerkplaats, **Academie** (3);
-  monument, **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof** (edelmannen), **kathedraal** (trouw +1/u per niveau,
-  600 punten/niv.) (5). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
+  monument (+0,5 trouw/u per niveau), **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof** (edelmannen), **kathedraal**
+  (trouw +1/u per niveau, 600 punten/niv., traint **priesters**) (5). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
   de bonus geldt voor dorpelingen in de stad en vissers, niet voor oogsten in je gebied).
 - **Wat het Kroontijdperk (5) brengt** t.o.v. Gilden (4): Adelshof + edelman, kathedraal, niveau 5 voor bijna alle gebouwen,
   Academie niveau 3 (derde rij onderzoek), productie ×1,3 → ×1,4, +10 bevolking en +3000 opslag (stadscentrum), buit ×3,5 → ×4,
@@ -67,7 +67,12 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   `fieldbattle.js`) en als kleine bonus in de automatische slag (`auto` → `techMods` in `battle.js`). Zichtbaar: `troops.js`
   (groot schild, gouden pluim, vuurpijlen, lange boog, kleed, lans, ...) en de Academie zelf (variant = afgewerkte soorten).
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
-  edelman in het Adelshof (één per niveau, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u + kathedraal).
+  edelman in het Adelshof (één per niveau, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u + kathedraal 1/u per
+  niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u schild).
+- **Priester** (kathedraal, Kroontijd, 100 voedsel + 180 goud, 1 bevolking, hp 45, vecht amper): live slag = regimenten binnen 5 tegels
+  van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
+  priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
+  tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
   Een gewonnen aanval met een levende edelman: −25 per edelman (`applyNobles` in `functions/lib/vassal.js`). Bij 0 is de stad
   3 dagen **vazal** (tabel `vassals` + `s.vas`): schatting (20% van de productie om de 6 u, karavaan `kind = 'tribute'`),
   heer en vazal vallen elkaar niet aan (maar helpen mag), de heer krijgt 20% van de punten van de vazal, een bot-vazal stuurt
@@ -670,6 +675,13 @@ minuut een bot aan de beurt als niemand online is.
     gebouwen van een later tijdperk in het bouwmenu. Hulp: bouwgrond groeit tot en met het Gildentijdperk (niet in de Kroon).
     Nieuwsartikel nr. 10. Nagekeken in het spel op pc, gsm en liggend, en met een modelblad (alle volkeren en niveaus).
     Idee (nog niet gebouwd, de gebruiker beslist): het gildehuis een actieve functie geven.
+
+73. **Trouw, monument en priesters** (gevraagd: "hoe snel komt trouw terug? kan het monument helpen? wat doet een kathedraal? laat
+    die priesters maken die het leger moed geven, zodat het minder snel vlucht"). Monument +0,5 trouw/u per niveau (`loyalty` op
+    het gebouw, `loyaltyRegen` telt alle gebouwen). Nieuwe eenheid **priester** (zie §3 en CLAUDE.md): automatische slag (`faith`),
+    live slag (`blessTick`, `r.bl`, `aiFollow`), 3D/2D-figuur, kathedraalpaneel met uitleg (`priestHelpHtml`), oefenslag met 2
+    priesters per kant. Bots trainen (nog) geen priesters. Tests: geloof in de automatische slag, trainen, live slag (zegen, volgen,
+    nooit in de aanval, deterministisch), replay met priesters. Nieuwsartikel nr. 11. Nagekeken in het spel (kathedraal, oefenslag).
 
 ## 8. Bekende beperkingen en ideeën
 
