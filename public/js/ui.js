@@ -4,8 +4,8 @@ import * as FIG from './figures.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE,
-  LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_LINES, TECH_LINE_IDS, techAt, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
-  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST,
+  LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
+  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -146,6 +146,7 @@ function makeUnitThumb(unit, team) {
     case 'rider': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' }); break;
     case 'knight': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#9aa1ab', helmet: '#c9ced6', armor: true, weapon: 'spear', horse: '#3d3530' }); break;
     case 'ram': A.ram(ctx, 21, 34, 1.5); break;
+    case 'catapult': A.catapult(ctx, 23, 36, 1.45, { team, thumb: true }); break;
     case 'noble': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#5b2a7a', look: 'noble', horse: '#efe6d6', kit: 'B' }); break;
     case 'priest': A.person(ctx, 21, 40, { ...o, body: '#ece4d0', look: 'priest', weapon: 'staff' }); break;
     case 'stonethrower': A.stoneThrower(ctx, 22, 38, 1.5); break;
@@ -678,7 +679,11 @@ function loyaltyCardHtml(app, live) {
 }
 
 // ---------- Academie ----------
-const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle' };
+const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer' };
+// onderzoeken van één soort, rij per rij (Belegering heeft er maar 2)
+const lineTechs = (line) => TECH_IDS.filter((id) => TECHS[id].line === line).sort((a, b) => TECHS[a].row - TECHS[b].row);
+// namen van de onderzoeken in rij 'row' (enkel de soorten die zo'n rij hebben)
+const rowNames = (row) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter(Boolean).map((id) => TECHS[id].name).join(', ');
 
 function academyHtml(app, live, b) {
   const d = app.data;
@@ -687,10 +692,10 @@ function academyHtml(app, live, b) {
     <p class="small muted" style="margin:0 0 8px">Eén onderzoek tegelijk. Elke rij vraagt een hoger niveau van de Academie; per soort werk je van links naar rechts.
     Wat je onderzoekt, zie je aan je troepen (en aan de Academie).</p><div class="techgrid">`;
   for (const line of TECH_LINE_IDS) {
-    html += `<div class="techline"><div class="tl-head">${icon(LINE_ICON[line])} ${TECH_LINES[line].name}</div>`;
-    for (let row = 1; row <= 3; row++) {
-      const id = techAt(line, row);
-      const T = TECHS[id];
+    const ids = lineTechs(line);
+    html += `<div class="techline${ids.length < 3 ? ' short' : ''}"><div class="tl-head">${icon(LINE_ICON[line] || 'book')} ${TECH_LINES[line].name}</div>`;
+    for (const id of ids) {
+      const T = TECHS[id]; const row = T.row;
       const done = techDone(live, id);
       const busy = live.research && live.research.id === id;
       const err = done || busy ? null : checkResearch(live, id);
@@ -906,7 +911,7 @@ export function gainsHtml(app, live, b, to) {
       break;
     case 'tower': {
       const n = Math.max(1, L);
-      if (L) { add('Schade per pijl', String(TOWER.dmg[n]), String(TOWER.dmg[to])); add('Levens', String(TOWER.hp[n]), String(TOWER.hp[to])); }
+      if (L) { add('Schade per pijl', String(TOWER.dmg[n]), String(TOWER.dmg[to])); add('Levens', String(TOWER.hp[n]), String(TOWER.hp[to])); add('Bereik (tegels)', dec(towerRange(n)), dec(towerRange(to))); }
       break;
     }
     case 'wall': {
@@ -931,7 +936,7 @@ export function gainsHtml(app, live, b, to) {
       break;
     }
     case 'academy':
-      notes.push(`<b>Nieuwe rij onderzoek:</b> ${TECH_LINE_IDS.map((line) => TECHS[techAt(line, to)].name).join(', ')}.`);
+      notes.push(`<b>Nieuwe rij onderzoek:</b> ${rowNames(to)}.`);
       break;
     default: break;
   }
@@ -1025,7 +1030,7 @@ function unlocksHtml(app, live, a) {
   const rows = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => row(buildingThumb(t, 1, team, civ), BUILDINGS[t].name, BUILDINGS[t].desc));
   for (const k of Object.keys(UNITS)) {
     const u = UNITS[k];
-    if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team), u.name, u.desc || ''));
+    if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team), u.name, `${u.tech ? `Na het onderzoek ${TECHS[u.tech].name} in de Academie. ` : ''}${u.desc || ''}`));
   }
   if (a === CASTLE_LEVEL && CIVS[civ]) {
     for (const k of CIVS[civ].units) rows.push(row(unitThumb(k, team), `${UNITS[k].name} <span class="elite-tag">elite</span>`, `In het kasteel. ${UNITS[k].desc}`));
@@ -1035,7 +1040,7 @@ function unlocksHtml(app, live, a) {
   const acad = BUILDINGS.academy.levelAges.indexOf(a);
   if (acad >= 0) {
     const L = acad + 1;
-    more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${TECH_LINE_IDS.map((line) => TECHS[techAt(line, L)].name).join(', ')})`);
+    more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${rowNames(L)})`);
   }
   more.push('+10% opbrengst van al je dorpelingen');
   if (a === 3) more.push('een derde bouwer');
@@ -1096,6 +1101,21 @@ function harborHtml(app, live, b) {
     <p class="small muted" style="margin:6px 0 0">Elk niveau: een bootje meer (hooguit ${FISH.boats[FISH.boats.length - 1]}) en ${Math.round(FISH.levelBonus * 100)}% sneller vissen. Niveau 3: kraan en lantaarn, 4: visafslag, 5: vuurtoren.</p></div>`;
 }
 
+// Ram of katapult? (belegwerkplaats) In gewone taal, met de getallen uit de regels.
+function siegeHelpHtml(live) {
+  const R = dec(FB.ranged + FB.wallRange);
+  const cat = techDone(live, 'catapult'); const fire = techDone(live, 'firestones');
+  return `<div class="card"><h3>${icon('hammer')} Ram of katapult?</h3>
+    <ul class="small unlock-list">
+      <li><b>Stormram</b>: moet tot tegen de muur of de poort rijden, maar slaat er hard op.</li>
+      <li><b>Katapult</b>: heel traag, maar schiet van ${R} tegels ver op muren, poorten en torens. Zo ver reiken ook de schutters op
+        de muur, en een toren vlak achter de muur vanaf niveau 2 (${dec(towerRange(2))} tegels; niveau 1: ${dec(towerRange(1))}). Bescherm hem dus met je eigen schutters.</li>
+      <li>${cat ? `${icon('check')} Katapult onderzocht.` : `Eerst onderzoeken in de <b>Academie</b> (soort Belegering): <b>${TECHS.catapult.name}</b>.`}
+        ${fire ? `${icon('check')} Brandende projectielen: ${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, en de vlammen raken ook wie ernaast staat.`
+    : `Daarna: <b>${TECHS.firestones.name}</b> (${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, poorten en torens; vlammen raken ook wie ernaast staat).`}</li>
+    </ul></div>`;
+}
+
 // Wat een priester doet (kathedraal): in gewone taal, met de getallen uit de regels
 function priestHelpHtml() {
   return `<div class="card"><h3>${icon('star')} Wat doet een priester?</h3>
@@ -1143,7 +1163,7 @@ function buildingInfo(app, live, b) {
   switch (b.type) {
     case 'tc': return trainHtml(app, live, b, ['villager']) + castleHtml(app, live, b);
     case 'barracks': case 'range': case 'stable': case 'workshop':
-      return trainHtml(app, live, b, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type));
+      return trainHtml(app, live, b, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type)) + (b.type === 'workshop' ? siegeHelpHtml(live) : '');
     case 'house': return `<div class="card"><dl class="kv"><dt>Bevolking door dit huis</dt><dd>+${5 * L}</dd><dt>Totale ruimte</dt><dd>${popCap(live)}</dd></dl></div>`;
     case 'farm': case 'lumber': case 'quarry': case 'goldmine': {
       const r = Object.keys(BUILDINGS[b.type].slots)[0];
@@ -1166,9 +1186,10 @@ function buildingInfo(app, live, b) {
       const top = TOWER.hp.length - 1;
       const n = Math.max(1, Math.min(top, L));
       return `<div class="card"><dl class="kv"><dt>Schade per pijl</dt><dd>${TOWER.dmg[n]}</dd>
-        <dt>Levens</dt><dd>${TOWER.hp[n]}</dd><dt>Bereik</dt><dd>${TOWER.range} passen</dd>
+        <dt>Levens</dt><dd>${TOWER.hp[n]}</dd><dt>Bereik</dt><dd>${dec(towerRange(n, techDone(live, 'xbow')))} tegels</dd>
         <dt>Schiet om de</dt><dd>${TOWER.rate / 1000} s</dd><dt>Verdediging (automatisch)</dt><dd>+${80 * L}</dd></dl>
-      <p class="small muted" style="margin:6px 0 0">Tijdens een veldslag schiet de toren op de dichtstbijzijnde vijand. Wordt hij gesloopt, dan verliest hij een niveau.</p></div>`;
+      <p class="small muted" style="margin:6px 0 0">Tijdens een veldslag schiet de toren op de dichtstbijzijnde vijand. Wordt hij gesloopt, dan verliest hij een niveau.
+      Een hogere toren schiet verder: een katapult schiet van ${dec(FB.ranged + FB.wallRange)} tegels ver op je muur; een toren vlak achter de muur raakt hem pas als zijn bereik groter is.</p></div>`;
     }
     case 'wall': {
       const n = (live.walls || []).length;
@@ -1829,7 +1850,7 @@ export function helpHtml(w, peaceEnd) {
     train je daar twee elite-eenheden die enkel jouw volk heeft:</p>
     <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${CIVS[c].units.map((k) => `<b>${UNITS[k].name}</b> (${UNITS[k].desc.charAt(0).toLowerCase()}${UNITS[k].desc.slice(1).replace(/\.$/, '')})`).join(' en ')}.</li>`).join('')}</ul>
     <h3>Vijf tijdperken</h3>
-    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen en de <b>Academie</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
+    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
     en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
     <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
@@ -1838,7 +1859,7 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Havenhuis</b> (vanaf het Brons): bouw het op een blauwe plek aan de vijver bij je dorp. Bouw er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]})
     en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje): een visser vangt ${FISH.rate} voedsel per uur, een boer haalt er ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.</li>
     <li><b>Smidse</b>: +5% aanval en verdediging per niveau, en betere uitrusting: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).</li>
-    <li><b>Academie</b>: onderzoek in vier soorten (voetvolk, schutters, ruiterij, stad), drie rijen diep. Geen ruwe kracht maar nieuwe vaardigheden:
+    <li><b>Academie</b>: onderzoek in vijf soorten (voetvolk, schutters, ruiterij, stad, belegering), tot drie rijen diep. Geen ruwe kracht maar nieuwe vaardigheden:
     ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.</li>
     <li><b>Kathedraal</b>: punten, een trouw die sneller herstelt, en <b>priesters</b>. Een priester vecht amper, maar geeft je soldaten moed:
     wie bij hem staat, verliest minder moed en slaat veel later op de vlucht (in een automatische slag: tot +${Math.round(PRIEST.auto * 100)}% kracht en geen angst voor olifanten).</li>
@@ -1917,6 +1938,7 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Moed</b>: het gouden balkje onder je vaandel. Een regiment dat zwaar verliest of omsingeld wordt, <b>slaat op de vlucht</b> (witte vlag) en luistert even niet;
     na wat rust hergroepeert het. Slaat een heel leger op de vlucht, dan is de slag verloren.</li>
     <li>Tactieken: stuur speerdragers op ruiters, laat schutters achter je voetvolk, val met ruiters in de flank, sloop torens met rammen of stenenwerpers, zoek een gat in de muur.
+    Een <b>katapult</b> schiet van ${dec(FB.ranged + FB.wallRange)} tegels ver op muren en torens, maar zo ver reiken ook de schutters op de muur (en torens vlak achter de muur vanaf niveau 2): bescherm hem.
     Als aanvaller kan je je op elk moment <b>terugtrekken</b>; na 10 minuten trekt je leger zich vanzelf terug.</li>
     <li><b>Wachttorens</b> (vanaf het Tijdperk van het Brons) schieten op de dichtstbijzijnde vijand. Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau.</li>
     <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Een open muur heeft een poort in het midden.</li></ul>

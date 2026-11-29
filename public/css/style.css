@@ -972,6 +972,9 @@ body.in-battle #toasts { top: 74px; }
 /* ---------- Academie, trouw en vazallen ---------- */
 .techgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .techline { display: flex; flex-direction: column; gap: 6px; }
+/* een soort met minder rijen (Belegering): over de hele breedte, de onderzoeken naast elkaar */
+.techline.short { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.techline.short .tl-head { grid-column: 1 / -1; }
 .tl-head { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 5px; color: #5a3a1e; }
 .tl-head .ic, .tl-head svg { width: 16px; height: 16px; }
 .tech { background: #fbf4e2; border: 1px solid #d8c39a; border-radius: 8px; padding: 6px 7px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
