@@ -1365,22 +1365,23 @@ function academy(s, st, L, civ, v = 0) {
   return A;
 }
 
-// Gildehuis: hoog koopmanshuis met een trapgevel; 2 een pakhuisje ernaast; 3 een erker met een eigen dakje;
-// 4 een klokkentorentje; 5 gouden sierstukken op de gevel en vaandels.
+// Gildehuis: hoog stenen koopmanshuis met een trapgevel en een pannendak, al vanaf niveau 1 (het is een gebouw van het
+// Gildentijdperk; zo ziet het er ook uit op het kaartje in het bouwmenu); 2 een pakhuisje ernaast; 3 een erker met een
+// eigen dakje; 4 een klokkentorentje; 5 gouden sierstukken op de gevel en vaandels.
 function guild(s, st, L) {
   const x0 = -0.32; const x1 = 0.3; const y0 = -0.36; const y1 = 0.2; const h = 0.82 + L * 0.08;
   s.box(x0 - 0.03, y0 - 0.03, 0, x1 + 0.03, y1 + 0.03, 0.1, mat.stone(st.base));
-  walls(s, st, x0, y0, x1, y1, 0.1, h, st.wall === 'timber' ? (L <= 1 ? { wall: 'timber' } : { wall: 'stone', c: '#b9a07a' }) : { wall: st.wall });
+  walls(s, st, x0, y0, x1, y1, 0.1, h, st.wall === 'timber' ? { wall: 'stone', c: L <= 1 ? '#c9b48e' : '#b9a07a' } : { wall: st.wall });
   let top = h + 0.42;
   if (st.roof === 'gable' || st.roof === 'greek' || st.roof === 'flat' || st.roof === 'crenel') {
-    s.gable(x0, y0, x1, y1, h, 0.42, 'y', L <= 1 ? mat.thatch(mat.wood('#7a5a34')) : mat.tiles(st.roofC || '#9a4630'), 0.03);
+    s.gable(x0, y0, x1, y1, h, 0.42, 'y', mat.tiles(st.roofC || '#9a4630'), 0.03);
     const m = st.wall === 'brick' ? mat.brick(st.stone) : mat.stone(st.roof === 'flat' ? '#d8bf8a' : '#c9b48e');
-    for (let k = 0; k < (L >= 2 ? 4 : 0); k++) { // trapgevel vanaf niveau 2
+    for (let k = 0; k < 4; k++) { // trapgevel
       const w = (x1 - x0) / 2 - k * 0.075;
       s.box(-0.01 - w, y1 - 0.02, h + k * 0.1, -0.01 + w, y1 + 0.03, h + (k + 1) * 0.1, m);
       if (L >= 5) for (const sx of [-1, 1]) s.ell(-0.01 + sx * w, y1 + 0.005, h + (k + 1) * 0.1 + 0.02, 0.018, 0.018, 0.022, mat.gold());
     }
-  } else top = roof(s, st, x0, y0, x1, y1, h, 0.42, 'y', { level: L });
+  } else top = roof(s, st, x0, y0, x1, y1, h, 0.42, 'y', { level: Math.max(2, L) });
   for (const a of [-0.26, -0.06, 0.14]) s.win('y', y1, a, a + 0.12, 0.1, 0.34, mat.plain('#2a2018'));
   for (let z = 0.45; z + 0.18 < h; z += 0.24) for (const a of [-0.24, -0.02, 0.18]) window2(s, 'y', y1, a, z, 0.08, 0.15);
   for (let z = 0.45; z + 0.18 < h; z += 0.24) window2(s, 'x', x1, -0.12, z, 0.1, 0.15);
