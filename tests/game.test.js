@@ -2621,6 +2621,7 @@ test('replay: de nagespeelde slag eindigt exact zoals het rapport (winnaar en ge
     [{ sword: 100, archer: 60, knight: 30, ram: 6 }, { spear: 60, archer: 50, sword: 30 }, true],
     [{ sword: 30, archer: 10, priest: 4 }, { spear: 20, archer: 10, priest: 2 }, true],
     [{ spear: 20, rider: 8, priest: 3 }, { sword: 18, archer: 12, priest: 3 }, false],
+    [{ sword: 30, archer: 10, catapult: 3 }, { spear: 15, archer: 12 }, true],
   ];
   for (const [att, def, walls] of cases) {
     const town = siegeTown({ walls });
@@ -2823,4 +2824,59 @@ test('priester: in de live slag moed voor wie bij hem staat, de computer laat he
   for (let t = 2000; t <= 40000; t += 700) { stepTo(a, t); stepTo(b, t); b = JSON.parse(JSON.stringify(b)); }
   assert.equal(JSON.stringify(a.units), JSON.stringify(b.units));
   assert.equal(JSON.stringify(a.regs), JSON.stringify(b.regs));
+});
+
+// ---------- katapult (belegwerkplaats, onderzoek in de Academie) ----------
+import { TECHS as TK2, towerRange, CATAPULT } from '../public/shared/rules.js';
+import { checkResearch as cRes } from '../public/shared/sim.js';
+
+test('katapult: onderzoek nodig om te bouwen, brandende projectielen daarna; telt tegen muren in de automatische slag', () => {
+  assert.equal(TK2.catapult.line, 'siege'); assert.equal(TK2.firestones.row, 2);
+  const s = bigTown(5);
+  s.res = { food: 1e5, wood: 1e5, stone: 1e5, gold: 1e5 };
+  s.tech = {};
+  assert.match(cTrain(s, 'catapult', 1), /onderzoek Katapult/);
+  addB(s, 'academy', 3, 8, 8);
+  assert.match(cRes(s, 'firestones') || '', /Onderzoek eerst Katapult/);
+  s.tech.catapult = 1;
+  addB(s, 'workshop', 1, 8, 10);
+  assert.equal(cTrain(s, 'catapult', 2), null);
+  // automatische slag: 4 katapulten slaan een bres zoals 6 rammen; met vuur meer
+  const g = [{ key: 'home', units: { spear: 5 } }];
+  const r = rbP({ attUnits: { sword: 60, ram: 4 }, groups: g, wall: 3 });
+  const c = rbP({ attUnits: { sword: 60, catapult: 4 }, groups: g, wall: 3 });
+  const f = rbP({ attUnits: { sword: 60, catapult: 4 }, groups: g, wall: 3, attTech: { catapult: 1, firestones: 1 } });
+  assert.ok(c.wallDamage >= r.wallDamage, `katapulten ${c.wallDamage} >= rammen ${r.wallDamage}`);
+  assert.ok(f.D < c.D, 'brandende projectielen: de muur verdedigt minder');
+  // torens: hoger niveau = verder
+  assert.ok(towerRange(3) > towerRange(1)); assert.equal(towerRange(1, true), towerRange(1) + 1);
+});
+
+test('katapult: schiet van op afstand op de muur (zo ver als een schutter op de muur), vuur raakt ook wie ernaast staat, deterministisch', () => {
+  const mk = (techA = {}) => createBattle({ kind: 'town', att: { sword: 20, archer: 6, catapult: 3 }, defGroups: [{ key: 'home', units: { spear: 10, archer: 10 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0.2 }, aiAtt: true, aiDef: true, now: 0, techA });
+  const st = mk();
+  let far = 0; let wallShots = 0; let hitBack = false;
+  for (let t = 2000; t < FB.maxMs + 100000 && st.over == null; t += 500) {
+    stepTo(st, t);
+    for (const u of st.units) {
+      if (u.k !== 'catapult' || u.s !== 0) continue;
+      if (u.at > t - 500 && st.walls.some((w) => w.i + 0.5 === u.ax && w.j + 0.5 === u.ay)) { wallShots++; if (Math.hypot(u.ax - u.x, u.ay - u.y) > 4.5) far++; }
+      if (u.hp < u.hp0 * (u.n || 1)) hitBack = true;
+    }
+  }
+  assert.ok(wallShots > 0, 'katapulten beschieten de muur');
+  assert.ok(far >= wallShots * 0.8, `van op afstand: ${far}/${wallShots}`);
+  assert.ok(hitBack, 'de verdedigers raken de katapulten (schutters op de muur, torens)');
+  assert.ok(st.walls.some((w) => w.hp <= 0), 'een bres');
+  // brandende projectielen: soldaten naast de inslag krijgen vlammen
+  const a = mk({ catapult: 1, firestones: 1 });
+  const hp0 = a.units.filter((u) => u.s === 1).reduce((x, u) => x + u.hp, 0);
+  stepTo(a, 60000);
+  assert.ok(a.units.filter((u) => u.s === 1).reduce((x, u) => x + u.hp, 0) < hp0);
+  assert.ok(CATAPULT.fire > 1);
+  // determinisme
+  let p = mk({ catapult: 1, firestones: 1 }); let q = mk({ catapult: 1, firestones: 1 });
+  for (let t = 2000; t <= 50000; t += 900) { stepTo(p, t); stepTo(q, t); q = JSON.parse(JSON.stringify(q)); }
+  assert.equal(JSON.stringify(p.units), JSON.stringify(q.units));
+  assert.equal(JSON.stringify(p.walls), JSON.stringify(q.walls));
 });

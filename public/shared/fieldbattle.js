@@ -12,7 +12,7 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, towerRange } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, age as townAge } from './sim.js';
@@ -66,6 +66,8 @@ const R3 = (v) => Math.round(v * 1000) / 1000;
 const K = (k) => UNITS[k] || {};
 export const isRangedK = (k) => k === 'tower' || !!K(k).ranged;
 const isSiege = (k) => k === 'ram' || !!K(k).siege;
+// geschut: katapult en stenenwerper schieten van op afstand op muren, poorten en torens
+const isArt = (k) => !!K(k).artillery;
 const isCav = (k) => K(k).type === 'cav';
 const climbs = (k) => !isCav(k) && !isSiege(k); // mag op de muur
 const meleeK = (k) => !isRangedK(k) && k !== 'ram';
@@ -82,9 +84,9 @@ export const aliveN = (u) => Math.max(0, Math.min(u.n || 1, Math.ceil(u.hp / u.h
 export const wallHp = (L) => 160 + 90 * Math.max(1, L);
 
 const ORDER = ['ram', 'elephant', 'samurai', 'hoplite', 'lionguard', 'immortal', 'sword', 'spear', 'villager', 'barbarian',
-  'knight', 'chariot', 'camel', 'rider', 'scout', 'yabusame', 'peltast', 'archer', 'stonethrower'];
+  'knight', 'chariot', 'camel', 'rider', 'scout', 'yabusame', 'peltast', 'archer', 'stonethrower', 'catapult'];
 const rank = (k) => { const i = ORDER.indexOf(k); return i < 0 ? 10 : i; };
-export const role = (k) => (k === 'ram' || k === 'stonethrower' ? 'siege' : isRangedK(k) ? 'rng' : isCav(k) ? 'cav' : 'inf');
+export const role = (k) => (k === 'ram' || isArt(k) ? 'siege' : isRangedK(k) ? 'rng' : isCav(k) ? 'cav' : 'inf');
 
 // ---------- formaties ----------
 // gap = tussenruimte (tegels); de effecten: dealt = schade die ze doen, taken = schade die ze krijgen in een
@@ -1203,7 +1205,8 @@ function fitWidth(regs, M, w) {
 // ---------- de slag zelf ----------
 function reachOf(st, nv, u, e) {
   let r;
-  if (u.k === 'tower') r = TOWER.range + (TK(st, u.s, 'xbow') ? 1 : 0);
+  if (u.k === 'tower') r = towerRange(u.L, TK(st, u.s, 'xbow')); // hogere torens schieten verder
+  else if (u.k === 'catapult') return FB.ranged + FB.wallRange; // zo ver als een schutter op de muur (ook tegen muren en torens)
   else if (u.k === 'stonethrower') r = FB.siegeRange;
   else if (isRangedK(u.k)) r = FB.ranged + (onWall(st, nv, u) ? FB.wallRange : 0) + (TK(st, u.s, 'yew') ? 1 : 0);
   else r = FB.melee;
@@ -1229,9 +1232,11 @@ function damage(st, nv, u, e) {
   const n = aliveN(u);
   // vuurpijlen: schutters doen veel meer schade aan muren, poorten, torens en rammen
   const fire = isRangedK(u.k) && !isSiege(u.k) && u.k !== 'tower' && TK(st, u.s, 'firearrows') ? 1.6 : 1;
+  // brandende projectielen (onderzoek): geschut doet meer schade aan muren, poorten en torens
+  const burn = isArt(u.k) && TK(st, u.s, 'firestones') ? CATAPULT.fire : 1;
   if (e.wall) {
     const base = K(u.k).dmg || 2;
-    const f = u.k === 'ram' ? 8 : u.k === 'stonethrower' ? 1.6 : isRangedK(u.k) ? 0.08 * fire : 0.3;
+    const f = u.k === 'ram' ? 8 : isArt(u.k) ? 1.6 * burn : isRangedK(u.k) ? 0.08 * fire : 0.3;
     return base * f * n * mult;
   }
   const re = regOf(st, e); const fe = fxOf(re);
@@ -1241,7 +1246,7 @@ function damage(st, nv, u, e) {
     const def = K(e.k).def ? K(e.k).def.rng : 10;
     return TOWER.dmg[u.L] * (TK(st, u.s, 'xbow') ? 1.2 : 1) * (FIELD.armorK / (FIELD.armorK + def)) * cover(st, nv, e) * (fe.missile || 1) * shield;
   }
-  if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 : isRangedK(u.k) ? 0.15 * fire : 0.5);
+  if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 * burn : isRangedK(u.k) ? 0.15 * fire : 0.5);
   let d = hitDamage(u.k, e.k, mult) * counter(u.k, e.k) * n * FB.pace;
   if (isRangedK(u.k)) return d * cover(st, nv, e) * (onWall(st, nv, u) ? 1.15 : 1) * (fe.missile || 1) * shield * (e.k === 'ram' ? fire : 1);
   const ru = regOf(st, u); const fu = fxOf(ru);
@@ -1387,6 +1392,7 @@ function hit(st, nv, u, e, bt) {
   u.cd = u.k === 'tower' ? TOWER.rate : K(u.k).rate || 1500;
   if (isRangedK(u.k) && u.k !== 'tower' && !isSiege(u.k) && TK(st, u.s, 'volley')) u.cd = Math.round(u.cd * 0.85); // pijlenregen
   u.at = bt; u.ax = R3(e.wall ? e.i + 0.5 : e.x); u.ay = R3(e.wall ? e.j + 0.5 : e.y);
+  if (isArt(u.k) && TK(st, u.s, 'firestones')) burnSplash(st, nv, u, e, bt);
   if (e.wall) { if (e.hp <= 0) breakWall(st, e, bt); return; }
   if (e.hp <= 0) { e.died = bt; return; }
   // wie geraakt wordt terwijl hij op zijn plek staat, slaat terug
@@ -1397,6 +1403,18 @@ function hit(st, nv, u, e, bt) {
     const vx = u.x - e.x; const vy = u.y - e.y; const vl = Math.sqrt(vx * vx + vy * vy) || 1;
     const dot = (vx * re.fx + vy * re.fy) / vl;
     if (dot < 0.3) re.mo = R3(Math.max(0, (re.mo ?? 100) - moLoss(st, re, dot < -0.45 ? 1.2 : 0.5)));
+  }
+}
+
+// brandende projectielen: de vlammen raken ook vijanden vlak bij de inslag (ook schutters op het geraakte muurstuk)
+function burnSplash(st, nv, u, e, bt) {
+  const x = u.ax; const y = u.ay; const R2 = CATAPULT.splash * CATAPULT.splash;
+  for (const o of st.units) {
+    if (o === e || o.s === u.s || o.hp <= 0 || !mobile(o) || SQ(o.x - x) + SQ(o.y - y) > R2) continue;
+    const sd = damage(st, nv, u, o) * CATAPULT.splashK;
+    if (sd <= 0) continue;
+    o.hp = R3(Math.max(0, o.hp - (st.fate ? fateCap(st, o, sd) : sd)));
+    if (o.hp <= 0) o.died = bt;
   }
 }
 
@@ -1496,7 +1514,8 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
   if (u.mv) u.mv = u.mv > 0.02 ? R3(u.mv * 0.9) : 0;
   if (u.k === 'tower') {
     let e = u.tg != null ? byId.get(u.tg) : null;
-    if (!e || e.hp <= 0 || dist(u, e) > TOWER.range || fateSkip(st, u, e)) e = pickEnemy(st, nv, u, alive, TOWER.range);
+    const tr = reachOf(st, nv, u, null);
+    if (!e || e.hp <= 0 || dist(u, e) > tr || fateSkip(st, u, e)) e = pickEnemy(st, nv, u, alive, tr);
     u.tg = e ? e.id : null;
     if (e && u.cd <= 0) hit(st, nv, u, e, bt);
     return;
