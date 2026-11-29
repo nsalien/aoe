@@ -2880,3 +2880,112 @@ test('katapult: schiet van op afstand op de muur (zo ver als een schutter op de 
   assert.equal(JSON.stringify(p.units), JSON.stringify(q.units));
   assert.equal(JSON.stringify(p.walls), JSON.stringify(q.walls));
 });
+
+// ---------- open veldslag: een aanval onderweg tegemoet gaan ----------
+import { interceptPlan as icPlan } from '../public/shared/battle.js';
+
+test('open veldslag: het ontmoetingspunt ligt tussen het leger en de stad, vóór de aankomst', () => {
+  const m = { fx: 0, fy: 0, tx: 20, ty: 0, dep: 0, arr: 20 * 3600000 / 8 }; // 20 tegels aan 8 tegels/uur
+  const p = icPlan(m, { x: 20, y: 0 }, 8, m.arr / 2, 1); // halverwege vertrekt de verdediger even snel
+  assert.ok(Math.abs(p.x - 15) < 0.01 && p.y === 0, `midden tussen leger (10) en stad (20): ${p.x}`);
+  assert.ok(p.at > m.arr / 2 && p.at < m.arr);
+  const slow = icPlan(m, { x: 20, y: 0 }, 2, m.arr / 2, 1);
+  assert.ok(slow.x > p.x, 'tragere verdedigers ontmoeten het leger dichter bij de stad');
+});
+
+test('open veldslag: tegemoet gaan, verliezen of winnen, doorstoten of terugkeren (echte routes)', async () => {
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const call = async (method, path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+    if (cookie) headers.cookie = cookie;
+    const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+    return { status: res.status, data: await res.json() };
+  };
+  const reg = async (name, civ) => {
+    const headers = { 'content-type': 'application/json' };
+    const res = await handle({ request: new Request('http://x/api/register', { method: 'POST', headers, body: JSON.stringify({ name, password: 'geheim123', civ }) }), env });
+    return { cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 7, bots: 0 })).status, 200);
+  const a = await reg('Anna', 'egypt'); const b = await reg('Bert', 'greece'); const c = await reg('Cees', 'persia');
+  const now = Date.now();
+  const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+  const one = (q, ...v) => db.raw.prepare(q).get(...v);
+  sql('UPDATE world SET start_at = ?', now - 3 * 86400000);
+  sql('UPDATE players SET created_at = ?', now - 2 * 86400000);
+  sql("UPDATE towns SET state = json_set(state, '$.units.spear', 20, '$.units.archer', 6, '$.units.sword', 30)");
+  const bert = one("SELECT t.id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Bert'").id;
+  // 1. Anna valt Bert aan; Bert stuurt 30 zwaardvechters tegemoet
+  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 15, archer: 6 } }, a.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const A = one("SELECT * FROM marches WHERE kind = 'attack'");
+  assert.equal((await call('POST', '/intercept', { march: A.id, units: { spear: 1 } }, a.cookie)).status, 400, 'enkel de verdediger');
+  r = await call('POST', '/intercept', { march: A.id, units: { sword: 30, noble: 1 } }, b.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(r.data.meetAt > now && r.data.meetAt < A.arrive_at, 'ontmoeting vóór de aankomst');
+  assert.equal((await call('POST', '/intercept', { march: A.id, units: { spear: 2 } }, b.cookie)).status, 400, 'niet twee keer');
+  const I = one("SELECT * FROM marches WHERE kind = 'intercept'");
+  assert.equal(I.target_kind, 'march'); assert.equal(I.target_id, A.id);
+  assert.deepEqual(JSON.parse(I.units), { sword: 30 }, 'geen edelman');
+  assert.equal(JSON.parse(one('SELECT state FROM towns WHERE id = ?', bert).state).units.sword || 0, 0, 'uit de stad vertrokken');
+  // Anna ziet de troepen die haar leger tegemoet gaan (vijandig, zonder aantallen)
+  const seen = (await call('GET', '/state', null, a.cookie)).data.marches.find((m) => m.kind === 'intercept');
+  assert.ok(seen && !seen.ally && seen.units == null && seen.to.kind === 'march');
+  // 2. niemand online: de slag wordt automatisch uitgerekend als ze elkaar ontmoeten; Bert wint
+  sql('UPDATE players SET last_seen = 0');
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", now - 600000, now - 1000);
+  await call('GET', '/state', null, c.cookie);
+  assert.equal(one("SELECT COUNT(*) AS n FROM marches WHERE kind = 'attack' AND status = 'out'").n, 0, 'de aanval is gestopt');
+  const back = one("SELECT * FROM marches WHERE kind = 'intercept'");
+  assert.equal(back.status, 'back');
+  assert.ok(Object.values(JSON.parse(back.res)).some((v) => v > 0), 'krijgsbuit mee naar huis');
+  const reps = (await call('GET', '/reports', null, b.cookie)).data.reports;
+  const rep = (await call('GET', `/report?id=${reps.find((x) => /Open veldslag gewonnen/.test(x.title)).id}`, null, b.cookie)).data.report;
+  assert.equal(rep.data.type, 'field'); assert.equal(rep.data.attWins, false);
+  const rec = (await call('GET', `/replay?id=${rep.data.replay}`, null, a.cookie)).data.replay;
+  assert.equal(rec.kind, 'field');
+  const st = replayBattle(rec);
+  assert.equal(st.kind, 'field');
+  stepTo(st, FATE.end + 60000);
+  assert.equal(battleOutcome(st).attWins, false, 'de replay eindigt zoals het rapport');
+  // 3. Anna valt opnieuw aan; Bert stuurt maar 2 speerdragers: Anna wint en trekt verder naar de stad
+  sql("DELETE FROM marches");
+  sql("UPDATE towns SET state = json_set(state, '$.units.spear', 20, '$.units.archer', 6)");
+  r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 15, archer: 6 } }, a.cookie);
+  const A2 = one("SELECT * FROM marches WHERE kind = 'attack'");
+  assert.equal((await call('POST', '/march/turnback', { id: A2.id }, a.cookie)).status, 400, 'terugkeren kan pas na een open slag');
+  await call('POST', '/intercept', { march: A2.id, units: { spear: 2 } }, b.cookie);
+  sql('UPDATE players SET last_seen = 0');
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", now - 600000, now - 1000);
+  await call('GET', '/state', null, c.cookie);
+  const go = one('SELECT * FROM marches WHERE id = ?', A2.id);
+  assert.equal(go.status, 'out'); assert.equal(go.fought, 1);
+  assert.ok(go.arrive_at > Date.now(), 'nog onderweg naar de stad');
+  assert.equal(one("SELECT COUNT(*) AS n FROM marches WHERE kind = 'intercept'").n, 0, 'de onderscheppers sneuvelden');
+  // Anna beslist terug te keren
+  r = await call('POST', '/march/turnback', { id: A2.id }, a.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(one('SELECT status FROM marches WHERE id = ?', A2.id).status, 'back');
+  // 4. beide online: eerst kiezen; zelf besturen geeft een open slagveld, een verlaten slag wordt afgerond
+  sql("DELETE FROM marches");
+  sql("UPDATE towns SET state = json_set(state, '$.units.spear', 20, '$.units.archer', 6)");
+  r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 10 } }, a.cookie);
+  const A3 = one("SELECT * FROM marches WHERE kind = 'attack'");
+  await call('POST', '/intercept', { march: A3.id, units: { spear: 10, archer: 6 } }, b.cookie);
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", Date.now() - 600000, Date.now() - 1000);
+  await call('GET', '/state', null, b.cookie);
+  const bt = one("SELECT * FROM battles WHERE target_kind = 'field'");
+  assert.ok(bt, 'keuze: zelf besturen of automatisch');
+  assert.equal(one('SELECT status FROM marches WHERE id = ?', A3.id).status, 'battle');
+  await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, b.cookie);
+  await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
+  const live = (await call('GET', `/battle?id=${bt.id}`, null, b.cookie)).data.battle;
+  assert.equal(live.status, 'live'); assert.equal(live.kind, 'field'); assert.equal(live.state.kind, 'field');
+  assert.ok(live.state.meta.view.field, 'open veld in de browser');
+  sql('UPDATE battles SET updated_at = ?', Date.now() - FB.staleMs - 1000);
+  await call('GET', '/state', null, c.cookie);
+  assert.equal(one('SELECT status FROM battles WHERE id = ?', bt.id).status, 'done');
+  assert.notEqual(one("SELECT COUNT(*) AS n FROM marches WHERE status = 'battle'").n, 1, 'geen leger blijft hangen');
+  assert.equal(one("SELECT COUNT(*) AS n FROM marches WHERE status = 'battle'").n, 0);
+});

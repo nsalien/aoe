@@ -193,3 +193,20 @@ export function slowestSpeed(units, tech = null) {
   }
   return s === Infinity ? 0 : s;
 }
+
+// ---------- open veldslag: een aanval onderweg tegemoet gaan ----------
+// Reistijd in ms voor een afstand (tegels) aan een snelheid (tegels per uur) bij wereldsnelheid ws (zoals travelMs op de server).
+export const travelTime = (dist, speed, ws = 1) => Math.max(10000, Math.round((dist / speed) * 3600000 / ws));
+// Waar en wanneer troepen uit stad 'home' (x, y) een aanval m ontmoeten die van (fx, fy) naar (tx, ty) trekt tussen dep en arr.
+// speed = tempo van de traagste uit je groep. Ze lopen recht naar het leger toe; het leger loopt verder naar je stad.
+// Geeft { at, x, y, left (tijd tot de aanval aankomt) }; x, y in dezelfde tegelcoördinaten als de mars.
+export function interceptPlan(m, home, speed, now, ws = 1) {
+  const span = Math.max(1, m.arr - m.dep);
+  const f0 = Math.min(1, Math.max(0, (now - m.dep) / span));
+  const px = m.fx + (m.tx - m.fx) * f0; const py = m.fy + (m.ty - m.fy) * f0;
+  const left = Math.max(0, m.arr - now);
+  const td = travelTime(Math.hypot(px - home.x, py - home.y), speed, ws);
+  const f = left / (left + td);
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  return { at: now + Math.round(f * td), x: r3(home.x + (px - home.x) * f), y: r3(home.y + (py - home.y) * f), left };
+}
