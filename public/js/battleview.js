@@ -19,13 +19,17 @@ const doing = (r) => (r.st === 'rout' ? 'vlucht' : r.st === 'move' ? 'loopt' : r
 // ---------- keuzevenster: zelf besturen of automatisch ----------
 export function askHtml(b, now) {
   const att = b.role === 'att';
-  const camp = b.kind === 'camp';
+  const camp = b.kind === 'camp'; const field = b.kind === 'field';
   const left = Math.max(0, b.chooseUntil - now);
-  const head = att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
-  const text = att
-    ? (camp ? 'Stel je regimenten op en val het kamp zelf aan, of laat het gevecht automatisch uitrekenen.'
-      : 'Bestuur de belegering zelf: stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein. Of laat het gevecht automatisch uitrekenen.')
-    : 'Verdedig je stad zelf: zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort. Of laat de verdediging haar gang gaan.';
+  const head = field ? (att ? 'Je leger wordt onderweg tegengehouden!' : `Je troepen staan tegenover het leger${b.attName ? ` van ${esc(b.attName)}` : ''}!`)
+    : att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
+  const text = field
+    ? (att ? 'Een open veldslag, zonder muren of torens. Win je, dan kan je met wat overblijft verder naar de stad (of terugkeren). Bestuur de slag zelf of laat hem automatisch uitrekenen.'
+      : 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard. Bestuur de slag zelf of laat hem automatisch uitrekenen.')
+    : att
+      ? (camp ? 'Stel je regimenten op en val het kamp zelf aan, of laat het gevecht automatisch uitrekenen.'
+        : 'Bestuur de belegering zelf: stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein. Of laat het gevecht automatisch uitrekenen.')
+      : 'Verdedig je stad zelf: zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort. Of laat de verdediging haar gang gaan.';
   return `<div class="bt-ask-card" role="dialog" aria-modal="true">
     <div class="bt-ask-crest">${icon('swords')}</div>
     <h2>${head}</h2>
@@ -608,7 +612,9 @@ export class BattleView {
     const raid = this.b.kind === 'raid' || r.raid;
     const text = raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
-      : `${r.retreat ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
+      : this.b.kind === 'field'
+        ? `${r.retreat ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
+        : `${r.retreat ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
       <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
@@ -637,6 +643,7 @@ export class BattleView {
     const bounty = won ? resPills(r.bounty) : '';
     const raid = rec.kind === 'raid'; const camp = rec.kind === 'camp';
     const text = raid ? (won ? 'Je dorp hield stand tegen de barbaren!' : 'De barbaren braken door en plunderden je dorp.')
+      : rec.kind === 'field' ? (att ? (won ? 'Je leger won de open veldslag.' : 'Je leger werd onderweg verslagen.') : (won ? 'Je troepen hielden het vijandelijke leger tegen.' : 'Het vijandelijke leger won de open veldslag.'))
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
         : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.');
     const hours = rec.until ? Math.max(0, Math.ceil((rec.until - Date.now()) / 3600000)) : 0;

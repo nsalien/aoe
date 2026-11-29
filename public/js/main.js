@@ -440,7 +440,8 @@ function handleBattles(data, first) {
     knownBattles.set(b.id, b.status);
     const mine = b.role === 'att' ? b.attMode : b.defMode;
     if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
-    if (!prev && b.status !== 'done' && b.role === 'def') toast(`${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
+    if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
+    else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
     if (b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inLiveBattle()) { askedBattles.add(b.id); showAsk(b); }
     // de tegenpartij koos om zelf te besturen: bekijk of neem alsnog het bevel over
     if (b.status === 'live' && prev && prev !== 'live' && mine !== 'manual' && !inLiveBattle()) {
@@ -1817,10 +1818,35 @@ const actions = {
     const i = document.querySelector(`[data-send-unit="${el.dataset.unit}"]`);
     if (i) { i.value = el.dataset.n; updateSendSummary(); }
   },
+  // open veldslag: een aanval op je stad tegemoet gaan (venster met troepen kiezen, zoals bij een aanval)
+  intercept(el) {
+    const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
+    if (!m) return;
+    openSend({ kind: 'march', id: m.id, name: `het leger van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
+  },
+  async turnback(el) {
+    if (!confirm('Je leger keert terug naar huis in plaats van verder te trekken naar de stad. Zeker?')) return;
+    const r = await act('/march/turnback', { id: Number(el.dataset.id) }, 'Je leger keert terug naar huis');
+    if (r) { await refresh(); if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); } }
+  },
   async dosend(el) {
     const { units, res } = readSend();
     const kind = el.dataset.kind;
     const t = sendCtx.target;
+    if (kind === 'intercept') {
+      el.disabled = true;
+      try {
+        await post('/intercept', { march: t.id, units });
+        toast('Je troepen gaan het leger tegemoet!', 'ok');
+        closeModal();
+        await refresh();
+        if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
+      } catch (e) {
+        toast(e.message, 'err');
+        el.disabled = false;
+      }
+      return;
+    }
     if (t.betray && !confirm(`${t.player || 'Deze speler'} is je bondgenoot. Wil je hem echt verraden en ${kind === 'scout' ? 'verkennen' : 'aanvallen'}?`)) return;
     el.disabled = true;
     try {
