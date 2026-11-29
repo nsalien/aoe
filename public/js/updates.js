@@ -13,6 +13,40 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 10,
+    at: '2026-11-29T12:30:00+01:00',
+    tag: 'Uitleg',
+    icon: 'star',
+    title: 'Het gildehuis uitgelegd, en wat brengt de Kroontijd?',
+    intro: 'Je kan in het gildehuis niets maken: het werkt vanzelf. Dat staat er nu duidelijk bij, samen met wat het je per uur '
+      + 'oplevert. Het gildehuis ziet er ook meteen uit als een echt gildehuis, en je ziet beter wat een nieuw tijdperk brengt.',
+    body: [
+      {
+        h: 'Hoe werkt het gildehuis?', icon: 'star',
+        p: ['Het gildehuis traint geen troepen en maakt niets. Zolang het staat, brengen al je werkende dorpelingen in de stad '
+          + '(ook de vissers) <b>3% meer voedsel, hout, steen en goud op per niveau</b>. Op niveau 4 is dat 12%, op niveau 5 15%.',
+        'Tik je erop, dan zie je hoeveel het je nu per uur extra oplevert en hoe groot al je bonussen samen zijn (molen erbij). '
+          + 'De molen werkt op dezelfde manier, maar enkel voor voedsel.'],
+      },
+      {
+        h: 'Een echt gildehuis', icon: 'castle',
+        p: 'Al vanaf niveau 1 een hoog stenen koopmanshuis met een <b>trapgevel</b> en een pannendak, zoals op het kaartje in het '
+          + 'bouwmenu (vroeger was dat pas vanaf niveau 2; niveau 1 was vakwerk met een rieten dak). Daarna komen er per niveau een '
+          + 'pakhuis, een erker en een galerij, een klokkentoren en gouden sierstukken bij.',
+      },
+      {
+        h: 'Wat brengt een nieuw tijdperk?', icon: 'crown',
+        ul: [
+          'Tik op je <b>stadscentrum</b>: onder <i>Nieuw in het …</i> staan de nieuwe gebouwen en eenheden met een plaatje, en alles wat er verder verandert.',
+          'In het <b>bouwmenu</b> staat op gebouwen van een later tijdperk een label, bv. <b>Kroontijd</b> op het Adelshof en de kathedraal.',
+          '<b>De Kroontijd</b> brengt: het <b>Adelshof</b> en de <b>edelman</b> (andere steden tot vazal maken), de <b>kathedraal</b> '
+            + '(trouw en punten), <b>niveau 5</b> voor bijna alle gebouwen, de derde rij onderzoek in de <b>Academie</b>, +10% opbrengst, '
+            + 'meer buit per soldaat, meer bevolking en opslag, grotere vondsten en ruim 2.500 punten. Let op: het barbarenkamp en de overvallen worden ook groter.',
+        ],
+      },
+    ],
+  },
+  {
     id: 9,
     at: '2026-11-29T12:00:00+01:00',
     tag: 'Grafisch',
