@@ -64,7 +64,17 @@ Daarom:
   `PRIEST.rout` i.p.v. `FB.rout`, moed `regen`× sneller terug. `isSup(k)`: priesters staan in `groupPlan` achter de schutters
   en worden door de AI niet in de aanval gestuurd maar volgen het grootste eigen regiment (`aiFollow`). Vaandel: zon-teken
   (`glyph` 'sup') en een gouden puntje bij `r.bl` (`siegeview.js`). Uitzicht: `look: 'priest'`, `weapon: 'staff'` (`troops.js`,
-  `figmodels.js`, `figures.js`). De oefenslag (`PRACTICE`) heeft 2 priesters per kant. **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
+  `figmodels.js`, `figures.js`). De oefenslag (`PRACTICE`) heeft 2 priesters per kant.
+  **Katapult** (`UNITS.catapult`, belegwerkplaats, `tech: 'catapult'` = vraagt dat onderzoek, `checkTrain`; `artillery: true` zoals
+  de stenenwerper, `walls: 1.5`): onderzoekssoort **Belegering** (`siege`, 2 rijen: `catapult`, `firestones`; de UI loopt per soort
+  over de bestaande rijen: `lineTechs`/`rowNames` in `ui.js`, CSS `.techline.short`). Live slag: `isArt(k)` → rol 'siege' (zelfde AI
+  als ram/stenenwerper: `breachWall`, torens); bereik `FB.ranged + FB.wallRange` (= schutter op de muur, zonder bonus voor grote
+  doelwitten), dus de schutters op de muur raken hem ook. Torens: bereik per niveau `TOWER.range[L]` via `towerRange(L, xbow)`.
+  Brandende projectielen: schade aan muur/toren × `CATAPULT.fire` en `burnSplash` (vijanden binnen `CATAPULT.splash` van de
+  inslag krijgen `splashK` × de schade die de katapult hen zou doen; met `fateCap` in een replay). Automatische slag:
+  `wallBreakers(units, ta.siegeWalls)`. Tekenen: 3D-figuur soort `c` (`catapult` in `figmodels.js`, arm `CAT_ANG`, `L.fire` =
+  brandende kei; `fire` staat in `FIG_KEYS`), `FIG.catapult3d`, `A.catapult` (getekende terugval/kaartje), projectiel
+  `A.shot(..., 'firestone')`, inslag met vlammen in `siegeview.js`. Oefenslag: 1 ram + 1 katapult. **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
   `s.research` (`doResearch`/`checkResearch`, klaar in `advance()`); in de automatische slag via `auto` → `techMods` (`battle.js`:
   `attTech`/`defTech`), in de live slag via `st.tk` en `TK()` (`fieldbattle.js`; schildmuur, vuurpijlen, taxusboog, pijlenregen,
   hoefijzers `reg.sp`, lansen, flankrit, krijgsdrill `moLoss`, strijdkreet, kokende pek `pourPitch` → `g.pt`, torenkruisbogen,

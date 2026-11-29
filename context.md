@@ -69,6 +69,11 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
   edelman in het Adelshof (één per niveau, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u + kathedraal 1/u per
   niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u schild).
+- **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
+  320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van 6 tegels (= schutter op de
+  muur) op muren, poorten en torens; torens schieten 6/6,5/7/7,5/8 tegels per niveau (+1 met torenkruisbogen), dus een toren
+  vlak achter de muur raakt hem vanaf niveau 2. Vuur: ×1,5 schade aan muren/torens + vlammen rond de inslag (35%).
+  Gemeten (3 katapulten + 20 zwaard tegen een stenen muur): eerste bres na ±26 s (met vuur ±19 s; 3 rammen ±31 s).
 - **Priester** (kathedraal, Kroontijd, 100 voedsel + 180 goud, 1 bevolking, hp 45, vecht amper): live slag = regimenten binnen 5 tegels
   van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
   priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
@@ -682,6 +687,13 @@ minuut een bot aan de beurt als niemand online is.
     live slag (`blessTick`, `r.bl`, `aiFollow`), 3D/2D-figuur, kathedraalpaneel met uitleg (`priestHelpHtml`), oefenslag met 2
     priesters per kant. Bots trainen (nog) geen priesters. Tests: geloof in de automatische slag, trainen, live slag (zegen, volgen,
     nooit in de aanval, deterministisch), replay met priesters. Nieuwsartikel nr. 11. Nagekeken in het spel (kathedraal, oefenslag).
+
+74. **Katapult** (gevraagd: "naast een ram ook een katapult die van op afstand de muur kapotschiet, heel traag; eerst onderzoek in
+    de Academie, daarna nog een upgrade met brandende projectielen; de afstand is ook die van boogschutters op de muur en van torens
+    vlak achter de muur, afhankelijk van hun niveau"). Zie §3 en CLAUDE.md. Nieuwe onderzoekssoort Belegering (2 rijen), torenbereik per
+    niveau, 3D-model met schietbeweging, oefenslag met een katapult. Bots bouwen (nog) geen katapulten. Tests: onderzoek nodig,
+    automatische slag, live slag (van op afstand, terug geraakt, bres, vlammen, deterministisch), replay. Nieuwsartikel nr. 12.
+    Nagekeken in het spel (Academie, belegwerkplaats, oefenslag op pc en gsm).
 
 ## 8. Bekende beperkingen en ideeën
 
