@@ -334,7 +334,7 @@ export class SiegeView extends TownView {
     this.figure(ctx, u, x + lx, y, t, moving || (swing > 0 && atk == null), dir, color, atk);
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
-    const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' ? 28 : 32;
+    const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' ? 30 : 32;
     if (u.hp < max - 0.01) {
       const bw = u.k === 'elephant' ? 20 : 13;
       const frac = Math.max(0, u.hp / max);
@@ -361,6 +361,7 @@ export class SiegeView extends TownView {
     const flip = dir < 0;
     if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
     if (k === 'stonethrower') A.stoneThrower(ctx, x, y, 0.8, t);
+    else if (k === 'catapult') A.catapult(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk, fire: !!(this.bv.state.tk && this.bv.state.tk[u.s] && this.bv.state.tk[u.s].firestones) });
     else if (k === 'barbarian') A.person(ctx, x, y, { ...o, body: u.id % 2 ? '#4f3a2a' : '#5b4636', weapon: u.id % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.id % 3), team: null });
     else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' });
     else if (!FIG.uniqueUnit(ctx, k, x, y, o)) {
@@ -389,20 +390,37 @@ export class SiegeView extends TownView {
     const bt = now - st.t0;
     for (const u of st.units) {
       // schoten van schutters, torens en stenenwerpers
-      if (u.at != null && u.at >= 0 && (isRangedK(u.k) || u.k === 'stonethrower') && (u.hp > 0 || u.k === 'tower')) {
-        const fly = u.k === 'stonethrower' ? 650 : 420;
+      const art = u.k === 'stonethrower' || u.k === 'catapult';
+      const burn = u.k === 'catapult' && st.tk && st.tk[u.s] && st.tk[u.s].firestones;
+      if (u.at != null && u.at >= 0 && (isRangedK(u.k) || art) && (u.hp > 0 || u.k === 'tower')) {
+        const fly = art ? 650 : 420;
         const age = bt - u.at;
         if (age >= 0 && age <= fly) {
           const p = u.k === 'tower' ? { x: u.x, y: u.y } : bv.pos(u);
           const a = toWorld(p.x, p.y); const b = toWorld(u.ax, u.ay);
           const ay = a.y - (u.k === 'tower' ? 70 : 16 + this.zOf(u, p)); const by = b.y - 10;
           const f = age / fly;
-          const arc = Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
+          const arc = art ? Math.min(90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
           const x = a.x + (b.x - a.x) * f; const y = ay + (by - ay) * f - Math.sin(f * Math.PI) * arc;
           const ang = Math.atan2((by - ay) - Math.cos(f * Math.PI) * arc * Math.PI, b.x - a.x);
           // vuurpijl: brandende punt met een spoor. Bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien.
-          const kind = u.k === 'stonethrower' ? 'stone' : u.k !== 'tower' && st.tk && st.tk[u.s] && st.tk[u.s].firearrows ? 'fire' : 'arrow';
+          const kind = burn ? 'firestone' : art ? 'stone' : u.k !== 'tower' && st.tk && st.tk[u.s] && st.tk[u.s].firearrows ? 'fire' : 'arrow';
           A.shot(ctx, x, y, ang, Math.max(1, 1 / this.cam.zoom), kind);
+        } else if (art && age > fly && age < fly + 700) {
+          // inslag: stof (en vlammen bij brandende projectielen)
+          const b = toWorld(u.ax, u.ay); const k = (age - fly) / 700;
+          if (burn) { // vlammen op de plek van de inslag
+            const r = 14 * (1 - k * 0.5);
+            const g = ctx.createRadialGradient(b.x, b.y - 6, 0, b.x, b.y - 6, r);
+            g.addColorStop(0, 'rgba(255,190,80,0.6)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y - 6, r, 0, Math.PI * 2); ctx.fill();
+            for (let q = 0; q < 4; q++) {
+              const h = (5 + Math.sin(t * 0.02 + q * 1.7) * 2) * (1 - k * 0.6);
+              ctx.fillStyle = q % 2 ? '#ff7a1a' : '#ffd36a';
+              ctx.beginPath(); ctx.ellipse(b.x + (q - 1.5) * 3, b.y - 4 - h, 2.2, h, 0, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          A.smoke(ctx, b.x, b.y - 10 - k * 14, t, u.id, 0.5 + k * 0.5);
         }
       }
       // torens: levensbalk

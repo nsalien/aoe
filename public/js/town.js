@@ -1179,7 +1179,7 @@ export class TownView {
   computeSoldierSpots() {
     const s = this.state;
     const units = s.units || {};
-    const order = ['elephant', 'chariot', 'camel', 'yabusame', 'knight', 'rider', 'samurai', 'hoplite', 'lionguard', 'immortal', 'sword', 'spear', 'peltast', 'archer', 'scout', 'stonethrower', 'ram'];
+    const order = ['elephant', 'chariot', 'camel', 'yabusame', 'knight', 'rider', 'samurai', 'hoplite', 'lionguard', 'immortal', 'sword', 'spear', 'peltast', 'archer', 'scout', 'priest', 'stonethrower', 'catapult', 'ram'];
     const total = order.reduce((a, k) => a + (units[k] || 0), 0);
     if (!total) return [];
     const show = Math.min(total, FX.LOW_POWER ? 28 : 44);
@@ -1243,6 +1243,7 @@ export class TownView {
     if (s.kind === 'stonethrower') { A.stoneThrower(ctx, x, y, 0.8, t); return; }
     if (FIG.uniqueUnit(ctx, s.kind, x, y + bob, o)) return;
     if (s.kind === 'ram') { A.ram(ctx, x, y, 0.9, { team, walking: o.walking, phase: o.phase, attack: o.attack }); return; }
+    if (s.kind === 'catapult') { A.catapult(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, fire: !!(this.state.tech || {}).firestones }); return; }
     // uitrusting volgens de smidse en het onderzoek van de Academie
     const look = soldierOpts(s.kind, this.troopLook());
     if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: o.walking, phase: o.phase, attack: o.attack });
@@ -2987,7 +2988,7 @@ export class TownView {
         const x = a.x + (b.x - a.x) * f; const y = a.y - 14 + (b.y - a.y + 6) * f - Math.sin(f * Math.PI) * 18;
         const ang = Math.atan2((b.y - a.y + 6) - Math.cos(f * Math.PI) * 18 * Math.PI, b.x - a.x);
         // bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien
-        A.shot(ctx, x, y, ang, 0.85 * Math.max(1, 1 / this.cam.zoom), from.k === 'stonethrower' ? 'stone' : 'arrow');
+        A.shot(ctx, x, y, ang, 0.85 * Math.max(1, 1 / this.cam.zoom), from.k === 'stonethrower' ? 'stone' : from.k === 'catapult' ? ((this.state.tech || {}).firestones && e.side === 0 ? 'firestone' : 'stone') : 'arrow');
       }
     }
   }
