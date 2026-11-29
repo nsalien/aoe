@@ -13,6 +13,37 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 11,
+    at: '2026-11-29T14:00:00+01:00',
+    tag: 'Nieuwe eenheid',
+    icon: 'star',
+    title: 'Priesters geven je leger moed, en het monument houdt je volk trouw',
+    intro: 'In de kathedraal leid je nu priesters op. Ze vechten zelf amper, maar wie bij hen staat, houdt langer stand. '
+      + 'En je monument maakt je volk trots: de trouw herstelt sneller.',
+    body: [
+      {
+        h: 'De priester', icon: 'star',
+        ul: [
+          'Train hem in de <b>kathedraal</b> (Kroontijd): 100 voedsel en 180 goud, 1 plaats in je bevolking.',
+          'In een slag die je <b>zelf bestuurt</b>: elk regiment binnen 5 tegels van een priester verliest <b>40% minder moed</b>, '
+            + 'slaat pas op de vlucht onder <b>15% moed</b> (anders 30%) en krijgt zijn moed twee keer zo snel terug. '
+            + 'Je ziet het aan een <b>gouden zonnetje</b> boven de vlag van het regiment.',
+          'Stuurt de computer je troepen, dan volgen de priesters je grootste regiment, een paar stappen erachter.',
+          'In een <b>automatische</b> slag: één priester per 15 soldaten geeft volle steun, tot <b>+10% kracht</b>, '
+            + 'en je soldaten zijn niet meer bang van olifanten. Ook als verdediger.',
+          'Probeer het in de <b>oefenslag</b>: daar heeft elke kant nu 2 priesters.',
+        ],
+      },
+      {
+        h: 'Trouw herstelt sneller', icon: 'crown',
+        p: ['Na een aanval met een edelman herstelt de trouw van je stad vanzelf met <b>2 per uur</b>. Een kathedraal doet daar '
+          + '<b>1 per uur per niveau</b> bij (tot +3), en nu ook je <b>monument</b>: <b>0,5 per uur per niveau</b> (tot +2,5).',
+        'Met alles op het hoogste niveau herstelt je trouw dus met 7,5 per uur in plaats van 2: na één edelman (−25) ben je '
+          + 'in ruim 3 uur weer helemaal trouw in plaats van na 12,5 uur.'],
+      },
+    ],
+  },
+  {
     id: 10,
     at: '2026-11-29T12:30:00+01:00',
     tag: 'Uitleg',
