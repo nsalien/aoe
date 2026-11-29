@@ -107,7 +107,7 @@ export const BUILDINGS = {
   },
   mill: {
     name: 'Molen', size: 1, max: 1, maxLevel: 5, age: 2, cost: { wood: 200, stone: 60 }, time: 1500,
-    boost: { food: 0.05 }, desc: '+5% voedsel per niveau.',
+    boost: { food: 0.05 }, desc: 'Werkt vanzelf (je maakt hier niets): +5% voedsel per niveau.',
   },
   academy: {
     name: 'Academie', size: 2, max: 1, maxLevel: 3, age: 3, cost: { wood: 400, stone: 200, gold: 300 }, time: 3600,
@@ -116,7 +116,7 @@ export const BUILDINGS = {
   },
   guild: {
     name: 'Gildehuis', size: 2, max: 1, maxLevel: 5, age: 4, cost: { wood: 2500, stone: 1500, gold: 2000 }, time: 4 * 3600,
-    boost: { food: 0.03, wood: 0.03, stone: 0.03, gold: 0.03 }, desc: '+3% productie van alle grondstoffen per niveau.',
+    boost: { food: 0.03, wood: 0.03, stone: 0.03, gold: 0.03 }, desc: 'Werkt vanzelf (je maakt hier niets): +3% voedsel, hout, steen en goud per niveau.',
   },
   lodge: {
     name: 'Bouwloods', size: 2, max: 1, maxLevel: 3, age: 4, cost: { wood: 3000, stone: 2000, food: 1000 }, time: 3 * 3600,

@@ -275,6 +275,10 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .bb-note { align-self: center; display: flex; align-items: center; gap: 6px; padding: 6px 10px; color: #f3e4c0; font-size: 13px; line-height: 1.35; }
 .bb-note .ic { width: 18px; height: 18px; flex: none; }
 .bcard .cnt { position: absolute; top: 3px; right: 5px; font-size: 10px; color: var(--muted); font-weight: 700; }
+/* gebouw van een later tijdperk: grijs, maar het label met het tijdperk blijft goed leesbaar */
+.bcard.locked.later { filter: none; opacity: 1; background: linear-gradient(#e9e1cf, #cfc2a4); }
+.bcard.locked.later > :not(.agetag) { filter: grayscale(0.8); opacity: 0.55; }
+.bcard .cnt.agetag { z-index: 2; top: 2px; right: 3px; color: #fff3d0; background: #6b4a22; border-radius: 6px; padding: 0 5px; line-height: 14px; font-size: 9.5px; }
 
 /* ---------- zijpaneel ---------- */
 .panel {
@@ -516,6 +520,7 @@ body.in-battle .chat-pill { display: none; }
   .bcard .bn { font-size: 9.5px; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bcard .bc { font-size: 9px; gap: 1px 3px; }
   .bcard .cnt { font-size: 8.5px; top: 1px; right: 3px; }
+  .bcard .cnt.agetag { font-size: 8px; padding: 0 3px; line-height: 12px; }
   .bb-tabs { margin-left: 8px; gap: 3px; }
   .bb-tabs .bb-toggle { gap: 4px; padding: 3px 8px 4px; }
   .bb-toggle .bdg { font-size: 9.5px; min-width: 15px; padding: 0 4px; }
@@ -707,6 +712,10 @@ body.in-battle .chat-pill { display: none; }
 .castle-card { border-color: #d4a017; background: linear-gradient(180deg, rgba(255, 246, 214, 0.95), rgba(250, 234, 190, 0.8)); }
 .castle-card h3 { display: flex; align-items: center; gap: 6px; }
 .castle-preview img { width: 34px; height: 34px; }
+.unlocks .unlock-row { align-items: center; gap: 8px; margin: 3px 0; }
+.unlocks .unlock-row img { width: 40px; height: 36px; object-fit: contain; flex: none; }
+.unlock-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.35; color: var(--ink2); }
+.unlock-list li { margin: 2px 0; }
 .elite-tag { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; font-weight: 800; color: #9a6a00; background: #ffe9a8; border-radius: 999px; padding: 0 6px; vertical-align: 1px; }
 .elite-tag svg { width: 11px; height: 11px; }
 
@@ -881,6 +890,7 @@ body.in-battle #toasts { top: 74px; }
   .bcard .bc { font-size: 8.5px; gap: 0 3px; }
   .bcard .bc img { width: 11px; height: 11px; }
   .bcard .cnt { font-size: 8px; top: 1px; right: 3px; }
+  .bcard .cnt.agetag { font-size: 7.5px; padding: 0 3px; line-height: 11px; }
   .bb-tabs { margin-left: 6px; }
   .bb-tabs .bb-toggle { padding: 2px 7px 3px; }
   .bcard .bnum { font-size: 13px; }
