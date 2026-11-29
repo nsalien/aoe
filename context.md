@@ -704,6 +704,17 @@ minuut een bot aan de beurt als niemand online is.
     Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
     replay. Nieuwsartikel nr. 13. Nagekeken in het spel (wereldkaart gsm en pc, venster, keuze, live slag, rapport, replay).
 
+76. **Spelers verwijderen** (gevraagd 29/11: "verwijder de spelers 'Johannes Paulus  II' en 'burcht van Matthyyy', ze spelen niet
+    meer; verwijder ook de clan waar ze in zaten"). `functions/lib/remove.js` (`removePlayers`): zoekt op naam van de speler of
+    van zijn stad (hoofdletters/spaties tellen niet; enkel echte spelers; meer dan één treffer = overslaan) en haalt de speler, zijn
+    stad, legers, gestationeerde troepen, rapporten, sessies, meldingen, uitnodigingen, privéberichten en slagen weg. Legers van
+    anderen naar zijn stad (of hem tegemoet) keren om met hun lading, troepen van anderen in zijn stad gaan naar huis (elk met een
+    rapport), zijn vazallen zijn vrij (`freeVassal` 'gone'), uit replays verdwijnt enkel zijn toegang. Een clan die zo leeg wordt,
+    verdwijnt (met chat en uitnodigingen); zitten er nog anderen in, dan blijft ze. Uitgevoerd als eenmalige opdracht
+    `remove-gestopt-1` in `ONE_OFF` (relocate.js, tot 6/12; `remove: [...]` naast `team`) door de cron-worker. Ook in `/admin.html`:
+    'Speler verwijderen' (`/admin/remove`). Controle zonder database: `/api/info` telt de spelers (14 vóór de opdracht).
+    Tests: `tests/remove.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
