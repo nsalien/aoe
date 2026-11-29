@@ -222,6 +222,14 @@ function head(c, o, hx, hy) {
     c.beginPath(); c.moveTo(hx + 2.4, hy - 1.6); c.quadraticCurveTo(hx + 4.4, hy - 3, hx + 3.4, hy - 5.4); c.stroke();
     return;
   }
+  if (o.look === 'priest') { // priester: kap en witte baard
+    c.fillStyle = '#ebe7df'; c.beginPath(); c.moveTo(hx - 1, hy + 0.6); c.quadraticCurveTo(hx + 0.8, hy + 4.4, hx + 2.4, hy + 0.7); c.closePath(); c.fill();
+    // kap over het achterhoofd tot op de schouders; het gezicht (rechts) blijft vrij
+    c.fillStyle = shade(o.body || '#ece4d0', -0.1); c.beginPath(); c.arc(hx - 0.4, hy - 0.3, 3.2, -0.35, Math.PI * 0.75, true);
+    c.lineTo(hx - 3.6, hy + 3.2); c.lineTo(hx - 0.7, hy + 2.8); c.quadraticCurveTo(hx - 0.7, hy - 0.4, hx + 0.9, hy - 1.8); c.closePath(); c.fill();
+    c.strokeStyle = shade(o.body || '#ece4d0', -0.32); c.lineWidth = 0.35; c.beginPath(); c.arc(hx - 0.4, hy - 0.3, 3.2, -0.35, -Math.PI * 0.95, true); c.stroke();
+    return;
+  }
   if (o.look === 'noble') { // edelman: gouden kroon
     c.fillStyle = hair; c.beginPath(); c.arc(hx - 0.5, hy - 0.4, 2.8, Math.PI, 0); c.fill();
     c.fillStyle = '#e0b23a'; c.fillRect(hx - 2.7, hy - 2.7, 5.4, 1.2);
@@ -310,6 +318,13 @@ function drawPerson(c, o, mode, f) {
   };
   leg(-0.8, -sw, shade(pants, -0.18));
   leg(0.8, sw, pants);
+  // priester: een lange pij tot op de voeten
+  if (o.look === 'priest') {
+    c.fillStyle = shade(body, -0.06);
+    c.beginPath(); c.moveTo(-3.1, hipY); c.lineTo(3.3, hipY); c.lineTo(3.9 + sw * 0.4, -1.4); c.quadraticCurveTo(0.4, -0.6, -3.6 + sw * 0.4, -1.4); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(1.2, hipY, 2.6, 4);
+    c.fillStyle = shade(body, -0.3); c.fillRect(-3.6 + sw * 0.4, -1.9, 7.5, 0.6);
+  }
   // mantel in teamkleur (soldaten), wappert mee bij het stappen
   if (o.team && !o.barb && (o.weapon === 'spear' || o.weapon === 'sword')) {
     const sway = walk ? sw * 0.7 : 0;
@@ -444,6 +459,12 @@ function drawPerson(c, o, mode, f) {
       tool(c, kind, ex, ey, 0.5);
       disc(c, ex, ey, 0.8, skin);
     }
+  } else if (o.weapon === 'staff') { // priester: staf met een gouden zonneschijf
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 4);
+    line(c, ex + 0.2, 0.8, ex + 0.9, -24, '#6b4523', 0.9);
+    disc(c, ex + 0.95, -25.6, 2.1, '#e0b23a');
+    disc(c, ex + 1.05, -25.6, 1.1, '#fff1b8');
+    disc(c, ex, ey, 0.8, skin);
   } else if (carry === 'food') {
     arm(c, 2.0, ty + 1.1, 0.75, sleeve, skin, 3.8);
   } else {

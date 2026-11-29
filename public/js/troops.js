@@ -27,6 +27,7 @@ export function soldierOpts(kind, look) {
     case 'rider': return { fig: 'h', s: 0.85, body: '#7a2b2b', helmet: HELM[g], armor: g >= 1, plate, weapon: L.cav >= 2 ? 'lance' : 'spear', horse: '#7b4f2c', kit: CAV_KIT[L.cav] || undefined };
     case 'knight': return { fig: 'h', s: 0.9, body: '#9aa1ab', helmet: g >= 2 ? '#e8ecf0' : '#c9ced6', armor: true, plate, weapon: L.cav >= 2 ? 'lance' : 'spear', horse: '#3d3530', kit: CAV_KIT[L.cav] || undefined };
     case 'noble': return { fig: 'h', s: 0.92, body: '#5b2a7a', look: 'noble', armor: g >= 1, horse: '#efe6d6', kit: 'B' };
+    case 'priest': return { fig: 'p', body: '#ece4d0', look: 'priest', weapon: 'staff' };
     default: return null;
   }
 }
