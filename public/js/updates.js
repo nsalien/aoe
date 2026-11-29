@@ -1,0 +1,494 @@
+// Nieuws: per volwaardige update een artikel voor de spelers (in het spel via de knop Nieuws, en los op /updates.html).
+//
+// Een nieuw artikel? Zet het BOVENAAN in UPDATES, met een id die 1 hoger is dan de vorige. Schrijf voor spelers, niet voor
+// programmeurs: wat is er nieuw, waar vind je het en wat betekent het voor jou. Geen code, geen bestandsnamen.
+//   id     oplopend nummer (de browser onthoudt het hoogste gelezen nummer)
+//   at     datum en uur van publicatie ('2026-11-27T10:00:00+01:00'); wie later begon, krijgt oudere artikels niet als 'nieuw'
+//   tag    kort label (bv. 'Clans', 'Gevechten', 'Grafisch')
+//   icon   naam uit icons.js
+//   title  kop, intro = korte samenvatting (1 tot 3 zinnen)
+//   body   lijst van blokken: { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
+// In teksten mag <b>…</b> en <i>…</i>; de rest van de opmaak doet updatesHtml.
+import { icon } from './icons.js';
+
+export const UPDATES = [
+  {
+    id: 13,
+    at: '2026-11-29T18:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'shield',
+    title: 'Open veldslag: ga een aanval tegemoet',
+    intro: 'Komt er een leger op je stad af, dan hoef je niet meer achter je muren te wachten. Stuur je troepen het leger tegemoet '
+      + 'en vecht in open veld, nog voor het bij je voorraad kan.',
+    body: [
+      {
+        h: 'Hoe gaat het?', icon: 'map',
+        ul: [
+          'Tik het aanvallende leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval in de lijst van legers).',
+          'Kies welke troepen van thuis vertrekken. Je ziet meteen <b>wanneer en waar</b> ze het leger ontmoeten: hoe trager je troepen, hoe dichter bij je stad.',
+          'Daar volgt een slag in <b>open veld</b>, zonder muren of torens. Ben je online, dan kies je zoals altijd: zelf besturen of automatisch.',
+        ],
+      },
+      {
+        h: 'Wat gebeurt er daarna?', icon: 'swords',
+        ul: [
+          '<b>Win je</b>, dan keert het vijandelijke leger terug naar huis en blijft je stad (en je voorraad) gespaard. Je troepen komen terug met de krijgsbuit.',
+          '<b>Verlies je</b>, dan kan de aanvaller met wat overblijft <b>verder naar je stad</b>. Daar wachten je muren, torens en de troepen die thuis bleven. '
+            + 'Zijn rammen en katapulten kapot, dan wordt het voor hem een stuk moeilijker.',
+          'Wie een open veldslag won, kan zijn leger daarna nog laten <b>terugkeren</b> in plaats van door te stoten (knop Terugkeren bij je leger).',
+          'De aanvaller ziet je troepen aankomen op de kaart, maar niet hoeveel het er zijn.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 12,
+    at: '2026-11-29T16:00:00+01:00',
+    tag: 'Nieuwe eenheid',
+    icon: 'hammer',
+    title: 'De katapult: muren kapotschieten van op afstand',
+    intro: 'Naast de stormram bouwt je belegwerkplaats nu ook katapulten. Ze schieten van ver op muren, poorten en torens, '
+      + 'maar wie op de muur staat, kan ze ook raken.',
+    body: [
+      {
+        h: 'Eerst onderzoeken', icon: 'book',
+        ul: [
+          'In de <b>Academie</b> is er een nieuwe soort onderzoek: <b>Belegering</b>.',
+          '<b>Katapult</b> (vanaf het IJzertijdperk): daarna bouwt je belegwerkplaats katapulten.',
+          '<b>Brandende projectielen</b> (vanaf het Gildentijdperk): je katapulten slingeren brandende keien. Ze doen 50% meer '
+            + 'schade aan muren, poorten en torens, en de vlammen raken ook de soldaten die vlak bij de inslag staan, '
+            + 'bijvoorbeeld de schutters op het muurstuk dat je beschiet.',
+        ],
+      },
+      {
+        h: 'Hoe gebruik je hem?', icon: 'target',
+        ul: [
+          'Een katapult is <b>heel traag</b> (nog trager dan een ram) en neemt 3 plaatsen in je bevolking in.',
+          'Hij schiet van <b>6 tegels</b> ver. Dat is precies zo ver als een <b>schutter op de muur</b>: wie je muur beschiet, '
+            + 'kan dus terug geraakt worden. Bescherm je katapulten met je eigen schutters, of schiet eerst de schutters van de muur.',
+          '<b>Torens</b> schieten nu verder naarmate ze hoger zijn: 6 tegels op niveau 1, tot 8 op niveau 5 (met torenkruisbogen +1). '
+            + 'Een toren vlak achter je muur raakt een katapult vanaf niveau 2.',
+          'In een automatische slag telt een katapult als anderhalve stormram tegen je muur (met brandende projectielen meer).',
+          'Probeer het in de <b>oefenslag</b>: de aanvaller heeft er nu een katapult bij.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 11,
+    at: '2026-11-29T14:00:00+01:00',
+    tag: 'Nieuwe eenheid',
+    icon: 'star',
+    title: 'Priesters geven je leger moed, en het monument houdt je volk trouw',
+    intro: 'In de kathedraal leid je nu priesters op. Ze vechten zelf amper, maar wie bij hen staat, houdt langer stand. '
+      + 'En je monument maakt je volk trots: de trouw herstelt sneller.',
+    body: [
+      {
+        h: 'De priester', icon: 'star',
+        ul: [
+          'Train hem in de <b>kathedraal</b> (Kroontijd): 100 voedsel en 180 goud, 1 plaats in je bevolking.',
+          'In een slag die je <b>zelf bestuurt</b>: elk regiment binnen 5 tegels van een priester verliest <b>40% minder moed</b>, '
+            + 'slaat pas op de vlucht onder <b>15% moed</b> (anders 30%) en krijgt zijn moed twee keer zo snel terug. '
+            + 'Je ziet het aan een <b>gouden zonnetje</b> boven de vlag van het regiment.',
+          'Stuurt de computer je troepen, dan volgen de priesters je grootste regiment, een paar stappen erachter.',
+          'In een <b>automatische</b> slag: één priester per 15 soldaten geeft volle steun, tot <b>+10% kracht</b>, '
+            + 'en je soldaten zijn niet meer bang van olifanten. Ook als verdediger.',
+          'Probeer het in de <b>oefenslag</b>: daar heeft elke kant nu 2 priesters.',
+        ],
+      },
+      {
+        h: 'Trouw herstelt sneller', icon: 'crown',
+        p: ['Na een aanval met een edelman herstelt de trouw van je stad vanzelf met <b>2 per uur</b>. Een kathedraal doet daar '
+          + '<b>1 per uur per niveau</b> bij (tot +3), en nu ook je <b>monument</b>: <b>0,5 per uur per niveau</b> (tot +2,5).',
+        'Met alles op het hoogste niveau herstelt je trouw dus met 7,5 per uur in plaats van 2: na één edelman (−25) ben je '
+          + 'in ruim 3 uur weer helemaal trouw in plaats van na 12,5 uur.'],
+      },
+    ],
+  },
+  {
+    id: 10,
+    at: '2026-11-29T12:30:00+01:00',
+    tag: 'Uitleg',
+    icon: 'star',
+    title: 'Het gildehuis uitgelegd, en wat brengt de Kroontijd?',
+    intro: 'Je kan in het gildehuis niets maken: het werkt vanzelf. Dat staat er nu duidelijk bij, samen met wat het je per uur '
+      + 'oplevert. Het gildehuis ziet er ook meteen uit als een echt gildehuis, en je ziet beter wat een nieuw tijdperk brengt.',
+    body: [
+      {
+        h: 'Hoe werkt het gildehuis?', icon: 'star',
+        p: ['Het gildehuis traint geen troepen en maakt niets. Zolang het staat, brengen al je werkende dorpelingen in de stad '
+          + '(ook de vissers) <b>3% meer voedsel, hout, steen en goud op per niveau</b>. Op niveau 4 is dat 12%, op niveau 5 15%.',
+        'Tik je erop, dan zie je hoeveel het je nu per uur extra oplevert en hoe groot al je bonussen samen zijn (molen erbij). '
+          + 'De molen werkt op dezelfde manier, maar enkel voor voedsel.'],
+      },
+      {
+        h: 'Een echt gildehuis', icon: 'castle',
+        p: 'Al vanaf niveau 1 een hoog stenen koopmanshuis met een <b>trapgevel</b> en een pannendak, zoals op het kaartje in het '
+          + 'bouwmenu (vroeger was dat pas vanaf niveau 2; niveau 1 was vakwerk met een rieten dak). Daarna komen er per niveau een '
+          + 'pakhuis, een erker en een galerij, een klokkentoren en gouden sierstukken bij.',
+      },
+      {
+        h: 'Wat brengt een nieuw tijdperk?', icon: 'crown',
+        ul: [
+          'Tik op je <b>stadscentrum</b>: onder <i>Nieuw in het …</i> staan de nieuwe gebouwen en eenheden met een plaatje, en alles wat er verder verandert.',
+          'In het <b>bouwmenu</b> staat op gebouwen van een later tijdperk een label, bv. <b>Kroontijd</b> op het Adelshof en de kathedraal.',
+          '<b>De Kroontijd</b> brengt: het <b>Adelshof</b> en de <b>edelman</b> (andere steden tot vazal maken), de <b>kathedraal</b> '
+            + '(trouw en punten), <b>niveau 5</b> voor bijna alle gebouwen, de derde rij onderzoek in de <b>Academie</b>, +10% opbrengst, '
+            + 'meer buit per soldaat, meer bevolking en opslag, grotere vondsten en ruim 2.500 punten. Let op: het barbarenkamp en de overvallen worden ook groter.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 9,
+    at: '2026-11-29T12:00:00+01:00',
+    tag: 'Grafisch',
+    icon: 'crown',
+    title: 'Een paleis voor je edelen en een echt wereldwonder',
+    intro: 'Het Adelshof en het monument zijn de duurste gebouwen van het spel, maar zagen er niet zo uit. Dat is nu anders: het '
+      + 'Adelshof is een paleis met een gouden kroon, en elk volk bouwt zijn eigen wereldwonder.',
+    body: [
+      {
+        h: 'Het Adelshof', icon: 'crown',
+        ul: [
+          '<b>Niveau 1</b>: een herenhuis van twee verdiepingen met een zuilenportiek, een trap met een rode loper, vaandels aan de gevel en twee wachters bij de trap.',
+          '<b>Niveau 2</b>: twee hoektorens, een balkon, een groot wapenschild met een kroontje, een gouden kroonlijst en een tuintje met een fontein.',
+          '<b>Niveau 3</b>: een uitkijktoren met een grote <b>gouden kroon</b> vol edelstenen, gouden beelden en lantaarns.',
+          'Elk volk bouwt het met zijn eigen muren, daken en kleuren.',
+        ],
+      },
+      {
+        h: 'Waarom kan ik geen edelman opleiden?', icon: 'check',
+        p: 'In het Adelshof staat nu een lijstje met alles wat je nodig hebt, met een vinkje of een kruisje: het Kroontijdperk, '
+          + 'een afgewerkt Adelshof, geen andere edelman in opleiding, plaats voor nog een edelman (één per niveau), '
+          + '<b>5 plaatsen</b> in je bevolking en de grondstoffen (onder meer <b>7.000 goud</b>). Ontbreekt er iets, dan zie je '
+          + 'precies hoeveel en wat je eraan kan doen, met een knop om plaats te maken als je bevolking vol zit.',
+      },
+      {
+        h: 'Een wereldwonder per volk', icon: 'star',
+        ul: [
+          '<b>Grieken</b>: een tempel met een zuilengang, een beschilderde fries, beelden in het fronton en een gouden beeld.',
+          '<b>Egyptenaren</b>: van een lage mastaba over een trappenpiramide tot een gladde piramide met een gouden top, obelisken en sfinxen.',
+          '<b>Babyloniërs</b>: een ziggurat met terrassen, hangende tuinen, blauwe tegels met gouden rozetten en een blauwe poort.',
+          '<b>Yamato</b>: een pagode die tot vijf verdiepingen groeit, met een rode poort, kersenbomen, stenen lantaarns en een vijver.',
+          '<b>Perzen</b>: een paleis met een grote koepel, minaretten, een tegelpoort en een tuin met een waterkanaal en cipressen.',
+          'Op elk niveau komt er iets bij; op niveau 5 schittert alles van het goud.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 8,
+    at: '2026-11-28T21:00:00+01:00',
+    tag: 'Snelheid',
+    icon: 'move',
+    title: 'Vlotter schuiven en zoomen op je gsm',
+    intro: 'Schuiven en in- of uitzoomen in je stad haperde op sommige gsm\'s, vooral op Android. We zochten uit waarom en '
+      + 'pakten de grootste oorzaken aan.',
+    body: [
+      {
+        h: 'Wat was de oorzaak?', icon: 'magnifier',
+        p: [
+          'Als je inzoomt, tekent het spel de grond opnieuw in scherpe stukken: kasseien, gras, bloemen, het water. Eén zo\'n stuk '
+          + 'tekenen duurde op een gsm soms een tiende van een seconde, aan één stuk door. Gebeurde dat terwijl je schoof of '
+          + 'knijpte, dan bleef het beeld even hangen.',
+          'Daarnaast begon het spel bij elke tussenstap van het zoomen scherpere versies van de gebouwen te maken, en bakte het '
+          + 'in de eerste minuut de wereldkaart klaar op de achtergrond. Ook dat nam rekenkracht weg op het verkeerde moment.',
+        ],
+      },
+      {
+        h: 'Wat is er veranderd?', icon: 'star',
+        ul: [
+          'Op een gsm of tablet zijn de scherpe grondstukken vier keer kleiner, dus elk stuk is veel sneller klaar.',
+          'Zolang je vinger beweegt, maakt het spel geen nieuwe stukken. Je ziet dan even de gewone grond; een fractie van een seconde na het loslaten wordt alles weer scherp.',
+          'Tijdens het knijpen blijft de grond die al scherp was ook scherp (geen wazige flits meer).',
+          'Scherpere gebouwen worden pas gemaakt als je klaar bent met zoomen.',
+          'De wereldkaart wacht met bakken zolang je je stad aanraakt, en doet het in kleinere stappen.',
+        ],
+      },
+      {
+        h: 'Nog steeds traag?', icon: 'motion',
+        p: 'Zet dan ook de <b>rustige stad</b> aan (de knop met het lopende mannetje rechts in je stad), en laat ons weten op welk toestel je speelt.',
+      },
+    ],
+  },
+  {
+    id: 7,
+    at: '2026-11-28T19:00:00+01:00',
+    tag: 'Regels',
+    icon: 'cart',
+    title: 'Karavanen: één per 8 uur naar dezelfde speler',
+    intro: 'Clanleden steunen elkaar met karavanen vol grondstoffen, en dat blijft zo. Maar één speler onbeperkt volstoppen met '
+      + 'de voorraad van zijn bondgenoten maakte het spel scheef. Daarom kan je nu naar eenzelfde speler maar <b>één karavaan per 8 uur</b> sturen.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'clock',
+        ul: [
+          'Na een karavaan naar een speler moet je 8 uur wachten voor je diezelfde speler opnieuw grondstoffen kan sturen.',
+          'Naar een ander clanlid mag wel meteen: de wachttijd geldt per ontvanger.',
+          'Een karavaan kan nog altijd zoveel dragen als je markt toelaat (1.000 per niveau). Kies dus goed wat je meegeeft.',
+          'De schatting van een vazal aan zijn heer telt niet mee.',
+          'De computerspelers volgen dezelfde regel.',
+        ],
+      },
+      {
+        h: 'Waar zie je het?', icon: 'cart',
+        p: 'Bij <b>Grondstoffen sturen</b> staat wanneer de volgende karavaan naar die speler kan (klokuur en hoe lang nog). Je ziet het '
+          + 'ook op de wereldkaart bij de stad van je bondgenoot en in je markt, onder <b>Karavaan naar bondgenoot</b>.',
+      },
+    ],
+  },
+  {
+    id: 6,
+    at: '2026-11-28T17:00:00+01:00',
+    tag: 'Snelheid',
+    icon: 'motionoff',
+    title: 'Rustige stad: één knop voor een soepeler spel',
+    intro: 'Loopt het spel wat stroef op je gsm of oudere computer? Met de nieuwe knop <b>rustige stad</b> zet je alle beweging in je '
+      + 'stad stil die niets met het spel zelf te maken heeft. Er hoeft dan veel minder getekend te worden.',
+    body: [
+      {
+        h: 'Waar vind je het?', icon: 'motion',
+        p: 'In je stad, rechts in de rij knoppen onder dag en nacht: de knop met het <b>lopende mannetje</b>. Tik erop en het mannetje '
+          + 'wordt doorstreept. Nog eens tikken zet alles weer aan. Je toestel onthoudt je keuze, ook na het herladen.',
+      },
+      {
+        h: 'Wat staat er dan stil?', icon: 'pause',
+        ul: [
+          'Geen dorpelingen die heen en weer lopen, en geen soldaten bij je kazerne.',
+          'Geen schapen die rondlopen, geen vlinders, vuurvliegjes, eendjes of vogels.',
+          'Geen rook uit de schoorstenen; de wieken van de molentjes en alle vlaggen staan stil.',
+          'Het water, de bomen en de vissersbootjes (aan de steiger) bewegen niet meer.',
+        ],
+      },
+      {
+        h: 'Wat blijft er gewoon?', icon: 'star',
+        ul: [
+          'Vondsten rond je stad en de dorpeling die ze gaat halen.',
+          'Groepen in je gebied, gevechten, het barbarenkamp en overvallen.',
+          'Kies je je leger (kaart ingedrukt houden), dan zie je je soldaten wel, zodat je weet wie je stuurt.',
+          'Groepen stel je ook samen in het stadsoverzicht, bij <b>Op pad in je gebied</b>.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 5,
+    at: '2026-11-28T15:00:00+01:00',
+    tag: 'Leger',
+    icon: 'people',
+    title: 'Dorpelingen ontslaan: plaats maken voor je leger',
+    intro: 'Zit je bevolking vol met dorpelingen en wil je meer soldaten? Je kan nu ook dorpelingen ontslaan. Hun plaats komt '
+      + 'meteen vrij voor je leger en je krijgt een kwart van hun kosten terug.',
+    body: [
+      {
+        h: 'Waar vind je het?', icon: 'minus',
+        p: [
+          'In je stad, bij <b>Dorpelingen</b>: de knop <b>Dorpelingen ontslaan</b>. Het venster <b>Ontslaan</b> (ook via '
+          + '<b>Leger thuis</b> en het kaartje <b>Ontslaan</b> in <b>Mijn leger</b>) toont nu soldaten én dorpelingen.',
+          'Wil je in de kazerne, de schietbaan of de stal iets trainen en is er geen plaats meer? Dan staat er een knop '
+          + '<b>Troepen of dorpelingen ontslaan om plaats te maken</b>, en het venster rekent uit of er genoeg plaats vrijkomt.',
+        ],
+      },
+      {
+        h: 'Hoe werkt het?', icon: 'people',
+        ul: [
+          'Je kiest per taak wie er weg mag: dorpelingen zonder werk, of wie op voedsel, hout, steen, goud of de bootjes werkt.',
+          'Het venster toont meteen hoeveel minder grondstoffen je dorp per uur opbrengt.',
+          'Je krijgt <b>25%</b> van hun kosten terug.',
+          'Je houdt altijd minstens <b>5 dorpelingen</b> over, zodat je stad nooit stilvalt.',
+          'Enkel wie thuis is: niet wie in je gebied rondloopt of een vondst oogst. Wordt je stad net aangevallen, dan kan het pas na de slag.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 4,
+    at: '2026-11-28T12:00:00+01:00',
+    tag: 'Bouwen',
+    icon: 'move',
+    title: 'Grotere gebouwen: kazerne, markt, stal… en een reusachtig monument',
+    intro: 'Een kazerne was even klein als een huisje. Dat klopte niet. Acht gebouwen nemen nu <b>2x2 tegels</b> in en het monument '
+      + 'zelfs <b>4x4</b>. Ze zijn ook helemaal opnieuw ontworpen, met een eigen erf vol leven.',
+    body: [
+      {
+        h: 'Welke gebouwen?', icon: 'castle',
+        ul: [
+          '<b>2x2</b>: kazerne, schietbaan, stal, markt, belegwerkplaats, academie, gildehuis en bouwloods.',
+          '<b>4x4</b>: het monument, een echt wereldwonder midden in je stad.',
+          'Alle andere gebouwen (huizen, boerderijen, smidse, torens…) blijven even groot.',
+        ],
+      },
+      {
+        h: 'Nieuw uitzicht', icon: 'crown',
+        p: [
+          'Elk vergroot gebouw staat nu op een eigen erf. Bij de kazerne oefenen soldaten op strobaarden, op de schietbaan schieten '
+          + 'boogschutters op doelen, in de stal staan paarden aan de drinkbak, op de markt kraampjes met luifels en kopers. Bij de '
+          + 'belegwerkplaats staat een stormram op het erf, de academie heeft een plein met een fontein en beelden, het gildehuis '
+          + 'een binnenplaats vol kisten, tonnen en een hijskraan, en bij de bouwloods staat een stuk muur in de steigers.',
+          'Zoals altijd ziet elk niveau er beter uit en heeft elk volk zijn eigen bouwstijl. Het monument groeit van een getrapt '
+          + 'plein tot een groot wonder met zuilen, beelden en goud.',
+        ],
+      },
+      {
+        h: 'Had je al zo\'n gebouw?', icon: 'move',
+        p: [
+          'Past het nog op zijn plek, dan verandert er niets: het is gewoon groter geworden. Past het er niet meer, bijvoorbeeld '
+          + 'omdat er een huis naast staat, dan krijg je een melding en staat er bovenaan je stad een gouden knop '
+          + '<b>Opnieuw plaatsen</b>. Ook in het overzicht van je stad (Details) staat de lijst.',
+          'Tik op de knop: het gebouw verschijnt doorschijnend op de dichtste vrije plek. Kies een andere plek of tik op '
+          + '<b>Zet hier</b>. Dat is <b>gratis en meteen klaar</b>, zonder bouwtijd. Heb je er meer, dan komt meteen het volgende.',
+          'Tot je het neerzet, blijft het gewoon werken: je kazerne traint verder en de bonus van je gildehuis blijft. Enkel '
+          + 'verbeteren kan pas als het weer op de kaart staat.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 3,
+    at: '2026-11-27T15:00:00+01:00',
+    tag: 'Grafisch',
+    icon: 'swords',
+    title: 'Nieuwe oorlogsolifant en stormram',
+    intro: 'De oorlogsolifant van de Perzen en de stormram zagen er nog uit als oude tekeningen tussen de andere troepen. '
+      + 'Ze zijn helemaal opnieuw gemaakt in dezelfde 3D-stijl als de rest van je leger.',
+    body: [
+      {
+        h: 'De oorlogsolifant', icon: 'crown',
+        p: [
+          'Een echte reus: gerimpelde huid, slagtanden met gouden punten en een kleed in de kleur van je clan, met gouden franje '
+          + 'en een kopkleed. Op zijn rug staat een houten torentje met een <b>boogschutter</b>, en op zijn nek zit de berijder.',
+          'Hij stapt poot per poot en zwaait met zijn slurf. In een gevecht stoot hij met zijn slagtanden en steekt hij kop en slurf '
+          + 'in de lucht, terwijl de schutter in het torentje zijn boog spant.',
+        ],
+      },
+      {
+        h: 'De stormram', icon: 'shield',
+        p: [
+          'Een overdekte ram op vier spaakwielen, met een dak van huiden, schilden en een vaandel in de kleur van je clan. '
+          + 'Vooraan steekt een zware stam met een ijzeren <b>ramskop</b>.',
+          'Als hij rijdt, draaien de wielen. Bij een aanval zwaait de stam aan zijn kettingen naar achter en beukt hij tegen '
+          + 'de poort. Je ziet hem zo in je stad, in de veldslag en in de oefenslag.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 2,
+    at: '2026-11-27T12:00:00+01:00',
+    tag: 'Leger',
+    icon: 'shield',
+    title: 'Troepen ontslaan: plaats maken voor een ram',
+    intro: 'Zit je bevolking vol en wil je toch nog een ram of een ridder trainen? Je kan nu soldaten die thuis zijn ontslaan. '
+      + 'Hun plaats komt meteen vrij en je krijgt een kwart van wat ze kostten terug.',
+    body: [
+      {
+        h: 'Waar vind je het?', icon: 'minus',
+        p: [
+          'In je stad, bij <b>Leger thuis</b>: de knop <b>Troepen ontslaan</b>. Ook in het tabblad <b>Mijn leger</b> onderaan staat '
+          + 'een kaartje <b>Ontslaan</b>.',
+          'Wil je een eenheid trainen en is er geen plaats meer? Dan staat er bij die eenheid meteen een knop <b>Troepen ontslaan '
+          + 'om plaats te maken</b>. Het venster rekent dan voor je uit of er genoeg plaats vrijkomt (een ram vraagt er 3).',
+        ],
+      },
+      {
+        h: 'Hoe werkt het?', icon: 'people',
+        ul: [
+          'Kies per soort hoeveel soldaten je ontslaat (of tik op <b>alle</b>).',
+          'Hun plaats in je bevolking komt meteen vrij.',
+          'Je krijgt <b>25%</b> van hun kosten terug, zoals bij het afbreken van een gebouw.',
+          'Enkel soldaten die thuis zijn: niet wie in je gebied rondloopt, onderweg is of bij een bondgenoot staat.',
+          'Wordt je stad net aangevallen, dan kan het pas na de slag.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 1,
+    at: '2026-11-27T10:00:00+01:00',
+    tag: 'Clans',
+    icon: 'team',
+    title: 'Clans: verlaten, toetreden, onderhandelen… en verraden',
+    intro: 'Tot nu toe zat je het hele seizoen vast aan de bondgenoot die het spel je gaf. Vanaf nu kies je zelf met wie je optrekt: '
+      + 'je kan je clan verlaten, bij een andere clan aankloppen, spelers uitnodigen en iedereen een privébericht sturen. '
+      + 'En wie zijn bondgenoot in de rug wil steken, kan dat nu ook.',
+    body: [
+      {
+        h: 'Je clan verlaten', icon: 'door',
+        p: [
+          'Open het <b>Team</b>-venster en kies onderaan <b>Clan verlaten</b>. Je sticht dan je eigen clan, met een eigen kleur op de '
+          + 'kaart. Een naam kiezen mag, leeg laten ook.',
+          'Troepen die je bij je bondgenoten gestationeerd had, keren naar huis, en hun troepen bij jou ook. Versterking die nog '
+          + 'onderweg was, draait om.',
+        ],
+      },
+      {
+        h: 'Bij een andere clan komen', icon: 'flag',
+        p: [
+          'In het Team-venster staat de lijst <b>Clans in de vallei</b>. Tik op <b>Vraag toetreding</b>, of tik een stad aan op de '
+          + 'wereldkaart en kies <b>Vraag om bij … te komen</b>. Een lid van die clan moet je verzoek aanvaarden.',
+          'Omgekeerd haal je met <b>Uitnodigen</b> een speler naar jouw clan. Uitnodigingen en verzoeken staan bovenaan het '
+          + 'Team-venster, met een rood getal op de Team-knop.',
+          'Aanvaard je een uitnodiging, dan wissel je meteen: je hoeft je oude clan niet eerst te verlaten. Liepen er aanvallen '
+          + 'tussen jou en je nieuwe clan, dan keren die om: jullie zijn nu bondgenoten.',
+        ],
+      },
+      {
+        h: 'Privéberichten: onderhandelen', icon: 'chat',
+        p: [
+          'De chat heeft een nieuw tabblad <b>Privé</b>. Daar zie je je gesprekken en begin je een gesprek met eender welke speler, '
+          + 'ook uit een andere clan. Bij elke stad op de kaart en bij je clanleden staat ook een knop <b>Bericht</b>.',
+          'Alleen jullie twee lezen het gesprek. Ideaal om een verbond te smeden, een wapenstilstand af te spreken of over '
+          + 'grondstoffen te onderhandelen.',
+        ],
+      },
+      {
+        h: 'Verraad', icon: 'swords',
+        p: [
+          'Je kan een bondgenoot nu ook aanvallen terwijl hij nog in je clan zit. Tik zijn stad aan op de wereldkaart en open '
+          + '<b>Verraad…</b>.',
+          'Ongemerkt gaat dat niet: je slachtoffer en de hele clan zien je leger in het rood aankomen ("Verraad door …"), krijgen een '
+          + 'melding op hun gsm, en na de slag staat het in de clanchat. Je troepen die in zijn stad gestationeerd staan, vechten niet '
+          + 'mee. De clan kan een verrader daarna <b>3 dagen lang uit de clan zetten</b>.',
+        ],
+      },
+      {
+        h: 'De regels op een rij', icon: 'scales',
+        ul: [
+          'Een clan heeft hooguit <b>4 leden</b>.',
+          'Na een wissel van clan wacht je <b>6 uur</b> voor je opnieuw wisselt (wie buitengezet wordt, hoeft niet te wachten).',
+          'Uitnodigingen en verzoeken vervallen na <b>3 dagen</b>.',
+          'Computerclans nemen geen spelers op.',
+          'Nieuwe spelers worden nog altijd automatisch aan een bondgenoot gekoppeld.',
+        ],
+      },
+    ],
+  },
+];
+
+export const latestUpdate = () => UPDATES[0] || null;
+
+// Hoeveel artikels zijn nieuw voor deze speler? Gelezen = id ≤ seen; artikels van voor de speler begon, tellen niet.
+export function unreadUpdates(seen, joinedAt = 0) {
+  return UPDATES.filter((u) => u.id > (seen || 0) && Date.parse(u.at) >= (joinedAt || 0));
+}
+
+const dateText = (at) => new Date(at).toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const paras = (p) => (Array.isArray(p) ? p : p ? [p] : []).map((t) => `<p>${t}</p>`).join('');
+
+function articleHtml(u, isNew, open) {
+  const body = u.body.map((b) => `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`).join('');
+  return `<article class="upd${isNew ? ' new' : ''}" id="update-${u.id}">
+    <details ${open ? 'open' : ''}><summary>
+      <div class="upd-meta"><span class="upd-tag">${icon(u.icon || 'news')}${u.tag || 'Update'}</span><time datetime="${u.at}">${dateText(u.at)}</time>${isNew ? '<b class="upd-new">nieuw</b>' : ''}</div>
+      <h3>${u.title}</h3><p class="upd-intro">${u.intro}</p><span class="upd-more">Lees meer</span></summary>
+      <div class="upd-body">${body}</div></details></article>`;
+}
+
+// de lijst: het nieuwste artikel (en elk ongelezen) staat open, oudere zijn ingeklapt
+export function updatesHtml({ seen = Infinity, joinedAt = 0, heading = true } = {}) {
+  const fresh = new Set(unreadUpdates(seen, joinedAt).map((u) => u.id));
+  return `${heading ? `<h2>${icon('news')} Nieuws uit de vallei</h2>` : ''}
+    <p class="desc">Bij elke grote update lees je hier wat er veranderd is in het spel. Het nieuwste staat bovenaan.</p>
+    <div class="updates">${UPDATES.length ? UPDATES.map((u, i) => articleHtml(u, fresh.has(u.id), i === 0 || fresh.has(u.id))).join('') : '<p class="empty">Nog geen nieuws.</p>'}</div>`;
+}
