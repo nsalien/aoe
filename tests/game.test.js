@@ -2619,6 +2619,8 @@ test('replay: de nagespeelde slag eindigt exact zoals het rapport (winnaar en ge
     [{ barbarian: 9 }, { spear: 3, archer: 2 }, false],
     [{ spear: 8, knight: 10 }, { spear: 7, sword: 9, archer: 4 }, true],
     [{ sword: 100, archer: 60, knight: 30, ram: 6 }, { spear: 60, archer: 50, sword: 30 }, true],
+    [{ sword: 30, archer: 10, priest: 4 }, { spear: 20, archer: 10, priest: 2 }, true],
+    [{ spear: 20, rider: 8, priest: 3 }, { sword: 18, archer: 12, priest: 3 }, false],
   ];
   for (const [att, def, walls] of cases) {
     const town = siegeTown({ walls });
@@ -2771,4 +2773,54 @@ test('replay: ook als je zelf "Automatisch" kiest (uitslagkaartje) en bij een ro
   const s2 = replayBattle(rec);
   stepTo(s2, FATE.end + 60000);
   assert.equal(battleOutcome(s2).attWins, rep.data.attWins);
+});
+
+// ---------- priesters (kathedraal) ----------
+import { resolveBattle as rbP } from '../public/shared/battle.js';
+import { PRIEST, faith, UNITS as UP } from '../public/shared/rules.js';
+
+test('priester: geloof in de automatische slag (aanval, verdediging, angst) en trainen in de kathedraal', () => {
+  assert.equal(faith({ sword: 30 }), 0);
+  assert.equal(faith({ sword: 30, priest: 1 }), 0.5);
+  assert.equal(faith({ sword: 30, priest: 5 }), 1, 'hooguit volle steun');
+  assert.equal(faith({ priest: 3 }), 0, 'zonder soldaten geen steun');
+  const g = (u) => [{ key: 'home', units: u }];
+  const a0 = rbP({ attUnits: { sword: 30 }, groups: g({ spear: 20 }) });
+  const a1 = rbP({ attUnits: { sword: 30, priest: 2 }, groups: g({ spear: 20 }) });
+  assert.ok(a1.A > a0.A * (1 + PRIEST.auto * 0.9), `aanval met priesters ${a1.A} > ${a0.A}`);
+  const d1 = rbP({ attUnits: { sword: 30 }, groups: g({ spear: 20, priest: 2 }) });
+  assert.ok(d1.D > a0.D, 'verdediging met priesters');
+  // angst voor olifanten valt weg bij genoeg priesters
+  const e0 = rbP({ attUnits: { elephant: 10 }, groups: g({ spear: 30 }) });
+  const e1 = rbP({ attUnits: { elephant: 10 }, groups: g({ spear: 30, priest: 2 }) });
+  assert.ok(e1.D > e0.D * 1.2, `angst weg: ${e1.D} > ${e0.D}`);
+  // trainen: kathedraal nodig, Kroontijd
+  assert.equal(UP.priest.building, 'cathedral');
+  const s = bigTown(5);
+  s.res = { food: 1e5, wood: 1e5, stone: 1e5, gold: 1e5 };
+  assert.match(cTrain(s, 'priest', 1), /Kathedraal/);
+  addB(s, 'cathedral', 1, 7, 1);
+  assert.equal(cTrain(s, 'priest', 3), null);
+});
+
+test('priester: in de live slag moed voor wie bij hem staat, de computer laat hem volgen, deterministisch', () => {
+  const mk = () => createBattle({ kind: 'town', att: { sword: 16, archer: 6, priest: 4 }, defGroups: [{ key: 'home', units: { spear: 12, archer: 8, priest: 2 } }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
+  const st = mk();
+  let blessed = 0; let priestsCharged = 0; let moved = 0;
+  const pr = st.regs.filter((r) => r.k === 'priest');
+  assert.ok(pr.length >= 2, 'priesters hebben een eigen regiment');
+  for (let t = 2000; t < FB.maxMs + 100000 && st.over == null; t += 1000) {
+    stepTo(st, t);
+    for (const r of st.regs) if (r.bl && r.k !== 'priest') blessed++;
+    for (const r of pr) { if (r.st === 'charge') priestsCharged++; if (r.st === 'move') moved++; }
+  }
+  assert.ok(st.over != null, 'de slag eindigt');
+  assert.ok(blessed > 0, 'regimenten staan bij een priester');
+  assert.equal(priestsCharged, 0, 'de computer stuurt priesters niet in de aanval');
+  assert.ok(moved > 0, 'priesters volgen het leger');
+  // determinisme: in het geheugen en telkens via JSON
+  let a = mk(); let b = mk();
+  for (let t = 2000; t <= 40000; t += 700) { stepTo(a, t); stepTo(b, t); b = JSON.parse(JSON.stringify(b)); }
+  assert.equal(JSON.stringify(a.units), JSON.stringify(b.units));
+  assert.equal(JSON.stringify(a.regs), JSON.stringify(b.regs));
 });
