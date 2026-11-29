@@ -148,6 +148,12 @@ function head(s, L, hz, skin) {
     s.ell(0.04, 0, hz + 0.032, 0.006, 0.006, 0.006, plain('#c0392b', true));
     return;
   }
+  if (L.look === 'priest') { // priester: kap over het hoofd, witte baard
+    s.ell(0.024, 0, hz - 0.028, 0.017, 0.028, 0.024, cloth('#ebe7df'));
+    s.ell(-0.014, 0, hz + 0.008, 0.042, 0.043, 0.048, cloth(shade(L.body || '#ece4d0', -0.06)), hz - 0.045);
+    s.ell(-0.02, 0, hz - 0.03, 0.03, 0.05, 0.026, cloth(shade(L.body || '#ece4d0', -0.12))); // kap valt op de schouders
+    return;
+  }
   if (L.look === 'lionguard') { s.cyl(0, 0, 0.037, hz, hz + 0.075, cloth('#244e8f')); s.cyl(0, 0, 0.039, hz + 0.004, hz + 0.014, metal('#e0b23a')); return; }
   if (L.look === 'immortal') { s.cyl(0, 0, 0.038, hz + 0.005, hz + 0.05, cloth('#e8dcc0')); s.cyl(0, 0, 0.04, hz + 0.02, hz + 0.03, cloth('#1f9a9a')); return; }
   if (L.look === 'peltast') { s.ell(0, 0, hz + 0.012, 0.039, 0.037, 0.038, cloth('#7a5129')); return; }
@@ -207,6 +213,11 @@ export function person(s, L, mode, f, seated = null) {
     const cuff = [knee[0] * 0.75 + foot[0] * 0.25, knee[1], knee[2] * 0.75 + foot[2] * 0.25];
     s.ell(cuff[0], cuff[1], cuff[2], 0.022, 0.022, 0.012, leather(shade(boots, 0.18))); // omslag van de laars
     s.ell(foot[0] + 0.016, foot[1], foot[2] - 0.016, 0.031, 0.018, 0.004, plain('#1a120c')); // zool
+  }
+  // priester: een lange pij tot op de voeten, met een donkere zoom
+  if (L.look === 'priest' && !seated) {
+    s.ell(0, 0, hipZ * 0.52, 0.062, 0.07, hipZ * 0.6, cloth(shade(body, -0.04)));
+    s.ell(0, 0, 0.04, 0.068, 0.076, 0.014, cloth(shade(body, -0.28)));
   }
   // mantel in teamkleur (achter), met een speld op de schouder
   const cape = L.team && !L.barb && (L.weapon === 'spear' || L.weapon === 'sword');
@@ -377,6 +388,18 @@ export function person(s, L, mode, f, seated = null) {
       s.cap([-0.006, 0.062, hipZ + 0.03], [-0.07, 0.07, hipZ - 0.09], 0.009, leather('#3a2414'));
       s.ell(-0.07, 0.07, hipZ - 0.092, 0.009, 0.009, 0.01, metal('#b08a3a'));
     }
+  } else if (L.weapon === 'staff') { // priester: hoge staf met een gouden zonneschijf
+    const hand = arm(s, shR, walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 0.9);
+    const top = seated ? hipZ + 0.6 : 0.7;
+    s.cap([hand[0] + 0.012, hand[1], 0.02], [hand[0] + 0.03, hand[1], top], 0.0065, wood('#6b4523'));
+    // zon: een gouden bol met stralen in het vlak dat naar de kijker staat (x - y)
+    const cx = hand[0] + 0.03; const cy = hand[1]; const cz = top + 0.04;
+    s.ell(cx, cy, cz, 0.022, 0.022, 0.022, { k: 'gold' });
+    for (let k = 0; k < 8; k++) {
+      const an = (k / 8) * TAU; const u = Math.cos(an) * 0.042; const w = Math.sin(an) * 0.042;
+      s.ell(cx + u * 0.707, cy - u * 0.707, cz + w, 0.009, 0.009, 0.009, { k: 'gold' });
+    }
+    s.ell(cx + 0.012, cy + 0.012, cz, 0.012, 0.012, 0.012, plain('#fff1b8', true));
   } else if (L.look === 'peltast') {
     const hand = arm(s, shR, 2.4, sleeve, skin, 0.2);
     s.cap(add(hand, [-0.08, 0, -0.04]), add(hand, [0.1, 0, 0.06]), 0.005, wood('#7a5129'));
