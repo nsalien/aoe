@@ -699,9 +699,10 @@ function sides(attName, attColor, defName, defColor) {
 }
 
 // ---------- oefenslag: meteen een slag van 30 tegen 30 tegen de computer, zonder gevolgen ----------
+// (met 2 priesters per kant, zodat je kan zien wat ze doen)
 export const PRACTICE = {
-  att: { sword: 12, spear: 4, archer: 8, knight: 4, ram: 2 },
-  def: { spear: 10, sword: 6, archer: 10, rider: 4 },
+  att: { sword: 10, spear: 4, archer: 8, knight: 4, ram: 2, priest: 2 },
+  def: { spear: 10, sword: 4, archer: 10, rider: 4, priest: 2 },
 };
 
 // een ommuurd oefendorp (stenen muur, vier poorten, twee wachttorens)
