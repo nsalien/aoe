@@ -543,7 +543,7 @@ export class BattleView {
           const name = UNITS[r.k] ? UNITS[r.k].name : r.k;
           const act = doing(r);
           const fi = formsFor(r.k).length && !r.spread ? `<em class="bt-form">${icon(FORM_ICON[r.f] || 'fline')}</em>` : '';
-          return `<button class="bt-card${this.sel.has(r.id) ? ' on' : ''}${r.eng ? ' fight' : ''}${r.st === 'rout' ? ' rout' : ''}" data-bact="sq" data-sq="${r.id}" title="${esc(name)} · ${FORMS[r.f] ? FORMS[r.f].name : ''} · moed ${Math.round(r.mo ?? 100)}%${act ? ` · ${act}` : ''}">
+          return `<button class="bt-card${this.sel.has(r.id) ? ' on' : ''}${r.eng ? ' fight' : ''}${r.st === 'rout' ? ' rout' : ''}" data-bact="sq" data-sq="${r.id}" title="${esc(name)} · ${FORMS[r.f] ? FORMS[r.f].name : ''} · moed ${Math.round(r.mo ?? 100)}%${r.bl ? ' · bij een priester' : ''}${act ? ` · ${act}` : ''}">
             <img src="${this.o.unitThumb(r.k, color)}" alt=""><b>${n}</b>${fi}<i style="width:${Math.round((hp / (hp0 || 1)) * 100)}%"></i></button>`;
         }).join('');
         html += `<div class="bt-cards">${cards}</div>`;

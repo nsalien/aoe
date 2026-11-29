@@ -499,7 +499,9 @@ export class SiegeView extends TownView {
       // vluchtend: een witte vlag
       if (r.st === 'rout') { ctx.fillStyle = 'rgba(245,245,240,0.92)'; ctx.beginPath(); ctx.roundRect(x - bw / 2 + 2, by, bw, bh, 3); ctx.fill(); ctx.fillStyle = '#5a4a3a'; }
       // soort: zwaard, boog, hoefijzer of ram
-      this.glyph(ctx, role(r.k), x - bw / 2 + 10, by + bh / 2, r.st === 'rout' ? '#5a4a3a' : '#fff');
+      this.glyph(ctx, UNITS[r.k] && UNITS[r.k].support ? 'sup' : role(r.k), x - bw / 2 + 10, by + bh / 2, r.st === 'rout' ? '#5a4a3a' : '#fff');
+      // bij een priester: een gouden zonnetje boven de vlag (minder moedverlies, vlucht later)
+      if (r.bl && r.st !== 'rout') { ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = 'rgba(90,60,10,0.8)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x + bw / 2 + 1, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       ctx.fillStyle = r.st === 'rout' ? '#5a4a3a' : '#fff'; ctx.fillText(String(g.n), x + 7, by + bh / 2 + 0.5);
       // levens
       const f = Math.max(0, Math.min(1, g.hp / (g.hp0 || 1)));
@@ -524,6 +526,7 @@ export class SiegeView extends TownView {
     if (ro === 'rng') { ctx.arc(x - 2, y, 5, -1.2, 1.2); ctx.moveTo(x - 2 + 5 * Math.cos(-1.2), y + 5 * Math.sin(-1.2)); ctx.lineTo(x - 2 + 5 * Math.cos(1.2), y + 5 * Math.sin(1.2)); }
     else if (ro === 'cav') { ctx.arc(x, y - 1, 4, Math.PI * 0.05, Math.PI * 0.95, true); }
     else if (ro === 'siege') { ctx.rect(x - 5, y - 2.5, 10, 5); }
+    else if (ro === 'sup') { ctx.arc(x, y, 2.4, 0, Math.PI * 2); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; ctx.moveTo(x + Math.cos(a) * 3.6, y + Math.sin(a) * 3.6); ctx.lineTo(x + Math.cos(a) * 5.4, y + Math.sin(a) * 5.4); } }
     else { ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 4, y - 4); ctx.moveTo(x - 4, y - 1); ctx.lineTo(x - 1, y + 4); }
     ctx.stroke(); ctx.restore();
   }

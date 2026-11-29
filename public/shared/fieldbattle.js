@@ -12,7 +12,7 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, age as townAge } from './sim.js';
@@ -74,8 +74,10 @@ const speedOf = (k) => FIELD.speed[k] || 1;
 // onderzoek van de Academie: st.tk = [aanvaller, verdediger], elk { id: 1 }
 const TK = (st, s, id) => !!(st.tk && st.tk[s] && st.tk[s][id]);
 const pickTech = (t) => { const o = {}; for (const id of TECH_IDS) if (t && t[id]) o[id] = 1; return o; };
-// moedverlies van een regiment (krijgsdrill: voetvolk verliest een kwart minder)
-const moLoss = (st, r, v) => (role(r.k) === 'inf' && TK(st, r.s, 'drill') ? v * 0.75 : v);
+// priesters (steun): vechten amper, geven regimenten in de buurt moed (r.bl, zie blessTick)
+const isSup = (k) => !!K(k).support;
+// moedverlies van een regiment (krijgsdrill: voetvolk verliest een kwart minder; bij een priester nog minder)
+const moLoss = (st, r, v) => (role(r.k) === 'inf' && TK(st, r.s, 'drill') ? v * 0.75 : v) * (r.bl ? PRIEST.moLoss : 1);
 export const aliveN = (u) => Math.max(0, Math.min(u.n || 1, Math.ceil(u.hp / u.hp0 - 1e-9)));
 export const wallHp = (L) => 160 + 90 * Math.max(1, L);
 
@@ -887,9 +889,9 @@ function groupPlan(regs, M, cx, cy, fx, fy) {
     const list = M.get(r.id) || [];
     const c = list.length ? centroid(list) : { x: r.x, y: r.y };
     const d = formDims(r.f, list.length, r.wid);
-    return { r, w: d.w, d: d.d, lat: (c.x - cx) * px + (c.y - cy) * py, ro: role(r.k) };
+    return { r, w: d.w, d: d.d, lat: (c.x - cx) * px + (c.y - cy) * py, ro: isSup(r.k) ? 'sup' : role(r.k) };
   }).sort((a, b) => a.lat - b.lat || a.r.id - b.r.id);
-  let lines = [info.filter((i) => i.ro === 'inf'), info.filter((i) => i.ro === 'rng'), info.filter((i) => i.ro === 'siege')].filter((l) => l.length);
+  let lines = [info.filter((i) => i.ro === 'inf'), info.filter((i) => i.ro === 'rng'), info.filter((i) => i.ro === 'sup'), info.filter((i) => i.ro === 'siege')].filter((l) => l.length);
   let cav = info.filter((i) => i.ro === 'cav');
   if (!lines.length) { lines = [cav]; cav = []; }
   const GAP = 0.9; const out = [];
@@ -1697,14 +1699,14 @@ function regTick(st, nv, r, list, M, alive, byId) {
       const near = list.some((u) => alive.some((e) => e.s !== r.s && e.hp > 0 && mobile(e) && SQ(e.x - u.x) + SQ(e.y - u.y) < 16));
       r.rq = near ? 0 : (r.rq || 0) + 5;
     }
-    if (r.rq > 0) r.mo = R3(Math.min(100, r.mo + 0.25));
+    if (r.rq > 0) r.mo = R3(Math.min(100, r.mo + 0.25 * (r.bl ? PRIEST.regen : 1)));
     // in een replay komt wie vlucht niet meer terug (de uitslag ligt vast)
     if (r.rq * FB.tick >= FB.rallyMs && r.mo >= FB.rally && !st.fate) { r.rq = 0; reform(st, nv, r, list); }
     r.m = m;
     return;
   }
-  if (role(r.k) !== 'siege' && r.mo < FB.rout && (!st.fate || fateMayRout(st, r))) { regRout(st, r, list, M); r.m = m; return; }
-  if (r.mo < 100 && !list.some((u) => fought(st, u, 3000))) r.mo = R3(Math.min(100, r.mo + 0.15));
+  if (role(r.k) !== 'siege' && r.mo < (r.bl ? PRIEST.rout : FB.rout) && (!st.fate || fateMayRout(st, r))) { regRout(st, r, list, M); r.m = m; return; }
+  if (r.mo < 100 && !list.some((u) => fought(st, u, 3000))) r.mo = R3(Math.min(100, r.mo + 0.15 * (r.bl ? PRIEST.regen : 1)));
   if (r.st === 'move') {
     if (r.rp) { r.rp = 0; regMove(st, nv, r, list, r.res ? r.rgx : r.gx, r.res ? r.rgy : r.gy, r.fx, r.fy, r.pace); return; }
     // vastgepind: veel soldaten in een gevecht van man tegen man → het regiment blijft staan en vecht
@@ -1755,6 +1757,38 @@ function planPaths(st, nv) {
   }
 }
 
+// ---------- priesters ----------
+// Welke regimenten staan bij een levende priester van hun kant (binnen PRIEST.aura tegels van hun midden)? r.bl = 1.
+function blessTick(st, alive, M) {
+  const pri = [[], []];
+  for (const u of alive) if (isSup(u.k)) pri[u.s].push(u);
+  const A2 = PRIEST.aura * PRIEST.aura;
+  for (const r of st.regs) {
+    const list = M.get(r.id);
+    if (!list || !pri[r.s].length) { if (r.bl) r.bl = 0; continue; }
+    const c = centroid(list);
+    const bl = pri[r.s].some((p) => SQ(p.x - c.x) + SQ(p.y - c.y) <= A2) ? 1 : 0;
+    if (bl !== (r.bl || 0)) r.bl = bl;
+  }
+}
+
+// De computer laat priesters het grootste eigen regiment volgen, een paar stappen erachter (ze vallen zelf niet aan).
+function aiFollow(st, nv, sup, regs, M) {
+  const main = regs.filter((r) => !isSup(r.k) && role(r.k) !== 'siege' && r.st !== 'rout' && M.has(r.id))
+    .sort((a, b) => M.get(b.id).length - M.get(a.id).length || a.id - b.id)[0];
+  if (!main) return;
+  const ml = M.get(main.id); const c = centroid(ml);
+  const f = unitVec(main.fx, main.fy, { x: 0, y: 1 });
+  for (const r of sup) {
+    if (r.st === 'rout' || r.st === 'attack' || r.st === 'charge') continue;
+    const list = M.get(r.id);
+    const gx = c.x - f.x * 2.5; const gy = c.y - f.y * 2.5;
+    const goal = r.st === 'move' && r.gx != null ? { x: r.gx, y: r.gy } : centroid(list);
+    if (SQ(goal.x - gx) + SQ(goal.y - gy) < 4) continue;
+    regMove(st, nv, r, list, gx, gy, f.x, f.y, regSpeed(r));
+  }
+}
+
 // ---------- de computer als bevelhebber ----------
 function aiDefend(st, nv, alive, M) {
   const att = alive.filter((u) => u.s === 0);
@@ -1773,9 +1807,10 @@ function aiDefend(st, nv, alive, M) {
   for (const [k, v] of hits) if (v > fv || (v === fv && k < focus)) { fv = v; focus = k; }
   const inRange = (list) => list.some((u) => att.some((a) => SQ(a.x - u.x) + SQ(a.y - u.y) <= SQ(reachOf(st, nv, u, null) + 0.5)));
   const toMove = [];
+  aiFollow(st, nv, regs.filter((r) => isSup(r.k) && !r.spread), regs, M);
   for (const r of regs) {
     const list = M.get(r.id);
-    if (r.spread) continue; // schutters op de muur blijven staan
+    if (r.spread || isSup(r.k)) continue; // schutters op de muur blijven staan; priesters volgen (aiFollow)
     const ranged = isRangedK(r.k);
     if (breach) {
       if (!ranged && r.st !== 'charge' && r.st !== 'attack') regCharge(r);
@@ -1811,7 +1846,10 @@ function aiDefend(st, nv, alive, M) {
 }
 
 function aiAttack(st, nv, alive, M) {
-  const regs = st.regs.filter((r) => r.s === 0 && M.has(r.id) && r.st !== 'rout');
+  const all = st.regs.filter((r) => r.s === 0 && M.has(r.id) && r.st !== 'rout');
+  if (!all.length) return;
+  aiFollow(st, nv, all.filter((r) => isSup(r.k)), all, M);
+  const regs = all.filter((r) => !isSup(r.k));
   if (!regs.length) return;
   const pc = cellOf(st, st.plaza.x, st.plaza.y);
   const open = !st.walls.some((w) => w.hp > 0) || alive.some((a) => { if (a.s !== 0) return false; const c = cellOf(st, a.x, a.y); return c >= 0 && nv.lab0[c] >= 0 && nv.lab0[c] === nv.lab0[pc]; });
@@ -1876,6 +1914,7 @@ function step(st) {
   if (st.fate) fateTick(st, nv, M);
   if (st.ai[1] && (st.n - st.ph1) % FB.ai === 0) aiDefend(st, nv, alive, M);
   if (st.ai[0] && (st.n - st.ph1) % FB.ai === 5) aiAttack(st, nv, alive, M);
+  blessTick(st, alive, M);
   for (const r of st.regs) {
     const list = M.get(r.id);
     if (!list) continue;
