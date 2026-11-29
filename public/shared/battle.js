@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, COMBAT, RES, TECHS, carryMult } from './rules.js';
+import { UNITS, COMBAT, RES, TECHS, PRIEST, carryMult, faith } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -94,7 +94,9 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   for (const g of groups) for (const k of Object.keys(g.units || {})) defAll[k] = (defAll[k] || 0) + (g.units[k] || 0);
   const ta = techMods(attTech); const td = techMods(defTech);
   const att = attackPower(attUnits, attSmithy, composition(defAll), attTech);
-  const A = att.total;
+  // priesters: geloof geeft moed (tot +10%) en neemt de angst voor olifanten weg
+  const fA = faith(attUnits); const fD = faith(defAll);
+  const A = att.total * (1 + PRIEST.auto * fA);
   const shares = { inf: 1, cav: 0, rng: 0 };
   if (A > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
   const rams = wallBreakers(attUnits) * td.rams;
@@ -104,8 +106,8 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const attComp = composition(attUnits);
   let du = 0;
   for (const g of groups) du += unitDefense(g.units, shares, attComp, td);
-  const D = (du * (1 + COMBAT.smithyBonus * defSmithy) + baseDef + tDef + COMBAT.wallFlat * wallEff)
-    * (1 + COMBAT.wallBonus * wallEff) * (1 - Math.min(0.3, att.fear));
+  const D = (du * (1 + COMBAT.smithyBonus * defSmithy) * (1 + PRIEST.auto * fD) + baseDef + tDef + COMBAT.wallFlat * wallEff)
+    * (1 + COMBAT.wallBonus * wallEff) * (1 - Math.min(0.3, att.fear * (1 - fD)));
 
   const attWins = A > D;
   let attLoss;
