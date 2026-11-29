@@ -13,6 +13,35 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 13,
+    at: '2026-11-29T18:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'shield',
+    title: 'Open veldslag: ga een aanval tegemoet',
+    intro: 'Komt er een leger op je stad af, dan hoef je niet meer achter je muren te wachten. Stuur je troepen het leger tegemoet '
+      + 'en vecht in open veld, nog voor het bij je voorraad kan.',
+    body: [
+      {
+        h: 'Hoe gaat het?', icon: 'map',
+        ul: [
+          'Tik het aanvallende leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval in de lijst van legers).',
+          'Kies welke troepen van thuis vertrekken. Je ziet meteen <b>wanneer en waar</b> ze het leger ontmoeten: hoe trager je troepen, hoe dichter bij je stad.',
+          'Daar volgt een slag in <b>open veld</b>, zonder muren of torens. Ben je online, dan kies je zoals altijd: zelf besturen of automatisch.',
+        ],
+      },
+      {
+        h: 'Wat gebeurt er daarna?', icon: 'swords',
+        ul: [
+          '<b>Win je</b>, dan keert het vijandelijke leger terug naar huis en blijft je stad (en je voorraad) gespaard. Je troepen komen terug met de krijgsbuit.',
+          '<b>Verlies je</b>, dan kan de aanvaller met wat overblijft <b>verder naar je stad</b>. Daar wachten je muren, torens en de troepen die thuis bleven. '
+            + 'Zijn rammen en katapulten kapot, dan wordt het voor hem een stuk moeilijker.',
+          'Wie een open veldslag won, kan zijn leger daarna nog laten <b>terugkeren</b> in plaats van door te stoten (knop Terugkeren bij je leger).',
+          'De aanvaller ziet je troepen aankomen op de kaart, maar niet hoeveel het er zijn.',
+        ],
+      },
+    ],
+  },
+  {
     id: 12,
     at: '2026-11-29T16:00:00+01:00',
     tag: 'Nieuwe eenheid',
