@@ -129,8 +129,8 @@ export const BUILDINGS = {
   },
   cathedral: {
     name: 'Kathedraal', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
-    time: 12 * 3600, growth: 1.5, score: 600, loyalty: 1,
-    desc: 'Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
+    time: 12 * 3600, growth: 1.5, score: 600, loyalty: 1, trains: true,
+    desc: 'Leidt priesters op die je leger moed geven. Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
   },
 };
 
@@ -190,6 +190,11 @@ export const UNITS = {
     name: 'Stormram', type: 'inf', building: 'workshop', bl: 1, age: 3, cost: { wood: 220, gold: 100 }, time: 720,
     atk: 35, def: { inf: 20, cav: 10, rng: 60 }, speed: 5, carry: 0, pop: 3, siege: true,
     desc: 'Traag, maar beschadigt muren en monumenten na een gewonnen gevecht.',
+  },
+  priest: {
+    name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 5, cost: { food: 100, gold: 180 }, time: 600,
+    atk: 2, def: { inf: 8, cav: 8, rng: 10 }, speed: 8, carry: 0, pop: 1, support: true,
+    desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, verliest minder moed en slaat pas veel later op de vlucht.',
   },
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 5000, wood: 4000, stone: 3000, gold: 7000 },
@@ -320,20 +325,33 @@ const HP = {
   rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500],
   chariot: [90, 11, 1600], camel: [80, 8, 1500], hoplite: [80, 7, 1500], peltast: [40, 7, 1700, true],
   samurai: [75, 11, 1400], yabusame: [70, 8, 1700, true], lionguard: [85, 8, 1500], stonethrower: [100, 14, 3000, true],
-  elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800],
+  elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
   boar: [75, 7, 1400], barbarian: [32, 5, 1500],
 };
 for (const [k, [hp, dmg, rate, ranged]] of Object.entries(HP)) Object.assign(UNITS[k], { hp, dmg, rate, ranged: !!ranged });
 
 export const UNIQUE_UNITS = CIV_IDS.flatMap((c) => CIVS[c].units);
-export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', ...UNIQUE_UNITS, 'noble'];
+export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', ...UNIQUE_UNITS, 'priest', 'noble'];
+
+// Priesters (kathedraal): steun voor het leger. In een live slag krijgen regimenten van hun kant binnen `aura` tegels
+// van een levende priester moed: ze verliezen minder moed (`moLoss`), slaan pas onder `rout` op de vlucht (normaal 30)
+// en krijgen hun moed sneller terug (`regen`). In een automatisch uitgerekende slag: `faith` = priesters × `per` / soldaten
+// (hooguit 1) geeft tot `auto` extra aanval of verdediging en neemt evenveel van de angst (olifanten) weg.
+export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 15, auto: 0.1 };
+export function faith(units) {
+  const p = (units && units.priest) || 0;
+  if (p <= 0) return 0;
+  let n = 0;
+  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout) n += units[k] || 0;
+  return n > 0 ? Math.min(1, (p * PRIEST.per) / n) : 0;
+}
 
 // Eenheden die je zelf door je gebied stuurt (echte tijd: dit is je eigen terrein, er zijn geen andere spelers).
 export const FIELD = {
   speed: {
     villager: 1.1, spear: 1.1, sword: 1.0, archer: 1.1, scout: 2.4, rider: 2.0, knight: 1.6, ram: 0.6,
     chariot: 2.2, camel: 1.8, hoplite: 1.0, peltast: 1.3, samurai: 1.1, yabusame: 2.1, lionguard: 1.0, stonethrower: 0.6, elephant: 0.9, immortal: 1.1,
-    noble: 0.8,
+    noble: 0.8, priest: 1.0,
   }, // tegels per seconde
   vision: { villager: 2.6, scout: 5, rider: 3.6, knight: 3.4, chariot: 3.6, camel: 3.6, yabusame: 4, elephant: 3.8 }, // tegels; anders 3
   maxGroups: 8,
