@@ -1881,6 +1881,7 @@ export function checkTrain(s, unit, n, awayPop = 0, awayNobles = 0) {
   if (!Number.isInteger(n) || n < 1 || n > 500) return 'Ongeldig aantal.';
   if (u.queue === 'castle' && bLevel(s, 'tc') < u.bl) return `Vereist een kasteel: breng je stadscentrum naar het ${AGES[CASTLE_LEVEL].name}.`;
   if (age(s) < u.age) return 'Vereist een later tijdperk.';
+  if (u.tech && !techDone(s, u.tech)) return `Vereist het onderzoek ${TECHS[u.tech].name} in de Academie.`;
   const lvl = bLevel(s, u.building);
   if (lvl < u.bl) return `Vereist ${BUILDINGS[u.building].name} niveau ${u.bl}.`;
   if (unit === 'villager' && s.builds.some((j) => j.bid === 1)) return 'Het stadscentrum wordt verbeterd.';
