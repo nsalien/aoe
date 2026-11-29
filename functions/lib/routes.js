@@ -2,6 +2,7 @@ import { json, readJson, int, wrapDb, GameError } from './http.js';
 import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer } from './push.js';
 import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
+import { removePlayers } from './remove.js';
 import { relation, payRansom, vassalShare } from './vassal.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import {
@@ -961,6 +962,16 @@ route('POST', '/admin/relocate', { admin: true }, async ({ db, request, now }) =
   if (!name) throw new GameError('Geef de naam van de clan.');
   const r = await relocateTeam(db, await getWorld(db), /^\d+$/.test(name) ? Number(name) : name, now);
   if (!r) throw new GameError('Die clan (of een plek ervoor) werd niet gevonden.');
+  return json({ ok: true, ...r });
+});
+
+// spelers die niet meer meespelen uit het spel halen (naam van de speler of van zijn stad; een lege clan verdwijnt mee)
+route('POST', '/admin/remove', { admin: true }, async ({ db, request, now }) => {
+  const body = await readJson(request);
+  const names = (Array.isArray(body.names) ? body.names : [body.name]).map((n) => String(n ?? '').trim()).filter(Boolean).slice(0, 10);
+  if (!names.length) throw new GameError('Geef de naam van de speler of van zijn stad.');
+  const r = await removePlayers(db, await getWorld(db), names, now);
+  if (!r.removed.length) throw new GameError(`Niet gevonden${r.unclear.length ? ' (of niet eenduidig)' : ''}: ${names.join(', ')}.`);
   return json({ ok: true, ...r });
 });
 
