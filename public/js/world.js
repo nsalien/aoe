@@ -74,7 +74,14 @@ export class WorldView {
     }
   }
 
-  setMarches(marches) { this.marches = marches || []; }
+  setMarches(marches) {
+    this.marches = marches || [];
+    // een aangetikt leger: de nieuwste stand (of loslaten als het er niet meer is)
+    if (this.selected && this.selected.kind === 'march') {
+      const m = this.marches.find((x) => x.id === this.selected.obj.id);
+      this.selected = m ? { kind: 'march', obj: m } : null;
+    }
+  }
 
   bakeGen() {
     const small = window.innerWidth < 800;
@@ -124,6 +131,15 @@ export class WorldView {
 
   pick(sx, sy) {
     let best = null; let bd = 26;
+    // legers onderweg (eerst: ze staan vaak vlak bij een stad)
+    const now = this.lastNow || Date.now();
+    for (const m of this.marches) {
+      const pos = this.marchPos(m, now);
+      if (!pos) continue;
+      const w = toWorld(pos.gx, pos.gy); const s = this.cam.worldToScreen(w.x, w.y - this.hAt(pos.gx, pos.gy) - 8);
+      const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom) - 6;
+      if (d < bd) { bd = d; best = { kind: 'march', obj: m }; }
+    }
     for (const t of this.towns) {
       const p = this.townPos(t); const s = this.cam.worldToScreen(p.x, p.y - 10);
       const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom);
@@ -148,6 +164,7 @@ export class WorldView {
   }
 
   draw(t, dt, now) {
+    this.lastNow = now;
     const ctx = this.ctx;
     const cam = this.cam;
     cam.resize();
@@ -298,6 +315,11 @@ export class WorldView {
   }
 
   marchPos(m, now) {
+    // een aanval die onderweg een open veldslag uitvecht, staat stil op het slagveld (waar de onderschepping naartoe ging)
+    if (m.status === 'battle' && m.kind === 'attack') {
+      const ic = this.marches.find((x) => x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status === 'battle');
+      if (ic) return { gx: ic.to.x + 0.5, gy: ic.to.y + 0.5, dir: ic.from.x - ic.to.x - (ic.from.y - ic.to.y) >= 0 ? 1 : -1 };
+    }
     const p = Math.min(1, Math.max(0, (now - m.departAt) / Math.max(1, m.arriveAt - m.departAt)));
     const a = m.status === 'back' ? m.to : m.from;
     const b = m.status === 'back' ? m.from : m.to;

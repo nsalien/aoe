@@ -5,7 +5,7 @@ import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
-  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT,
+  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -17,7 +17,7 @@ import {
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
-import { attackPower, carryCapacity, slowestSpeed } from '../shared/battle.js';
+import { attackPower, carryCapacity, slowestSpeed, interceptPlan, unitDefense } from '../shared/battle.js';
 import { icon } from './icons.js';
 
 export { icon };
@@ -1269,10 +1269,39 @@ function marketHtml(app, live) {
 }
 
 // ---------- wereldpaneel ----------
+// een leger onderweg (aangetikt op de wereldkaart): wie, waarheen, wanneer; een aanval op je stad kan je tegemoet gaan
+function marchPanelHtml(app, m) {
+  const d = app.data;
+  const back = m.status === 'back';
+  const [ic, nm] = KIND[m.kind] || ['flag', m.kind];
+  const mineTown = m.to.kind === 'town' && m.to.id === d.town.id;
+  const title = m.kind === 'intercept' ? (m.ally ? 'Je troepen gaan een leger tegemoet' : `${esc(m.player)} gaat je leger tegemoet`)
+    : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
+  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)} · open veldslag` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
+    <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
+  if (!m.ally && m.kind === 'attack' && mineTown && m.status !== 'back') {
+    const mine = myIntercept(app, m);
+    if (mine) {
+      html += `<div class="card"><h3>${icon('shield')} Je troepen zijn onderweg</h3><p class="small" style="margin:0">Ze ontmoeten dit leger
+        ${clockTime(mine.arriveAt - (app.offset || 0))} (over ${timer(mine.arriveAt)}) voor een open veldslag. ${marchCargo(mine)}</p></div>`;
+    } else if (canIntercept(app, m)) {
+      html += `<div class="card"><h3>${icon('shield')} Open veldslag</h3>
+        <p class="small" style="margin:0 0 6px">Ga dit leger tegemoet met troepen van thuis. Win je, dan keert het terug en blijft je voorraad
+        gespaard. Verlies je, dan kan het met wat overblijft verder naar je stad, waar je muren en torens nog wachten.</p>
+        <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
+    } else if (m.status === 'out') {
+      html += `<p class="small muted">${icon('clock')} Te laat om dit leger nog tegemoet te gaan: het staat bijna aan je poort.</p>`;
+    }
+  }
+  return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
+}
+
 export function worldPanelHtml(app, sel) {
   const d = app.data;
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
+  if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
   const me = d.town;
   if (sel.kind === 'camp') {
     const c = sel.obj;
@@ -1351,26 +1380,41 @@ export function worldPanelHtml(app, sel) {
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
-const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'] };
+const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'] };
+
+// Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
+export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
+export const canIntercept = (app, m) => !m.ally && m.kind === 'attack' && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
+  && m.arriveAt - app.now() > INTERCEPT.minMs && !myIntercept(app, m);
+// het leger waartegen een onderschepping onderweg is (in de lijst van legers)
+const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && x.kind === 'attack');
 
 export function marchesHtml(app) {
   const d = app.data;
   const ms = [...d.marches].sort((a, b) => a.arriveAt - b.arriveAt);
   if (!ms.length) return '<p class="empty">Er zijn geen legers onderweg.</p>';
-  return ms.map(marchItem).join('');
+  return ms.map((m) => marchItem(m, app)).join('');
 }
 
-function marchItem(m) {
+function marchItem(m, app = null, btns = true) {
   const [ic, nm] = KIND[m.kind] || ['•', m.kind];
   const hostile = !m.ally;
   const back = m.status === 'back';
-  const label = hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
+  const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
+  const label = m.kind === 'intercept' && !back
+    ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
+    : hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
     : m.betray && !back ? `<b style="color:var(--red)">Verraad:</b> ${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`
     : back ? `${m.own ? '' : `${esc(m.player)}: `}Terug van ${esc(m.to.name)}` : `${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`;
   const fight = m.status === 'battle' ? ` <b style="color:var(--red)">· veldslag bezig</b>` : '';
+  // open veldslag: tegemoet gaan (verdediger) of na een open slag terugkeren (aanvaller)
+  let btn = '';
+  if (!btns) btn = '';
+  else if (app && canIntercept(app, m)) btn = `<button class="btn small" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button>`;
+  else if (app && m.own && m.kind === 'attack' && m.fought && m.status === 'out') btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} Terugkeren</button>`;
   return `<div class="qitem"><span class="qicon">${icon(back ? 'home' : ic)}</span>
     <div><div class="nm">${label}${fight}</div><div class="small muted">${marchCargo(m)}</div>
-    ${bar(m.departAt, m.arriveAt)}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
+    ${bar(m.departAt, m.arriveAt)}${btn ? `<div class="actions" style="margin-top:4px">${btn}</div>` : ''}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
 }
 
 // karavaan naar deze stad: nog even wachten? (één per MARKET.tradeGapMs naar eenzelfde speler)
@@ -1392,7 +1436,7 @@ function targetMarchesHtml(app, kind, id) {
   if (!ms.length) return '';
   const first = ms[0];
   const head = first.status === 'battle' ? 'Veldslag bezig' : `Aankomst ${clockTime(first.arriveAt - (app.offset || 0))} · over ${timer(first.arriveAt)}`;
-  return `<div class="card march-target"><h3>${icon('flag')} Onderweg hierheen <span class="right">${head}</span></h3>${ms.map(marchItem).join('')}</div>`;
+  return `<div class="card march-target"><h3>${icon('flag')} Onderweg hierheen <span class="right">${head}</span></h3>${ms.map((m) => marchItem(m, app)).join('')}</div>`;
 }
 
 function marchCargo(m) {
@@ -1485,8 +1529,13 @@ export function sendHtml(app, live, target, kind) {
   const d = app.data;
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
-  const titles = { attack: `${icon('swords')} Aanvallen`, scout: `${icon('magnifier')} Verkennen`, support: `${icon('shield')} Troepen sturen`, trade: `${icon('cart')} Grondstoffen sturen` };
-  let html = `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
+  const titles = { attack: `${icon('swords')} Aanvallen`, scout: `${icon('magnifier')} Verkennen`, support: `${icon('shield')} Troepen sturen`, trade: `${icon('cart')} Grondstoffen sturen`, intercept: `${icon('shield')} Tegemoet gaan` };
+  let html = kind === 'intercept'
+    ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
+      <p class="desc">Stuur troepen het leger tegemoet voor een <b>open veldslag</b>, zonder muren of torens. Win je, dan keert het vijandelijke
+      leger terug en blijft je stad (en je voorraad) gespaard. Verlies je, dan kan de vijand met wat overblijft verder naar je stad:
+      daar staan je muren, torens en de troepen die thuis bleven nog klaar.</p>`
+    : `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
   if (target.betray) html += `<p class="req">${icon('swords')} <b>Verraad.</b> ${esc(target.player || 'Deze speler')} is je bondgenoot. Hij en je clan zien je leger aankomen${kind === 'attack' ? `, en de clan kan je ${CLAN.traitorMs / 86400000} dagen lang buitenzetten` : ''}.</p>`;
   if (kind === 'trade') {
     const L = bLevel(live, 'market');
@@ -1505,7 +1554,7 @@ export function sendHtml(app, live, target, kind) {
         <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}"><span></span></div>`;
     }
   } else {
-    const list = kind === 'scout' ? ['scout'] : ARMY_UNITS;
+    const list = kind === 'scout' ? ['scout'] : kind === 'intercept' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
     const avail = list.filter((k) => live.units[k] > 0);
     if (!avail.length) return html + `<p class="req">${kind === 'scout' ? 'Je hebt geen verkenners thuis (train ze in de stal).' : 'Je hebt geen troepen thuis.'}</p>`;
     for (const k of avail) {
@@ -1516,7 +1565,7 @@ export function sendHtml(app, live, target, kind) {
   }
   html += `<div id="sendSummary" class="summary"></div>
     ${kind === 'attack' && (app.pushState !== 'on' || app.pushNote) ? pushCardHtml(app) : ''}
-    <div class="actions"><button class="btn ${kind === 'attack' ? 'danger' : 'primary'} big" data-action="dosend" data-kind="${kind}">Vertrekken</button></div>`;
+    <div class="actions"><button class="btn ${kind === 'attack' ? 'danger' : 'primary'} big" data-action="dosend" data-kind="${kind}">${kind === 'intercept' ? 'Tegemoet gaan' : 'Vertrekken'}</button></div>`;
   return html;
 }
 
@@ -1596,6 +1645,20 @@ export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
 export function sendSummaryHtml(app, live, target, kind, units, res) {
   const d = app.data;
   const me = d.town;
+  if (kind === 'intercept') {
+    const m = target.march;
+    const speed = slowestSpeed(units, live.tech || null);
+    if (!speed || !m) return '<span class="muted">Kies welke troepen het leger tegemoet gaan.</span>';
+    const now = app.now();
+    const p = interceptPlan({ fx: m.from.x, fy: m.from.y, tx: m.to.x, ty: m.to.y, dep: m.departAt, arr: m.arriveAt }, me, speed, now, d.world.speed);
+    const far = Math.hypot(p.x - me.x, p.y - me.y);
+    const pw = attackPower(units, bLevel(live, 'smithy'), null, live.tech || null);
+    let html = `<span>${icon('clock')} Ontmoeting <b>${clockTime(p.at - (app.offset || 0))}</b> (over ${fmtDuration(p.at - now)})</span>
+      <span>${icon('flag')} Op <b>${far.toFixed(1)}</b> tegels van je stad</span><span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
+      <span>${icon('shield')} Verdediging <b>${fmt(unitDefense(units, { inf: 1 / 3, cav: 1 / 3, rng: 1 / 3 }))}</b></span>`;
+    if (p.left < INTERCEPT.minMs) html += '<span class="req">Te laat: het leger staat al bijna aan je poort.</span>';
+    return html;
+  }
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
   const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units);
   if (!speed) return '<span class="muted">Kies wat je wil sturen.</span>';
@@ -1667,6 +1730,23 @@ export function reportDetailHtml(r) {
         : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
         <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${d.noble.nobles > 1 ? 'annen' : 'an'} verlaagde${d.noble.nobles > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}</p>`}` : ''}
       ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}`;
+  }
+  if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
+    const att = r.kind === 'attack';
+    const win = att === d.attWins;
+    const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
+    const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
+    const next = d.attWins
+      ? (d.cont ? `Het leger van ${esc(d.attacker.name)} trekt met wat overbleef verder naar ${esc(d.cont.town)}${att ? '. Je kan het nog terugroepen op de wereldkaart (Terugkeren).' : `: daar wachten je muren, torens en de troepen die thuis bleven.`}` : 'Het leger keert terug.')
+      : `Het leger van ${esc(d.attacker.name)} keert terug naar huis: ${esc(d.defender.town)} blijft gespaard.`;
+    return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'} <span class="small">· open veldslag</span></p>
+      <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtnHtml(d.replay, r.created_at)}
+      <p>${next}</p>
+      <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
+      ${unitTable(attRows, '#d64545')}
+      <h3>Tegemoet: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
+      ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen.</p>'}
+      ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en neemt de wapens en uitrusting van de gesneuvelden mee naar huis (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}`;
   }
   if (d.type === 'scout') {
     let html = `<p class="outcome ${d.success ? 'win' : 'lose'}">${d.success ? 'Verkenning geslaagd' : 'Verkenners gevangen'}</p><p class="small muted">${when} · ${esc(d.target)} · ${d.left}/${d.sent} verkenners terug</p>`;
@@ -1944,6 +2024,12 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Een open muur heeft een poort in het midden.</li></ul>
     <h3>Gevechten</h3>
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
+    <h3>Open veldslag</h3>
+    <p>Komt er een aanval op je stad af, tik dan het leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval) en stuur
+    troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of
+    automatisch). Win je, dan keert het vijandelijke leger terug en blijft je voorraad gespaard. Verlies je, dan kan de vijand met wat
+    overblijft verder naar je stad, waar je muren, torens en de troepen die thuis bleven nog wachten; zijn rammen en katapulten zijn dan
+    misschien al kapot. Wie een open veldslag won, kan zijn leger daarna ook nog laten <b>terugkeren</b> in plaats van door te stoten.</p>
     <h3>Meldingen op je gsm</h3>
     <p>Zet op de wereldkaart (of bij een aanval) de <b>meldingen</b> aan. ±2 minuten voor je leger aankomt, krijg je een melding op je gsm,
     ook als het spel dicht is; de verdediger krijgt er ook een. Open je het spel, dan zie je een aftelling en kan je al kiezen:
