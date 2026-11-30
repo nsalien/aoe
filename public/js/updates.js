@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 16,
+    at: '2026-11-30T15:50:00+01:00',
+    tag: 'Legers',
+    icon: 'flag',
+    title: 'Troepen terugroepen, en wat je leger echt kan vertellen',
+    intro: 'Stuurde je een leger de verkeerde kant op? Roep het terug. En wie een vijandelijk leger tegemoet gaat, weet nu enkel '
+      + 'wat zijn eigen troepen gezien hebben.',
+    body: [
+      {
+        h: 'Troepen terugroepen', icon: 'home',
+        ul: [
+          'Elk leger dat je stuurde en nog onderweg is (een aanval, verkenners, versterking of troepen die een leger tegemoet gaan), kan je nu <b>terugroepen</b>.',
+          'Tik het leger aan op de <b>wereldkaart</b> of in de lijst van je legers en kies <b>Terugroepen</b>. Ze keren om waar ze staan en zijn even lang terug onderweg als ze al stapten.',
+          'Een leger dat al aankwam of in een slag staat, kan niet meer terug. Karavanen roep je niet terug.',
+          'Roept een vijand zijn aanval terug, dan zie je zijn leger terugkeren in plaats van een aanval.',
+        ],
+      },
+      {
+        h: 'Een leger tegemoet gaan: wat weet je achteraf?', icon: 'scroll',
+        ul: [
+          '<b>Win je</b> de open veldslag, dan keken je troepen rustig: je rapport toont het hele vijandelijke leger.',
+          '<b>Vluchten je troepen</b> of trek je ze zelf terug, dan zagen ze het leger maar vluchtig, in paniek: je rapport toont een ruwe schatting met vraagtekens.',
+          '<b>Keert niemand terug</b>, dan kan ook niemand vertellen wat er gebeurde: je weet niet wat voor leger het was en er is geen replay.',
+          'Nieuw: bestuur je de open veldslag zelf, dan kan je je troepen ook <b>terugtrekken</b>. Ze keren naar huis, maar het vijandelijke leger trekt dan verder naar je stad.',
+        ],
+      },
+      {
+        h: 'Wat zie je van een vijandelijk leger?', icon: 'shield',
+        ul: [
+          'Een aanval op jou of op een clanlid toont enkel <b>troepen</b> op weg: niet welke en niet hoeveel, ook geen stormram op het pad.',
+          'De aanvallen en versterkingen van je eigen clan zie je wel helemaal: tik ze aan op de wereldkaart om te zien wat er gestuurd werd.',
+        ],
+      },
+    ],
+  },
+  {
     id: 15,
     at: '2026-11-30T14:30:00+01:00',
     tag: 'Meldingen',
