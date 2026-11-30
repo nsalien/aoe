@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, COMBAT, RES, TECHS, PRIEST, carryMult, faith } from './rules.js';
+import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, carryMult, faith } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -67,12 +67,14 @@ export function unitDefense(units, shares, foe = null, tm = null) {
   return d;
 }
 
-function survivors(units, loss) {
+// safe: de aanvaller won, dus zijn katapulten stonden buiten bereik: ze verliezen maar CATAPULT.safe van de rest
+function survivors(units, loss, safe = false) {
   const out = {};
   for (const k of Object.keys(units || {})) {
     const n = units[k] || 0;
     const tough = (UNITS[k] && UNITS[k].tough) || 0;
-    if (n > 0) out[k] = Math.max(0, Math.round(n * (1 - loss * (1 - tough))));
+    const l = safe && k === 'catapult' ? loss * CATAPULT.safe : loss;
+    if (n > 0) out[k] = Math.max(0, Math.round(n * (1 - l * (1 - tough))));
   }
   return out;
 }
@@ -120,7 +122,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     attLoss = 1;
     defLoss = D > 0 && A > 0 ? Math.pow(A / D, COMBAT.lossExponent) : 0;
   }
-  const attLeft = survivors(attUnits, attLoss);
+  const attLeft = survivors(attUnits, attLoss, attWins && wall > 0);
   const groupsLeft = groups.map((g) => ({ key: g.key, units: survivors(g.units, defLoss) }));
 
   let wallDamage = 0;

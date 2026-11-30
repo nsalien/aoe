@@ -556,7 +556,8 @@ function fateTick(st, nv, M) {
     fateStrike(st);
   }
   for (const r of st.regs) {
-    if (r.s !== L || r.st === 'rout' || role(r.k) === 'siege') continue;
+    // belegeringstuig vlucht niet (een katapult wel: hij blijft buiten bereik, dus anders valt hij nooit)
+    if (r.s !== L || r.st === 'rout' || (role(r.k) === 'siege' && r.k !== 'catapult')) continue;
     const list = M.get(r.id);
     if (!list || !list.length) continue;
     // de winnaar moet nog verliezen lijden en het duurt: het voetvolk van de verliezer valt zelf aan
@@ -954,7 +955,16 @@ function deployAttack(st, nv) {
   const front = st.zmin + 0.6 + lead;
   const base = { x: st.plaza.x + st.dir.x * front, y: st.plaza.y + st.dir.y * front };
   const used = new Map();
-  for (const p of plan) placeReg(st, nv, p.r, M.get(p.r.id), base.x + p.x, base.y + p.y, f.x, f.y, used, true);
+  // katapulten achteraan, buiten het bereik van de muur en de torens (de opstelplaats begint 4 tegels voor de muur)
+  const far = st.zmin - 4 + CATAPULT.keep + 0.8;
+  for (const p of plan) {
+    let x = base.x + p.x; let y = base.y + p.y;
+    if (p.r.k === 'catapult' && st.kind === 'town') {
+      const back = far - ((x - st.plaza.x) * st.dir.x + (y - st.plaza.y) * st.dir.y);
+      if (back > 0) { x += st.dir.x * back; y += st.dir.y * back; }
+    }
+    placeReg(st, nv, p.r, M.get(p.r.id), x, y, f.x, f.y, used, true);
+  }
 }
 
 // de verdediger stelt zich op naar de kant van de aanval: schutters op de muur, voetvolk achter de poort
@@ -1232,7 +1242,7 @@ function fitWidth(regs, M, w) {
 function reachOf(st, nv, u, e) {
   let r;
   if (u.k === 'tower') r = towerRange(u.L, TK(st, u.s, 'xbow')); // hogere torens schieten verder
-  else if (u.k === 'catapult') return FB.ranged + FB.wallRange; // zo ver als een schutter op de muur (ook tegen muren en torens)
+  else if (u.k === 'catapult') return e && (e.wall || e.k === 'tower') ? CATAPULT.range : FB.ranged + FB.wallRange; // muren en torens van ver, soldaten zo ver als een schutter op de muur
   else if (u.k === 'stonethrower') r = FB.siegeRange;
   else if (isRangedK(u.k)) r = FB.ranged + (onWall(st, nv, u) ? FB.wallRange : 0) + (TK(st, u.s, 'yew') ? 1 : 0);
   else r = FB.melee;
@@ -1262,7 +1272,7 @@ function damage(st, nv, u, e) {
   const burn = isArt(u.k) && TK(st, u.s, 'firestones') ? CATAPULT.fire : 1;
   if (e.wall) {
     const base = K(u.k).dmg || 2;
-    const f = u.k === 'ram' ? 8 : isArt(u.k) ? 1.6 * burn : isRangedK(u.k) ? 0.08 * fire : 0.3;
+    const f = u.k === 'ram' ? 8 : u.k === 'catapult' ? CATAPULT.wall * burn : isArt(u.k) ? 1.6 * burn : isRangedK(u.k) ? 0.08 * fire : 0.3;
     return base * f * n * mult;
   }
   const re = regOf(st, e); const fe = fxOf(re);
@@ -1486,10 +1496,46 @@ function wallFoot(st, nv, u, e) {
   return best;
 }
 
-function fightWall(st, nv, u, w, bt, spd) {
+function fightWall(st, nv, u, w, bt, spd, reg = null) {
+  if (u.k === 'catapult') { fightWallFar(st, nv, u, w, bt, spd, reg); return; }
   const wx = w.i + 0.5; const wy = w.j + 0.5;
   const r = reachOf(st, nv, u, { wall: true });
-  if (SQ(u.x - wx) + SQ(u.y - wy) <= r * r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, w, bt); return; }
+  const d2 = SQ(u.x - wx) + SQ(u.y - wy);
+  if (d2 <= r * r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, w, bt); return; }
+  approach(st, nv, u, wx, wy, r * 0.9, spd);
+}
+
+// De katapult schiet van ver (CATAPULT.range) en blijft buiten het bereik van de muur: staat hij dichter dan CATAPULT.keep
+// bij het dichtste muurstuk, dan wijkt hij eerst terug (lukt dat niet, dan schiet hij toch). Kan hij zijn muurstuk niet
+// veilig raken, dan schiet hij op het stuk binnen bereik dat het dichtst bij zijn doel ligt; anders komt hij dichterbij.
+// Het regiment schiet samen op één stuk (reg.ct), zolang dat binnen bereik ligt.
+function fightWallFar(st, nv, u, w, bt, spd, reg = null) {
+  const r = CATAPULT.range;
+  const wx = w.i + 0.5; const wy = w.j + 0.5;
+  // het dichtste muurstuk (afstand houden) en, binnen bereik, het stuk het dichtst bij zijn doel (zo schieten ze samen)
+  let near = null; let nd = Infinity; let alt = null; let ad = Infinity;
+  for (const x of st.walls) {
+    if (x.hp <= 0) continue;
+    const d = SQ(x.i + 0.5 - u.x) + SQ(x.j + 0.5 - u.y);
+    if (d < nd) { nd = d; near = x; }
+    if (d <= r * r) { const e = SQ(x.i - w.i) + SQ(x.j - w.j); if (e < ad) { ad = e; alt = x; } }
+  }
+  if (near && nd < SQ(CATAPULT.keep)) {
+    const nx = near.i + 0.5; const ny = near.j + 0.5;
+    const d = Math.sqrt(nd) || 1; const f = (r * 0.9) / d;
+    const a = approach(st, nv, u, R3(nx + (u.x - nx) * f), R3(ny + (u.y - ny) * f), 0.3, spd);
+    if (a === 'walk' || a === 'wait') return;
+  }
+  const ct = reg && reg.ct != null && st.walls[reg.ct] && st.walls[reg.ct].hp > 0 ? st.walls[reg.ct] : null;
+  if (ct) { // het regiment heeft al een stuk gekozen: wie het niet haalt, schuift wat op
+    if (SQ(ct.i + 0.5 - u.x) + SQ(ct.j + 0.5 - u.y) <= r * r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, ct, bt); return; }
+    approach(st, nv, u, ct.i + 0.5, ct.j + 0.5, r * 0.9, spd);
+    return;
+  }
+  if (alt) { // het doel zelf als het binnen bereik ligt, anders het stuk het dichtst erbij
+    if (reg) reg.ct = st.walls.indexOf(alt);
+    u.path = null; if (u.cd <= 0) hit(st, nv, u, alt, bt); return;
+  }
   approach(st, nv, u, wx, wy, r * 0.9, spd);
 }
 
@@ -1563,7 +1609,7 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
         if (e) { u.tg = e.id; fightUnit(st, nv, u, e, Infinity, bt, spd); return; }
       }
       u.tg = null;
-      fightWall(st, nv, u, w, bt, spd);
+      fightWall(st, nv, u, w, bt, spd, r);
       return;
     }
   }
@@ -1932,7 +1978,9 @@ function aiAttack(st, nv, alive, M) {
   }
   if (escort.length) {
     const w = st.walls[focus];
-    const x = w.i + 0.5 + st.dir.x * 3; const y = w.j + 0.5 + st.dir.y * 3;
+    const art = siege.some((r) => r.k === 'catapult' && r.tw === focus) && !siege.some((r) => r.k !== 'catapult' && r.tw === focus);
+    const off = art ? CATAPULT.keep - 0.6 : 3;
+    const x = w.i + 0.5 + st.dir.x * off; const y = w.j + 0.5 + st.dir.y * off;
     const f = { x: -st.dir.x, y: -st.dir.y };
     for (const p of groupPlan(escort, M, x, y, f.x, f.y)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), nv.ins ? false : null); p.r.esc = focus; }
   }
