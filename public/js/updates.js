@@ -13,6 +13,34 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 15,
+    at: '2026-11-30T14:30:00+01:00',
+    tag: 'Meldingen',
+    icon: 'chat',
+    title: 'Een melding op je gsm bij een nieuw chatbericht',
+    intro: 'Mis geen bericht meer van je clan of van een andere speler: als iemand je iets stuurt, krijg je een melding op je gsm, '
+      + 'ook als het spel dicht is.',
+    body: [
+      {
+        h: 'Wat krijg je?', icon: 'bell',
+        ul: [
+          'Een melding bij een nieuw <b>privébericht</b>, een bericht in de <b>clanchat</b> en een bericht aan <b>iedereen</b>. Je eigen berichten niet.',
+          'Komen er meer berichten na elkaar, dan zie je het laatste en hoeveel er nog nieuw zijn. Een privébericht gaat altijd voor.',
+          'Tik je op de melding, dan opent het spel meteen dat gesprek.',
+          'Heb je het spel open, dan krijg je geen melding: je ziet de berichten dan al in het spel.',
+        ],
+      },
+      {
+        h: 'Aan of uit', icon: 'check',
+        ul: [
+          'Staan je meldingen al aan, dan staat <b>Nieuw chatbericht</b> er vanzelf bij, aan.',
+          'Liever niet? Zet het uit bij <b>Meldingen op je gsm</b> in je stadsoverzicht (of op de wereldkaart), net als de andere meldingen. Dat geldt per toestel.',
+          'Een bericht aan iedereen gaat naar veel gsm\'s tegelijk: soms komt die melding een paar minuten later.',
+        ],
+      },
+    ],
+  },
+  {
     id: 14,
     at: '2026-11-30T08:00:00+01:00',
     tag: 'Balans',
