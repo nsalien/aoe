@@ -82,11 +82,12 @@ export async function encryptPayload(sub, payload) {
   return concat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([asPub.length]), asPub, ct);
 }
 
-async function sendOne(keys, sub, payload, ttl) {
+// auth: een VAPID-handtekening die al klaar is (die geldt voor alle toestellen van dezelfde meldingsdienst)
+export async function sendOne(keys, sub, payload, ttl, auth = null) {
   const res = await fetch(sub.endpoint, {
     method: 'POST',
     headers: {
-      Authorization: await vapidHeader(keys, sub.endpoint),
+      Authorization: auth || await vapidHeader(keys, sub.endpoint),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
       TTL: String(Math.max(30, Math.round(ttl))),
@@ -97,10 +98,11 @@ async function sendOne(keys, sub, payload, ttl) {
   return res.status;
 }
 
-// soorten meldingen, elk apart aan/uit per toestel (kolommen in push_subs, migraties 0008 en 0012; standaard aan):
+// soorten meldingen, elk apart aan/uit per toestel (kolommen in push_subs, migraties 0008, 0012 en 0015; standaard aan):
 //   now = aanval op je stad, meteen bij vertrek · ally = aanval op een clanlid, meteen bij vertrek
 //   attack = aanval op je stad ±2 min voor aankomst, en een overval van de barbaren · build = bouwer vrij · march = je leger komt aan
-export const NOTIFY_KINDS = { now: 'n_now', ally: 'n_ally', attack: 'n_attack', build: 'n_build', march: 'n_march' };
+//   chat = een nieuw chatbericht (privé, clan of iedereen; markChat + notifyChats)
+export const NOTIFY_KINDS = { now: 'n_now', ally: 'n_ally', attack: 'n_attack', build: 'n_build', march: 'n_march', chat: 'n_chat' };
 
 // stuur een melding naar alle toestellen van een speler; vervallen inschrijvingen worden opgeruimd.
 // kind: enkel naar de toestellen waar die soort aan staat (zonder kind: naar alle, bv. de proefmelding)
@@ -273,11 +275,101 @@ export async function notifyRaids(db, world, now, max = 2) {
   return sent;
 }
 
+// ---------- chatberichten ----------
+// Een nieuw bericht (privé, clan of iedereen) markeert enkel de toestellen van wie het moet krijgen (markChat: één UPDATE,
+// chat_at = het eerste nog niet gemelde bericht, chat_ch = welke kanalen). Versturen gebeurt in kleine porties (notifyChats:
+// meteen na het bericht, bij het peilen en elke minuut in de cron), want versleutelen kost ±1,3 ms CPU per toestel en een
+// bericht aan iedereen kan naar tientallen toestellen gaan. Wie intussen meer berichten kreeg, krijgt één melding
+// ('nog 2 nieuwe berichten'); wie sinds het bericht het spel open had (players.last_seen), zag het al: geen melding.
+// De gsm toont niets als het spel in beeld is (sw.js), en het spel ruimt de melding op zodra je het opent (main.js).
+export const CHAT_BIT = { world: 1, team: 2, dm: 4 };
+export const CHAT_BATCH = 2; // zoveel toestellen meteen na een bericht en per peiling (±1,5 ms CPU per toestel)
+export const CHAT_CRON = 3; // en zoveel per minuut in de cron
+export const CHAT_TTL = 3600; // een chatmelding die een uur niet afgeleverd raakt, vervalt
+
+export async function markChat(db, { chan, from, team = null, to = null, now }) {
+  const bit = CHAT_BIT[chan];
+  if (!bit) return null;
+  const who = chan === 'dm' ? 'player_id = ?'
+    : chan === 'team' ? 'player_id IN (SELECT id FROM players WHERE team_id = ? AND id != ? AND bot = 0)'
+      : 'player_id IN (SELECT id FROM players WHERE id != ? AND bot = 0)';
+  const args = chan === 'dm' ? [to] : chan === 'team' ? [team, from] : [from];
+  // wie al een melding voor dit kanaal te goed heeft, hoeft niet opnieuw geschreven te worden
+  return db.prepare(`UPDATE push_subs SET chat_at = COALESCE(chat_at, ?), chat_ch = chat_ch | ? WHERE n_chat = 1 AND (chat_ch & ?) = 0 AND ${who}`)
+    .bind(now, bit, bit, ...args).run();
+}
+
+// het laatste bericht en hoeveel nieuwe er sinds `since` zijn, per kanaal (zonder je eigen berichten)
+async function chatNews(db, r) {
+  const out = [];
+  if (r.chat_ch & CHAT_BIT.dm) {
+    const m = await db.prepare(
+      `SELECT from_id, name, text, (SELECT COUNT(*) FROM dms WHERE to_id = ? AND seen = 0 AND created_at >= ?) AS n
+       FROM dms WHERE to_id = ? AND seen = 0 AND created_at >= ? ORDER BY id DESC LIMIT 1`,
+    ).bind(r.player_id, r.chat_at, r.player_id, r.chat_at).first();
+    if (m && m.n) out.push({ chan: 'dm', ...m });
+  }
+  for (const chan of ['team', 'world']) {
+    if (!(r.chat_ch & CHAT_BIT[chan]) || (chan === 'team' && r.team_id == null)) continue;
+    const ch = chan === 'team' ? `team:${r.team_id}` : 'world';
+    const m = await db.prepare(
+      `SELECT player_id AS from_id, name, text, (SELECT COUNT(*) FROM messages WHERE channel = ? AND created_at >= ? AND player_id != ?) AS n
+       FROM messages WHERE channel = ? AND created_at >= ? AND player_id != ? ORDER BY id DESC LIMIT 1`,
+    ).bind(ch, r.chat_at, r.player_id, ch, r.chat_at, r.player_id).first();
+    if (m && m.n) out.push({ chan, ...m });
+  }
+  return out;
+}
+
+export function chatPayload(news) {
+  if (!news.length) return null;
+  const m = news[0]; // privé gaat voor, dan de clan, dan iedereen
+  const more = news.reduce((a, x) => a + x.n, 0) - 1;
+  const text = String(m.text || '').length > 140 ? `${String(m.text).slice(0, 139)}…` : String(m.text || '');
+  return {
+    kind: 'chat', tag: 'chat',
+    url: m.chan === 'dm' ? `/?chat=dm:${m.from_id}` : `/?chat=${m.chan}`,
+    title: m.chan === 'dm' ? `Privébericht van ${m.name}` : m.chan === 'team' ? `${m.name} in de clanchat` : `${m.name} in de chat`,
+    body: more > 0 ? `${text}\n(+${more} ${more === 1 ? 'ander nieuw bericht' : 'andere nieuwe berichten'})` : text,
+  };
+}
+
+// hooguit `max` toestellen met nog te melden berichten, de oudste eerst
+export async function notifyChats(db, now, max = CHAT_BATCH) {
+  const rows = (await db.prepare(
+    `SELECT s.id, s.player_id, s.endpoint, s.p256dh, s.auth, s.chat_at, s.chat_ch, p.last_seen, p.team_id
+     FROM push_subs s JOIN players p ON p.id = s.player_id WHERE s.chat_at IS NOT NULL ORDER BY s.chat_at LIMIT ?`,
+  ).bind(max).all()).results;
+  if (!rows.length) return 0;
+  let keys = null; let sent = 0;
+  const auth = new Map(); // één handtekening per meldingsdienst
+  for (const r of rows) {
+    // eerst opeisen (nooit dubbel, ook niet als de cron en een verzoek tegelijk kijken)
+    const claim = await db.prepare('UPDATE push_subs SET chat_at = NULL, chat_ch = 0 WHERE id = ? AND chat_at = ? AND chat_ch = ?')
+      .bind(r.id, r.chat_at, r.chat_ch).run();
+    if (!claim.meta.changes || (r.last_seen || 0) >= r.chat_at) continue; // sindsdien in het spel geweest: al gezien
+    const payload = chatPayload(await chatNews(db, r));
+    if (!payload) continue;
+    if (!keys) keys = await vapidKeys(db);
+    try {
+      const origin = new URL(r.endpoint).origin;
+      if (!auth.has(origin)) auth.set(origin, await vapidHeader(keys, r.endpoint));
+      const st = await sendOne(keys, r, payload, CHAT_TTL, auth.get(origin));
+      if (st === 404 || st === 410) await db.prepare('DELETE FROM push_subs WHERE id = ?').bind(r.id).run();
+      else if (st < 300) sent++;
+    } catch (e) { console.error('push chat', e && e.message); }
+  }
+  return sent;
+}
+
 // alles wat op tijd moet uitgaan (cron elke minuut, en als vangnet na gewone verzoeken)
 // Een overval bekijken = een stad doorrekenen (±1 ms, hooguit ±5 ms): hooguit één per beurt, en enkel als er nog niets
 // versleuteld werd (CPU-limiet). Overvallen komen hooguit een paar keer per dag per stad: één per minuut volstaat ruim.
+// Chatberichten pas daarna (minder dringend) en enkel als er nog niets versleuteld werd.
 export async function notifyAll(db, now, max = 6, world = null) {
   const sent = (await notifyDue(db, now, max)) + (await notifyBuilds(db, now, max));
   if (sent) return sent;
+  const chats = await notifyChats(db, now, CHAT_CRON);
+  if (chats) return chats;
   return notifyRaids(db, world, now, 1);
 }

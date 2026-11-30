@@ -301,9 +301,14 @@ function startGame(data) {
   // de wereldkaart alvast op de achtergrond voorbereiden (anders hapert het even als je ze voor het eerst opent)
   setTimeout(() => { if (!app.map) loadMap(true); }, 6000);
   initPush();
-  // geopend vanuit een melding: het adres opruimen (de aftelbalk toont de rest)
+  // geopend vanuit een melding: een chatmelding opent dat gesprek; daarna het adres opruimen (de aftelbalk toont de rest)
+  const opened = location.href;
   if (location.search) history.replaceState(null, '', location.pathname);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  // het spel stond al open en je tikte op een melding (sw.js): ook dan naar dat gesprek
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openChatLink(e.data.url); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); } });
+  clearChatNotes();
+  setTimeout(() => openChatLink(opened), 600);
   maybeShowIntro();
   setTimeout(checkNews, 4000);
 }
@@ -1455,6 +1460,22 @@ async function loadDm() {
 }
 
 // een privégesprek openen (vanuit de kaart, het Team-venster of een melding)
+// adres van een chatmelding (?chat=team, world of dm:<speler>): meteen naar dat gesprek
+function openChatLink(url) {
+  let v = null;
+  try { v = new URL(url, location.origin).searchParams.get('chat'); } catch { return; }
+  if (!v || !app.data) return;
+  if (v.startsWith('dm:')) { openDm(Number(v.slice(3)) || null); return; }
+  app.chat.chan = v === 'team' ? 'team' : 'world';
+  openModal('team', 'chat');
+}
+
+// het spel staat in beeld: een chatmelding op dit toestel is dan overbodig (je ziet de berichten hier)
+function clearChatNotes() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistration().then((r) => r && r.getNotifications({ tag: 'chat' })).then((ns) => { for (const n of ns || []) n.close(); }).catch(() => {});
+}
+
 function openDm(id) {
   app.chat.chan = 'dm';
   app.chat.dm = id || null;

@@ -1,5 +1,5 @@
 import { json, readJson, int, wrapDb, GameError } from './http.js';
-import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer } from './push.js';
+import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, markChat, notifyChats } from './push.js';
 import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
@@ -196,6 +196,9 @@ route('POST', '/logout', { process: false, noWorld: true }, async ({ request, db
 
 route('GET', '/state', { auth: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
+  // chatmeldingen die nog moeten uitgaan: wie peilt, verstuurt er een paar (de cron doet er elke minuut ook enkele;
+  // zonder cron doet notifyAll in handle() dit al)
+  if (world.cron_at && now - world.cron_at < CRON_STALE) ctx.later((d) => notifyChats(d, now));
   // stad en clan in één vraag (elke D1-vraag kost een rondreis)
   const townRow = await db.prepare(
     'SELECT t.*, tm.name AS team_name, tm.color AS team_color FROM towns t LEFT JOIN teams tm ON tm.id = ? WHERE t.player_id = ?',
@@ -707,8 +710,8 @@ route('POST', '/push/subscribe', { auth: true, process: false }, async (ctx) => 
 
 // welke meldingen staan aan op dit toestel (per inschrijving)
 async function pushPrefs(db, playerId, endpoint) {
-  const r = await db.prepare('SELECT n_now, n_ally, n_attack, n_build, n_march FROM push_subs WHERE endpoint = ? AND player_id = ?').bind(endpoint, playerId).first();
-  return r ? { now: !!r.n_now, ally: !!r.n_ally, attack: !!r.n_attack, build: !!r.n_build, march: !!r.n_march } : null;
+  const r = await db.prepare('SELECT n_now, n_ally, n_attack, n_build, n_march, n_chat FROM push_subs WHERE endpoint = ? AND player_id = ?').bind(endpoint, playerId).first();
+  return r ? { now: !!r.n_now, ally: !!r.n_ally, attack: !!r.n_attack, build: !!r.n_build, march: !!r.n_march, chat: !!r.n_chat } : null;
 }
 
 // meldingen apart aan/uit zetten op dit toestel
@@ -719,8 +722,9 @@ route('POST', '/push/prefs', { auth: true, process: false }, async (ctx) => {
   const cur = await pushPrefs(db, player.id, ep);
   if (!cur) throw new GameError('Meldingen staan niet aan op dit toestel.');
   const v = (k) => (typeof body[k] === 'boolean' ? body[k] : cur[k]) ? 1 : 0;
-  await db.prepare('UPDATE push_subs SET n_now = ?, n_ally = ?, n_attack = ?, n_build = ?, n_march = ? WHERE endpoint = ? AND player_id = ?')
-    .bind(v('now'), v('ally'), v('attack'), v('build'), v('march'), ep, player.id).run();
+  // chat uit: wat nog klaarstond, gaat ook niet meer uit
+  await db.prepare('UPDATE push_subs SET n_now = ?, n_ally = ?, n_attack = ?, n_build = ?, n_march = ?, n_chat = ?, chat_at = CASE WHEN ? = 1 THEN chat_at END, chat_ch = CASE WHEN ? = 1 THEN chat_ch ELSE 0 END WHERE endpoint = ? AND player_id = ?')
+    .bind(v('now'), v('ally'), v('attack'), v('build'), v('march'), v('chat'), v('chat'), v('chat'), ep, player.id).run();
   return json({ ok: true, prefs: await pushPrefs(db, player.id, ep) });
 });
 
@@ -733,7 +737,7 @@ route('POST', '/push/unsubscribe', { auth: true, process: false }, async (ctx) =
 // proefmelding naar je eigen toestellen
 route('POST', '/push/test', { auth: true, process: false }, async ({ db, player }) => {
   const sent = await notifyPlayer(db, await vapidKeys(db), player.id, {
-    title: 'Meldingen staan aan', body: 'Je krijgt een melding bij een aanval op je stad of op een clanlid, als een bouwer vrij is en als je leger bijna aankomt. Kies in het spel welke.', tag: 'test', url: '/',
+    title: 'Meldingen staan aan', body: 'Je krijgt een melding bij een aanval op je stad of op een clanlid, als een bouwer vrij is, als je leger bijna aankomt en bij een nieuw chatbericht. Kies in het spel welke.', tag: 'test', url: '/',
   }, 300);
   return json({ ok: true, sent });
 });
@@ -818,7 +822,7 @@ route('GET', '/chat', { auth: true, process: false }, async ({ db, player, url }
   return json({ messages: rows });
 });
 
-route('POST', '/chat', { auth: true, process: false }, async ({ db, player, request, now }) => {
+route('POST', '/chat', { auth: true, process: false }, async ({ db, player, request, now, later }) => {
   const body = await readJson(request);
   const text = String(body.text || '').trim().slice(0, 300);
   if (!text) throw new GameError('Leeg bericht.');
@@ -828,6 +832,9 @@ route('POST', '/chat', { auth: true, process: false }, async ({ db, player, requ
   if (ins.meta.last_row_id % 25 === 0) {
     await db.prepare('DELETE FROM messages WHERE channel = ? AND id < ?').bind(ch, ins.meta.last_row_id - 300).run();
   }
+  // meldingen op de gsm van de clan (of van iedereen): eerst markeren, dan meteen een eerste portie versturen
+  await markChat(db, { chan: ch === 'world' ? 'world' : 'team', from: player.id, team: player.team_id, now });
+  later((d) => notifyChats(d, now));
   return json({ ok: true });
 });
 
@@ -871,7 +878,7 @@ route('GET', '/dm', { auth: true, process: false }, async ({ db, player, url }) 
   });
 });
 
-route('POST', '/dm', { auth: true, process: false }, async ({ db, player, request, now }) => {
+route('POST', '/dm', { auth: true, process: false }, async ({ db, player, request, now, later }) => {
   const body = await readJson(request);
   const text = String(body.text || '').trim().slice(0, 300);
   if (!text) throw new GameError('Leeg bericht.');
@@ -885,6 +892,9 @@ route('POST', '/dm', { auth: true, process: false }, async ({ db, player, reques
   if (ins.meta.last_row_id % 25 === 0) {
     await db.prepare('DELETE FROM dms WHERE pair = ? AND id <= (SELECT id FROM dms WHERE pair = ? ORDER BY id DESC LIMIT 1 OFFSET 200)').bind(pair, pair).run();
   }
+  // melding op de gsm van de ontvanger
+  await markChat(db, { chan: 'dm', from: player.id, to: to.id, now });
+  later((d) => notifyChats(d, now));
   return json({ ok: true });
 });
 

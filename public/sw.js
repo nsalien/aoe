@@ -13,7 +13,7 @@ function fill(text, at) {
   return text.replace('{left}', left).replace('{clock}', clock);
 }
 
-// staat het spel open en in beeld? (dan zie je een afgewerkt bouwwerk al in het spel: geen melding)
+// staat het spel open en in beeld? (dan zie je een afgewerkt bouwwerk of een chatbericht al in het spel: geen melding)
 async function gameVisible() {
   const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   return wins.some((w) => w.visibilityState === 'visible' && new URL(w.url).origin === self.location.origin);
@@ -25,8 +25,11 @@ self.addEventListener('push', (e) => {
   e.waitUntil(showPush(d));
 });
 
+// een bouwwerk of een chatbericht zie je ook in het spel: dat blijft niet staan en trilt maar kort
+const LIGHT = ['build', 'chat'];
+
 async function showPush(d) {
-  if (d.kind === 'build' && await gameVisible()) return;
+  if (LIGHT.includes(d.kind) && await gameVisible()) return;
   return self.registration.showNotification(fill(d.title, d.at) || 'Rijken van de Vallei', {
     body: fill(d.body, d.at),
     icon: '/icons/icon-192.png',
@@ -34,8 +37,8 @@ async function showPush(d) {
     tag: d.tag || 'rijken',
     renotify: !d.quiet, // een bijwerking vervangt de melding zonder opnieuw te rinkelen
     silent: !!d.quiet,
-    requireInteraction: d.kind !== 'build', // een aanval blijft staan tot je ze ziet; een afgewerkt bouwwerk niet
-    vibrate: d.quiet ? undefined : d.kind === 'build' ? [180] : [300, 120, 300, 120, 500],
+    requireInteraction: !LIGHT.includes(d.kind), // een aanval blijft staan tot je ze ziet; een bouwwerk of chatbericht niet
+    vibrate: d.quiet ? undefined : d.kind === 'build' ? [180] : d.kind === 'chat' ? [120, 80, 120] : [300, 120, 300, 120, 500],
     timestamp: d.at || Date.now(),
     data: { url: d.url || '/' },
   });
