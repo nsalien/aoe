@@ -3040,7 +3040,6 @@ test('open veldslag: tegemoet gaan, verliezen of winnen, doorstoten of terugkere
   sql("UPDATE towns SET state = json_set(state, '$.units.spear', 20, '$.units.archer', 6)");
   r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 15, archer: 6 } }, a.cookie);
   const A2 = one("SELECT * FROM marches WHERE kind = 'attack'");
-  assert.equal((await call('POST', '/march/turnback', { id: A2.id }, a.cookie)).status, 400, 'terugkeren kan pas na een open slag');
   await call('POST', '/intercept', { march: A2.id, units: { spear: 2 } }, b.cookie);
   sql('UPDATE players SET last_seen = 0');
   sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", now - 600000, now - 1000);

@@ -10,7 +10,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, CAMP, campUnits, campLoot, campBaseDef, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT,
+  RES, UNITS, CAMP, campUnits, campLoot, campBaseDef, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS,
 } from '../../public/shared/rules.js';
 
 export class ConflictError extends Error {}
@@ -703,17 +703,21 @@ async function fieldClash(db, world, A, I, t, override = null) {
   return { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, replay: data.replay || null };
 }
 
-// na een open slag: de aanvaller roept zijn leger terug in plaats van door te stoten naar de stad
+// Troepen terugroepen die nog onderweg zijn (aanval, verkenning, versterking, tegemoet gaan; ook na een open slag): ze keren om
+// waar ze nu staan en zijn even lang terug onderweg als ze al stapten. Karavanen en schatting niet (die dragen geen troepen).
+// Een leger dat al aankwam (ook als dat nog niet verwerkt is) of in een slag staat, kan niet meer terug.
 export async function turnBack(db, world, playerId, id, now) {
-  const A = await db.prepare("SELECT * FROM marches WHERE id = ? AND player_id = ? AND kind = 'attack' AND status = 'out'").bind(id, playerId).first();
+  const A = await db.prepare("SELECT * FROM marches WHERE id = ? AND player_id = ? AND status = 'out'").bind(id, playerId).first();
   if (!A) throw new GameError('Dit leger is niet (meer) onderweg.');
-  if (!A.fought) throw new GameError('Enkel een leger dat onderweg een open veldslag uitvocht, kan nog terugkeren.');
+  if (!RECALL_KINDS.includes(A.kind)) throw new GameError('Een karavaan kan je niet terugroepen.');
+  if (A.arrive_at <= now) throw new GameError('Dit leger is al aangekomen.');
   const f = Math.min(1, Math.max(0, (now - A.depart_at) / Math.max(1, A.arrive_at - A.depart_at)));
   const total = A.arrive_at - A.depart_at;
-  const r = await db.prepare("UPDATE marches SET status = 'back', depart_at = ?, arrive_at = ?, lock_until = 0 WHERE id = ? AND status = 'out'")
-    .bind(now - Math.round((1 - f) * total), now + Math.max(1000, Math.round(f * total)), A.id).run();
+  const back = now + Math.max(1000, Math.round(f * total));
+  const r = await db.prepare("UPDATE marches SET status = 'back', depart_at = ?, arrive_at = ?, lock_until = 0 WHERE id = ? AND status = 'out' AND arrive_at > ?")
+    .bind(now - Math.round((1 - f) * total), back, A.id, now).run();
   if (!r.meta.changes) throw new GameError('Dit leger is niet (meer) onderweg.');
-  return { arriveAt: now + Math.max(1000, Math.round(f * total)) };
+  return { arriveAt: back };
 }
 
 // het leger dat op dit slagveld vecht (enkel zolang het daar nog staat)

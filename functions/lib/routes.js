@@ -661,7 +661,7 @@ route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   return json({ ok: true, meetAt: plan.at });
 });
 
-// na een gewonnen (of verloren) open veldslag: het leger keert terug in plaats van door te stoten naar de stad
+// troepen onderweg terugroepen (ook na een open veldslag, in plaats van door te stoten naar de stad)
 route('POST', '/march/turnback', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   return json({ ok: true, ...(await turnBack(ctx.db, ctx.world, ctx.player.id, int(body.id), ctx.now)) });

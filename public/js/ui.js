@@ -5,7 +5,7 @@ import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
-  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS,
+  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -1429,6 +1429,7 @@ function marchItem(m, app = null, btns = true) {
   const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
   const label = m.kind === 'intercept' && !back
     ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
+    : hostile && back ? `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`
     : hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
     : m.betray && !back ? `<b style="color:var(--red)">Verraad:</b> ${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`
     : back ? `${m.own ? '' : `${esc(m.player)}: `}Terug van ${esc(m.to.name)}` : `${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`;
@@ -1437,7 +1438,10 @@ function marchItem(m, app = null, btns = true) {
   let btn = '';
   if (!btns) btn = '';
   else if (app && canIntercept(app, m)) btn = `<button class="btn small" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button>`;
-  else if (app && m.own && m.kind === 'attack' && m.fought && m.status === 'out') btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} Terugkeren</button>`;
+  // je eigen troepen onderweg terugroepen (na een open veldslag: terugkeren in plaats van door te stoten)
+  else if (app && m.own && RECALL_KINDS.includes(m.kind) && m.status === 'out' && m.arriveAt > app.now()) {
+    btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} ${m.fought ? 'Terugkeren' : 'Terugroepen'}</button>`;
+  }
   return `<div class="qitem"><span class="qicon">${icon(back ? 'home' : ic)}</span>
     <div><div class="nm">${label}${fight}</div><div class="small muted">${marchCargo(m)}</div>
     ${bar(m.departAt, m.arriveAt)}${btn ? `<div class="actions" style="margin-top:4px">${btn}</div>` : ''}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;

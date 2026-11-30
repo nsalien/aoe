@@ -1855,8 +1855,11 @@ const actions = {
     openSend({ kind: 'march', id: m.id, name: `het leger van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
   },
   async turnback(el) {
-    if (!confirm('Je leger keert terug naar huis in plaats van verder te trekken naar de stad. Zeker?')) return;
-    const r = await act('/march/turnback', { id: Number(el.dataset.id) }, 'Je leger keert terug naar huis');
+    const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
+    const ask = m && m.fought ? 'Je leger keert terug naar huis in plaats van verder te trekken naar de stad. Zeker?'
+      : 'Je troepen keren om en lopen terug naar huis (even lang als ze al onderweg waren). Zeker?';
+    if (!confirm(ask)) return;
+    const r = await act('/march/turnback', { id: Number(el.dataset.id) }, 'Je troepen keren terug naar huis');
     if (r) { await refresh(); if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); } }
   },
   async dosend(el) {
