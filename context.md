@@ -70,10 +70,14 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   edelman in het Adelshof (één per niveau, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u + kathedraal 1/u per
   niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u schild).
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
-  320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van 6 tegels (= schutter op de
-  muur) op muren, poorten en torens; torens schieten 6/6,5/7/7,5/8 tegels per niveau (+1 met torenkruisbogen), dus een toren
-  vlak achter de muur raakt hem vanaf niveau 2. Vuur: ×1,5 schade aan muren/torens + vlammen rond de inslag (35%).
-  Gemeten (3 katapulten + 20 zwaard tegen een stenen muur): eerste bres na ±26 s (met vuur ±19 s; 3 rammen ±31 s).
+  320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
+  en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
+  verder dan schutters op de muur (6, taxusboog 7) en torens (6/6,5/7/7,5/8 per niveau, +1 met torenkruisbogen). Hij houdt zelf
+  afstand (nooit dichter dan 8,4 tegels bij het dichtste muurstuk), een regiment schiet samen op één stuk; op soldaten schiet hij
+  6 tegels ver. Vuur: ×1,5 schade aan muren/torens + vlammen rond de inslag (35%). Verdedigers houden hem enkel tegen met een uitval.
+  Gemeten (3 katapulten + 20 zwaard + 6 boog tegen een stenen muur, torens, taxusboog en torenkruisbogen, 3 richtingen): eerste bres
+  na ±20-24 s (met vuur ±13-17 s; 6 katapulten alleen ±9-13 s), geen enkele katapult geraakt vóór de bres (vroeger ±26 s mét
+  verliezen; 3 rammen ±31 s). Automatische slag: telt als 2 rammen tegen muren, en wie wint, verliest maar 40% zoveel katapulten.
 - **Priester** (kathedraal, Kroontijd, 100 voedsel + 180 goud, 1 bevolking, hp 45, vecht amper): live slag = regimenten binnen 5 tegels
   van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
   priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
@@ -133,6 +137,11 @@ registratie; oude spelers kregen een vast willekeurig volk.
 **Muren en poorten**
 - Stadsmuur-gebouw (niveau 1–5) bepaalt de sterkte; muren plaats je zelf tegel per tegel (`s.walls`).
   Niveau 1–2 houten palissade, vanaf 3 steen.
+- **Eén muurring** (sinds 30/11, gevraagd: "spelers zetten 5 lagen muur; geen oneindig veel muren, wel genoeg om je dorp goed te
+  omringen, per stadhuisniveau; geen verschillende lagen"): hooguit zoveel muurstukken (poorten tellen mee) als één ring langs de
+  rand van je bouwgrond nodig heeft, hoeken inbegrepen: **44 / 52 / 60 / 68 / 68** per niveau van het stadscentrum (het Kroontijdperk
+  geeft geen extra bouwgrond); gekochte loten maken de rand en dus de limiet langer (gekapt bos telt niet). Elk muurstuk moet (ook
+  schuin) aan de buitenkant grenzen: een tweede muur binnen of tegen een andere kan niet. Oude steden: zie §7 punt 77.
 - **Poorten** (`s.gates`, max. 4, 80 hout + 40 steen), **2 tegels breed**, in een recht stuk muur. Een stad helemaal dichtmaken zonder poort
   mag niet. In een volledig ommuurde stad gaan troepen en dorpelingen **enkel via een poort** naar binnen/buiten;
   de deuren gaan open als er iemand door wil. Een gesloten ring verdedigt volledig, een open muur maar 30%.
@@ -714,6 +723,21 @@ minuut een bot aan de beurt als niemand online is.
     `remove-gestopt-1` in `ONE_OFF` (relocate.js, tot 6/12; `remove: [...]` naast `team`) door de cron-worker. Ook in `/admin.html`:
     'Speler verwijderen' (`/admin/remove`). Controle zonder database: `/api/info` telt de spelers (14 vóór de opdracht).
     Tests: `tests/remove.test.js`.
+
+77. **Eén muurring per stad, katapult van ver** (gevraagd 30/11: "spelers zetten 5 lagen muur om hun stad ondoordringbaar te maken;
+    zorg dat ze niet oneindig veel muren kunnen zetten, wel genoeg om hun dorp goed te omringen, scalend per stadhuisniveau; doe
+    simulaties per niveau; geen verschillende lagen; wie dit had, wordt vlot overgezet naar minder muren, hun muurniveau blijft;
+    en katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"). Zie §3 en CLAUDE.md.
+    - Simulatie (script in de scratchpad, 40 steden per niveau uitgebouwd door het botbrein en ook vrij verspreid): ring langs de rand
+      van de bouwgrond met hoeken = 44/52/60/68/68 (zonder hoeken 40/48/56/64/64); de kleinste ring rond alle gebouwen is altijd
+      korter (hooguit 25/46/54/62/64); met 12 loten 110-139 (±3-11 extra per lot). De bot-ring (ring 1 met hoeken, 52) past.
+    - Oude steden (`WALLS.v`, `trimWalls` in `ensureTerritory`): enkel de buitenste ring blijft (lagen weg; te lang = eerst de overbodige
+      hoeken, anders de volgende ring), poorten in die ring blijven, het muurniveau blijft, de rest wordt terugbetaald (muurstuk aan de
+      prijs van het huidige niveau, poort volledig). Een venster 'Je muren zijn aangepast' (één keer per stad en toestel, de eerste week)
+      en een regel in het muurpaneel. Proef: 5 lagen (215 stukken) → 68, +538 hout en +1610 steen.
+    - Katapult: zie §3. Replays met katapulten (40 willekeurige slagen): 0 fouten, geen eindvangnet (de verliezer laat zijn katapulten
+      vluchten in een replay, anders vallen ze nooit). Nieuwsartikel nr. 14. Tests: `tests/walls.test.js`, katapulttests in
+      `tests/game.test.js`. Nagekeken in de browser op pc, gsm en liggend (venster, teller op het muurkaartje, balk, paneel).
 
 ## 8. Bekende beperkingen en ideeën
 
