@@ -1857,10 +1857,10 @@ test('meldingen: elke soort apart aan/uit per toestel; aanval op je stad (en op 
   globalThis.fetch = async (url) => { sent.push(String(url)); return new Response(null, { status: 201 }); };
   try {
     let r = await call('POST', '/push/subscribe', { endpoint: ep1, keys: { p256dh: p1, auth: k1 } }, b.cookie);
-    assert.deepEqual(r.data.prefs, { now: true, ally: true, attack: true, build: true, march: true }, 'standaard alles aan');
+    assert.deepEqual(r.data.prefs, { now: true, ally: true, attack: true, build: true, march: true, chat: true }, 'standaard alles aan');
     await call('POST', '/push/subscribe', { endpoint: ep2, keys: { p256dh: p2, auth: k2 } }, b.cookie);
     r = await call('POST', '/push/prefs', { endpoint: ep2, now: false }, b.cookie);
-    assert.deepEqual(r.data.prefs, { now: false, ally: true, attack: true, build: true, march: true });
+    assert.deepEqual(r.data.prefs, { now: false, ally: true, attack: true, build: true, march: true, chat: true });
     assert.equal((await call('POST', '/push/prefs', { endpoint: ep2, now: true }, a.cookie)).status, 400, 'niet van een ander');
     // Cees (clanlid) heeft ook twee toestellen: op het tweede staat 'aanval op een clanlid' uit
     const [p3, k3] = await fakeDevice(); const [p4, k4] = await fakeDevice();
@@ -1893,6 +1893,79 @@ test('meldingen: elke soort apart aan/uit per toestel; aanval op je stad (en op 
     await settle();
     assert.deepEqual(sent, []);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('meldingen: chatberichten (privé, clan, iedereen) naar de juiste toestellen, apart uit te zetten, niet als je het al zag', async () => {
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const later = [];
+  const call = async (method, path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+    if (cookie) headers.cookie = cookie;
+    const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env, waitUntil: (p) => later.push(p) });
+    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const settle = async () => { while (later.length) await later.shift(); };
+  await call('POST', '/admin/reset', { teamSize: 1, seed: 7, bots: 0 });
+  const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'egypt' });
+  const b = await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'greek' });
+  const c = await call('POST', '/register', { name: 'Cees', password: 'geheim123', civ: 'persia' });
+  const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+  const id = (n) => db.raw.prepare('SELECT id FROM players WHERE name = ?').get(n).id;
+  sql("UPDATE players SET team_id = (SELECT team_id FROM players WHERE name = 'Anna') WHERE name = 'Bert'"); // Anna en Bert: één clan
+  sql('UPDATE players SET last_seen = 0'); // niemand had het spel open sinds de berichten
+  await settle();
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => { sent.push(String(url).split('/').pop()); return new Response(null, { status: 201 }); };
+  try {
+    const dev = async (who, name) => { const [p, k] = await fakeDevice(); await call('POST', '/push/subscribe', { endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: p, auth: k } }, who.cookie); };
+    await dev(a, 'anna'); await dev(b, 'bert-gsm'); await dev(b, 'bert-pc'); await dev(c, 'cees');
+    // Bert zet de chatmeldingen uit op zijn pc
+    const r = await call('POST', '/push/prefs', { endpoint: 'https://fcm.googleapis.com/fcm/send/bert-pc', chat: false }, b.cookie);
+    assert.equal(r.data.prefs.chat, false);
+    assert.equal(r.data.prefs.now, true, 'de rest blijft aan');
+    sql('UPDATE players SET last_seen = 0');
+    await settle(); sent.length = 0;
+    // clanchat: enkel de clan (niet de schrijver zelf, niet waar het uit staat)
+    assert.equal((await call('POST', '/chat', { channel: 'team', text: 'Samen de rovers aanvallen?' }, a.cookie)).status, 200);
+    await settle();
+    assert.deepEqual(sent, ['bert-gsm']);
+    // iedereen: alle echte spelers behalve de schrijver
+    sql('UPDATE players SET last_seen = 0'); sent.length = 0;
+    await call('POST', '/chat', { channel: 'world', text: 'Goeiemorgen vallei!' }, a.cookie);
+    await settle();
+    assert.deepEqual(sent.sort(), ['bert-gsm', 'cees']);
+    // privé: enkel de ontvanger
+    sql('UPDATE players SET last_seen = 0'); sent.length = 0;
+    await call('POST', '/dm', { to: id('Cees'), text: 'Vrede tussen onze clans?' }, a.cookie);
+    await settle();
+    assert.deepEqual(sent, ['cees']);
+    // wie het spel sindsdien open had, zag het al: geen melding (meer dan een portie: de rest gaat later uit)
+    sql('UPDATE players SET last_seen = 0'); sent.length = 0;
+    const { markChat: mark, notifyChats: flush } = await import('../functions/lib/push.js');
+    const t = Date.now();
+    await mark(db, { chan: 'world', from: id('Anna'), now: t });
+    sql('UPDATE players SET last_seen = ? WHERE name = ?', t + 1000, 'Cees');
+    await flush(db, t + 2000);
+    assert.deepEqual(sent, [], 'Cees had het spel open, Bert kreeg geen nieuw bericht (enkel het oude)');
+    assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE chat_at IS NOT NULL').get().n, 0, 'alles opgeruimd');
+    // chat uitzetten wist wat nog klaarstond
+    await mark(db, { chan: 'world', from: id('Anna'), now: t + 3000 });
+    await call('POST', '/push/prefs', { endpoint: 'https://fcm.googleapis.com/fcm/send/cees', chat: false }, c.cookie);
+    assert.equal(db.raw.prepare("SELECT chat_at FROM push_subs WHERE endpoint LIKE '%cees'").get().chat_at, null);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('meldingen: inhoud van een chatmelding (privé eerst, aantal nieuwe berichten, ingekort)', async () => {
+  const { chatPayload: cp } = await import('../functions/lib/push.js');
+  assert.equal(cp([]), null);
+  const one = cp([{ chan: 'team', from_id: 3, name: 'Bert', text: 'Hallo', n: 1 }]);
+  assert.equal(one.title, 'Bert in de clanchat'); assert.equal(one.body, 'Hallo'); assert.equal(one.url, '/?chat=team'); assert.equal(one.kind, 'chat');
+  const dm = cp([{ chan: 'dm', from_id: 7, name: 'Anna', text: 'x'.repeat(200), n: 2 }, { chan: 'world', from_id: 3, name: 'Bert', text: 'Hoi', n: 3 }]);
+  assert.equal(dm.title, 'Privébericht van Anna'); assert.equal(dm.url, '/?chat=dm:7');
+  assert.match(dm.body, /…\n\(\+4 andere nieuwe berichten\)$/);
+  assert.ok(dm.body.length < 200);
 });
 
 test('meldingen: de migratie zet de nieuwe soorten aan, behalve meteen-bij-vertrek voor wie aanvallen uitzette', async () => {
