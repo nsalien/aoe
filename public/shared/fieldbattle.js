@@ -1161,7 +1161,12 @@ export function giveOrder(st, side, ids, o) {
   const nv = nav(st);
   if (o.ready) { st.ready[side] = true; return; }
   if (o.ai != null) { st.ai[side] = !!o.ai; if (st.ai[side]) st.ready[side] = true; return; }
-  if (o.retreat) { if (side === 0 && st.over == null) { st.over = 1; st.retreat = true; } return; }
+  // terugtrekken: de aanvaller altijd; in een open veldslag ook wie het leger tegemoet ging (de vijand trekt dan verder)
+  if (o.retreat) {
+    if (st.over != null) return;
+    if (side === 0) { st.over = 1; st.retreat = true; } else if (st.kind === 'field') { st.over = 0; st.dretreat = true; }
+    return;
+  }
   const M = membersMap(st);
   const pick = new Set();
   for (const u of st.units) if (u.s === side && u.hp > 0 && u.sq && (!ids || ids.includes(u.id))) pick.add(u.sq);
@@ -2131,7 +2136,7 @@ export function battleOutcome(st) {
     if (p.s === 0) attLeft[p.k] = (attLeft[p.k] || 0) + n;
     else { const g = defLeft[p.g] || (defLeft[p.g] = {}); g[p.k] = (g[p.k] || 0) + n; }
   }
-  return { attWins: st.over === 0, attLeft, defLeft, towersLost, wallsBroken, retreat: !!st.retreat };
+  return { attWins: st.over === 0, attLeft, defLeft, towersLost, wallsBroken, retreat: !!st.retreat, dretreat: !!st.dretreat };
 }
 
 export const battleTime = (st) => (st.ph1 == null ? 0 : (st.n - st.ph1) * FB.tick);

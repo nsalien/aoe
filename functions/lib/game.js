@@ -648,6 +648,23 @@ async function loadIntercept(db, id) {
   return I;
 }
 
+// Wat de troepen die een leger tegemoet gingen erover kunnen vertellen (rapport van de verdediger): wie wint, keek rustig
+// ('full'); wie verloor maar nog naar huis kon (gevlucht of teruggetrokken), zag het maar vluchtig ('partial'); van wie
+// niemand terugkeerde, weet je niets ('none': geen leger in het rapport en geen replay).
+export const fieldIntel = (attWins, defLeft) => (countUnits(defLeft) <= 0 ? 'none' : attWins ? 'partial' : 'full');
+// een vluchtige blik: de grootste soorten ongeveer (per 5), wat minder talrijk was met '?', kleine groepjes niet gezien
+export function glimpse(units) {
+  const total = countUnits(units);
+  const out = {};
+  const kinds = Object.keys(units || {}).filter((k) => units[k] > 0).sort((a, b) => units[b] - units[a] || (a < b ? -1 : 1));
+  kinds.forEach((k, i) => {
+    const share = units[k] / total;
+    if (i === 0 || share >= 0.25) out[k] = Math.max(5, Math.round(units[k] / 5) * 5);
+    else if (share >= 0.08) out[k] = '?';
+  });
+  return out;
+}
+
 // De slag in open veld uitrekenen (of de uitslag van een live slag verwerken: override) en beide legers verder sturen.
 async function fieldClash(db, world, A, I, t, override = null) {
   const { attacker, smithy, tech } = await participants(db, A);
@@ -687,8 +704,10 @@ async function fieldClash(db, world, A, I, t, override = null) {
     attacker: { name: attName, town: attacker ? attacker.town : '?' }, defender: { name: dt ? dt.pname : '?', town },
     attUnits: A.units, attLost: b.attLost, defUnits: I.units, defLost, bounty, cont: go ? { at: arriveAt, town } : null,
   };
-  // replay van een automatisch uitgerekende open slag
-  const humans = [attacker && !attacker.bot ? A.player_id : 0, dt && !dt.bot ? I.player_id : 0];
+  // wat de verdediger te weten komt (enkel wie terugkeert, kan vertellen wat er gezien werd)
+  const intel = fieldIntel(b.attWins, defLeft);
+  // replay van een automatisch uitgerekende open slag (de verdediger enkel als zijn troepen het volledige leger zagen)
+  const humans = [attacker && !attacker.bot ? A.player_id : 0, dt && !dt.bot && intel === 'full' ? I.player_id : 0];
   if (!override && humans.some((x) => x)) {
     const seed = fieldSeed(I.id);
     data.replay = await saveReplay(db, {
@@ -699,7 +718,8 @@ async function fieldClash(db, world, A, I, t, override = null) {
     }, t, humans);
   }
   await addReport(db, A.player_id, t, 'attack', b.attWins ? `Open veldslag gewonnen bij ${town}` : `Open veldslag verloren bij ${town}`, data);
-  if (dt) await addReport(db, I.player_id, t, 'defense', b.attWins ? `Open veldslag verloren tegen ${attName}` : `Open veldslag gewonnen tegen ${attName}`, data);
+  const dData = intel === 'full' ? data : { ...data, intel, attUnits: intel === 'partial' ? glimpse(A.units) : null, attLost: null, replay: null };
+  if (dt) await addReport(db, I.player_id, t, 'defense', b.attWins ? `Open veldslag verloren tegen ${attName}` : `Open veldslag gewonnen tegen ${attName}`, dData);
   return { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, replay: data.replay || null };
 }
 
@@ -1070,7 +1090,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
     } else r = b.target_kind === 'town' ? await attackTown(db, world, m, now, override) : await attackCamp(db, world, m, now, override);
   }
   b.status = 'done';
-  b.result = { auto: abandoned, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, retreat: o.retreat };
+  b.result = { auto: abandoned, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, retreat: o.retreat, dretreat: o.dretreat };
   await saveBattle(db, b, now);
 }
 
@@ -1172,7 +1192,10 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
   const num = (v) => (v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
   const o = {};
   if (body.ready) o.ready = true;
-  else if (body.retreat) { if (role !== 'att') throw new GameError('Enkel de aanvaller kan zich terugtrekken.'); o.retreat = true; }
+  else if (body.retreat) {
+    if (role !== 'att' && b.target_kind !== 'field') throw new GameError('Enkel de aanvaller kan zich terugtrekken.');
+    o.retreat = true;
+  }
   else if (body.charge) o.charge = true;
   else if (body.stop) o.stop = true;
   else if (num(body.target) != null) o.target = num(body.target);

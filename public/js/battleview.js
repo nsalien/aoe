@@ -311,7 +311,10 @@ export class BattleView {
     else if (a === 'charge') this.order({ charge: true });
     else if (a === 'stop') this.order({ stop: true });
     else if (a === 'retreat') {
-      if (confirm('Wil je je troepen terugtrekken? De overlevenden keren naar huis terug.')) this.order({ retreat: true });
+      const msg = this.b && this.b.role === 'def'
+        ? 'Wil je je troepen terugtrekken? De overlevenden keren naar huis, maar het vijandelijke leger trekt verder naar je stad. Je troepen zagen het vijandelijke leger maar vluchtig.'
+        : 'Wil je je troepen terugtrekken? De overlevenden keren naar huis terug.';
+      if (confirm(msg)) this.order({ retreat: true });
     } else if (a === 'manual') this.setMode('manual');
     else if (a === 'auto') this.setMode('auto');
     else if (a === 'focus') { if (this.state) this.view.focus(this.state); }
@@ -572,7 +575,7 @@ export class BattleView {
             ${lineBtn}
             <button class="btn small danger" data-bact="charge" ${this.sel.size ? '' : 'disabled'} title="Val de dichtstbijzijnde vijand aan">${icon('swords')} Stormloop</button>
             <button class="btn small" data-bact="stop" ${this.sel.size ? '' : 'disabled'} title="Blijf staan en ga in formatie (S)">${icon('shield')} Halt</button>
-            ${b.role === 'att' ? `<button class="btn small" data-bact="retreat">${icon('back')} Terugtrekken</button>` : ''}
+            ${b.role === 'att' || b.kind === 'field' ? `<button class="btn small" data-bact="retreat">${icon('back')} Terugtrekken</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
             <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
         }
@@ -613,7 +616,7 @@ export class BattleView {
     const text = raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
       : this.b.kind === 'field'
-        ? `${r.retreat ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
+        ? `${(this.b.role === 'att' ? r.retreat : r.dretreat) ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
         : `${r.retreat ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
       <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
