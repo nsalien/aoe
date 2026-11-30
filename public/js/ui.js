@@ -1765,7 +1765,14 @@ export function reportDetailHtml(r) {
   if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
     const att = r.kind === 'attack';
     const win = att === d.attWins;
-    const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
+    const attRows = Object.keys(d.attUnits || {}).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
+    // wat je troepen van het vijandelijke leger zagen: alles, een vluchtige blik of niets (niemand keerde terug)
+    const attHtml = d.intel === 'none'
+      ? `<p class="empty">Niemand van je troepen keerde terug: je weet niet wat voor leger het was.</p>`
+      : d.intel === 'partial'
+        ? `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${attRows.map(([k, n]) => `<tr><td><img src="${unitThumb(k, '#d64545')}" alt="">${UNITS[k].name}</td><td>${n === '?' ? '?' : `±${fmt(n)}`}</td><td>?</td></tr>`).join('')}</table>
+          <p class="small muted">Je troepen zagen het leger maar vluchtig, in paniek: dit is een ruwe schatting en er kunnen nog meer troepen bij geweest zijn.</p>`
+        : unitTable(attRows, '#d64545');
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
     const next = d.attWins
       ? (d.cont ? `Het leger van ${esc(d.attacker.name)} trekt met wat overbleef verder naar ${esc(d.cont.town)}${att ? '. Je kan het nog terugroepen op de wereldkaart (Terugkeren).' : `: daar wachten je muren, torens en de troepen die thuis bleven.`}` : 'Het leger keert terug.')
@@ -1774,7 +1781,7 @@ export function reportDetailHtml(r) {
       <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtnHtml(d.replay, r.created_at)}
       <p>${next}</p>
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
-      ${unitTable(attRows, '#d64545')}
+      ${attHtml}
       <h3>Tegemoet: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
       ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen.</p>'}
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en neemt de wapens en uitrusting van de gesneuvelden mee naar huis (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}`;
