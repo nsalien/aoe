@@ -7,7 +7,7 @@ import { BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, 
 import { soldierOpts, lookOf } from './troops.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, homeSight, depLeft, boarAlive, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel,
+  exploredNow, homeSight, depLeft, boarAlive, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
   gateAxis, checkPlaceGate, routeTo, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
@@ -3245,7 +3245,8 @@ export class TownView {
     const end = { i: Math.floor(h.gx), j: Math.floor(h.gy) };
     const tiles = this.wallStart ? this.wallLine(this.wallStart, end) : [[end.i, end.j]];
     const remove = this.wallMode === 'remove';
-    const ok = remove || !checkPlaceWalls(s, tiles);
+    const err = remove ? null : checkPlaceWalls(s, tiles);
+    const ok = !err;
     ctx.save();
     ctx.transform(A.TW / 2, A.TH / 2, -A.TW / 2, A.TH / 2, 0, 0);
     ctx.fillStyle = remove ? 'rgba(230,90,70,0.45)' : ok ? 'rgba(120,230,110,0.45)' : 'rgba(230,90,70,0.45)';
@@ -3255,7 +3256,11 @@ export class TownView {
       const L = Math.max(1, bLevel(s, 'wall'));
       const cost = WALL_TILE.cost[L] || {};
       const p = toWorld(end.i + 0.5, end.j + 0.5);
-      const txt = remove ? `${tiles.length} muurstukken afbreken` : `${tiles.length} muurstukken · ${Object.entries(cost).map(([r, v]) => `${v * tiles.length} ${RES_NAMES[r].toLowerCase()}`).join(', ')}`;
+      const have = wallCount(s); const cap = wallCap(s);
+      const txt = remove ? `${tiles.length} muurstukken afbreken`
+        : have + tiles.length > cap ? `${tiles.length} muurstukken · er kunnen er nog ${Math.max(0, cap - have)} bij (hooguit ${cap})`
+          : err === LAYER_MSG ? 'Maar één muurring: niet binnen of tegen een andere muur'
+            : `${tiles.length} muurstukken · ${Object.entries(cost).map(([r, v]) => `${v * tiles.length} ${RES_NAMES[r].toLowerCase()}`).join(', ')} · ${have + tiles.length}/${cap}`;
       ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'center';
       const w = ctx.measureText(txt).width + 16;
       ctx.fillStyle = 'rgba(28,20,12,0.88)'; ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 40, w, 20, 8); ctx.fill();

@@ -225,6 +225,12 @@ export const landCost = (n) => {
 export const WALL_TILE = { cost: [null, { wood: 6 }, { wood: 8 }, { stone: 6, wood: 2 }, { stone: 8, wood: 2 }, { stone: 10, wood: 2 }], maxPerOrder: 60 };
 // Poort: in een recht stuk muur. Is je stad helemaal dicht, dan gaan je troepen enkel via een poort binnen en buiten.
 export const GATE = { cost: { wood: 80, stone: 40 }, max: 4 };
+// Hoeveel muur (wallCap in sim.js): genoeg voor één ring langs de rand van je bouwgrond (het vierkant van je tijdperk plus
+// gekochte loten), hoeken en poorten inbegrepen, en niet meer. Zonder loten per niveau van het stadscentrum: base. Gemeten
+// (nov. 2026, 40 uitgebouwde steden per niveau): de kleinste ring rond alle gebouwen is altijd korter (hooguit 25/46/54/62/64).
+// Eén ring: elk muurstuk moet (ook schuin) aan de buitenkant grenzen, dus geen tweede muur binnen of tegen een andere.
+// v = versie: oudere steden met meer muur of met lagen houden enkel hun buitenste ring (trimWalls, kosten terug).
+export const WALLS = { base: [0, 44, 52, 60, 68, 68], v: 1 };
 // Afbreken: dit deel van wat het gebouw kostte, krijg je terug (een lopende bouw krijg je voor de helft terug)
 // Groottes van gebouwen veranderden (nov. 2026: kazerne, schietbaan, stal, markt, belegwerkplaats, academie, gildehuis en
 // bouwloods 2x2, monument 4x4). SIZE_V = versie van de groottes; GREW = wat toen groter werd. Een oude stad met zo'n gebouw dat
