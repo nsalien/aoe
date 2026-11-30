@@ -13,6 +13,46 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 14,
+    at: '2026-11-30T08:00:00+01:00',
+    tag: 'Balans',
+    icon: 'castle',
+    title: 'Eén muurring per stad, en de katapult schiet van ver',
+    intro: 'Sommige steden zaten achter vijf lagen muur: zo raakte niemand er nog in. Voortaan heeft elke stad genoeg muur voor '
+      + 'één stevige ring rond haar bouwgrond, en niet meer. De katapult wordt het wapen om zo\'n ring open te breken.',
+    body: [
+      {
+        h: 'Hoeveel muur mag je hebben?', icon: 'castle',
+        ul: [
+          'Genoeg voor <b>één ring langs de rand van je bouwgrond</b>, hoeken en poorten inbegrepen. We rekenden het na voor veertig uitgebouwde steden per tijdperk: '
+            + 'een ring rond al je gebouwen is altijd korter.',
+          'Per tijdperk: <b>44</b> muurstukken in het Vuursteentijdperk, <b>52</b> in het Brons, <b>60</b> in het IJzer en <b>68</b> in het Gilden- en Kroontijdperk. '
+            + 'Gekochte grond maakt de rand langer en geeft dus ook meer muur.',
+          'Een <b>tweede muur binnen je muur</b> kan niet meer. Wil je een grotere ring, verplaats dan je muur (gratis) of breek ze eerst af.',
+          'Je ziet je teller op het kaartje <b>Muur</b> in het bouwmenu en in het paneel van de stadsmuur.',
+        ],
+      },
+      {
+        h: 'Had je meer muur?', icon: 'check',
+        ul: [
+          'Dan bleef je <b>buitenste ring</b> staan en verdween de rest. Het <b>niveau van je stadsmuur blijft</b>: je ring is even sterk als voordien.',
+          'Wat weggehaald werd, krijg je <b>terug</b>: de prijs van elk muurstuk op je huidige niveau, en een poort volledig. Bij het openen van je stad zie je hoeveel.',
+        ],
+      },
+      {
+        h: 'De katapult: nu echt van ver', icon: 'hammer',
+        ul: [
+          'Een katapult schiet van <b>10 tegels</b> ver op muren, poorten en torens. Dat is verder dan de schutters op je muur (6, met taxusboog 7) '
+            + 'en de hoogste toren (8, met torenkruisbogen 9) reiken.',
+          'Hij <b>houdt zelf afstand</b> en wordt dus niet geraakt vanaf of achter de muur. Katapulten van één regiment schieten samen op hetzelfde stuk muur, '
+            + 'en ze doen meer schade: drie katapulten slaan een bres in een stenen muur in ongeveer 20 seconden.',
+          'In een automatisch uitgerekende slag verliezen katapulten veel minder als je wint: ze stonden buiten bereik.',
+          'Als verdediger hou je ze enkel tegen met een <b>uitval</b>: stuur ruiters of voetvolk door je poort op de katapulten af.',
+        ],
+      },
+    ],
+  },
+  {
     id: 13,
     at: '2026-11-29T18:00:00+01:00',
     tag: 'Gevechten',
