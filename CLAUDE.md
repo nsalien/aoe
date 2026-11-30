@@ -66,13 +66,18 @@ Daarom:
   (`glyph` 'sup') en een gouden puntje bij `r.bl` (`siegeview.js`). Uitzicht: `look: 'priest'`, `weapon: 'staff'` (`troops.js`,
   `figmodels.js`, `figures.js`). De oefenslag (`PRACTICE`) heeft 2 priesters per kant.
   **Katapult** (`UNITS.catapult`, belegwerkplaats, `tech: 'catapult'` = vraagt dat onderzoek, `checkTrain`; `artillery: true` zoals
-  de stenenwerper, `walls: 1.5`): onderzoekssoort **Belegering** (`siege`, 2 rijen: `catapult`, `firestones`; de UI loopt per soort
+  de stenenwerper, `walls: 2`): onderzoekssoort **Belegering** (`siege`, 2 rijen: `catapult`, `firestones`; de UI loopt per soort
   over de bestaande rijen: `lineTechs`/`rowNames` in `ui.js`, CSS `.techline.short`). Live slag: `isArt(k)` → rol 'siege' (zelfde AI
-  als ram/stenenwerper: `breachWall`, torens); bereik `FB.ranged + FB.wallRange` (= schutter op de muur, zonder bonus voor grote
-  doelwitten), dus de schutters op de muur raken hem ook. Torens: bereik per niveau `TOWER.range[L]` via `towerRange(L, xbow)`.
+  als ram/stenenwerper: `breachWall`, torens). **Van ver** (`CATAPULT.range` 10, `keep` 8,4, `wall` 2): `reachOf` geeft tegen muren,
+  poorten en torens `range` (op soldaten `FB.ranged + FB.wallRange`), dus verder dan schutters op de muur en de hoogste toren.
+  `fightWallFar`: wijkt eerst terug als het dichtste muurstuk binnen `keep` ligt, schiet dan op het gezamenlijke stuk van het regiment
+  (`reg.ct`) of kiest het stuk binnen bereik het dichtst bij het doel, anders komt hij dichterbij. `deployAttack` zet katapulten buiten
+  bereik op, de escorte (`aiAttack`) wacht net voor hen (`keep - 0.6`). In een replay vluchten katapulten van de verliezer zoals
+  voetvolk (`fateTick`), anders vallen ze nooit. Torens: bereik per niveau `TOWER.range[L]` via `towerRange(L, xbow)`.
   Brandende projectielen: schade aan muur/toren × `CATAPULT.fire` en `burnSplash` (vijanden binnen `CATAPULT.splash` van de
   inslag krijgen `splashK` × de schade die de katapult hen zou doen; met `fateCap` in een replay). Automatische slag:
-  `wallBreakers(units, ta.siegeWalls)`. Tekenen: 3D-figuur soort `c` (`catapult` in `figmodels.js`, arm `CAT_ANG`, `L.fire` =
+  `wallBreakers(units, ta.siegeWalls)`; wint de aanvaller tegen een muur, dan verliezen katapulten maar `CATAPULT.safe` × de verliezen
+  (`survivors(..., safe)`). Tekenen: 3D-figuur soort `c` (`catapult` in `figmodels.js`, arm `CAT_ANG`, `L.fire` =
   brandende kei; `fire` staat in `FIG_KEYS`), `FIG.catapult3d`, `A.catapult` (getekende terugval/kaartje), projectiel
   `A.shot(..., 'firestone')`, inslag met vlammen in `siegeview.js`. Oefenslag: 1 ram + 1 katapult.
   **Open veldslag** (een aanval onderweg tegemoet gaan; `game.js`, migratie `0014` = `marches.fought`): route `/intercept`
@@ -148,6 +153,15 @@ Daarom:
   `insideSet()` = de binnenkant van een volledig ommuurde stad. Een poort is **2 tegels breed** (twee aangrenzende tegels in
   `s.gates`; `gateList()` groepeert ze, `gateSpan()` kiest bij een tik de 2 tegels) en staat in een recht stuk muur.
   Oude poorten van 1 tegel worden in `ensureTerritory()` gratis verbreed; afbreken gaat altijd per hele poort.
+  **Eén ring** (`WALLS` in `rules.js`): `wallCount(s)` (muren + poorttegels) ≤ `wallCap(s)` = de tegels van de bouwgrond (vierkant van
+  het tijdperk + gekochte loten, geen gekapt bos) die (ook schuin) aan 'buiten' grenzen = één ring langs de rand met hoeken; zonder
+  loten `WALLS.base` (44/52/60/68/68). `innerWall(set)`: elk muurstuk moet (ook schuin) aan de buitenkant grenzen (flood vanaf de rand
+  van het gebied, `outsideOf`), anders `LAYER_MSG`. Gecontroleerd in `checkPlaceWalls`, `checkPlaceGate` (poort in een gat telt mee)
+  en `planWallMove`. Oude steden: `trimWalls` (in `ensureTerritory` zolang `s.wv` < `WALLS.v`): buitenste laag (`touchesOut`), te lang →
+  verdund (enkel wat aan de binnenkant grenst), nog te lang → volgende laag; een open stad houdt haar grootste stukken
+  (`biggestParts`). Poorten blijven als ze volledig in de ring liggen; kosten terug via `addResources`; melding `s.wcut`
+  (`wallCutHtml`, venster `wallcut` in `main.js`, één keer per stad en toestel, localStorage `rvs-wcut-<stad>`). Browser: teller
+  `n/max` op het kaartje Muur, in de muurmodus en het muurpaneel; `gainsHtml` bij het stadscentrum toont 'Muurstukken (hooguit)'.
   **Uitzicht**: een 3D-poortgebouw (`gateScene` in `models3d.js`, `S3.getGate(level, ax, st)`): per muurniveau beter (1 houten
   torens + loopbrug, 2 stenen voet + dakjes + fakkels, 3 stenen torens + gemetselde boog + valhek, 4 borstwering + vaandels +
   wapenschild, 5 spitsen + goud), een beeld per stand van de deuren (`GATE_STATES`; `drawGate` kiest de stand uit
