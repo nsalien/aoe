@@ -194,8 +194,8 @@ export const UNITS = {
   // katapult: vraagt het onderzoek 'Katapult' in de Academie (tech); schiet van op afstand op muren, poorten en torens
   catapult: {
     name: 'Katapult', type: 'rng', building: 'workshop', bl: 1, age: 3, tech: 'catapult', cost: { wood: 320, stone: 80, gold: 160 }, time: 900,
-    atk: 40, def: { inf: 10, cav: 6, rng: 35 }, speed: 4, carry: 0, pop: 3, siege: true, artillery: true, walls: 1.5,
-    desc: 'Heel traag, maar schiet van op afstand muren, poorten en torens kapot. Let op: zo ver reiken ook de schutters op de muur.',
+    atk: 40, def: { inf: 10, cav: 6, rng: 35 }, speed: 4, carry: 0, pop: 3, siege: true, artillery: true, walls: 2,
+    desc: 'Heel traag, maar schiet van ver muren, poorten en torens kapot: verder dan de schutters op de muur en de torens reiken. Bescherm hem tegen een uitval.',
   },
   priest: {
     name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 5, cost: { food: 100, gold: 180 }, time: 600,
@@ -360,7 +360,13 @@ export const INTERCEPT = { minMs: 60000, seed: 80000 };
 
 // Katapult (live slag): brandende projectielen (onderzoek 'firestones') doen `fire`× zoveel schade aan muren, poorten en torens;
 // bij een treffer op soldaten krijgt wie binnen `splash` tegels van de inslag staat `splashK` van die schade (vlammen).
-export const CATAPULT = { fire: 1.5, splash: 1, splashK: 0.35 };
+// range = zo ver schiet hij op muren, poorten en torens: verder dan schutters op de muur (6, met taxusboog 7) en dan de hoogste
+// toren (8, met torenkruisbogen 9). Hij komt tot op 0,9 × range van zijn doel en wijkt terug als hij dichter dan `keep` bij
+// het dichtste muurstuk staat, zodat niets op de muur of erachter hem raakt. Op soldaten schiet hij zo ver als een schutter
+// op de muur (6). Een regiment katapulten schiet samen op één muurstuk.
+// Automatische slag: wint de aanvaller, dan verliest de katapult maar `safe` van wat de rest verliest (hij stond buiten bereik).
+// wall = schade aan muren en poorten per schot (× de gewone schade; de stenenwerper 1,6).
+export const CATAPULT = { fire: 1.5, splash: 1, splashK: 0.35, range: 10, keep: 8.4, safe: 0.4, wall: 2 };
 export function faith(units) {
   const p = (units && units.priest) || 0;
   if (p <= 0) return 0;

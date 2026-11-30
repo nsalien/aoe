@@ -393,14 +393,14 @@ export class SiegeView extends TownView {
       const art = u.k === 'stonethrower' || u.k === 'catapult';
       const burn = u.k === 'catapult' && st.tk && st.tk[u.s] && st.tk[u.s].firestones;
       if (u.at != null && u.at >= 0 && (isRangedK(u.k) || art) && (u.hp > 0 || u.k === 'tower')) {
-        const fly = art ? 650 : 420;
+        const fly = u.k === 'catapult' ? 900 : art ? 650 : 420; // de katapult schiet van ver: een lange, hoge boog
         const age = bt - u.at;
         if (age >= 0 && age <= fly) {
           const p = u.k === 'tower' ? { x: u.x, y: u.y } : bv.pos(u);
           const a = toWorld(p.x, p.y); const b = toWorld(u.ax, u.ay);
           const ay = a.y - (u.k === 'tower' ? 70 : 16 + this.zOf(u, p)); const by = b.y - 10;
           const f = age / fly;
-          const arc = art ? Math.min(90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
+          const arc = art ? Math.min(u.k === 'catapult' ? 140 : 90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
           const x = a.x + (b.x - a.x) * f; const y = ay + (by - ay) * f - Math.sin(f * Math.PI) * arc;
           const ang = Math.atan2((by - ay) - Math.cos(f * Math.PI) * arc * Math.PI, b.x - a.x);
           // vuurpijl: brandende punt met een spoor. Bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien.

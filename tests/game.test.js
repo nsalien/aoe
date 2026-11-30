@@ -2847,27 +2847,40 @@ test('katapult: onderzoek nodig om te bouwen, brandende projectielen daarna; tel
   const c = rbP({ attUnits: { sword: 60, catapult: 4 }, groups: g, wall: 3 });
   const f = rbP({ attUnits: { sword: 60, catapult: 4 }, groups: g, wall: 3, attTech: { catapult: 1, firestones: 1 } });
   assert.ok(c.wallDamage >= r.wallDamage, `katapulten ${c.wallDamage} >= rammen ${r.wallDamage}`);
+  // de aanvaller wint: zijn katapulten stonden buiten bereik en verliezen minder dan de rest
+  const big = rbP({ attUnits: { sword: 60, catapult: 10 }, groups: [{ key: 'home', units: { spear: 30, archer: 10 } }], wall: 3 });
+  assert.ok(big.attWins);
+  const lossOf = (k, n) => (n - (big.attLeft[k] || 0)) / n;
+  assert.ok(lossOf('catapult', 10) < lossOf('sword', 60) * 0.6, `katapulten ${lossOf('catapult', 10)} tegen zwaarden ${lossOf('sword', 60)}`);
   assert.ok(f.D < c.D, 'brandende projectielen: de muur verdedigt minder');
   // torens: hoger niveau = verder
   assert.ok(towerRange(3) > towerRange(1)); assert.equal(towerRange(1, true), towerRange(1) + 1);
 });
 
-test('katapult: schiet van op afstand op de muur (zo ver als een schutter op de muur), vuur raakt ook wie ernaast staat, deterministisch', () => {
-  const mk = (techA = {}) => createBattle({ kind: 'town', att: { sword: 20, archer: 6, catapult: 3 }, defGroups: [{ key: 'home', units: { spear: 10, archer: 10 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0.2 }, aiAtt: true, aiDef: true, now: 0, techA });
-  const st = mk();
-  let far = 0; let wallShots = 0; let hitBack = false;
-  for (let t = 2000; t < FB.maxMs + 100000 && st.over == null; t += 500) {
-    stepTo(st, t);
-    for (const u of st.units) {
-      if (u.k !== 'catapult' || u.s !== 0) continue;
-      if (u.at > t - 500 && st.walls.some((w) => w.i + 0.5 === u.ax && w.j + 0.5 === u.ay)) { wallShots++; if (Math.hypot(u.ax - u.x, u.ay - u.y) > 4.5) far++; }
-      if (u.hp < u.hp0 * (u.n || 1)) hitBack = true;
+test('katapult: schiet van ver op de muur, buiten het bereik van schutters op de muur en torens, vuur raakt ook wie ernaast staat, deterministisch', () => {
+  const mk = (techA = {}, techD = {}, att = { sword: 20, archer: 6, catapult: 3 }, dir = { x: -1, y: 0.2 }) => createBattle({ kind: 'town', att, defGroups: [{ key: 'home', units: { spear: 10, archer: 10 } }], town: siegeTown(), townId: 7, dir, aiAtt: true, aiDef: true, now: 0, techA, techD });
+  // ook zonder escorte, tegen taxusbogen en torenkruisbogen, uit verschillende richtingen
+  for (const [att, dir] of [[undefined, { x: -1, y: 0.2 }], [{ catapult: 5 }, { x: 0.3, y: -1 }], [{ catapult: 4, sword: 10 }, { x: 1, y: 1 }]]) {
+    const st = mk({}, { yew: 1, xbow: 1 }, att, dir);
+    let far = 0; let wallShots = 0; let hurt = 0; let breach = null; const hp = new Map(); const at = new Map();
+    for (const u of st.units) if (u.k === 'catapult') { hp.set(u.id, u.hp); at.set(u.id, u.at); }
+    for (let t = 500; t < FB.maxMs && st.over == null && breach == null; t += 100) {
+      stepTo(st, t);
+      for (const u of st.units) {
+        if (u.k !== 'catapult' || u.s !== 0) continue;
+        if (u.hp < hp.get(u.id)) hurt += hp.get(u.id) - u.hp;
+        hp.set(u.id, u.hp);
+        if (u.at !== at.get(u.id) && st.walls.some((w) => w.i + 0.5 === u.ax && w.j + 0.5 === u.ay)) { wallShots++; if (Math.hypot(u.ax - u.x, u.ay - u.y) > CATAPULT.keep - 0.1) far++; }
+        at.set(u.id, u.at);
+      }
+      if (st.walls.some((w) => w.hp <= 0)) breach = t;
     }
+    assert.ok(wallShots > 0, 'katapulten beschieten de muur');
+    assert.equal(far, wallShots, `elk schot van ver: ${far}/${wallShots}`);
+    assert.ok(breach != null && breach < 60000, `een bres na ${breach} ms`);
+    assert.equal(hurt, 0, 'niets op of achter de muur raakt de katapulten');
   }
-  assert.ok(wallShots > 0, 'katapulten beschieten de muur');
-  assert.ok(far >= wallShots * 0.8, `van op afstand: ${far}/${wallShots}`);
-  assert.ok(hitBack, 'de verdedigers raken de katapulten (schutters op de muur, torens)');
-  assert.ok(st.walls.some((w) => w.hp <= 0), 'een bres');
+  assert.ok(CATAPULT.range > FB.ranged + FB.wallRange + 1 && CATAPULT.keep > towerRange(5, true) - 1, 'buiten het bereik van schutters op de muur en torens');
   // brandende projectielen: soldaten naast de inslag krijgen vlammen
   const a = mk({ catapult: 1, firestones: 1 });
   const hp0 = a.units.filter((u) => u.s === 1).reduce((x, u) => x + u.hp, 0);

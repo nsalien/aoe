@@ -1123,13 +1123,14 @@ function harborHtml(app, live, b) {
 
 // Ram of katapult? (belegwerkplaats) In gewone taal, met de getallen uit de regels.
 function siegeHelpHtml(live) {
-  const R = dec(FB.ranged + FB.wallRange);
+  const R = dec(CATAPULT.range);
   const cat = techDone(live, 'catapult'); const fire = techDone(live, 'firestones');
   return `<div class="card"><h3>${icon('hammer')} Ram of katapult?</h3>
     <ul class="small unlock-list">
       <li><b>Stormram</b>: moet tot tegen de muur of de poort rijden, maar slaat er hard op.</li>
-      <li><b>Katapult</b>: heel traag, maar schiet van ${R} tegels ver op muren, poorten en torens. Zo ver reiken ook de schutters op
-        de muur, en een toren vlak achter de muur vanaf niveau 2 (${dec(towerRange(2))} tegels; niveau 1: ${dec(towerRange(1))}). Bescherm hem dus met je eigen schutters.</li>
+      <li><b>Katapult</b>: heel traag, maar schiet van ${R} tegels ver op muren, poorten en torens: verder dan de schutters op de muur
+        (${dec(FB.ranged + FB.wallRange)} tegels, met taxusboog ${dec(FB.ranged + FB.wallRange + 1)}) en de hoogste toren (${dec(towerRange(5))}, met torenkruisbogen ${dec(towerRange(5, true))}).
+        Hij blijft zelf buiten hun bereik. Bescherm hem tegen een uitval van de verdediger.</li>
       <li>${cat ? `${icon('check')} Katapult onderzocht.` : `Eerst onderzoeken in de <b>Academie</b> (soort Belegering): <b>${TECHS.catapult.name}</b>.`}
         ${fire ? `${icon('check')} Brandende projectielen: ${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, en de vlammen raken ook wie ernaast staat.`
     : `Daarna: <b>${TECHS.firestones.name}</b> (${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, poorten en torens; vlammen raken ook wie ernaast staat).`}</li>
@@ -1209,7 +1210,8 @@ function buildingInfo(app, live, b) {
         <dt>Levens</dt><dd>${TOWER.hp[n]}</dd><dt>Bereik</dt><dd>${dec(towerRange(n, techDone(live, 'xbow')))} tegels</dd>
         <dt>Schiet om de</dt><dd>${TOWER.rate / 1000} s</dd><dt>Verdediging (automatisch)</dt><dd>+${80 * L}</dd></dl>
       <p class="small muted" style="margin:6px 0 0">Tijdens een veldslag schiet de toren op de dichtstbijzijnde vijand. Wordt hij gesloopt, dan verliest hij een niveau.
-      Een hogere toren schiet verder: een katapult schiet van ${dec(FB.ranged + FB.wallRange)} tegels ver op je muur; een toren vlak achter de muur raakt hem pas als zijn bereik groter is.</p></div>`;
+      Een hogere toren schiet verder. Een katapult schiet van ${dec(CATAPULT.range)} tegels ver op je muur en torens, buiten het bereik van elke toren:
+      daartegen helpt enkel een uitval door je poort.</p></div>`;
     }
     case 'wall': {
       const n = wallCount(live); const cap = wallCap(live);
@@ -2042,7 +2044,8 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Moed</b>: het gouden balkje onder je vaandel. Een regiment dat zwaar verliest of omsingeld wordt, <b>slaat op de vlucht</b> (witte vlag) en luistert even niet;
     na wat rust hergroepeert het. Slaat een heel leger op de vlucht, dan is de slag verloren.</li>
     <li>Tactieken: stuur speerdragers op ruiters, laat schutters achter je voetvolk, val met ruiters in de flank, sloop torens met rammen of stenenwerpers, zoek een gat in de muur.
-    Een <b>katapult</b> schiet van ${dec(FB.ranged + FB.wallRange)} tegels ver op muren en torens, maar zo ver reiken ook de schutters op de muur (en torens vlak achter de muur vanaf niveau 2): bescherm hem.
+    Een <b>katapult</b> schiet van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens: verder dan de schutters op de muur en de torens reiken. Hij houdt zelf afstand.
+    Als verdediger hou je hem enkel tegen met een <b>uitval</b>: stuur ruiters of voetvolk door je poort op hem af.
     Als aanvaller kan je je op elk moment <b>terugtrekken</b>; na 10 minuten trekt je leger zich vanzelf terug.</li>
     <li><b>Wachttorens</b> (vanaf het Tijdperk van het Brons) schieten op de dichtstbijzijnde vijand. Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau.</li>
     <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Een open muur heeft een poort in het midden.</li></ul>
