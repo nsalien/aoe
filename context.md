@@ -594,7 +594,7 @@ minuut een bot aan de beurt als niemand online is.
       niet mee. In een live slag krijgt de verrader een andere kleur. De clan kan de verrader 3 dagen lang buitenzetten.
     - Nieuwe spelers worden niet automatisch in een zelf gestichte clan gezet, en komen bij de steden van hun clan terecht.
     - Getest: `tests/clan.test.js` (echte routes, `node:sqlite`) en in Chromium op pc, gsm rechtop (390) en liggend (915).
-    - Nog niet: een gsm-melding bij een nieuw privébericht of een uitnodiging (enkel in het spel: rood getal, knop en melding).
+    - Gsm-melding bij een nieuw privébericht (en clan/iedereen): sinds 30/11, zie punt 78. Bij een uitnodiging nog niet (enkel in het spel).
 
 62. **Nieuws: een updates-pagina** (gevraagd: "een 'updates' pagina waar per volwaardige update of verandering aan het spel een
     artikel wordt geschreven over wat er veranderd is, zodat spelers op de hoogte blijven"). Knop **Nieuws** (bazuin van een heraut)
@@ -738,6 +738,17 @@ minuut een bot aan de beurt als niemand online is.
     - Katapult: zie §3. Replays met katapulten (40 willekeurige slagen): 0 fouten, geen eindvangnet (de verliezer laat zijn katapulten
       vluchten in een replay, anders vallen ze nooit). Nieuwsartikel nr. 14. Tests: `tests/walls.test.js`, katapulttests in
       `tests/game.test.js`. Nagekeken in de browser op pc, gsm en liggend (venster, teller op het muurkaartje, balk, paneel).
+
+78. **Meldingen bij een nieuw chatbericht** (gevraagd 30/11: "extra optie om meldingen te krijgen als er een chatbericht binnenkomt,
+    privé, openbaar en clan; standaard aan; uit te zetten zoals alle andere meldingen"). Zesde schakelaar 'Nieuw chatbericht' (één voor
+    de drie kanalen, zoals gevraagd), migratie `0015`. Versleutelen kost ±1,5 ms CPU per toestel (gemeten in Node) en een bericht aan
+    iedereen kan naar tientallen toestellen gaan: daarom markeert een bericht enkel de toestellen (`markChat`) en gaan de meldingen in
+    porties uit (`notifyChats`): 2 meteen na het bericht, 2 bij elke peiling en 3 per minuut in de cron. Gemeten (12 spelers, 24
+    toestellen): bericht ±3,5 ms, cronbeurt ±5 ms, peiling met 2 meldingen ±5,6 ms CPU. Wie meer berichten kreeg voor zijn melding
+    uitging, krijgt er één ('+2 andere nieuwe berichten'); wie sinds het bericht het spel open had (`last_seen`), krijgt er geen; de gsm
+    toont niets als het spel in beeld is en het spel ruimt een chatmelding op zodra je het opent. Tik = dat gesprek openen. Bij een
+    bericht aan iedereen in een grote groep kan de laatste melding een paar minuten later komen. Nieuwsartikel nr. 15.
+    Tests: `meldingen: chatberichten …` en `inhoud van een chatmelding` in `tests/game.test.js`. Nagekeken in de browser (pc en gsm).
 
 ## 8. Bekende beperkingen en ideeën
 
