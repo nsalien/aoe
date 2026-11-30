@@ -289,15 +289,23 @@ Daarom:
   elke minuut in de cron-worker `cron/` (eigen `wrangler.toml`, gezet door `deploy.sh`; vraagt 'Workers Scripts: Edit' op het
   token) en als vangnet na gewone verzoeken (`waitUntil`). `public/sw.js` toont de melding. Tijdens de laatste 2 minuten
   toont het spel een aftelbalk waar je vooraf kiest (`/march/mode` → `marches.pref_mode`); `maybeOfferBattle` gebruikt die keuze.
-  **Soorten, elk apart aan/uit per toestel, standaard aan** (`NOTIFY_KINDS`, kolommen `n_now`/`n_ally`/`n_attack`/`n_build`/`n_march`
-  in `push_subs`, migraties `0008` en `0012`; `notifyPlayer(..., kind)` stuurt enkel naar toestellen waar die soort aan staat; route
+  **Soorten, elk apart aan/uit per toestel, standaard aan** (`NOTIFY_KINDS`, kolommen `n_now`/`n_ally`/`n_attack`/`n_build`/`n_march`/`n_chat`
+  in `push_subs`, migraties `0008`, `0012` en `0015`; `notifyPlayer(..., kind)` stuurt enkel naar toestellen waar die soort aan staat; route
   `/push/prefs`, schakelaars `PUSH_KINDS` in `pushCardHtml` (stadsoverzicht én wereldkaart)): *aanval op je stad* (`now`) =
   `notifyAttack` meteen bij het vertrek (na `/march` via `ctx.later`, en in `insertMarch` van de bots); *aanval op een clanlid*
   (`ally`) = in `notifyAttack` ook naar de echte spelers van de clan van de verdediger (tag `ally-<mars>`); *aanval komt bijna aan*
   (`attack`) = de verdediger ±2 min vooraf en een overval van de barbaren; *bouwer vrij* = `notifyBuilds`: `saveTown` zet
   `towns.build_at` (`nextBuildAt`: eerstvolgende einde, niet voor bots), de cron/het vangnet zoekt via de index wat klaar is,
   meldt het en schuift `build_at` op (UPDATE met de oude waarde: nooit dubbel); `sw.js` toont die melding niet als het spel in
-  beeld is; *je leger komt aan* = de aanvaller ±2 min vooraf. `notifyAll` = `notifyDue` + `notifyBuilds` (cron en vangnet).
+  beeld is; *je leger komt aan* = de aanvaller ±2 min vooraf; *nieuw chatbericht* (`chat`, migratie `0015`) = privé, clan en iedereen,
+  niet je eigen: `/chat` en `/dm` roepen `markChat` op (één UPDATE: `push_subs.chat_at` = eerste nog niet gemelde bericht, `chat_ch` =
+  kanalen 1/2/4), `notifyChats` verstuurt in porties (`CHAT_BATCH` 2 meteen na het bericht en bij elke peiling van `/state` als de cron
+  draait, `CHAT_CRON` 3 in `notifyAll`; versleutelen kost ±1,5 ms CPU per toestel): eerst opeisen (UPDATE met de oude waarden), overslaan
+  als `players.last_seen` ≥ `chat_at` (al gezien in het spel), dan één melding met het laatste bericht (privé eerst) en hoeveel er nog
+  nieuw zijn (`chatNews`/`chatPayload`, tag `chat`, adres `/?chat=team|world|dm:<id>`); één VAPID-handtekening per meldingsdienst.
+  `sw.js` toont niets als het spel in beeld is (`LIGHT`); `main.js` opent het gesprek (`openChatLink`, ook via `notify-open` van
+  `sw.js`) en sluit chatmeldingen zodra het spel in beeld komt (`clearChatNotes`). Chat uitzetten wist wat nog klaarstond.
+  `notifyAll` = `notifyDue` + `notifyBuilds`, daarna chats, daarna overvallen (cron en vangnet).
   Zonder cron-worker (tokenrecht ontbreekt) gaan 'bouwer vrij' en de ±2 min-meldingen pas uit bij het eerstvolgende verzoek
   van eender wie; de melding bij het vertrek van een aanval gaat altijd meteen.
 - Volkeren: `CIVS` en de elite-eenheden staan in `rules.js` (eigenschappen zoals `bonus`, `tough`, `defMult`, `walls`, `fear`
