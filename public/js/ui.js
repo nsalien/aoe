@@ -5,7 +5,7 @@ import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
-  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT,
+  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -13,7 +13,7 @@ import {
   depositById, depLeft, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
-  maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, toPlace, VILL_JOBS, tradeWait,
+  maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
@@ -231,7 +231,7 @@ export function buildBarHtml(live, placing, team) {
   const lots = ((live.terr && live.terr.lots) || []).length;
   const lc = landCost(lots);
   const special = `<button class="bcard special ${placing === 'wall' ? 'active' : ''} ${wallL ? '' : 'locked'}" data-action="wallMode" title="${esc(wallL ? 'Muren plaatsen: klik een begin- en een eindtegel' : 'Bouw eerst de stadsmuur (niveau 1) via het muurpaneel')}">
-      <span class="cnt">${(live.walls || []).length}</span>
+      <span class="cnt">${wallCount(live)}/${wallCap(live)}</span>
       <img src="${specialThumb('wall', wallL)}" alt="">
       <span class="bn">Muur</span>
       <span class="bc">${RES.filter((r) => wallCost[r]).map((r) => `<span>${resImg(r, '')}${wallCost[r]}</span>`).join('')}<span class="muted">/tegel</span></span>
@@ -876,6 +876,7 @@ export function gainsHtml(app, live, b, to) {
       : `Je grootste voorraad (${RES_NAMES[top].toLowerCase()}) is ${fmt(live.res[top])} van ${fmt(cap)}.`);
   }
   add('Bouwers tegelijk', String(maxBuilds(live)), String(maxBuilds(nx)));
+  if (b.type === 'tc') add('Muurstukken (hooguit)', String(wallCap(live)), String(wallCap(nx)));
   if (b.type === 'harbor') {
     add('Plaats voor bootjes', String(maxBoats(live)), String(maxBoats(nx)));
     const one = (st) => FISH.rate * (1 + 0.1 * (age(st) - 1)) * speed * (1 + boost(st).food) * fishMult(st);
@@ -1054,6 +1055,25 @@ function unlocksHtml(app, live, a) {
     <p class="small muted gnote">${warn}</p></div>`;
 }
 
+// hoeveel muur je nog mag zetten (één ring langs de rand van je bouwgrond)
+export const wallCountText = (live) => `${wallCount(live)}/${wallCap(live)}`;
+
+// muren van vroeger die ingekort werden (trimWalls in sim.js)
+export function wallCutText(cut) {
+  const res = RES.filter((r) => cut.res && cut.res[r]).map((r) => `${fmt(cut.res[r])} ${RES_NAMES[r].toLowerCase()}`).join(' en ');
+  return `Je stad had meer muur dan één ring: ${cut.n} overbodige muurstukken werden weggehaald, de buitenste ring (${cut.k} stukken) bleef staan, op hetzelfde niveau.${res ? ` Je kreeg ${res} terug.` : ''}`;
+}
+
+export function wallCutHtml(live) {
+  const cut = live.wcut || { n: 0, k: 0 };
+  return `<h2>${icon('castle')} Je muren zijn aangepast</h2>
+    <p class="desc">Muren kunnen niet langer in lagen: elke stad krijgt genoeg muur voor <b>één ring</b> langs de rand van haar bouwgrond
+    (nu ${wallCap(live)} muurstukken, met de poorten erbij). Een hoger tijdperk of gekochte grond geeft meer.</p>
+    <p>${wallCutText(cut)}</p>
+    <p class="small muted">Het niveau van je stadsmuur blijft hetzelfde: je ring is even sterk als voordien.</p>
+    <div class="actions"><button class="btn primary" data-action="closeModal">Begrepen</button></div>`;
+}
+
 // het muurstuk of de poort die je aantikte
 function wallTileHtml(app, live) {
   const w = app.selWall;
@@ -1192,14 +1212,18 @@ function buildingInfo(app, live, b) {
       Een hogere toren schiet verder: een katapult schiet van ${dec(FB.ranged + FB.wallRange)} tegels ver op je muur; een toren vlak achter de muur raakt hem pas als zijn bereik groter is.</p></div>`;
     }
     case 'wall': {
-      const n = (live.walls || []).length;
+      const n = wallCount(live); const cap = wallCap(live);
       const closed = n && wallEnclosed(live);
-      return `${wallTileHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken</dt><dd>${n}</dd>
+      const cut = live.wcut;
+      return `${wallTileHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken (met poorten)</dt><dd>${n} / ${cap}</dd>
         <dt>Je stad is</dt><dd>${!n ? 'niet ommuurd' : closed ? '<b style="color:#3f8f3c">volledig ommuurd</b>' : '<b style="color:#b2372a">nog open</b>'}</dd>
         <dt>Verdedigingsbonus</dt><dd>${L ? `+${8 * L}% en +${30 * L}${closed ? '' : ' (30% zolang er een gat is)'}` : '—'}</dd></dl>
       <p class="small muted" style="margin:6px 0 0">Plaats muren zelf, tegel per tegel. Een gesloten ring rond je stadscentrum verdedigt volledig.
+      Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond (hoeken en poorten inbegrepen): nu ${cap} muurstukken.
+      Een hoger tijdperk of gekochte grond geeft meer. Een tweede muur binnen je muur kan niet.
       Is je stad helemaal ommuurd, dan gaan je troepen enkel via een <b>poort</b> naar binnen en buiten.
       Vanaf niveau 3 worden houten palissades stenen muren; een hoger tijdperk laat sterkere muren toe.</p>
+      ${cut && cut.n ? `<p class="small" style="margin:6px 0 0">${icon('check')} ${wallCutText(cut)}</p>` : ''}
       <div class="actions" style="flex-wrap:wrap"><button class="btn primary" data-action="wallMode" ${L && app.canAct ? '' : 'disabled'}>${icon('hammer')} Muren plaatsen</button>
         <button class="btn" data-action="gateMode" ${L && app.canAct ? '' : 'disabled'}>Poort maken</button></div></div>`;
     }
@@ -2035,7 +2059,10 @@ export function helpHtml(w, peaceEnd) {
     ook als het spel dicht is; de verdediger krijgt er ook een. Open je het spel, dan zie je een aftelling en kan je al kiezen:
     <b>zelf besturen</b> of <b>automatisch</b>. Op een iPhone werkt dit enkel vanuit de app op je beginscherm.</p>
     <h3>Muren, poorten en afbreken</h3>
-    <p>Muren plaats je tegel per tegel. Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
+    <p>Muren plaats je tegel per tegel. Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond, hoeken en poorten
+    inbegrepen: ${WALLS.base.slice(1).join(', ')} muurstukken in de vijf tijdperken (het Kroontijdperk geeft geen extra bouwgrond), en meer
+    als je grond bijkoopt. Een tweede muur binnen je muur kan niet: wil je een grotere ring, verplaats je muur dan (gratis) of breek ze af.
+    Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
     <b>Poort van maken</b> (het muurstuk ernaast wordt mee de poort), of laat een gat van twee tegels en kies <b>Poort maken</b>. Is je stad helemaal ommuurd, dan gaan je troepen enkel via een poort naar binnen
     en buiten; die gaat vanzelf open en dicht. Een gebouw of muurstuk dat je aantikt, krijgt een gouden pijl; in het paneel kan je het
     ook <b>afbreken</b> (je krijgt een deel van de grondstoffen terug).</p>

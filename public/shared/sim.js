@@ -4,7 +4,7 @@
 import {
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, CIV_IDS, CASTLE_LEVEL, AGES,
-  LAND, landCost, WALL_TILE, GATE, DEMOLISH, DISMISS, TECHS, TECH_IDS, LOYALTY, SIZE_V, GREW,
+  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TECHS, TECH_IDS, LOYALTY, SIZE_V, GREW,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH,
 } from './rules.js';
 import {
@@ -33,6 +33,7 @@ export function newTownState(t, civ = null) {
     units: {},
     nextId: 3,
     szv: SIZE_V,
+    wv: WALLS.v,
   };
 }
 
@@ -427,6 +428,8 @@ export function ensureTerritory(s, seed) {
       }
     }
   }
+  // muren van vroeger (geen limiet, soms vijf lagen): enkel de buitenste ring blijft, de rest krijg je terug
+  if ((s.wv || 0) < WALLS.v) { s.wv = WALLS.v; trimWalls(s); }
   // een volledig ommuurde stad zonder poort (van voor de poorten) krijgt er een, zodat je troepen er nog door kunnen
   if (s.walls.length && !(s.gates || []).length && wallEnclosed(s)) {
     const d = tcDoor();
@@ -565,6 +568,159 @@ export function insideSet(s, walls = wallSet(s)) {
 
 export const wallEnclosed = (s) => !!insideSet(s);
 
+// ---------- hoeveel muur: één ring, geen lagen (WALLS in rules.js) ----------
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
+// muurstukken en poorttegels samen
+export const wallCount = (s) => (s.walls || []).length + (s.gates || []).length;
+
+// 'buiten': alles wat je vanaf de rand van het gebied bereikt zonder door een tegel van block te gaan
+function outsideOf(block) {
+  const out = new Uint8Array(T_W * T_W); const q = [];
+  for (let x = 0; x < out.length; x++) {
+    const i = x % T_W; const j = (x - i) / T_W;
+    if ((i === 0 || j === 0 || i === T_W - 1 || j === T_W - 1) && !block[x]) { out[x] = 1; q.push(x); }
+  }
+  while (q.length) {
+    const x = q.pop(); const i = x % T_W; const j = (x - i) / T_W;
+    for (const [dx, dy] of N4) {
+      const a = i + dx; const b = j + dy;
+      if (a < 0 || b < 0 || a >= T_W || b >= T_W) continue;
+      const y = b * T_W + a;
+      if (out[y] || block[y]) continue;
+      out[y] = 1; q.push(y);
+    }
+  }
+  return out;
+}
+// grenst tegel x (ook schuin) aan buiten?
+function touchesOut(out, x) {
+  const i = x % T_W; const j = (x - i) / T_W;
+  for (const [dx, dy] of N8) {
+    const a = i + dx; const b = j + dy;
+    if (a < 0 || b < 0 || a >= T_W || b >= T_W || out[b * T_W + a]) return true;
+  }
+  return false;
+}
+const blockOf = (set) => { const b = new Uint8Array(T_W * T_W); for (const x of set) if (x >= 0 && x < b.length) b[x] = 1; return b; };
+
+// Hooguit zoveel muurstukken (poorten tellen mee): de tegels van je bouwgrond (vierkant van je tijdperk + gekochte loten,
+// zonder gekapt bos) die aan de rand liggen, hoeken inbegrepen = één ring langs de rand. Zonder loten: WALLS.base.
+const capCache = new Map();
+export function wallCap(s) {
+  const k = ringForAge(age(s));
+  const lots = (s.terr && s.terr.lots) || [];
+  if (!lots.length) return WALLS.base[Math.min(WALLS.base.length - 1, age(s))] || 4 * (TOWN_GRID + 2 * k) - 4;
+  const key = `${k}|${lots.join(';')}`;
+  let n = capCache.get(key);
+  if (n != null) return n;
+  const land = new Uint8Array(T_W * T_W);
+  for (let j = -k; j < TOWN_GRID + k; j++) for (let i = -k; i < TOWN_GRID + k; i++) land[tileIndex(i, j)] = 1;
+  const z = LAND.size;
+  for (const [li, lj] of lots) for (let j = lj * z; j < (lj + 1) * z; j++) for (let i = li * z; i < (li + 1) * z; i++) if (inTerr(i, j)) land[tileIndex(i, j)] = 1;
+  const out = outsideOf(land);
+  n = 0;
+  for (let x = 0; x < land.length; x++) if (land[x] && touchesOut(out, x)) n++;
+  if (capCache.size > 64) capCache.clear();
+  capCache.set(key, n);
+  return n;
+}
+
+// Eén ring: elk muurstuk moet (ook schuin) aan de buitenkant grenzen. Geeft een muurstuk dat dat niet doet (binnen of
+// tegen een andere muur), of -1.
+export function innerWall(set) {
+  const out = outsideOf(blockOf(set));
+  for (const x of set) if (!touchesOut(out, x)) return x;
+  return -1;
+}
+export const LAYER_MSG = 'Er mag maar één muurring rond je stad zijn: zo komt er een muur binnen of tegen een andere muur. Breek eerst de oude muur af of verplaats ze.';
+const capMsg = (s, add) => {
+  const cap = wallCap(s); const have = wallCount(s);
+  return have >= cap
+    ? `Je hebt al ${have} van de ${cap} muurstukken: genoeg voor één ring langs de rand van je bouwgrond. Een hoger tijdperk of meer grond geeft meer.`
+    : `Zo heb je ${have + add} muurstukken, maar je mag er hooguit ${cap} hebben (één ring langs de rand van je bouwgrond). Er kunnen er nog ${cap - have} bij.`;
+};
+
+// Steden van voor de limiet (WALLS.v): enkel de buitenste ring blijft. Lagen erbinnen vallen weg; is die ring langer dan
+// nu mag, dan eerst de overbodige hoeken, anders de volgende ring naar binnen. Een open stad houdt haar grootste stukken.
+// Het niveau van de muur blijft; wat wegvalt, krijg je terug (een muurstuk aan de prijs van je niveau, een poort volledig).
+// s.wcut = { n: weggehaald, k: gebleven, t, res } voor de melding. Deterministisch (server en browser).
+export function trimWalls(s) {
+  const before = wallCount(s);
+  if (!before) return 0;
+  const cap = wallCap(s);
+  const all = wallSet(s);
+  let set = new Set(all);
+  if (set.size <= cap && innerWall(set) < 0) return 0;
+  const tc = tileIndex(TC_POS.x, TC_POS.y);
+  let keep = null; let last = null;
+  for (let layer = 0; layer < 20 && set.size && !keep; layer++) {
+    const out = outsideOf(blockOf(set));
+    const outer = [...set].filter((x) => touchesOut(out, x)).sort((a, b) => a - b);
+    if (out[tc]) { keep = outer.length <= cap ? outer : biggestParts(outer, cap); break; }
+    if (outer.length <= cap) { keep = outer; break; }
+    // de ring zonder overbodige stukken: enkel wat aan de binnenkant grenst
+    const os = new Set(outer);
+    const ins = new Uint8Array(T_W * T_W); const q = [tc]; ins[tc] = 1;
+    while (q.length) {
+      const x = q.pop(); const i = x % T_W; const j = (x - i) / T_W;
+      for (const [dx, dy] of N4) {
+        const a = i + dx; const b = j + dy;
+        if (a < 0 || b < 0 || a >= T_W || b >= T_W) continue;
+        const y = b * T_W + a;
+        if (ins[y] || os.has(y)) continue;
+        ins[y] = 1; q.push(y);
+      }
+    }
+    const thin = outer.filter((x) => { const i = x % T_W; const j = (x - i) / T_W; return N4.some(([dx, dy]) => ins[(j + dy) * T_W + i + dx]); });
+    if (thin.length <= cap) { keep = thin; break; }
+    last = thin;
+    set = new Set([...set].filter((x) => !os.has(x)));
+  }
+  if (!keep) keep = last ? biggestParts(last, cap) : [];
+  const ks = new Set(keep);
+  const oldGates = gateList(s);
+  const gates = []; let gone = 0;
+  for (const g of oldGates) {
+    const idxs = g.tiles.map(([a, b]) => tileIndex(a, b));
+    if (idxs.every((x) => ks.has(x))) gates.push(...idxs);
+    else if (!idxs.some((x) => ks.has(x))) gone++;
+  }
+  const gs = new Set(gates);
+  s.walls = keep.filter((x) => !gs.has(x));
+  s.gates = gates;
+  const removed = before - keep.length;
+  const L = Math.max(1, bLevel(s, 'wall'));
+  const res = {};
+  const tile = WALL_TILE.cost[Math.min(WALL_TILE.cost.length - 1, L)] || {};
+  for (const r of RES) {
+    const v = (tile[r] || 0) * Math.max(0, removed - 2 * gone) + (GATE.cost[r] || 0) * gone;
+    if (v > 0) res[r] = v;
+  }
+  addResources(s, res);
+  s.wcut = { n: removed, k: keep.length, t: s.t || 1, res };
+  return removed;
+}
+
+// de grootste aaneengesloten stukken muur (zo veel als mag), elk stuk van één uiteinde af
+function biggestParts(tiles, cap) {
+  const left = new Set(tiles); const parts = [];
+  for (const x0 of tiles) {
+    if (!left.has(x0)) continue;
+    const part = []; const q = [x0]; left.delete(x0);
+    while (q.length) {
+      const x = q.shift(); part.push(x);
+      const i = x % T_W; const j = (x - i) / T_W;
+      for (const [dx, dy] of N8) { const y = (j + dy) * T_W + i + dx; if (left.has(y)) { left.delete(y); q.push(y); } }
+    }
+    parts.push(part);
+  }
+  parts.sort((a, b) => b.length - a.length || a[0] - b[0]);
+  const out = [];
+  for (const p of parts) for (const x of p) if (out.length < cap) out.push(x);
+  return out;
+}
+
 // Ligt tegel (i, j) in een recht stuk muur? 'x' = de muur loopt langs x (je gaat er langs y door), 'y' = omgekeerd.
 export function gateAxis(set, i, j) {
   const has = (a, b) => inTerr(a, b) && set.has(tileIndex(a, b));
@@ -624,8 +780,17 @@ export function checkPlaceGate(s, i, j) {
   if ((s.gates || []).includes(idx)) return 'Hier staat al een poort.';
   if (gateList(s).length >= GATE.max) return `Je hebt al ${GATE.max} poorten.`;
   if (!(s.walls || []).includes(idx) && occupied(s).has(`${i},${j}`)) return 'Daar staat een gebouw.';
-  if (!gateSpan(s, i, j)) return 'Een poort is 2 tegels breed en moet in een recht stuk muur staan, met aan beide kanten een muurstuk.';
+  const span = gateSpan(s, i, j);
+  if (!span) return 'Een poort is 2 tegels breed en moet in een recht stuk muur staan, met aan beide kanten een muurstuk.';
+  // een poort in een gat van de muur: die tegels komen erbij
+  const after = wallSet(s);
+  const add = span.tiles.filter(([a, b]) => !after.has(tileIndex(a, b))).length;
+  if (add && wallCount(s) + add > wallCap(s)) return capMsg(s, add);
   if (!canAfford(s.res, GATE.cost)) return 'Niet genoeg grondstoffen.';
+  if (add) {
+    for (const [a, b] of span.tiles) after.add(tileIndex(a, b));
+    if (innerWall(after) >= 0) return LAYER_MSG;
+  }
   return null;
 }
 
@@ -663,12 +828,12 @@ export function checkPlaceWalls(s, tiles) {
     if (walls.has(tileIndex(i, j)) || seen.has(`${i},${j}`)) return 'Daar staat al een muur.';
     seen.add(`${i},${j}`);
   }
+  if (wallCount(s) + tiles.length > wallCap(s)) return capMsg(s, tiles.length);
   if (!canAfford(s.res, WALL_TILE.cost[L], tiles.length)) return 'Niet genoeg grondstoffen voor zoveel muur.';
-  if (!(s.gates || []).length) {
-    const after = wallSet(s);
-    for (const [i, j] of tiles) after.add(tileIndex(i, j));
-    if (insideSet(s, after)) return 'Zo is je stad helemaal dicht zonder poort. Maak eerst een poort (2 tegels breed) in een recht stuk muur.';
-  }
+  const after = wallSet(s);
+  for (const [i, j] of tiles) after.add(tileIndex(i, j));
+  if (!(s.gates || []).length && insideSet(s, after)) return 'Zo is je stad helemaal dicht zonder poort. Maak eerst een poort (2 tegels breed) in een recht stuk muur.';
+  if (innerWall(after) >= 0) return LAYER_MSG;
   return null;
 }
 
@@ -758,6 +923,7 @@ export function planWallMove(s, tiles, dx, dy) {
     if (!gateFits(nw, ng, g.tiles.map(([i, j]) => [i + dx, j + dy]))) return 'Een poort moet in een recht stuk muur staan, met aan beide kanten een muurstuk.';
   }
   if (!ng.size && insideSet(s, nw)) return 'Zo is je stad helemaal dicht zonder poort. Maak eerst een poort (2 tegels breed) in een recht stuk muur.';
+  if (innerWall(new Set([...nw, ...ng])) >= 0) return LAYER_MSG;
   return { walls: [...nw], gates: [...ng] };
 }
 

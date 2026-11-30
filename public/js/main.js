@@ -661,6 +661,13 @@ function renderPlacePill() {
     store.set(key, 1);
     openModal('grew');
   }
+  // muren van vroeger die ingekort werden (één ring, geen lagen): één keer per stad en toestel, de eerste week
+  const cut = app.live.wcut;
+  const ck = `rvs-wcut-${app.data.town.id}`;
+  if (cut && cut.n && !app.modal && !store.get(ck) && Date.now() - cut.t < 7 * 86400000) {
+    store.set(ck, 1);
+    openModal('wallcut');
+  }
 }
 
 // het volgende gebouw (of het gekozen) opnieuw plaatsen: in de stad, doorschijnend op de dichtstbijzijnde vrije plek
@@ -788,7 +795,8 @@ function setMode(mode) {
     setHTML(hint, `<span><b>Poort maken</b> <span class="muted">Tik op een muurstuk of een gat van één tegel in een recht stuk muur.</span></span><button class="btn small" data-action="modeDone">Klaar</button>`);
   } else {
     const rm = mode === 'wallremove';
-    setHTML(hint, `<span><b>${rm ? 'Muur afbreken' : 'Muur bouwen'}</b> <span class="muted">Tik op een begintegel en daarna op een eindtegel.</span></span>
+    const wc = rm ? '' : ` <span class="muted">(${UI.wallCountText(app.live)})</span>`;
+    setHTML(hint, `<span><b>${rm ? 'Muur afbreken' : 'Muur bouwen'}</b>${wc} <span class="muted">Tik op een begintegel en daarna op een eindtegel.</span></span>
       <button class="btn small" data-action="${rm ? 'wallMode' : 'wallRemove'}">${rm ? 'Bouwen' : 'Afbreken'}</button><button class="btn small" data-action="modeDone">Klaar</button>`);
   }
   openPanelMobile(false);
@@ -1344,6 +1352,7 @@ async function openModal(type, arg) {
   }
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
   if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
+  if (type === 'wallcut') body.innerHTML = UI.wallCutHtml(app.live);
   if (type === 'send') {
     body.innerHTML = UI.sendHtml(app, app.live, sendCtx.target, sendCtx.kind);
     updateSendSummary();
