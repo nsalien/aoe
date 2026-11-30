@@ -750,6 +750,20 @@ minuut een bot aan de beurt als niemand online is.
     bericht aan iedereen in een grote groep kan de laatste melding een paar minuten later komen. Nieuwsartikel nr. 15.
     Tests: `meldingen: chatberichten …` en `inhoud van een chatmelding` in `tests/game.test.js`. Nagekeken in de browser (pc en gsm).
 
+79. **Terugroepen, verborgen legers en wat je troepen na een open veldslag kunnen vertellen** (gevraagd 30/11: "als niemand van het leger
+    dat tegemoet gaat het overleeft en het verliep automatisch, geen rapport over welk leger er onderweg is; manueel zie je het leger, vlucht je
+    (terugtrekken), dan een rapport met wat vraagtekens; volledig vernietigd = geen rapport over dat leger. De verdediger ziet enkel 'troepen'
+    onderweg, niet welke (nu is een ram zichtbaar op het pad); enkel bij aanvallen van bondgenoten zie je wat er gestuurd wordt. Opgestuurde
+    troepen kunnen cancellen en terug naar huis brengen"). Zie CLAUDE.md (open veldslag, terugroepen).
+    - De samenstelling van een vijandelijk leger werd al sinds 21/11 niet naar de verdediger (of zijn clan) gestuurd: nagekeken met de echte
+      routes en in de browser (de verdediger ziet twee soldaten met een vlag en 'onbekende troepen', de aanvaller en zijn clan zien de ram).
+      Waarschijnlijk zag de gebruiker zijn eigen aanval. Nu vastgelegd in een test.
+    - Rapport van wie tegemoet ging: gewonnen = alles; verloren maar overlevenden (gevlucht, teruggetrokken of taaie hoplieten) = vluchtige
+      blik; niemand terug = niets (ook geen replay). Nieuw: in een zelf bestuurde open veldslag kan ook de verdediger zich terugtrekken.
+    - Terugroepen: aanval, verkenning, versterking en tegemoet; karavanen niet (die tellen voor de limiet van 8 uur).
+    - Tests: `tests/marches.test.js`. Nagekeken in de browser (wereldkaart vanuit aanvaller, verdediger en clanlid; beide rapporten).
+      Nieuwsartikel nr. 16.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).

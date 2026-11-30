@@ -89,7 +89,18 @@ Daarom:
   `fieldClash` (automatisch, `resolveBattle` zonder muren/torens; ook de verwerking van een live slag via `override`). Winnaar
   aanvaller: de mars trekt met de overlevenden verder (zelfde lijn: `depart_at`/`arrive_at` zo gekozen dat hij nu op het
   ontmoetingspunt staat; `notified = 0`, `fought = 1`); anders keert hij om vanaf dat punt (of verdwijnt). De onderschepping keert
-  altijd terug (`sendBack`, met de krijgsbuit als ze won). `/march/turnback` (enkel met `fought`) = terugkeren. Rapport `type: 'field'`,
+  altijd terug (`sendBack`, met de krijgsbuit als ze won). `/march/turnback` = terugroepen/terugkeren (zie hieronder). Rapport `type: 'field'`,
+  aan de verdediger enkel wat zijn overlevenden zagen (`fieldIntel`: gewonnen = 'full'; verloren maar iemand kwam terug = 'partial',
+  `glimpse`: grootste soorten per 5, minder talrijke '?', < 8% niet gezien, verliezen '?'; niemand terug = 'none': geen leger, geen
+  replay en geen toegang tot de replay; `intel` in het rapport, `reportDetailHtml`). In een live open slag kan ook de verdediger zich
+  terugtrekken (`giveOrder` retreat aan kant 1 enkel bij `kind: 'field'` → `st.over = 0`, `st.dretreat`; `battleOrderOnce`, knop in
+  `battleview.js`): zijn overlevenden keren naar huis, de aanvaller trekt verder.
+  **Terugroepen** (`turnBack` in `game.js`, `RECALL_KINDS` in `rules.js`: aanval, verkenning, versterking, tegemoet; geen karavaan of
+  schatting): enkel je eigen leger met status `out` dat nog niet aankwam (`arrive_at > now`, ook in de UPDATE: een aangekomen maar nog niet
+  verwerkt leger kan niet terug); het keert om waar het staat (`status = 'back'`, `depart_at`/`arrive_at` zo gekozen dat de lijn op de
+  kaart doorloopt) en is even lang terug onderweg. Een onderschepping van een teruggeroepen aanval keert vanzelf om (`interceptArrive`).
+  Knop 'Terugroepen' (na een open slag 'Terugkeren') in `marchItem`. Vijandige legers: `/state` geeft `units`/`res` enkel voor eigen en
+  bevriende marsen (`friendly`); de kaart tekent een vijandelijke aanval als twee soldaten met een vlag, nooit een ram (`drawMarch`).
   replay `kind: 'field'`. Slagveld: `kind: 'field'` in `fieldbattle.js` (`fieldMap`: open plek, verdediger achter het midden,
   aanvaller vanaf `FB.fieldGap`), in de browser als 'kamp' zonder tenten (`view: { camp, field }`). Browser: legers aantikken op
   de wereldkaart (`pick` → `{ kind: 'march' }`, `marchPanelHtml`), knop Tegemoet gaan (`canIntercept`, venster `sendHtml` met
