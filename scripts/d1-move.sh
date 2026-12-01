@@ -1,18 +1,19 @@
 # Verhuis van de D1-database naar een andere regio (wordt ingelezen door scripts/deploy.sh, niet apart uitvoeren).
 #
 # Een bestaande D1-database kan niet van regio veranderen. Daarom:
-#   1. controleren of het nu kan: de online versie kent het onderhoud (migratie 0016), er loopt geen slag en er komt
-#      geen aanval binnen 5 minuten (die of haar melding 2 min vooraf zou in het onderhoud vallen) of overval aan.
-#      Wie online is, ziet even 'onderhoud' (zo gevraagd). Zo niet: uitstellen (de deploy gaat gewoon door op de oude
-#      database; de volgende deploy probeert het opnieuw).
+#   1. controleren of het nu kan: de online versie kent het onderhoud (migratie 0016), er loopt geen slag en er is geen
+#      overval van barbaren bezig of op komst. Zo niet: uitstellen (de deploy gaat gewoon door op de oude database; de
+#      volgende deploy probeert het opnieuw). Wie online is, ziet even 'onderhoud'; aanvallen en andere legers onderweg
+#      pauzeren (zie reopen). Beide zo gevraagd.
 #   2. een lege nieuwe database maken in $LOCATION
-#   3. de oude in onderhoud zetten (world.maintenance = 1: de server antwoordt "even onderhoud", de cron doet niets)
-#      en kort wachten tot lopende verzoeken klaar zijn
+#   3. de oude in onderhoud zetten (world.maintenance = 1: de server antwoordt "even onderhoud", de cron doet niets),
+#      het begin onthouden (config 'verhuis_pauze') en kort wachten tot lopende verzoeken klaar zijn
 #   4. exporteren, importeren in de nieuwe, elke tabel natellen
-#   5. de nieuwe openzetten en markeren (config 'verhuisd_van'); deploy.sh publiceert dan met de nieuwe database
-#   6. na het publiceren (move_done): de oude krijgt 'verhuisd_naar' en blijft in onderhoud, als reservekopie
-# Mislukt er iets vóór het publiceren, dan zet move_abort alles terug: het spel draait verder op de oude database.
-# Het spel rekent alles uit de tijd, dus de paar minuten onderhoud kosten niemand grondstoffen of bouwtijd.
+#   5. de nieuwe markeren (config 'verhuisd_van'); deploy.sh publiceert dan met de nieuwe database
+#   6. na het publiceren (move_done): de oude krijgt 'verhuisd_naar' en blijft in onderhoud als reservekopie; de nieuwe
+#      gaat open (reopen: legers onderweg schuiven op met de duur van het onderhoud)
+# Mislukt er iets vóór het publiceren, dan zet move_abort alles terug: het spel draait verder op de oude database (ook
+# daar schuiven de legers op). Het spel rekent alles uit de tijd: bouwen, trainen en grondstoffen lopen gewoon door.
 
 # Wrangler zoekt een databasenaam eerst in wrangler.toml, waar 'rijken-db-eu' tijdens de deploy nog de nul-id heeft
 # (1/12: de eerste verhuis importeerde zo naar database 00000000-…). Daarom hier een lege configuratie: elke naam wordt
@@ -61,6 +62,25 @@ d1v() { # $1 = databasenaam, $2 = SQL
     });'
 }
 
+# Het spel weer openzetten. Legers onderweg (aanvallen, verkenners, versterking, karavanen, terugkeer) stonden tijdens het
+# onderhoud stil: vertrek en aankomst schuiven op met de duur ervan, zodat ze verder lopen met dezelfde resterende tijd
+# (gevraagd 1/12: "laat aanvallen tijdelijk pauzeren, timers gaan kort op pauze"). Het begin staat in config 'verhuis_pauze'
+# (zit mee in de kopie). Alles in één vraag; de EXISTS maakt opnieuw proberen veilig (zonder sleutel schuift niets meer).
+# Expliciete returns: dit loopt ook in de trap (move_abort).
+reopen() { # $1 = databasenaam
+  local t0 p n
+  t0="$(d1v "$1" "SELECT v FROM config WHERE k = 'verhuis_pauze'")" || return 1
+  if [ -z "$t0" ]; then
+    d1q "$1" "UPDATE world SET maintenance = 0 WHERE maintenance != 0" >/dev/null || return 1
+    return 0
+  fi
+  p=$(($(date +%s) * 1000 - t0))
+  n="$(d1v "$1" "SELECT COUNT(*) FROM marches WHERE status IN ('out', 'back') AND arrive_at > $t0")" || return 1
+  d1q "$1" "UPDATE marches SET depart_at = depart_at + $p, arrive_at = arrive_at + $p WHERE status IN ('out', 'back') AND arrive_at > $t0 AND EXISTS (SELECT 1 FROM config WHERE k = 'verhuis_pauze' AND v = '$t0'); UPDATE battles SET choose_until = choose_until + $p WHERE status = 'choose' AND EXISTS (SELECT 1 FROM config WHERE k = 'verhuis_pauze' AND v = '$t0'); UPDATE world SET maintenance = 0; DELETE FROM config WHERE k = 'verhuis_pauze'" >/dev/null || return 1
+  echo "  ⏯ '$1' weer open na $((p / 1000)) s onderhoud; $n leger(s) onderweg stonden zolang stil en lopen nu verder."
+  return 0
+}
+
 summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "$1" >> "$GITHUB_STEP_SUMMARY" || true; }
 
 # Is $DB al de verhuisde (gemarkeerde) database?
@@ -80,7 +100,7 @@ move_db() {
   check="$(d1q "$OLD_DB" "SELECT
       (SELECT COUNT(*) FROM d1_migrations WHERE name = '0016_maintenance.sql') AS ready,
       (SELECT COUNT(*) FROM battles WHERE status IN ('choose', 'live')) AS fights,
-      (SELECT COUNT(*) FROM marches WHERE status = 'out' AND kind IN ('attack', 'scout', 'intercept') AND arrive_at > $now - 60000 AND arrive_at < $now + 300000) AS attacks,
+      (SELECT COUNT(*) FROM marches WHERE status IN ('out', 'back') AND arrive_at > $now) AS marching,
       (SELECT COUNT(*) FROM towns WHERE raid_at > $now - 60000 AND raid_at < $now + 2700000) AS raids,
       (SELECT COUNT(*) FROM players WHERE bot = 0 AND last_seen > $now - 180000) AS online")"
   reason="$(node -e '
@@ -88,7 +108,6 @@ move_db() {
     const why = [];
     if (!r.ready) why.push("de online versie kent het onderhoud nog niet (komt met deze deploy)");
     if (r.fights) why.push(r.fights + " slag(en) bezig");
-    if (r.attacks) why.push(r.attacks + " aanval(len) komen binnen 5 minuten aan");
     if (r.raids) why.push("een overval van barbaren is bezig of op komst");
     console.log(why.join(", "));' "$check")"
   if [ -n "$reason" ]; then
@@ -96,7 +115,7 @@ move_db() {
     summary "⏸ Verhuis naar $LOCATION uitgesteld: $reason."
     # nooit in onderhoud blijven hangen (bv. na een afgebroken poging): de oude database blijft de echte
     if [ "$(node -e 'console.log(JSON.parse(process.argv[1])[0].ready)' "$check")" != 0 ]; then
-      d1q "$OLD_DB" "UPDATE world SET maintenance = 0 WHERE maintenance != 0" >/dev/null
+      reopen "$OLD_DB"
     fi
     DEFERRED=1
     return 0
@@ -105,6 +124,7 @@ move_db() {
   local online
   online="$(node -e 'console.log(JSON.parse(process.argv[1])[0].online)' "$check")"
   [ "$online" = 0 ] || echo "  $online speler(s) online: die zien even 'onderhoud' (verliezen niets)"
+  echo "  $(node -e 'console.log(JSON.parse(process.argv[1])[0].marching)' "$check") leger(s) onderweg: die staan tijdens het onderhoud stil"
 
   # een onvolledige nieuwe database van een eerdere poging: weg ermee, tenzij er al gespeeld werd (dan niet aanraken)
   if [ -n "$DB_ID" ]; then
@@ -136,7 +156,7 @@ move_db() {
   trap 'exit 1' INT TERM
   MOVING=1
   echo "  '$OLD_DB' in onderhoud zetten en ${MOVE_WAIT:-20} s wachten op lopende verzoeken…"
-  d1q "$OLD_DB" "UPDATE world SET maintenance = 1" >/dev/null
+  d1q "$OLD_DB" "UPDATE world SET maintenance = 1; INSERT OR REPLACE INTO config (k, v) VALUES ('verhuis_pauze', '$(($(date +%s) * 1000))')" >/dev/null
   sleep "${MOVE_WAIT:-20}"
 
   local dump
@@ -171,17 +191,26 @@ move_db() {
     console.log(t.length + " tabellen, " + t.reduce((s, k) => s + r[k], 0) + " rijen");' "$a"), alles gelijk"
 
   MARKED=1
-  d1q "$DB" "UPDATE world SET maintenance = 0; INSERT OR REPLACE INTO config (k, v) VALUES ('verhuisd_van', '$OLD_ID')" >/dev/null
+  # nog niet openzetten: dat doet after_publish na het publiceren (reopen, met de pauze van de legers)
+  d1q "$DB" "INSERT OR REPLACE INTO config (k, v) VALUES ('verhuisd_van', '$OLD_ID')" >/dev/null
   return 0
 }
 
-# na het publiceren: de nieuwe is online, de oude blijft in onderhoud als reservekopie
-move_done() {
-  [ "$MOVING" = 1 ] || return 0
+# na het publiceren (deploy.sh): bij een verhuis de nieuwe openzetten, de oude blijft in onderhoud als reservekopie.
+# Zonder verhuis: raakte een eerdere verhuis na het publiceren niet meer open, dan nu alsnog.
+after_publish() {
+  if [ "$MOVING" != 1 ]; then
+    if [ -n "$OLD_ID" ] && [ "$DB" != "$OLD_DB" ]; then reopen "$DB"; fi
+    return 0
+  fi
   MOVING=0
   trap - EXIT INT TERM
   d1q "$OLD_DB" "INSERT OR REPLACE INTO config (k, v) VALUES ('verhuisd_naar', '$DB_ID')" >/dev/null \
     || echo "::warning::Kon '$OLD_DB' niet markeren als verhuisd (niet erg: ze blijft in onderhoud)."
+  if ! reopen "$DB"; then
+    echo "::error::'$DB' staat online maar nog in onderhoud: start de deploy opnieuw (Actions → Run workflow); die zet ze open."
+    exit 1
+  fi
   echo "✔ Verhuisd: het spel gebruikt nu '$DB' ($LOCATION). '$OLD_DB' blijft als reservekopie (in onderhoud) en mag later weg."
   summary "✅ Database verhuisd naar $LOCATION (\`$DB\`). De oude \`$OLD_DB\` blijft als reservekopie."
 }
@@ -194,9 +223,9 @@ move_abort() {
   echo "::error::Verhuis mislukt; het spel blijft op '$OLD_DB'."
   if [ "$MARKED" = 1 ] && ! d1q "$DB" "DELETE FROM config WHERE k = 'verhuisd_van'" >/dev/null; then
     echo "::error::Kon '$DB' niet terugzetten. '$OLD_DB' blijft daarom in onderhoud: start de deploy opnieuw (Actions → Run workflow); die zet het spel op '$DB', waar alles al in staat."
-    return
+    return 0
   fi
-  if d1q "$OLD_DB" "UPDATE world SET maintenance = 0" >/dev/null; then
+  if reopen "$OLD_DB"; then
     echo "  '$OLD_DB' is weer open."
   else
     echo "::error::Kon het onderhoud op '$OLD_DB' niet uitzetten: start de deploy opnieuw (Actions → Run workflow)."
