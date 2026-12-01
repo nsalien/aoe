@@ -779,6 +779,10 @@ minuut een bot aan de beurt als niemand online is.
       wrangler: verhuis, uitstel, mislukte export/import/publicatie en een nieuwe installatie).
     - Tests: `tests/maintenance.test.js`. In de browser nagekeken: opstarten tijdens onderhoud = melding op het aanmeldscherm,
       na 20 s herladen; in het spel één melding.
+    - Eerste echte poging (1/12 12:45) mislukte: wrangler zocht 'rijken-db-eu' eerst in wrangler.toml, waar tijdens de deploy
+      nog de nul-id staat, en importeerde dus naar database 00000000-…. Het vangnet zette de oude na ±28 s weer open. Nu
+      gebruikt d1-move.sh een lege configuratie (`--config`), zodat elke naam bij Cloudflare opgezocht wordt. Les: de
+      nagebootste wrangler moet namen zoeken zoals de echte (eerst in de configuratie, met een vers wrangler.toml per deploy).
 
 ## 8. Bekende beperkingen en ideeën
 
