@@ -787,6 +787,14 @@ minuut een bot aan de beurt als niemand online is.
       wrangler op); vermoedelijk antwoordt de nieuwe database vlak na de import even niet. Nu herhaalt d1q een vraag tot 4 keer
       (5 s pauze) en toont het de fout. Valkuil: een kale `return` in een functie die in een trap loopt, geeft de status van
       vóór de trap terug (daarom `return $?` in d1q).
+81. **Veiligheidscontrole van de app en de code** (gevraagd 1/12: een speler had na de APK "Chrome surft niet meer, rare
+    downloads, batterij leeg"). Bevindingen: de APK op de site = die in git, en een nieuwe build uit de broncode geeft
+    byte voor byte dezelfde inhoud (enkel de handtekening verschilt); enige toestemming = meldingen (zelfs geen internet),
+    enkel Google-bibliotheken (androidbrowserhelper/androidx) + `DelegationService`; geen native code. Live site = git (alle
+    bestanden). Geen eval, externe scripts of downloads in de code; `sw.js` heeft geen fetch-handler. XSS-proef met
+    kwaadaardige stads-/clannamen en chatberichten: alles als gewone tekst. Toegevoegd: `public/_headers` (CSP e.d.),
+    `tests/apk.test.js` (handtekening + vingerafdruk), `tests/headers.test.js`, stadsnaam zonder `<>`, geen vast
+    sleutelwachtwoord meer in `android/`, hulptekst "zet onbekende apps installeren daarna weer uit".
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -804,4 +812,5 @@ minuut een bot aan de beurt als niemand online is.
 - Dubbele muurringen: de route via poorten kijkt enkel naar de binnenste gesloten ring.
 - Een echte iPhone-app (App Store/TestFlight) vraagt een betaald Apple-ontwikkelaarsaccount en een Mac.
 - De APK-sleutel (`android/keystore/rijken.jks`) staat niet in git; zonder die sleutel kan een nieuwe APK enkel na
-  het verwijderen van de oude app (en een nieuwe vingerafdruk in `public/.well-known/assetlinks.json`).
+  het verwijderen van de oude app (en een nieuwe vingerafdruk in `public/.well-known/assetlinks.json`). De sleutel van
+  versie 1.1 werd in een (tijdelijke) cloudsessie gemaakt en is waarschijnlijk niet meer beschikbaar.

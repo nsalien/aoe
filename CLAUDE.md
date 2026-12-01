@@ -510,6 +510,18 @@ Daarom:
 - De sleutel `android/keystore/rijken.jks` staat niet in git. Een nieuwe sleutel = de oude app eerst verwijderen en
   de nieuwe SHA-256-vingerafdruk (die het script toont) toevoegen in `public/.well-known/assetlinks.json`;
   zonder geldige vingerafdruk toont de app een adresbalk. Verhoog `versionCode` in `android/app/build.gradle` bij een update.
+- Wachtwoord van de sleutel: `RVDV_KEYSTORE_PASS` of `android/keystore/wachtwoord.txt` (nooit in git, geen standaardwaarde).
+  Een nieuwe sleutel krijgt vanzelf een sterk willekeurig wachtwoord.
+- `tests/apk.test.js` controleert de APK bij elke `npm test` (dus vóór elke deploy): de v2-handtekening klopt over het hele
+  bestand, het certificaat staat in `assetlinks.json`, en er zit niets in buiten de schil (geen `lib/`, `assets/`, extra dex).
+  Een aangepaste of anders ondertekende APK raakt zo nooit online.
+
+## Beveiliging
+
+- `public/_headers` zet een strenge Content-Security-Policy (enkel eigen scripts, geen frames, geen andere servers behalve
+  Google Fonts) en andere headers. Inline `<script>` in de HTML mag enkel met zijn sha256-hash in `script-src`;
+  `tests/headers.test.js` zegt welke hash erbij moet als je er een aanpast. Geen `onclick=` e.d. in HTML, geen `eval`.
+- Tekst van spelers (namen, chat, clannamen) altijd via `esc()` in HTML; de server haalt `<>` en stuurtekens uit stads- en clannamen.
 
 ## Ontwerpregels
 
