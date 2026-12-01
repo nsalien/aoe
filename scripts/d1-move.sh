@@ -1,8 +1,8 @@
 # Verhuis van de D1-database naar een andere regio (wordt ingelezen door scripts/deploy.sh, niet apart uitvoeren).
 #
 # Een bestaande D1-database kan niet van regio veranderen. Daarom:
-#   1. controleren of het nu kan: de online versie kent het onderhoud (migratie 0016), er loopt geen slag, er komt geen
-#      aanval of overval aan en niemand is aan het spelen. Zo niet: uitstellen (de deploy gaat gewoon door op de oude
+#   1. controleren of het nu kan: de online versie kent het onderhoud (migratie 0016), er loopt geen slag en er komt geen
+#      aanval of overval aan. Wie online is, ziet even 'onderhoud' (zo gevraagd). Zo niet: uitstellen (de deploy gaat gewoon door op de oude
 #      database; de volgende deploy probeert het opnieuw).
 #   2. een lege nieuwe database maken in $LOCATION
 #   3. de oude in onderhoud zetten (world.maintenance = 1: de server antwoordt "even onderhoud", de cron doet niets)
@@ -68,7 +68,6 @@ move_db() {
     if (r.fights) why.push(r.fights + " slag(en) bezig");
     if (r.attacks) why.push(r.attacks + " aanval(len) komen binnen 10 minuten aan");
     if (r.raids) why.push("een overval van barbaren is bezig of op komst");
-    if (r.online) why.push(r.online + " speler(s) aan het spelen");
     console.log(why.join(", "));' "$check")"
   if [ -n "$reason" ]; then
     echo "  ⏸ uitgesteld: $reason. Het spel blijft (nog) op '$OLD_DB'; de volgende deploy probeert het opnieuw."
@@ -80,6 +79,10 @@ move_db() {
     DEFERRED=1
     return 0
   fi
+
+  local online
+  online="$(node -e 'console.log(JSON.parse(process.argv[1])[0].online)' "$check")"
+  [ "$online" = 0 ] || echo "  $online speler(s) online: die zien even 'onderhoud' (verliezen niets)"
 
   # een onvolledige nieuwe database van een eerdere poging: weg ermee, tenzij er al gespeeld werd (dan niet aanraken)
   if [ -n "$DB_ID" ]; then

@@ -38,7 +38,8 @@ Daarom:
 - De database `rijken-db-eu` staat in **West-Europa** (`weur`), dicht bij de spelers (België). De server draait bij de speler,
   dus elke D1-vraag is een rondreis naar de database: vragen na elkaar tellen op (bundel onafhankelijke vragen in één
   query of `db.batch()`). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud).
-  `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als niemand speelde en er geen slag of aanval liep).
+  `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als er geen slag, aanval of overval liep; wie speelde,
+  zag even 'onderhoud').
 - **Onderhoud**: `world.maintenance = 1` → elk spelverzoek krijgt 503 "even onderhoud" (de browser toont dat en probeert
   opnieuw) en de cron-worker doet niets. Zo schrijft niemand naar de database terwijl ze gekopieerd wordt.
 
