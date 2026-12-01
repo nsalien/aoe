@@ -13,6 +13,31 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 17,
+    at: '2026-12-01T15:15:00+01:00',
+    tag: 'Server',
+    icon: 'clock',
+    title: 'Het spel reageert sneller: de server staat nu bij ons in Europa',
+    intro: 'De gegevens van het spel stonden tot vandaag in een datacenter in Amerika. Nu staan ze in West-Europa, dicht bij ons. '
+      + 'Alles wat je doet, hoeft dus niet meer over de oceaan en terug.',
+    body: [
+      {
+        h: 'Wat merk je ervan?', icon: 'motion',
+        ul: [
+          'Het spel <b>opent en ververst sneller</b>.',
+          '<b>Bouwen, trainen en legers sturen</b> reageren vlotter: elke klik moest vroeger soms tien keer na elkaar heen en terug naar Amerika.',
+          'In een <b>live slag</b> komen je bevelen sneller aan, zodat er minder verspringt.',
+        ],
+      },
+      {
+        h: 'Even onderhoud vandaag', icon: 'hourglass',
+        p: 'Rond 15:11 stond het spel 45 seconden in onderhoud terwijl alles overgezet werd. Je verloor niets: legers onderweg en '
+          + 'overvallen van de barbaren stonden zolang stil en lopen nu verder met dezelfde resterende tijd. Bouwen, trainen en '
+          + 'grondstoffen liepen gewoon door.',
+      },
+    ],
+  },
+  {
     id: 16,
     at: '2026-11-30T15:50:00+01:00',
     tag: 'Legers',
