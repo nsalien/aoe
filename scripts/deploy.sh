@@ -77,7 +77,7 @@ echo "▶ Database-migraties uitvoeren…"
 echo "▶ Publiceren…"
 "${W[@]}" pages deploy --project-name "$PROJECT" --branch main --commit-dirty=true \
   ${COMMIT_MSG:+--commit-message "$COMMIT_MSG"}
-move_done
+after_publish
 
 echo "✔ Online: https://$PROJECT.pages.dev"
 

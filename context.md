@@ -774,8 +774,13 @@ minuut een bot aan de beurt als niemand online is.
     - Een D1-database kan niet van regio veranderen: `scripts/d1-move.sh` (gebruikt door `deploy.sh`) maakt `rijken-db-eu` in
       `weur`, zet de oude in onderhoud (`world.maintenance`, migratie 0016: server 503, cron doet niets), exporteert, importeert,
       telt elke tabel na, publiceert met de nieuwe en laat de oude als reservekopie (`config.verhuisd_naar`). Enkel als er geen
-      slag loopt en er geen aanval (binnen 5 min) of overval (45 min) op komst is; anders uitgesteld tot een volgende deploy. Eerst
-      wachtte het ook tot niemand speelde; na twee uitstellen vroeg de gebruiker "start nu, ook als er gespeeld wordt". Mislukt er iets vóór het publiceren, dan gaat de oude weer open (getest met een nagebootste
+      slag loopt en er geen overval (45 min) op komst is; anders uitgesteld tot een volgende deploy. Eerst wachtte het ook tot
+      niemand speelde en er geen aanval op komst was; de gebruiker vroeg daarna "start nu, ook als er gespeeld wordt" en "laat
+      aanvallen je niet tegenhouden: pauzeer ze tijdelijk, timers gaan kort op pauze". Daarom `reopen`: bij het heropenen (van
+      de nieuwe na het publiceren, of van de oude in het vangnet) schuiven vertrek en aankomst van alle legers onderweg
+      (`status` out/back, nog niet aangekomen bij het begin) op met de duur van het onderhoud (begin in `config.verhuis_pauze`,
+      reist mee in de kopie; één vraag met EXISTS, dus opnieuw proberen schuift niet dubbel). Bouwen, trainen en grondstoffen
+      lopen gewoon door. Mislukt er iets vóór het publiceren, dan gaat de oude weer open (getest met een nagebootste
       wrangler: verhuis, uitstel, mislukte export/import/publicatie en een nieuwe installatie).
     - Tests: `tests/maintenance.test.js`. In de browser nagekeken: opstarten tijdens onderhoud = melding op het aanmeldscherm,
       na 20 s herladen; in het spel één melding.
