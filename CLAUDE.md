@@ -32,8 +32,15 @@ Daarom:
 
 - Schema = de bestanden in `migrations/`. **Wijzig nooit een bestaande migratie**; maak een nieuw bestand
   `migrations/000N_omschrijving.sql`. De deploy voert nieuwe migraties automatisch uit.
-- Lokaal: `npm run db:init:local` past de migraties toe op de lokale database.
+- Lokaal: `npm run db:init:local` past de migraties toe op de lokale database. Gebruik in wrangler-opdrachten de
+  binding `DB` (bv. `npx wrangler d1 execute DB --local --command "…"`), niet de naam.
 - Een stad is één rij (`towns.state` = JSON, zie `public/shared/sim.js`). Hou dat zo: dat spaart D1-limieten.
+- De database `rijken-db-eu` staat in **West-Europa** (`weur`), dicht bij de spelers (België). De server draait bij de speler,
+  dus elke D1-vraag is een rondreis naar de database: vragen na elkaar tellen op (bundel onafhankelijke vragen in één
+  query of `db.batch()`). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud).
+  `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als niemand speelde en er geen slag of aanval liep).
+- **Onderhoud**: `world.maintenance = 1` → elk spelverzoek krijgt 503 "even onderhoud" (de browser toont dat en probeert
+  opnieuw) en de cron-worker doet niets. Zo schrijft niemand naar de database terwijl ze gekopieerd wordt.
 
 ## Gratis limieten (belangrijk bij nieuwe functies)
 
