@@ -1,8 +1,9 @@
 # Verhuis van de D1-database naar een andere regio (wordt ingelezen door scripts/deploy.sh, niet apart uitvoeren).
 #
 # Een bestaande D1-database kan niet van regio veranderen. Daarom:
-#   1. controleren of het nu kan: de online versie kent het onderhoud (migratie 0016), er loopt geen slag en er komt geen
-#      aanval of overval aan. Wie online is, ziet even 'onderhoud' (zo gevraagd). Zo niet: uitstellen (de deploy gaat gewoon door op de oude
+#   1. controleren of het nu kan: de online versie kent het onderhoud (migratie 0016), er loopt geen slag en er komt
+#      geen aanval binnen 5 minuten (die of haar melding 2 min vooraf zou in het onderhoud vallen) of overval aan.
+#      Wie online is, ziet even 'onderhoud' (zo gevraagd). Zo niet: uitstellen (de deploy gaat gewoon door op de oude
 #      database; de volgende deploy probeert het opnieuw).
 #   2. een lege nieuwe database maken in $LOCATION
 #   3. de oude in onderhoud zetten (world.maintenance = 1: de server antwoordt "even onderhoud", de cron doet niets)
@@ -58,7 +59,7 @@ move_db() {
   check="$(d1q "$OLD_DB" "SELECT
       (SELECT COUNT(*) FROM d1_migrations WHERE name = '0016_maintenance.sql') AS ready,
       (SELECT COUNT(*) FROM battles WHERE status IN ('choose', 'live')) AS fights,
-      (SELECT COUNT(*) FROM marches WHERE status IN ('out', 'battle') AND kind IN ('attack', 'scout', 'intercept') AND arrive_at < $now + 600000) AS attacks,
+      (SELECT COUNT(*) FROM marches WHERE status = 'out' AND kind IN ('attack', 'scout', 'intercept') AND arrive_at > $now - 60000 AND arrive_at < $now + 300000) AS attacks,
       (SELECT COUNT(*) FROM towns WHERE raid_at > $now - 60000 AND raid_at < $now + 2700000) AS raids,
       (SELECT COUNT(*) FROM players WHERE bot = 0 AND last_seen > $now - 180000) AS online")"
   reason="$(node -e '
@@ -66,7 +67,7 @@ move_db() {
     const why = [];
     if (!r.ready) why.push("de online versie kent het onderhoud nog niet (komt met deze deploy)");
     if (r.fights) why.push(r.fights + " slag(en) bezig");
-    if (r.attacks) why.push(r.attacks + " aanval(len) komen binnen 10 minuten aan");
+    if (r.attacks) why.push(r.attacks + " aanval(len) komen binnen 5 minuten aan");
     if (r.raids) why.push("een overval van barbaren is bezig of op komst");
     console.log(why.join(", "));' "$check")"
   if [ -n "$reason" ]; then
