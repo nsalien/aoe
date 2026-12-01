@@ -29,6 +29,7 @@ import {
 const routes = [];
 // zo lang mag de laatste beurt van de cron-worker geleden zijn om te zeggen dat hij draait
 export const CRON_STALE = 3 * 60000;
+export const MAINTENANCE = 'Even onderhoud aan de server. Binnen een paar minuten kun je verder spelen; je verliest niets.';
 const route = (method, path, opts, fn) => routes.push({ method, path, ...opts, fn });
 
 export async function handle(context) {
@@ -51,6 +52,10 @@ export async function handle(context) {
       return await r.fn(ctx);
     }
     ctx.world = await getWorld(db);
+    // onderhoud (de database wordt gekopieerd, zie scripts/deploy.sh): niets lezen of schrijven; de browser probeert later opnieuw
+    if (ctx.world && ctx.world.maintenance) {
+      return json({ error: MAINTENANCE, maintenance: true }, 503, { 'retry-after': '30' });
+    }
     if (!ctx.world && !r.noWorld) throw new GameError('Er is nog geen wereld aangemaakt. Open /admin.html.', 503);
     if (r.auth) {
       ctx.player = await getSessionPlayer(db, request, now);

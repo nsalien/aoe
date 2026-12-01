@@ -13,6 +13,7 @@ import { runOneOff } from './relocate.js';
 
 export async function cronTick(db, now) {
   const world = await getWorld(db);
+  if (world && world.maintenance) return { maintenance: true }; // onderhoud: niets schrijven (zie scripts/deploy.sh)
   if (world) await db.prepare('UPDATE world SET cron_at = ? WHERE id = 1').bind(now).run();
   const once = await runOneOff(db, world, now).catch((e) => { console.error('eenmalig', e && e.stack); return []; });
   if (once.some((d) => d.r)) return { once }; // iets verplaatst: genoeg voor deze minuut
