@@ -796,6 +796,10 @@ minuut een bot aan de beurt als niemand online is.
       SQLite 500). Nu één SELECT met een subvraag per tabel. Les: test SQL voor D1 met `wrangler d1 execute DB --local`
       (zelfde runtime en limieten), niet enkel met node:sqlite. Valkuil: een kale `return` in een functie die in een trap
       loopt, geeft de status van vóór de trap terug (daarom `return $?` in d1q).
+    - **Gelukt op 1/12 om 15:11** (vijfde echte poging): `rijken-db-eu` in regio WEUR, 18 tabellen / 1551 rijen nageteld,
+      45 s onderhoud, 13 legers + 1 lopende en 13 geplande overvallen opgeschoven, 5 spelers online. De meldingen-worker hangt
+      aan `rijken-db-eu`. `rijken-db` (Oost-Amerika) blijft als reservekopie in onderhoud (`config.verhuisd_naar`) en mag weg
+      in het Cloudflare-dashboard. Nieuwsartikel nr. 17.
 81. **Veiligheidscontrole van de app en de code** (gevraagd 1/12: een speler had na de APK "Chrome surft niet meer, rare
     downloads, batterij leeg"). Bevindingen: de APK op de site = die in git, en een nieuwe build uit de broncode geeft
     byte voor byte dezelfde inhoud (enkel de handtekening verschilt); enige toestemming = meldingen (zelfs geen internet),
