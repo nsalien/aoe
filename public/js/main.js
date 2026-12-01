@@ -185,7 +185,8 @@ async function boot() {
   try {
     app.info = await early('info', '/info');
   } catch (e) {
-    showAuth(`Kan de server niet bereiken: ${e.message}`);
+    showAuth(e.maintenance ? e.message : `Kan de server niet bereiken: ${e.message}`);
+    if (e.maintenance) setTimeout(() => location.reload(), 20000);
     return;
   }
   if (!app.info.world) {
@@ -199,6 +200,7 @@ async function boot() {
   } catch (e) {
     if (e.status === 401) showAuth();
     else showAuth(e.message);
+    if (e.maintenance) setTimeout(() => location.reload(), 20000);
   }
 }
 
@@ -547,10 +549,13 @@ async function poll() {
   if (document.hidden || !app.data || fieldQueue.length) return;
   try {
     const data = await get(statePath());
+    app.maintNoted = false;
     applyState(data);
     if (app.view === 'world' && Date.now() - app.mapAt > 40000) loadMap();
   } catch (e) {
     if (e.status === 401) location.reload();
+    // even onderhoud: één keer zeggen waarom er niets verandert (de peiling loopt gewoon verder)
+    else if (e.maintenance && !app.maintNoted) { app.maintNoted = true; toast(e.message, '', 'hammer'); }
   }
 }
 

@@ -23,6 +23,7 @@ async function handle(rp) {
   if (!r.ok) {
     const e = new Error(j.error || `Fout ${r.status}`);
     e.status = r.status;
+    if (j.maintenance) e.maintenance = true; // even onderhoud: straks gewoon opnieuw proberen
     throw e;
   }
   return j;
