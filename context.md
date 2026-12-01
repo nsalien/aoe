@@ -213,6 +213,9 @@ minuut een bot aan de beurt als niemand online is.
 - **Bij elke volwaardige update een nieuwsartikel** in `public/js/updates.js` (gevraagd: "per volwaardige update of verandering
   een artikel, zodat spelers op de hoogte blijven"). Zie CLAUDE.md › "Zo komt een wijziging online".
 - Geen toegang tot de echte database of Cloudflare vanuit de sessie: bugs reconstrueren met lokale tests.
+  Wel: de deploylog lezen (`gh api repos/nsalien/aoe/actions/jobs/<id>/logs`) en een deploy van main starten
+  (`gh api -X POST repos/nsalien/aoe/actions/workflows/deploy.yml/dispatches -f ref=main`).
+- De database (`rijken-db-eu`) staat sinds december 2026 in West-Europa; zie CLAUDE.md › Database.
 - Android SDK (voor de APK) zit niet standaard in de container: zie `CLAUDE.md` › Android-app
   (`commandlinetools` van dl.google.com, `sdkmanager "platforms;android-35" "build-tools;35.0.0"`).
 
@@ -247,7 +250,7 @@ minuut een bot aan de beurt als niemand online is.
 - Browsertests met Playwright (scripts in je scratchpad, niet in de repo):
   - `const { chromium } = createRequire(import.meta.url)('playwright')` (ESM-import vindt het niet).
   - Wereld resetten: `POST /api/admin/reset` met header `x-admin-key: verander-mij`; spelers via `/api/register`.
-  - Toestand aanpassen: `npx wrangler d1 execute rijken-db --local --command "UPDATE towns SET state = json_set(...)"`.
+  - Toestand aanpassen: `npx wrangler d1 execute DB --local --command "UPDATE towns SET state = json_set(...)"`.
     Let op: `json_set` op `$.terr.…` werkt pas als `terr` al bewaard is (doe eerst een actie, bv. `POST /api/villagers`),
     anders maakt SQLite een half `terr`-object en loopt de stad vast.
   - Alles verkennen: `terr.ex` = `exEncode(new Uint8Array(Math.ceil(T_W*T_W/8)).fill(255))`.
@@ -763,6 +766,19 @@ minuut een bot aan de beurt als niemand online is.
     - Terugroepen: aanval, verkenning, versterking en tegemoet; karavanen niet (die tellen voor de limiet van 8 uur).
     - Tests: `tests/marches.test.js`. Nagekeken in de browser (wereldkaart vanuit aanvaller, verdediger en clanlid; beide rapporten).
       Nieuwsartikel nr. 16.
+80. **Database naar West-Europa** (gevraagd 1/12: "de database staat in Oost-Amerika (ENAM), we spelen allemaal vanuit België:
+    heeft dat impact?" en daarna "kan je ze zonder impact verhuizen naar West-Europa?").
+    - Waarom: Pages Functions draaien in het datacenter bij de speler (Brussel/Amsterdam), elke D1-vraag ging over de oceaan
+      (±80–100 ms). `/state` doet ±12 vragen na elkaar (±1 s), `/battle` 4–5 (±0,45 s, terwijl de server maar 0,7 s marge
+      heeft voor bevelen in een live slag). In West-Europa: enkele ms per vraag.
+    - Een D1-database kan niet van regio veranderen: `scripts/d1-move.sh` (gebruikt door `deploy.sh`) maakt `rijken-db-eu` in
+      `weur`, zet de oude in onderhoud (`world.maintenance`, migratie 0016: server 503, cron doet niets), exporteert, importeert,
+      telt elke tabel na, publiceert met de nieuwe en laat de oude als reservekopie (`config.verhuisd_naar`). Enkel als niemand
+      speelt (laatste 3 min), er geen slag loopt en er geen aanval (10 min) of overval (45 min) op komst is; anders uitgesteld
+      tot een volgende deploy. Mislukt er iets vóór het publiceren, dan gaat de oude weer open (getest met een nagebootste
+      wrangler: verhuis, uitstel, mislukte export/import/publicatie en een nieuwe installatie).
+    - Tests: `tests/maintenance.test.js`. In de browser nagekeken: opstarten tijdens onderhoud = melding op het aanmeldscherm,
+      na 20 s herladen; in het spel één melding.
 
 ## 8. Bekende beperkingen en ideeën
 
