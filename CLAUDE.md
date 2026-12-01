@@ -39,9 +39,9 @@ Daarom:
   dus elke D1-vraag is een rondreis naar de database: vragen na elkaar tellen op (bundel onafhankelijke vragen in één
   query of `db.batch()`; D1 weigert wel een `UNION ALL` van meer dan een paar delen: gebruik subvragen, en test SQL met
   `npx wrangler d1 execute DB --local`, niet enkel met node:sqlite). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud).
-  `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als er geen slag of overval liep; wie speelde,
-  zag even 'onderhoud'; legers onderweg stonden zolang stil: `reopen` schuift `depart_at`/`arrive_at` op met de duur van het
-  onderhoud, begin in `config.verhuis_pauze`).
+  `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als er geen slag liep; wie speelde,
+  zag even 'onderhoud'; legers onderweg en overvallen stonden zolang stil: `reopen` schuift `marches.depart_at/arrive_at`,
+  `terr.camp.raid.start/at`, `terr.camp.next` en `towns.raid_at` op met de duur van het onderhoud, begin in `config.verhuis_pauze`).
 - **Onderhoud**: `world.maintenance = 1` → elk spelverzoek krijgt 503 "even onderhoud" (de browser toont dat en probeert
   opnieuw) en de cron-worker doet niets. Zo schrijft niemand naar de database terwijl ze gekopieerd wordt.
 
