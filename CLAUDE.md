@@ -37,7 +37,8 @@ Daarom:
 - Een stad is één rij (`towns.state` = JSON, zie `public/shared/sim.js`). Hou dat zo: dat spaart D1-limieten.
 - De database `rijken-db-eu` staat in **West-Europa** (`weur`), dicht bij de spelers (België). De server draait bij de speler,
   dus elke D1-vraag is een rondreis naar de database: vragen na elkaar tellen op (bundel onafhankelijke vragen in één
-  query of `db.batch()`). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud).
+  query of `db.batch()`; D1 weigert wel een `UNION ALL` van meer dan een paar delen: gebruik subvragen, en test SQL met
+  `npx wrangler d1 execute DB --local`, niet enkel met node:sqlite). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud).
   `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als er geen slag, aanval of overval liep; wie speelde,
   zag even 'onderhoud').
 - **Onderhoud**: `world.maintenance = 1` → elk spelverzoek krijgt 503 "even onderhoud" (de browser toont dat en probeert

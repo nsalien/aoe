@@ -783,10 +783,12 @@ minuut een bot aan de beurt als niemand online is.
       nog de nul-id staat, en importeerde dus naar database 00000000-…. Het vangnet zette de oude na ±28 s weer open. Nu
       gebruikt d1-move.sh een lege configuratie (`--config`), zodat elke naam bij Cloudflare opgezocht wordt. Les: de
       nagebootste wrangler moet namen zoeken zoals de echte (eerst in de configuratie, met een vers wrangler.toml per deploy).
-    - Tweede poging (12:57): import gelukt, daarna mislukte een telvraag zonder zichtbare fout (d1q slokte de JSON-fout van
-      wrangler op); vermoedelijk antwoordt de nieuwe database vlak na de import even niet. Nu herhaalt d1q een vraag tot 4 keer
-      (5 s pauze) en toont het de fout. Valkuil: een kale `return` in een functie die in een trap loopt, geeft de status van
-      vóór de trap terug (daarom `return $?` in d1q).
+    - Tweede poging (12:57): import gelukt, daarna mislukte het natellen zonder zichtbare fout (d1q slokte de JSON-fout van
+      wrangler op). Nu toont d1q de fout en herhaalt het een vraag tot 4 keer (5 s pauze). Derde poging (13:23) toonde de
+      oorzaak: "too many terms in compound SELECT" (de telvraag had 19 x UNION ALL; D1 laat er maar een paar toe, gewone
+      SQLite 500). Nu één SELECT met een subvraag per tabel. Les: test SQL voor D1 met `wrangler d1 execute DB --local`
+      (zelfde runtime en limieten), niet enkel met node:sqlite. Valkuil: een kale `return` in een functie die in een trap
+      loopt, geeft de status van vóór de trap terug (daarom `return $?` in d1q).
 81. **Veiligheidscontrole van de app en de code** (gevraagd 1/12: een speler had na de APK "Chrome surft niet meer, rare
     downloads, batterij leeg"). Bevindingen: de APK op de site = die in git, en een nieuwe build uit de broncode geeft
     byte voor byte dezelfde inhoud (enkel de handtekening verschilt); enige toestemming = meldingen (zelfs geen internet),
