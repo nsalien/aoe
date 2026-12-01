@@ -14,13 +14,20 @@
 # Mislukt er iets vóór het publiceren, dan zet move_abort alles terug: het spel draait verder op de oude database.
 # Het spel rekent alles uit de tijd, dus de paar minuten onderhoud kosten niemand grondstoffen of bouwtijd.
 
+# Wrangler zoekt een databasenaam eerst in wrangler.toml, waar 'rijken-db-eu' tijdens de deploy nog de nul-id heeft
+# (1/12: de eerste verhuis importeerde zo naar database 00000000-…). Daarom hier een lege configuratie: elke naam wordt
+# dan bij Cloudflare opgezocht.
+NOCONF="$(mktemp -t rijken-geen-config-XXXXXX.toml)"
+echo 'name = "rijken-d1-verhuis"' > "$NOCONF"
+d1() { "${W[@]}" d1 "$@" --config "$NOCONF"; }
+
 MOVING=0  # 1 = de oude staat in onderhoud en de nieuwe is nog niet online
 MARKED=0  # 1 = de nieuwe kreeg (misschien) al 'verhuisd_van'
 DEFERRED=0 # 1 = uitgesteld: deze deploy gebruikt nog de oude database
 
 # alle rijen van de laatste SQL-opdracht als JSON
 d1q() { # $1 = databasenaam, $2 = SQL
-  "${W[@]}" d1 execute "$1" --remote --json --command "$2" | node -e '
+  d1 execute "$1" --remote --json --command "$2" | node -e '
     let s = "";
     process.stdin.on("data", (d) => (s += d)).on("end", () => {
       const a = s.indexOf("["), b = s.lastIndexOf("]");
@@ -95,13 +102,13 @@ move_db() {
       exit 1
     fi
     echo "  onvolledige '$DB' van een eerdere poging verwijderen"
-    "${W[@]}" d1 delete "$DB" -y >/dev/null
+    d1 delete "$DB" -y >/dev/null
   fi
   echo "  nieuwe database '$DB' maken in $LOCATION"
-  "${W[@]}" d1 create "$DB" --location "$LOCATION" >/dev/null
+  d1 create "$DB" --location "$LOCATION" >/dev/null
   DB_ID="$(db_id "$DB")"
   [ -n "$DB_ID" ] || { echo "::error::Kon '$DB' niet aanmaken." >&2; exit 1; }
-  "${W[@]}" d1 info "$DB" --json 2>/dev/null | node -e '
+  d1 info "$DB" --json 2>/dev/null | node -e '
     let s = "";
     process.stdin.on("data", (d) => (s += d)).on("end", () => {
       try {
@@ -121,9 +128,9 @@ move_db() {
   local dump
   dump="$(mktemp -t rijken-dump-XXXXXX.sql)"
   echo "  exporteren…"
-  "${W[@]}" d1 export "$OLD_DB" --remote --output "$dump" >/dev/null
+  d1 export "$OLD_DB" --remote --output "$dump" >/dev/null
   echo "  $(wc -c < "$dump") bytes; importeren in '$DB'…"
-  "${W[@]}" d1 execute "$DB" --remote --file "$dump" -y >/dev/null
+  d1 execute "$DB" --remote --file "$dump" -y >/dev/null
   rm -f "$dump"
 
   echo "  natellen…"
