@@ -149,13 +149,13 @@ move_db() {
 
   echo "  natellen…"
   local count a b
+  # één SELECT met een subvraag per tabel (geen UNION ALL: D1 weigert dat bij meer dan een paar delen)
   count="$(d1q "$OLD_DB" "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name" | node -e '
     let s = "";
     process.stdin.on("data", (d) => (s += d)).on("end", () => {
-      const names = JSON.parse(s).map((r) => r.name);
-      const q = names.map((n) => `SELECT '"'"'${n}'"'"' AS t, COUNT(*) AS n FROM "${n}"`);
-      q.push(`SELECT '"'"'towns.state'"'"' AS t, COALESCE(SUM(LENGTH(state)), 0) AS n FROM towns`);
-      console.log(q.join(" UNION ALL "));
+      const cols = JSON.parse(s).map((r) => `(SELECT COUNT(*) FROM "${r.name}") AS "${r.name}"`);
+      cols.push(`(SELECT COALESCE(SUM(LENGTH(state)), 0) FROM towns) AS "towns.state"`);
+      console.log("SELECT " + cols.join(", "));
     });')"
   a="$(d1q "$OLD_DB" "$count")"
   b="$(d1q "$DB" "$count")"
@@ -165,7 +165,10 @@ move_db() {
     echo "::error::De kopie verschilt van het origineel."
     exit 1
   fi
-  echo "  ✔ $(node -e 'const r = JSON.parse(process.argv[1]); console.log(r.length - 1 + " tabellen, " + r.filter((x) => x.t !== "towns.state").reduce((s, x) => s + x.n, 0) + " rijen")' "$a"), alles gelijk"
+  echo "  ✔ $(node -e '
+    const r = JSON.parse(process.argv[1])[0];
+    const t = Object.keys(r).filter((k) => k !== "towns.state");
+    console.log(t.length + " tabellen, " + t.reduce((s, k) => s + r[k], 0) + " rijen");' "$a"), alles gelijk"
 
   MARKED=1
   d1q "$DB" "UPDATE world SET maintenance = 0; INSERT OR REPLACE INTO config (k, v) VALUES ('verhuisd_van', '$OLD_ID')" >/dev/null
