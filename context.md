@@ -773,9 +773,9 @@ minuut een bot aan de beurt als niemand online is.
       heeft voor bevelen in een live slag). In West-Europa: enkele ms per vraag.
     - Een D1-database kan niet van regio veranderen: `scripts/d1-move.sh` (gebruikt door `deploy.sh`) maakt `rijken-db-eu` in
       `weur`, zet de oude in onderhoud (`world.maintenance`, migratie 0016: server 503, cron doet niets), exporteert, importeert,
-      telt elke tabel na, publiceert met de nieuwe en laat de oude als reservekopie (`config.verhuisd_naar`). Enkel als niemand
-      speelt (laatste 3 min), er geen slag loopt en er geen aanval (10 min) of overval (45 min) op komst is; anders uitgesteld
-      tot een volgende deploy. Mislukt er iets vóór het publiceren, dan gaat de oude weer open (getest met een nagebootste
+      telt elke tabel na, publiceert met de nieuwe en laat de oude als reservekopie (`config.verhuisd_naar`). Enkel als er geen
+      slag loopt en er geen aanval (10 min) of overval (45 min) op komst is; anders uitgesteld tot een volgende deploy. Eerst
+      wachtte het ook tot niemand speelde; na twee uitstellen vroeg de gebruiker "start nu, ook als er gespeeld wordt". Mislukt er iets vóór het publiceren, dan gaat de oude weer open (getest met een nagebootste
       wrangler: verhuis, uitstel, mislukte export/import/publicatie en een nieuwe installatie).
     - Tests: `tests/maintenance.test.js`. In de browser nagekeken: opstarten tijdens onderhoud = melding op het aanmeldscherm,
       na 20 s herladen; in het spel één melding.
