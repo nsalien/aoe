@@ -25,15 +25,29 @@ MOVING=0  # 1 = de oude staat in onderhoud en de nieuwe is nog niet online
 MARKED=0  # 1 = de nieuwe kreeg (misschien) al 'verhuisd_van'
 DEFERRED=0 # 1 = uitgesteld: deze deploy gebruikt nog de oude database
 
-# alle rijen van de laatste SQL-opdracht als JSON
+# alle rijen van de laatste SQL-opdracht als JSON. Probeert tot 4 keer (vlak na een import kan de database even niet
+# antwoorden; elke vraag hier mag twee keer lopen) en toont de fout van wrangler als het niet lukt.
+# D1Q_TRIES=1 d1q … voor een vraag die mag mislukken (bv. een tabel die nog niet bestaat).
 d1q() { # $1 = databasenaam, $2 = SQL
-  d1 execute "$1" --remote --json --command "$2" | node -e '
-    let s = "";
-    process.stdin.on("data", (d) => (s += d)).on("end", () => {
-      const a = s.indexOf("["), b = s.lastIndexOf("]");
-      const out = JSON.parse(s.slice(a, b + 1));
-      console.log(JSON.stringify(out[out.length - 1].results || []));
-    });'
+  local out err k tries="${D1Q_TRIES:-4}"
+  err="$(mktemp)"
+  for ((k = 1; k <= tries; k++)); do
+    if out="$(d1 execute "$1" --remote --json --command "$2" 2>"$err")"; then
+      rm -f "$err"
+      printf '%s' "$out" | node -e '
+        let s = "";
+        process.stdin.on("data", (d) => (s += d)).on("end", () => {
+          const a = s.indexOf("["), b = s.lastIndexOf("]");
+          const out = JSON.parse(s.slice(a, b + 1));
+          console.log(JSON.stringify(out[out.length - 1].results || []));
+        });'
+      return $? # expliciet: een kale return in een trap (move_abort) geeft de status van vóór de trap terug
+    fi
+    [ "$tries" = 1 ] || echo "  D1-vraag op '$1' mislukt ($k/$tries): $({ printf '%s' "$out"; cat "$err"; } | tr '\n' ' ' | sed 's/\x1b\[[0-9;]*m//g; s/  */ /g' | cut -c1-400)" >&2
+    [ "$k" = "$tries" ] || sleep 5
+  done
+  rm -f "$err"
+  return 1
 }
 
 # de eerste waarde van de eerste rij (leeg als er niets is)
@@ -50,7 +64,7 @@ d1v() { # $1 = databasenaam, $2 = SQL
 summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "$1" >> "$GITHUB_STEP_SUMMARY" || true; }
 
 # Is $DB al de verhuisde (gemarkeerde) database?
-moved() { [ -n "$DB_ID" ] && [ -n "$(d1v "$DB" "SELECT v FROM config WHERE k = 'verhuisd_van'" 2>/dev/null || true)" ]; }
+moved() { [ -n "$DB_ID" ] && [ -n "$(D1Q_TRIES=1 d1v "$DB" "SELECT v FROM config WHERE k = 'verhuisd_van'" 2>/dev/null || true)" ]; }
 
 # Daarna is DB_ID de nieuwe database (klaar om te publiceren), of DEFERRED=1 (uitgesteld).
 # Roep dit niet aan in een if-voorwaarde: daar werkt 'set -e' niet en zou een fout niet stoppen.
@@ -95,7 +109,7 @@ move_db() {
   # een onvolledige nieuwe database van een eerdere poging: weg ermee, tenzij er al gespeeld werd (dan niet aanraken)
   if [ -n "$DB_ID" ]; then
     local nseen oseen
-    nseen="$(d1v "$DB" "SELECT MAX(last_seen) FROM players" 2>/dev/null || true)"
+    nseen="$(D1Q_TRIES=1 d1v "$DB" "SELECT MAX(last_seen) FROM players" 2>/dev/null || true)"
     oseen="$(d1v "$OLD_DB" "SELECT MAX(last_seen) FROM players")"
     if [ -n "$nseen" ] && [ "${nseen:-0}" -gt "${oseen:-0}" ]; then
       echo "::error::'$DB' bestaat al en heeft nieuwere gegevens dan '$OLD_DB'. Niets gewijzigd; kijk dit na in het Cloudflare-dashboard."

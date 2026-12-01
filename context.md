@@ -783,6 +783,10 @@ minuut een bot aan de beurt als niemand online is.
       nog de nul-id staat, en importeerde dus naar database 00000000-…. Het vangnet zette de oude na ±28 s weer open. Nu
       gebruikt d1-move.sh een lege configuratie (`--config`), zodat elke naam bij Cloudflare opgezocht wordt. Les: de
       nagebootste wrangler moet namen zoeken zoals de echte (eerst in de configuratie, met een vers wrangler.toml per deploy).
+    - Tweede poging (12:57): import gelukt, daarna mislukte een telvraag zonder zichtbare fout (d1q slokte de JSON-fout van
+      wrangler op); vermoedelijk antwoordt de nieuwe database vlak na de import even niet. Nu herhaalt d1q een vraag tot 4 keer
+      (5 s pauze) en toont het de fout. Valkuil: een kale `return` in een functie die in een trap loopt, geeft de status van
+      vóór de trap terug (daarom `return $?` in d1q).
 
 ## 8. Bekende beperkingen en ideeën
 
