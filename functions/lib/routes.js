@@ -127,7 +127,8 @@ route('POST', '/register', { process: false }, async ({ request, db, world, now 
   }
   const name = validateName(body.name);
   const pw = validatePassword(body.password);
-  let townName = typeof body.townName === 'string' ? body.townName.trim().slice(0, 24) : '';
+  // geen stuurtekens of < > (het spel toont namen al veilig, maar zo kan er zeker geen HTML in een stadsnaam)
+  let townName = typeof body.townName === 'string' ? body.townName.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
   if (townName.length < 2) townName = `Burcht van ${name}`;
   if (await db.prepare('SELECT id FROM players WHERE name = ?').bind(name).first()) throw new GameError('Die naam is al bezet.');
 
