@@ -16,7 +16,7 @@ import { freeSlot } from './clan.js';
 import { notifyAttack } from './push.js';
 import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/battle.js';
 import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
-import { phaseOf, gameTime, peaceEnd, peaceBlock, loadTown, saveTown, travelMs, worldTimes, ConflictError } from './game.js';
+import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, travelMs, ConflictError } from './game.js';
 import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget } from './botbrain.js';
 
 export const BOT_MAX = 12;
@@ -155,7 +155,7 @@ export async function botTick(db, world, now) {
   let mem = s.bot || (s.bot = {});
   const speed = world.speed || 1;
   const L = botLevel(world.bot_level);
-  const T = gameTime(world, now);
+  const T = now;
   const pe = peaceEnd(world, row.created_at);
   const did = [];
   // sterkte (zwak, gemiddeld of sterk) en doelscore t.o.v. de echte spelers
@@ -338,7 +338,6 @@ async function military(db, world, bot, town, now, ctx) {
   for (const k of Object.keys(army)) if (UNITS[k].siege) send[k] = army[k]; // belegeringstuig gaat altijd mee
   const value = armyValue(send);
   if (value < 60 + 60 * age(s)) return out;
-  const { warEnd } = worldTimes(world);
   const smithy = bLevel(s, 'smithy');
   // golven na elkaar (eerst de eerste golf, dan wat er overblijft tegen de volgende): wint de laatste?
   const simWaves = (ts, waves) => {
@@ -371,7 +370,7 @@ async function military(db, world, bot, town, now, ctx) {
       const at = Math.max(now + travelMs(world, home, tr, slowestSpeed(send, s.tech)), last + BOT_WAR.step * H);
       const ratio = townScore(ts) / Math.max(1, myScore);
       const own = ts.vas && ts.vas.until > now && ts.vas.lord === bot.id;
-      if (!own && at <= clan.waves[0].at + BOT_WAR.late * H && at <= warEnd && !peaceBlock(world, bot.created_at, tr.created_at, now, at)
+      if (!own && at <= clan.waves[0].at + BOT_WAR.late * H && !peaceBlock(world, bot.created_at, tr.created_at, now, at)
         && ratio <= BOT_WAR.waveMax && simWaves(ts, [...clan.waves.map((w) => w.u), send]).attWins) {
         const nv = JSON.stringify({ ...clan, waves: [...clan.waves, { p: bot.id, at, u: send }] });
         const u = await db.prepare('UPDATE config SET v = ? WHERE k = ? AND v = ?').bind(nv, clanKey, cr.v).run();
@@ -415,7 +414,7 @@ async function military(db, world, bot, town, now, ctx) {
       if (now < (mem.hit[t.id] || 0)) continue;
       if (now < (prey.get(t.id) || 0)) continue;
       const dur = travelMs(world, home, t, slowestSpeed(send, s.tech));
-      if (now + dur > warEnd || peaceBlock(world, bot.created_at, t.created_at, now, now + dur)) continue;
+      if (peaceBlock(world, bot.created_at, t.created_at, now, now + dur)) continue;
       const ts = JSON.parse(t.state);
       ensureTerritory(ts, t.id);
       if (ts.vas && ts.vas.until > now && ts.vas.lord === bot.id) continue; // zijn eigen vazal

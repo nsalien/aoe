@@ -54,7 +54,7 @@ test('karavanen via de server: één per 8 uur naar dezelfde speler, andere bond
       const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
       return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
     };
-    await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 3, seed: 5, bots: 0 });
+    await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 3, seed: 5, bots: 0 });
     const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
     await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'persian' });
     await call('POST', '/register', { name: 'Cas', password: 'geheim123', civ: 'yamato' });

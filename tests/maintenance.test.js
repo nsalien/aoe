@@ -32,7 +32,7 @@ test('onderhoud: elk spelverzoek krijgt 503, de cron doet niets; daarna loopt al
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, seed: 5, bots: 0 })).status, 200);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 5, bots: 0 })).status, 200);
   const reg = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
   assert.equal(reg.status, 200, JSON.stringify(reg.data));
   assert.equal((await call('GET', '/state', null, reg.cookie)).status, 200);

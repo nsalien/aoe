@@ -15,10 +15,11 @@ import {
 
 export class ConflictError extends Error {}
 
-// Het seizoen loopt van start_at tot start_at + war_ms. Vrede is er niet meer voor iedereen samen, maar per speler:
+// Het seizoen begint op start_at en heeft (voorlopig) geen einde: het spel gaat gewoon door; hoe en wanneer het eindigt,
+// wordt later bepaald (world.war_ms wordt niet meer gebruikt). Vrede is er niet voor iedereen samen, maar per speler:
 // prep_ms na zijn start (standaard 24 uur) kan niemand hem aanvallen en kan hij zelf geen spelers aanvallen.
 export function worldTimes(w) {
-  return { startAt: w.start_at, warEnd: w.start_at + w.war_ms, peaceMs: w.prep_ms };
+  return { startAt: w.start_at, peaceMs: w.prep_ms };
 }
 
 // einde van de vrede van een speler (aangemeld vóór de start: vanaf de start van het seizoen)
@@ -41,15 +42,10 @@ export function peaceBlock(w, attackerCreatedAt, targetCreatedAt, now, arriveAt)
   return `Die speler is net begonnen en heeft nog vrede (nog ${fmtLeft(theirs - now)}). Je leger zou te vroeg aankomen.`;
 }
 
+// 'lobby' voor de start, daarna 'war' (zonder einde)
 export function phaseOf(w, now) {
-  const { startAt, warEnd } = worldTimes(w);
-  if (now < startAt) return 'lobby';
-  if (now < warEnd) return 'war';
-  return 'ended';
+  return now < w.start_at ? 'lobby' : 'war';
 }
-
-// het spel "bevriest" op het einde van de oorlog
-export const gameTime = (w, t) => Math.min(t, worldTimes(w).warEnd);
 
 export async function getWorld(db) {
   return db.prepare('SELECT * FROM world WHERE id = 1').first();
@@ -94,7 +90,7 @@ export async function mutateTown(db, world, id, t, fn) {
     const town = await loadTown(db, id);
     if (!town) throw new GameError('Stad niet gevonden.', 404);
     ensureTerritory(town.state, town.id);
-    advance(town.state, gameTime(world, t), world.speed);
+    advance(town.state, t, world.speed);
     const result = await fn(town.state, town);
     try {
       await saveTown(db, town);
@@ -507,7 +503,7 @@ async function scoutTown(db, world, m, t) {
   const def = await loadTown(db, m.target_id);
   if (!def) { await sendBack(db, m, m.units, {}, t); return; }
   ensureTerritory(def.state, def.id);
-  advance(def.state, gameTime(world, t), world.speed);
+  advance(def.state, t, world.speed);
   const s = def.state;
   const supRows = (await db.prepare('SELECT units FROM support WHERE host_town = ?').bind(m.target_id).all()).results;
   const support = {};
@@ -795,7 +791,7 @@ async function startBattle(db, world, b, now) {
     const town = await loadTown(db, b.target_id);
     if (!town) return autoBattle(db, world, b, now);
     ensureTerritory(town.state, town.id);
-    advance(town.state, gameTime(world, now), world.speed);
+    advance(town.state, now, world.speed);
     const s = town.state;
     const sup = (await db.prepare('SELECT id, units FROM support WHERE host_town = ? AND player_id != ?').bind(b.target_id, m.player_id).all()).results;
     const defGroups = [{ key: 'home', units: { ...s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
@@ -888,7 +884,7 @@ export async function startPractice(db, world, player, role, now) {
   let town; let seed; let title;
   const t = await loadTown(db, me.id);
   ensureTerritory(t.state, t.id);
-  advance(t.state, gameTime(world, now), world.speed);
+  advance(t.state, now, world.speed);
   const myTech = t.state.tech || null; const mySmithy = bLevel(t.state, 'smithy');
   if (role === 'att') {
     const civ = CIV_IDS[(player.id + Math.floor(now / 60000)) % CIV_IDS.length];
@@ -936,7 +932,7 @@ export async function startRaid(db, world, player, now) {
   if (!me) throw new GameError('Je hebt nog geen stad.');
   const town = await loadTown(db, me.id);
   ensureTerritory(town.state, town.id);
-  advance(town.state, gameTime(world, now), world.speed);
+  advance(town.state, now, world.speed);
   const s = town.state;
   const raid = raidNow(s);
   if (!raid) throw new GameError('Er trekken geen barbaren naar je dorp.');
