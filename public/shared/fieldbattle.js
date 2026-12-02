@@ -1162,7 +1162,35 @@ export function queueOrder(st, side, ids, o, at = st.n, cid = null) {
   return n;
 }
 
-// meteen uitvoeren (voor tests en de wachtrij). ids = soldaten; het bevel geldt voor hun hele regiment.
+// Soldaten die apart van de rest van hun regiment een bevel krijgen (je tikte één troep aan), vormen vanaf nu een eigen
+// regiment, met de soort, formatie, richting en moed van het oude. Wie achterblijft, sluit de rijen.
+function splitRegs(st, side, ids, M) {
+  const want = new Set(ids);
+  const n0 = st.regs.length;
+  for (let i = 0; i < n0; i++) {
+    const r = st.regs[i];
+    const list = r.s === side && r.st !== 'rout' ? M.get(r.id) : null;
+    if (!list) continue;
+    const pick = list.filter((u) => want.has(u.id));
+    if (!pick.length || pick.length === list.length) continue;
+    const rest = list.filter((u) => !want.has(u.id));
+    const c = centroid(pick);
+    const nr = {
+      id: st.regs.length + 1, s: r.s, k: r.k, g: r.g, f: r.f, wid: null, fx: r.fx, fy: r.fy, x: R3(c.x), y: R3(c.y), st: 'hold',
+      m: pick.length, m0: pick.length, ml: pick.length, mo: r.mo ?? 100, eng: 0, tr: 0, tu: 0, tw: -1, path: null, spread: r.spread ? 1 : 0,
+    };
+    if (r.sp) nr.sp = r.sp;
+    if (r.bl) nr.bl = r.bl;
+    st.regs.push(nr);
+    for (const u of pick) { u.sq = nr.id; u.tg = null; u.path = null; u.np = 0; }
+    // het oude regiment telt de vertrekkers niet als gesneuveld (geen verlies van moed)
+    r.m0 = Math.max(rest.length, (r.m0 ?? list.length) - pick.length); r.ml = rest.length;
+    M.set(nr.id, pick); M.set(r.id, rest);
+  }
+}
+
+// meteen uitvoeren (voor tests en de wachtrij). ids = soldaten; het bevel geldt voor hun hele regiment, behalve als je
+// maar een deel van een regiment koos: dan gaat dat deel apart (splitRegs). Een formatie geldt altijd voor het hele regiment.
 export function giveOrder(st, side, ids, o) {
   const nv = nav(st);
   if (o.ready) { st.ready[side] = true; return; }
@@ -1174,6 +1202,7 @@ export function giveOrder(st, side, ids, o) {
     return;
   }
   const M = membersMap(st);
+  if (ids && o.form == null) splitRegs(st, side, ids, M);
   const pick = new Set();
   for (const u of st.units) if (u.s === side && u.hp > 0 && u.sq && (!ids || ids.includes(u.id))) pick.add(u.sq);
   const regs = [...pick].sort((a, b) => a - b).map((id) => st.regs[id - 1]).filter((r) => r && r.s === side && M.has(r.id) && r.st !== 'rout');

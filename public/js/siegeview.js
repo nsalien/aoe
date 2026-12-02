@@ -421,7 +421,7 @@ export class SiegeView extends TownView {
     ctx.fillStyle = color; ctx.globalAlpha = up ? 0.75 : 0.38;
     ring(cav ? 10 : 7, cav ? 4.6 : 3.4); ctx.fill();
     ctx.globalAlpha = 1;
-    if (bv.sel.has(u.sq)) { ctx.strokeStyle = 'rgba(255,228,90,0.95)'; ctx.lineWidth = 1.8; ring(cav ? 12 : 9, cav ? 5.6 : 4.4); ctx.stroke(); }
+    if (bv.isSel(u)) { ctx.strokeStyle = 'rgba(255,228,90,0.95)'; ctx.lineWidth = 1.8; ring(cav ? 12 : 9, cav ? 5.6 : 4.4); ctx.stroke(); }
     if (bv.hoverU === u || bv.targets.has(u.id)) { ctx.strokeStyle = 'rgba(235,60,40,0.95)'; ctx.lineWidth = 1.8; ring(11, 5); ctx.stroke(); }
     const age = bt - (u.at ?? -1e9);
     const swing = u.at >= 0 && age >= 0 && age < 340 && !isRangedK(u.k) ? Math.sin((age / 340) * Math.PI) : 0;
