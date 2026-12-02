@@ -3,7 +3,7 @@ import * as A from './art.js';
 import * as FIG from './figures.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
-  JOBS, FISH, GATHER_RATE,
+  JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
   fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
 } from '../shared/rules.js';
@@ -1949,12 +1949,71 @@ export function leaderboardHtml(app, lb) {
     <p class="small muted">Opbouwpunten komen uit gebouwen, onderzoek, dorpelingen, troepen, het Monument en de Kathedraal, plus ${Math.round(VASSAL.scoreShare * 100)}% van de punten van je vazallen. Gevechtspunten verdien je door vijanden en rovers te verslaan.</p>`;
 }
 
+// ---------- wiki: alle gebouwen ----------
+// Per gebouw: wat het doet en waarom je het bouwt (getallen komen uit rules.js, zodat ze kloppen met het spel).
+const pctW = (x) => `${Math.round(x * 100)}%`;
+function buildingWiki() {
+  const B = BUILDINGS;
+  const slotTxt = (t) => Object.entries(B[t].slots || {}).map(([r, n]) => `${n} ${{ food: 'boeren', wood: 'houthakkers', stone: 'steenhouwers', gold: 'goudzoekers' }[r]}`).join(', ');
+  return {
+    tc: `Het hart van je rijk en het enige gebouw dat je vanaf het begin hebt. Hier train je <b>dorpelingen</b>, die alle grondstoffen verzamelen.
+      Het biedt zelf werk aan ${TC_SLOTS.food} boeren, ${TC_SLOTS.wood} houthakkers, ${TC_SLOTS.stone} steenhouwers en ${TC_SLOTS.gold} goudzoekers, plus ${TC_POP_PER_AGE} bevolking en ${fmt(TC_STORAGE_PER_AGE)} opslag per tijdperk.
+      Een niveau hoger = een <b>nieuw tijdperk</b>: nieuwe gebouwen en troepen, hogere niveaus voor al je gebouwen, meer bouwgrond (tot en met het ${AGES[MAX_RING + 1].name}), +10% productie en vanaf het IJzer een bouwer extra.
+      Vanaf het ${AGES[CASTLE_LEVEL].name} wordt het een <b>kasteel</b>, waar je de elite-eenheden van je volk traint. Wie het plein ervoor 30 seconden houdt in een belegering, verovert de stad.`,
+    house: `${B.house.pop} bevolking per niveau (hooguit ${B.house.max} huizen). Elke dorpeling en elke soldaat telt mee voor je bevolking (ruiters en belegeringstuig meer dan één).
+      Zit je bevolking vol, dan kan je niemand meer trainen: bouw er dan een huis bij of verbeter er een.`,
+    farm: `Werk voor ${slotTxt('farm')} per niveau (hooguit ${B.farm.max}). Een boer haalt ${GATHER_RATE.food} voedsel per uur. Voedsel heb je nodig voor dorpelingen, troepen en elk nieuw tijdperk.
+      Een werkplek levert pas iets op als er ook een dorpeling werkt: meer boerderijen dan boeren helpen niet.`,
+    lumber: `Werk voor ${slotTxt('lumber')} per niveau (hooguit ${B.lumber.max}), elk ${GATHER_RATE.wood} hout per uur. Hout gebruik je voor bijna elk gebouw, muren en schutters.
+      Extra hout vind je ook door bomen aan de rand van je bouwgrond te kappen (daar komt meteen bouwgrond bij).`,
+    quarry: `Werk voor ${slotTxt('quarry')} per niveau (hooguit ${B.quarry.max}), elk ${GATHER_RATE.stone} steen per uur. Steen is nodig voor stenen muren (vanaf muurniveau 3), torens, de latere tijdperken en de grote gebouwen.`,
+    goldmine: `Werk voor ${slotTxt('goldmine')} per niveau (hooguit ${B.goldmine.max}), elk ${GATHER_RATE.gold} goud per uur. Goud betaalt de betere troepen, onderzoek in de Academie en de latere tijdperken.`,
+    storage: `${fmt(B.storage.storage)} opslag per niveau (hooguit ${B.storage.max}). Is je opslag vol, dan gaat wat je dorpelingen verzamelen verloren.
+      Ze verbergt ook ${B.storage.protect} van elke grondstof per niveau voor plunderaars (bovenop de ${BASE_PROTECT} die altijd veilig is).`,
+    barracks: `Train <b>voetvolk</b>: speerdragers (sterk tegen ruiters) en vanaf niveau 2 zwaardvechters. Elk niveau traint 15% sneller.
+      Voetvolk is het enige dat in een belegering op een muur kan klimmen (na een bres) en de schutters daar aanvallen.`,
+    wall: `Bepaalt hoe sterk je muur is (niveau 1-2 een houten palissade, vanaf 3 steen); de muurstukken en <b>poorten</b> (2 tegels breed) plaats je zelf, tegel per tegel, in één ring rond je stad.
+      Een helemaal gesloten ring verdedigt volledig, een open muur maar 30%. Je eigen troepen gaan enkel via een poort naar binnen en buiten.
+      In een belegering staan je schutters en voetvolk <b>op de muur</b>: de aanvaller geraakt pas aan hen als hij een bres slaat of de poort ramt, en dan klimt enkel zijn voetvolk naar boven (geen ruiters, olifanten of rammen).`,
+    range: `Train <b>boogschutters</b>: sterk in de verdediging, vooral op de muur, waar ze verder schieten en moeilijker te raken zijn. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
+    stable: `Train <b>verkenners</b> (bespioneren andere steden), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
+    smithy: `+5% aanval en verdediging per niveau voor al je troepen, en betere uitrusting die je ook ziet: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).`,
+    market: `Ruil grondstoffen tegen elkaar (koers ${pctW(MARKET.rate)}, +${pctW(MARKET.ratePerLevel)} per niveau) en stuur <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan).`,
+    tower: `Hooguit ${B.tower.max}. Schiet in een veldslag op de dichtstbijzijnde vijand (bereik ${dec(TOWER.range[1])} tot ${dec(TOWER.range[5])} tegels) en versterkt je verdediging in een automatische slag.
+      Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau. Om een slag te winnen hoeft de aanvaller de torens niet te slopen: zijn de verdedigers verslagen, dan is de slag gewonnen.`,
+    mill: `Werkt vanzelf (je maakt er niets): +${pctW(B.mill.boost.food)} voedsel per niveau.`,
+    harbor: `Bouw het op een blauwe plek aan de vijver bij je dorp. Maak er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]}) en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje):
+      een visser vangt ${FISH.rate} voedsel per uur, een boer ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.`,
+    workshop: `Bouw <b>stormrammen</b> (slaan bressen in muren en poorten en beschadigen monumenten) en, na onderzoek in de Academie, <b>katapulten</b> die van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens schieten.`,
+    academy: `Onderzoek in vijf soorten (voetvolk, schutters, ruiterij, stad, belegering): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer.
+      Elk niveau (in het IJzer, de Gilden en de Kroon) opent een nieuwe rij onderzoek.`,
+    guild: `Werkt vanzelf (je maakt er niets): +${pctW(B.guild.boost.food)} van alle grondstoffen per niveau.`,
+    lodge: `${B.lodge.builders === 1 ? 'Eén bouwer' : `${B.lodge.builders} bouwers`} extra (je bouwt één ding meer tegelijk) en elk niveau bouwt ${pctW(B.lodge.buildSpeed)} sneller.`,
+    monument: `Een wereldwonder: ${fmt(B.monument.score)} punten per niveau, en de trouw van je volk herstelt per niveau ${dec(B.monument.loyalty)} per uur sneller. Duur, maar wint seizoenen. Rammen kunnen het beschadigen.`,
+    court: `Train <b>edelmannen</b> (één per niveau). Stuur er een mee met een aanval: wint je leger en overleeft hij, dan daalt de trouw van die stad. Bij 0 wordt ze je <b>vazal</b>.`,
+    cathedral: `Train <b>priesters</b>: ze vechten amper, maar wie bij hen staat, houdt langer moed (in een automatische slag tot +${Math.round(PRIEST.auto * 100)}% kracht).
+      De trouw van je volk herstelt per niveau ${dec(B.cathedral.loyalty)} per uur sneller, en elk niveau levert ${fmt(B.cathedral.score)} punten op.`,
+  };
+}
+
+function buildingWikiHtml() {
+  const W = buildingWiki();
+  const order = ['tc', ...BUILD_ORDER.filter((t) => t !== 'tower'), 'wall', 'tower'].filter((t, i, a) => BUILDINGS[t] && a.indexOf(t) === i);
+  return `<div class="wiki-b">${order.map((t) => {
+    const b = BUILDINGS[t];
+    const meta = [`vanaf ${AGES[b.age].short}`, b.max > 1 ? `hooguit ${b.max}` : 'één per stad', `${b.maxLevel} niveaus`].join(' · ');
+    return `<div class="wiki-item"><img src="${buildingThumb(t, Math.min(3, b.maxLevel))}" alt="" loading="lazy">
+      <div><b>${esc(b.name)}</b> <span class="small muted">${meta}</span><p>${W[t] || esc(b.desc || '')}</p></div></div>`;
+  }).join('')}</div>`;
+}
+
 // ---------- hulp ----------
 export function helpHtml(w, peaceEnd) {
   const f = (t) => new Date(t).toLocaleString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const pt = peaceText(w.peaceMs);
   return `<div class="help"><h2>${icon('book')} Hoe speel je?</h2>
-    <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button></p>
+    <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
+    <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button></p>
     <div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>
     <p>Het seizoen eindigt op <b>${f(w.warEnd)}</b>. Het team met de meeste punten wint.</p>
     <h3>1. Bouw je economie</h3>
@@ -1972,16 +2031,11 @@ export function helpHtml(w, peaceEnd) {
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
     en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
     <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
-    <ul><li><b>Molen</b> en <b>gildehuis</b> werken vanzelf (je maakt er niets): de molen geeft +5% voedsel per niveau, het gildehuis +3% van alle grondstoffen per niveau.
-    <b>Bouwloods</b>: een bouwer extra en sneller bouwen.</li>
-    <li><b>Havenhuis</b> (vanaf het Brons): bouw het op een blauwe plek aan de vijver bij je dorp. Bouw er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]})
-    en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje): een visser vangt ${FISH.rate} voedsel per uur, een boer haalt er ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.</li>
-    <li><b>Smidse</b>: +5% aanval en verdediging per niveau, en betere uitrusting: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).</li>
-    <li><b>Academie</b>: onderzoek in vijf soorten (voetvolk, schutters, ruiterij, stad, belegering), tot drie rijen diep. Geen ruwe kracht maar nieuwe vaardigheden:
-    ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.</li>
-    <li><b>Kathedraal</b>: punten, een trouw die sneller herstelt, en <b>priesters</b>. Een priester vecht amper, maar geeft je soldaten moed:
-    wie bij hem staat, verliest minder moed en slaat veel later op de vlucht (in een automatische slag: tot +${Math.round(PRIEST.auto * 100)}% kracht en geen angst voor olifanten).</li>
-    <li><b>Monument</b>: veel punten, en de trouw herstelt per niveau ${dec(BUILDINGS.monument.loyalty)} per uur sneller.</li></ul>
+    <h3 id="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</h3>
+    <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>
+    ${buildingWikiHtml()}
+    <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.
+    <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed en slaat veel later op de vlucht (in een automatische slag ook geen angst voor olifanten).</p>
     <h3>Edelmannen en vazallen</h3>
     <p>In de Kroon train je in het <b>Adelshof</b> een <b>edelman</b> (één per niveau van het Adelshof). Stuur hem mee met een aanval op een speler.
     Wint je leger en overleeft hij, dan daalt de <b>trouw</b> van die stad met ${LOYALTY.hit} per edelman (de trouw herstelt vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau)).
@@ -2043,8 +2097,9 @@ export function helpHtml(w, peaceEnd) {
     <p>Komt je leger aan bij een stad of roverskamp terwijl jij (of de verdediger) online bent, dan kies je: <b>zelf besturen</b> of <b>automatisch</b>.
     Wie niets kiest of offline is, laat de slag automatisch verlopen. Is de verdediger online, dan krijgt hij een melding en mag hij zijn stad zelf verdedigen.</p>
     <p>Je vecht met <b>regimenten</b>, zoals in Rome: Total War: elk kaartje onderaan en elk vaandel boven het slagveld is één eenheid die samen loopt en samen vecht.</p>
-    <ul><li><b>Kiezen</b>: tik op een kaartje, een vaandel of een soldaat (dan kies je zijn hele regiment). Twee keer tikken = alle regimenten van die soort,
-    lang drukken = je hele leger. Met Shift of Ctrl voeg je er een toe. Op een gsm veeg je om rond te kijken.</li>
+    <ul><li><b>Kiezen</b> gaat zoals in je stad: <b>1 tik</b> op een soldaat = enkel die troep (geef je hem een bevel, dan gaat hij apart als eigen regiment),
+    <b>2 keer tikken</b> = alle troepen van die soort, <b>ingedrukt houden</b> = je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment.
+    <b>Klaar</b> laat je gekozen troepen staan waar ze staan en wist de keuze. Met Shift of Ctrl voeg je er een toe. Op een gsm veeg je om rond te kijken.</li>
     <li><b>Bevelen</b>: tik (of klik rechts) op de <b>grond</b> om er in formatie heen te lopen, op een <b>vijand</b> om dat regiment aan te vallen, op een <b>muur of poort</b> om een bres te slaan.
     Meerdere regimenten stellen zich op in slagorde: voetvolk vooraan, schutters erachter, ruiters op de flanken.
     <b>Stormloop</b> = op de dichtstbijzijnde vijand af, <b>Halt</b> = blijven staan en in formatie gaan.</li>
@@ -2060,7 +2115,12 @@ export function helpHtml(w, peaceEnd) {
     Als verdediger hou je hem enkel tegen met een <b>uitval</b>: stuur ruiters of voetvolk door je poort op hem af.
     Als aanvaller kan je je op elk moment <b>terugtrekken</b>; na 10 minuten trekt je leger zich vanzelf terug.</li>
     <li><b>Wachttorens</b> (vanaf het Tijdperk van het Brons) schieten op de dichtstbijzijnde vijand. Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau.</li>
-    <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Een open muur heeft een poort in het midden.</li></ul>
+    <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Schutters en voetvolk van de verdediger staan <b>op de muur</b>:
+    zolang de muur heel is, geraakt het voetvolk van de aanvaller niet aan hen (schutters schieten wel, maar de muur geeft dekking). Is er een bres of een kapotte poort,
+    dan klimt het voetvolk van de aanvaller via de binnenkant op de muur als je die verdedigers aanvalt. Enkel wie op twee benen loopt, kan dat: ruiters, ridders,
+    kamelen, strijdwagens, olifanten, schutters te paard en belegeringstuig blijven beneden.</li>
+    <li><b>Winnen</b>: zodra alle verdedigers verslagen zijn (of op de vlucht slaan), is de slag gewonnen. Torens of gebouwen slopen hoeft niet.
+    Heeft de verdediger geen leger, dan moet je tot op het plein voor het stadscentrum geraken. Het plein ${FB.capMs / 1000} seconden houden wint ook.</li></ul>
     <h3>Gevechten</h3>
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
     <h3>Open veldslag</h3>
