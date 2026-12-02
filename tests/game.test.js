@@ -1206,6 +1206,24 @@ test('moed: wie zwaar verliest, slaat op de vlucht, luistert niet meer en hergro
   assert.ok(battleOutcome(st).attLeft.spear > 0, 'wie vlucht, overleeft');
 });
 
+test('winst: alle verdedigers verslagen = gewonnen, ook al staan er nog torens en is het plein ver weg', () => {
+  const st = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: { spear: 2 } }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
+  assert.equal(st.d0, 2);
+  queueOrder(st, 0, null, { ready: true }, 0); queueOrder(st, 1, null, { ready: true }, 0);
+  stepTo(st, 500);
+  assert.equal(st.over, null);
+  for (const u of st.units.filter((x) => x.s === 1 && x.k === 'spear')) { u.hp = 0; u.died = st.n * FB.tick; }
+  stepTo(st, st.t + 200);
+  assert.equal(st.over, 0, 'gewonnen');
+  assert.ok(st.units.some((u) => u.k === 'tower' && u.hp > 0));
+  // zonder leger (enkel torens) moet de aanvaller wel tot op het plein
+  const empty = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: {} }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
+  assert.equal(empty.d0, 0);
+  queueOrder(empty, 0, null, { ready: true }, 0);
+  stepTo(empty, 3000);
+  assert.equal(empty.over, null, 'nog niet gewonnen');
+});
+
 // ---------- computerspelers (bots) ----------
 import { ensureBots, botTick } from '../functions/lib/bots.js';
 import { botEconomy, wallPlan } from '../functions/lib/botbrain.js';
