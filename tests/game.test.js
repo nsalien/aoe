@@ -995,10 +995,11 @@ import { peaceEnd, peaceBlock, phaseOf, worldTimes } from '../functions/lib/game
 test('vrede: 24 uur per speler vanaf zijn start, daarna kan je eender wanneer aanvallen', () => {
   const H = 3600000;
   const w = { start_at: 1000 * H, prep_ms: 24 * H, war_ms: 28 * 24 * H };
-  assert.equal(worldTimes(w).warEnd, 1000 * H + 28 * 24 * H);
+  assert.deepEqual(worldTimes(w), { startAt: 1000 * H, peaceMs: 24 * H }, 'geen einde van het seizoen');
   assert.equal(phaseOf(w, 999 * H), 'lobby');
   assert.equal(phaseOf(w, 1000 * H), 'war', 'geen gezamenlijke vredestijd meer');
-  assert.equal(phaseOf(w, 1000 * H + 28 * 24 * H), 'ended');
+  assert.equal(phaseOf(w, 1000 * H + 28 * 24 * H), 'war', 'het seizoen gaat door, ook na war_ms');
+  assert.equal(phaseOf(w, 1000 * H + 3650 * 24 * H), 'war');
   // aangemeld vóór de start: vrede vanaf de start; later aangemeld: vanaf de inschrijving
   assert.equal(peaceEnd(w, 990 * H), 1024 * H);
   assert.equal(peaceEnd(w, 1100 * H), 1124 * H);
@@ -1011,7 +1012,7 @@ test('vrede: 24 uur per speler vanaf zijn start, daarna kan je eender wanneer aa
   assert.match(peaceBlock(w, nieuw, old, 1110 * H, 1123.9 * H), /Je hebt nog vrede/, 'ook wie zelf nog vrede heeft');
 });
 
-test('vrede: de migratie houdt het einde van een lopend seizoen gelijk', async () => {
+test('vrede: de migratie zet de vrede per speler op 24 uur (en houdt de oude lengte van het seizoen bij)', async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const raw = new DatabaseSync(':memory:');
   const dir = new URL('../migrations/', import.meta.url);
@@ -1024,7 +1025,8 @@ test('vrede: de migratie houdt het einde van een lopend seizoen gelijk', async (
   for (const f of files.slice(mig)) raw.exec(readFileSync(new URL(f, dir), 'utf8'));
   const w = raw.prepare('SELECT * FROM world').get();
   assert.equal(w.prep_ms, 86400000);
-  assert.equal(worldTimes(w).warEnd, 5000 + 28 * 86400000);
+  assert.equal(w.war_ms, 28 * 86400000);
+  assert.equal(phaseOf(w, 5000 + 40 * 86400000), 'war', 'maar het seizoen eindigt niet meer');
 });
 
 test('vrede: /march weigert een aanval op of door een speler met vrede', async () => {
@@ -1036,7 +1038,7 @@ test('vrede: /march weigert een aanval op of door een speler met vrede', async (
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 7 })).status, 200);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7 })).status, 200);
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'egypt' });
   const b = await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'egypt' });
   assert.equal(a.status, 200, JSON.stringify(a.data));
@@ -1315,7 +1317,7 @@ test('bots: eigen clans, een speler komt nooit bij de bots, ze halen gemiste tij
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers: { 'content-type': 'application/json', 'x-admin-key': 'k' }, body: body && JSON.stringify(body) }), env });
     return res.json();
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, bots: 4, botLevel: 2, seed: 99 })).ok, true);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, bots: 4, botLevel: 2, seed: 99 })).ok, true);
   const sql = (q, ...v) => db.raw.prepare(q).all(...v);
   const bots = sql('SELECT p.id, p.team_id FROM players p WHERE p.bot = 1');
   assert.equal(bots.length, 4);
@@ -1587,7 +1589,7 @@ test('vazallen: edelmannen onderwerpen een stad, schatting, geen aanvallen, losg
       const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
       return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
     };
-    assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, bots: 0, seed: 11 })).status, 200);
+    assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, bots: 0, seed: 11 })).status, 200);
     const reg = async (name) => (await call('POST', '/register', { name, password: 'geheim123', civ: 'greek' })).cookie;
     const A = await reg('Anna'); const B = await reg('Bert'); const C = await reg('Cees'); const D = await reg('Dirk');
     const sql = (q, ...v) => db.raw.prepare(q).run(...v);
@@ -2143,7 +2145,7 @@ test('oorlog loont: buit groeit met je tijdperk, krijgsbuit voor wie de slag win
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 7 });
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7 });
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'egypt' });
   await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'greek' });
   const now = Date.now();
@@ -2196,7 +2198,7 @@ async function botWorld() {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
   const call = async (method, path, body) => (await handle({ request: new Request(`http://x/api${path}`, { method, headers: { 'content-type': 'application/json', 'x-admin-key': 'k' }, body: body && JSON.stringify(body) }), env })).json();
-  await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, bots: 2, botLevel: 2, seed: 11 });
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, bots: 2, botLevel: 2, seed: 11 });
   await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
   const sql = (q, ...v) => db.raw.prepare(q).all(...v);
   const now = Date.now();
@@ -2295,7 +2297,7 @@ test('clan verplaatsen: willekeurige plek op land, ver van de andere steden, cla
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
   const call = async (method, path, body) => (await handle({ request: new Request(`http://x/api${path}`, { method, headers: { 'content-type': 'application/json', 'x-admin-key': 'k' }, body: body && JSON.stringify(body) }), env })).json();
-  await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, seed: 4242 });
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 4242 });
   const sql = (q, ...v) => db.raw.prepare(q).run(...v);
   const all = (q, ...v) => db.raw.prepare(q).all(...v);
   // 5 spelers dicht bij elkaar, waarvan 2 van de Rozenwacht
@@ -2370,7 +2372,7 @@ test('zolang de cron-worker draait, verwerkt een gewoon verzoek enkel de eigen l
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  await call('POST', '/admin/reset', { peaceHours: 0, seasonDays: 28, teamSize: 1, seed: 3 });
+  await call('POST', '/admin/reset', { peaceHours: 0, teamSize: 1, seed: 3 });
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
   await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'greek' });
   const now = Date.now();
@@ -2412,7 +2414,7 @@ test('chat: /state telt ongelezen berichten van anderen per kanaal (max. 9) en g
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, seed: 5 });
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 5 });
   db.raw.prepare('UPDATE world SET start_at = ?').run(Date.now() - 3600000);
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
   const b = await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'greek' });
@@ -2521,7 +2523,7 @@ test('havenhuis: via de server (bouwen aan het water, bootje, vissers verdelen)'
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 9 });
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 9 });
   db.raw.prepare('UPDATE world SET start_at = ?').run(Date.now() - 3600000);
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
   const town = db.raw.prepare("SELECT t.id, t.state FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Anna'").get();
@@ -2818,7 +2820,7 @@ test('replay: een automatische aanval bewaart een recept, 24 uur te bekijken doo
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 7, bots: 0 })).status, 200);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7, bots: 0 })).status, 200);
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'egypt' });
   const b = await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'greece' });
   const c = await call('POST', '/register', { name: 'Cees', password: 'geheim123', civ: 'persia' });
@@ -2897,7 +2899,7 @@ test('replay: ook als je zelf "Automatisch" kiest (uitslagkaartje) en bij een ro
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 9, bots: 0 })).status, 200);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 9, bots: 0 })).status, 200);
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'egypt' });
   const b = await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'greece' });
   const now = Date.now();
@@ -3076,7 +3078,7 @@ test('open veldslag: tegemoet gaan, verliezen of winnen, doorstoten of terugkere
     const res = await handle({ request: new Request('http://x/api/register', { method: 'POST', headers, body: JSON.stringify({ name, password: 'geheim123', civ }) }), env });
     return { cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 1, seed: 7, bots: 0 })).status, 200);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7, bots: 0 })).status, 200);
   const a = await reg('Anna', 'egypt'); const b = await reg('Bert', 'greece'); const c = await reg('Cees', 'persia');
   const now = Date.now();
   const sql = (q, ...v) => db.raw.prepare(q).run(...v);

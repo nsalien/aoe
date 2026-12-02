@@ -191,11 +191,11 @@ export function peaceText(ms) {
   return m >= 60 && m % 60 === 0 ? `${m / 60} uur` : m >= 60 ? `${(m / 60).toFixed(1).replace('.', ',')} uur` : `${m} min`;
 }
 
+// balk bovenaan: aftellen tot de start of tot het einde van je vrede; daarna niets (het seizoen heeft geen einde)
 export function phaseHtml(w, now, peaceEnd) {
   if (w.phase === 'lobby') return { cls: 'lobby', html: `${icon('hourglass')} Start over <span class="timer" data-end="${w.startAt}"></span>` };
-  if (w.phase === 'war' && now < peaceEnd) return { cls: 'prep', html: `${icon('dove')} Vrede · nog <span class="timer" data-end="${peaceEnd}"></span>` };
-  if (w.phase === 'war') return { cls: 'war', html: `${icon('swords')} Oorlog! · nog <span class="timer" data-end="${w.warEnd}"></span>` };
-  return { cls: 'ended', html: `${icon('flag')} Seizoen voorbij` };
+  if (now < peaceEnd) return { cls: 'prep', html: `${icon('dove')} Vrede · nog <span class="timer" data-end="${peaceEnd}"></span>` };
+  return null;
 }
 
 // ---------- bouwbalk ----------
@@ -1704,8 +1704,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   if (kind === 'trade') html += `<span>Totaal <b>${fmt(Object.values(res).reduce((a, b) => a + b, 0))}</b></span>`;
   if ((kind === 'attack' || kind === 'scout') && target.kind === 'town') {
     const peace = Math.max(d.me.peaceEnd, target.peaceEnd || 0);
-    if (app.now() + ms > d.world.warEnd) html += '<span class="req">Komt pas na het einde van het seizoen aan!</span>';
-    else if (app.now() + ms < peace) html += `<span class="req">${icon('dove')} Komt aan tijdens de vrede (die eindigt ${clockTime(peace - (app.offset || 0))}): dat mag niet.</span>`;
+    if (app.now() + ms < peace) html += `<span class="req">${icon('dove')} Komt aan tijdens de vrede (die eindigt ${clockTime(peace - (app.offset || 0))}): dat mag niet.</span>`;
   }
   return html;
 }
@@ -1937,9 +1936,7 @@ export function dmConvHtml(conv) {
 export function leaderboardHtml(app, lb) {
   const d = app.data;
   const max = Math.max(1, ...lb.teams.map((t) => t.score));
-  const ended = lb.phase === 'ended';
-  return `<h2>${icon('trophy')} ${ended ? 'Eindstand' : 'Ranglijst'}</h2>
-    ${ended && lb.teams[0] ? `<p class="outcome win">${icon('crown')} ${esc(lb.teams[0].name)} wint het seizoen!</p>` : ''}
+  return `<h2>${icon('trophy')} Ranglijst</h2>
     <h3>Teams</h3>
     ${lb.teams.map((t, i) => `<div class="teambar"><b>${i + 1}.</b><div class="tb"><i style="width:${(t.score / max) * 100}%;background:${t.color}"></i><span>${esc(t.name)} — ${t.members.map(esc).join(' & ')}</span></div><b>${fmt(t.score)}</b></div>`).join('')}
     <h3>Spelers</h3>
@@ -2015,7 +2012,7 @@ export function helpHtml(w, peaceEnd) {
     <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
     <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button></p>
     <div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>
-    <p>Het seizoen eindigt op <b>${f(w.warEnd)}</b>. Het team met de meeste punten wint.</p>
+    <p>Het seizoen heeft <b>geen vast einde</b>: je kan blijven bouwen en vechten. Hoe en wanneer het seizoen eindigt, wordt later bepaald.</p>
     <h3>1. Bouw je economie</h3>
     <ul><li>Je <b>dorpelingen</b> verzamelen voedsel, hout, steen en goud — ook als je offline bent.</li>
     <li>Elke grondstof heeft <b>werkplekken</b>: bouw boerderijen, houthakkerskampen, steengroeves en goudmijnen.</li>

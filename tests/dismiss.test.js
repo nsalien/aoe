@@ -91,7 +91,7 @@ test('ontslaan via de server: werkt thuis, niet tijdens een aanval op je stad', 
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, seed: 3, bots: 0 });
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 3, bots: 0 });
   const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
   db.raw.prepare("UPDATE towns SET state = json_set(state, '$.units.spear', 12, '$.units.archer', 4)").run();
   let r = await call('POST', '/dismiss', { units: { spear: 5, archer: 4 } }, a.cookie);

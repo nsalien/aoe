@@ -6,7 +6,7 @@
 
 import { BUILDINGS, AGES } from '../../public/shared/rules.js';
 import { maxBuilds, ensureTerritory, advance, raidNow } from '../../public/shared/sim.js';
-import { loadTown, saveTown, gameTime, raidNotice, ConflictError } from './game.js';
+import { loadTown, saveTown, raidNotice, ConflictError } from './game.js';
 
 const enc = new TextEncoder();
 
@@ -256,7 +256,7 @@ export async function notifyRaids(db, world, now, max = 2) {
     const town = await loadTown(db, r.id);
     if (!town) continue;
     ensureTerritory(town.state, town.id);
-    advance(town.state, gameTime(world, now), world.speed);
+    advance(town.state, now, world.speed);
     const raid = raidNow(town.state);
     const tell = !!(raid && !raid.told && !raid.battle && now < raid.at);
     if (raid) raid.told = 1;

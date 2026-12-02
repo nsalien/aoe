@@ -218,7 +218,7 @@ function showAuth(msg) {
   let html = msg || '';
   if (w && !msg) {
     const peace = `${UI.icon('dove')} Nieuwe spelers krijgen ${UI.peaceText(w.peaceMs)} vrede.`;
-    const phase = { lobby: `Het seizoen start op <b>${f(w.startAt)}</b>. ${peace}`, war: `${UI.icon('swords')} Oorlog tot <b>${f(w.warEnd)}</b>! ${peace}`, ended: `${UI.icon('flag')} Het seizoen is afgelopen.` }[w.phase];
+    const phase = { lobby: `Het seizoen start op <b>${f(w.startAt)}</b>. ${peace}`, war: `${UI.icon('swords')} Het seizoen is bezig. ${peace}` }[w.phase];
     html = `${phase}<br>${app.info.players} heerser(s) in de vallei · teams van ${w.teamSize}`;
     $('#joinCodeRow').hidden = !w.needsCode;
   }
@@ -343,15 +343,11 @@ function maybeShowIntro() {
   if (!store.get(key)) {
     store.set(key, 1);
     openModal('help');
-  } else if (app.data.world.phase === 'ended' && !store.get(`${key}-end`)) {
-    store.set(`${key}-end`, 1);
-    openModal('leaderboard');
   }
 }
 
 // ---------- spelstatus ----------
 function applyState(data, first = false) {
-  const prevPhase = app.data && app.data.world.phase;
   const prevTeam = app.data && app.data.me.teamId;
   app.data = data;
   // van clan gewisseld (ook als de andere kant je verzoek aanvaardde of je clan je buitenzette): bondgenoten en kaart opnieuw
@@ -370,9 +366,6 @@ function applyState(data, first = false) {
   town.setTown(data.town.id, data.team.color);
   computeLive(true);
   world.setMarches(data.marches);
-  if (prevPhase && prevPhase !== data.world.phase) {
-    if (data.world.phase === 'ended') { toast('Het seizoen is voorbij!', '', 'flag'); openModal('leaderboard'); }
-  }
   // nieuwe rapporten
   if (data.unseenReports > app.seenReports) toast(`${data.unseenReports - app.seenReports} nieuw(e) rapport(en)`, '', 'scroll');
   app.seenReports = data.unseenReports;
@@ -510,7 +503,7 @@ function computeLive(force) {
   const d = app.data;
   if (!d) return;
   const s = structuredClone(d.town.state);
-  advance(s, Math.min(app.now(), d.world.warEnd), d.world.speed);
+  advance(s, app.now(), d.world.speed);
   s._away = d.awayPop;
   app.live = s;
   const sig = [
@@ -595,7 +588,7 @@ function tick() {
     toast('Je vrede is voorbij! Je kan nu vijandelijke steden aanvallen, en zij jou.', 'err', 'swords');
     renderAll();
   }
-  if ((w.phase === 'war' && now >= w.warEnd) || (w.phase === 'lobby' && now >= w.startAt)) {
+  if (w.phase === 'lobby' && now >= w.startAt) {
     w.phase = 'x';
     refresh();
   }
@@ -709,6 +702,8 @@ function renderResBar() {
 function renderPhase() {
   const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd);
   const el = $('#phase');
+  el.hidden = !p; // na je vrede: geen balk (het seizoen heeft geen einde)
+  if (!p) return;
   el.className = `phase ${p.cls}`;
   setHTML(el, p.html);
 }
@@ -822,7 +817,7 @@ const fieldQueue = [];
 let fieldBusy = false;
 
 function applyFieldOp(s, op) {
-  advance(s, Math.min(op.at, app.data.world.warEnd), app.data.world.speed);
+  advance(s, op.at, app.data.world.speed);
   if (op.action === 'send') return doFieldSend(s, op.spec || {}, op.from, op.to, op.target, op.at, op.pace);
   if (op.action === 'split') return doFieldSplit(s, op.id, op.units, op.to, op.target, op.at, op.pace);
   return doFieldOrder(s, op.id, op.to, op.target, op.at, op.pace);

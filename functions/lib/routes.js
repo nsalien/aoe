@@ -10,7 +10,7 @@ import {
   destroySession, validateName, validatePassword,
 } from './auth.js';
 import {
-  getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, gameTime, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo,
+  getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo,
   battleView, setBattleMode, battleOrder, myBattles, startPractice, startRaid,
   freshCampState, loadReplay, turnBack,
 } from './game.js';
@@ -81,7 +81,6 @@ export async function handle(context) {
     if (r.active) {
       const phase = phaseOf(ctx.world, now);
       if (phase === 'lobby') throw new GameError('Het spel is nog niet begonnen.');
-      if (phase === 'ended') throw new GameError('Het seizoen is afgelopen.');
     }
     const res = await r.fn(ctx);
     // computerspelers: zonder cron-worker komt bij gewone verzoeken telkens één bot aan de beurt (na het antwoord)
@@ -121,7 +120,6 @@ route('GET', '/info', { noWorld: true, process: false }, async ({ world, now, db
 
 route('POST', '/register', { process: false }, async ({ request, db, world, now }) => {
   const body = await readJson(request);
-  if (phaseOf(world, now) === 'ended') throw new GameError('Het seizoen is afgelopen.');
   if (world.join_code && !safeEqual(String(body.joinCode || '').trim(), world.join_code)) {
     throw new GameError('Verkeerde deelnamecode.');
   }
@@ -211,7 +209,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   ).bind(player.team_id, player.id).first();
   const state = JSON.parse(townRow.state);
   ensureTerritory(state, townRow.id);
-  advance(state, gameTime(world, now), world.speed);
+  advance(state, now, world.speed);
   const team = townRow.team_name != null ? { id: player.team_id, name: townRow.team_name, color: townRow.team_color } : null;
   const marches = (await db.prepare(
     `SELECT m.*, p.name AS player_name, ft.name AS from_name,
@@ -291,12 +289,11 @@ route('GET', '/state', { auth: true }, async (ctx) => {
 });
 
 route('GET', '/map', { auth: true }, async ({ db, world, now }) => {
-  const t = gameTime(world, now);
   const towns = (await db.prepare(
     'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
   ).all()).results.map((r) => {
     // geen volledige advance() per stad (te veel rekentijd): enkel afgewerkte bouwwerken (tijdperk, niveaus, punten)
-    const s = settleBuilds(JSON.parse(r.state), t);
+    const s = settleBuilds(JSON.parse(r.state), now);
     return {
       id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, teamId: r.team_id, civ: s.civ,
       online: !r.bot && now - r.last_seen < 5 * 60000, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null,
@@ -316,14 +313,13 @@ route('GET', '/map', { auth: true }, async ({ db, world, now }) => {
 });
 
 route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
-  const t = gameTime(world, now);
   const rows = (await db.prepare(
     'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?',
   ).bind(player.team_id).all()).results;
   const members = rows.map((r) => {
     const s = JSON.parse(r.state);
     ensureTerritory(s, r.id);
-    advance(s, t, world.speed);
+    advance(s, now, world.speed);
     const res = {};
     for (const k of RES) res[k] = Math.floor(s.res[k]);
     return {
@@ -339,50 +335,40 @@ route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
 
 // ---------- clans: verlaten, uitnodigen, toetreding vragen, antwoorden, een verrader buitenzetten ----------
 
-function clanOpen(world, now) {
-  if (phaseOf(world, now) === 'ended') throw new GameError('Het seizoen is afgelopen.');
-}
-
 route('POST', '/clan/leave', { auth: true, process: false }, async ({ db, world, player, request, now }) => {
-  clanOpen(world, now);
   const body = await readJson(request);
   const team = await switchClan(db, world, player, null, now, { self: true, name: body.name });
   return json({ ok: true, team, msg: `Je hebt ${team.left} verlaten. Je zit nu alleen in ${team.name}.` });
 });
 
 route('POST', '/clan/invite', { auth: true, process: false }, async ({ db, world, player, request, now }) => {
-  clanOpen(world, now);
   const body = await readJson(request);
   return json({ ok: true, ...(await inviteToClan(db, world, player, int(body.player), now)) });
 });
 
 route('POST', '/clan/request', { auth: true, process: false }, async ({ db, world, player, request, now }) => {
-  clanOpen(world, now);
   const body = await readJson(request);
   return json({ ok: true, ...(await requestClan(db, world, player, int(body.team), now)) });
 });
 
 route('POST', '/clan/answer', { auth: true, process: false }, async ({ db, world, player, request, now }) => {
-  clanOpen(world, now);
   const body = await readJson(request);
   return json({ ok: true, ...(await answerInvite(db, world, player, int(body.id), body.accept === true, now)) });
 });
 
 route('POST', '/clan/kick', { auth: true, process: false }, async ({ db, world, player, request, now }) => {
-  clanOpen(world, now);
   const body = await readJson(request);
   return json({ ok: true, ...(await kickTraitor(db, world, player, int(body.player), now)) });
 });
 
 route('GET', '/leaderboard', { auth: true }, async ({ db, world, now }) => {
-  const t = gameTime(world, now);
   const rows = (await db.prepare(
     'SELECT t.id, t.state, t.name AS town, p.id AS pid, p.name, p.team_id, p.kill_pts, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
   ).all()).results;
   const teams = (await db.prepare('SELECT id, name, color FROM teams').all()).results;
   const vrows = (await db.prepare('SELECT player_id, lord_player FROM vassals').all()).results;
   const players = rows.map((r) => {
-    const s = settleBuilds(JSON.parse(r.state), t); // zie /map: geen volledige advance() per stad
+    const s = settleBuilds(JSON.parse(r.state), now); // zie /map: geen volledige advance() per stad
     const build = townScore(s);
     return { id: r.pid, name: r.name, town: r.town, teamId: r.team_id, build, kills: r.kill_pts, score: build + r.kill_pts, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null };
   });
@@ -537,7 +523,7 @@ route('POST', '/field', { auth: true, active: true }, async (ctx) => {
     const errors = [];
     for (const op of ops) {
       const at = Math.max(clampAt(op.at), s.t);
-      advance(s, gameTime(ctx.world, at), ctx.world.speed);
+      advance(s, at, ctx.world.speed);
       try { fieldOp(s, op, at); } catch (e) {
         if (!(e instanceof GameError)) throw e;
         errors.push(e.message);
@@ -561,7 +547,6 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const kind = String(body.kind);
   if (!['attack', 'scout', 'support', 'trade'].includes(kind)) throw new GameError('Ongeldige opdracht.');
-  const { warEnd } = worldTimes(world);
   const home = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(player.id).first();
   const homeTech = JSON.parse(home.state).tech || null;
 
@@ -602,7 +587,6 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   if (units.noble && kind !== 'attack' && kind !== 'support') throw new GameError('Een edelman gaat enkel mee met een aanval of als versterking.');
   const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units, homeTech);
   const dur = travelMs(world, home, target, speed);
-  if ((kind === 'attack' || kind === 'scout') && now + dur > warEnd) throw new GameError('Je leger zou pas na het einde van het seizoen aankomen.');
   if ((kind === 'attack' || kind === 'scout') && tkind === 'town') {
     const why = peaceBlock(world, player.created_at, target.created_at, now, now + dur);
     if (why) throw new GameError(why);
@@ -913,9 +897,8 @@ function readTimes(body, w) {
     if (!Number.isFinite(t)) throw new GameError('Ongeldige startdatum.');
     out.start_at = t;
   }
-  // prep_ms = vrede per speler vanaf zijn start, war_ms = lengte van het hele seizoen
+  // prep_ms = vrede per speler vanaf zijn start (het seizoen zelf heeft geen einde meer: war_ms wordt niet gebruikt)
   if (body.peaceHours !== undefined && body.peaceHours !== '') out.prep_ms = Math.round(Number(body.peaceHours) * 3600000);
-  if (body.seasonDays !== undefined && body.seasonDays !== '') out.war_ms = Math.round(Number(body.seasonDays) * 86400000);
   if (body.speed !== undefined && body.speed !== '') out.speed = Math.min(1000, Math.max(0.1, Number(body.speed)));
   if (body.teamSize !== undefined && body.teamSize !== '') out.team_size = Math.min(8, Math.max(1, int(body.teamSize)));
   if (body.joinCode !== undefined) out.join_code = String(body.joinCode).trim() || null;
@@ -923,14 +906,14 @@ function readTimes(body, w) {
   if (body.bots !== undefined && body.bots !== '') out.bots = Math.max(0, Math.min(BOT_MAX, int(body.bots)));
   if (body.botLevel !== undefined && body.botLevel !== '') out.bot_level = Math.max(1, Math.min(3, int(body.botLevel)));
   if ('prep_ms' in out && !(out.prep_ms >= 0)) throw new GameError('Ongeldige waarde voor de vrede.');
-  for (const k of ['war_ms', 'speed']) if (k in out && !(out[k] > 0)) throw new GameError(`Ongeldige waarde voor ${k}.`);
+  if ('speed' in out && !(out.speed > 0)) throw new GameError('Ongeldige waarde voor speed.');
   return { ...w, ...out };
 }
 
 route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   const body = await readJson(request);
   const w = readTimes(body, {
-    start_at: now, prep_ms: 24 * 3600000, war_ms: 28 * 86400000, speed: 1, team_size: 2, join_code: null, bots: 4, bot_level: 2,
+    start_at: now, prep_ms: 24 * 3600000, war_ms: 0 /* ongebruikt: het seizoen heeft geen einde */, speed: 1, team_size: 2, join_code: null, bots: 4, bot_level: 2,
   });
   const seed = int(body.seed) || Math.floor(Math.random() * 1e9);
   const size = WORLD_SIZE;
@@ -956,8 +939,8 @@ route('POST', '/admin/update', { admin: true }, async ({ db, request, now }) => 
   const cur = await getWorld(db);
   if (!cur) throw new GameError('Er is nog geen wereld.');
   const w = readTimes(body, cur);
-  await db.prepare('UPDATE world SET start_at = ?, prep_ms = ?, war_ms = ?, speed = ?, team_size = ?, join_code = ?, bots = ?, bot_level = ? WHERE id = 1')
-    .bind(w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, w.bots ?? 0, w.bot_level ?? 2).run();
+  await db.prepare('UPDATE world SET start_at = ?, prep_ms = ?, speed = ?, team_size = ?, join_code = ?, bots = ?, bot_level = ? WHERE id = 1')
+    .bind(w.start_at, w.prep_ms, w.speed, w.team_size, w.join_code, w.bots ?? 0, w.bot_level ?? 2).run();
   await ensureBots(db, await getWorld(db), now, 5);
   return json({ ok: true, world: worldInfo(w, now) });
 });

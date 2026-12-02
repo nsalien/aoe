@@ -35,7 +35,7 @@ async function world() {
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
-  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, seasonDays: 28, teamSize: 2, seed: 11, bots: 0 })).status, 200);
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0 })).status, 200);
   const P = {};
   for (const [n, townName] of [['Anna'], ['Bert'], ['Cas', 'Johannes Paulus  II'], ['Dirk']]) {
     const r = await call('POST', '/register', { name: n, password: 'geheim123', civ: 'greek', townName });

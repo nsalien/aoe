@@ -6,7 +6,7 @@
 #   `npm test` (tests/headers.test.js) zegt welke hash hier moet komen.
 # - Lettertypes komen van Google Fonts; verder praat het spel enkel met zijn eigen server.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tiaOBcckr/qKpEGrDgTAWVZ3rcLDyf/4J6uRWEC+DK4=' 'sha256-jVoAKArJZ3LsSKngdz64gVf47UeIN+LHCvgv1azLZA4=' 'sha256-lfZ2Rq7vE8CUhx/44XcUCN0lEdiPkHWGC4shKBLnZK4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tiaOBcckr/qKpEGrDgTAWVZ3rcLDyf/4J6uRWEC+DK4=' 'sha256-CLKFQRuTUqYCHs9hxK+DVPRZv30xQQ4/PQloRWr/I/s=' 'sha256-lfZ2Rq7vE8CUhx/44XcUCN0lEdiPkHWGC4shKBLnZK4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
