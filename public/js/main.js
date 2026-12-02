@@ -1615,6 +1615,8 @@ const actions = {
   team() { openModal('team'); },
   leaderboard() { openModal('leaderboard'); },
   help() { openModal('help'); },
+  // in de hulp: naar een stuk springen (bv. de wiki met alle gebouwen)
+  helpJump(el) { const t = document.getElementById(el.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   news() { openModal('updates'); },
   closeModal,
   async logout() {
