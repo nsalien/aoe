@@ -13,6 +13,29 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 20,
+    at: '2026-12-02T13:15:00+01:00',
+    tag: 'Gevechten',
+    icon: 'flag',
+    title: 'Je troepen doen nu wat je vraagt',
+    intro: 'Stuurde je in een slag ruiters naar de schutters achteraan, dan bleven ze vaak hangen bij de eerste vijanden die ze '
+      + 'tegenkwamen, en opnieuw klikken hielp niet. Dat is opgelost: een bevel wordt uitgevoerd tot het klaar is.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'swords',
+        ul: [
+          'Tik je op een <b>vijand</b>, dan valt je regiment <b>enkel dat regiment</b> aan. Onderweg slaan ze niemand anders, ook niet wie hen aanvalt. Zo kan je ruiters rond de linie sturen om de schutters achteraan uit te schakelen.',
+          'Stuur je troepen naar een <b>plek</b>, dan <b>lopen ze door</b> tot ze er zijn, in plaats van te blijven staan zodra er een vijand in de buurt komt.',
+          'Wijs je een <b>muur of poort</b> aan, dan blijven ze daarop beuken.',
+          'Staat het doelwit achter een muur, dan slaan ze eerst een bres en gaan ze daarna verder naar dat doelwit.',
+          'Klik je opnieuw op een ander doelwit, dan laten ze meteen los waar ze mee bezig waren.',
+          'Is het bevel klaar (aangekomen of het doelwit verslagen), of druk je op <b>Halt</b>, dan vechten ze weer tegen wie dichtbij komt. <b>Stormloop</b> blijft: op de dichtstbijzijnde vijand af.',
+          'Let op: een regiment dat op de vlucht slaat, luistert nog altijd niet tot het hergroepeert.',
+        ],
+      },
+    ],
+  },
+  {
     id: 19,
     at: '2026-12-02T10:15:00+01:00',
     tag: 'Seizoen',
