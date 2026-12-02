@@ -306,7 +306,7 @@ Object.assign(UNITS, {
     desc: 'Meester van het zwaard: dubbele aanval tegen de elite van andere volkeren.',
   }),
   yabusame: castle('yamato', {
-    name: 'Yabusame', type: 'rng', cost: { wood: 60, gold: 70 }, time: 300, pop: 2,
+    name: 'Yabusame', type: 'rng', cost: { wood: 60, gold: 70 }, time: 300, pop: 2, mount: true, // te paard: kan niet op een muur
     atk: 36, def: { inf: 22, cav: 22, rng: 30 }, speed: 17, carry: 140,
     desc: 'Boogschutter te paard en snelle plunderaar: draagt bijzonder veel buit.',
   }),

@@ -70,7 +70,8 @@ const isSiege = (k) => k === 'ram' || !!K(k).siege;
 // geschut: katapult en stenenwerper schieten van op afstand op muren, poorten en torens
 const isArt = (k) => !!K(k).artillery;
 const isCav = (k) => K(k).type === 'cav';
-const climbs = (k) => !isCav(k) && !isSiege(k); // mag op de muur
+// mag op de muur: enkel wie op twee benen loopt (geen ruiters, olifanten, wagens, schutters te paard of belegeringstuig)
+export const climbs = (k) => !isCav(k) && !isSiege(k) && !K(k).mount;
 const meleeK = (k) => !isRangedK(k) && k !== 'ram';
 export const mobile = (u) => u.k !== 'tower';
 const speedOf = (k) => FIELD.speed[k] || 1;
@@ -176,12 +177,13 @@ export function nav(st) {
   const { w, h } = st.box; const N = w * h;
   const wallAt = new Int16Array(N).fill(-1);
   st.walls.forEach((wl, k) => { if (wl.hp > 0) { const c = cellOf(st, wl.i + 0.5, wl.j + 0.5); if (c >= 0) wallAt[c] = k; } });
-  // 0 geblokkeerd, 1 vrij, 2 bos, 3 op de muur (enkel verdediger), 4 poort (enkel verdediger)
+  // 0 geblokkeerd, 1 vrij, 2 bos, 3 op de muur, 4 poort (enkel verdediger). Op de muur klim je enkel van binnenuit:
+  // de verdediger altijd, de aanvaller pas als hij binnen is (na een bres), en enkel voetvolk (zie canStep en climbs).
   const p0 = new Uint8Array(N); const p1 = new Uint8Array(N);
   for (let c = 0; c < N; c++) {
     const ch = st.grid[c];
     if (ch === '~' || ch === 'b' || ch === 'x') continue;
-    if ((ch === 'w' || ch === 'g') && wallAt[c] >= 0) { p1[c] = ch === 'g' ? 4 : st.enc ? 3 : 0; continue; }
+    if ((ch === 'w' || ch === 'g') && wallAt[c] >= 0) { p1[c] = ch === 'g' ? 4 : st.enc ? 3 : 0; p0[c] = ch === 'w' && st.enc ? 3 : 0; continue; }
     p0[c] = p1[c] = ch === 'f' ? 2 : 1;
   }
   n = { nv: st.nv, wallAt, p0, p1, ins: st.ins, w, h, N };
@@ -196,17 +198,19 @@ function canStep(nv, side, k, a, b) {
   const p = side ? nv.p1 : nv.p0;
   const pb = p[b];
   if (!pb) return false;
-  if (side === 1) {
-    if (pb === 3 && !climbs(k)) return false;
-    const pa = p[a];
-    // van de muur naar buiten springen (of van buiten op de muur klimmen) kan niet
-    if (pb === 3 && pa !== 3 && pa !== 4 && !inside(nv, a)) return false;
-    if (pa === 3 && pb !== 3 && pb !== 4 && !inside(nv, b)) return false;
+  const pa = p[a];
+  if (pb === 3) {
+    if (!climbs(k)) return false;
+    // van buiten op de muur klimmen kan niet (enkel via de binnenkant)
+    if (pa !== 3 && pa !== 4 && !inside(nv, a)) return false;
   }
+  // van de muur naar buiten springen kan niet
+  if (pa === 3 && pb !== 3 && pb !== 4 && !inside(nv, b)) return false;
   return true;
 }
-const standable = (nv, side, k, c) => c >= 0 && !!(side ? nv.p1 : nv.p0)[c] && (side === 0 || nv.p1[c] !== 3 || climbs(k));
-const onWall = (st, nv, u) => { const c = cellOf(st, u.x, u.y); return c >= 0 && u.s === 1 && nv.p1[c] === 3; };
+const standable = (nv, side, k, c) => c >= 0 && !!(side ? nv.p1 : nv.p0)[c] && ((side ? nv.p1 : nv.p0)[c] !== 3 || climbs(k));
+// staat deze soldaat (van eender welke kant) bovenop de muur?
+const onWall = (st, nv, u) => { if (u.k === 'tower') return false; const c = cellOf(st, u.x, u.y); return c >= 0 && (u.s ? nv.p1 : nv.p0)[c] === 3; };
 
 function labels(st, nv, side) {
   const lab = new Int16Array(nv.N).fill(-1);
@@ -327,7 +331,7 @@ function findPath(st, nv, side, k, sx, sy, gx, gy) {
       const b = ny * w + nx;
       if (closed[b] || !canStep(nv, side, k, a, b)) continue;
       if (dx && dy && (!canStep(nv, side, k, a, a + dx) || !canStep(nv, side, k, a, a + dy * w))) continue;
-      const ng = g[a] + D[2] * (p[b] === 2 ? 1.6 : 1);
+      const ng = g[a] + D[2] * (p[b] === 2 ? 1.6 : p[b] === 3 && side === 0 ? 3 : 1);
       if (ng < g[b]) { g[b] = ng; from[b] = a; push(ng + hf(b), b); }
     }
   }
@@ -647,7 +651,7 @@ export function createBattle(o) {
     const pr = proj(st, i + 0.5, j + 0.5);
     const ch = st.grid[c];
     if (ch === 'w' || ch === 'g' || ch === 'b' || ch === 'x' || inside(nv, c)) edge = Math.max(edge, pr);
-    if (nv.p0[c] && !inside(nv, c)) pmax = Math.max(pmax, pr);
+    if (nv.p0[c] && nv.p0[c] !== 3 && !inside(nv, c)) pmax = Math.max(pmax, pr);
   }
   // een brede strook aan de kant van de aanvaller, niet tegen de muur aan
   st.zmin = st.kind === 'field' ? FB.fieldGap : R3(Math.min(pmax - 3, Math.max(pmax - FB.zone, edge + 4)));
@@ -812,7 +816,7 @@ export function inZone(st, nv, side, c) {
   if (c < 0) return false;
   const { i, j } = cellXY(st, c);
   const cx = i + 0.5; const cy = j + 0.5;
-  if (side === 0) return !!nv.p0[c] && !inside(nv, c) && proj(st, cx, cy) >= st.zmin;
+  if (side === 0) return !!nv.p0[c] && nv.p0[c] !== 3 && !inside(nv, c) && proj(st, cx, cy) >= st.zmin;
   if (!nv.p1[c]) return false;
   if (st.kind === 'camp') return SQ(cx - st.plaza.x) + SQ(cy - st.plaza.y) <= 36;
   if (st.kind === 'field') return SQ(cx - st.plaza.x) + SQ(cy - st.plaza.y) <= 100 && proj(st, cx, cy) < 0.5;
@@ -1260,7 +1264,7 @@ function reachOf(st, nv, u, e) {
 function cover(st, nv, e) {
   const c = cellOf(st, e.x, e.y);
   if (c < 0) return 1;
-  if (e.s === 1 && nv.p1[c] === 3) return FB.wallCover;
+  if (onWall(st, nv, e)) return FB.wallCover;
   return nv.p0[c] === 2 ? FB.forestCover : 1;
 }
 
@@ -1311,19 +1315,20 @@ function damage(st, nv, u, e) {
   return d;
 }
 
-// kan u vijand e aanvallen (melee: niet op de muur en bereikbaar; schutters: altijd)
+// kan u vijand e aanvallen (melee: bereikbaar; schutters: altijd)
 function canHit(st, nv, u, e, uc) {
   if (e.hp <= 0 || e.s === u.s) return false;
   if (u.k === 'ram') return e.k === 'tower';
   if (u.k === 'tower') return mobile(e);
   if (isRangedK(u.k)) return true;
-  // schutters op de muur: enkel bereikbaar voor wie al binnen is (via de trap)
-  if (e.k !== 'tower' && onWall(st, nv, e) && !onWall(st, nv, u) && !(u.s === 0 && uc >= 0 && inside(nv, uc))) return false;
   const lab = u.s ? nv.lab1 : nv.lab0;
   const l = uc >= 0 ? lab[uc] : -1;
   if (l < 0) return false;
   const ec = cellOf(st, e.x, e.y);
   if (ec < 0) return false;
+  // wie op de muur staat, haal je enkel als je zelf naar boven kan: voetvolk, via de binnenkant van de muur.
+  // De aanvaller geraakt dus pas aan de verdedigers op de muur als hij binnen kan (een bres of een kapotte poort).
+  if (onWall(st, nv, e) && !onWall(st, nv, u)) return climbs(u.k) && lab[ec] === l;
   if (lab[ec] === l) return true;
   // naast een poort, toren of muur: bereikbaar als een buurtegel bij jouw gebied hoort
   const w = st.box.w;
@@ -1469,38 +1474,19 @@ function breakWall(st, w, bt) {
   for (const u of st.units) {
     if (u.hp <= 0 || !mobile(u)) continue;
     // wie op dit muurstuk stond, valt naar beneden
-    if (u.s === 1 && Math.floor(u.x) === w.i && Math.floor(u.y) === w.j) { u.hp = R3(u.hp - (st.fate ? fateCap(st, u, u.hp * 0.3) : u.hp * 0.3)); u.hx = u.x; u.hy = u.y; }
+    if (Math.floor(u.x) === w.i && Math.floor(u.y) === w.j) { u.hp = R3(u.hp - (st.fate ? fateCap(st, u, u.hp * 0.3) : u.hp * 0.3)); u.hx = u.x; u.hy = u.y; }
     u.path = null; u.np = 0; // de weg is veranderd
   }
   for (const r of st.regs) if (r.st === 'move' && r.gx != null) r.rp = 1; // route van het vaandel opnieuw zoeken
 }
 
 function fightUnit(st, nv, u, e, leash, bt, spd) {
-  const up = u.s === 0 && meleeK(u.k) && e.k !== 'tower' && onWall(st, nv, e); // de trap op, naar de schutters op de muur
-  const r = reachOf(st, nv, u, e) + (up ? 0.65 : 0);
-  if (dist(u, e) <= r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, e, bt); return 'hit'; }
+  // staat de vijand op de muur (en jij niet), dan eerst zelf de muur op: van beneden sla je hem niet
+  const up = meleeK(u.k) && onWall(st, nv, e) && !onWall(st, nv, u);
+  const r = reachOf(st, nv, u, e);
+  if (!up && dist(u, e) <= r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, e, bt); return 'hit'; }
   if (leash !== Infinity && SQ(e.x - u.hx) + SQ(e.y - u.hy) > leash * leash) return 'blocked';
-  if (up) {
-    const f = wallFoot(st, nv, u, e);
-    if (!f) return 'blocked';
-    return approach(st, nv, u, f.x, f.y, 0.05, spd) === 'blocked' ? 'blocked' : 'walk';
-  }
-  return approach(st, nv, u, e.x, e.y, r * 0.92, spd);
-}
-
-// de plek binnen de muur, aan de voet van het muurstuk waar vijand e staat (dichtst bij u)
-function wallFoot(st, nv, u, e) {
-  const ec = cellOf(st, e.x, e.y); const w = st.box.w;
-  const ei = Math.floor(e.x) + 0.5; const ej = Math.floor(e.y) + 0.5;
-  let best = null; let bd = Infinity;
-  for (const b of [ec + 1, ec - 1, ec + w, ec - w, ec + w + 1, ec + w - 1, ec - w + 1, ec - w - 1]) {
-    if (b < 0 || b >= nv.N || !nv.p0[b] || !inside(nv, b)) continue;
-    const { i, j } = cellXY(st, b);
-    const x = i + 0.5 + (ei - i - 0.5) * 0.35; const y = j + 0.5 + (ej - j - 0.5) * 0.35;
-    const d = SQ(x - u.x) + SQ(y - u.y);
-    if (d < bd) { bd = d; best = { x, y }; }
-  }
-  return best;
+  return approach(st, nv, u, e.x, e.y, up ? 0.05 : r * 0.92, spd);
 }
 
 function fightWall(st, nv, u, w, bt, spd, reg = null) {
@@ -2075,7 +2061,9 @@ function shove(st, nv, u, ox, oy) {
   if (b < 0) return;
   if (a !== b) {
     if (a < 0 || !canStep(nv, u.s, u.k, a, b)) return;
-    if (u.s === 1 && nv.p1[a] === 3 && nv.p1[b] !== 3) return; // niet van de muur duwen
+    const p = u.s ? nv.p1 : nv.p0;
+    if (p[a] === 3 && p[b] !== 3) return; // niet van de muur duwen
+    if (p[b] === 3 && p[a] !== 3) return; // en ook niet erop
   }
   u.x = R3(u.x + ox); u.y = R3(u.y + oy);
 }
