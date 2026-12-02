@@ -693,6 +693,8 @@ export function createBattle(o) {
   };
   add(0, o.att, 'att', sA);
   for (const grp of o.defGroups) add(1, grp.units, grp.key, sD);
+  // had de verdediger een leger? (dan is de slag gewonnen zodra dat verslagen is; torens slopen hoeft niet)
+  st.d0 = st.units.filter((u) => u.s === 1).length;
   // wachttorens van de verdediger
   for (const tw of st.towerDefs || []) {
     const L = Math.max(1, Math.min(TOWER.hp.length - 1, tw.level));
@@ -2092,9 +2094,11 @@ function judge(st, nv) {
   void nv;
   if (st.fate) { judgeFate(st, att, attFled, attNear, def, defFled, towers); return; }
   if (attNear && !defNear) st.cap += FB.tick; else st.cap = Math.max(0, st.cap - FB.tick);
-  // een leger dat helemaal op de vlucht slaat, heeft verloren (zoals in Rome: Total War)
+  // een leger dat helemaal op de vlucht slaat, heeft verloren (zoals in Rome: Total War). Is het leger van de verdediger
+  // verslagen (of op de vlucht), dan wint de aanvaller meteen: torens of gebouwen slopen hoeft niet. Had de verdediger
+  // geen leger (enkel muren en torens), dan moet de aanvaller tot op het plein geraken.
   if (!att || attFled === att) st.over = 1;
-  else if ((!def || defFled === def) && (!towers || attNear || def)) st.over = 0;
+  else if ((!def || defFled === def) && (st.d0 !== 0 || !towers || attNear)) st.over = 0;
   else if (st.cap >= FB.capMs) st.over = 0;
   else if ((st.n - st.ph1) * FB.tick >= FB.maxMs) st.over = 1;
 }
@@ -2105,7 +2109,7 @@ function judgeFate(st, att, attFled, attNear, def, defFled, towers) {
   const f = st.fate; const W = f.win;
   const done = !fateOwes(f, 1 - W) && !fateOwes(f, W);
   if (W === 0) {
-    if (done && (!att || ((!def || defFled === def) && (!towers || attNear || def)))) st.over = 0;
+    if (done && (!att || ((!def || defFled === def) && (st.d0 !== 0 || !towers || attNear)))) st.over = 0;
   } else if (done && (!att || attFled === att || (!def && !towers))) st.over = 1;
   if (st.over == null && (st.n - st.ph1) * FB.tick >= FATE.end) { fateSettle(st); st.over = W; }
 }
