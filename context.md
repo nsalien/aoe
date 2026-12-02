@@ -844,6 +844,17 @@ minuut een bot aan de beurt als niemand online is.
     - Tests in `tests/game.test.js` (muur, winst, splitsen + determinisme); twee oude tests kozen één soldaat om het hele
       regiment te bewegen en kiezen nu het hele regiment. Nagekeken in de browser op pc, gsm en liggend. Nieuwsartikel nr. 18.
 
+83. **Bevelen worden gevolgd** (gemeld 2/12: "ruiters die ik naar troepen achteraan stuur, vallen onderweg andere troepen aan;
+    blijf ik op de troepen achteraan klikken, dan blijven ze doen wat ze doen"). Oorzaak: onderweg sloeg elke soldaat wie binnen
+    `FB.melee` kwam (tak C in `actUnit`), `pickFoe` verkoos wie vlak naast hem stond, schutters schoten zonder doelwit binnen bereik
+    op eender wie, een lopend regiment bleef 'vastgepind' staan, en een nieuw bevel liet het oude doelwit (`u.tg`) niet los.
+    Nu: een bevel van de speler (`giveOrder`: lopen, vijand, muur; niet Stormloop of Halt) zet `r.po = 1` en wist `u.tg` van zijn
+    soldaten. Zolang `po` (en niet `hold`): geen tak C, aan een muur geen verweer, `pickFoe`/`shoot` enkel het doelregiment, niet
+    vastgepind. `resetReg` wist `po`; aangekomen of doelwit verslagen = bevel klaar (weer vrij vechten). Achter een muur: eerst
+    een bres, daarna terug naar het doelwit (`r.atr`). De computer (en replays) geven geen `giveOrder`: computer tegen computer
+    blijft exact gelijk (oefendorp, 8 richtingen, zelfde uitkomst). Proef: 8 ruiters op schutters achter 12 speerdragers: vroeger
+    96 slagen op speerdragers en 0 op schutters, nu 0 en 100 (schutters na 29 s verslagen). Test in `tests/game.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
