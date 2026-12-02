@@ -678,7 +678,7 @@ test('meerdere dorpelingen tegelijk op pad sturen', () => {
 });
 
 // ---------- belegeringen die je zelf bestuurt ----------
-import { createBattle, stepTo, giveOrder, queueOrder, battleOutcome, FB, nav, cellOf, FORMS, formsFor, slotOffsets, formDims, membersMap, _t as FBT } from '../public/shared/fieldbattle.js';
+import { createBattle, stepTo, giveOrder, queueOrder, battleOutcome, FB, nav, cellOf, FORMS, formsFor, slotOffsets, formDims, membersMap, climbs, _t as FBT } from '../public/shared/fieldbattle.js';
 
 // een stad in het IJzertijdperk met een stenen ring, een poort per kant en twee wachttorens
 function siegeTown({ walls = true } = {}) {
@@ -1204,6 +1204,51 @@ test('moed: wie zwaar verliest, slaat op de vlucht, luistert niet meer en hergro
   stepTo(st, st.t + 300);
   assert.equal(st.over, 1);
   assert.ok(battleOutcome(st).attLeft.spear > 0, 'wie vlucht, overleeft');
+});
+
+test('winst: alle verdedigers verslagen = gewonnen, ook al staan er nog torens en is het plein ver weg', () => {
+  const st = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: { spear: 2 } }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
+  assert.equal(st.d0, 2);
+  queueOrder(st, 0, null, { ready: true }, 0); queueOrder(st, 1, null, { ready: true }, 0);
+  stepTo(st, 500);
+  assert.equal(st.over, null);
+  for (const u of st.units.filter((x) => x.s === 1 && x.k === 'spear')) { u.hp = 0; u.died = st.n * FB.tick; }
+  stepTo(st, st.t + 200);
+  assert.equal(st.over, 0, 'gewonnen');
+  assert.ok(st.units.some((u) => u.k === 'tower' && u.hp > 0));
+  // zonder leger (enkel torens) moet de aanvaller wel tot op het plein
+  const empty = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: {} }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
+  assert.equal(empty.d0, 0);
+  queueOrder(empty, 0, null, { ready: true }, 0);
+  stepTo(empty, 3000);
+  assert.equal(empty.over, null, 'nog niet gewonnen');
+});
+
+test('muur: zonder bres geraakt de aanvaller niet aan de verdedigers op de muur; daarna klimt enkel voetvolk erop', () => {
+  const st = createBattle({ kind: 'town', att: { sword: 12, knight: 6, yabusame: 4 }, defGroups: [{ key: 'home', units: { archer: 8 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
+  let nv = nav(st);
+  const archers = st.units.filter((u) => u.s === 1 && u.k === 'archer');
+  assert.ok(archers.every((a) => nv.p1[cellOf(st, a.x, a.y)] === 3), 'de schutters staan op de muur');
+  // voor de aanvaller is de muur enkel van binnenuit bereikbaar: buiten en de muur zijn gescheiden
+  const wallC = cellOf(st, archers[0].x, archers[0].y);
+  assert.equal(nv.p0[wallC], 3);
+  assert.notEqual(nv.lab0[cellOf(st, -6.5, 5.5)], nv.lab0[wallC]);
+  assert.ok(!climbs('knight') && !climbs('yabusame') && !climbs('elephant') && !climbs('ram') && climbs('sword') && climbs('archer'), 'enkel wie op twee benen loopt');
+  let up = 0; const kinds = new Set();
+  for (let t = 0; t < FB.maxMs + 100000 && st.over == null; t += 500) {
+    stepTo(st, t);
+    nv = nav(st);
+    for (const u of st.units) {
+      if (u.s !== 0 || u.hp <= 0 || nv.p0[cellOf(st, u.x, u.y)] !== 3) continue;
+      assert.ok(st.walls.some((w) => w.hp <= 0), 'op de muur pas na een bres');
+      up++; kinds.add(u.k);
+    }
+  }
+  assert.ok(up > 0, 'het voetvolk klom op de muur');
+  assert.deepEqual([...kinds], ['sword'], 'ruiters en schutters te paard blijven beneden');
+  // gewonnen zodra de verdedigers verslagen zijn: de torens slopen hoeft niet
+  assert.equal(st.over, 0);
+  assert.equal(st.units.filter((u) => u.k === 'tower' && u.hp > 0).length, 2, 'de torens staan nog');
 });
 
 test('winst: alle verdedigers verslagen = gewonnen, ook al staan er nog torens en is het plein ver weg', () => {
