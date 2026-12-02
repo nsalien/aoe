@@ -248,7 +248,9 @@ Daarom:
   Toestanden: `hold`, `move`, `attack`/`charge` (`eng` = in gevecht), `wall`, `rout`. Groepen stellen zich op in slagorde (`groupPlan`),
   een getrokken lijn geeft richting en breedte (`fx, fy, w` → `fitWidth`). Schade: formatie, flank/rug en stormloop (`u.mv`) in `damage()`.
   Moed (`r.mo`): verliezen en flankaanvallen kosten moed, onder `FB.rout` vlucht het regiment naar `rallyPoint` en hergroepeert het na rust.
-  Bevelen gelden voor het hele regiment van de meegestuurde soldaten; vluchtende regimenten luisteren niet.
+  Bevelen gelden voor het hele regiment van de meegestuurde soldaten; vluchtende regimenten luisteren niet. Een bevel van de speler
+  (lopen, vijand, muur) zet `r.po`: tot het klaar is, slaan ze onderweg niemand anders (geen tak C in `actUnit`, `pickFoe`/`shoot`
+  enkel het doelwit, niet vastgepind); `resetReg` wist het. De computer gebruikt geen `giveOrder` en dus geen `po`.
   Bevelen gaan via `/battle/order` met de tik `at` in een wachtrij (`queueOrder`, `st.q`); de server rekent `FB.delay` achter op de
   klok zodat ze op dezelfde tik uitgevoerd worden als in de browser. De browser (`battleview.js` + `siegeview.js`, een `TownView`
   met `battleMode`) peilt `/battle?id=&have=t0` elke `FB.pollMs` (0,6 s; met `have` laat de server de vaste delen `grid`/`ins`/`meta`
