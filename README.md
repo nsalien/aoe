@@ -6,7 +6,7 @@ te spelen over **vier weken**:
 - **24 uur vrede per speler** — de eerste 24 uur na je start bouw je je economie op, train je troepen en versla je
   roverskampen. Niemand kan je aanvallen en jij kan zelf geen spelers aanvallen.
 - **Daarna oorlog** — vanaf dan mag je op eender welk moment vijandelijke steden aanvallen, verkennen en plunderen,
-  tot het einde van het seizoen. Wie later begint, krijgt ook 24 uur vrede.
+  zolang het seizoen loopt (er is voorlopig geen vast einde). Wie later begint, krijgt ook 24 uur vrede.
 - **Automatische bondgenoten** — wie zich inschrijft, wordt automatisch aan een team gekoppeld
   (standaard teams van 2). Bondgenoten starten naast elkaar, kunnen elkaar niet aanvallen,
   maar wel troepen en grondstoffen sturen en chatten.
@@ -100,7 +100,6 @@ Na ±2 minuten staat het spel op **https://rijken-van-de-vallei.pages.dev**.
 |---|---|---|
 | Startmoment | nu | Vóór de start kunnen spelers zich al inschrijven ("lobby"). |
 | Vrede per speler | 24 uur | Vanaf de start van een speler (of van het seizoen): geen aanvallen van of op die speler. |
-| Lengte seizoen | 28 dagen | Daarna is het seizoen voorbij en ligt de eindstand vast. |
 | Computerspelers | 4, normaal | Bots die hun stad uitbouwen, samenwerken in eigen clans en spelers aanvallen na hun vrede. Een mix van zwakke, gemiddelde en sterke bots die meegroeien met de echte spelers; het niveau schaalt ze allemaal (makkelijk 0,8×, sterk 1,2×). |
 | Spelsnelheid | 1 | Hoger = alles (bouwen, productie, marsen) gaat sneller. Handig om te testen. |
 | Spelers per team | 2 | Bepaalt hoeveel bondgenoten er automatisch gekoppeld worden. |

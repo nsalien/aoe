@@ -11,7 +11,11 @@ zodat een nieuwe sessie meteen verder kan. Werk het bij als je iets belangrijks 
 **Rijken van de Vallei** is een isometrisch browser-strategiespel in de stijl van Age of Empires, voor een kleine
 vriendengroep. Live op https://rijken-van-de-vallei.pages.dev (Cloudflare Pages + Pages Functions + D1, gratis plan).
 
-- Een **seizoen** duurt standaard 28 dagen (`world.war_ms`), daarna een eindstand. **Vrede is per speler**: de eerste
+- Een **seizoen** heeft **geen einde** (sinds 2/12, gevraagd: "verwijder de balk 'Oorlog! nog …' en de functie dat het spel
+  eindigt na die tijd; het spel gaat gewoon door, het einde wordt later bepaald"): `phaseOf` = enkel `lobby`/`war`,
+  `worldTimes` zonder `warEnd`, geen bevriezing van de tijd meer (`gameTime` is weg), geen 'Eindstand' of 'seizoen afgelopen',
+  `world.war_ms` wordt niet meer gebruikt (kolom blijft, NOT NULL; nieuwe werelden krijgen 0). Bovenaan staat enkel nog
+  'Start over …' (lobby) of 'Vrede · nog …' (je eigen vrede); daarna geen balk. **Vrede is per speler**: de eerste
   24 uur na zijn start (`world.prep_ms`; wie zich vóór de start inschreef: vanaf de start) kan niemand hem aanvallen en
   kan hij zelf geen spelers aanvallen. Daarna kan iedereen eender wanneer aanvallen. Rovers en barbaren altijd.
   (Vroeger: 3 weken vrede voor iedereen + 1 oorlogsweek; migratie `0004` zette het lopende seizoen om, zelfde einddatum.)
@@ -337,8 +341,8 @@ minuut een bot aan de beurt als niemand online is.
     figuurbeeld in een worker; daarna bewaard in de browser. Lichtrichting = die van de schaduwen in de stad.
 
 25. **Vrede per speler** (gevraagd: "vrede maar 24 uur nadat iemand begint, geen 3 weken; daarna eender wanneer
-    aanvallen"). Geen gezamenlijke vredestijd meer (fase is enkel nog `lobby`/`war`/`ended`). Beheer: "Vrede per speler
-    (uren)" en "Lengte seizoen (dagen)".
+    aanvallen"). Geen gezamenlijke vredestijd meer (fase is enkel nog `lobby`/`war`). Beheer: "Vrede per speler
+    (uren)" (de "Lengte seizoen" is weg sinds 2/12: het seizoen heeft geen einde).
 
 26. **Veldslagen zoals Rome: Total War** (gevraagd: "manueel gevecht doorlopen tot alles vlekkeloos is, formaties instellen").
     Nieuwe kern in `fieldbattle.js`: regimenten met formaties, vaandel en één route per regiment (voorheen liep elke soldaat los en
