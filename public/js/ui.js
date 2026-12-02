@@ -2099,7 +2099,10 @@ export function helpHtml(w, peaceEnd) {
     <b>Klaar</b> laat je gekozen troepen staan waar ze staan en wist de keuze. Met Shift of Ctrl voeg je er een toe. Op een gsm veeg je om rond te kijken.</li>
     <li><b>Bevelen</b>: tik (of klik rechts) op de <b>grond</b> om er in formatie heen te lopen, op een <b>vijand</b> om dat regiment aan te vallen, op een <b>muur of poort</b> om een bres te slaan.
     Meerdere regimenten stellen zich op in slagorde: voetvolk vooraan, schutters erachter, ruiters op de flanken.
-    <b>Stormloop</b> = op de dichtstbijzijnde vijand af, <b>Halt</b> = blijven staan en in formatie gaan.</li>
+    Ze <b>voeren je bevel uit tot het klaar is</b>: wie je op een vijand afstuurt, valt enkel die aan, en wie je ergens heen stuurt,
+    loopt door. Onderweg laten ze zich niet ophouden door andere vijanden (ook niet als die hen aanvallen). Is het bevel klaar
+    (aangekomen of het doelwit verslagen), dan vechten ze weer tegen wie in de buurt komt.
+    <b>Stormloop</b> = op de dichtstbijzijnde vijand af, <b>Halt</b> = blijven staan en in formatie gaan (en vechten tegen wie dichtbij komt).</li>
     <li><b>Lijn trekken</b>: sleep met de rechtermuisknop (op een gsm: knop <b>Lijn</b>, dan met je vinger). Daar komen ze te staan, zo breed als de lijn, met het front naar de vijand.
     De groene stippen tonen waar elke soldaat komt te staan.</li>
     <li><b>Formaties</b> (knoppen onderaan, of de toetsen 1 tot 5): <b>Linie</b> (breed, veel soldaten tegelijk in het gevecht), <b>Blok</b> (minder schade, moeilijk te flankeren, iets trager),

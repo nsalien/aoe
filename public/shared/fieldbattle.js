@@ -898,8 +898,11 @@ function setHome(st, nv, u, x, y, used, zone, side = null) {
   u.hx = R3(x); u.hy = R3(y);
 }
 
+// po = bevel van de speler (lopen, een vijand of een muur aanvallen): dat volgen ze tot het klaar is, zonder zich onderweg
+// door andere vijanden te laten ophouden. atr = het doelwit waar ze naar terugkeren na een bres (zie chase).
 function resetReg(r) {
   r.eng = 0; r.tr = 0; r.tu = 0; r.tw = -1; r.path = null; r.res = 0; r.chg = 0; r.rgx = null; r.rgy = null; r.spread = 0; r.pace = 0;
+  r.po = 0; r.atr = 0;
 }
 
 // een regiment meteen op zijn plaats zetten (opstelling): vaandel op (x, y), kijkend naar (fx, fy)
@@ -1237,16 +1240,19 @@ export function giveOrder(st, side, ids, o) {
   }
   if (o.stop) { for (const r of regs) reform(st, nv, r, M.get(r.id)); return; }
   if (o.charge) { for (const r of regs) regCharge(r); return; }
+  // vanaf hier: lopen, een vijand of een muur aanvallen. Dat volgen ze tot het klaar is (r.po), zonder onderweg te blijven
+  // hangen bij andere vijanden; wie nog met iemand anders bezig was, laat die los.
+  const obey = (r) => { r.po = 1; for (const u of M.get(r.id)) u.tg = null; };
   if (o.wall != null) {
     const w = st.walls[o.wall];
     if (!w || w.hp <= 0 || side !== 0) return;
-    for (const r of regs) regWall(r, o.wall, 2);
+    for (const r of regs) { regWall(r, o.wall, 2); obey(r); }
     return;
   }
   if (o.target != null) {
     const e = st.units.find((x) => x.id === o.target && x.hp > 0 && x.s !== side);
     if (!e) return;
-    for (const r of regs) regAttack(r, e);
+    for (const r of regs) { regAttack(r, e); obey(r); }
     return;
   }
   if (!(Number.isFinite(o.x) && Number.isFinite(o.y))) return;
@@ -1263,6 +1269,7 @@ export function giveOrder(st, side, ids, o) {
   const wside = sideAt(st, nv, x, y);
   for (const p of groupPlan(regs, M, x, y, face.x, face.y)) {
     regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, face.x, face.y, role(p.r.k) === 'siege' ? regSpeed(p.r) : pace, wside);
+    obey(p.r);
   }
 }
 
@@ -1561,15 +1568,17 @@ function fightWallFar(st, nv, u, w, bt, spd, reg = null) {
   approach(st, nv, u, wx, wy, r * 0.9, spd);
 }
 
-// schieten: liefst op het doelwit van het regiment, anders op de dichtstbijzijnde vijand binnen bereik
+// schieten: liefst op het doelwit van het regiment, anders op de dichtstbijzijnde vijand binnen bereik.
+// Gaf de speler een doelwit (r.po), dan enkel daarop.
 function shoot(st, nv, u, alive, byId, bt, r, M) {
+  const only = r.po && r.tr ? r.tr : 0;
   let e = u.tg != null ? byId.get(u.tg) : null;
-  if (e && (e.hp <= 0 || dist(u, e) > reachOf(st, nv, u, e) + 0.1 || fateSkip(st, u, e))) e = null;
+  if (e && (e.hp <= 0 || dist(u, e) > reachOf(st, nv, u, e) + 0.1 || fateSkip(st, u, e) || (only && e.sq !== only))) e = null;
   if (!e && (st.n + u.id) % 3 === 0) {
     const reach = reachOf(st, nv, u, null);
     const tl = r.tr ? M.get(r.tr) : null;
     if (tl) { let bd = SQ(reach); for (const x of tl) { const d = SQ(x.x - u.x) + SQ(x.y - u.y); if (x.hp > 0 && d <= bd && !fateSkip(st, u, x)) { bd = d; e = x; } } }
-    if (!e) e = pickEnemy(st, nv, u, alive, reach + 0.2);
+    if (!e && !only) e = pickEnemy(st, nv, u, alive, reach + 0.2);
   }
   u.tg = e ? e.id : null;
   if (!e) return false;
@@ -1578,11 +1587,12 @@ function shoot(st, nv, u, alive, byId, bt, r, M) {
 }
 
 // tegenstander in een gevecht van man tegen man: liefst iemand van het regiment dat je aanvalt,
-// maar wie vlak naast je staat, krijgt eerst een klap
+// maar wie vlak naast je staat, krijgt eerst een klap. Gaf de speler het doelwit (r.po), dan enkel iemand daarvan.
 function pickFoe(st, nv, u, alive, r, M, uc) {
   const tl = r.tr ? M.get(r.tr) : null;
   let best = null; let bd = Infinity;
   if (tl) for (const e of tl) { if (e.hp <= 0 || fateSkip(st, u, e)) continue; const d = SQ(e.x - u.x) + SQ(e.y - u.y); if (d < bd && canHit(st, nv, u, e, uc)) { bd = d; best = e; } }
+  if (r.po && r.tr) return best;
   const other = pickEnemy(st, nv, u, alive, 1.2);
   if (other && (!best || SQ(other.x - u.x) + SQ(other.y - u.y) < bd - 0.5)) best = other;
   return best || pickEnemy(st, nv, u, alive, 6);
@@ -1621,11 +1631,14 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
   const spd = speedOf(u.k) * (fxOf(r).speed || 1) * (r.sp || 1);
   let e = u.tg != null ? byId.get(u.tg) : null;
   if (e && (e.hp <= 0 || fateSkip(st, u, e))) e = null;
-  // A. op een muur of poort beuken (wie aangevallen wordt, verweert zich)
+  // een bevel van de speler (lopen, dit doelwit, deze muur) gaat voor: onderweg slaan ze niet op andere vijanden
+  const po = !!r.po && r.st !== 'hold';
+  if (po && e && r.tr && e.sq !== r.tr) e = null;
+  // A. op een muur of poort beuken (wie aangevallen wordt, verweert zich; niet als de speler deze muur aanwees)
   if (r.st === 'wall') {
     const w = st.walls[r.tw];
     if (w && w.hp > 0) {
-      if (!ranged && u.k !== 'ram') {
+      if (!ranged && u.k !== 'ram' && !po) {
         if (e && dist(u, e) > FB.melee + 0.4) e = null;
         if (!e && (st.n + u.id) % 3 === 0) e = pickEnemy(st, nv, u, alive, FB.melee + 0.25);
         if (e) { u.tg = e.id; fightUnit(st, nv, u, e, Infinity, bt, spd); return; }
@@ -1647,8 +1660,8 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
       if (e) { u.tg = e.id; if (fightUnit(st, nv, u, e, Infinity, bt, spd) !== 'blocked') return; }
       u.tg = null;
     }
-  } else if (!ranged && u.k !== 'ram') {
-    // C. op je plek of onderweg: wie te dichtbij komt, krijgt klappen
+  } else if (!ranged && u.k !== 'ram' && !po) {
+    // C. op je plek of onderweg: wie te dichtbij komt, krijgt klappen (niet onderweg naar een bevel van de speler)
     const holding = r.st === 'hold';
     const from = holding ? { x: u.hx, y: u.hy } : u;
     const R = holding ? FB.hold : FB.melee + 0.25;
@@ -1710,7 +1723,7 @@ function chase(st, nv, r, list, tc) {
     if (lp && lp.blk && !isRangedK(r.k) && r.s === 0 && st.walls.some((w) => w.hp > 0)) {
       // achter de muur: eerst een bres slaan
       const k = breachWall(st, nv, nearestTo(list, tc), tc);
-      if (k >= 0) { regWall(r, k, 1); return; }
+      if (k >= 0) { const atr = r.po ? r.tr : 0; regWall(r, k, 1); if (atr) { r.po = 1; r.atr = atr; } return; }
     }
     r.path = lp && lp.pts.length ? lp.pts.map((p) => [p[0], p[1]]) : [[R3(tc.x), R3(tc.y)]];
     if (from !== null && (from.x !== r.x || from.y !== r.y)) { r.x = R3(from.x); r.y = R3(from.y); }
@@ -1821,25 +1834,30 @@ function regTick(st, nv, r, list, M, alive, byId) {
   if (role(r.k) !== 'siege' && r.mo < (r.bl ? PRIEST.rout : FB.rout) && (!st.fate || fateMayRout(st, r))) { regRout(st, r, list, M); r.m = m; return; }
   if (r.mo < 100 && !list.some((u) => fought(st, u, 3000))) r.mo = R3(Math.min(100, r.mo + 0.15 * (r.bl ? PRIEST.regen : 1)));
   if (r.st === 'move') {
-    if (r.rp) { r.rp = 0; regMove(st, nv, r, list, r.res ? r.rgx : r.gx, r.res ? r.rgy : r.gy, r.fx, r.fy, r.pace); return; }
+    if (r.rp) { const po = r.po; r.rp = 0; regMove(st, nv, r, list, r.res ? r.rgx : r.gx, r.res ? r.rgy : r.gy, r.fx, r.fy, r.pace); r.po = po; return; }
     // vastgepind: veel soldaten in een gevecht van man tegen man → het regiment blijft staan en vecht
-    if (role(r.k) !== 'siege') {
+    // (niet als de speler ze hierheen stuurde: dan lopen ze door)
+    if (role(r.k) !== 'siege' && !r.po) {
       let pinned = 0;
       for (const u of list) if (u.tg != null && fought(st, u, 1200)) pinned++;
       if (pinned * 5 >= m * 2) { reform(st, nv, r, list); return; }
     }
     if (advanceAnchor(st, r, list)) {
       r.st = 'hold';
+      const po = r.po; r.po = 0; // aangekomen: het bevel is uitgevoerd
       if (r.res && r.s === 0 && st.walls.some((w) => w.hp > 0)) {
         const k = breachWall(st, nv, nearestTo(list, { x: r.x, y: r.y }), { x: r.rgx, y: r.rgy });
-        if (k >= 0) regWall(r, k, 0); else r.res = 0;
+        if (k >= 0) { regWall(r, k, 0); r.po = po; } else r.res = 0;
       }
     }
   } else if (r.st === 'wall') {
     const w = st.walls[r.tw];
     if (!w || w.hp <= 0) {
-      if (r.res && r.rgx != null) regMove(st, nv, r, list, r.rgx, r.rgy, r.fx, r.fy, r.pace || regSpeed(r));
-      else if (r.chg) regCharge(r);
+      const po = r.po; const atr = r.atr;
+      if (r.res && r.rgx != null) { regMove(st, nv, r, list, r.rgx, r.rgy, r.fx, r.fy, r.pace || regSpeed(r)); r.po = po; } else if (atr && (M.get(atr) || []).some((x) => x.hp > 0)) {
+        // de bres is er: terug naar het doelwit dat de speler aanwees
+        regAttack(r, { k: '', sq: atr }); r.po = 1;
+      } else if (r.chg) regCharge(r);
       else reform(st, nv, r, list);
       return;
     }
