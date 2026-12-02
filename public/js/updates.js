@@ -13,6 +13,27 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 19,
+    at: '2026-12-02T10:15:00+01:00',
+    tag: 'Seizoen',
+    icon: 'flag',
+    title: 'Het seizoen gaat gewoon door',
+    intro: 'De balk "Oorlog! · nog …" bovenaan is weg, en het seizoen stopt niet meer na een vast aantal dagen. '
+      + 'Je kan dus rustig verder bouwen, je leger uitbreiden en aanvallen.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'hourglass',
+        ul: [
+          'Er is <b>geen vaste einddatum</b> meer: het spel bevriest niet en er komt geen eindstand op een bepaalde dag.',
+          'Hoe en wanneer het seizoen eindigt, wordt <b>later bepaald</b>. Je hoort het dan hier in het nieuws.',
+          'Bovenaan zie je enkel nog hoelang je eigen <b>vrede</b> duurt (de eerste 24 uur na je start). Daarna is de balk weg.',
+          'Een leger dat lang onderweg is, mag altijd vertrekken: er is geen "komt pas na het einde van het seizoen aan" meer.',
+          'De <b>ranglijst</b> blijft gewoon bijhouden wie er voorstaat.',
+        ],
+      },
+    ],
+  },
+  {
     id: 18,
     at: '2026-12-02T08:30:00+01:00',
     tag: 'Gevechten',
