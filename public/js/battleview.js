@@ -1,9 +1,11 @@
 // Belegering die je zelf bestuurt (of bekijkt). De server is de baas over het verloop; de browser rekent
 // tussen twee peilingen exact hetzelfde verder (fieldbattle.js is deterministisch) zodat alles vloeiend beweegt.
 // Je eigen bevelen gaan meteen in, met het tijdstip (tik) waarop je tikte; de server voert ze op dezelfde tik uit.
-// Je bestuurt regimenten (zoals in Rome: Total War): een kaartje of een tik op een soldaat kiest zijn hele eenheid.
+// Je bestuurt regimenten (zoals in Rome: Total War). Kiezen gaat zoals in je stad: 1 tik op een soldaat = enkel die troep
+// (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
+// je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
 import { UNITS } from '../shared/rules.js';
-import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay } from '../shared/fieldbattle.js';
+import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, climbs, isRangedK } from '../shared/fieldbattle.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
 import { setHTML } from './dom.js';
@@ -63,7 +65,8 @@ export class BattleView {
     this.bottom = this.root.querySelector('.bt-bottom');
     this.hint = this.root.querySelector('.bt-hint');
     this.resultEl = this.root.querySelector('.bt-result');
-    this.sel = new Set(); // gekozen regimenten (id)
+    this.selU = new Set(); // gekozen soldaten (id)
+    this.sel = new Set(); // hun regimenten (id), afgeleid uit selU (zie syncSel)
     this.targets = new Set();
     this.prev = new Map(); // positie één tik eerder (voor vloeiende beweging)
     this.offs = new Map(); // verschil met wat er op het scherm stond toen de server iets anders zei (vervaagt)
@@ -84,7 +87,7 @@ export class BattleView {
     if (this.rp) { this.rp = null; this.root.classList.remove('replay'); }
     if (this.id !== id) {
       this.routs = new Map();
-      this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.sel.clear(); this.prev.clear(); this.offs.clear(); this.pending = [];
+      this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = [];
       this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
     }
     this.root.hidden = false;
@@ -99,7 +102,7 @@ export class BattleView {
   // een replay bekijken: geen server meer nodig, de browser speelt de slag zelf na (eigen klok, pauze, sneller)
   showReplay(rec) {
     clearInterval(this.pollTimer); this.pollTimer = null;
-    this.routs = new Map(); this.sel.clear(); this.prev.clear(); this.offs.clear(); this.pending = [];
+    this.routs = new Map(); this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = [];
     this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
     this.id = `replay:${rec.id ?? rec.at}`; this.fixed = null; this.srv = null;
     const speed = this.rp ? this.rp.speed : (this.rpSpeed || 2);
@@ -202,7 +205,7 @@ export class BattleView {
         const dx = old.x - p.x; const dy = old.y - p.y;
         if (dx * dx + dy * dy > 0.0004 && dx * dx + dy * dy < 9) this.offs.set(u.id, { x: dx, y: dy });
       }
-      for (const id of [...this.sel]) if (!this.regAlive(id)) this.sel.delete(id);
+      this.syncSel();
       this.watchMorale(ns);
       this.view.setBattle(ns);
     }
@@ -222,7 +225,7 @@ export class BattleView {
         this.flashHint(now ? `Je regiment ${name} slaat op de vlucht! Na een tijdje rust hergroepeert het.` : `Je regiment ${name} hergroepeert en luistert weer.`);
       }
       this.routs.set(r.id, now);
-      if (now) this.sel.delete(r.id);
+      if (now && this.sel.has(r.id)) { for (const u of st.units) if (u.sq === r.id) this.selU.delete(u.id); this.syncSel(); }
     }
   }
 
@@ -253,9 +256,30 @@ export class BattleView {
     for (const u of st.units) if (u.s === this.side && u.hp > 0 && u.sq) alive.add(u.sq);
     return st.regs.filter((r) => alive.has(r.id));
   }
-  selIds() { return this.state ? this.state.units.filter((u) => u.hp > 0 && this.sel.has(u.sq)).map((u) => u.id) : []; }
-  selectAll() { this.sel = new Set(this.myRegs().map((r) => r.id)); }
-  selectKind(k) { this.sel = new Set(this.myRegs().filter((r) => r.k === k).map((r) => r.id)); }
+  // ---------- kiezen (zoals in je stad) ----------
+  myUnits() { return this.state ? this.state.units.filter((u) => u.s === this.side && u.hp > 0 && u.sq && mobile(u)) : []; }
+  selIds() { return this.myUnits().filter((u) => this.selU.has(u.id)).map((u) => u.id); }
+  isSel(u) { return this.selU.has(u.id); }
+  // de gekozen regimenten volgen uit de gekozen soldaten (ook als een soldaat net apart ging of sneuvelde)
+  syncSel() {
+    const sel = new Set(); const keep = new Set();
+    for (const u of this.myUnits()) if (this.selU.has(u.id)) { keep.add(u.id); sel.add(u.sq); }
+    this.selU = keep; this.sel = sel;
+  }
+  setSelUnits(list) { this.selU = new Set(list.map((u) => u.id)); this.syncSel(); }
+  clearSel() { this.selU = new Set(); this.sel = new Set(); }
+  selectAll() { this.setSelUnits(this.myUnits()); }
+  selectKind(k) { this.setSelUnits(this.myUnits().filter((u) => u.k === k)); }
+  selectReg(sq) { this.setSelUnits(this.members(sq)); }
+  // is maar een deel van dit regiment gekozen?
+  partSel(id) { return this.sel.has(id) && this.members(id).some((u) => !this.selU.has(u.id)); }
+  toggleReg(sq) {
+    const list = this.members(sq);
+    const all = list.every((u) => this.selU.has(u.id));
+    for (const u of list) { if (all) this.selU.delete(u.id); else this.selU.add(u.id); }
+    this.syncSel();
+  }
+  toggleUnit(u) { if (this.selU.has(u.id)) this.selU.delete(u.id); else this.selU.add(u.id); this.syncSel(); }
 
   // ---------- bevelen ----------
   order(o) {
@@ -303,7 +327,7 @@ export class BattleView {
     if (a.startsWith('rp')) { this.replayAct(a, el); this.renderBars(true); return; }
     if (a === 'close') this.close();
     else if (a === 'all') this.selectAll();
-    else if (a === 'none') { this.sel.clear(); this.setLine(false); }
+    else if (a === 'none' || a === 'done') { this.clearSel(); this.setLine(false); } // Klaar: ze blijven staan waar ze staan
     else if (a === 'sq') this.cardClick(Number(el.dataset.sq), e);
     else if (a === 'form') this.setForm(el.dataset.form);
     else if (a === 'line') { this.setLine(!this.lineOn); if (this.lineOn) this.flashHint('Trek met je vinger een lijn: daar komen ze te staan, zo breed als de lijn, met het front naar de vijand.'); }
@@ -335,7 +359,7 @@ export class BattleView {
       e.preventDefault();
       return;
     }
-    if (e.key === 'Escape') { if (this.drag) this.drag = null; else if (this.sel.size) this.sel.clear(); else this.close(); }
+    if (e.key === 'Escape') { if (this.drag) this.drag = null; else if (this.sel.size) this.clearSel(); else this.close(); }
     else if (e.key === 'a' || e.key === 'A') this.selectAll();
     else if (e.key === 's' || e.key === 'S') this.order({ stop: true });
     else if (forms[e.key] && this.sel.size) this.setForm(forms[e.key]);
@@ -352,8 +376,8 @@ export class BattleView {
     const dbl = this.lastCard && this.lastCard.sq === sq && now - this.lastCard.t < 380;
     this.lastCard = { sq, t: now };
     if (dbl) { this.selectKind(r.k); return; }
-    if (e.shiftKey || e.ctrlKey || e.metaKey) { if (this.sel.has(sq)) this.sel.delete(sq); else this.sel.add(sq); return; }
-    this.sel = new Set([sq]);
+    if (e.shiftKey || e.ctrlKey || e.metaKey) { this.toggleReg(sq); return; }
+    this.selectReg(sq);
     // camera naar dat regiment als het buiten beeld is
     const list = this.members(sq);
     const c = list.reduce((a, u) => ({ x: a.x + u.x / list.length, y: a.y + u.y / list.length }), { x: 0, y: 0 });
@@ -407,28 +431,30 @@ export class BattleView {
     if (!this.state) return;
     if (this.rp) { this.flashHint('Dit is een replay: je kijkt enkel. Sleep om rond te kijken, knijp of scroll om te zoomen.'); return; }
     const now = performance.now();
-    // Muis: links klikken op een eigen soldaat kiest zijn regiment (zoals in Rome: Total War), rechts klikken = bevel.
-    // Aanraakscherm: met troepen gekozen is een tik een bevel; een ander regiment kies je met een kaartje, door op
-    // zijn vaandel te tikken of door twee keer te tikken.
+    // Kiezen zoals in je stad: tik (of klik) op een eigen soldaat = enkel die troep, twee keer tikken = alle troepen van
+    // die soort, op een vaandel = zijn hele regiment, ingedrukt houden = je hele leger (longPress). Met troepen gekozen is
+    // een tik op de grond, een vijand of een muur een bevel (met een muis ook: rechts klikken). Met Shift of Ctrl voeg je toe.
     const has = this.sel.size > 0;
     const touch = e && e.pointerType ? e.pointerType !== 'mouse' : coarse();
-    const near = this.pick(sx, sy, { own: true });
-    const onBanner = near && (this.view.banners || []).some((bn) => bn.id === near.sq && Math.abs(sx - bn.x) <= bn.w / 2 + 4 && sy >= bn.y - 4 && sy <= bn.y + bn.h + 4);
-    const dbl = !!near && !!this.lastClick && now - this.lastClick.t < 380 && this.lastClick.sq === near.sq;
-    let u = dbl || onBanner ? near : has ? (touch ? null : this.pick(sx, sy, { own: true, r: 9 })) : near;
-    if (u && has && !dbl && !onBanner && this.sel.has(u.sq)) u = null;
+    const anyNear = this.pick(sx, sy, { own: true });
+    const onBanner = anyNear && (this.view.banners || []).some((bn) => bn.id === anyNear.sq && Math.abs(sx - bn.x) <= bn.w / 2 + 4 && sy >= bn.y - 4 && sy <= bn.y + bn.h + 4);
+    const lc = this.lastClick;
+    const dbl = !!anyNear && !!lc && now - lc.t < 420 && lc.k === anyNear.k && Math.hypot(sx - lc.x, sy - lc.y) < 30;
+    // met troepen gekozen moet je wat preciezer op een soldaat tikken (anders is het een bevel om erheen te gaan)
+    const u = onBanner || dbl || !has ? anyNear : this.pick(sx, sy, { own: true, r: touch ? 14 : 10 });
+    this.lastClick = { t: now, x: sx, y: sy, k: u ? u.k : null };
     if (u && mobile(u)) {
       if (!this.manual) { this.flashHint('De computer leidt je troepen. Kies "Zelf besturen" om ze zelf te leiden.'); return; }
-      this.lastClick = { t: now, sq: u.sq };
-      if (dbl) this.selectKind(u.k);
-      else if (e && (e.shiftKey || e.ctrlKey || e.metaKey)) { if (this.sel.has(u.sq)) this.sel.delete(u.sq); else this.sel.add(u.sq); }
-      else this.sel = new Set([u.sq]);
+      const add = e && (e.shiftKey || e.ctrlKey || e.metaKey);
+      if (dbl) { this.selectKind(u.k); this.flashHint(`Hele soort gekozen: ${UNITS[u.k] ? UNITS[u.k].name : u.k} (${this.selU.size}).`); }
+      else if (onBanner) { if (add) this.toggleReg(u.sq); else this.selectReg(u.sq); }
+      else if (add) this.toggleUnit(u);
+      else this.setSelUnits([u]);
       this.renderBars(true);
       return;
     }
-    this.lastClick = { t: now, sq: near ? near.sq : null };
     if (has) this.command(sx, sy);
-    else if (this.manual) this.flashHint(coarse() ? 'Kies eerst een regiment: tik op een kaartje onderaan, op een vaandel of op een soldaat.' : 'Kies eerst een regiment: klik op een kaartje onderaan, op een vaandel of op een soldaat.');
+    else if (this.manual) this.flashHint(coarse() ? 'Kies eerst troepen: tik op een soldaat (twee keer = de hele soort, ingedrukt houden = je hele leger), een vaandel of een kaartje onderaan.' : 'Kies eerst troepen: klik op een soldaat (dubbelklik = de hele soort, ingedrukt houden = je hele leger), een vaandel of een kaartje onderaan.');
   }
 
   command(sx, sy, u = this.pick(sx, sy, { own: false })) {
@@ -436,6 +462,20 @@ export class BattleView {
     if (!this.manual || !this.sel.size || !st) return;
     const battle = st.phase === 'battle';
     if (battle && u && u.s !== this.side) {
+      // vijanden op de muur: enkel voetvolk kan naar boven (en de aanvaller pas na een bres), schutters schieten erop
+      const nv = nav(st);
+      if (mobile(u) && onWall(st, nv, u)) {
+        const mine = this.myUnits().filter((x) => this.selU.has(x.id));
+        if (!mine.some((x) => isRangedK(x.k) || climbs(x.k))) {
+          this.flashHint('Ruiters, olifanten, strijdwagens en belegeringstuig kunnen niet op de muur. Stuur voetvolk of schutters.');
+          this.mark = { x: u.x, y: u.y, at: performance.now(), warn: true };
+          return;
+        }
+        const lab = this.side ? nv.lab1 : nv.lab0; const ec = cellOf(st, u.x, u.y);
+        const up = mine.some((x) => climbs(x.k) && !isRangedK(x.k) && lab[cellOf(st, x.x, x.y)] === lab[ec]);
+        if (!up && !mine.some((x) => isRangedK(x.k))) this.flashHint('Je voetvolk geraakt pas op de muur als het binnen kan: eerst een bres slaan (of de poort rammen).');
+        else if (mine.some((x) => !isRangedK(x.k) && !climbs(x.k))) this.flashHint('Enkel je voetvolk klimt op de muur; ruiters en belegeringstuig blijven beneden.');
+      }
       this.order({ target: u.id });
       this.mark = { x: u.x, y: u.y, at: performance.now(), attack: true };
       return;
@@ -488,7 +528,7 @@ export class BattleView {
   longPress() {
     if (!this.manual || !this.state || this.rp) return;
     this.selectAll();
-    this.flashHint(`Je hele leger is gekozen (${this.sel.size} regimenten).`);
+    this.flashHint(`Je hele leger is gekozen (${this.sel.size} regiment${this.sel.size === 1 ? '' : 'en'}). Tik op de grond, een vijand of een muur, of op Klaar.`);
     this.renderBars(true);
     if (navigator.vibrate) try { navigator.vibrate(30); } catch { /* geen trilfunctie */ }
   }
@@ -550,7 +590,7 @@ export class BattleView {
           const name = UNITS[r.k] ? UNITS[r.k].name : r.k;
           const act = doing(r);
           const fi = formsFor(r.k).length && !r.spread ? `<em class="bt-form">${icon(FORM_ICON[r.f] || 'fline')}</em>` : '';
-          return `<button class="bt-card${this.sel.has(r.id) ? ' on' : ''}${r.eng ? ' fight' : ''}${r.st === 'rout' ? ' rout' : ''}" data-bact="sq" data-sq="${r.id}" title="${esc(name)} · ${FORMS[r.f] ? FORMS[r.f].name : ''} · moed ${Math.round(r.mo ?? 100)}%${r.bl ? ' · bij een priester' : ''}${act ? ` · ${act}` : ''}">
+          return `<button class="bt-card${this.sel.has(r.id) ? ' on' : ''}${this.partSel(r.id) ? ' part' : ''}${r.eng ? ' fight' : ''}${r.st === 'rout' ? ' rout' : ''}" data-bact="sq" data-sq="${r.id}" title="${esc(name)} · ${FORMS[r.f] ? FORMS[r.f].name : ''} · moed ${Math.round(r.mo ?? 100)}%${r.bl ? ' · bij een priester' : ''}${act ? ` · ${act}` : ''}">
             <img src="${this.o.unitThumb(r.k, color)}" alt=""><b>${n}</b>${fi}<i style="width:${Math.round((hp / (hp0 || 1)) * 100)}%"></i></button>`;
         }).join('');
         html += `<div class="bt-cards">${cards}</div>`;
@@ -564,14 +604,15 @@ export class BattleView {
         if (st.phase === 'deploy') {
           html += `${formBtns}<div class="bt-cmds">
             ${lineBtn}
-            <button class="btn small primary" data-bact="ready" ${st.ready[this.side] ? 'disabled' : ''}>${icon('flag')} ${st.ready[this.side] ? 'Klaar' : 'Start de slag'}</button>
+            ${this.sel.size ? `<button class="btn small" data-bact="done" title="Ze blijven staan waar ze staan">${icon('check')} Klaar</button>` : ''}
+            <button class="btn small primary" data-bact="ready" ${st.ready[this.side] ? 'disabled' : ''}>${icon('flag')} ${st.ready[this.side] ? 'Startklaar' : 'Start de slag'}</button>
             <button class="btn small" data-bact="all">${icon('people')} Alles</button>
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
             <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
         } else {
           html += `${formBtns}<div class="bt-cmds">
+            ${this.sel.size ? `<button class="btn small primary" data-bact="done" title="Ze blijven staan waar ze staan (Esc)">${icon('check')} Klaar</button>` : ''}
             <button class="btn small" data-bact="all">${icon('people')} Alles</button>
-            ${this.sel.size ? `<button class="btn small" data-bact="none">${icon('close')} ${this.sel.size}</button>` : ''}
             ${lineBtn}
             <button class="btn small danger" data-bact="charge" ${this.sel.size ? '' : 'disabled'} title="Val de dichtstbijzijnde vijand aan">${icon('swords')} Stormloop</button>
             <button class="btn small" data-bact="stop" ${this.sel.size ? '' : 'disabled'} title="Blijf staan en ga in formatie (S)">${icon('shield')} Halt</button>
@@ -592,9 +633,9 @@ export class BattleView {
     else if (st && b.status === 'live' && this.manual && this.lineOn) hint = 'Trek met je vinger een lijn waar ze moeten staan.';
     else if (st && b.status === 'live' && this.manual && st.phase === 'deploy' && !st.ready[this.side]) {
       hint = this.sel.size ? (coarse() ? 'Tik in het gekleurde gebied waar ze moeten staan, of kies een formatie.' : 'Klik in het gekleurde gebied (of sleep met de rechtermuisknop een lijn) en kies een formatie.')
-        : 'Opstelling: kies een regiment (kaartje of vaandel), zet het in het gekleurde gebied en druk op Start.';
+        : 'Opstelling: kies troepen (tik op een soldaat, een vaandel of een kaartje), zet ze in het gekleurde gebied en druk op Start.';
     } else if (st && b.status === 'live' && this.manual && st.phase === 'battle' && !this.sel.size && battleTime(st) < 25000) {
-      hint = coarse() ? 'Tik op een vaandel of kaartje, dan op de grond, een vijand of een muur.' : 'Klik op een vaandel of kaartje, dan rechts op de grond, een vijand of een muur. Rechts slepen = lijn met richting.';
+      hint = coarse() ? 'Tik op een soldaat (2× = de hele soort, ingedrukt = je hele leger), dan op de grond, een vijand of een muur.' : 'Klik op een soldaat (dubbelklik = de hele soort, ingedrukt houden = je hele leger), dan rechts op de grond, een vijand of een muur. Rechts slepen = lijn met richting.';
     }
     this.hint.textContent = hint;
     this.hint.hidden = !hint;
@@ -689,6 +730,7 @@ export class BattleView {
         k++;
       }
       if (k >= 40) this.prev.clear();
+      if (k) this.syncSel();
     }
     if (st) this.alpha = Math.max(0, Math.min(1, (now - st.t) / FB.tick));
     // replay voorbij: nog even het slagveld tonen, dan de uitslag (die van het rapport)

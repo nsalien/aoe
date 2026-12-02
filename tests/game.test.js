@@ -780,7 +780,7 @@ test('belegering: opstelling, bevelen op een vaste tik, terugtrekken', () => {
   // een bevel voor een latere tik gebeurt pas dan
   const sw = st.units.find((u) => u.id === mine[0]);
   const reg = st.regs[sw.sq - 1];
-  queueOrder(st, 0, [sw.id], { x: -6, y: 0 }, st.n + 10);
+  queueOrder(st, 0, st.units.filter((u) => u.sq === reg.id).map((u) => u.id), { x: -6, y: 0 }, st.n + 10); // het hele regiment gekozen
   stepTo(st, st.t + 500);
   assert.equal(reg.st, 'hold');
   stepTo(st, st.t + 800);
@@ -1108,7 +1108,7 @@ test('regimenten: een bevel verplaatst het regiment als één blok, in formatie 
   const reg = st.regs[list[0].sq - 1];
   const c0 = { x: list.reduce((a, u) => a + u.x, 0) / 12, y: list.reduce((a, u) => a + u.y, 0) / 12 };
   // 8 tegels naar het noorden, met het front naar het oosten (zoals een getrokken lijn)
-  queueOrder(st, 0, [list[0].id], { x: c0.x, y: c0.y - 8, fx: 1, fy: 0, w: 4 }, st.n);
+  queueOrder(st, 0, list.map((u) => u.id), { x: c0.x, y: c0.y - 8, fx: 1, fy: 0, w: 4 }, st.n);
   let maxSpread = 0;
   for (let k = 0; k < 150; k++) {
     stepTo(st, st.t + FB.tick);
@@ -1206,24 +1206,6 @@ test('moed: wie zwaar verliest, slaat op de vlucht, luistert niet meer en hergro
   assert.ok(battleOutcome(st).attLeft.spear > 0, 'wie vlucht, overleeft');
 });
 
-test('winst: alle verdedigers verslagen = gewonnen, ook al staan er nog torens en is het plein ver weg', () => {
-  const st = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: { spear: 2 } }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
-  assert.equal(st.d0, 2);
-  queueOrder(st, 0, null, { ready: true }, 0); queueOrder(st, 1, null, { ready: true }, 0);
-  stepTo(st, 500);
-  assert.equal(st.over, null);
-  for (const u of st.units.filter((x) => x.s === 1 && x.k === 'spear')) { u.hp = 0; u.died = st.n * FB.tick; }
-  stepTo(st, st.t + 200);
-  assert.equal(st.over, 0, 'gewonnen');
-  assert.ok(st.units.some((u) => u.k === 'tower' && u.hp > 0));
-  // zonder leger (enkel torens) moet de aanvaller wel tot op het plein
-  const empty = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: {} }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
-  assert.equal(empty.d0, 0);
-  queueOrder(empty, 0, null, { ready: true }, 0);
-  stepTo(empty, 3000);
-  assert.equal(empty.over, null, 'nog niet gewonnen');
-});
-
 test('muur: zonder bres geraakt de aanvaller niet aan de verdedigers op de muur; daarna klimt enkel voetvolk erop', () => {
   const st = createBattle({ kind: 'town', att: { sword: 12, knight: 6, yabusame: 4 }, defGroups: [{ key: 'home', units: { archer: 8 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
   let nv = nav(st);
@@ -1267,6 +1249,44 @@ test('winst: alle verdedigers verslagen = gewonnen, ook al staan er nog torens e
   queueOrder(empty, 0, null, { ready: true }, 0);
   stepTo(empty, 3000);
   assert.equal(empty.over, null, 'nog niet gewonnen');
+});
+
+test('regimenten: één troep kiezen en een bevel geven = hij gaat apart als eigen regiment (zoals in je stad)', () => {
+  const mk = () => createBattle({ kind: 'town', att: { sword: 12, archer: 6 }, defGroups: [{ key: 'home', units: { spear: 4 } }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: true, now: 0 });
+  const st = mk();
+  queueOrder(st, 0, null, { ready: true }, 0);
+  stepTo(st, 300);
+  const reg = st.regs.find((r) => r.s === 0 && r.k === 'sword');
+  const mine = st.units.filter((u) => u.sq === reg.id);
+  const one = mine[3];
+  const n0 = st.regs.length;
+  // een formatie geldt voor het hele regiment: niet splitsen
+  giveOrder(st, 0, [one.id], { form: 'block' });
+  assert.equal(st.regs.length, n0);
+  assert.equal(reg.f, 'block');
+  giveOrder(st, 0, [one.id], { x: one.x - 4, y: one.y + 2 });
+  assert.equal(st.regs.length, n0 + 1, 'een nieuw regiment');
+  const nr = st.regs[n0];
+  assert.equal(one.sq, nr.id);
+  assert.equal(nr.k, 'sword'); assert.equal(nr.st, 'move'); assert.equal(nr.f, 'block');
+  assert.equal(st.units.filter((u) => u.sq === reg.id && u.hp > 0).length, mine.length - 1, 'de rest blijft samen');
+  assert.equal(reg.st, 'hold', 'de rest krijgt geen bevel');
+  stepTo(st, st.t + 1000);
+  assert.equal(reg.mo, 100, 'wie apart gaat, telt niet als gesneuveld');
+  // een heel regiment kiezen splitst niets
+  giveOrder(st, 0, mine.filter((u) => u.sq === reg.id).map((u) => u.id), { stop: true });
+  assert.equal(st.regs.length, n0 + 1);
+  // deterministisch, ook via de wachtrij en na JSON heen en terug (zoals de server bewaart)
+  const a = mk(); let b = mk();
+  for (const x of [a, b]) queueOrder(x, 0, null, { ready: true }, 0);
+  const ids = a.units.filter((u) => u.s === 0 && u.k === 'archer').slice(0, 2).map((u) => u.id);
+  for (let t = 0; t < 30000; t += 900) {
+    for (const x of [a, b]) if (x.n <= 20 && x.n + 9 > 20) queueOrder(x, 0, ids, { x: 0, y: 5 }, 20, 'c1');
+    stepTo(a, t); stepTo(b, t); b = JSON.parse(JSON.stringify(b));
+  }
+  assert.equal(a.regs.length, 4, 'de twee schutters gingen apart');
+  assert.equal(a.regs.length, b.regs.length);
+  assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 });
 
 // ---------- computerspelers (bots) ----------
