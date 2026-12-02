@@ -13,6 +13,48 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 18,
+    at: '2026-12-02T08:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Vechten op de muur, sneller troepen kiezen en een wiki met alle gebouwen',
+    intro: 'Troepen op een muur staan nu echt óp de muur, en wie een bres slaat, kan met zijn voetvolk naar boven klimmen. '
+      + 'Een slag is gewonnen zodra het vijandelijke leger verslagen is. En in een slag kies je je troepen zoals in je eigen stad.',
+    body: [
+      {
+        h: 'Troepen op de muur', icon: 'shield',
+        ul: [
+          'Schutters en soldaten op een stenen muur staan nu <b>midden op de weergang, achter de kantelen</b>, met een streep in hun kleur onder hun voeten. Op een houten palissade staan ze achter de palen, met hun bovenlijf erboven.',
+          'Zolang de muur heel is, geraakt het <b>voetvolk van de aanvaller niet aan de troepen op de muur</b>. Schutters schieten er wel op, maar de muur geeft dekking.',
+          'Is er een <b>bres</b> (of is de poort kapot) en val je de troepen op de muur aan, dan <b>klimt je voetvolk via de binnenkant naar boven</b> en vecht het daar verder. Je ziet ze zelfs de muur opklimmen.',
+          'Enkel wie op <b>twee benen</b> loopt, kan op de muur: ruiters, ridders, kamelen, strijdwagens, olifanten, schutters te paard (yabusame) en belegeringstuig blijven beneden.',
+        ],
+      },
+      {
+        h: 'Gewonnen = het vijandelijke leger is verslagen', icon: 'trophy',
+        ul: [
+          'Zodra alle verdedigers verslagen zijn of op de vlucht slaan, is de slag <b>meteen gewonnen</b>. Je hoeft de wachttorens of andere gebouwen niet meer te slopen.',
+          'Dat geldt voor elke slag: oefenslagen, slagen tegen computerspelers en tegen echte spelers.',
+          'Heeft een stad helemaal geen leger (enkel muren en torens), dan moet je nog altijd tot op het plein voor het stadscentrum geraken.',
+        ],
+      },
+      {
+        h: 'Troepen kiezen zoals in je stad', icon: 'people',
+        ul: [
+          '<b>1 tik</b> (of klik) op een soldaat: enkel die troep. Geef je hem een bevel, dan gaat hij apart als een eigen regiment (met een eigen kaartje onderaan).',
+          '<b>2 keer tikken</b> (dubbelklik): alle troepen van die soort.',
+          '<b>Ingedrukt houden</b>: je hele leger.',
+          'Een kaartje onderaan of een vaandel kiest nog altijd een heel regiment. De nieuwe knop <b>Klaar</b> laat je gekozen troepen staan waar ze staan en wist de keuze.',
+        ],
+      },
+      {
+        h: 'Wiki: alle gebouwen', icon: 'book',
+        p: 'In de <b>Hulp</b> staat nu een wiki met elk gebouw uit het spel: wat het doet, vanaf welk tijdperk je het kan bouwen, hoeveel '
+          + 'je er mag hebben en waarom het de moeite loont. Bovenaan de Hulp brengt de knop <b>Wiki: alle gebouwen</b> je er meteen naartoe.',
+      },
+    ],
+  },
+  {
     id: 17,
     at: '2026-12-01T15:15:00+01:00',
     tag: 'Server',

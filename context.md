@@ -171,11 +171,16 @@ registratie; oude spelers kregen een vast willekeurig volk.
   4. Live slag = **belegering in de echte stad** van de verdediger (of een open plek met tenten bij een roverskamp):
      eerst een **opstelling** (max. 75 s, tot beide op Start drukken), dan de slag (max. 10 minuten). De aanvaller staat
      aan de kant van zijn eigen stad; de verdediger zet schutters op de muur en voetvolk achter de poort aan die kant.
-     Aanvallers kunnen niet door poorten of over muren: rammen (of voetvolk) slaan een bres. Winnen: alle verdedigers
-     verslaan of op de vlucht jagen, of het plein voor het stadscentrum 30 s houden. Een slag duurt ±1–3 minuten.
+     Aanvallers kunnen niet door poorten of over muren: rammen (of voetvolk) slaan een bres. **Op de muur** (sinds 2/12):
+     zonder bres geraakt het voetvolk van de aanvaller niet aan de verdedigers op de muur; na een bres klimt het via de
+     binnenkant naar boven (enkel `climbs()`: geen ruiters, olifanten, wagens, `mount` zoals yabusame, of belegeringstuig).
+     Winnen: zodra alle verdedigers verslagen of op de vlucht zijn (torens slopen hoeft niet; had de verdediger geen leger
+     (`st.d0 === 0`), dan tot op het plein), of het plein voor het stadscentrum 30 s houden. Een slag duurt ±1–3 minuten.
      **Zoals Rome: Total War** (gevraagd door de gebruiker): troepen vechten in **regimenten** (hooguit 12 figuren per kaartje)
      met een **vaandel** (soort, aantal, levens, moed). Ze lopen als één blok in **formatie** (Linie, Blok, Wig, Los, Kring),
-     houden hun richting aan en vechten samen. 1 tik = dat regiment, 2 tikken = alle van die soort, ingedrukt = heel leger.
+     houden hun richting aan en vechten samen. Kiezen zoals in de stad (sinds 2/12): 1 tik op een soldaat = enkel die troep
+     (bij een bevel gaat hij apart als eigen regiment, `splitRegs`), 2 tikken = alle van die soort, ingedrukt = heel leger,
+     kaartje/vaandel = heel regiment, knop **Klaar** = keuze wissen (ze blijven staan).
      Tik op de grond = in formatie erheen (meerdere regimenten in slagorde: voetvolk vooraan, schutters erachter, ruiters op
      de flanken); **lijn trekken** (rechts slepen, gsm: knop Lijn) = richting en breedte. Flank/rug en stormloop doen meer
      schade. **Moed**: wie zwaar verliest of omsingeld wordt, vlucht (witte vlag) en hergroepeert na rust; vlucht een heel
@@ -809,13 +814,40 @@ minuut een bot aan de beurt als niemand online is.
     `tests/apk.test.js` (handtekening + vingerafdruk), `tests/headers.test.js`, stadsnaam zonder `<>`, geen vast
     sleutelwachtwoord meer in `android/`, hulptekst "zet onbekende apps installeren daarna weer uit".
 
+82. **Vechten op de muur, winnen, kiezen zoals in de stad, wiki met gebouwen** (gevraagd 2/12: "duidelijker wanneer troepen
+    op een muur staan; zonder bres kan de aanvaller niet aan de troepen op de muur, na een bres kan voetvolk (enkel wat 2 benen
+    heeft) op de muur; gewonnen zodra het leger dood is, torens slopen niet nodig, voor elke aanval; troepen kiezen zoals in
+    de stad met een Klaar-knop; wiki met alle gebouwen").
+    - Tekenen (`siegeview.js`): de muur is maar 0,18 tegel breed, maar soldaten stonden 0,18 naast het midden en zweefden
+      dus vóór of achter de muur. Nu: `drawPos` tekent wie op de muur staat midden op de weergang (`wallSpot`, langs de
+      richting van de muur), `clipMerlons` laat de voorste kantelen van het muurbeeld vóór zijn voeten (gaten in het
+      knipgebied, maten van `wallScene`), een smalle streep in teamkleur op de weergang, diepte +0,8 i.p.v. +1,9; op een
+      palissade (niveau 1-2) `PAL_DROP` lager en enkel boven de lijn van de palen. `zSmooth`: zichtbaar op- en afklimmen.
+      Tikken (`pick`) gebruikt dezelfde plek.
+    - Regels (`fieldbattle.js`): muurtegels zijn ook voor de aanvaller `p0 = 3`; `canStep` geldt voor beide kanten (op de
+      muur enkel van binnenuit, nooit naar buiten springen); A* telt de muur ×3 voor de aanvaller (enkel als het doel erop
+      staat). `canHit`: wie op de muur staat, haal je enkel als je `climbs` en in hetzelfde gebied (label) zit; `fightUnit`
+      klimt eerst naar boven (vroeger sloeg de aanvaller van onderaan de muur, `wallFoot` is weg). `onWall`, `cover`,
+      `shove` en het vallen bij een gesloopt muurstuk gelden voor beide kanten. Yabusame kreeg `mount: true`.
+      Simulatie oefendorp (8 richtingen, computer tegen computer): 1 van 8 gewonnen (oud 0 van 8, waarvan 2 tot de 10
+      minuten vastliepen met schutters op de muur die niemand bereikte).
+    - Winnen: `judge`/`judgeFate` zonder de torenvoorwaarde zodra de verdediger een leger had (`st.d0`).
+    - Kiezen (`battleview.js`): de keuze is nu een set soldaten (`selU`), de regimenten (`sel`) volgen daaruit (`syncSel`,
+      ook na een splitsing). `giveOrder` splitst wie apart van zijn regiment gekozen werd (`splitRegs`, niet bij een
+      formatie). Met troepen gekozen moet je preciezer op een eigen soldaat tikken (14 px gsm, 10 px muis), anders is het
+      een bevel. Waarschuwing bij een bevel op muurtroepen met enkel ruiters/belegeringstuig, of zonder bres.
+    - Wiki: in de Hulp een kaartje per gebouw (`buildingWiki` in `ui.js`, getallen uit `rules.js`), knop bovenaan (`helpJump`).
+    - Tests in `tests/game.test.js` (muur, winst, splitsen + determinisme); twee oude tests kozen één soldaat om het hele
+      regiment te bewegen en kiezen nu het hele regiment. Nagekeken in de browser op pc, gsm en liggend. Nieuwsartikel nr. 18.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
 - Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart lopen legers nog
   in een rechte lijn, ook over water.
 
-- Belegering: aanvallers hebben geen ladders of belegeringstorens; kapotte muren blijven na de slag gewoon heel in de stad.
+- Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres); kapotte muren blijven na de
+  slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
 - Replay: in ±3% van de slagen loopt het vast en vallen de laatste soldaten door een gerichte klap van de dichtste vijand (de
   aantallen kloppen altijd). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals tijdens de overval).
 - Aanvallen wachten niet tot de aanvaller online komt (zie §3); er is nu wel een melding + aftelling. Mogelijke

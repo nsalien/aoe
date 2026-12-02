@@ -234,8 +234,11 @@ Daarom:
   torens; `grid`, `ins` = binnen de muren), met A*-routes (`findPath`), een opstelling (`phase: 'deploy'`, zone per kant via
   `inZone`, knop Start = `{ready}`), daarna de slag (vaste tikken van 100 ms, deterministisch, geen Math.random/hypot).
   De aanvaller komt uit de richting van zijn stad (`dir`); de verdediger kan door zijn poorten en zijn voetvolk/schutters op de muur
-  (`p1 === 3`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
-  voetvolk achter de bedreigde poort; rammen op de poort). Winnen: alle verdedigers weg of op de vlucht, of het plein (`plaza`) `FB.capMs` houden.
+  (`p1 === 3`). Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
+  na een bres, en enkel wie `climbs()` (te voet; geen ruiters, olifanten, `mount`, belegeringstuig). De browser tekent wie op de muur
+  staat midden op de weergang achter de kantelen (`drawPos`/`clipMerlons` in `siegeview.js`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
+  voetvolk achter de bedreigde poort; rammen op de poort). Winnen: alle verdedigers weg of op de vlucht (torens tellen
+  niet; zonder leger bij de start, `st.d0 === 0`, tot op het plein), of het plein (`plaza`) `FB.capMs` houden.
   **Regimenten zoals Rome: Total War** (`st.regs`, soldaat → `u.sq` = regiment-id, `regOf`): per soort hooguit `FB.squad` figuren.
   Een regiment heeft een formatie (`FORMS`: linie, blok, wig, los, kring; `slotOffsets` enkel met + en ×, geen goniometrie), een richting
   (`fx, fy`) en een vaandel (`x, y`) dat één route volgt (`regMove`, `advanceAnchor`, wacht op wie achterop raakt); elke soldaat loopt
@@ -250,8 +253,10 @@ Daarom:
   weg), rekent zelf verder en laat verschillen bijglijden (max. 2,5 tegels/s). Kiezen gebeurt per regiment (kaartje, vaandel of soldaat),
   rechts slepen (of de knop Lijn op een gsm) trekt een lijn (`cam.onRightDrag` / `cam.lineMode` in `iso.js`). Verhoog `FB.v` als de
   toestand van een slag verandert: lopende slagen van een oudere versie worden dan automatisch afgerond.
-  Een bevel gaat `FB.lead` tikken na de tik in, zodat de tegenstander het meestal al kent. Aanraakscherm: met troepen gekozen is
-  een tik altijd een bevel (andere troep kiezen = kaartje of dubbeltik); muis: links klikken kiest, rechts klikken = bevel. De server rekent per verzoek
+  Een bevel gaat `FB.lead` tikken na de tik in, zodat de tegenstander het meestal al kent. Kiezen zoals in de stad: 1 tik op een
+  soldaat = enkel die troep, 2 tikken = die soort, ingedrukt = heel leger, kaartje/vaandel = heel regiment, knop Klaar = keuze weg.
+  De keuze is een set soldaten (`selU`); krijgt een deel van een regiment een bevel, dan splitst `giveOrder` het af (`splitRegs`).
+  Met troepen gekozen is een tik naast een eigen soldaat een bevel (muis: ook rechts klikken). De server rekent per verzoek
   hooguit `FB.maxTicksPerCall` tikken. Een slag waar niemand meer naar kijkt (`FB.staleMs`) rondt `processBattles()` automatisch af.
   Het einde (`finishBattle`) gebruikt de gewone `attackTown`/`attackCamp` met een `override` (zelfde buit, rapporten en punten).
   **Oefenslag** (`/battle/practice`, `startPractice`, `target_kind = 'practice'`): meteen 30 tegen 30 tegen de computer, in een
