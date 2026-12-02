@@ -383,8 +383,8 @@ export class BattleView {
         if (Math.abs(w.x - c.x) < 26 && w.y < c.y + 10 && w.y > c.y - 90) { const d = rad * 0.8; if (d < bd) { bd = d; best = u; } }
         continue;
       }
-      const p = this.pos(u); const c = toWorld(p.x, p.y);
-      const z = this.view.zOf(u, p);
+      const dp = this.view.drawPos(u, this.pos(u)); const c = toWorld(dp.x, dp.y); // op de muur: zoals getekend
+      const z = dp.z;
       const d = Math.hypot(w.x - c.x, w.y - (c.y - z - (UNITS[u.k] && UNITS[u.k].type === 'cav' ? 15 : 11)));
       if (d < rad && d < bd) { bd = d; best = u; }
     }
