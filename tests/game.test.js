@@ -1291,6 +1291,50 @@ test('regimenten: één troep kiezen en een bevel geven = hij gaat apart als eig
   assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 });
 
+test('bevelen: wie de speler op een doelwit afstuurt, slaat onderweg niemand anders; lopen = doorlopen tot het doel', () => {
+  // ruiters op de schutters achteraan, met speerdragers ertussen (de speler blijft op de schutters klikken)
+  const st = createBattle({ kind: 'field', campSeed: 5, att: { rider: 8 }, defGroups: [{ key: 'field', units: { spear: 12, archer: 8 } }], dir: { x: 1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
+  const P = st.plaza;
+  const of = (k) => st.units.filter((u) => u.s === 1 && u.k === k).map((u) => u.id);
+  giveOrder(st, 1, of('spear'), { x: P.x + 1, y: P.y, fx: 1, fy: 0 });
+  giveOrder(st, 1, of('archer'), { x: P.x - 4, y: P.y, fx: 1, fy: 0 });
+  queueOrder(st, 0, null, { ready: true }, 0); queueOrder(st, 1, null, { ready: true }, 0);
+  stepTo(st, 500);
+  const riders = st.units.filter((u) => u.s === 0).map((u) => u.id);
+  const target = st.units.find((u) => u.k === 'archer');
+  giveOrder(st, 0, riders, { target: target.id });
+  const reg = st.regs[st.units.find((u) => u.s === 0).sq - 1];
+  assert.equal(reg.po, 1, 'bevel van de speler');
+  const hits = {}; const seen = new Map();
+  for (let t = 600; t < 60000; t += 100) {
+    stepTo(st, t);
+    for (const u of st.units) {
+      if (u.s !== 0 || u.hp <= 0 || u.at < 0 || seen.get(u.id) === u.at) continue;
+      seen.set(u.id, u.at);
+      const e = st.units.find((x) => x.s === 1 && Math.abs(x.x - u.ax) < 0.01 && Math.abs(x.y - u.ay) < 0.01);
+      if (e) hits[e.k] = (hits[e.k] || 0) + 1;
+    }
+    const left = st.units.filter((u) => u.sq === target.sq && u.hp > 0);
+    if (!left.length) break;
+    if (t % 3000 === 0) giveOrder(st, 0, riders.filter((id) => st.units.find((u) => u.id === id).hp > 0), { target: left[0].id });
+  }
+  assert.ok(!st.units.some((u) => u.sq === target.sq && u.hp > 0), 'de schutters zijn verslagen');
+  assert.ok(hits.archer > 0 && !hits.spear, `enkel op het doelwit: ${JSON.stringify(hits)}`);
+  stepTo(st, st.t + 1000);
+  assert.equal(reg.po, 0, 'bevel uitgevoerd: daarna vechten ze weer vrij');
+  // lopen door de vijand heen: ze blijven niet hangen, maar komen aan op de plek van het bevel
+  const mv = createBattle({ kind: 'field', campSeed: 5, att: { sword: 10 }, defGroups: [{ key: 'field', units: { spear: 12 } }], dir: { x: 1, y: 0 }, aiAtt: false, aiDef: true, now: 0 });
+  queueOrder(mv, 0, null, { ready: true }, 0);
+  stepTo(mv, 500);
+  giveOrder(mv, 0, mv.units.filter((u) => u.s === 0).map((u) => u.id), { x: mv.plaza.x - 6, y: mv.plaza.y });
+  const r2 = mv.regs[mv.units.find((u) => u.s === 0).sq - 1];
+  for (let t = 600; t < 60000 && r2.st === 'move'; t += 100) stepTo(mv, t);
+  const c = mv.units.filter((u) => u.s === 0 && u.hp > 0);
+  const cx = c.reduce((a, u) => a + u.x, 0) / c.length;
+  assert.equal(r2.st, 'hold');
+  assert.ok(Math.abs(cx - (mv.plaza.x - 6)) < 1.5, `aangekomen bij het doel (x ${cx.toFixed(1)})`);
+});
+
 // ---------- computerspelers (bots) ----------
 import { ensureBots, botTick } from '../functions/lib/bots.js';
 import { botEconomy, wallPlan } from '../functions/lib/botbrain.js';
