@@ -21,7 +21,7 @@ import { generateTerrain, teamRegion, findSpot } from '../../public/shared/world
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
 import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow } from './hill.js';
 import { HILL, HILL_TECH } from '../../public/shared/rules.js';
-import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget } from './botbrain.js';
+import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget, catchUpBoost, catchUp } from './botbrain.js';
 
 export const BOT_MAX = 12;
 // Aanvallen op steden: enkel tegen wie ongeveer even sterk is (score t.o.v. de eigen score). Alleen tot soloMax x,
@@ -182,14 +182,21 @@ export async function botTick(db, world, now) {
   const style = botStyle(town.id);
   const nobles = mem.tier === 'sterk' && (world.bot_level || 2) >= 2;
   const grow = () => townScore(s) < target;
+  // ver onder zijn doel: hij verzamelt meer (inhalen), zie catchUpBoost
+  const boost = catchUpBoost(townScore(s), target);
+  if (boost) did.push(`inhalen +${Math.round(boost * 100)}%`);
   for (let k = 0; k < STEPS && s.t < T - SLACK; k++) {
+    const t0 = s.t;
     advance(s, Math.min(T, s.t + stepFor(T - s.t)), speed);
+    catchUp(s, t0, speed, boost);
     did.push(...botEconomy(s, speed, { lvl: world.bot_level, peace: s.t < pe, awayPop: mem.awayPop || 0, away: mem.away, style, cap: target, nobles, rest: !grow() }));
   }
   const caught = s.t >= T - SLACK;
   let plan = null;
   if (caught) {
+    const t0 = s.t;
     advance(s, T, speed);
+    catchUp(s, t0, speed, boost);
     // wie komt eraan (aanvallen op de clan) en welke troepen zijn er niet
     const incoming = (await db.prepare(
       "SELECT id, from_town, target_id, target_team, to_x, to_y, arrive_at FROM marches WHERE target_team = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
