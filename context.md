@@ -182,6 +182,9 @@ registratie; oude spelers kregen een vast willekeurig volk.
      Aanvallers kunnen niet door poorten of over muren: rammen (of voetvolk) slaan een bres. **Op de muur** (sinds 2/12):
      zonder bres geraakt het voetvolk van de aanvaller niet aan de verdedigers op de muur; na een bres klimt het via de
      binnenkant naar boven (enkel `climbs()`: geen ruiters, olifanten, wagens, `mount` zoals yabusame, of belegeringstuig).
+     **Man tegen man enkel op dezelfde hoogte** (gevraagd 3/12): voetvolk op de muur (speer, zwaard, …) slaat niemand beneden;
+     van de muur naar beneden vechten enkel schutters (bogen, werpsperen, …). Op hun plek blijven ze op de muur; op bevel
+     dalen ze af en vechten ze beneden (`offLevel` in `fieldbattle.js`).
      Winnen: zodra alle verdedigers verslagen of op de vlucht zijn (torens slopen hoeft niet; had de verdediger geen leger
      (`st.d0 === 0`), dan tot op het plein), of het plein voor het stadscentrum 30 s houden. Een slag duurt ±1–3 minuten.
      **Zoals Rome: Total War** (gevraagd door de gebruiker): troepen vechten in **regimenten** (hooguit 12 figuren per kaartje)
@@ -292,6 +295,10 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 - **D1**: één rij per stad (`towns.state` JSON). Schrijf enkel bij acties.
 - Panelen die periodiek verversen: altijd `setHTML()` (anders flitsen ze en gaan klikken verloren).
 - Iconen uit `icons.js`, geen emoji.
+- **Oude code in een open spel**: wie het spel lang open laat (tabblad op de pc, app op de gsm), draait de code van toen.
+  `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
+  als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
+  met `?v=1` (`api.js`, `index.html`); een browser zonder `v` (code van vóór 3/12) krijgt 401 en laadt zichzelf opnieuw.
 
 ## 7. Wat er al gebouwd is (geschiedenis, nieuwste onderaan)
 
@@ -906,6 +913,19 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     gewone bescherming van 24 u). Bevrijden door een clanlid blijft, vrijkopen niet. Migratie `0018` gaf wie sinds punt 84 vazal werd
     (until = 0) een einddatum: `since` + 3 dagen. Het uitlegfilmpje (punt 85) zegt het nu ook zo (twee ondertitels opnieuw gerenderd).
     Nieuwsartikel nr. 23. Tests in `tests/game.test.js` (na 2 dagen nog vazal, bevrijding door een clanlid, na 3 dagen vanzelf vrij).
+
+87. **Kroonheuvel voor iedereen zichtbaar, voetvolk op de muur** (gevraagd 3/12, kort na de eerste heuvelstad: "een speler ziet de
+    Kroonheuvel niet (stadhuis 3, geen monument); voetvolk mag vanop een muur niet vechten met wie beneden staat, enkel schutters";
+    uitdrukkelijk **geen nieuwsartikel**).
+    - Nagekeken: de heuvelstad hangt niet af van tijdperk of monument (API, balk bovenaan, kaart, paneel: pc, gsm, liggend).
+      Wel: wie het spel openliet van vóór de update van 3/12 (±11u40) draaide nog code zonder heuvelstad, en het spel laadde
+      nooit vanzelf opnieuw. Nu: `version.txt` + `checkBuild` (latere updates) en 401 op `/state` zonder `?v=` (de oude peiling
+      herlaadt daarop meteen). Zie §6. Test in `tests/hill.test.js`.
+    - Muur: `offLevel(u, e)` (voetvolk op de muur, vijand beneden): `canHit` enkel als hij bereikbaar is, `fightUnit` laat hem
+      eerst afdalen (zoals `up` voor wie naar boven moet), op hun plek (`pickEnemy` met `keepLevel`) kiezen ze enkel vijanden
+      op de muur. Test in `tests/game.test.js`.
+    - Een nieuwe wereld (`/admin/reset`) krijgt meteen `hill_next` = start + 10 dagen: twee tests (meldingen, chat) faalden sinds
+      17u omdat een teruggezette wereld (`start_at` < `HILL.kickoff`) meteen een heuvelstad kreeg.
 
 ## 8. Bekende beperkingen en ideeën
 
