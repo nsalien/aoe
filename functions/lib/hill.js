@@ -392,6 +392,9 @@ async function endRound(db, world, h, endAt) {
   const groups = await hillGroups(db, { ...h, bot: 0 }, endAt);
   for (const g of groups) await sendHome(db, world, h, g, g.units, endAt);
   await db.prepare('DELETE FROM hill_troops WHERE hill_id = ?').bind(h.id).run();
+  // legers die nog onderweg waren naar deze heuvelstad, keren om
+  await db.prepare(`UPDATE marches SET status = 'back', arrive_at = ? + MAX(1000, MIN(?, arrive_at) - depart_at), depart_at = ?, lock_until = 0
+    WHERE status = 'out' AND target_kind = 'hill' AND target_id = ?`).bind(endAt, endAt, endAt, h.id).run();
   await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(endAt + HILL.gapMs).run();
   if (world) world.hill_next = endAt + HILL.gapMs;
   // de relikwie
@@ -447,7 +450,7 @@ async function relicsDue(db, world, now) {
       const ok = from && to && to.town === r.to_town && to.team_id === from.team_id && await monumentLevel(db, to.town, r.until) >= 1;
       if (!ok) {
         await db.prepare("UPDATE relics SET status = 'stored', to_player = NULL, to_town = NULL, until = NULL WHERE id = ? AND status = 'prep'").bind(r.id).run();
-        if (from) await addReport(db, from.id, r.until, 'info', 'Verplaatsing van de relikwie gaat niet door', { type: 'info', text: 'De relikwie bleef in je monument: het clanlid heeft geen monument meer of zit niet meer in je clan.' });
+        if (from) await addReport(db, from.id, r.until, 'info', 'Verplaatsing van de relikwie gaat niet door', { type: 'hill', text: 'De relikwie bleef in je monument: het clanlid heeft geen monument meer of zit niet meer in je clan.' });
         continue;
       }
       const c = await db.prepare("UPDATE relics SET status = 'moving' WHERE id = ? AND status = 'prep'").bind(r.id).run();
@@ -531,7 +534,7 @@ const hillName = (h) => (h ? h.name : 'De heuvelstad');
 
 async function backHome(db, m, t, title, text) {
   await sendBackFn(db, m, m.units, {}, t);
-  if (title) await addReport(db, m.player_id, t, 'info', title, { type: 'info', text });
+  if (title) await addReport(db, m.player_id, t, 'info', title, { type: 'hill', text });
 }
 
 // een leger keert om naar huis (zoals sendBack in game.js)
@@ -573,7 +576,7 @@ export async function arriveHill(db, world, m, now) {
     if (result === 'take') {
       await db.prepare("UPDATE marches SET target_team = ? WHERE target_kind = 'hill' AND target_id = ? AND status = 'out'").bind(p.team_id, h.id).run();
       await herald(db, t, 'capture', `${p.name} (${await teamName(db, p.team_id)}) trok de lege ${h.name} binnen en is de nieuwe koning!`, true);
-      await addReport(db, p.id, t, 'info', `Je bent koning van ${h.name}`, { type: 'info', text: `${h.name} stond leeg: je troepen trokken zonder slag binnen. Hou de stad zo lang mogelijk voor je clan!` });
+      await addReport(db, p.id, t, 'info', `Je bent koning van ${h.name}`, { type: 'hill', text: `${h.name} stond leeg: je troepen trokken zonder slag binnen. Hou de stad zo lang mogelijk voor je clan!` });
     } else {
       await addReport(db, p.id, t, 'support', `Versterking aangekomen in ${h.name}`, { type: 'support', from: p.name, units: m.units });
     }
