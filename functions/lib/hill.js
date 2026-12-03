@@ -887,8 +887,8 @@ export async function hillPublic(db, world, player, now) {
     times: Object.entries(times).map(([id, ms]) => ({ teamId: Number(id), ms, name: (teams.get(Number(id)) || {}).name || '?', color: (teams.get(Number(id)) || {}).color || '#888' }))
       .sort((a, b) => b.ms - a.ms),
     queue: await hillQueue(db, h),
-    // de Wachters: ongeveer hoeveel (iedereen weet dat ze er zitten); een speler: enkel zijn eigen clan ziet het garnizoen
-    guards: h.bot ? Object.values(botUnitsAt(h, now)).reduce((a, b) => a + b, 0) : null,
+    // hoeveel troepen er nog in de stad zitten, weet niemand (geen aantal van de Wachters; verkennen of aanvallen geeft een
+    // momentopname). Enkel de clan van de koning ziet zijn eigen garnizoen.
     garrison: mineClan ? groups.map((g) => ({ player: g.pname, playerId: g.player, units: g.units })) : null,
     mine: player ? (groups.find((g) => g.player === player.id) || {}).units || null : null,
     view: null,

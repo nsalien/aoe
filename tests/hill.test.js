@@ -159,7 +159,9 @@ test('heuvelstad verschijnt op het afgesproken uur, met een countdown tot dan', 
   const h = map.data.hill.hill;
   assert.ok(h, 'verschenen');
   assert.equal(h.bot, true);
-  assert.ok(h.guards >= 700, 'de Wachters: ±800 bevolking');
+  assert.ok(!('guards' in h) && !h.garrison, 'niemand ziet hoeveel troepen er in de stad zitten');
+  const row = w.one("SELECT * FROM hills WHERE status = 'active'");
+  assert.ok(sumUnits(botUnitsAt({ ...row, bot_units: JSON.parse(row.bot_units) }, Date.now())) >= 700, 'de Wachters: ±800 bevolking');
   for (const t of map.data.towns) assert.ok(Math.hypot(t.x - h.x, t.y - h.y) >= HILL.minDist);
   const chat = await w.call('GET', '/chat?channel=world', null, w.P.Anna);
   assert.match(chat.data.messages.at(-1).text, /verschenen/);

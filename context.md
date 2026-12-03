@@ -221,7 +221,8 @@ minuut een bot aan de beurt als niemand online is.
 
 **Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u,
 daarna telkens 1 uur na het einde van een ronde, elk kwart van de kaart om beurten, ≥ 6 tegels van elke stad), bezet door de **Wachters**
-(800 bevolking aan soldaten = dubbel een volle stad, muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug). Wie het **laatste
+(800 bevolking aan soldaten = dubbel een volle stad, muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug; hoeveel er nog
+zitten, toont het spel nergens: zie §7 punt 89). Wie het **laatste
 leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
 Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
 verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
@@ -944,6 +945,11 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       in `bots.js`): onder 85% van zijn doel verzamelt een bot tot (1 + f) keer zoveel, f = 0,85 x doel / score - 1, hooguit 1.
     - Resultaat (zonder doelscore): score dag 14 ±11.900, dag 16 ±15.100 (monument niveau 3), tijdperk 5 op dag 12,5.
       Test in `tests/game.test.js` (monument met grond, inhalen, doelen). Nieuwsartikel nr. 24.
+89. **Niemand ziet hoeveel troepen er in de heuvelstad zitten** (gevraagd 3/12: "boven het Kroondorp staat hoeveel troepen er in
+    zitten (700). Haal dit weg. Niemand mag de actuele status weten van wat er nog in het dorp zit"). `hillInfo` stuurt geen `guards`
+    meer (ook niet in de API); kaartlabel, kaartje en paneel zeggen enkel 'De Wachters'. Blijft: de clan van de koning ziet zijn eigen
+    garnizoen (`garrison`, `mine`), verkennen geeft een momentopname zoals bij elke stad, en een slag toont de legers. Geen
+    nieuwsartikel (kleine wijziging). Test in `tests/hill.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

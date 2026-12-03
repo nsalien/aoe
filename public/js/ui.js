@@ -2265,7 +2265,7 @@ export function hillCardHtml(app) {
       <p class="small muted" style="margin:0">Een volledig uitgebouwde stad verschijnt ergens op de kaart. Wie haar ${HILL.holdMs / 3600000} uur houdt, verdient een relikwie.</p>
       <div class="actions"><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
   }
-  const who = h.bot ? `De Wachters (±${fmt(h.guards)} soldaten)` : h.king ? `Koning <b>${esc(h.king.name)}</b>` : '<b>Leeg</b>: wie er eerst aankomt, wordt koning';
+  const who = h.bot ? '<b>De Wachters</b> houden de stad' : h.king ? `Koning <b>${esc(h.king.name)}</b>` : '<b>Leeg</b>: wie er eerst aankomt, wordt koning';
   return `<div class="card hill-card"><h3>${icon('crown')} ${esc(h.name)}</h3><p class="small" style="margin:0 0 6px">${who}${h.endAt ? ` · nog ${timer(h.endAt)} tot de relikwie` : ''}</p>
     <div class="actions"><button class="btn primary" data-action="hillGo">${icon('map')} Toon op de kaart</button><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
 }
@@ -2284,8 +2284,9 @@ export function hillPanelHtml(app, h) {
     <div><h2>${icon('crown')} ${esc(h.name)}</h2><div class="lvl">Koning van de Heuvel · ronde ${h.round}</div>
     <div class="small muted">Positie (${h.x}, ${h.y}) · ${dist.toFixed(1)} tegels</div></div></div>`;
   if (h.bot) {
-    html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">±<b>${fmt(h.guards)}</b> soldaten (dubbel zo veel als een volle stad), achter een muur van niveau ${HILL.level},
-      4 torens en al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Werk samen met je clan: wie het <b>laatste</b> leger verslaat, wordt koning.</p></div>`;
+    html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">Een groot leger (bij het begin dubbel zo veel als een volle stad), achter een muur van niveau ${HILL.level},
+      4 torens en al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Hoeveel er nog over zijn, weet niemand.
+      Werk samen met je clan: wie het <b>laatste</b> leger verslaat, wordt koning.</p></div>`;
   } else if (h.king) {
     html += `<div class="card"><h3>${icon('crown')} Koning: ${esc(h.king.name)} ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</h3>
       <p class="small" style="margin:0">${h.endAt ? `Houdt de clan de stad nog <b>${timer(h.endAt)}</b>, dan verdient ze een relikwie.` : ''}</p></div>`;
