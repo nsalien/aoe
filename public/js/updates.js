@@ -13,6 +13,34 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 24,
+    at: '2026-12-03T18:45:00+01:00',
+    tag: 'Computerspelers',
+    icon: 'up',
+    title: 'De computerspelers worden sterker',
+    intro: 'De computerspelers liepen ver achter op de echte spelers. Ze bouwen nu slimmer, sparen beter en zetten ook een monument. '
+      + 'Wie ver achterstaat, haalt sneller in.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'up',
+        ul: [
+          'Ze verdelen hun dorpelingen beter: geen bergen voedsel meer terwijl het hout op is. Wat ze te veel hebben, ruilen ze op de markt.',
+          'Terwijl ze sparen voor een nieuw tijdperk, bouwen ze verder met wat ze over hebben.',
+          'Vanaf het <b>Tijdperk van de Gilden</b> bouwen ze een <b>monument</b>. Is hun stad vol, dan kopen ze er grond voor bij.',
+          'Computerspelers die ver achterstaan, verzamelen een tijd lang meer grondstoffen tot ze weer bij zijn.',
+        ],
+      },
+      {
+        h: 'Wat betekent dat voor jou?', icon: 'swords',
+        ul: [
+          'De zwakke computerspelers mikken nu op iets minder dan een gewone speler, de gemiddelde net iets hoger, en de sterke op de top van de ranglijst.',
+          'Ze groeien nog altijd mee met de echte spelers: als iedereen trager gaat, gaan zij ook trager.',
+          'Verwacht de komende dagen dus sterkere buren, en meer tegenstand in de strijd om de heuvelstad.',
+        ],
+      },
+    ],
+  },
+  {
     id: 23,
     at: '2026-12-03T14:30:00+01:00',
     tag: 'Vazallen',
