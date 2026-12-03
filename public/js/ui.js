@@ -679,7 +679,7 @@ function loyaltyCardHtml(app, live) {
     html += `<div class="card vassal-card"><h3>${icon('crown')} Vazal van ${esc(vas.lname)}${vas.until ? ` <span class="right">nog ${timer(vas.until)}</span>` : ''}</h3>
       <p class="small" style="margin:0 0 6px">Je stad betaalt schatting: om de ${VASSAL.tributeMs / 3600000} uur vertrekt een karavaan met ${Math.round(VASSAL.tribute * 100)}% van je productie naar ${esc(vas.ltname || vas.lname)}.
       Je kan je heer en zijn clanleden niet aanvallen.</p>
-      <p class="small muted" style="margin:0">Vrijkopen kan niet: enkel een <b>clanlid van jou</b> kan je bevrijden, door een aanval op ${esc(vas.ltname || vas.lname)} te winnen.</p></div>`;
+      <p class="small muted" style="margin:0">${vas.until ? `Over <b>${timer(vas.until)}</b> ben je vanzelf vrij. ` : ''}Sneller vrij? Een <b>clanlid van jou</b> kan je bevrijden, door een aanval op ${esc(vas.ltname || vas.lname)} te winnen. Vrijkopen kan niet.</p></div>`;
   } else if (v < LOYALTY.max || (live.loyShield && live.loyShield > now)) {
     html += `<div class="card"><h3>${icon('crown')} Trouw van je volk</h3>${loyBar(v, v < 50 ? 'low' : '')}
       <p class="small muted" style="margin:6px 0 0">${v < LOYALTY.max ? `Edelmannen van een vijand hebben je volk opgestookt. De trouw herstelt met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}. Bij 0 word je vazal.` : ''}
@@ -2093,7 +2093,7 @@ export function helpHtml(w, peaceEnd) {
     <ul><li>stuurt om de ${VASSAL.tributeMs / 3600000} uur een karavaan met <b>schatting</b> (${Math.round(VASSAL.tribute * 100)}% van zijn productie);</li>
     <li>kan zijn heer en diens clanleden niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>
     <li>geeft zijn heer ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten.</li></ul>
-    <p>Vrijkopen kan niet: een vazal is pas vrij als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer).
+    <p>Een vazal is na <b>${VASSAL.ms / 86400000} dagen</b> vanzelf vrij, of eerder als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer). Vrijkopen kan niet.
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen, en edelmannen werken niet tegen een stad met minder dan
     ${Math.round(LOYALTY.minScore * 100)}% van jouw punten. Een vazal doet niet mee om de heuvelstad.</p>
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
