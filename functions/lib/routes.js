@@ -1021,8 +1021,9 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
     'hills', 'hill_troops', 'relics', 'hill_log']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
-  stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level));
+  // een nieuwe wereld: de eerste heuvelstad na HILL.firstMs (HILL.kickoff gold enkel voor de wereld die er al was)
+  stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level, hill_next) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level, w.start_at + HILL.firstMs));
   for (const c of camps) {
     stmts.push(db.prepare('INSERT INTO camps (x, y, level, state) VALUES (?, ?, ?, ?)')
       .bind(c.x, c.y, c.level, JSON.stringify(freshCampState(c.level))));
