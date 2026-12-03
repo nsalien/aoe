@@ -45,6 +45,12 @@ export async function handle(context) {
     const db = wrapDb(env.DB);
     const r = routes.find((x) => x.method === request.method && x.path === path);
     if (!r) return json({ error: 'Niet gevonden.' }, 404);
+    // Een spel dat al openstond van vóór de update van 3/12 kent de heuvelstad niet en weet niet dat het opnieuw moet laden.
+    // Nieuwe code vraagt /state altijd met ?v= (api.js, index.html); de peiling van die oude code krijgt 401 en laadt zichzelf
+    // dan opnieuw. Enkel voor browsers (sec-fetch-mode); latere updates ziet het spel zelf via /version.txt (main.js).
+    if (path === '/state' && request.method === 'GET' && !url.searchParams.has('v') && request.headers.get('sec-fetch-mode')) {
+      return json({ error: 'Er is een nieuwe versie van het spel: even opnieuw laden.', stale: true }, 401);
+    }
     // later(p): werk na het antwoord (meldingen e.d.), met een eigen database-teller
     const later = (fn) => { const p = fn(wrapDb(env.DB)).catch((e) => console.error('later', e && e.message)); if (context.waitUntil) context.waitUntil(p); return p; };
     const ctx = { request, env, db, url, now, later };

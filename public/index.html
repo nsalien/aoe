@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Rijken">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <!-- meteen beginnen: de spelgegevens ophalen en alle scripts tegelijk laden (niet één na één) -->
-  <script>(function () { var o = { credentials: "same-origin" }; var q = ""; try { var c = JSON.parse(localStorage.getItem("rvs-chat-seen")) || {}; q = "?cw=" + (c.world || 0) + "&ct=" + (c.team || 0); } catch (e) { /* privé-venster */ } try { window.__boot = { info: fetch("/api/info", o), state: fetch("/api/state" + q, o) }; } catch (e) { /* oude browser */ } })();</script>
+  <script>(function () { var o = { credentials: "same-origin" }; var q = "?v=1"; try { var c = JSON.parse(localStorage.getItem("rvs-chat-seen")) || {}; q += "&cw=" + (c.world || 0) + "&ct=" + (c.team || 0); } catch (e) { /* privé-venster */ } try { window.__boot = { info: fetch("/api/info", o), state: fetch("/api/state" + q, o) }; } catch (e) { /* oude browser */ } })();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">

@@ -9,7 +9,7 @@
 #   3. zoekt de D1-database (of maakt ze aan in West-Europa) en vult naam + id in wrangler.toml in;
 #      staat de oude database nog in Oost-Amerika, dan wordt ze eerst verhuisd (scripts/d1-move.sh)
 #   4. voert nieuwe database-migraties uit (map migrations/)
-#   5. publiceert de map public/ + functions/ als productieversie
+#   5. publiceert de map public/ + functions/ als productieversie (met public/version.txt, zie main.js)
 #   6. zet de meldingen-worker (cron/, elke minuut) online; lukt dat niet, dan gaat de rest gewoon door
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -75,6 +75,9 @@ echo "▶ Database-migraties uitvoeren…"
 "${W[@]}" d1 migrations apply DB --remote
 
 echo "▶ Publiceren…"
+# versie voor de browser: een spel dat al lang openstaat, ziet zo dat er een nieuwe versie is en laadt opnieuw (main.js)
+BUILD="$(git rev-parse --short=12 HEAD 2>/dev/null || true)"
+printf '%s' "${BUILD:-$(date +%s)}" > public/version.txt
 "${W[@]}" pages deploy --project-name "$PROJECT" --branch main --commit-dirty=true \
   ${COMMIT_MSG:+--commit-message "$COMMIT_MSG"}
 after_publish

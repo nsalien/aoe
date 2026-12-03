@@ -308,11 +308,37 @@ function startGame(data) {
   if (location.search) history.replaceState(null, '', location.pathname);
   // het spel stond al open en je tikte op een melding (sw.js): ook dan naar dat gesprek
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openChatLink(e.data.url); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } });
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { activeAt = Date.now(); }, { capture: true, passive: true });
+  checkBuild();
+  setInterval(checkBuild, 5 * 60000);
   clearChatNotes();
   setTimeout(() => openChatLink(opened), 600);
   maybeShowIntro();
   setTimeout(checkNews, 4000);
+}
+
+// ---------- nieuwe versie van het spel ----------
+// Wie het spel lang open laat (een tabblad op de pc, de app op de gsm), draait anders nog de oude code en mist wat er
+// intussen bij kwam (zoals de heuvelstad). scripts/deploy.sh schrijft bij elke publicatie /version.txt. Verandert die,
+// dan laadt het spel zichzelf opnieuw: als je terugkomt naar het spel, of zodra je even niets doet. Nooit tijdens een
+// slag of replay, en niet terwijl je een gebouw of muur plaatst.
+let buildId = null;
+let newBuild = false;
+let activeAt = Date.now();
+let buildRetry = 0;
+async function checkBuild() {
+  clearTimeout(buildRetry);
+  if (!newBuild) {
+    try {
+      const r = await fetch('/version.txt', { cache: 'no-store' });
+      const v = r.ok ? (await r.text()).trim() : '';
+      if (v && v.length <= 80 && !/[<\s]/.test(v)) { if (buildId == null) buildId = v; else if (v !== buildId) newBuild = true; }
+    } catch { /* offline: later opnieuw */ }
+  }
+  if (!newBuild || (battle && battle.open) || app.placing || app.mode) return;
+  if (document.hidden || Date.now() - activeAt > 90000) location.reload();
+  else buildRetry = setTimeout(checkBuild, 30000); // je bent nog bezig: straks opnieuw proberen
 }
 
 // ---------- nieuws (updates.js wordt pas na het opstarten geladen) ----------
