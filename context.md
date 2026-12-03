@@ -209,8 +209,10 @@ torens, trainen een leger, plunderen roverskampen en vallen spelers aan zodra hu
 samen aan). Clanleden sturen elkaar versterking bij een aanval en grondstoffen als iemand spaart voor een nieuw tijdperk.
 Op de kaart, bij een stad en in de ranglijst staat "computer" met hun sterkte. **Balans** (gevraagd: "bots te sterk; zorg voor een
 goede balans t.o.v. de echte spelers, wat mindere en wat sterkere bots"): elke bot is zwak, gemiddeld of sterk en groeit enkel
-tot een doelscore t.o.v. de actieve echte spelers (zwak ±70% van de mediaan, gemiddeld de mediaan, sterk zo goed als de beste);
-bots vallen geen veel zwakkere speler aan (< 45% van hun score), tenzij uit wraak. Een speler die stopt, laten ze met rust.
+tot een doelscore t.o.v. de actieve echte spelers (sinds 3/12, "bots lopen ver achter": zwak ±85% van de mediaan, gemiddeld
+±110%, sterk ±130% en minstens 5% boven de beste; zie §7 punt 88). Wie ver onder zijn doel zit, haalt in (tot dubbel zo veel
+opbrengst). Vanaf het vierde tijdperk bouwen ze een monument (en kopen daarvoor grond bij).
+Bots vallen geen veel zwakkere speler aan (< 45% van hun score), tenzij uit wraak. Een speler die stopt, laten ze met rust.
 **Doelwit en clanaanvallen** (gevraagd: "bots vallen echte spelers aan na hun 24 u; niet wie dubbel zo sterk is, eerder wie
 gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten verschil"): alleen tegen 0,45–1,5× hun score
 (liefst rond 1), samen tot 1,9×. Tegen wie minstens 0,8× zo sterk is (of als het alleen niet lukt maar samen wel) valt de
@@ -926,6 +928,22 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       op de muur. Test in `tests/game.test.js`.
     - Een nieuwe wereld (`/admin/reset`) krijgt meteen `hill_next` = start + 10 dagen: twee tests (meldingen, chat) faalden sinds
       17u omdat een teruggezette wereld (`start_at` < `HILL.kickoff`) meteen een heuvelstad kreeg.
+88. **Sterkere bots** (gevraagd 3/12: "maak de bots terug wat sterker want ze lopen nu wel ver achter"). Simulatie van het
+    botbrein (zonder doelscore, 14 speldagen, scripts in de scratchpad): ze zaten dagen stil tijdens het sparen, hadden altijd
+    hout tekort terwijl voedsel zich opstapelde (tot 52.000) en bouwden nooit een monument (geen 4x4-plek: de stad is vol en
+    bots kochten nooit grond). Score na 14 dagen ±7.000 (tijdperk 5 op dag 11,5).
+    - `botbrain.js`: dorpelingen ook naar de voorraad verdelen (wat zich opstapelt minder, wat op is meer; `weights`), zonder doel
+      het overschot op de markt ruilen (`dump`), tijdens het sparen enkel uitgeven wat boven het doel ligt met één bouwer vrij
+      (`spare`, `HOLD`), bouwloods meteen in tijdperk 4, meer dorpelingen (`VILL_GOAL` 70/100/130 in tijdperk 3/4/5).
+    - Monument als doel (`monGoal`): in tijdperk 4 eerst niveau 1, dan het tijdperk, in tijdperk 5 telkens het volgende niveau.
+      Geen plaats → `buyLand`: een lot (of twee: het tweede volgt later) waarna het past, dichtst bij het centrum, met één raster
+      van tegels (geen `checkBuyLot`/`canPlaceAt` per plek; ±2-5 ms, één of twee keer per bot). Past het nergens: 12 speluren
+      niet opnieuw (`s.bot.land`). `spotFor` werkt nu ook met loten en rekent eerst één raster vrije tegels (mediaan ±0,3 ms per
+      beslissing in een volle stad).
+    - Doelen (`BOT_TIERS`): zwak 0,85, gemiddeld 1,1, sterk max(1,3 x mediaan, 1,05 x de beste). Inhalen (`catchUpBoost`/`catchUp`
+      in `bots.js`): onder 85% van zijn doel verzamelt een bot tot (1 + f) keer zoveel, f = 0,85 x doel / score - 1, hooguit 1.
+    - Resultaat (zonder doelscore): score dag 14 ±11.900, dag 16 ±15.100 (monument niveau 3), tijdperk 5 op dag 12,5.
+      Test in `tests/game.test.js` (monument met grond, inhalen, doelen). Nieuwsartikel nr. 24.
 
 ## 8. Bekende beperkingen en ideeën
 

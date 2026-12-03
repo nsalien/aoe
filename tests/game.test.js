@@ -1387,6 +1387,37 @@ test('bots: het brein bouwt een stad uit (tijdperken, muur met poorten, leger) m
   for (const r of Object.keys(s.res)) assert.ok(s.res[r] >= 0, 'nooit onder nul');
 });
 
+test('bots: monument met bijgekochte grond, geen stilstand door hout, en inhalen als ze ver achterstaan', async () => {
+  const { catchUpBoost, catchUp, botTarget } = await import('../functions/lib/botbrain.js');
+  const s = newTownState(0, 'egypt'); ensureTerritory(s, 23);
+  let bought = 0;
+  for (let t = 1800000; t <= 9 * 86400000; t += 1800000) {
+    advance(s, t, 1);
+    bought += botEconomy(s, 1, { lvl: 2, peace: t < 86400000 }).filter((d) => d.startsWith('grond')).length;
+    for (const r of Object.keys(s.res)) assert.ok(s.res[r] >= 0, 'nooit onder nul');
+  }
+  assert.ok(age(s) >= 4, `tijdperk ${age(s)}`);
+  const mon = s.buildings.find((b) => b.type === 'monument');
+  assert.ok(mon && mon.level >= 1, 'een monument');
+  assert.ok(bought >= 1 && bought <= 3, `enkel de grond die nodig is (${bought} loten)`);
+  assert.equal(s.terr.lots.length, bought);
+  assert.ok(s.buildings.some((b) => b.type === 'lodge'), 'een bouwloods');
+  // inhalen: niets boven 85% van het doel, hooguit dubbel zoveel verzamelen
+  assert.equal(catchUpBoost(900, 1000), 0);
+  assert.ok(catchUpBoost(500, 1000) > 0.5 && catchUpBoost(500, 1000) < 1);
+  assert.equal(catchUpBoost(10, 1000), 1);
+  const c = newTownState(0, 'greek'); c.res = { food: 0, wood: 0, stone: 0, gold: 0 };
+  c.t = 3600000; catchUp(c, 0, 1, 1);
+  assert.ok(c.res.food > 0 && c.res.wood > 0, 'extra opbrengst');
+  c.res.food = 2990; c.t = 100 * 3600000; catchUp(c, 0, 1, 1);
+  assert.ok(c.res.food <= capacity(c), 'binnen de opslag');
+  // doelen: zwak < gemiddeld < sterk, en sterk minstens wat beter dan de beste speler
+  const ref = { med: 1000, hi: 2000 };
+  assert.ok(botTarget('zwak', ref, 2) < botTarget('gemiddeld', ref, 2));
+  assert.ok(botTarget('gemiddeld', ref, 2) > 1000);
+  assert.ok(botTarget('sterk', ref, 2) >= 2100);
+});
+
 test('bots: eigen clans, een speler komt nooit bij de bots, ze halen gemiste tijd in en vallen pas na de vrede aan', async () => {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };

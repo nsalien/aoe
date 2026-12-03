@@ -315,8 +315,11 @@ Daarom:
   halen (`gather`). Aansluiten = `UPDATE config ... WHERE v = <oud>` (nooit dubbel). Een lopende clanaanval wordt niet overschreven. Zijn geheugen staat in `towns.state.bot`. `ensureBots` maakt/verwijdert bots (± om de 10 min).
   **Balans met de echte spelers**: elke bot heeft een sterkte (`bot.tier`: zwak, gemiddeld, sterk; vaste mix `TIER_ORDER`, ook binnen
   een clan) en een doelscore (`botTarget`) t.o.v. de scores van de actieve echte spelers (`humanRef` → `world.bot_ref`, om de 10 min):
-  zwak ±70% van de mediaan, gemiddeld de mediaan, sterk minstens de beste speler, maal het niveau (0,8 / 1 / 1,2). Boven zijn doel
-  rust een bot (bouwt niet verder, ook geen nieuw tijdperk dat hem ver boven zijn doel brengt). Hij valt geen stad aan met minder
+  zwak ±85% van de mediaan, gemiddeld ±110%, sterk max(130% van de mediaan, 105% van de beste), maal het niveau (0,8 / 1 / 1,2).
+  Boven zijn doel rust een bot (bouwt niet verder, ook geen nieuw tijdperk of monumentniveau dat hem ver boven zijn doel brengt);
+  onder 85% van zijn doel haalt hij in (`catchUpBoost`/`catchUp`: tot dubbel zo veel opbrengst). Economie in `botEconomy`: verdeling
+  ook naar de voorraad, overschot ruilen (`dump`), sparen met enkel het overschot uitgeven (`spare`, één bouwer vrij), monument als
+  doel (`monGoal`) en daarvoor grond kopen (`buyLand`, met één tegelraster; `spotFor` ook). Hij valt geen stad aan met minder
   dan 45% van zijn eigen score, tenzij die hem de laatste dag aanviel (`bot.foe`). Bots van voor de balans (`bot.v` ≠ 2) die meer
   dan 1,5× hun doel hadden, begonnen opnieuw.
 - Meldingen op je gsm (Web Push, `functions/lib/push.js`, zonder bibliotheek): VAPID-sleutels worden de eerste keer gemaakt en
