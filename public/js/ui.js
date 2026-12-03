@@ -2095,7 +2095,21 @@ export function helpHtml(w, peaceEnd) {
     <li>geeft zijn heer ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten.</li></ul>
     <p>Vrijkopen kan niet: een vazal is pas vrij als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer).
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen, en edelmannen werken niet tegen een stad met minder dan
-    ${Math.round(LOYALTY.minScore * 100)}% van jouw punten.</p>
+    ${Math.round(LOYALTY.minScore * 100)}% van jouw punten. Een vazal doet niet mee om de heuvelstad.</p>
+    <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
+    <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
+    dubbel zo veel soldaten als een volle stad, achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
+    Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.</p>
+    <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen.</li>
+    <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
+    <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad;
+      ${HILL.gapMs / 3600000} uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
+    <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument; heeft niemand er een, dan gaat ze verloren (en komt er een extra heuvelstad).</li>
+    <li>Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), niet hoeveel. Verplaatsen kan naar een clanlid met een monument: dat wordt
+      2 uur vooraf aan iedereen aangekondigd. Wie een relikwie heeft, wisselt niet van clan.</li>
+    <li>Versla je <b>alle troepen</b> in een stad (ook de versterking) en heb je zelf een monument, dan neem je al haar relikwieën mee.</li>
+    <li>Een vazal kan de heuvelstad niet aanvallen of versterken. Wordt de koning vazal, dan trekt alles weg en staat de stad leeg: wie er eerst aankomt, wordt koning zonder slag.</li>
+    <li>Er bestaan hooguit ${HILL.relics} relikwieën. De eerste clan met <b>${HILL.relics} relikwieën</b> in haar monumenten wint het spel. De stand zie je in de <b>Ranglijst</b>.</li></ul>
     <h3>Gevechten</h3>
     <p>Elke eenheid heeft <b>levenspunten</b> (${icon('heart')}): een dorpeling ${UNITS.villager.hp}, een speerdrager ${UNITS.spear.hp},
     een ridder ${UNITS.knight.hp}, een oorlogsolifant ${UNITS.elephant.hp}. In je eigen gebied zie je elk gevecht gebeuren: de mannetjes
