@@ -315,3 +315,52 @@ test('de Wachters groeien traag terug, nooit boven hun begin', () => {
   const full = botUnitsAt(h, 1000 * 3600000);
   assert.deepEqual(full, HILL.garrison);
 });
+
+test('bots: vallen een zwakke heuvelstad aan via de wachtrij, en versterken ze als hun clan ze houdt', async () => {
+  const w = await world();
+  const { botTick, ensureBots } = await import('../functions/lib/bots.js');
+  w.sql('UPDATE world SET bots = 2');
+  await ensureBots(w.d1, await getWorld(wrapDb(w.db)), Date.now(), 5);
+  const bots = w.all('SELECT p.id, p.team_id, t.id AS town FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 1');
+  assert.equal(bots.length, 2);
+  w.sql('UPDATE players SET created_at = ? WHERE bot = 1', Date.now() - 20 * 86400000);
+  await w.tick();
+  let h = await activeHill(w.d1);
+  // de Wachters zijn bijna weg; de bots hebben een flink leger
+  w.sql('UPDATE hills SET bot_units = ?, bot_at = ? WHERE id = ?', JSON.stringify({ spear: 5 }), Date.now(), h.id);
+  for (const b of bots) {
+    // bijgewerkt (niets in te halen), in het Kroontijdperk, met een flink leger
+    w.sql("UPDATE towns SET state = json_set(state, '$.units', json(?), '$.t', ?, '$.buildings[0].level', 5) WHERE id = ?", JSON.stringify({ sword: 300, knight: 80, archer: 150, ram: 8 }), Date.now(), b.town);
+  }
+  for (let i = 0; i < 12; i++) {
+    w.sql('UPDATE players SET bot_next = ? WHERE bot = 1', Date.now() + 1e9);
+    w.sql('UPDATE players SET bot_next = 0 WHERE id = ?', bots[i % 2].id);
+    const r = await botTick(wrapDb(w.db), await getWorld(wrapDb(w.db)), Date.now());
+    if (process.env.DBG) console.log(JSON.stringify(r));
+  }
+  const atk = w.all("SELECT player_id, arrive_at FROM marches WHERE target_kind = 'hill' AND kind = 'attack' ORDER BY arrive_at");
+  assert.ok(atk.length >= 1, 'een bot valt de heuvelstad aan');
+  for (let i = 1; i < atk.length; i++) assert.ok(atk[i].arrive_at - atk[i - 1].arrive_at >= HILL.attackGapMs);
+  // laat de eerste aankomen: de bot is koning; zijn clanlid stuurt versterking
+  await w.tick(atk[0].arrive_at - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.equal(h.bot, 0);
+  const king = bots.find((b) => b.id === h.holder_player);
+  assert.ok(king, 'een bot is koning');
+  for (let i = 0; i < 12; i++) {
+    w.sql('UPDATE players SET bot_next = ? WHERE bot = 1', Date.now() + 1e9);
+    w.sql('UPDATE players SET bot_next = 0 WHERE id = ?', bots[i % 2].id);
+    w.sql("UPDATE towns SET state = json_set(state, '$.bot.nextHill', 0) WHERE id IN (SELECT t.id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.bot = 1)");
+    const r = await botTick(wrapDb(w.db), await getWorld(wrapDb(w.db)), Date.now());
+    if (process.env.DBG) console.log('2', JSON.stringify(r));
+  }
+  // het clanlid: zijn aanval komt aan bij een stad van zijn eigen clan (= versterking), of hij stuurt versterking
+  const mate = bots.find((b) => b.id !== king.id && b.team_id === king.team_id);
+  if (mate) {
+    const m = w.one("SELECT arrive_at FROM marches WHERE player_id = ? AND target_kind = 'hill' AND status = 'out' ORDER BY arrive_at DESC LIMIT 1", mate.id);
+    assert.ok(m, 'het clanlid trekt naar de heuvelstad');
+    await w.tick(m.arrive_at - Date.now() + 1000);
+    assert.ok(w.one('SELECT units FROM hill_troops WHERE player_id = ?', mate.id), 'het clanlid staat in de stad');
+    assert.equal((await activeHill(w.d1)).holder_player, king.id, 'de koning blijft koning');
+  }
+});

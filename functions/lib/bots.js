@@ -6,6 +6,8 @@
 //   - grondstoffen sturen naar clanleden die tekortkomen (karavaan via de markt)
 //   - spelers aanvallen zodra hun vrede voorbij is (enkel als hij denkt te winnen; samen met de clan)
 //   - roverskampen plunderen
+//   - Koning van de Heuvel: de heuvelstad aanvallen (alleen of met de clan in golven), versterken als de clan ze houdt,
+//     relikwieën stelen (enkel met een eigen monument). Zie botHill.
 import { RES, UNITS, ARMY_UNITS, MARKET, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campUnits } from '../../public/shared/rules.js';
 import {
   newTownState, advance, ensureTerritory, bLevel, capacity, protectAmount, effectiveWall, towerDefense, townBaseDef, age, townScore, loyalty,
@@ -16,7 +18,9 @@ import { freeSlot } from './clan.js';
 import { notifyAttack } from './push.js';
 import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/battle.js';
 import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
-import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, travelMs, ConflictError } from './game.js';
+import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
+import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow } from './hill.js';
+import { HILL, HILL_TECH } from '../../public/shared/rules.js';
 import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget } from './botbrain.js';
 
 export const BOT_MAX = 12;
@@ -198,7 +202,8 @@ export async function botTick(db, world, now) {
     }
     const marchRows = (await db.prepare('SELECT units FROM marches WHERE player_id = ?').bind(row.id).all()).results;
     const support = (await db.prepare('SELECT id, host_town, units FROM support WHERE player_id = ?').bind(row.id).all()).results;
-    const { away, pop } = unitsOf([...marchRows, ...support]);
+    const hillRows = (await db.prepare('SELECT units FROM hill_troops WHERE player_id = ?').bind(row.id).all()).results;
+    const { away, pop } = unitsOf([...marchRows, ...support, ...hillRows]);
     mem.away = away; mem.awayPop = pop;
     const threat = incoming.some((m) => m.target_id === town.id);
     // wie hem aanvalt, mag hij een dag lang terugpakken (ook als die veel zwakker is)
@@ -218,7 +223,7 @@ export async function botTick(db, world, now) {
     return { bot: row.name, conflict: true };
   }
   if (plan) {
-    for (const m of plan.marches) await insertMarch(db, row, town, m, now);
+    for (const m of plan.marches) await insertMarch(db, row, town, m, now, world);
     for (const sp of plan.recalls) await recall(db, world, row, sp, now);
     const put = (k, v) => db.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v).run();
     if (plan.clan) await put(`clan:${row.team_id}`, JSON.stringify(plan.clan));
@@ -230,7 +235,18 @@ export async function botTick(db, world, now) {
   return { bot: row.name, caught, did, marches: plan ? plan.marches.length : 0, tier: mem.tier, target, score: townScore(s) };
 }
 
-async function insertMarch(db, bot, town, m, now) {
+async function insertMarch(db, bot, town, m, now, world = null) {
+  // aanval op de heuvelstad: via de wachtrij (hooguit één aanval per 15 minuten)
+  if (m.tkind === 'hill' && m.kind === 'attack') {
+    try {
+      await insertHillAttack(db, m.hill, { player: bot.id, team: bot.team_id, town: town.id, x: town.x, y: town.y, units: m.units, now }, now + m.dur);
+    } catch (e) {
+      console.error('bot heuvel', e && e.message);
+      // niet gelukt: de troepen blijven thuis
+      await mutateTown(db, world || { speed: 1 }, town.id, now, (s) => { for (const [k, n] of Object.entries(m.units)) s.units[k] = (s.units[k] || 0) + n; }).catch(() => {});
+    }
+    return;
+  }
   const ins = await db.prepare(
     `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
        units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out')`,
@@ -337,6 +353,8 @@ async function military(db, world, bot, town, now, ctx) {
   const send = part(army, 1 - L.reserve);
   for (const k of Object.keys(army)) if (UNITS[k].siege) send[k] = army[k]; // belegeringstuig gaat altijd mee
   const value = armyValue(send);
+  // Koning van de Heuvel (versterken, innemen, aanvallen)
+  if (await botHill(db, world, bot, town, now, { ...ctx, out, send, value, H, tier })) return out;
   if (value < 60 + 60 * age(s)) return out;
   const smithy = bLevel(s, 'smithy');
   // golven na elkaar (eerst de eerste golf, dan wat er overblijft tegen de volgende): wint de laatste?
@@ -410,6 +428,9 @@ async function military(db, world, bot, town, now, ctx) {
       .bind(bot.team_id).all()).results.map((r) => r.lord_town));
     const nob = s.units.noble || 0;
     const vassalCount = nob ? (await db.prepare('SELECT COUNT(*) AS c FROM vassals WHERE lord_player = ?').bind(bot.id).first()).c : 0;
+    // steden met een relikwie: met een eigen monument de moeite (wie alles verslaat, neemt ze mee)
+    const relicTowns = bLevel(s, 'monument') >= 1
+      ? new Set((await db.prepare("SELECT DISTINCT town_id FROM relics WHERE status IN ('stored', 'prep')").all()).results.map((r) => r.town_id)) : new Set();
     let best = null;
     for (const t of rows) {
       if (t.id === myLord || (lordTeam && t.team_id === lordTeam)) continue; // zijn heer en diens clan valt een vazal niet aan
@@ -440,7 +461,7 @@ async function military(db, world, bot, town, now, ctx) {
       // liefst iemand van ongeveer zijn eigen sterkte
       const near = 1 / (1 + 1.5 * Math.abs(Math.log(Math.max(0.05, ratio))));
       const score = ((Math.min(loot, 6000) + 400) / (1 + dur / H)) * (t.bot ? 0.35 : 1) * near
-        * (lords.has(t.id) ? 3 : 1) * (conquer ? 2 + (100 - loyalty(ts)) / 25 : 1);
+        * (lords.has(t.id) ? 3 : 1) * (conquer ? 2 + (100 - loyalty(ts)) / 25 : 1) * (relicTowns.has(t.id) ? 4 : 1);
       if (!best || score > best.score) best = { t, dur, score, conquer, wave };
     }
     if (best) {
@@ -485,4 +506,74 @@ async function military(db, world, bot, town, now, ctx) {
     }
   }
   return out;
+}
+
+// ---------- Koning van de Heuvel ----------
+// Geeft true als de bot iets deed met de heuvelstad (dan geen andere aanval deze beurt).
+//   - zijn clan houdt de stad: een deel van zijn leger als versterking (om de paar uur, als hij er nog niets heeft staan)
+//   - de stad staat leeg: een klein leger om ze in te nemen
+//   - anders: aanvallen als hij alleen wint, of als de clan samen (in golven van 15 minuten) wint; nooit zomaar zijn leger
+//     opofferen. Een vazal doet niet mee.
+async function botHill(db, world, bot, town, now, c) {
+  const s = town.state; const mem = s.bot;
+  if (now < (mem.nextHill || 0)) return false;
+  const h = await activeHill(db);
+  if (!h) return false;
+  mem.nextHill = now + 0.5 * c.H; // niet elke beurt opnieuw kijken
+  if (isVassal(s, now)) return false;
+  const home = { x: town.x, y: town.y };
+  const mine = !h.bot && h.holder_team === bot.team_id;
+  const busy = await db.prepare("SELECT 1 AS x FROM marches WHERE player_id = ? AND target_kind = 'hill' AND status IN ('out', 'battle') LIMIT 1").bind(bot.id).first();
+  if (busy) return false;
+  const there = await db.prepare('SELECT units FROM hill_troops WHERE hill_id = ? AND player_id = ?').bind(h.id, bot.id).first();
+  const target = { id: h.id, x: h.x, y: h.y, team: h.holder_team || 0 };
+  if (mine) {
+    if (there) return false;
+    const send = part(armyHome(s, false), 0.4);
+    if (armyValue(send) < 100) return false;
+    take(s, send);
+    c.out.marches.push({ kind: 'support', tkind: 'hill', target, units: send, dur: travelMs(world, home, h, slowestSpeed(send, s.tech)) });
+    mem.nextHill = now + 6 * c.H;
+    c.out.log.push(`versterking naar ${h.name}`);
+    return true;
+  }
+  if (!h.bot && !h.holder_team) {
+    // leeg: wie eerst aankomt, is koning
+    const send = part(armyHome(s, false), 0.5);
+    if (!countUnits(send)) return false;
+    take(s, send);
+    c.out.marches.push({ kind: 'attack', tkind: 'hill', hill: h, target, units: send, dur: travelMs(world, home, h, slowestSpeed(send, s.tech)) });
+    c.out.log.push(`${h.name} innemen (leeg)`);
+    return true;
+  }
+  if (c.value < 200) return false;
+  // de verdediging van de heuvelstad (de bot 'weet' hoe sterk ze is), en de legers van zijn clan
+  const groups = (await hillGroups(db, h, now)).map((g) => ({ key: g.key, units: g.units }));
+  const L = c.L; const edge = L.edge * c.tier.edge;
+  const sim = (waves) => {
+    let def = groups.map((g) => ({ key: g.key, units: scale(g.units, edge) })); let r = null;
+    for (const u of waves) {
+      r = resolveBattle({ attUnits: u, attSmithy: bLevel(s, 'smithy'), groups: def, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall,
+        towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: s.tech || null, defTech: HILL_TECH });
+      if (r.attWins) return r;
+      def = r.groupsLeft;
+    }
+    return r;
+  };
+  let wins = sim([c.send]).attWins;
+  if (!wins) {
+    const mates = (await db.prepare('SELECT t.state FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ? AND p.bot = 1 AND t.id != ?')
+      .bind(bot.team_id, town.id).all()).results.map((r) => {
+      const ms = JSON.parse(r.state); const a = armyHome(ms); delete a.noble;
+      return part(a, 1 - L.reserve);
+    }).filter((u) => armyValue(u) >= 100);
+    // samen in golven (de wachtrij houdt ze 15 minuten uit elkaar): wint de laatste golf?
+    wins = mates.length > 0 && sim([c.send, ...mates]).attWins;
+  }
+  if (!wins) { mem.nextHill = now + 3 * c.H; return false; }
+  take(s, c.send);
+  c.out.marches.push({ kind: 'attack', tkind: 'hill', hill: h, target, units: c.send, dur: travelMs(world, home, h, slowestSpeed(c.send, s.tech)) });
+  mem.nextHill = now + 8 * c.H;
+  c.out.log.push(`aanval op ${h.name}`);
+  return true;
 }
