@@ -13,6 +13,26 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 23,
+    at: '2026-12-03T14:30:00+01:00',
+    tag: 'Vazallen',
+    icon: 'scales',
+    title: 'Vazallen komen na 3 dagen weer vrij',
+    intro: 'Een vazal blijft niet meer voor altijd vazal: na 3 dagen is zijn stad vanzelf weer vrij.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'scales',
+        ul: [
+          'Een stad die vazal wordt, is na <b>3 dagen</b> vanzelf weer vrij. In je stadsoverzicht en op de kaart zie je hoe lang nog.',
+          'Wie vandaag al vazal werd, krijgt ook 3 dagen, te rekenen vanaf het moment dat hij vazal werd.',
+          'Sneller vrij kan nog altijd: een <b>clanlid van de vazal</b> wint een aanval op de heer.',
+          'Vrijkopen kan nog altijd niet. Na de bevrijding is de stad 24 uur beschermd tegen edelmannen.',
+          'De rest blijft: de helft van de productie als schatting om de 6 uur, geen aanvallen op de heer en zijn clan, en een vazal doet niet mee om de heuvelstad.',
+        ],
+      },
+    ],
+  },
+  {
     id: 22,
     at: '2026-12-03T13:00:00+01:00',
     tag: 'Koning van de Heuvel',
