@@ -19,7 +19,11 @@ test('nieuws: elk artikel is volledig, het nieuwste staat bovenaan', () => {
     for (const k of ['title', 'intro', 'tag']) assert.ok(typeof u[k] === 'string' && u[k].trim(), `${k} van ${u.id}`);
     assert.ok(Array.isArray(u.body) && u.body.length, `inhoud van ${u.id}`);
     for (const ic of [u.icon, ...u.body.map((b) => b.icon)].filter(Boolean)) assert.ok(ICON_NAMES.includes(ic), `icoon ${ic} bestaat`);
-    for (const b of u.body) assert.ok(b.p || b.ul, `blok zonder tekst in ${u.id}`);
+    for (const b of u.body) {
+      assert.ok(b.p || b.ul || b.video, `blok zonder tekst in ${u.id}`);
+      // een filmpje (en zijn stilstaand beeld) staat echt op de site
+      for (const f of [b.video, b.poster].filter(Boolean)) assert.ok(readFileSync(new URL(`../public${f}`, import.meta.url)).length > 1000, `${f} bestaat`);
+    }
   }
   assert.equal(latestUpdate(), UPDATES[0]);
 });

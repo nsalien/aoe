@@ -13,6 +13,60 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 22,
+    at: '2026-12-03T13:00:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'crown',
+    title: 'Koning van de Heuvel: vecht om de heuvelstad en verzamel 4 relikwieën',
+    intro: 'Vanaf vandaag 17 uur verschijnt er een volledig uitgebouwde stad op de kaart, verdedigd door een enorm leger. '
+      + 'Verover ze met je clan en hou ze 24 uur: dan verdient je clan een relikwie. De eerste clan met 4 relikwieën wint het spel.',
+    body: [
+      { video: '/media/koning-van-de-heuvel.mp4', poster: '/media/koning-van-de-heuvel.jpg', caption: 'Uitleg in beeld: de heuvelstad, relikwieën en vazallen.' },
+      {
+        h: 'De heuvelstad', icon: 'crown',
+        ul: [
+          'Op een willekeurige plek, minstens 6 tegels van elke stad, verschijnt de <b>heuvelstad</b>. Bovenaan in het spel zie je de aftelling.',
+          'De <b>Wachters</b> verdedigen ze met <b>dubbel zo veel soldaten</b> als een volle stad, achter een muur, 4 torens en al het onderzoek op het hoogste niveau. Wat sneuvelt, groeit heel traag terug.',
+          'Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven in de stad als garnizoen.',
+          'Er komt hooguit om de <b>15 minuten</b> een aanval aan. Valt je leger samen met een ander, dan schuift het op in de wachtrij: zo heeft iedereen tijd om elke slag zelf te spelen.',
+          'Tik op de heuvelstad op de wereldkaart om aan te vallen, te verkennen of versterking te sturen.',
+        ],
+      },
+      {
+        h: 'Samen houden', icon: 'team',
+        ul: [
+          'Clanleden sturen <b>versterking</b> naar de heuvelstad. In een live slag bestuurt de koning al die troepen.',
+          'Troepen in de heuvelstad zijn niet thuis: denk goed na hoeveel je stuurt en hoeveel je zelf houdt.',
+          'Elke clan spaart <b>tijd</b> zolang ze de stad houdt, ook in stukken. Hield je clan de stad in totaal <b>24 uur</b>, dan verdient ze een <b>relikwie</b>.',
+          'Daarna verdwijnt de stad, en <b>een uur later</b> verschijnt er een nieuwe, telkens in een ander deel van de kaart.',
+        ],
+      },
+      {
+        h: 'Relikwieën', icon: 'relic',
+        ul: [
+          'Een relikwie gaat in een <b>monument</b>: dat van de koning, of (heeft hij er geen) dat van een clanlid dat hij kiest. Heeft niemand in de clan een monument, dan gaat ze verloren.',
+          'Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), maar niet hoeveel.',
+          'Je kan een relikwie <b>verplaatsen</b> naar een clanlid met een monument. Dat wordt 2 uur vooraf aan iedereen gemeld, en de relikwie reist zichtbaar over de kaart.',
+          'Versla je <b>alle troepen</b> in een stad en heb je zelf een monument, dan neem je al haar relikwieën mee.',
+          'Er bestaan hooguit <b>4</b> relikwieën. Daarna komen er geen heuvelsteden meer: dan moet je ze van elkaar stelen. De eerste clan met <b>4 relikwieën wint het spel</b>.',
+          'In de <b>Ranglijst</b> zie je per clan hoe lang ze koning was en hoeveel relikwieën ze heeft.',
+        ],
+      },
+      {
+        h: 'Vazallen', icon: 'scales',
+        ul: [
+          'Een vazal kan de heuvelstad <b>niet aanvallen of versterken</b>.',
+          'Wordt de koning vazal, dan trekken alle troepen weg en staat de stad <b>leeg</b>: wie er eerst aankomt, wordt koning zonder slag.',
+          'Ook de computerspelers doen mee: ze vallen aan als hun clan samen kan winnen, en versterken de stad als hun clan ze houdt.',
+        ],
+      },
+      {
+        h: 'Meldingen', icon: 'bell',
+        p: 'Er is een nieuwe schakelaar <b>Koning van de Heuvel</b> bij Meldingen op je gsm (standaard aan): je hoort het als een heuvelstad verschijnt of valt en als een relikwie verdiend, verplaatst of gestolen wordt.',
+      },
+    ],
+  },
+  {
     id: 21,
     at: '2026-12-03T10:00:00+01:00',
     tag: 'Vazallen',
@@ -731,8 +785,13 @@ export function unreadUpdates(seen, joinedAt = 0) {
 const dateText = (at) => new Date(at).toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const paras = (p) => (Array.isArray(p) ? p : p ? [p] : []).map((t) => `<p>${t}</p>`).join('');
 
+// een filmpje (uitleg in beeld): speelt af in het artikel, met een stilstaand beeld tot je op afspelen tikt
+const videoHtml = (b) => `<figure class="upd-video"><video controls playsinline preload="none"${b.poster ? ` poster="${b.poster}"` : ''}>
+  <source src="${b.video}" type="video/mp4"></video>${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`;
+
 function articleHtml(u, isNew, open) {
-  const body = u.body.map((b) => `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`).join('');
+  const body = u.body.map((b) => (b.video ? videoHtml(b)
+    : `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`)).join('');
   return `<article class="upd${isNew ? ' new' : ''}" id="update-${u.id}">
     <details ${open ? 'open' : ''}><summary>
       <div class="upd-meta"><span class="upd-tag">${icon(u.icon || 'news')}${u.tag || 'Update'}</span><time datetime="${u.at}">${dateText(u.at)}</time>${isNew ? '<b class="upd-new">nieuw</b>' : ''}</div>
