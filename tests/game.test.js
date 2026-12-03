@@ -1235,6 +1235,39 @@ test('muur: zonder bres geraakt de aanvaller niet aan de verdedigers op de muur;
   assert.equal(st.units.filter((u) => u.k === 'tower' && u.hp > 0).length, 2, 'de torens staan nog');
 });
 
+test('muur: voetvolk op de muur slaat niemand beneden (enkel schutters schieten naar beneden); op bevel daalt het af', () => {
+  const wallFight = (defK, attX, attK = 'sword') => {
+    const st = createBattle({ kind: 'town', att: { [attK]: 6 }, defGroups: [{ key: 'home', units: { [defK]: 6 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
+    const defs = st.units.filter((u) => u.s === 1 && u.k === defK);
+    giveOrder(st, 1, defs.map((u) => u.id), { x: -1.5, y: 3.5 }); // op de westmuur
+    const nv = nav(st);
+    assert.ok(defs.every((u) => nv.p1[cellOf(st, u.x, u.y)] === 3), 'op de muur');
+    const atts = st.units.filter((u) => u.s === 0);
+    atts.forEach((u, i) => { u.x = u.hx = attX; u.y = u.hy = defs[i].y; });
+    queueOrder(st, 0, null, { ready: true }, 0); queueOrder(st, 1, null, { ready: true }, 0);
+    stepTo(st, 12000);
+    return { st, defs, atts };
+  };
+  // zwaardvechters vlak onder de muur (buiten): de speervechters op de muur raken hen niet en blijven boven
+  const a = wallFight('spear', -2.55);
+  assert.ok(a.defs.every((u) => u.at < 0), 'geen klap van de muur naar beneden');
+  let nv = nav(a.st);
+  assert.ok(a.defs.every((u) => nv.p1[cellOf(a.st, u.x, u.y)] === 3), 'ze blijven op de muur');
+  // ook niet als de vijand binnen de muur vlak onder hen staat (ruiters: die kunnen zelf niet op de muur klimmen;
+  // voetvolk dat binnen is, klimt wel naar boven en vecht dan op de muur)
+  const b = wallFight('spear', -0.6, 'knight');
+  assert.ok(b.defs.every((u) => u.at < 0), 'ook niet naar binnen toe');
+  // schutters op de muur schieten wel naar beneden
+  const c = wallFight('archer', -2.55);
+  assert.ok(c.defs.some((u) => u.at >= 0), 'schutters schieten van de muur');
+  // op bevel komen de speervechters van de muur en vechten ze beneden
+  queueOrder(b.st, 1, b.defs.map((u) => u.id), { target: b.atts[0].id }, b.st.n + 1);
+  stepTo(b.st, 40000);
+  nv = nav(b.st);
+  assert.ok(b.defs.some((u) => u.at >= 0), 'op bevel vechten ze');
+  assert.ok(b.defs.filter((u) => u.hp > 0).every((u) => nv.p1[cellOf(b.st, u.x, u.y)] !== 3 || u.at >= 0), 'van de muur afgedaald');
+});
+
 test('winst: alle verdedigers verslagen = gewonnen, ook al staan er nog torens en is het plein ver weg', () => {
   const st = createBattle({ kind: 'town', att: { sword: 6 }, defGroups: [{ key: 'home', units: { spear: 2 } }], town: siegeTown({ walls: false }), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
   assert.equal(st.d0, 2);

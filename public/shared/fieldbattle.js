@@ -211,6 +211,9 @@ function canStep(nv, side, k, a, b) {
 const standable = (nv, side, k, c) => c >= 0 && !!(side ? nv.p1 : nv.p0)[c] && ((side ? nv.p1 : nv.p0)[c] !== 3 || climbs(k));
 // staat deze soldaat (van eender welke kant) bovenop de muur?
 const onWall = (st, nv, u) => { if (u.k === 'tower') return false; const c = cellOf(st, u.x, u.y); return c >= 0 && (u.s ? nv.p1 : nv.p0)[c] === 3; };
+// staat u (voetvolk, geen schutter) op de muur en vijand e beneden? Dan kan u hem niet slaan: van boven vechten enkel schutters
+// (bogen, werpsperen, ...). Een toren naast de muur kan wel.
+const offLevel = (st, nv, u, e) => meleeK(u.k) && mobile(e) && onWall(st, nv, u) && !onWall(st, nv, e);
 
 function labels(st, nv, side) {
   const lab = new Int16Array(nv.N).fill(-1);
@@ -1365,6 +1368,8 @@ function canHit(st, nv, u, e, uc) {
   // wie op de muur staat, haal je enkel als je zelf naar boven kan: voetvolk, via de binnenkant van de muur.
   // De aanvaller geraakt dus pas aan de verdedigers op de muur als hij binnen kan (een bres of een kapotte poort).
   if (onWall(st, nv, e) && !onWall(st, nv, u)) return climbs(u.k) && lab[ec] === l;
+  // en omgekeerd: van op de muur sla je niemand beneden; je moet eerst zelf naar beneden (zie fightUnit)
+  if (offLevel(st, nv, u, e)) return lab[ec] === l;
   if (lab[ec] === l) return true;
   // naast een poort, toren of muur: bereikbaar als een buurtegel bij jouw gebied hoort
   const w = st.box.w;
@@ -1373,7 +1378,8 @@ function canHit(st, nv, u, e, uc) {
 }
 
 // dichtstbijzijnde vijand binnen maxD van 'from'. stayIn: verdedigers binnen de muren gaan niet naar buiten.
-function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false) {
+// keepLevel: voetvolk op de muur kiest enkel vijanden die ook op de muur staan.
+function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false, keepLevel = false) {
   const uc = cellOf(st, u.x, u.y);
   const stay = stayIn && uc >= 0 && (inside(nv, uc) || nv.p1[uc] === 4);
   let best = null; let bd = Infinity;
@@ -1381,6 +1387,7 @@ function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false) {
     if (e.s === u.s || e.hp <= 0) continue;
     if (stay) { const ec = cellOf(st, e.x, e.y); if (ec < 0 || !inside(nv, ec)) continue; }
     if (e.tc || fateSkip(st, u, e)) continue; // replay: het stadscentrum schiet enkel; zie fateSkip
+    if (keepLevel && offLevel(st, nv, u, e)) continue;
     const d = Math.sqrt(SQ(e.x - from.x) + SQ(e.y - from.y));
     if (d > maxD) continue;
     const score = d + (e.k === 'tower' ? 2.5 : 0);
@@ -1517,8 +1524,9 @@ function breakWall(st, w, bt) {
 }
 
 function fightUnit(st, nv, u, e, leash, bt, spd) {
-  // staat de vijand op de muur (en jij niet), dan eerst zelf de muur op: van beneden sla je hem niet
-  const up = meleeK(u.k) && onWall(st, nv, e) && !onWall(st, nv, u);
+  // man tegen man enkel op dezelfde hoogte: staat de vijand op de muur (en jij niet), dan eerst zelf de muur op;
+  // sta jij op de muur en hij beneden, dan eerst naar beneden (enkel schutters schieten van de muur naar beneden)
+  const up = (meleeK(u.k) && onWall(st, nv, e) && !onWall(st, nv, u)) || offLevel(st, nv, u, e);
   const r = reachOf(st, nv, u, e);
   if (!up && dist(u, e) <= r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, e, bt); return 'hit'; }
   if (leash !== Infinity && SQ(e.x - u.hx) + SQ(e.y - u.hy) > leash * leash) return 'blocked';
@@ -1666,7 +1674,9 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
     const from = holding ? { x: u.hx, y: u.hy } : u;
     const R = holding ? FB.hold : FB.melee + 0.25;
     if (e && SQ(e.x - from.x) + SQ(e.y - from.y) > SQ(holding ? FB.leash : R + 0.5)) e = null;
-    if (!e && (st.n + u.id) % 3 === 0) e = pickEnemy(st, nv, u, alive, R, from, holding && st.enc && u.s === 1);
+    // wie op de muur staat, blijft daar: hij vecht enkel met wie zelf op de muur komt (naar beneden gaat hij enkel op bevel)
+    if (e && offLevel(st, nv, u, e)) e = null;
+    if (!e && (st.n + u.id) % 3 === 0) e = pickEnemy(st, nv, u, alive, R, from, holding && st.enc && u.s === 1, true);
     u.tg = e ? e.id : null;
     if (e && fightUnit(st, nv, u, e, holding ? FB.leash : Infinity, bt, spd) !== 'blocked') return;
     u.tg = null;
