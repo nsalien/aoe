@@ -71,8 +71,9 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   `fieldbattle.js`) en als kleine bonus in de automatische slag (`auto` → `techMods` in `battle.js`). Zichtbaar: `troops.js`
   (groot schild, gouden pluim, vuurpijlen, lange boog, kleed, lans, ...) en de Academie zelf (variant = afgewerkte soorten).
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
-  edelman in het Adelshof (één per niveau, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u + kathedraal 1/u per
-  niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u schild).
+  edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u +
+  kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
+  schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3).
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
   320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
   en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
@@ -86,11 +87,13 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
   priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
   tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
-  Een gewonnen aanval met een levende edelman: −25 per edelman (`applyNobles` in `functions/lib/vassal.js`). Bij 0 is de stad
-  3 dagen **vazal** (tabel `vassals` + `s.vas`): schatting (20% van de productie om de 6 u, karavaan `kind = 'tribute'`),
-  heer en vazal vallen elkaar niet aan (maar helpen mag), de heer krijgt 20% van de punten van de vazal, een bot-vazal stuurt
-  zijn heer versterking. Vrij: na 3 dagen, met losgeld (`/vassal/ransom`), of als een clanlid de heer verslaat. Daarna 24 u
-  beschermd. Max. 2 vazallen; niet tegen steden met < 45% van je punten. Sterke bots gebruiken edelmannen (vanaf ± week 3).
+  Een gewonnen aanval met levende edelmannen (`applyNobles` in `functions/lib/vassal.js`): de eerste op een stad met volle trouw
+  −50, elke volgende −30/−35. Wie de trouw op 0 brengt (ook als anderen het meeste deden), maakt de stad zijn **vazal** (tabel
+  `vassals` + `s.vas`, **geen einde**): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
+  zijn heer en diens clanleden niet aan (de heer hem ook niet; helpen mag), de heer krijgt 20% van de punten van de vazal, een
+  bot-vazal stuurt zijn heer versterking. Vrij **enkel** als een clanlid van de vazal de heer verslaat (of iemand stopt); geen
+  losgeld meer. Daarna 24 u beschermd. Max. 2 vazallen; niet tegen steden met < 45% van je punten. Sterke bots gebruiken
+  edelmannen (vanaf ± week 3).
   Niemand verliest zijn stad (één stad per speler blijft).
 - **Afbreken**: elk gebouw behalve het stadscentrum; een kwart van de kosten terug (de helft van een lopende bouw).
   Niet als er nog getraind wordt. Werkers boven de nieuwe plaatsen worden vrij.
@@ -854,6 +857,21 @@ minuut een bot aan de beurt als niemand online is.
     een bres, daarna terug naar het doelwit (`r.atr`). De computer (en replays) geven geen `giveOrder`: computer tegen computer
     blijft exact gelijk (oefendorp, 8 richtingen, zelfde uitkomst). Proef: 8 ruiters op schutters achter 12 speerdragers: vroeger
     96 slagen op speerdragers en 0 op schutters, nu 0 en 100 (schutters na 29 s verslagen). Test in `tests/game.test.js`.
+84. **Vazallen haalbaar en lonend** (gevraagd 3/12: "hoe moeilijk is het in de praktijk om iemand vazal te maken? … laten we hier
+    wat aan aanpassen"). Berekend: met 4 treffers van −25 nodig en max. 3 edelmannen (ook onderweg) moesten ze heen en terug
+    (snelheid 6 tegels/u); tegen 7,5 trouw/u (monument 5 + kathedraal 3) lukte het vanaf ±27 tegels **nooit** (clans liggen ±13/25/35
+    tegels uit elkaar), en het leverde weinig op (3 dagen × 20%, vrijkopen voor 5000 per grondstof). Gevraagde regels: vazal geeft
+    **50%** van de productie, **geen losgeld en geen einde** (enkel bevrijd als een clanlid van de vazal de heer verslaat), een vazal
+    valt ook de **clan van zijn heer** niet aan, de **eerste edelman op volle trouw −50**, daarna **−30** (Adelshof 1–2) of **−35**
+    (Adelshof 3), Adelshof 1 = **2** edelmannen, 2+ = **3**, en **wie de trouw op 0 brengt** wordt heer. Gevolg: met Adelshof 2 en
+    3 levende edelmannen is een stad in **één** gewonnen aanval vazal, op elke afstand (in de automatische slag overleven alle 3
+    als aanval ≥ 3,3× verdediging, 2 van de 3 vanaf ±1,6×; of eerst een 'schoonveeg' en vlak erna de edelmannen). Kost: Adelshof 1+2
+    95.000 en 21 u bouwen + 3 edelmannen 57.000 = ±152.000; opbrengst ±25.000 per dag per vazal (een stad in de Kroon produceert
+    ±2.000–2.250/u, gemeten met het botbrein), dus terugverdiend in ±6 dagen (2 vazallen: ±3). Monument en kathedraal helpen
+    daardoor nog amper tegen een goed voorbereide aanval (enkel tegen losse edelmannen). Oude vazallen houden hun einddatum
+    (`until` > 0). Code: `LOYALTY.first`/`hit`, `nobleHit`, `BUILDINGS.court.nobles`, `applyNobles`, `vassalTies`, `isVassal`;
+    `/vassal/ransom` is weg. Tests in `tests/game.test.js` (trouw per edelman, wie als laatste komt wint, 50% schatting, geen einde,
+    geen aanval op de clan van de heer, bevrijding, in één aanval vazal).
 
 ## 8. Bekende beperkingen en ideeën
 

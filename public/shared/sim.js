@@ -191,7 +191,8 @@ export function buildTime(s, type, level, speed = 1) {
 }
 
 // ---------- trouw ----------
-export const isVassal = (s, t = s.t) => !!(s.vas && s.vas.until > t);
+// een vazal blijft vazal tot hij bevrijd wordt (until = 0); oude vazallen (van vóór 3/12/2026) hebben nog een einddatum
+export const isVassal = (s, t = s.t) => !!(s.vas && (!s.vas.until || s.vas.until > t));
 export const loyalty = (s) => (s.loy == null ? LOYALTY.max : s.loy);
 // trouw per uur: vast herstel + kathedraal en monument (BUILDINGS[type].loyalty per niveau)
 export const loyaltyRegen = (s) => {
@@ -2038,7 +2039,7 @@ export function noblesOwned(s, awayNobles = 0) {
   for (const g of s.field || []) n += g.units.noble || 0;
   return n;
 }
-export const noblesMax = (s) => bLevel(s, 'court');
+export const noblesMax = (s) => { const L = bLevel(s, 'court'); return L ? BUILDINGS.court.nobles[Math.min(L, BUILDINGS.court.nobles.length) - 1] : 0; };
 
 export function checkTrain(s, unit, n, awayPop = 0, awayNobles = 0) {
   const u = UNITS[unit];

@@ -9,7 +9,7 @@
 import { RES, UNITS, ARMY_UNITS, MARKET, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campUnits } from '../../public/shared/rules.js';
 import {
   newTownState, advance, ensureTerritory, bLevel, capacity, protectAmount, effectiveWall, towerDefense, townBaseDef, age, townScore, loyalty,
-  tradeWait, noteTrade,
+  tradeWait, noteTrade, isVassal,
 } from '../../public/shared/sim.js';
 import { nobleBlock } from './vassal.js';
 import { freeSlot } from './clan.js';
@@ -191,7 +191,7 @@ export async function botTick(db, world, now) {
       "SELECT id, from_town, target_id, target_team, to_x, to_y, arrive_at FROM marches WHERE target_team = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
     ).bind(row.team_id, now).all()).results;
     // een vazal helpt ook zijn heer
-    if (s.vas && s.vas.until > now) {
+    if (isVassal(s, now)) {
       incoming.push(...(await db.prepare(
         "SELECT id, from_town, target_id, target_team, to_x, to_y, arrive_at FROM marches WHERE target_id = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
       ).bind(s.vas.ltown, now).all()).results);
@@ -353,7 +353,9 @@ async function military(db, world, bot, town, now, ctx) {
     return r;
   };
   const nextAttAt = () => now + L.attackHours * tier.attack * H * (0.75 + ((now / 1000) % 50) / 100);
-  const myLord = s.vas && s.vas.until > now ? s.vas.ltown : 0;
+  const myLord = isVassal(s, now) ? s.vas.ltown : 0;
+  // een vazal valt ook de clanleden van zijn heer niet aan
+  const lordTeam = myLord ? ((await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(s.vas.lord).first()) || {}).team_id || 0 : 0;
   const clanKey = `clan:${bot.team_id}`;
   const cr = await db.prepare('SELECT v FROM config WHERE k = ?').bind(clanKey).first();
   const clan = cr ? JSON.parse(cr.v) : null;
@@ -363,13 +365,13 @@ async function military(db, world, bot, town, now, ctx) {
     && !clan.waves.some((w) => w.p === bot.id)) {
     const tr = await db.prepare('SELECT t.id, t.x, t.y, t.state, p.created_at, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
       .bind(clan.t).first();
-    if (tr && tr.team_id !== bot.team_id) {
+    if (tr && tr.team_id !== bot.team_id && !(lordTeam && tr.team_id === lordTeam)) {
       const ts = JSON.parse(tr.state);
       ensureTerritory(ts, tr.id);
       const last = clan.waves[clan.waves.length - 1].at;
       const at = Math.max(now + travelMs(world, home, tr, slowestSpeed(send, s.tech)), last + BOT_WAR.step * H);
       const ratio = townScore(ts) / Math.max(1, myScore);
-      const own = ts.vas && ts.vas.until > now && ts.vas.lord === bot.id;
+      const own = isVassal(ts, now) && ts.vas.lord === bot.id;
       if (!own && at <= clan.waves[0].at + BOT_WAR.late * H && !peaceBlock(world, bot.created_at, tr.created_at, now, at)
         && ratio <= BOT_WAR.waveMax && simWaves(ts, [...clan.waves.map((w) => w.u), send]).attWins) {
         const nv = JSON.stringify({ ...clan, waves: [...clan.waves, { p: bot.id, at, u: send }] });
@@ -410,14 +412,14 @@ async function military(db, world, bot, town, now, ctx) {
     const vassalCount = nob ? (await db.prepare('SELECT COUNT(*) AS c FROM vassals WHERE lord_player = ?').bind(bot.id).first()).c : 0;
     let best = null;
     for (const t of rows) {
-      if (t.id === myLord) continue; // zijn eigen heer valt een vazal niet aan
+      if (t.id === myLord || (lordTeam && t.team_id === lordTeam)) continue; // zijn heer en diens clan valt een vazal niet aan
       if (now < (mem.hit[t.id] || 0)) continue;
       if (now < (prey.get(t.id) || 0)) continue;
       const dur = travelMs(world, home, t, slowestSpeed(send, s.tech));
       if (peaceBlock(world, bot.created_at, t.created_at, now, now + dur)) continue;
       const ts = JSON.parse(t.state);
       ensureTerritory(ts, t.id);
-      if (ts.vas && ts.vas.until > now && ts.vas.lord === bot.id) continue; // zijn eigen vazal
+      if (isVassal(ts, now) && ts.vas.lord === bot.id) continue; // zijn eigen vazal
       // enkel tegen wie ongeveer even sterk is: niet veel zwakker (tenzij die hem eerst aanviel), niet veel sterker
       // (alleen tot BOT_WAR.soloMax x zijn score, samen met de clan tot BOT_WAR.waveMax x)
       const ratio = townScore(ts) / Math.max(1, myScore);

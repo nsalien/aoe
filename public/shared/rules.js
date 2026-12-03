@@ -124,8 +124,8 @@ export const BUILDINGS = {
   },
   court: {
     name: 'Adelshof', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 8000, wood: 8000, stone: 10000, gold: 12000 },
-    time: 8 * 3600, growth: 1.5, trains: true,
-    desc: 'Train edelmannen om andere steden te onderwerpen. Per niveau mag je één edelman hebben.',
+    time: 8 * 3600, growth: 1.5, trains: true, nobles: [2, 3, 3], // zoveel edelmannen per niveau
+    desc: 'Train edelmannen om andere steden te onderwerpen. Niveau 1: 2 edelmannen, niveau 2: 3 edelmannen, niveau 3: elke edelman stookt het volk harder op.',
   },
   cathedral: {
     name: 'Kathedraal', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
@@ -205,7 +205,7 @@ export const UNITS = {
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 5000, wood: 4000, stone: 3000, gold: 7000 },
     time: 4 * 3600, atk: 8, def: { inf: 20, cav: 20, rng: 20 }, speed: 6, carry: 0, pop: 5, noble: true,
-    desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad met 25. Bij 0 wordt de stad je vazal.',
+    desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Bij 0 wordt de stad je vazal.',
   },
 };
 
@@ -530,19 +530,21 @@ export const gearOf = (smithy) => (smithy >= 5 ? 2 : smithy >= 3 ? 1 : 0);
 
 // ---------- edelmannen, trouw en vazallen ----------
 export const LOYALTY = {
-  max: 100, hit: 25, regen: 2, // trouw per uur (bij snelheid 1)
+  max: 100, regen: 2, // trouw per uur (bij snelheid 1)
+  first: 50, // de eerste edelman op een stad met volle trouw zorgt voor extra veel onrust
+  hit: [30, 30, 35], // elke volgende edelman, volgens het niveau van het Adelshof van de aanvaller (1, 2, 3)
   shieldMs: 24 * 3600000, // na een bevrijding: zo lang geen edelmannen tegen die stad
   minScore: 0.45, // niet tegen steden met minder dan 45% van je punten
 };
+// trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)
+export const nobleHit = (court) => LOYALTY.hit[Math.max(1, Math.min(LOYALTY.hit.length, court || 1)) - 1];
+// Een vazal blijft vazal tot een clanlid hem bevrijdt door de heer te verslaan (vrijkopen kan niet).
 export const VASSAL = {
-  ms: 3 * 24 * 3600000, // zo lang blijft een stad vazal (echte tijd)
   maxPerLord: 2,
-  tribute: 0.2, // deel van de productie
+  tribute: 0.5, // deel van de productie
   tributeMs: 6 * 3600000, // om de zoveel tijd vertrekt een karavaan met schatting
   scoreShare: 0.2, // zoveel van de punten van je vazal tellen mee voor jou
-  ransom: 1000, // losgeld per grondstof, maal het tijdperk van de vazal
 };
-export const ransomCost = (a) => ({ food: VASSAL.ransom * a, wood: VASSAL.ransom * a, stone: VASSAL.ransom * a, gold: VASSAL.ransom * a });
 
 // ---------- hulpfuncties ----------
 
