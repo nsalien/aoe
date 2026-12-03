@@ -361,8 +361,13 @@ function applyState(data, first = false) {
   if (fieldQueue.length) setBaseState(data.town.state);
   const off = data.now - Date.now();
   if (first || Math.abs(off - app.offset) > 1500) app.offset = off;
-  app.canAct = data.world.phase === 'war';
+  app.canAct = data.world.phase === 'war' && !data.world.ended;
   app.inPeace = app.now() < data.me.peaceEnd;
+  // Koning van de Heuvel: een nieuwe heuvelstad of een andere koning → kaart opnieuw; het spel is gedaan → eindscherm (één keer)
+  const hk = data.hill ? `${data.hill.id || 0}|${data.hill.teamId || 0}|${data.hill.bot ? 1 : 0}|${data.hill.next || 0}` : '';
+  if (app.hillKey != null && app.hillKey !== hk) setTimeout(() => loadMap(true), 0);
+  app.hillKey = hk;
+  if (data.world.ended && !app.endShown) { app.endShown = true; setTimeout(() => openModal('end'), first ? 1500 : 0); }
   town.setTown(data.town.id, data.team.color);
   computeLive(true);
   world.setMarches(data.marches);
@@ -577,6 +582,7 @@ function tick() {
   if (changed || tickN % 5 === 0) {
     if (app.view === 'town') renderPanel();
     renderBuildBar();
+    renderPhase(); // de balk van de heuvelstad (koning, aftellen) volgt de peiling
   }
   renderArrival();
   updateTimers();
@@ -700,11 +706,13 @@ function renderResBar() {
 }
 
 function renderPhase() {
-  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd);
+  // vrede (of de start) gaat voor; daarna de heuvelstad: countdown, wie ze houdt en hoe lang nog, of de winnaar
+  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || UI.hillBarHtml(app);
   const el = $('#phase');
-  el.hidden = !p; // na je vrede: geen balk (het seizoen heeft geen einde)
+  el.hidden = !p;
   if (!p) return;
   el.className = `phase ${p.cls}`;
+  if (p.action) el.dataset.action = p.action; else delete el.dataset.action;
   setHTML(el, p.html);
 }
 
@@ -1362,6 +1370,10 @@ async function openModal(type, arg) {
     body.innerHTML = UI.sendHtml(app, app.live, sendCtx.target, sendCtx.kind);
     updateSendSummary();
   }
+  if (type === 'end') {
+    body.innerHTML = UI.endHtml(app, null);
+    try { body.innerHTML = UI.endHtml(app, await get('/leaderboard')); } catch (e) { /* de uitslag zelf staat er al */ }
+  }
   if (type === 'leaderboard') {
     body.innerHTML = `<h2>${UI.icon('trophy')} Ranglijst</h2><p class="empty">Laden…</p>`;
     try { body.innerHTML = UI.leaderboardHtml(app, await get('/leaderboard')); } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
@@ -1609,6 +1621,47 @@ const actions = {
   reports() { openModal('reports'); },
   team() { openModal('team'); },
   leaderboard() { openModal('leaderboard'); },
+  lbOpen() { openModal('leaderboard'); },
+  // Koning van de Heuvel: naar de heuvelstad op de kaart (of het kaartje met de countdown)
+  async hillGo() {
+    closeModal();
+    if (app.view !== 'world') switchView('world');
+    await loadMap(true);
+    const hs = app.map && app.map.hill;
+    if (hs && hs.hill) {
+      world.centerOnTile(hs.hill.x, hs.hill.y);
+      world.selected = { kind: 'hill', obj: hs.hill };
+    } else world.selected = null;
+    renderPanel();
+    openPanelMobile(true);
+  },
+  hillEnd() { openModal('end'); },
+  async hillRecall(el) {
+    if (!confirm('Al je troepen uit de heuvelstad naar huis halen?')) return;
+    el.disabled = true;
+    try {
+      await post('/hill/recall');
+      toast('Je troepen keren naar huis.', 'ok');
+      await refresh(); await loadMap(true);
+      if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
+    } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
+  async relicMove(el) {
+    const sel = $('#relicTo');
+    if (!sel || !sel.value) return;
+    const name = sel.options[sel.selectedIndex].text;
+    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over 2 uur, en iedereen krijgt er nu een melding van.`)) return;
+    el.disabled = true;
+    try { await post('/relic/move', { to: Number(sel.value) }); toast('Over 2 uur vertrekt de relikwie.', 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
+  async relicCancel(el) {
+    el.disabled = true;
+    try { await post('/relic/cancel', { id: Number(el.dataset.id) }); toast('De relikwie blijft in je monument.', 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
+  async relicChoose(el) {
+    el.disabled = true;
+    try { await post('/relic/choose', { id: Number(el.dataset.id), to: Number(el.dataset.to) }); toast('De relikwie is onderweg.', 'ok'); await refresh(); await loadMap(true); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
   help() { openModal('help'); },
   // in de hulp: naar een stuk springen (bv. de wiki met alle gebouwen)
   helpJump(el) { const t = document.getElementById(el.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
@@ -1831,7 +1884,7 @@ const actions = {
     const sel = world.selected;
     if (!sel) return;
     const o = sel.obj;
-    const target = sel.kind === 'camp'
+    const target = sel.kind === 'hill' ? { kind: 'hill', id: o.id, name: o.name, x: o.x, y: o.y } : sel.kind === 'camp'
       ? { kind: 'camp', id: o.id, name: `Roverskamp (niveau ${o.level})`, x: o.x, y: o.y }
       : { kind: 'town', id: o.id, name: o.name, x: o.x, y: o.y, peaceEnd: o.peaceEnd, player: o.player, playerId: o.playerId, betray: el.dataset.betray === '1' };
     openSend(target, el.dataset.kind);
@@ -1880,8 +1933,10 @@ const actions = {
     if (t.betray && !confirm(`${t.player || 'Deze speler'} is je bondgenoot. Wil je hem echt verraden en ${kind === 'scout' ? 'verkennen' : 'aanvallen'}?`)) return;
     el.disabled = true;
     try {
-      await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res, betray: !!t.betray });
-      toast(kind === 'trade' ? 'De karavaan vertrekt!' : 'Je troepen zijn vertrokken!', 'ok');
+      const r = await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res, betray: !!t.betray });
+      const at = r && r.arriveAt ? new Date(r.arriveAt - (app.offset || 0)).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : null;
+      toast(kind === 'trade' ? 'De karavaan vertrekt!' : r && r.queued ? `Je troepen zijn vertrokken. Wachtrij: ze komen aan om ${at}.` : 'Je troepen zijn vertrokken!', 'ok');
+      if (t.kind === 'hill') loadMap(true);
       closeModal();
       await refresh();
       if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }

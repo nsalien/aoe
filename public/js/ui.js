@@ -6,6 +6,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
+  HILL,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -195,6 +196,20 @@ export function peaceText(ms) {
 export function phaseHtml(w, now, peaceEnd) {
   if (w.phase === 'lobby') return { cls: 'lobby', html: `${icon('hourglass')} Start over <span class="timer" data-end="${w.startAt}"></span>` };
   if (now < peaceEnd) return { cls: 'prep', html: `${icon('dove')} Vrede · nog <span class="timer" data-end="${peaceEnd}"></span>` };
+  return null;
+}
+
+// balk bovenaan na je vrede: de heuvelstad (aftellen tot ze verschijnt, of wie ze houdt en hoe lang nog), of de winnaar
+export function hillBarHtml(app) {
+  const hs = app.data && app.data.hill;
+  const w = app.data && app.data.world;
+  if (w && w.ended) return { cls: 'hill won', html: `${icon('trophy')} ${esc(w.ended.name)} won het spel met ${HILL.relics} relikwieën!`, action: 'hillEnd' };
+  if (!hs) return null;
+  if (hs.id) {
+    const who = hs.bot ? 'de Wachters' : hs.king ? `koning ${esc(hs.king)}${hs.team ? ` (${esc(hs.team)})` : ''}` : 'leeg!';
+    return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} ${esc(hs.name)}: ${who}${hs.endAt ? ` · nog <span class="timer" data-end="${hs.endAt}"></span>` : ''}` };
+  }
+  if (hs.next) return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} Nieuwe heuvelstad over <span class="timer" data-end="${hs.next}"></span>` };
   return null;
 }
 
@@ -451,6 +466,7 @@ export function townOverviewHtml(app, live) {
       <p class="small muted" style="margin:0 0 4px">Deze gebouwen werden groter en passen niet meer op hun plek. Ze werken gewoon verder tot je ze neerzet.</p>
       ${placeListHtml(live, d.team.color)}</div>`;
   }
+  html += relicCardHtml(app);
   html += loyaltyCardHtml(app, live);
   html += bonusCardHtml(app, live);
   html += `<div class="card"><h3>${icon('people')} Dorpelingen <span class="right">${total + away} totaal · ${idle} vrij${away ? ` · ${away} op pad` : ''}</span></h3>`;
@@ -1240,7 +1256,8 @@ function buildingInfo(app, live, b) {
     }
     case 'monument': return `<div class="card"><dl class="kv"><dt>Punten van dit monument</dt><dd>${fmt(1500 * L)}+</dd>
       <dt>Trouw herstelt sneller</dt><dd>+${dec(BUILDINGS.monument.loyalty * L)} per uur</dd><dt>Herstel in totaal</dt><dd>${dec(loyaltyRegen(live))} per uur</dd></dl>
-      <p class="small muted" style="margin:6px 0 0">Bescherm het goed: vijandelijke rammen kunnen het afbreken.</p></div>`;
+      <p class="small muted" style="margin:6px 0 0">Bescherm het goed: vijandelijke rammen kunnen het afbreken.</p></div>
+      ${relicCardHtml(app, true)}`;
     case 'market': return marketHtml(app, live);
     default: return '';
   }
@@ -1337,6 +1354,7 @@ export function worldPanelHtml(app, sel) {
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
   if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
+  if (sel.kind === 'hill') return hillPanelHtml(app, sel.obj);
   const me = d.town;
   if (sel.kind === 'camp') {
     const c = sel.obj;
@@ -1497,6 +1515,7 @@ const PUSH_KINDS = [
   ['build', 'hammer', 'Een bouwer is vrij', 'als een bouwwerk klaar is (niet als je het spel open hebt)'],
   ['march', 'swords', 'Je leger komt bijna aan', '±2 minuten vooraf, om zelf te kiezen: zelf besturen of automatisch'],
   ['chat', 'chat', 'Nieuw chatbericht', 'een privébericht, in de clanchat of aan iedereen (niet als je het spel open hebt)'],
+  ['relic', 'relic', 'Koning van de Heuvel', 'een heuvelstad verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen'],
 ];
 
 function pushPrefsHtml(app) {
@@ -1561,6 +1580,7 @@ function worldOverviewHtml(app) {
   const d = app.data;
   return `<div class="ph"><div><h2>De Vallei</h2><div class="lvl">Wereldkaart</div></div></div>
     <p class="desc">Klik op een stad of roverskamp. Bondgenoten herken je aan de kleur van hun gebied: <span class="pill" style="background:${d.team.color}">${esc(d.team.name)}</span></p>
+    ${hillCardHtml(app)}
     <div class="card"><h3>${icon('flag')} Onderweg</h3>${marchesHtml(app)}</div>
     ${pushCardHtml(app)}
     ${practiceCardHtml()}
@@ -1580,6 +1600,11 @@ export function sendHtml(app, live, target, kind) {
       leger terug en blijft je stad (en je voorraad) gespaard. Verlies je, dan kan de vijand met wat overblijft verder naar je stad:
       daar staan je muren, torens en de troepen die thuis bleven nog klaar.</p>`
     : `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
+  if (target.kind === 'hill' && kind === 'attack') {
+    html += `<p class="small muted">${icon('hourglass')} Op ${esc(target.name)} komt hooguit om de ${HILL.attackGapMs / 60000} minuten een aanval aan. Is het moment van jouw leger
+      al bezet, dan schuift het op naar het volgende vrije moment (je leger loopt dan trager). Win je en is het laatste leger verslagen, dan blijven je overlevenden in de stad en ben jij koning.</p>`;
+  }
+  if (target.kind === 'hill' && kind === 'support') html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen.</p>`;
   if (target.betray) html += `<p class="req">${icon('swords')} <b>Verraad.</b> ${esc(target.player || 'Deze speler')} is je bondgenoot. Hij en je clan zien je leger aankomen${kind === 'attack' ? `, en de clan kan je ${CLAN.traitorMs / 86400000} dagen lang buitenzetten` : ''}.</p>`;
   if (kind === 'trade') {
     const L = bLevel(live, 'market');
@@ -1598,7 +1623,7 @@ export function sendHtml(app, live, target, kind) {
         <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}"><span></span></div>`;
     }
   } else {
-    const list = kind === 'scout' ? ['scout'] : kind === 'intercept' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
+    const list = kind === 'scout' ? ['scout'] : kind === 'intercept' || target.kind === 'hill' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
     const avail = list.filter((k) => live.units[k] > 0);
     if (!avail.length) return html + `<p class="req">${kind === 'scout' ? 'Je hebt geen verkenners thuis (train ze in de stal).' : 'Je hebt geen troepen thuis.'}</p>`;
     for (const k of avail) {
@@ -1707,8 +1732,16 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units);
   if (!speed) return '<span class="muted">Kies wat je wil sturen.</span>';
   const ms = Math.max(10000, (dist / speed) * 3600000 / d.world.speed);
-  const arrive = new Date(app.now() + ms);
-  let html = `<span>${icon('clock')} Reistijd <b>${fmtDuration(ms)}</b></span><span>${icon('clock')} Aankomst <b>${arrive.toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>`;
+  let arrive = new Date(app.now() + ms);
+  let queued = 0;
+  if (target.kind === 'hill' && kind === 'attack') {
+    const h = hillOf(app);
+    const at = slotAfter((h && h.queue) || [], app.now() + ms);
+    queued = at - (app.now() + ms);
+    arrive = new Date(at);
+  }
+  let html = `<span>${icon('clock')} Reistijd <b>${fmtDuration(ms + queued)}</b></span><span>${icon('clock')} Aankomst <b>${arrive.toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>`;
+  if (queued > 1000) html += `<span class="req">${icon('hourglass')} Wachtrij: ${fmtDuration(queued)} later dan normaal (een andere aanval komt eerder aan)</span>`;
   if (kind === 'attack') {
     const p = attackPower(units, bLevel(live, 'smithy'));
     const cm = carryMult(age(live));
@@ -1772,7 +1805,10 @@ export function reportDetailHtml(r) {
       ${d.noble ? `<h3>${icon('crown')} Trouw van ${esc(d.defender.town)}</h3>${d.noble.blocked ? `<p class="small">${esc(d.noble.blocked)}</p>`
         : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
         <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${d.noble.nobles > 1 ? 'annen' : 'an'} verlaagde${d.noble.nobles > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}${d.noble.first ? ` De eerste edelman zorgde voor extra veel onrust (−${LOYALTY.first}).` : ''}</p>`}` : ''}
-      ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}`;
+      ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}
+      ${d.relics && d.relics.stolen ? `<p class="outcome ${r.kind === 'attack' ? 'win' : 'lose'}">${icon('relic')} ${r.kind === 'attack' ? `Je troepen nemen ${d.relics.stolen > 1 ? `${d.relics.stolen} relikwieën` : 'een relikwie'} mee naar je monument!` : `${esc(d.attacker.name)} versloeg al je troepen en neemt je relikwie${d.relics.stolen > 1 ? 'ën' : ''} mee.`}</p>` : ''}
+      ${d.relics && d.relics.noMonument ? `<p class="small">${icon('relic')} ${r.kind === 'attack' ? 'Er lag een relikwie, maar je hebt geen monument: je kon ze niet meenemen.' : 'De aanvaller had geen monument en kon je relikwie niet meenemen.'}</p>` : ''}
+      ${d.hill ? `<p class="small muted">${icon('crown')} ${d.attWins ? `${esc(d.attacker.name)} is nu koning van ${esc(d.defender.town)}. Zijn overlevenden blijven in de stad.` : `${esc(d.defender.town)} hield stand.`}</p>` : ''}`;
   }
   if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
     const att = r.kind === 'attack';
@@ -1820,6 +1856,7 @@ export function reportDetailHtml(r) {
       <p class="small muted">De stad is nu ${LOYALTY.shieldMs / 3600000} uur beschermd tegen edelmannen.</p>`;
   }
   if (d.type === 'info') return `<p class="outcome">Bericht van de spelleider</p><p>${esc(d.text)}</p>`;
+  if (d.type === 'hill') return `<p class="outcome">${icon('crown')} Koning van de Heuvel</p><p class="small muted">${when}</p><p>${esc(d.text)}</p>`;
   if (d.type === 'clan') return `<p class="outcome">${icon('flag')} Clan</p><p>${esc(d.text)}</p>`;
   return '<p>Onbekend rapport.</p>';
 }
@@ -1950,6 +1987,7 @@ export function leaderboardHtml(app, lb) {
   const d = app.data;
   const max = Math.max(1, ...lb.teams.map((t) => t.score));
   return `<h2>${icon('trophy')} Ranglijst</h2>
+    ${lb.hill ? hillBoardHtml(app, lb.hill) : ''}
     <h3>Teams</h3>
     ${lb.teams.map((t, i) => `<div class="teambar"><b>${i + 1}.</b><div class="tb"><i style="width:${(t.score / max) * 100}%;background:${t.color}"></i><span>${esc(t.name)} — ${t.members.map(esc).join(' & ')}</span></div><b>${fmt(t.score)}</b></div>`).join('')}
     <h3>Spelers</h3>
@@ -2174,3 +2212,157 @@ export function helpHtml(w, peaceEnd) {
 }
 
 export { fmtDuration };
+
+
+// ---------- Koning van de Heuvel ----------
+// de vroegste aankomst die minstens HILL.attackGapMs van elke andere aanval ligt (zoals slotAfter in functions/lib/hill.js)
+export function slotAfter(taken, natural, gap = HILL.attackGapMs) {
+  const list = (taken || []).filter((x) => x > 0).sort((a, b) => a - b);
+  let at = natural;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const x of list) if (Math.abs(at - x) < gap) { at = x + gap; moved = true; }
+  }
+  return at;
+}
+
+export const hillOf = (app) => (app.map && app.map.hill && app.map.hill.hill) || null;
+const teamOf = (app, id) => (app.map && app.map.teams.find((t) => t.id === id)) || null;
+const hrs = (ms) => {
+  const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000);
+  return `${h}u ${String(m).padStart(2, '0')}m`;
+};
+
+function hillTimesHtml(app, h) {
+  if (!h.times || !h.times.length) return '<p class="small muted">Nog geen enkele clan hield deze stad.</p>';
+  return h.times.map((t) => `<div class="hill-time"><div class="ht-row"><span class="pill" style="background:${t.color}">${esc(t.name)}</span><b>${hrs(t.ms)} <span class="muted">van ${h.holdMs / 3600000}u</span></b></div>
+    <div class="ht-bar"><i style="width:${Math.min(100, (t.ms / h.holdMs) * 100)}%;background:${t.color}"></i></div></div>`).join('');
+}
+
+// kaartje in het overzicht van de wereldkaart (en de countdown tot de volgende heuvelstad)
+export function hillCardHtml(app) {
+  const hs = app.map && app.map.hill;
+  if (!hs) return '';
+  if (hs.ended) return `<div class="card hill-card"><h3>${icon('trophy')} ${esc(hs.ended.name)} won het spel!</h3><p class="small">Deze clan verzamelde ${HILL.relics} relikwieën.</p></div>`;
+  const h = hs.hill;
+  if (!h) {
+    return `<div class="card hill-card"><h3>${icon('crown')} Koning van de Heuvel</h3>
+      ${hs.next ? `<p class="hill-count">Nieuwe heuvelstad over <b>${timer(hs.next)}</b></p>` : `<p class="small">Alle ${HILL.relics} relikwieën zijn verdeeld: steel ze van elkaar! De clan met ${HILL.relics} relikwieën wint.</p>`}
+      <p class="small muted" style="margin:0">Een volledig uitgebouwde stad verschijnt ergens op de kaart. Wie haar ${HILL.holdMs / 3600000} uur houdt, verdient een relikwie.</p>
+      <div class="actions"><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
+  }
+  const who = h.bot ? `De Wachters (±${fmt(h.guards)} soldaten)` : h.king ? `Koning <b>${esc(h.king.name)}</b>` : '<b>Leeg</b>: wie er eerst aankomt, wordt koning';
+  return `<div class="card hill-card"><h3>${icon('crown')} ${esc(h.name)}</h3><p class="small" style="margin:0 0 6px">${who}${h.endAt ? ` · nog ${timer(h.endAt)} tot de relikwie` : ''}</p>
+    <div class="actions"><button class="btn primary" data-action="hillGo">${icon('map')} Toon op de kaart</button><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
+}
+
+export function hillPanelHtml(app, h) {
+  const d = app.data;
+  const now = app.now();
+  const me = d.town;
+  const dist = Math.hypot(h.x - me.x, h.y - me.y);
+  const mineClan = !h.bot && h.teamId === d.me.teamId;
+  const empty = !h.bot && !h.teamId;
+  const vassal = app.live && app.live.vas && (!app.live.vas.until || app.live.vas.until > now);
+  const peace = now < d.me.peaceEnd;
+  const team = h.teamId ? teamOf(app, h.teamId) : null;
+  let html = `<div class="ph"><img class="thumb" src="${buildingThumb('tc', 5, team ? team.color : '#5a5a5a', h.civ)}" alt="">
+    <div><h2>${icon('crown')} ${esc(h.name)}</h2><div class="lvl">Koning van de Heuvel · ronde ${h.round}</div>
+    <div class="small muted">Positie (${h.x}, ${h.y}) · ${dist.toFixed(1)} tegels</div></div></div>`;
+  if (h.bot) {
+    html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">±<b>${fmt(h.guards)}</b> soldaten (dubbel zo veel als een volle stad), achter een muur van niveau ${HILL.level},
+      4 torens en al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Werk samen met je clan: wie het <b>laatste</b> leger verslaat, wordt koning.</p></div>`;
+  } else if (h.king) {
+    html += `<div class="card"><h3>${icon('crown')} Koning: ${esc(h.king.name)} ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</h3>
+      <p class="small" style="margin:0">${h.endAt ? `Houdt de clan de stad nog <b>${timer(h.endAt)}</b>, dan verdient ze een relikwie.` : ''}</p></div>`;
+  } else {
+    html += `<div class="card"><h3>${icon('flag')} De stad staat leeg</h3><p class="small" style="margin:0">Wie er als eerste met een leger aankomt, wordt koning, zonder slag.</p></div>`;
+  }
+  html += `<div class="card"><h3>${icon('hourglass')} Tijd per clan (deze ronde)</h3>${hillTimesHtml(app, h)}</div>`;
+  if (mineClan && h.garrison) {
+    html += `<div class="card"><h3>${icon('team')} Garnizoen van je clan</h3>${h.garrison.map((g) => `<p class="small" style="margin:2px 0"><b>${esc(g.player)}</b>: ${unitsText(g.units)}</p>`).join('') || '<p class="small muted">Niemand.</p>'}</div>`;
+  }
+  const future = (h.queue || []).filter((x) => x > now);
+  if (future.length) html += `<p class="small muted">${icon('hourglass')} ${future.length} aanval${future.length > 1 ? 'len' : ''} op komst · volgende vrije aankomst ${clockTime(slotAfter(h.queue, now) - (app.offset || 0))}</p>`;
+  html += targetMarchesHtml(app, 'hill', h.id);
+  if (vassal) html += `<p class="req">${icon('crown')} Je bent vazal: je kan de heuvelstad niet aanvallen of versterken.</p>`;
+  const can = app.canAct && !vassal;
+  if (mineClan) {
+    html += `<div class="actions wrapbtns"><button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Versterking sturen</button>
+      ${h.mine ? `<button class="btn" data-action="hillRecall">${icon('home')} Mijn troepen terughalen</button>` : ''}</div>
+      ${h.mine ? `<p class="small muted">Jouw troepen in de stad: ${unitsText(h.mine)}</p>` : ''}`;
+  } else {
+    if (peace) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je de heuvelstad niet aanvallen.</p>`;
+    html += `<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
+      ${empty ? `<button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>` : ''}
+      <button class="btn" data-action="send" data-kind="scout" ${app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
+  }
+  html += `<details class="hill-rules"><summary>${icon('scroll')} Hoe werkt het?</summary><ul class="small">
+    <li>Wie het <b>laatste leger</b> in de stad verslaat, wordt koning. Zijn overlevenden blijven als garnizoen; clanleden sturen versterking (de koning bestuurt alles in een live slag).</li>
+    <li>Er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan: tijd genoeg om elke slag zelf te spelen.</li>
+    <li>Elke clan spaart tijd. Hield je clan de stad in totaal <b>${HILL.holdMs / 3600000} uur</b> (ook in stukken), dan verdient ze een <b>relikwie</b> en verdwijnt de stad.
+      Een uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
+    <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument. Heeft niemand er een, dan gaat ze verloren.</li>
+    <li>Wie een stad <b>volledig verslaat</b> (alle troepen), neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het 2 uur vooraf.</li>
+    <li>Een clan met <b>${HILL.relics} relikwieën</b> wint het spel. Een vazal doet niet mee; wordt de koning vazal, dan staat de stad leeg.</li></ul></details>`;
+  return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
+}
+
+// je relikwieën (in je monument, onderweg, of wachtend op je keuze als koning zonder monument)
+export function relicCardHtml(app, inMonument = false) {
+  const d = app.data;
+  const list = d.relics || [];
+  if (!list.length) {
+    return inMonument ? `<div class="card"><h3>${icon('relic')} Relikwieën</h3><p class="small muted" style="margin:0">In een monument bewaar je relikwieën: je verdient ze door
+      ${HILL.holdMs / 3600000} uur een heuvelstad te houden, of je steelt ze door een stad volledig te verslaan. Een clan met ${HILL.relics} wint het spel.</p></div>` : '';
+  }
+  const now = app.now();
+  const mates = ((app.map && app.map.towns) || []).filter((t) => t.teamId === d.me.teamId && t.playerId !== d.me.id && t.monument > 0);
+  const here = list.filter((r) => r.here && r.status === 'stored');
+  let html = `<div class="card relic-card"><h3>${icon('relic')} ${here.length ? `${here.length} relikwie${here.length > 1 ? 'ën' : ''} in je monument` : 'Relikwieën'}</h3>`;
+  if (here.length) {
+    html += `<p class="small muted" style="margin:0 0 6px">Iedereen ziet op de kaart dát je een relikwie hebt (niet hoeveel). Wie al je troepen verslaat en zelf een monument heeft, neemt ze allemaal mee.</p>`;
+    html += mates.length
+      ? `<div class="row small"><select id="relicTo">${mates.map((t) => `<option value="${t.playerId}">${esc(t.player)} (${esc(t.name)})</option>`).join('')}</select>
+        <button class="btn small" data-action="relicMove">${icon('relic')} Verplaatsen</button></div><p class="small muted" style="margin:4px 0 0">Vertrekt pas na 2 uur, en iedereen krijgt er een melding van.</p>`
+      : '<p class="small muted" style="margin:0">Verplaatsen kan naar een clanlid met een monument (nu heeft niemand er een).</p>';
+  }
+  for (const r of list) {
+    if (r.status === 'prep' && r.here) {
+      const to = mates.find((t) => t.playerId === r.toPlayer);
+      html += `<p class="small">${icon('hourglass')} Een relikwie vertrekt over <b>${timer(r.until)}</b> naar ${to ? esc(to.player) : 'een clanlid'}. <button class="btn small" data-action="relicCancel" data-id="${r.id}">Annuleren</button></p>`;
+    } else if (r.status === 'choose') {
+      html += `<div class="clan-ask"><p class="small" style="margin:0 0 4px"><b>Je clan verdiende een relikwie!</b> Je hebt zelf geen monument: kies wie ze krijgt (nog ${timer(r.until)}, daarna gaat ze naar het grootste monument).</p>
+        <div class="actions wrapbtns">${mates.map((t) => `<button class="btn small primary" data-action="relicChoose" data-id="${r.id}" data-to="${t.playerId}">${esc(t.player)} (monument ${t.monument})</button>`).join('') || '<span class="small req">Niemand van je clan heeft een monument.</span>'}</div></div>`;
+    } else if (r.status === 'moving' && r.incoming) {
+      html += `<p class="small">${icon('relic')} Een relikwie is onderweg naar je monument: aankomst over <b>${timer(r.arriveAt)}</b>.</p>`;
+    } else if (r.status === 'moving' && !r.incoming && !r.here) {
+      html += `<p class="small">${icon('relic')} Je relikwie is onderweg naar een clanlid (aankomst ${timer(r.arriveAt)}).</p>`;
+    } else if (r.status === 'carried') {
+      html += `<p class="small">${icon('relic')} Je leger brengt een gestolen relikwie mee naar huis.</p>`;
+    }
+  }
+  return html + '</div>';
+}
+
+// ranglijst: tijd per clan en relikwieën
+export function hillBoardHtml(app, hb) {
+  const rows = hb.rows || [];
+  const star = (n) => (n ? Array.from({ length: n }, () => icon('relic')).join('') : '<span class="muted">—</span>');
+  return `<div class="card hill-board"><h3>${icon('crown')} Koning van de Heuvel</h3>
+    ${hb.ended ? `<p class="outcome win">${icon('trophy')} ${esc(hb.ended.name)} won het spel!</p>` : ''}
+    ${hb.current ? `<p class="small" style="margin:0 0 6px">Nu: <b>${esc(hb.current.name)}</b> · ${hb.current.bot ? 'de Wachters' : hb.current.king ? `koning ${esc(hb.current.king)}` : 'leeg'}</p>` : ''}
+    ${rows.length ? `<table class="lb"><tr><th>Clan</th><th>Relikwieën</th><th class="n">Deze ronde</th><th class="n">Alle rondes</th></tr>
+    ${rows.map((r) => `<tr class="${r.id === app.data.me.teamId ? 'me' : ''}"><td><span class="pill" style="background:${r.color}">${esc(r.name)}</span></td>
+      <td class="relics">${star(r.relics)}</td><td class="n">${r.round ? hrs(r.round) : '—'}</td><td class="n">${r.total ? hrs(r.total) : '—'}</td></tr>`).join('')}</table>`
+    : '<p class="small muted">Nog geen enkele clan hield een heuvelstad.</p>'}
+    <p class="small muted" style="margin:6px 0 0">${hb.holdMs / 3600000} uur in één ronde = een relikwie. De clan met ${hb.need} relikwieën wint.</p></div>`;
+}
+
+// eindscherm: een clan heeft alle relikwieën
+export function endHtml(app, lb) {
+  const w = app.data.world;
+  return `<div class="end-screen"><div class="end-crown">${icon('trophy')}</div><h2>${esc(w.ended.name)} wint!</h2>
+    <p>Deze clan verzamelde ${HILL.relics} relikwieën in haar monumenten. Het spel is gedaan: je kan nog rondkijken en chatten, maar niets meer bouwen of aanvallen.</p>
+    ${lb && lb.hill ? hillBoardHtml(app, lb.hill) : ''}</div>`;
+}
