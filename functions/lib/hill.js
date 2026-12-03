@@ -140,7 +140,7 @@ export function hillView(h) {
   const s = hillTown(h);
   return {
     seed: hillSeed(h), civ: s.civ || null,
-    buildings: s.buildings.filter((q) => q.type !== 'wall').map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })),
+    buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })), // ook de muur (niveau)
     walls: s.walls, gates: s.gates, cl: [], lots: [],
   };
 }
