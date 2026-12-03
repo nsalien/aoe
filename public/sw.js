@@ -26,7 +26,7 @@ self.addEventListener('push', (e) => {
 });
 
 // een bouwwerk of een chatbericht zie je ook in het spel: dat blijft niet staan en trilt maar kort
-const LIGHT = ['build', 'chat'];
+const LIGHT = ['build', 'chat', 'relic'];
 
 async function showPush(d) {
   if (LIGHT.includes(d.kind) && await gameVisible()) return;

@@ -102,7 +102,8 @@ export async function sendOne(keys, sub, payload, ttl, auth = null) {
 //   now = aanval op je stad, meteen bij vertrek · ally = aanval op een clanlid, meteen bij vertrek
 //   attack = aanval op je stad ±2 min voor aankomst, en een overval van de barbaren · build = bouwer vrij · march = je leger komt aan
 //   chat = een nieuw chatbericht (privé, clan of iedereen; markChat + notifyChats)
-export const NOTIFY_KINDS = { now: 'n_now', ally: 'n_ally', attack: 'n_attack', build: 'n_build', march: 'n_march', chat: 'n_chat' };
+//   relic = Koning van de Heuvel en relikwieën (een heuvelstad verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen)
+export const NOTIFY_KINDS = { now: 'n_now', ally: 'n_ally', attack: 'n_attack', build: 'n_build', march: 'n_march', chat: 'n_chat', relic: 'n_relic' };
 
 // stuur een melding naar alle toestellen van een speler; vervallen inschrijvingen worden opgeruimd.
 // kind: enkel naar de toestellen waar die soort aan staat (zonder kind: naar alle, bv. de proefmelding)
@@ -362,6 +363,38 @@ export async function notifyChats(db, now, max = CHAT_BATCH) {
   return sent;
 }
 
+// Koning van de Heuvel en relikwieën: hill.js markeert elk toestel (relic_at); hier gaan ze in porties uit (zoals chat).
+// Wie meer gebeurtenissen kreeg voor zijn melding uitging, krijgt de laatste met '+n'.
+export async function notifyRelics(db, now, max = CHAT_CRON) {
+  const rows = (await db.prepare(
+    'SELECT s.id, s.player_id, s.endpoint, s.p256dh, s.auth, s.relic_at FROM push_subs s WHERE s.relic_at IS NOT NULL ORDER BY s.relic_at LIMIT ?',
+  ).bind(max).all()).results;
+  if (!rows.length) return 0;
+  let keys = null; let sent = 0;
+  const auth = new Map();
+  for (const r of rows) {
+    const claim = await db.prepare('UPDATE push_subs SET relic_at = NULL WHERE id = ? AND relic_at = ?').bind(r.id, r.relic_at).run();
+    if (!claim.meta.changes) continue;
+    const news = (await db.prepare('SELECT text, (SELECT COUNT(*) FROM hill_log WHERE push = 1 AND at >= ?) AS n FROM hill_log WHERE push = 1 AND at >= ? ORDER BY id DESC LIMIT 1')
+      .bind(r.relic_at, r.relic_at).first());
+    if (!news || !news.n) continue;
+    const more = news.n - 1;
+    const payload = {
+      kind: 'relic', tag: 'relic', url: '/?view=world',
+      title: 'Koning van de Heuvel', body: more > 0 ? `${news.text}\n(+${more} ${more === 1 ? 'andere gebeurtenis' : 'andere gebeurtenissen'})` : news.text,
+    };
+    if (!keys) keys = await vapidKeys(db);
+    try {
+      const origin = new URL(r.endpoint).origin;
+      if (!auth.has(origin)) auth.set(origin, await vapidHeader(keys, r.endpoint));
+      const st = await sendOne(keys, r, payload, CHAT_TTL, auth.get(origin));
+      if (st === 404 || st === 410) await db.prepare('DELETE FROM push_subs WHERE id = ?').bind(r.id).run();
+      else if (st < 300) sent++;
+    } catch (e) { console.error('push relic', e && e.message); }
+  }
+  return sent;
+}
+
 // alles wat op tijd moet uitgaan (cron elke minuut, en als vangnet na gewone verzoeken)
 // Een overval bekijken = een stad doorrekenen (±1 ms, hooguit ±5 ms): hooguit één per beurt, en enkel als er nog niets
 // versleuteld werd (CPU-limiet). Overvallen komen hooguit een paar keer per dag per stad: één per minuut volstaat ruim.
@@ -369,6 +402,8 @@ export async function notifyChats(db, now, max = CHAT_BATCH) {
 export async function notifyAll(db, now, max = 6, world = null) {
   const sent = (await notifyDue(db, now, max)) + (await notifyBuilds(db, now, max));
   if (sent) return sent;
+  const relics = await notifyRelics(db, now, CHAT_CRON);
+  if (relics) return relics;
   const chats = await notifyChats(db, now, CHAT_CRON);
   if (chats) return chats;
   return notifyRaids(db, world, now, 1);

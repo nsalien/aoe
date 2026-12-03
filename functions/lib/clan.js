@@ -5,6 +5,7 @@
 import { GameError } from './http.js';
 import { travelMs, fmtLeft, addReport } from './game.js';
 import { slowestSpeed } from '../../public/shared/battle.js';
+import { relicBlock, relicsToClan, hillPlayerGone } from './hill.js';
 import { CLAN, CLAN_COLORS, MAX_TEAMS, TEAM_NAMES } from '../../public/shared/rules.js';
 
 // hooguit zoveel leden per clan
@@ -86,6 +87,11 @@ export async function switchClan(db, world, p, toTeam, now, opts = {}) {
     max = clanMax(world);
     if (team.c >= max) throw new GameError(`${team.name} is vol (hooguit ${max} leden).`);
   }
+  // relikwieën: wie er een heeft, wisselt niet (eerst verplaatsen); een verrader die buitengezet wordt, laat ze bij de clan
+  if (!opts.kicked) {
+    const why = await relicBlock(db, p.id);
+    if (why) { if (team.founded) await db.prepare('DELETE FROM teams WHERE id = ?').bind(team.id).run(); throw new GameError(why); }
+  } else await relicsToClan(db, world, p.id, from, now);
   // de wissel zelf (enkel als de speler nog in zijn oude clan zit en de nieuwe niet intussen vol raakte)
   const upd = await db.prepare(
     'UPDATE players SET team_id = ?, clan_at = ?, traitor_at = NULL WHERE id = ? AND team_id = ? AND (SELECT COUNT(*) FROM players WHERE team_id = ?) < ?',
@@ -163,6 +169,8 @@ export async function switchClan(db, world, p, toTeam, now, opts = {}) {
     await addReport(db, pid, now, 'info', 'Clan', { type: 'clan', text });
   }
   if (opts.kicked) await addReport(db, p.id, now, 'info', `Je werd uit ${cur.name} gezet`, { type: 'clan', text: `Je clan zette je buiten na je aanval op een clanlid. Je bent nu alleen in ${team.name}.` });
+  // zijn troepen in de heuvelstad van de oude clan gaan naar huis (was hij koning, dan een ander clanlid)
+  await hillPlayerGone(db, world, p.id, now, 'clan');
   return { id: team.id, name: team.name, color: team.color, left: cur.name };
 }
 

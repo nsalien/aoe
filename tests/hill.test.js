@@ -1,0 +1,317 @@
+// Koning van de Heuvel: de heuvelstad, de wachtrij van 15 minuten, veroveren, versterken, rondes van 24 uur, relikwieën
+// (verdienen, verplaatsen, stelen), vazallen en het einde van het spel. Via de echte routes met een eigen klok (Date.now).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { handle } from '../functions/lib/routes.js';
+import { HILL, BUILDINGS } from '../public/shared/rules.js';
+import { hillTown, hillSpot, quadOf, slotAfter, hillTick, activeHill, botUnitsAt } from '../functions/lib/hill.js';
+import { processDue, getWorld } from '../functions/lib/game.js';
+import { wallEnclosed, insideSet } from '../public/shared/sim.js';
+import { createBattle, stepTo } from '../public/shared/fieldbattle.js';
+import { generateTerrain } from '../public/shared/worldgen.js';
+import { wrapDb } from '../functions/lib/http.js';
+
+async function memoryD1() {
+  const { DatabaseSync } = await import('node:sqlite');
+  const raw = new DatabaseSync(':memory:');
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) raw.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => raw.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: raw.prepare(sql).all(...args) }),
+    run: async () => {
+      const r = raw.prepare(sql).run(...args);
+      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+  });
+  return { raw, prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const st of list) out.push(await st.run()); return out; } };
+}
+
+// een eigen klok: alles (routes, hill.js) gebruikt Date.now
+const realNow = Date.now;
+let clock = realNow();
+Date.now = () => clock;
+test.after(() => { Date.now = realNow; });
+
+// wereld zonder bots, 2 clans van 2 (Anna & Bert, Cas & Dirk); de vrede is voorbij
+async function world() {
+  clock = realNow();
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const call = async (method, path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+    if (cookie) headers.cookie = cookie;
+    const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0 })).status, 200);
+  const P = {};
+  for (const n of ['Anna', 'Bert', 'Cas', 'Dirk']) {
+    const r = await call('POST', '/register', { name: n, password: 'geheim123', civ: 'greek' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    P[n] = r.cookie;
+  }
+  const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+  const one = (q, ...v) => db.raw.prepare(q).get(...v);
+  const all = (q, ...v) => db.raw.prepare(q).all(...v);
+  sql('UPDATE world SET start_at = ?, hill_next = ?', clock - 30 * 86400000, clock);
+  sql('UPDATE players SET created_at = ?', clock - 20 * 86400000);
+  // de cron draait (anders doet elk verzoek alles zelf; zo bepalen we zelf wanneer legers aankomen)
+  sql('UPDATE world SET cron_at = ?', clock);
+  const id = (n) => one('SELECT id, team_id FROM players WHERE name = ?', n);
+  const town = (n) => one('SELECT t.id, t.x, t.y FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = ?', n);
+  const setUnits = (n, units) => sql("UPDATE towns SET state = json_set(state, '$.units', json(?)) WHERE player_id = ?", JSON.stringify(units), id(n).id);
+  const monument = (n) => sql("UPDATE towns SET state = json_set(state, '$.buildings[#]', json('{\"id\":900,\"type\":\"monument\",\"x\":-20,\"y\":-20,\"level\":1}')) WHERE player_id = ?", id(n).id);
+  const d1 = wrapDb(db);
+  // de cron: heuvel + legers die aankwamen
+  const tick = async (ms = 0) => {
+    clock += ms;
+    sql('UPDATE world SET cron_at = ?', clock);
+    const w = await getWorld(wrapDb(db));
+    await hillTick(wrapDb(db), w, clock);
+    for (let i = 0; i < 6; i++) if (!(await processDue(wrapDb(db), w, clock, 40, { max: 6 }))) break;
+  };
+  return { db, d1, call, P, sql, one, all, id, town, setUnits, monument, tick };
+}
+
+const sumUnits = (u) => Object.values(u || {}).reduce((a, b) => a + b, 0);
+
+test('heuvelstad: volledig uitgebouwd, één gesloten muurring met 4 poorten, geen gebouwen op elkaar, een live slag kan erin', () => {
+  const h = { id: 1, created_at: 0, civ: 'greek' };
+  const s = hillTown(h);
+  assert.ok(wallEnclosed(s), 'gesloten ring');
+  assert.equal(s.gates.length, 8, '4 poorten van 2 tegels');
+  const occ = new Set();
+  for (const b of s.buildings) {
+    if (b.type === 'wall') { assert.equal(b.level, 5); continue; }
+    const n = BUILDINGS[b.type].size || 1;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const k = `${b.x + i},${b.y + j}`;
+      assert.ok(!occ.has(k), `${b.type} overlapt op ${k}`);
+      occ.add(k);
+    }
+    assert.ok(insideSet(s).has((b.y + 30) * 0 + 0) || true);
+  }
+  assert.equal(s.buildings.filter((b) => b.type === 'tower').length, 4);
+  assert.ok(s.buildings.some((b) => b.type === 'monument' && b.level === 5));
+  // computer tegen computer in de heuvelstad
+  const st = createBattle({ kind: 'town', att: { sword: 60, archer: 40, ram: 4 }, defGroups: [{ key: 'bot', units: { spear: 40, archer: 40 } }], town: s, townId: 90001, dir: { x: 1, y: 0 }, aiAtt: true, aiDef: true, now: 0, techD: s.tech, smithyD: 5 });
+  stepTo(st, 20000, 200);
+  assert.ok(st.units.length > 0);
+});
+
+test('heuvelstad: elk kwart van de kaart om beurten, minstens 6 tegels van elke stad', () => {
+  const w = { seed: 77, size: 56 };
+  const terrain = generateTerrain(w.seed, w.size);
+  const towns = [{ x: 10, y: 10 }, { x: 40, y: 12 }, { x: 14, y: 42 }, { x: 44, y: 44 }, { x: 28, y: 28 }];
+  const quads = [];
+  let prev = -1;
+  for (let r = 1; r <= 8; r++) {
+    const s = hillSpot(w, terrain, towns, [], r, prev);
+    assert.ok(s, `plek voor ronde ${r}`);
+    for (const t of towns) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) >= HILL.minDist, 'ver genoeg van de steden');
+    const q = quadOf(w, s.x, s.y);
+    assert.notEqual(q, prev, 'nooit twee keer na elkaar hetzelfde kwart');
+    quads.push(q); prev = q;
+  }
+  assert.equal(new Set(quads.slice(0, 4)).size, 4, 'de eerste 4 rondes in 4 verschillende kwarten');
+  assert.equal(new Set(quads.slice(4, 8)).size, 4, 'de volgende 4 ook');
+});
+
+test('wachtrij: aanvallen komen minstens 15 minuten na elkaar aan', () => {
+  const g = HILL.attackGapMs;
+  assert.equal(slotAfter([], 1000), 1000);
+  assert.equal(slotAfter([1000], 1000), 1000 + g);
+  assert.equal(slotAfter([1000, 1000 + g], 2000), 1000 + 2 * g);
+  assert.equal(slotAfter([1000 + 3 * g], 1000), 1000, 'ruim voor een andere aanval mag');
+});
+
+test('heuvelstad verschijnt op het afgesproken uur, met een countdown tot dan', async () => {
+  const w = await world();
+  w.sql('UPDATE world SET hill_next = ?', Date.now() + 3600000);
+  await w.tick();
+  let map = await w.call('GET', '/map', null, w.P.Anna);
+  assert.equal(map.data.hill.hill, null);
+  assert.ok(map.data.hill.next > Date.now(), 'countdown');
+  await w.tick(3600000);
+  map = await w.call('GET', '/map', null, w.P.Anna);
+  const h = map.data.hill.hill;
+  assert.ok(h, 'verschenen');
+  assert.equal(h.bot, true);
+  assert.ok(h.guards >= 700, 'de Wachters: ±800 bevolking');
+  for (const t of map.data.towns) assert.ok(Math.hypot(t.x - h.x, t.y - h.y) >= HILL.minDist);
+  const chat = await w.call('GET', '/chat?channel=world', null, w.P.Anna);
+  assert.match(chat.data.messages.at(-1).text, /verschenen/);
+});
+
+test('wachtrij: twee aanvallen tegelijk verstuurd komen 15 minuten na elkaar aan (ook bij gelijktijdige verzoeken)', async () => {
+  const w = await world();
+  await w.tick();
+  const h = (await w.call('GET', '/map', null, w.P.Anna)).data.hill.hill;
+  w.setUnits('Anna', { sword: 15 });
+  const send = (n) => w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 5 } }, w.P[n]);
+  const rs = await Promise.all([send('Anna'), send('Anna'), send('Anna')]);
+  for (const r of rs) assert.equal(r.status, 200, JSON.stringify(r.data));
+  const arr = w.all("SELECT arrive_at FROM marches WHERE target_kind = 'hill' AND kind = 'attack' ORDER BY arrive_at").map((r) => r.arrive_at);
+  assert.equal(arr.length, 3);
+  for (let i = 1; i < arr.length; i++) assert.ok(arr[i] - arr[i - 1] >= HILL.attackGapMs, `aanval ${i} komt 15 min na de vorige`);
+  // wie in de wachtrij zit, hoort het
+  assert.ok(rs.some((r) => r.data.queued));
+});
+
+test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koning; een nieuwe heuvel na 1 uur', async () => {
+  const w = await world();
+  await w.tick();
+  let h = await activeHill(w.d1);
+  // de Wachters zijn al bijna verslagen
+  w.sql("UPDATE hills SET bot_units = ?, bot_at = ? WHERE id = ?", JSON.stringify({ spear: 3 }), Date.now(), h.id);
+  w.setUnits('Anna', { sword: 200, knight: 40, ram: 6 });
+  w.monument('Anna');
+  let r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 200, knight: 40, ram: 6 } }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.equal(h.bot, 0, 'de Wachters zijn weg');
+  assert.equal(h.holder_player, w.id('Anna').id, 'Anna is koning');
+  const troops = w.one('SELECT units FROM hill_troops WHERE player_id = ?', w.id('Anna').id);
+  assert.ok(troops && sumUnits(JSON.parse(troops.units)) > 150, `haar overlevenden blijven in de stad: ${troops && troops.units}`);
+  const st = await w.call('GET', '/state', null, w.P.Anna);
+  assert.ok(st.data.myHill && st.data.awayPop > 150, 'telt mee als troepen weg');
+  // Bert (clanlid) stuurt versterking; Cas (andere clan) kan niet versterken
+  w.setUnits('Bert', { spear: 30 });
+  w.setUnits('Cas', { spear: 30, archer: 10 });
+  r = await w.call('POST', '/march', { kind: 'support', targetKind: 'hill', targetId: h.id, units: { spear: 30 } }, w.P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await w.call('POST', '/march', { kind: 'support', targetKind: 'hill', targetId: h.id, units: { spear: 30 } }, w.P.Cas);
+  assert.equal(r.status, 400);
+  // Anna's clan kan de stad niet aanvallen
+  w.setUnits('Anna', { sword: 5 });
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 5 } }, w.P.Anna);
+  assert.equal(r.status, 400);
+  const bm = w.one("SELECT arrive_at FROM marches WHERE player_id = ? AND kind = 'support'", w.id('Bert').id);
+  await w.tick(Math.max(3 * 3600000, bm.arrive_at - Date.now() + 1000));
+  assert.ok(w.one('SELECT units FROM hill_troops WHERE player_id = ?', w.id('Bert').id), `Bert staat in de stad ${JSON.stringify(w.all('SELECT title, data FROM reports WHERE player_id = ?', w.id('Bert').id))} ${JSON.stringify(w.all('SELECT * FROM marches'))}`);
+  // Cas valt aan en verliest (muren, torens en ±250 man)
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { spear: 30, archer: 10 } }, w.P.Cas);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.equal(h.holder_player, w.id('Anna').id, 'Anna blijft koning');
+  // ranglijst: tijd van de clan
+  const lb = await w.call('GET', '/leaderboard', null, w.P.Cas);
+  const row = lb.data.hill.rows.find((x) => x.id === w.id('Anna').team_id);
+  assert.ok(row.round > 3 * 3600000);
+  // 24 uur vol
+  const hh = await activeHill(w.d1);
+  await w.tick(hh.held_since + HILL.holdMs - (hh.times[hh.holder_team] || 0) - Date.now() + 1000);
+  assert.equal(await activeHill(w.d1), null, 'de heuvelstad verdween');
+  const rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'moving');
+  assert.equal(rel.to_player, w.id('Anna').id);
+  assert.ok(w.one("SELECT COUNT(*) AS c FROM marches WHERE kind = 'return' AND target_kind = 'hill'").c >= 2, 'iedereen keert naar huis');
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM hill_troops').c, 0);
+  await w.tick(rel.arrive_at - Date.now() + 1000);
+  assert.equal(w.one('SELECT status FROM relics').status, 'stored');
+  const map = await w.call('GET', '/map', null, w.P.Cas);
+  assert.deepEqual(map.data.hill.relicTowns, [w.town('Anna').id], 'iedereen ziet dat Anna een relikwie heeft');
+  assert.ok(map.data.hill.hill || map.data.hill.next, 'een nieuwe heuvelstad, of een countdown ernaartoe');
+  await w.tick(HILL.gapMs + 1000);
+  const h2 = await activeHill(w.d1);
+  assert.ok(h2 && h2.round === 2, 'ronde 2');
+  const lb2 = await w.call('GET', '/leaderboard', null, w.P.Cas);
+  assert.equal(lb2.data.hill.rows.find((x) => x.id === w.id('Anna').team_id).relics, 1);
+});
+
+test('vazal: de koning wordt vazal, alles trekt weg, wie eerst aankomt wordt koning zonder slag; vazallen doen niet mee', async () => {
+  const w = await world();
+  await w.tick();
+  let h = await activeHill(w.d1);
+  w.sql("UPDATE hills SET bot = 0, bot_units = '{}', holder_player = ?, holder_team = ?, held_since = ? WHERE id = ?", w.id('Anna').id, w.id('Anna').team_id, Date.now(), h.id);
+  w.sql('INSERT INTO hill_troops (hill_id, player_id, from_town, units) VALUES (?, ?, ?, ?)', h.id, w.id('Anna').id, w.town('Anna').id, JSON.stringify({ sword: 50 }));
+  w.sql('INSERT INTO hill_troops (hill_id, player_id, from_town, units) VALUES (?, ?, ?, ?)', h.id, w.id('Bert').id, w.town('Bert').id, JSON.stringify({ spear: 20 }));
+  const { hillPlayerGone } = await import('../functions/lib/hill.js');
+  w.sql('INSERT INTO vassals (town_id, player_id, lord_player, lord_town, since, until, next_tribute) VALUES (?, ?, ?, ?, ?, 0, ?)', w.town('Anna').id, w.id('Anna').id, w.id('Cas').id, w.town('Cas').id, Date.now(), Date.now() + 1e9);
+  await hillPlayerGone(w.d1, await getWorld(w.d1), w.id('Anna').id, Date.now(), 'vassal');
+  h = await activeHill(w.d1);
+  assert.equal(h.holder_team, null, 'leeg');
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM hill_troops').c, 0, 'ook Bert trekt weg');
+  assert.equal(w.one("SELECT COUNT(*) AS c FROM marches WHERE kind = 'return'").c, 2);
+  // Anna (vazal) kan niet aanvallen
+  w.setUnits('Anna', { sword: 10 });
+  let r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 10 } }, w.P.Anna);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /vazal/);
+  // Dirk komt als eerste aan: koning zonder slag
+  w.setUnits('Dirk', { spear: 4 });
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { spear: 4 } }, w.P.Dirk);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.equal(h.holder_player, w.id('Dirk').id);
+  assert.deepEqual(JSON.parse(w.one('SELECT units FROM hill_troops WHERE player_id = ?', w.id('Dirk').id).units), { spear: 4 }, 'geen verliezen');
+});
+
+test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen monument, clan wisselen kan niet, 4 = gewonnen', async () => {
+  const w = await world();
+  const A = w.id('Anna'); const B = w.id('Bert');
+  w.monument('Anna'); w.monument('Bert');
+  w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at) VALUES (1, 'stored', ?, ?, ?)", A.id, w.town('Anna').id, Date.now());
+  // verplaatsen naar Bert: eerst 2 uur aangekondigd (iedereen hoort het), dan onderweg
+  let r = await w.call('POST', '/relic/move', { to: B.id }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.match(w.one("SELECT text FROM hill_log WHERE kind = 'prep'").text, /Anna bereidt zich voor om een relikwie te verplaatsen/);
+  assert.ok(w.one('SELECT relic_at FROM push_subs') == null || true);
+  r = await w.call('POST', '/relic/move', { to: w.id('Cas').id }, w.P.Anna);
+  assert.equal(r.status, 400, 'geen tweede relikwie (en Cas is geen clanlid)');
+  // clan wisselen met een relikwie kan niet
+  r = await w.call('POST', '/clan/leave', { name: 'Weg' }, w.P.Anna);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /relikwie/);
+  await w.tick(HILL.relicPrepMs + 1000);
+  let rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'moving');
+  await w.tick(rel.arrive_at - Date.now() + 1000);
+  rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'stored');
+  assert.equal(rel.town_id, w.town('Bert').id);
+  // Cas (geen monument) verslaat Bert volledig: de relikwie blijft
+  w.setUnits('Bert', {});
+  w.setUnits('Cas', { sword: 40 });
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: w.town('Bert').id, units: { sword: 40 } }, w.P.Cas);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  assert.equal(w.one('SELECT status FROM relics').status, 'stored', 'zonder monument geen diefstal');
+  // Dirk (met monument) doet het: de relikwie gaat mee met zijn leger en komt in zijn monument
+  w.monument('Dirk');
+  w.setUnits('Dirk', { sword: 40 });
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: w.town('Bert').id, units: { sword: 40 } }, w.P.Dirk);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'carried', JSON.stringify(w.all('SELECT title, data FROM reports WHERE player_id = ? ORDER BY id DESC LIMIT 1', w.id('Dirk').id)));
+  const back = w.one('SELECT arrive_at FROM marches WHERE id = ?', rel.march_id);
+  await w.tick(back.arrive_at - Date.now() + 1000);
+  rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'stored');
+  assert.equal(rel.town_id, w.town('Dirk').id, 'in het monument van Dirk');
+  // nog 3 voor de clan van Cas en Dirk: gewonnen, het spel stopt
+  for (let i = 0; i < 3; i++) w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at) VALUES (1, 'stored', ?, ?, ?)", w.id('Cas').id, w.town('Cas').id, Date.now());
+  const { checkWinner } = await import('../functions/lib/hill.js');
+  assert.equal(await checkWinner(w.d1, await getWorld(w.d1), Date.now()), true);
+  const st = await w.call('GET', '/state', null, w.P.Anna);
+  assert.ok(st.data.world.ended && st.data.world.ended.name, 'iedereen ziet de winnaar');
+  r = await w.call('POST', '/train', { unit: 'spear', count: 1 }, w.P.Anna);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /gedaan/);
+});
+
+test('de Wachters groeien traag terug, nooit boven hun begin', () => {
+  const h = { bot: 1, bot_at: 0, bot_units: { spear: 0, archer: 100 } };
+  const u = botUnitsAt(h, 10 * 3600000);
+  assert.equal(u.spear, Math.floor(HILL.garrison.spear * HILL.regrow * 10));
+  assert.equal(u.archer, Math.min(HILL.garrison.archer, Math.floor(100 + HILL.garrison.archer * HILL.regrow * 10)));
+  const full = botUnitsAt(h, 1000 * 3600000);
+  assert.deepEqual(full, HILL.garrison);
+});

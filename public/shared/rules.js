@@ -648,3 +648,28 @@ export function fmtDuration(ms) {
   if (h > 0) return `${h}u ${p2(m)}m`;
   return `${m}:${p2(sec)}`;
 }
+
+// ---------- Koning van de Heuvel ----------
+// Op een willekeurige plek verschijnt een volledig uitgebouwde stad (de heuvelstad), bezet door de Wachters (een bot).
+// Wie het laatste leger daar verslaat, neemt ze over; zijn clan verdient tijd. Een clan die er in totaal 24 echte uren zat
+// (in die ronde), verdient een relikwie voor een monument. Een clan met 4 relikwieën wint het spel.
+// Zie functions/lib/hill.js (server) en context.md.
+export const HILL = {
+  kickoff: Date.parse('2026-12-03T17:00:00+01:00'), // de eerste heuvelstad in de lopende wereld
+  firstMs: 10 * 86400000, // een nieuwe wereld: de eerste heuvelstad na 10 dagen
+  gapMs: 3600000, // 1 uur tussen het einde van een ronde (of een verloren relikwie) en de volgende heuvelstad
+  holdMs: 24 * 3600000, // zo lang moet een clan de stad in totaal houden (echte tijd)
+  attackGapMs: 15 * 60000, // hooguit één aanval per 15 minuten (de rest schuift op in de wachtrij)
+  regrow: 0.01, // de Wachters groeien terug: per uur 1% van hun begingarnizoen (nooit meer dan het begin)
+  minDist: 6, // minstens zo ver van elke stad
+  relics: 4, // zoveel relikwieën bestaan er hooguit; een clan met 4 wint
+  relicPrepMs: 2 * 3600000, // een verplaatsing vertrekt pas na 2 uur (aangekondigd aan iedereen)
+  relicSpeed: 6, // tegels per uur (een relikwie onderweg naar een monument)
+  chooseMs: 3600000, // zo lang kiest de koning (zonder eigen monument) het clanlid dat de relikwie krijgt
+  // het garnizoen van de Wachters: dubbel zo veel als een volle stad (400 bevolking) = 800 bevolking aan soldaten
+  garrison: { spear: 190, sword: 160, archer: 240, knight: 60, rider: 40, priest: 10 },
+  level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
+  names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
+};
+// heuvelstad: alles op het hoogste niveau en al het onderzoek af
+export const HILL_TECH = Object.fromEntries(Object.keys(TECHS).map((k) => [k, 1]));
