@@ -1614,11 +1614,12 @@ test('edelman: in het Adelshof, één tegelijk, 2 op niveau 1 en 3 vanaf niveau 
   addB(t, 'cathedral', 2, 7, 1);
   advance(t, 2 * 3600000, 1);
   assert.ok(Math.abs(loyOf(t) - (50 + LOYALTY.regen + LOYALTY.regen + 2)) < 1e-6);
-  t.vas = { lord: 1, until: 0 };
+  t.vas = { lord: 1, until: t.t + VASSAL.ms };
+  const end = t.vas.until;
   advance(t, 3 * 3600000, 1);
   assert.ok(Math.abs(loyOf(t) - (50 + LOYALTY.regen * 2 + 2)) < 1e-6, 'een vazal herstelt niet');
-  assert.ok(isVas(t, 1e15), 'een vazal blijft vazal (geen einddatum)');
-  assert.ok(isVas({ vas: { until: 10 } }, 5) && !isVas({ vas: { until: 10 } }, 11), 'oude vazallen hebben nog een einddatum');
+  assert.ok(isVas(t, end - 1) && !isVas(t, end), 'een vazal is na 3 dagen vanzelf vrij');
+  assert.equal(VASSAL.ms, 3 * 86400000);
   // het monument helpt ook: +0,5 per uur per niveau (naast de kathedraal)
   const m = bigTown(5);
   const r0 = loyaltyRegen(m);
@@ -1637,7 +1638,7 @@ test('edelmannen: de eerste op een trouwe stad -50, daarna -30 (-35 met Adelshof
   assert.equal(r.after, 50); assert.ok(r.first && !r.conquered && s.loy === 50);
   ({ r } = hit(100, 2, 1)); assert.equal(r.after, 20, 'Adelshof 1: 2 edelmannen = -80');
   ({ r } = hit(100, 2, 3)); assert.equal(r.after, 15, 'Adelshof 3: -50 en -35');
-  ({ r, s } = hit(100, 3, 2)); assert.ok(r.conquered && s.vas.lord === 7 && s.vas.until === 0 && s.loy === 0, 'Adelshof 2: 3 edelmannen = in één keer vazal');
+  ({ r, s } = hit(100, 3, 2)); assert.ok(r.conquered && s.vas.lord === 7 && s.vas.until === VASSAL.ms && s.loy === 0, 'Adelshof 2: 3 edelmannen = in één keer vazal (3 dagen)');
   ({ r } = hit(99, 1, 1)); assert.equal(r.after, 69); assert.ok(!r.first, 'geen -50 als de trouw niet vol is');
   ({ r } = hit(99, 3, 2)); assert.equal(r.after, 9, 'niet vol: 3 x 30');
   ({ r } = hit(99, 3, 3)); assert.ok(r.conquered, 'niet vol, Adelshof 3: 3 x 35');
@@ -1692,7 +1693,7 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
     await land();
     const v = get('SELECT * FROM vassals WHERE town_id = ?', bert);
     assert.ok(v && v.lord_player === town('Anna').pid, 'Bert is vazal van Anna');
-    assert.equal(v.until, 0, 'zonder einddatum');
+    assert.equal(v.until, v.since + VASSAL.ms, 'vazal voor 3 dagen');
     assert.equal(JSON.parse(town('Bert').state).vas.lord, town('Anna').pid);
     assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('Bert').pid).title, /vazal van Anna/);
     await land();
@@ -1721,11 +1722,11 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
     assert.ok(Math.abs(JSON.parse(tr.res).food - want) <= 1, `de helft van de productie (${JSON.parse(tr.res).food} ~ ${want})`);
     await land();
     assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('Anna').pid).title, /Schatting van Bert/);
-    // na 4 dagen is Bert nog altijd vazal
-    clock += 4 * 86400000;
+    // na 2 dagen is Bert nog vazal (vrij na 3 dagen, of eerder door een clanlid)
+    clock += 2 * 86400000;
     await call('GET', '/state', null, D);
     await call('GET', '/state', null, D);
-    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1, 'geen einde in de tijd');
+    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1, 'na 2 dagen nog vazal');
     await land();
     // 6. bevrijding: Cees (Berts clan) wint een aanval op Anna
     sql("UPDATE towns SET state = json_set(state, '$.units', json('{\"spear\":5}')) WHERE id = ?", anna);
@@ -1748,6 +1749,13 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
     assert.equal((await attack({ knight: 200, noble: 3 })).status, 200);
     await land();
     assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1);
+    // 9. na 3 dagen vanzelf vrij (met een rapport en de gewone bescherming)
+    clock += VASSAL.ms + 1000;
+    for (let i = 0; i < 3; i++) await call('GET', '/state', null, D);
+    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0, 'na 3 dagen vrij');
+    const bs2 = JSON.parse(town('Bert').state);
+    assert.ok(!bs2.vas && bs2.loyShield > clock, 'vrij en beschermd');
+    assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('Bert').pid).title, /weer vrij/);
   } finally {
     Date.now = realNow;
   }

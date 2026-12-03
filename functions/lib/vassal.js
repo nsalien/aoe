@@ -6,9 +6,9 @@
 //   - ze kan haar heer en diens clanleden niet aanvallen (en de heer haar niet);
 //   - een bot-vazal stuurt zijn heer ook versterking als die aangevallen wordt (bots.js);
 //   - de heer krijgt een deel van haar punten (scoreShare).
-// Vrij komen kan enkel doordat een clanlid van de vazal de heer verslaat (liberateByAttack), of als de heer of de vazal
-// het spel verlaat. Daarna is de stad LOYALTY.shieldMs beschermd tegen edelmannen.
-// (Vazallen van vóór 3/12/2026 hebben nog een einddatum `until`; nieuwe hebben until = 0 = geen einde.)
+// Vrij komen: vanzelf na VASSAL.ms (3 dagen, `until`), eerder als een clanlid van de vazal de heer verslaat (liberateByAttack),
+// of als de heer of de vazal het spel verlaat. Daarna is de stad LOYALTY.shieldMs beschermd tegen edelmannen.
+// (Vazallen van 3/12/2026 zonder einddatum (until = 0) kregen er een via migratie 0018: since + 3 dagen.)
 import { LOYALTY, VASSAL, RES, nobleHit } from '../../public/shared/rules.js';
 import { rates, isVassal, loyalty, townScore } from '../../public/shared/sim.js';
 import { mutateTown, addReport, travelMs } from './game.js';
@@ -41,7 +41,7 @@ export function applyNobles(s, t, nobles, att, lordCount) {
   const out = { nobles, before, after: Math.floor(after), hit, first, conquered: after < 1 }; // (de trouw herstelde intussen een fractie)
   if (out.conquered) {
     s.loy = 0;
-    s.vas = { lord: att.playerId, lname: att.name, ltown: att.townId, ltname: att.town, since: t, until: 0 };
+    s.vas = { lord: att.playerId, lname: att.name, ltown: att.townId, ltname: att.town, since: t, until: t + VASSAL.ms };
   }
   return out;
 }
@@ -55,7 +55,7 @@ export async function addVassal(db, townId, playerId, s, t) {
   await db.prepare(
     `INSERT OR REPLACE INTO vassals (town_id, player_id, lord_player, lord_town, since, until, next_tribute)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(townId, playerId, s.vas.lord, s.vas.ltown, t, s.vas.until || 0, t + VASSAL.tributeMs).run();
+  ).bind(townId, playerId, s.vas.lord, s.vas.ltown, t, s.vas.until || 0, s.vas.until ? Math.min(s.vas.until, t + VASSAL.tributeMs) : t + VASSAL.tributeMs).run();
 }
 
 // Banden tussen mij en een andere speler, in één vraag: rel = 'lord' (ik ben zijn heer), 'vassal' (hij is mijn heer) of null;
@@ -111,7 +111,7 @@ export async function processVassals(db, world, now, max = 2) {
   const due = (await db.prepare('SELECT * FROM vassals WHERE next_tribute <= ? ORDER BY next_tribute LIMIT ?').bind(now, max).all()).results;
   for (const v of due) {
     try {
-      if (v.until && v.until <= now) { await freeVassal(db, world, v, v.until, 'time'); continue; } // enkel oude vazallen
+      if (v.until && v.until <= now) { await freeVassal(db, world, v, v.until, 'time'); continue; } // na 3 dagen vanzelf vrij
       await sendTribute(db, world, v, now);
     } catch (e) {
       console.error('vassal', v.town_id, e && e.stack);

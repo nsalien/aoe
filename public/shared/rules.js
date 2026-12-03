@@ -538,8 +538,10 @@ export const LOYALTY = {
 };
 // trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)
 export const nobleHit = (court) => LOYALTY.hit[Math.max(1, Math.min(LOYALTY.hit.length, court || 1)) - 1];
-// Een vazal blijft vazal tot een clanlid hem bevrijdt door de heer te verslaan (vrijkopen kan niet).
+// Een vazal komt vanzelf vrij na VASSAL.ms (3 dagen, echte tijd), of eerder als een clanlid hem bevrijdt door de heer te
+// verslaan. Vrijkopen kan niet.
 export const VASSAL = {
+  ms: 3 * 24 * 3600000, // zo lang blijft een stad vazal (echte tijd)
   maxPerLord: 2,
   tribute: 0.5, // deel van de productie
   tributeMs: 6 * 3600000, // om de zoveel tijd vertrekt een karavaan met schatting

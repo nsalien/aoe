@@ -191,7 +191,7 @@ export function buildTime(s, type, level, speed = 1) {
 }
 
 // ---------- trouw ----------
-// een vazal blijft vazal tot hij bevrijd wordt (until = 0); oude vazallen (van vóór 3/12/2026) hebben nog een einddatum
+// een vazal is vazal tot zijn einddatum (until = since + VASSAL.ms), of tot hij eerder bevrijd wordt (until = 0: geen einde)
 export const isVassal = (s, t = s.t) => !!(s.vas && (!s.vas.until || s.vas.until > t));
 export const loyalty = (s) => (s.loy == null ? LOYALTY.max : s.loy);
 // trouw per uur: vast herstel + kathedraal en monument (BUILDINGS[type].loyalty per niveau)
