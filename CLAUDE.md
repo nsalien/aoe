@@ -343,6 +343,21 @@ Daarom:
   `notifyAll` = `notifyDue` + `notifyBuilds`, daarna chats, daarna overvallen (cron en vangnet).
   Zonder cron-worker (tokenrecht ontbreekt) gaan 'bouwer vrij' en de ±2 min-meldingen pas uit bij het eerstvolgende verzoek
   van eender wie; de melding bij het vertrek van een aanval gaat altijd meteen.
+- **Koning van de Heuvel** (`functions/lib/hill.js`, regels in `HILL` van `rules.js`, migratie `0017`): een heuvelstad (tabel `hills`,
+  één rij per ronde, `status = 'active'`) verschijnt op `world.hill_next` (eerste keer `HILL.kickoff` = 3/12 17u, nieuwe wereld na
+  `HILL.firstMs`), elk kwart van de kaart om beurten (`hillSpot`), ≥ `HILL.minDist` van elke stad. De Wachters (`bot = 1`,
+  `bot_units` + traag herstel `botUnitsAt`) of spelers (`hill_troops`, één rij per speler, versie `v`) verdedigen; muur/torens/smidse/
+  onderzoek altijd maximaal (`HILL_DEF`, `HILL_TECH`, stad uit `hillTown(h)`). Legers: `target_kind = 'hill'`; aanvallen komen
+  hooguit om de `HILL.attackGapMs` aan via `insertHillAttack` (atomaire `INSERT … SELECT … WHERE NOT EXISTS`, `hills.last_at`).
+  `resolveHillMarch` (game.js) → `arriveHill` (eigen clan/leeg = garnizoen, anders slag) → `maybeOfferBattle`/`attackHill`
+  (live slag: `battles.target_kind = 'hill'`). Tijd per clan: `hills.times` + `held_since`; `settleHill`/`endRound` bij
+  `HILL.holdMs`: iedereen naar huis, relikwie (tabel `relics`: stored/prep/moving/carried/choose). Stelen in `attackTown`
+  (`stealRelics`, enkel met eigen monument, alles in één keer, mee met het leger → `storeCarried`). Verplaatsen: `/relic/move`
+  (2 u `prep`, `herald` → chat 'Heraut' + `hill_log` + push `n_relic`/`relic_at` → `notifyRelics`). `hillTick` draait in de cron
+  (en zonder cron na gewone verzoeken). `checkWinner`: 4 relikwieën = `world.ended_at` (acties met `active: true` geweigerd).
+  Vazal: `hillPlayerGone(…, 'vassal')`; clan wisselen met een relikwie kan niet (`relicBlock`). Bots: `botHill` in `bots.js`.
+  Browser: `hillPanelHtml`/`hillCardHtml`/`relicCardHtml`/`hillBoardHtml`/`hillBarHtml` (ui.js), `drawHill`/`drawRelicGlow`/
+  `drawRelicMove` (world.js), acties `hillGo`, `hillRecall`, `relicMove/Cancel/Choose` (main.js). Tests: `tests/hill.test.js`.
 - Volkeren: `CIVS` en de elite-eenheden staan in `rules.js` (eigenschappen zoals `bonus`, `tough`, `defMult`, `walls`, `fear`
   worden in `battle.js` verrekend). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`.
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).

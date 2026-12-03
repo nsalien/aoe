@@ -213,6 +213,17 @@ gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten v
 clan in golven aan: elke bot één leger, telkens 10 speelminuten na elkaar. Sinds de cron-worker draait, komt er ook elke
 minuut een bot aan de beurt als niemand online is.
 
+**Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u,
+daarna telkens 1 uur na het einde van een ronde, elk kwart van de kaart om beurten, ≥ 6 tegels van elke stad), bezet door de **Wachters**
+(800 bevolking aan soldaten = dubbel een volle stad, muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug). Wie het **laatste
+leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
+Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
+verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
+monument = verloren + extra heuvelstad). Max. 4 relikwieën in het spel; **4 in de monumenten van één clan = gewonnen**, het spel stopt.
+Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een clanlid met monument na 2 u aankondiging (melding aan
+iedereen); stelen = alle troepen in een stad verslaan mét een eigen monument (alles in één keer). Een vazal doet niet mee; wordt de
+koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
+
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
 + 20% van de punten van je vazallen + gevechtspunten.
 
@@ -872,6 +883,22 @@ minuut een bot aan de beurt als niemand online is.
     (`until` > 0). Code: `LOYALTY.first`/`hit`, `nobleHit`, `BUILDINGS.court.nobles`, `applyNobles`, `vassalTies`, `isVassal`;
     `/vassal/ransom` is weg. Tests in `tests/game.test.js` (trouw per edelman, wie als laatste komt wint, 50% schatting, geen einde,
     geen aanval op de clan van de heer, bevrijding, in één aanval vazal).
+
+85. **Koning van de Heuvel** (gevraagd 3/12, met de keuzes van de gebruiker: Wachters groeien zeer traag terug, eerste heuvelstad
+    3/12 om 17u, daarna telkens 1 uur ertussen met een aftelling, goede spreiding over de kaart, overlevers blijven in de stad, 24 echte
+    uren, zonder monument gaat de relikwie verloren en komt er een extra heuvelstad, stelen = alles meenemen maar enkel met een eigen
+    monument, verplaatsen enkel naar een clanlid met monument met 2 u vooraf de melding 'speler x bereidt zich voor…', bots doen mee,
+    één aanval per 15 minuten zonder conflicten bij gelijktijdige verzoeken, verdediging volledig maximaal). Zie §3 en CLAUDE.md.
+    - Server `functions/lib/hill.js` + migratie `0017`; browser: kaart (burcht met kroon, gouden glinstering bij steden met een
+      relikwie, reizende relikwie), paneel, balk bovenaan (aftelling / koning en resterende tijd), relikwieën in het stadsoverzicht en
+      het monument, ranglijst 'Koning van de Heuvel', eindscherm, schakelaar 'Koning van de Heuvel' bij de meldingen.
+    - Bots (`botHill`): vallen aan als ze alleen of met de clan (in golven) winnen, nemen een lege stad in, versterken de stad van hun clan;
+      steden met een relikwie zijn een geliefd doelwit voor een bot met een monument.
+    - Nieuwsartikel nr. 22 met een **uitlegfilmpje** (`public/media/koning-van-de-heuvel.mp4`, ±2,5 min, ook de nieuwe vazalregels).
+      Gemaakt met de echte wereldkaart (`WorldView`) en Nederlandse kaartjes in een tijdelijke pagina (`_film.html`/`_film.js`, niet in git),
+      beeld per beeld met Playwright (24 bps, `toDataURL`) en `ffmpeg -c:v libx264 -crf … -movflags +faststart`.
+    - Tests: `tests/hill.test.js` (heuvelstad, spreiding, wachtrij ook bij gelijktijdige verzoeken, veroveren, versterken, 24 uur,
+      relikwie, vazal, verplaatsen, stelen, winnen, herstel, bots). Nagekeken in de browser op pc, gsm en liggend.
 
 ## 8. Bekende beperkingen en ideeën
 
