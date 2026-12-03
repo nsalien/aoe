@@ -62,11 +62,18 @@ export class WorldView {
     this.towns = data.towns;
     this.camps = data.camps;
     this.teams = new Map(data.teams.map((t) => [t.id, t]));
+    // Koning van de Heuvel: de heuvelstad, steden met een relikwie (enkel dát, niet hoeveel) en relikwieën onderweg
+    this.hillInfo = data.hill || null;
+    this.hill = (data.hill && data.hill.hill) || null;
+    this.relicTowns = new Set((data.hill && data.hill.relicTowns) || []);
+    this.relicMoves = (data.hill && data.hill.moves) || [];
     this.myTownId = myTownId;
     this.myTeamId = myTeamId;
     const key = [...data.towns.map((t) => `${t.x},${t.y}`), ...data.camps.map((c) => `${c.x},${c.y}`)].join('|');
     if (key !== this.bakedKey) { this.bakedKey = key; if (background) this.bakeLater(); else this.bake(); }
-    if (this.selected) {
+    if (this.selected && this.selected.kind === 'hill') {
+      this.selected = this.hill && this.hill.id === this.selected.obj.id ? { kind: 'hill', obj: this.hill } : null;
+    } else if (this.selected && this.selected.kind !== 'march') {
       const s = this.selected;
       const list = s.kind === 'town' ? this.towns : this.camps;
       const found = list.find((x) => x.id === s.obj.id);
@@ -149,6 +156,11 @@ export class WorldView {
       const p = this.townPos(c); const s = this.cam.worldToScreen(p.x, p.y - 6);
       const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom);
       if (d < bd) { bd = d; best = { kind: 'camp', obj: c }; }
+    }
+    if (this.hill) {
+      const p = this.townPos(this.hill); const s = this.cam.worldToScreen(p.x, p.y - 16);
+      const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom) - 10;
+      if (d < bd) { bd = d; best = { kind: 'hill', obj: this.hill }; }
     }
     return best;
   }
@@ -234,6 +246,7 @@ export class WorldView {
     const items = [];
     for (const tw of this.towns) items.push({ d: tw.x + tw.y, kind: 'town', o: tw });
     for (const c of this.camps) items.push({ d: c.x + c.y, kind: 'camp', o: c });
+    if (this.hill) items.push({ d: this.hill.x + this.hill.y, kind: 'hill', o: this.hill });
     this.dustT += dt;
     const emit = this.dustT > 260;
     if (emit) this.dustT = 0;
@@ -250,8 +263,12 @@ export class WorldView {
     for (const it of items) {
       if (it.kind === 'town') this.drawTown(ctx, it.o, t);
       else if (it.kind === 'camp') this.drawCamp(ctx, it.o, t, now);
+      else if (it.kind === 'hill') this.drawHill(ctx, it.o, t);
       else this.drawMarch(ctx, it.o, it.pos, t);
     }
+    // relikwieën: een gouden glinstering boven steden die er een hebben, en relikwieën die over de kaart reizen
+    for (const tw of this.towns) if (this.relicTowns.has(tw.id)) this.drawRelicGlow(ctx, tw, t);
+    for (const mv of this.relicMoves) this.drawRelicMove(ctx, mv, t, now);
     this.particles.draw(ctx);
     this.birds.draw(ctx, t, 60);
 
@@ -268,6 +285,7 @@ export class WorldView {
     ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
     for (const tw of this.towns) this.drawTownLabel(ctx, tw, now);
     if (cam.zoom > 0.75) for (const c of this.camps) this.drawCampLabel(ctx, c, now);
+    if (this.hill) this.drawHillLabel(ctx, this.hill, now);
   }
 
   drawNightLights(ctx, t, now, night) {
@@ -291,6 +309,8 @@ export class WorldView {
       const p = this.townPos(c);
       FX.drawGlow(ctx, p.x + 1, p.y - 2, 30, FX.FIRE, night * (0.8 + Math.sin(t * 0.013 + c.id) * 0.15));
     }
+    if (this.hill) { const p = this.townPos(this.hill); FX.drawGlow(ctx, p.x, p.y - 14, 60, FX.WARM, night * 0.5); }
+    for (const tw of this.towns) if (this.relicTowns.has(tw.id)) { const p = this.townPos(tw); FX.drawGlow(ctx, p.x, p.y - 30, 18, FX.WARM, night * 0.6); }
     for (const m of this.marches) {
       const pos = this.marchPos(m, now);
       if (!pos) continue;
@@ -428,6 +448,121 @@ export class WorldView {
     ctx.beginPath(); ctx.moveTo(p.x - 12, p.y - 2); ctx.lineTo(p.x - 12, p.y - 22); ctx.stroke();
     ctx.fillStyle = dead ? '#777' : '#1c1c1c'; ctx.fillRect(p.x - 12, p.y - 22, 9, 6);
     ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.arc(p.x - 7.5, p.y - 19.5, 1.5, 0, 7); ctx.fill();
+  }
+
+  // de heuvelstad: een grote burcht met muurring, vier torens, een gouden kroon en het vaandel van de koning
+  drawHill(ctx, h, t) {
+    const p = this.townPos(h);
+    const col = h.teamId ? this.teamColor(h.teamId) : '#3d3d3d';
+    const sel = this.selected && this.selected.kind === 'hill';
+    const pulse = 0.5 + Math.sin(t * 0.003) * 0.25;
+    ctx.save(); ctx.translate(p.x, p.y);
+    ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
+    // gouden gloed en een cirkel rond de stad
+    const g = ctx.createRadialGradient(0, 0, 0.3, 0, 0, 2.6);
+    g.addColorStop(0, `rgba(255,214,90,${0.35 + pulse * 0.2})`); g.addColorStop(1, 'rgba(255,214,90,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003;
+    ctx.strokeStyle = sel ? `rgba(255,236,140,${0.7 + pulse * 0.3})` : 'rgba(242,194,48,0.85)'; ctx.lineWidth = 0.08;
+    ctx.beginPath(); ctx.arc(0, 0, 2.1, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    // stenen muurring
+    ctx.strokeStyle = '#cfc6b2'; ctx.lineWidth = 0.16; ctx.strokeRect(-1.3, -1.3, 2.6, 2.6);
+    ctx.strokeStyle = 'rgba(60,50,40,0.6)'; ctx.lineWidth = 0.04; ctx.strokeRect(-1.22, -1.22, 2.44, 2.44);
+    ctx.restore();
+    const key = `${h.civ}|${col}`;
+    if (this._hillKey !== key) {
+      this._hillKey = key;
+      const parts = [
+        { ox: -1.3, oy: -1.3, spr: A.buildingSprite('tower', 5, col, h.civ), scale: 0.34 },
+        { ox: 1.3, oy: -1.3, spr: A.buildingSprite('tower', 5, col, h.civ), scale: 0.34 },
+        { ox: -0.55, oy: 0.45, spr: A.buildingSprite('house', 5, col, h.civ), scale: 0.36 },
+        { ox: 0.5, oy: -0.55, spr: A.buildingSprite('monument', 5, col, h.civ), scale: 0.28 },
+        { ox: 0, oy: 0, spr: A.buildingSprite('tc', 5, col, h.civ), scale: 0.6 },
+        { ox: 0.55, oy: 0.55, spr: A.buildingSprite('house', 5, col, h.civ), scale: 0.36 },
+        { ox: -1.3, oy: 1.3, spr: A.buildingSprite('tower', 5, col, h.civ), scale: 0.34 },
+        { ox: 1.3, oy: 1.3, spr: A.buildingSprite('tower', 5, col, h.civ), scale: 0.34 },
+      ];
+      parts.sort((a, b) => a.ox + a.oy - (b.ox + b.oy));
+      this._hillParts = parts;
+    }
+    for (const part of this._hillParts) {
+      const q = toWorld(part.ox, part.oy);
+      A.drawSprite(ctx, part.spr, p.x + q.x, p.y + q.y, part.scale);
+    }
+    // vaandel van de koning (of de grijze Wachters) en een gouden kroon die zweeft
+    A.flag(ctx, p.x + 2, p.y - 46, 18, col, t, 0.95);
+    const cy = p.y - 64 + Math.sin(t * 0.002) * 2;
+    this.drawCrown(ctx, p.x, cy, 1, t);
+  }
+
+  drawCrown(ctx, x, y, s, t) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    FX.drawGlow(ctx, 0, 0, 16, FX.WARM, 0.55 + Math.sin(t * 0.004) * 0.15);
+    ctx.fillStyle = '#f2c230'; ctx.strokeStyle = '#6b4a0a'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-8, 4); ctx.lineTo(-9, -5); ctx.lineTo(-4.5, -1); ctx.lineTo(0, -7); ctx.lineTo(4.5, -1); ctx.lineTo(9, -5); ctx.lineTo(8, 4); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d9a43a'; ctx.fillRect(-8, 2.5, 16, 3); ctx.strokeRect(-8, 2.5, 16, 3);
+    ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.arc(0, -1.5, 1.4, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+
+  // gouden glinstering boven een stad met een relikwie (hoeveel er zijn, zie je niet)
+  drawRelicGlow(ctx, tw, t) {
+    const p = this.townPos(tw);
+    const y0 = p.y - 34;
+    FX.drawGlow(ctx, p.x, y0, 14, FX.WARM, 0.45 + Math.sin(t * 0.004 + tw.id) * 0.15);
+    for (let i = 0; i < 5; i++) {
+      const a = t * 0.0012 + (i * Math.PI * 2) / 5 + tw.id;
+      const r = 9 + Math.sin(t * 0.002 + i) * 2;
+      this.sparkle(ctx, p.x + Math.cos(a) * r, y0 + Math.sin(a) * r * 0.45, 1.6 + Math.sin(t * 0.006 + i * 2) * 1.1, 0.9);
+    }
+    this.relicIcon(ctx, p.x, y0 + Math.sin(t * 0.003 + tw.id) * 1.5, 1);
+  }
+
+  sparkle(ctx, x, y, r, a) {
+    if (r <= 0.2) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#fff6c8';
+    ctx.beginPath(); ctx.moveTo(x, y - r * 2); ctx.lineTo(x + r * 0.45, y - r * 0.45); ctx.lineTo(x + r * 2, y); ctx.lineTo(x + r * 0.45, y + r * 0.45);
+    ctx.lineTo(x, y + r * 2); ctx.lineTo(x - r * 0.45, y + r * 0.45); ctx.lineTo(x - r * 2, y); ctx.lineTo(x - r * 0.45, y - r * 0.45); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  // een klein gouden reliekschrijn
+  relicIcon(ctx, x, y, s) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    ctx.fillStyle = '#f2c230'; ctx.strokeStyle = '#5a3a08'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-5, -1); ctx.quadraticCurveTo(0, -9, 5, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d9a43a'; ctx.fillRect(-6, -1, 12, 7); ctx.strokeRect(-6, -1, 12, 7);
+    ctx.strokeStyle = '#5a3a08'; ctx.beginPath(); ctx.moveTo(0, 0.5); ctx.lineTo(0, 5); ctx.moveTo(-2, 2.5); ctx.lineTo(2, 2.5); ctx.stroke();
+    ctx.restore();
+  }
+
+  // een relikwie op reis: gouden lichtje met een spoor van glinsteringen (iedereen ziet het)
+  drawRelicMove(ctx, mv, t, now) {
+    const f = Math.min(1, Math.max(0, (now - mv.departAt) / Math.max(1, mv.arriveAt - mv.departAt)));
+    const a = toWorld(mv.from.x + 0.5, mv.from.y + 0.5); const b = toWorld(mv.to.x + 0.5, mv.to.y + 0.5);
+    const ha = this.hAt(mv.from.x + 0.5, mv.from.y + 0.5); const hb = this.hAt(mv.to.x + 0.5, mv.to.y + 0.5);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(242,194,48,0.55)'; ctx.lineWidth = 1.4; ctx.setLineDash([2, 5]); ctx.lineDashOffset = -t * 0.02;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y - ha - 12); ctx.lineTo(b.x, b.y - hb - 12); ctx.stroke();
+    ctx.restore();
+    for (let i = 5; i >= 0; i--) {
+      const g = Math.max(0, f - i * 0.012);
+      const x = a.x + (b.x - a.x) * g; const y = a.y - ha + (b.y - hb - (a.y - ha)) * g - 16 + Math.sin(t * 0.004 - i) * 2;
+      if (i) this.sparkle(ctx, x + Math.sin(t * 0.01 + i) * 3, y + Math.cos(t * 0.008 + i) * 2, 2.2 - i * 0.25, 0.85 - i * 0.1);
+      else { FX.drawGlow(ctx, x, y, 28, FX.WARM, 0.9); this.relicIcon(ctx, x, y + 2, 1.25); }
+    }
+  }
+
+  drawHillLabel(ctx, h, now) {
+    const p = this.townPos(h);
+    const s = this.cam.worldToScreen(p.x, p.y - 80);
+    const col = h.teamId ? this.teamColor(h.teamId) : '#9a8a6a';
+    const left = h.endAt ? Math.max(0, h.endAt - now) : 0;
+    const hh = Math.floor(left / 3600000); const mm = Math.floor((left % 3600000) / 60000);
+    const sub = h.bot ? `De Wachters · ±${h.guards} soldaten` : h.king ? `Koning ${h.king.name}${h.endAt ? ` · nog ${hh}u ${String(mm).padStart(2, '0')}m` : ''}` : 'Leeg: wie eerst aankomt, wordt koning';
+    this.label(ctx, s.x, s.y, `${h.name}`, sub, col, true);
   }
 
   label(ctx, x, y, text, sub, color, strong) {

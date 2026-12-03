@@ -1075,3 +1075,26 @@ body.page-updates { height: auto; min-height: 100%; overflow: visible; backgroun
 .grew-list .row { padding: 6px 0; border-top: 1px dashed #d3bb8a; }
 .grew-list .row:first-child { border-top: 0; }
 .grew-list img { width: 44px; height: 38px; object-fit: contain; }
+
+/* ---------- Koning van de Heuvel ---------- */
+.phase.hill { color: #ffe9a8; background: linear-gradient(90deg, rgba(120, 80, 10, 0.55), rgba(70, 40, 10, 0.55)); cursor: pointer; border: 1px solid rgba(242, 194, 48, 0.55); }
+.phase.hill:hover { filter: brightness(1.15); }
+.phase.hill.won { color: #fff3c4; animation: hillwon 2.4s infinite; }
+@keyframes hillwon { 50% { box-shadow: 0 0 14px rgba(242, 194, 48, 0.8); } }
+.hill-card { border-color: #c9a227; background: linear-gradient(180deg, rgba(255, 236, 170, 0.35), transparent); }
+.hill-card .hill-count { font-size: 15px; margin: 2px 0 6px; }
+.hill-card .hill-count b { font-size: 18px; color: #8a5a00; font-family: 'Inter', sans-serif; }
+.hill-rules ul { margin: 6px 0 0; padding-left: 18px; }
+.hill-rules li { margin: 3px 0; }
+.hill-rules summary { cursor: pointer; font-weight: 600; }
+.relic-card { border-color: #c9a227; box-shadow: 0 0 0 1px rgba(242, 194, 48, 0.35) inset; }
+.relic-card select { flex: 1; min-width: 0; padding: 4px; border-radius: 6px; }
+.hill-board td.relics .ic { width: 18px; height: 18px; }
+.end-screen { text-align: center; }
+.end-screen .end-crown .ic { width: 72px; height: 72px; filter: drop-shadow(0 0 12px rgba(242, 194, 48, 0.8)); }
+.end-screen h2 { font-size: 26px; margin: 6px 0; }
+.end-screen .hill-board { text-align: left; }
+.hill-time { margin: 6px 0 8px; }
+.hill-time .ht-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.hill-time .ht-bar { height: 9px; background: rgba(60, 40, 10, 0.15); border-radius: 5px; overflow: hidden; margin-top: 4px; }
+.hill-time .ht-bar i { display: block; height: 100%; border-radius: 5px; }
