@@ -149,11 +149,16 @@ Daarom:
   vierkant van `FISH.sight` (3) tegels rond het havenhuis (`homeSight`, dus ook `exploredNow` en `updateFog`). Bots bouwen
   (nog) geen havenhuis; `doAssign` zonder `fish` laat de vissers staan.
 - **Edelmannen en vazallen** (`functions/lib/vassal.js`, tabel `vassals`, migratie `0007`): trouw `s.loy` (ontbreekt = 100,
-  herstelt in `accrue`, niet als vazal), `LOYALTY`/`VASSAL` in `rules.js`. `attackTown` roept `applyNobles` op (−25 per
-  levende edelman, `nobleBlock`: al vazal, beschermd `s.loyShield`, < 45% van je punten, max. 2 vazallen); bij 0 `s.vas` +
-  rij in `vassals`. `processVassals` (in `processDue`, ≤ 2 per verzoek) stuurt schatting (`kind = 'tribute'`) en zet vazallen
-  na 3 dagen vrij; `liberateByAttack` na een gewonnen aanval op de heer door zijn clan; `/vassal/ransom`. Heer en vazal
-  vallen elkaar niet aan maar mogen elkaar helpen (`relation` in `/march`). Ranglijst: `vassalShare` (20% van de punten).
+  herstelt in `accrue`, niet als vazal), `LOYALTY`/`VASSAL` in `rules.js`. Adelshof: `BUILDINGS.court.nobles` = [2, 3, 3]
+  edelmannen per niveau (`noblesMax`). `attackTown` roept `applyNobles` op met het Adelshofniveau van de aanvaller
+  (`participants` → `court`): de eerste edelman op een stad met volle trouw `LOYALTY.first` (−50), elke volgende `nobleHit(court)`
+  (−30, −35 op niveau 3); `nobleBlock`: al vazal, beschermd `s.loyShield`, < 45% van je punten, max. 2 vazallen. Wie de trouw op 0
+  brengt, wordt heer (`s.vas` met `until: 0` = geen einde + rij in `vassals`). `processVassals` (in `processDue`, ≤ 2 per verzoek)
+  stuurt schatting (`kind = 'tribute'`, `VASSAL.tribute` = 50% van de productie om de 6 u); enkel oude vazallen (`until` > 0, van
+  vóór 3/12/2026) komen nog vrij op hun einddatum (`isVassal`). Vrij: `liberateByAttack` na een gewonnen aanval op de heer door
+  de clan van de vazal, of `freeVassal` 'gone' (iemand verlaat het spel). Geen losgeld meer. Heer en vazal vallen elkaar niet aan
+  maar mogen elkaar helpen; een vazal valt ook de clanleden van zijn heer niet aan (`vassalTies` in `/march`, `lordTeam` in
+  `military` van de bots, `lordClan` in het stadspaneel). Ranglijst: `vassalShare` (20% van de punten).
 - `public/shared/sim.js` — simulatie van één stad + acties (bouwen, trainen, vondsten oogsten, …). Vondsten verschijnen
   deterministisch in `advance()` (zelfde uitkomst in browser en server). `battle.js` — gevechten. `worldgen.js` — kaart uit seed.
 - `public/shared/territory.js` — het eigen gebied rond een stad (bomen, meren, bronnen, everzwijnen, barbarenkamp), puur uit

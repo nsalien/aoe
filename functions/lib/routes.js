@@ -3,7 +3,7 @@ import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, ma
 import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
-import { relation, payRansom, vassalShare } from './vassal.js';
+import { vassalTies, vassalShare } from './vassal.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, sessionCookie, clearCookie, getSessionPlayer,
@@ -458,12 +458,6 @@ route('POST', '/research', { auth: true, active: true }, async (ctx) => {
   return townAction(ctx, (s) => doResearch(s, String(body.id), ctx.now, ctx.world.speed));
 });
 
-// vazal: losgeld betalen en meteen vrij zijn
-route('POST', '/vassal/ransom', { auth: true, active: true }, async (ctx) => {
-  const cost = await payRansom(ctx.db, ctx.world, ctx.player, ctx.now);
-  return json({ ok: true, cost });
-});
-
 route('POST', '/villagers', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const alloc = {};
@@ -563,12 +557,13 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   }
   if (!target) throw new GameError('Doelwit niet gevonden.');
   if (tkind === 'town' && target.id === home.id) throw new GameError('Dat is je eigen stad.');
-  // heer en vazal vallen elkaar niet aan, maar mogen elkaar wel helpen
-  const rel = tkind === 'town' ? await relation(db, player.id, target.player_id) : null;
+  // heer en vazal vallen elkaar niet aan, maar mogen elkaar wel helpen; een vazal valt ook de clan van zijn heer niet aan
+  const { rel, lordTeam } = tkind === 'town' ? await vassalTies(db, player.id, target.player_id) : { rel: null, lordTeam: 0 };
   const sameClan = tkind === 'town' && targetTeam === player.team_id;
   const ally = sameClan || !!rel;
   const hostile = kind === 'attack' || kind === 'scout';
-  if (hostile && rel) throw new GameError(rel === 'lord' ? 'Dit is je vazal: die val je niet aan.' : 'Je kan je heer niet aanvallen. Koop je vrij of laat een clanlid je bevrijden.');
+  if (hostile && rel) throw new GameError(rel === 'lord' ? 'Dit is je vazal: die val je niet aan.' : 'Je kan je heer niet aanvallen. Enkel een clanlid kan je bevrijden, door je heer te verslaan.');
+  if (hostile && lordTeam && targetTeam === lordTeam) throw new GameError('Je bent vazal: je kan geen clanlid van je heer aanvallen. Enkel een clanlid van jou kan je bevrijden, door je heer te verslaan.');
   // een clanlid aanvallen of verkennen mag: dat is verraad (de browser vraagt eerst of je het zeker weet)
   const betray = hostile && sameClan;
   if (betray && body.betray !== true) throw new GameError('Dit is je bondgenoot. Bevestig dat je hem wil verraden.');

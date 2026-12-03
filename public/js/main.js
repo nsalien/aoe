@@ -1802,11 +1802,6 @@ const actions = {
   buildBoat() {
     act('/boat', {}, 'Het bootje wordt gebouwd: vrije dorpelingen gaan meteen aan boord.');
   },
-  async ransom() {
-    if (!confirm('Losgeld betalen? Je bent meteen vrij.')) return;
-    const r = await act('/vassal/ransom', {}, 'Losgeld betaald: je bent weer vrij!');
-    if (r) refresh();
-  },
   trade() {
     act('/trade', { give: $('#tr-give').value, get: $('#tr-get').value, amount: Math.floor(Number($('#tr-amount').value) || 0) }, 'Ruil voltooid');
   },

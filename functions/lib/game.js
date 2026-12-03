@@ -270,7 +270,7 @@ async function participants(db, m) {
     'SELECT p.id, p.name, p.team_id, p.bot, tm.color, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
   ).bind(m.from_town, m.player_id).first();
   const as = attacker ? JSON.parse(attacker.state) : null;
-  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, score: as ? townScore(as) : 0, age: as ? bLevel(as, 'tc') || 1 : 1 };
+  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, score: as ? townScore(as) : 0, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0 };
 }
 
 const sumRes = (o) => RES.reduce((a, r) => a + (o[r] || 0), 0);
@@ -306,7 +306,7 @@ export async function loadReplay(db, id, playerId, now) {
 }
 
 async function attackTown(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, score, age: attAge } = await participants(db, m);
+  const { attacker, smithy, tech, score, age: attAge, court } = await participants(db, m);
   const lc = m.units.noble ? await lordCount(db, m.player_id) : 0;
   const def = await db.prepare(
     'SELECT t.id, t.name, t.player_id, p.name AS pname, p.bot, p.team_id, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
@@ -360,7 +360,7 @@ async function attackTown(db, world, m, t, override = null) {
     const look = override ? null : { view: townView(s, m.target_id), smithyD: bLevel(s, 'smithy'), techD: s.tech || null, style: { civ: s.civ, age: bLevel(s, 'tc') } };
     // edelmannen die de slag overleefden, verlagen de trouw
     const noble = b.attWins && attacker ? applyNobles(s, t, b.attLeft.noble || 0,
-      { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, score }, lc) : null;
+      { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, score, court }, lc) : null;
     return { b, loot, wallDamage, monumentDamage, groups, noble, bounty, look };
   });
 

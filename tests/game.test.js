@@ -1464,6 +1464,8 @@ import {
   doUpgrade as doUp,
 } from '../public/shared/sim.js';
 import { techMods } from '../public/shared/battle.js';
+import { isVassal as isVas } from '../public/shared/sim.js';
+import { applyNobles } from '../functions/lib/vassal.js';
 
 function bigTown(a = 5) {
   const s = newTownState(0, 'greek');
@@ -1590,17 +1592,21 @@ test('Academie: kokende pek raakt wie aan de poort staat, en de slag blijft dete
   assert.deepEqual(JSON.parse(JSON.stringify(p)), run({ pitch: 1 }, true));
 });
 
-test('edelman: in het Adelshof, één tegelijk, zoveel als het niveau', () => {
+test('edelman: in het Adelshof, één tegelijk, 2 op niveau 1 en 3 vanaf niveau 2', () => {
   const s = bigTown(5);
   assert.match(cTrain(s, 'noble', 1), /Adelshof/);
   const c = addB(s, 'court', 1, 6, 1);
   assert.equal(cTrain(s, 'noble', 1), null);
   assert.match(cTrain(s, 'noble', 2), /één edelman/);
   s.units.noble = 1;
+  assert.equal(cTrain(s, 'noble', 1), null, 'niveau 1: meteen 2 edelmannen');
+  s.units.noble = 2;
   assert.match(cTrain(s, 'noble', 1), /verbeter je Adelshof/);
   c.level = 2;
   assert.equal(cTrain(s, 'noble', 1), null);
   assert.match(cTrain(s, 'noble', 1, 0, 1), /verbeter je Adelshof/, 'ook wie onderweg is, telt mee');
+  c.level = 3;
+  assert.match(cTrain(s, 'noble', 1, 0, 1), /3 edelmannen/, 'niveau 3: nog altijd 3');
   // trouw herstelt vanzelf, sneller met een kathedraal
   const t = bigTown(5); t.loy = 50;
   advance(t, 3600000, 1);
@@ -1608,9 +1614,11 @@ test('edelman: in het Adelshof, één tegelijk, zoveel als het niveau', () => {
   addB(t, 'cathedral', 2, 7, 1);
   advance(t, 2 * 3600000, 1);
   assert.ok(Math.abs(loyOf(t) - (50 + LOYALTY.regen + LOYALTY.regen + 2)) < 1e-6);
-  t.vas = { lord: 1, until: 99 * 3600000 };
+  t.vas = { lord: 1, until: 0 };
   advance(t, 3 * 3600000, 1);
   assert.ok(Math.abs(loyOf(t) - (50 + LOYALTY.regen * 2 + 2)) < 1e-6, 'een vazal herstelt niet');
+  assert.ok(isVas(t, 1e15), 'een vazal blijft vazal (geen einddatum)');
+  assert.ok(isVas({ vas: { until: 10 } }, 5) && !isVas({ vas: { until: 10 } }, 11), 'oude vazallen hebben nog een einddatum');
   // het monument helpt ook: +0,5 per uur per niveau (naast de kathedraal)
   const m = bigTown(5);
   const r0 = loyaltyRegen(m);
@@ -1620,7 +1628,22 @@ test('edelman: in het Adelshof, één tegelijk, zoveel als het niveau', () => {
   assert.equal(loyaltyRegen(m), LOYALTY.regen + 3 * BLD.cathedral.loyalty + 4 * BLD.monument.loyalty);
 });
 
-test('vazallen: edelmannen onderwerpen een stad, schatting, geen aanvallen, losgeld, bescherming en bevrijding', async () => {
+test('edelmannen: de eerste op een trouwe stad -50, daarna -30 (-35 met Adelshof 3)', () => {
+  const att = (court) => ({ playerId: 7, name: 'Anna', townId: 70, town: 'Annastad', score: 100, court });
+  const hit = (loy, nobles, court) => { const s = bigTown(5); if (loy < 100) s.loy = loy; const r = applyNobles(s, 0, nobles, att(court), 0); return { r, s }; };
+  assert.deepEqual([LOYALTY.first, ...LOYALTY.hit], [50, 30, 30, 35]);
+  assert.deepEqual(BLD.court.nobles, [2, 3, 3]);
+  let { r, s } = hit(100, 1, 1);
+  assert.equal(r.after, 50); assert.ok(r.first && !r.conquered && s.loy === 50);
+  ({ r } = hit(100, 2, 1)); assert.equal(r.after, 20, 'Adelshof 1: 2 edelmannen = -80');
+  ({ r } = hit(100, 2, 3)); assert.equal(r.after, 15, 'Adelshof 3: -50 en -35');
+  ({ r, s } = hit(100, 3, 2)); assert.ok(r.conquered && s.vas.lord === 7 && s.vas.until === 0 && s.loy === 0, 'Adelshof 2: 3 edelmannen = in één keer vazal');
+  ({ r } = hit(99, 1, 1)); assert.equal(r.after, 69); assert.ok(!r.first, 'geen -50 als de trouw niet vol is');
+  ({ r } = hit(99, 3, 2)); assert.equal(r.after, 9, 'niet vol: 3 x 30');
+  ({ r } = hit(99, 3, 3)); assert.ok(r.conquered, 'niet vol, Adelshof 3: 3 x 35');
+});
+
+test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de clan van de heer, geen losgeld of einde, bevrijding', async () => {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
   const realNow = Date.now;
@@ -1631,46 +1654,56 @@ test('vazallen: edelmannen onderwerpen een stad, schatting, geen aanvallen, losg
       const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
       if (cookie) headers.cookie = cookie;
       const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
-      return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+      let data = null; try { data = await res.json(); } catch { data = null; }
+      return { status: res.status, data, cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
     };
     assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, bots: 0, seed: 11 })).status, 200);
     const reg = async (name) => (await call('POST', '/register', { name, password: 'geheim123', civ: 'greek' })).cookie;
-    const A = await reg('Anna'); const B = await reg('Bert'); const C = await reg('Cees'); const D = await reg('Dirk');
+    const A = await reg('Anna'); const B = await reg('Bert'); const C = await reg('Cees'); const D = await reg('Dirk'); const E = await reg('Eva');
     const sql = (q, ...v) => db.raw.prepare(q).run(...v);
     const get = (q, ...v) => db.raw.prepare(q).get(...v);
     const town = (n) => get('SELECT t.id, t.state, p.id AS pid, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = ?', n);
     sql('UPDATE world SET start_at = ?', clock - 5 * 86400000);
     sql('UPDATE players SET created_at = ?', clock - 4 * 86400000);
-    // Anna: Kroon, Adelshof, een groot leger en edelmannen; Bert: Gilden met een monument (genoeg punten); Cees zit in Berts clan
+    // Anna en Eva: Kroon, Adelshof, een groot leger en edelmannen; Bert: Gilden met een monument (genoeg punten); Cees zit in Berts clan
     const put = (n, fn) => { const r = town(n); const s = JSON.parse(r.state); fn(s); sql('UPDATE towns SET state = ? WHERE id = ?', JSON.stringify(s), r.id); };
-    put('Anna', (s) => { s.buildings[0].level = 5; s.buildings.push({ id: 90, type: 'court', x: 1, y: 1, level: 3 }); s.units = { knight: 400, noble: 4 }; });
+    put('Anna', (s) => { s.buildings[0].level = 5; s.buildings.push({ id: 90, type: 'court', x: 1, y: 1, level: 3 }); s.units = { knight: 400, noble: 3 }; });
+    put('Eva', (s) => { s.buildings[0].level = 5; s.buildings.push({ id: 90, type: 'court', x: 1, y: 1, level: 1 }); s.units = { knight: 400, noble: 2 }; });
     put('Bert', (s) => { s.buildings[0].level = 4; s.buildings.push({ id: 90, type: 'monument', x: 1, y: 1, level: 2 }); s.units = { spear: 5 }; s.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000 }; s.villagers = { idle: 0, food: 20, wood: 20, stone: 10, gold: 10 }; });
     put('Cees', (s) => { s.buildings[0].level = 5; s.units = { knight: 900 }; });
     sql('UPDATE players SET team_id = ? WHERE name = ?', town('Bert').team_id, 'Cees');
-    const bert = town('Bert').id; const anna = town('Anna').id;
+    const bert = town('Bert').id; const anna = town('Anna').id; const eva = town('Eva').id;
     // legers laten aankomen; Dirk kijkt toe (wie meevecht is niet online: dan een automatische slag)
     const land = async () => { sql("UPDATE marches SET arrive_at = ? WHERE status IN ('out', 'back')", clock - 1); sql("UPDATE players SET last_seen = 0 WHERE name != 'Dirk'"); clock += 1000; await call('GET', '/state', null, D); };
     const attack = async (units, cookie = A, target = bert) => call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: target, units }, cookie);
 
-    // 1. één edelman: de trouw zakt van 100 naar 75
+    // 1. Eva (Adelshof 1) met 2 edelmannen: de eerste -50 (volle trouw), de tweede -30 → 20
     clock += 120000; // niemand meer online: automatische slag
-    assert.equal((await attack({ knight: 100, noble: 1 })).status, 200);
+    assert.equal((await attack({ knight: 100, noble: 2 }, E)).status, 200);
     await land();
-    assert.equal(JSON.parse(town('Bert').state).loy, 75);
-    let rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Anna').pid).data);
-    assert.equal(rep.noble.after, 75);
+    assert.equal(JSON.parse(town('Bert').state).loy, 20);
+    let rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Eva').pid).data);
+    assert.equal(rep.noble.after, 20);
+    assert.ok(rep.noble.first, 'de eerste edelman deed -50');
+    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0);
     await land(); // terug naar huis
-    // 2. drie edelmannen: 75 - 75 = 0 → Bert is vazal van Anna
-    assert.equal((await attack({ knight: 200, noble: 3 })).status, 200);
+    // 2. Anna komt als laatste met één edelman (-35): zij brengt de trouw op 0, dus Bert wordt háár vazal
+    assert.equal((await attack({ knight: 200, noble: 1 })).status, 200);
     await land();
     const v = get('SELECT * FROM vassals WHERE town_id = ?', bert);
     assert.ok(v && v.lord_player === town('Anna').pid, 'Bert is vazal van Anna');
+    assert.equal(v.until, 0, 'zonder einddatum');
     assert.equal(JSON.parse(town('Bert').state).vas.lord, town('Anna').pid);
     assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('Bert').pid).title, /vazal van Anna/);
     await land();
-    // 3. heer en vazal vallen elkaar niet aan
+    // 3. heer en vazal vallen elkaar niet aan; de vazal ook geen clanlid van zijn heer
     assert.match((await attack({ knight: 10 })).data.error, /je vazal/);
     assert.match((await attack({ knight: 1 }, B, anna)).data.error, /heer niet aanvallen/);
+    sql('UPDATE players SET team_id = ? WHERE name = ?', town('Anna').team_id, 'Eva');
+    assert.match((await attack({ knight: 1 }, B, eva)).data.error, /clanlid van je heer/);
+    assert.match((await call('POST', '/march', { kind: 'scout', targetKind: 'town', targetId: eva, units: { scout: 1 } }, B)).data.error, /clanlid van je heer/);
+    // en vrijkopen kan niet meer
+    assert.notEqual((await call('POST', '/vassal/ransom', {}, B)).status, 200);
     // 4. kaart en ranglijst
     const map = await call('GET', '/map', null, A);
     assert.equal(map.data.towns.find((t) => t.id === bert).vassal.lname, 'Anna');
@@ -1679,14 +1712,21 @@ test('vazallen: edelmannen onderwerpen een stad, schatting, geen aanvallen, losg
     assert.equal(lb.data.players.find((p) => p.name === 'Bert').lord, 'Anna');
     const st = await call('GET', '/state', null, A);
     assert.equal(st.data.vassals.length, 1);
-    // 5. schatting: na 6 uur vertrekt een karavaan van Bert naar Anna
+    // 5. schatting: na 6 uur vertrekt een karavaan van Bert naar Anna met de helft van zijn productie
     clock += VASSAL.tributeMs + 1000;
     await call('GET', '/state', null, D);
     const tr = get("SELECT * FROM marches WHERE kind = 'tribute'");
     assert.ok(tr && tr.from_town === bert && tr.target_id === anna, 'schatting onderweg');
-    assert.ok(Object.values(JSON.parse(tr.res)).reduce((a, b) => a + b, 0) > 0);
+    const want = rateOf(JSON.parse(town('Bert').state), 1).food * (VASSAL.tributeMs / 3600000) * 0.5;
+    assert.ok(Math.abs(JSON.parse(tr.res).food - want) <= 1, `de helft van de productie (${JSON.parse(tr.res).food} ~ ${want})`);
     await land();
     assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('Anna').pid).title, /Schatting van Bert/);
+    // na 4 dagen is Bert nog altijd vazal
+    clock += 4 * 86400000;
+    await call('GET', '/state', null, D);
+    await call('GET', '/state', null, D);
+    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1, 'geen einde in de tijd');
+    await land();
     // 6. bevrijding: Cees (Berts clan) wint een aanval op Anna
     sql("UPDATE towns SET state = json_set(state, '$.units', json('{\"spear\":5}')) WHERE id = ?", anna);
     assert.equal((await attack({ knight: 600 }, C, anna)).status, 200);
@@ -1696,33 +1736,18 @@ test('vazallen: edelmannen onderwerpen een stad, schatting, geen aanvallen, losg
     assert.ok(!bs.vas && bs.loyShield > clock, 'en beschermd tegen edelmannen');
     await land();
     // 7. beschermd: edelmannen doen niets
-    put('Anna', (s) => { s.units = { knight: 400, noble: 4 }; });
-    assert.equal((await attack({ knight: 200, noble: 4 })).status, 200);
+    put('Anna', (s) => { s.units = { knight: 400, noble: 3 }; });
+    assert.equal((await attack({ knight: 200, noble: 3 })).status, 200);
     await land();
     rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Anna').pid).data);
     assert.match(rep.noble.blocked, /bevrijd/);
     assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0);
     await land();
-    // 8. na de bescherming: opnieuw vazal, en daarna vrij met losgeld
+    // 8. na de bescherming (trouw is weer vol): 3 edelmannen in één aanval = meteen vazal
     clock += LOYALTY.shieldMs + 1000;
-    assert.equal((await attack({ knight: 200, noble: 4 })).status, 200);
+    assert.equal((await attack({ knight: 200, noble: 3 })).status, 200);
     await land();
     assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1);
-    put('Bert', (s) => { s.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000 }; });
-    const ransom = await call('POST', '/vassal/ransom', {}, B);
-    assert.equal(ransom.status, 200, JSON.stringify(ransom.data));
-    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0);
-    assert.ok(Math.abs(JSON.parse(town('Bert').state).res.food - (9000 - VASSAL.ransom * 4)) < 5, 'losgeld betaald');
-    // 9. na 3 dagen is een vazal vanzelf vrij
-    await land();
-    clock += LOYALTY.shieldMs + 1000;
-    put('Bert', (s) => { delete s.loyShield; });
-    assert.equal((await attack({ knight: 200, noble: 4 })).status, 200);
-    await land();
-    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1);
-    clock += VASSAL.ms + 1000;
-    await call('GET', '/state', null, D);
-    assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0, 'na 3 dagen vrij');
   } finally {
     Date.now = realNow;
   }

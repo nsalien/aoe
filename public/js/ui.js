@@ -4,7 +4,7 @@ import * as FIG from './figures.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
-  LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, ransomCost, MAX_AGE, gearOf,
+  LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
 } from '../shared/rules.js';
 import {
@@ -648,6 +648,8 @@ function researchQueueHtml(app, live) {
 }
 
 // ---------- trouw en vazallen ----------
+// is deze stad (nog) vazal? until = 0: tot ze bevrijd wordt (oude vazallen hebben nog een einddatum)
+const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
 const loyBar = (v, cls = '') => `<div class="loybar ${cls}" title="Trouw ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
 
 function loyaltyCardHtml(app, live) {
@@ -658,12 +660,10 @@ function loyaltyCardHtml(app, live) {
   const mine = d.vassals || [];
   let html = '';
   if (vas) {
-    const cost = ransomCost(age(live));
-    html += `<div class="card vassal-card"><h3>${icon('crown')} Vazal van ${esc(vas.lname)} <span class="right">nog ${timer(vas.until)}</span></h3>
+    html += `<div class="card vassal-card"><h3>${icon('crown')} Vazal van ${esc(vas.lname)}${vas.until ? ` <span class="right">nog ${timer(vas.until)}</span>` : ''}</h3>
       <p class="small" style="margin:0 0 6px">Je stad betaalt schatting: om de ${VASSAL.tributeMs / 3600000} uur vertrekt een karavaan met ${Math.round(VASSAL.tribute * 100)}% van je productie naar ${esc(vas.ltname || vas.lname)}.
-      Je kan je heer niet aanvallen. Vrij komen: wachten, losgeld betalen, of een clanlid dat je heer verslaat.</p>
-      <div class="row small"><span class="grow">Losgeld:</span>${costHtml(cost, live.res)}</div>
-      <div class="actions"><button class="btn primary" data-action="ransom" ${app.canAct && canAfford(live.res, cost) ? '' : 'disabled'}>${icon('scales')} Losgeld betalen</button></div></div>`;
+      Je kan je heer en zijn clanleden niet aanvallen.</p>
+      <p class="small muted" style="margin:0">Vrijkopen kan niet: enkel een <b>clanlid van jou</b> kan je bevrijden, door een aanval op ${esc(vas.ltname || vas.lname)} te winnen.</p></div>`;
   } else if (v < LOYALTY.max || (live.loyShield && live.loyShield > now)) {
     html += `<div class="card"><h3>${icon('crown')} Trouw van je volk</h3>${loyBar(v, v < 50 ? 'low' : '')}
       <p class="small muted" style="margin:6px 0 0">${v < LOYALTY.max ? `Edelmannen van een vijand hebben je volk opgestookt. De trouw herstelt met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}. Bij 0 word je vazal.` : ''}
@@ -671,9 +671,10 @@ function loyaltyCardHtml(app, live) {
   }
   if (mine.length) {
     html += `<div class="card"><h3>${icon('crown')} Je vazallen <span class="right">${mine.length}/${VASSAL.maxPerLord}</span></h3>
-      ${mine.map((m) => `<div class="row small"><span class="grow"><b>${esc(m.town)}</b> (${esc(m.player)}) · vrij over ${timer(m.until)}</span>
+      ${mine.map((m) => `<div class="row small"><span class="grow"><b>${esc(m.town)}</b> (${esc(m.player)})${m.until ? ` · vrij over ${timer(m.until)}` : ''}</span>
         <button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button></div>`).join('')}
-      <p class="small muted" style="margin:6px 0 0">Ze sturen je om de ${VASSAL.tributeMs / 3600000} uur schatting en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van hun punten.</p></div>`;
+      <p class="small muted" style="margin:6px 0 0">Ze sturen je om de ${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van hun productie en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van hun punten.
+      Ze blijven je vazal tot een clanlid van hen jou verslaat.</p></div>`;
   }
   return html;
 }
@@ -738,7 +739,7 @@ export function nobleNeeds(app, live) {
   const q = (live.queues.court || [])[0];
   add(!q, 'Geen edelman in opleiding', q ? `Er wordt al een edelman opgeleid${q.start ? `: klaar over ${fmtDuration(q.start + q.dur - now)}` : ''}. Je leidt er één tegelijk op.` : '');
   const have = noblesOwned(live, awayNobles(app)); const max = noblesMax(live);
-  add(have < max || !L, `Plaats voor een edelman (${have}/${Math.max(1, max)})`, have >= max && L ? `Per niveau van het Adelshof mag je één edelman hebben (ook als hij onderweg is of in opleiding).${L < BUILDINGS.court.maxLevel ? ' Verbeter je Adelshof voor een extra edelman.' : ''}` : '');
+  add(have < max || !L, `Plaats voor een edelman (${have}/${max || BUILDINGS.court.nobles[0]})`, have >= max && L ? `Je Adelshof laat ${max} edelmannen toe (ook wie onderweg is of in opleiding telt mee).${max < Math.max(...BUILDINGS.court.nobles) ? ' Verbeter je Adelshof voor een extra edelman.' : ''}` : '');
   const free = popCap(live) - homePop(live) - (d.awayPop || 0);
   add(free >= u.pop, `${u.pop} plaatsen in je bevolking (${Math.max(0, free)} vrij)`, free >= u.pop ? '' : `Een edelman neemt ${u.pop} plaatsen in. Bouw of verbeter huizen, of ontsla troepen of dorpelingen.`);
   const miss = {}; let wait = 0;
@@ -763,13 +764,20 @@ function nobleNeedsHtml(app, live) {
   </div>`;
 }
 
+// hoeveel trouw edelmannen wegnemen (kort, voor panelen)
+const nobleHitText = (L) => `de eerste op een stad met volle trouw −${LOYALTY.first}, elke volgende −${nobleHit(L)}`;
+
 function courtHtml(app, live, b) {
   const have = noblesOwned(live, awayNobles(app));
+  const L = bLevel(live, 'court');
+  const top = BUILDINGS.court.maxLevel;
   return nobleNeedsHtml(app, live) + `<div class="card"><dl class="kv"><dt>Edelmannen</dt><dd>${have}/${noblesMax(live)}</dd>
+    <dt>Trouw per edelman</dt><dd>−${LOYALTY.first} (de eerste) · −${nobleHit(L)}${L < top && nobleHit(top) > nobleHit(L) ? ` <span class="small muted">(−${nobleHit(top)} op niveau ${top})</span>` : ''}</dd>
     <dt>Je vazallen</dt><dd>${(app.data.vassals || []).length}/${VASSAL.maxPerLord}</dd></dl>
-    <p class="small muted" style="margin:6px 0 0">Stuur een edelman mee met een aanval op een speler. Wint je leger en overleeft hij, dan daalt de trouw van die stad met ${LOYALTY.hit}
-    (per edelman). Bij 0 wordt de stad ${VASSAL.ms / 86400000} dagen je <b>vazal</b>: ze stuurt je schatting en je krijgt een deel van haar punten.
-    Niet tegen steden met minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw punten, en niet tegen een stad die net bevrijd werd.</p></div>`
+    <p class="small muted" style="margin:6px 0 0">Stuur edelmannen mee met een aanval op een speler. Wint je leger, dan stookt elke edelman die overleeft het volk op:
+    ${nobleHitText(L)}. Bij 0 wordt de stad je <b>vazal</b>, ook als anderen er eerder edelmannen op stuurden: wie de trouw op 0 brengt, wint.
+    Een vazal stuurt je om de ${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van zijn productie en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten,
+    tot een clanlid van hem jou verslaat. Niet tegen steden met minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw punten, en niet tegen een stad die net bevrijd werd.</p></div>`
     + trainHtml(app, live, b, ['noble']);
 }
 
@@ -891,6 +899,7 @@ export function gainsHtml(app, live, b, to) {
   add('Verdediging van je torens', fmt(towerDefense(live)), fmt(towerDefense(nx)));
   add('Herstel van de trouw', `${dec(loyaltyRegen(live))} per uur`, `${dec(loyaltyRegen(nx))} per uur`);
   add('Edelmannen', String(noblesMax(live)), String(noblesMax(nx)));
+  if (bLevel(nx, 'court') && nobleHit(bLevel(nx, 'court')) !== nobleHit(bLevel(live, 'court'))) add('Trouw per edelman (na de eerste)', `−${nobleHit(bLevel(live, 'court'))}`, `−${nobleHit(bLevel(nx, 'court'))}`);
 
   // per soort gebouw
   switch (b.type) {
@@ -1353,7 +1362,7 @@ export function worldPanelHtml(app, sel) {
     <div><h2>${esc(t.name)}</h2><div class="lvl">${esc(t.player)} ${t.bot ? `· <span class="bot-tag" title="Een computerspeler: bouwt zijn rijk uit en valt aan zoals een echte speler. Sterkte: ${t.botTier || 'gemiddeld'} (t.o.v. de echte spelers)">computer${t.botTier ? ` · ${t.botTier}` : ''}</span>` : t.online ? '· <span style="color:#3f8f3c">● online</span>' : ''}</div>
     ${t.civ ? `<div class="small">${civEmblem(t.civ, 14)} ${civName(t.civ)}</div>` : ''}
     ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</div></div>
-    ${t.vassal && t.vassal.until > now ? `<p class="vassal-tag">${icon('crown')} Vazal van <b>${esc(t.vassal.lname)}</b> · nog ${timer(t.vassal.until)}</p>` : ''}
+    ${vasOn(t.vassal, now) ? `<p class="vassal-tag">${icon('crown')} Vazal van <b>${esc(t.vassal.lname)}</b>${t.vassal.until ? ` · nog ${timer(t.vassal.until)}` : ''}</p>` : ''}
     <div class="card"><dl class="kv"><dt>Tijdperk</dt><dd>${AGES[t.age].short}</dd><dt>Punten</dt><dd>${fmt(t.score)}</dd>
     <dt>Trouw</dt><dd>${loyBar(t.loyalty ?? 100, (t.loyalty ?? 100) < 50 ? 'low' : '')}${t.shield && t.shield > now ? `<span class="small muted">beschermd nog ${timer(t.shield)}</span>` : ''}</dd>
     <dt>Gebouwen</dt><dd>${t.buildings}</dd><dt>Muur</dt><dd>${t.wall ? `niveau ${t.wall}` : 'geen'}</dd>
@@ -1361,12 +1370,12 @@ export function worldPanelHtml(app, sel) {
     <dt>Positie</dt><dd>(${t.x}, ${t.y})</dd>${mine ? '' : `<dt>Afstand</dt><dd>${dist.toFixed(1)} tegels</dd>`}</dl></div>
     ${targetMarchesHtml(app, 'town', t.id)}`;
   // heer en vazal: elkaar helpen mag, aanvallen niet
-  const myVassal = t.vassal && t.vassal.until > now && t.vassal.lord === d.me.id;
-  const myLord = app.live && app.live.vas && app.live.vas.until > now && app.live.vas.ltown === t.id;
+  const myVassal = vasOn(t.vassal, now) && t.vassal.lord === d.me.id;
+  const myLord = app.live && vasOn(app.live.vas, now) && app.live.vas.ltown === t.id;
   if (mine) {
     html += `<div class="actions"><button class="btn primary" data-action="view" data-view="town">${icon('castle')} Naar mijn stad</button></div>`;
   } else if (myVassal || myLord) {
-    html += `<p class="desc">${icon('crown')} ${myVassal ? 'Dit is je vazal: je valt hem niet aan, maar je kan hem helpen.' : 'Dit is je heer: je kan hem niet aanvallen. Koop je vrij of laat een clanlid hem verslaan.'}</p>
+    html += `<p class="desc">${icon('crown')} ${myVassal ? 'Dit is je vazal: je valt hem niet aan, maar je kan hem helpen.' : 'Dit is je heer: je kan hem niet aanvallen. Enkel een clanlid van jou kan je bevrijden, door hem te verslaan.'}</p>
       <div class="actions"><button class="btn green" data-action="send" data-kind="support" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>
       <button class="btn" data-action="send" data-kind="trade" ${app.canAct ? '' : 'disabled'}>${icon('cart')} Grondstoffen</button></div>
       ${tradeNoteHtml(app, t)}`;
@@ -1388,14 +1397,18 @@ export function worldPanelHtml(app, sel) {
     const theirs = now < (t.peaceEnd || 0);
     if (mine) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je geen spelers aanvallen, en zij jou niet.</p>`;
     else if (theirs) html += `<p class="req">${icon('dove')} ${esc(t.player)} is net begonnen en heeft nog vrede (nog ${timer(t.peaceEnd)}, tot ${clockTime(t.peaceEnd - (app.offset || 0))}). Je leger mag pas daarna aankomen.</p>`;
+    // als vazal val je ook de clanleden van je heer niet aan
+    const lordTown = app.live && vasOn(app.live.vas, now) && app.map ? app.map.towns.find((x) => x.id === app.live.vas.ltown) : null;
+    const lordClan = !!(lordTown && lordTown.teamId && lordTown.teamId === t.teamId);
+    if (lordClan) html += `<p class="req">${icon('crown')} ${esc(t.player)} zit in de clan van je heer: zolang je vazal bent, kan je die niet aanvallen.</p>`;
     const nob = (app.live && app.live.units.noble) || 0;
     if (nob && !mine) {
-      const why = t.vassal && t.vassal.until > now ? 'deze stad is al vazal' : t.shield && t.shield > now ? 'deze stad is net bevrijd'
+      const why = vasOn(t.vassal, now) ? 'deze stad is al vazal' : t.shield && t.shield > now ? 'deze stad is net bevrijd'
         : t.score < (((app.map && app.map.towns.find((x) => x.id === me.id)) || {}).score || 0) * LOYALTY.minScore ? 'deze stad is veel kleiner dan de jouwe' : (d.vassals || []).length >= VASSAL.maxPerLord ? `je hebt al ${VASSAL.maxPerLord} vazallen` : null;
-      html += `<p class="small ${why ? 'req' : 'muted'}">${icon('crown')} ${why ? `Edelmannen kunnen hier niets doen: ${why}.` : `Stuur een edelman mee: wint je leger en overleeft hij, dan zakt de trouw met ${LOYALTY.hit}.`}</p>`;
+      html += `<p class="small ${why ? 'req' : 'muted'}">${icon('crown')} ${why ? `Edelmannen kunnen hier niets doen: ${why}.` : `Stuur edelmannen mee: wint je leger, dan zakt de trouw per edelman die overleeft (${nobleHitText(bLevel(app.live, 'court'))}).`}</p>`;
     }
-    html += `<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
-      <button class="btn" data-action="send" data-kind="scout" ${!mine && app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
+    html += `<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
+      <button class="btn" data-action="send" data-kind="scout" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
     // onderhandelen en clans: een bericht sturen, uitnodigen in je clan of vragen om bij de zijne te komen
     if (!t.bot) {
       html += `<div class="actions wrapbtns"><button class="btn" data-action="dmOpen" data-id="${t.playerId}">${icon('chat')} Bericht</button>
@@ -1758,7 +1771,7 @@ export function reportDetailHtml(r) {
       ${d.monumentDamage ? `<p class="req">Het monument werd beschadigd!</p>` : ''}
       ${d.noble ? `<h3>${icon('crown')} Trouw van ${esc(d.defender.town)}</h3>${d.noble.blocked ? `<p class="small">${esc(d.noble.blocked)}</p>`
         : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
-        <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${d.noble.nobles > 1 ? 'annen' : 'an'} verlaagde${d.noble.nobles > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}</p>`}` : ''}
+        <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${d.noble.nobles > 1 ? 'annen' : 'an'} verlaagde${d.noble.nobles > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}${d.noble.first ? ` De eerste edelman zorgde voor extra veel onrust (−${LOYALTY.first}).` : ''}</p>`}` : ''}
       ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}`;
   }
   if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
@@ -1802,7 +1815,7 @@ export function reportDetailHtml(r) {
   if (d.type === 'support') return `<p class="outcome win">Versterking aangekomen</p><p>${esc(d.from)} stuurde: ${unitsText(d.units)}.</p>`;
   if (d.type === 'trade') return `<p class="outcome win">${d.tribute ? 'Schatting aangekomen' : 'Karavaan aangekomen'}</p><p>${esc(d.from)} stuurde${d.tribute ? ' (als vazal)' : ''}:</p>${costHtml(d.res)}`;
   if (d.type === 'vassal') {
-    const why = { time: 'De tijd als vazal is voorbij.', ransom: 'Er werd losgeld betaald.', attack: 'Een clanlid versloeg de heer.', gone: 'De heer speelt niet meer mee.' }[d.why] || '';
+    const why = { time: 'De tijd als vazal is voorbij.', ransom: 'Er werd losgeld betaald.', attack: 'Een clanlid versloeg de heer.', gone: 'De heer of de vazal speelt niet meer mee.' }[d.why] || '';
     return `<p class="outcome win">${icon('crown')} ${esc(d.town)} is vrij</p><p>${why} Heer was: ${esc(d.lord)}.</p>
       <p class="small muted">De stad is nu ${LOYALTY.shieldMs / 3600000} uur beschermd tegen edelmannen.</p>`;
   }
@@ -2034,13 +2047,15 @@ export function helpHtml(w, peaceEnd) {
     <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.
     <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed en slaat veel later op de vlucht (in een automatische slag ook geen angst voor olifanten).</p>
     <h3>Edelmannen en vazallen</h3>
-    <p>In de Kroon train je in het <b>Adelshof</b> een <b>edelman</b> (één per niveau van het Adelshof). Stuur hem mee met een aanval op een speler.
-    Wint je leger en overleeft hij, dan daalt de <b>trouw</b> van die stad met ${LOYALTY.hit} per edelman (de trouw herstelt vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau)).
-    Bij 0 wordt de stad <b>${VASSAL.ms / 86400000} dagen je vazal</b>: niemand verliest zijn stad, maar een vazal</p>
+    <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur ze mee met een aanval op een speler.
+    Wint je leger, dan daalt de <b>trouw</b> van die stad voor elke edelman die overleeft: de <b>eerste</b> edelman op een stad met volle trouw (100) zorgt voor veel onrust (−${LOYALTY.first}),
+    elke volgende doet −${nobleHit(1)} (−${nobleHit(BUILDINGS.court.maxLevel)} met een Adelshof op niveau ${BUILDINGS.court.maxLevel}). Met ${BUILDINGS.court.nobles[1]} edelmannen die een gewonnen aanval op een trouwe stad overleven, is die stad dus in één keer onderworpen.
+    De trouw herstelt vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau).
+    Wie de trouw op 0 brengt, maakt de stad zijn <b>vazal</b>, ook als andere spelers er eerder edelmannen op stuurden. Niemand verliest zijn stad, maar een vazal</p>
     <ul><li>stuurt om de ${VASSAL.tributeMs / 3600000} uur een karavaan met <b>schatting</b> (${Math.round(VASSAL.tribute * 100)}% van zijn productie);</li>
-    <li>kan zijn heer niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>
+    <li>kan zijn heer en diens clanleden niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>
     <li>geeft zijn heer ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten.</li></ul>
-    <p>Vrij komen kan door te wachten, door <b>losgeld</b> te betalen (${fmt(VASSAL.ransom)} van elke grondstof per tijdperk), of doordat een <b>clanlid de heer verslaat</b>.
+    <p>Vrijkopen kan niet: een vazal is pas vrij als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer).
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen, en edelmannen werken niet tegen een stad met minder dan
     ${Math.round(LOYALTY.minScore * 100)}% van jouw punten.</p>
     <h3>Gevechten</h3>
