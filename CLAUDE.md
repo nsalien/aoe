@@ -153,10 +153,11 @@ Daarom:
   edelmannen per niveau (`noblesMax`). `attackTown` roept `applyNobles` op met het Adelshofniveau van de aanvaller
   (`participants` → `court`): de eerste edelman op een stad met volle trouw `LOYALTY.first` (−50), elke volgende `nobleHit(court)`
   (−30, −35 op niveau 3); `nobleBlock`: al vazal, beschermd `s.loyShield`, < 45% van je punten, max. 2 vazallen. Wie de trouw op 0
-  brengt, wordt heer (`s.vas` met `until: 0` = geen einde + rij in `vassals`). `processVassals` (in `processDue`, ≤ 2 per verzoek)
-  stuurt schatting (`kind = 'tribute'`, `VASSAL.tribute` = 50% van de productie om de 6 u); enkel oude vazallen (`until` > 0, van
-  vóór 3/12/2026) komen nog vrij op hun einddatum (`isVassal`). Vrij: `liberateByAttack` na een gewonnen aanval op de heer door
-  de clan van de vazal, of `freeVassal` 'gone' (iemand verlaat het spel). Geen losgeld meer. Heer en vazal vallen elkaar niet aan
+  brengt, wordt heer (`s.vas` met `until = t + VASSAL.ms` (3 dagen, echte tijd) + rij in `vassals`). `processVassals` (in
+  `processDue`, ≤ 2 per verzoek) stuurt schatting (`kind = 'tribute'`, `VASSAL.tribute` = 50% van de productie om de 6 u) en zet
+  de vazal vrij op `until` (`freeVassal` 'time'; `next_tribute` valt nooit na `until`; `isVassal`). Eerder vrij: `liberateByAttack`
+  na een gewonnen aanval op de heer door de clan van de vazal, of `freeVassal` 'gone' (iemand verlaat het spel). Geen losgeld meer.
+  (`until = 0` = geen einde bestaat nog in de code, maar migratie `0018` gaf alle vazallen een einddatum.) Heer en vazal vallen elkaar niet aan
   maar mogen elkaar helpen; een vazal valt ook de clanleden van zijn heer niet aan (`vassalTies` in `/march`, `lordTeam` in
   `military` van de bots, `lordClan` in het stadspaneel). Ranglijst: `vassalShare` (20% van de punten).
 - `public/shared/sim.js` — simulatie van één stad + acties (bouwen, trainen, vondsten oogsten, …). Vondsten verschijnen
