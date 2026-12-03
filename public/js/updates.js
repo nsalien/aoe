@@ -13,6 +13,46 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 21,
+    at: '2026-12-03T10:00:00+01:00',
+    tag: 'Vazallen',
+    icon: 'crown',
+    title: 'Edelmannen slaan harder toe, vazallen betalen meer',
+    intro: 'Iemand tot vazal maken was bijna onmogelijk: de trouw herstelde sneller dan je edelmannen heen en terug konden. '
+      + 'Dat is veranderd. Met een goed voorbereide aanval onderwerp je nu een stad in één keer, en een vazal levert veel meer op. '
+      + 'Maar pas op: een vazal kan zich niet meer vrijkopen.',
+    body: [
+      {
+        h: 'Edelmannen', icon: 'crown',
+        ul: [
+          'De <b>eerste edelman</b> op een stad met volle trouw (100) zorgt voor veel onrust: <b>−50</b>.',
+          'Elke <b>volgende</b> edelman doet <b>−30</b>, of <b>−35</b> als je Adelshof op <b>niveau 3</b> staat.',
+          'Een Adelshof op <b>niveau 1</b> laat meteen <b>2</b> edelmannen toe, vanaf <b>niveau 2</b> zijn het er <b>3</b>.',
+          'Overleven 3 edelmannen een gewonnen aanval op een trouwe stad, dan is die stad <b>meteen je vazal</b>.',
+          'Sturen meerdere spelers edelmannen op dezelfde stad, dan wint <b>wie de trouw op 0 brengt</b>, ook als anderen het meeste deden.',
+        ],
+      },
+      {
+        h: 'Vazallen', icon: 'scales',
+        ul: [
+          'Een vazal stuurt zijn heer om de 6 uur <b>de helft van zijn productie</b> (vroeger een vijfde). Een stad in de Kroontijd levert zo al gauw ±25.000 grondstoffen per dag op.',
+          'Een vazal blijft vazal <b>zonder einddatum</b>, en <b>vrijkopen kan niet meer</b>.',
+          'Enkel een <b>clanlid van de vazal</b> kan hem bevrijden, door een aanval op de heer te winnen. Daarna is de stad 24 uur beschermd tegen edelmannen.',
+          'Een vazal kan zijn heer <b>en diens clanleden</b> niet aanvallen.',
+          'Wie al vazal was, houdt zijn oude einddatum.',
+        ],
+      },
+      {
+        h: 'Hoe verdedig je je?', icon: 'shield',
+        ul: [
+          'Een edelman doet enkel iets als de aanvaller het gevecht <b>wint</b> en de edelman het <b>overleeft</b>. Een sterk leger, muren en torens blijven de beste bescherming.',
+          'Laat je clan je helpen met <b>versterking</b>, of ga een aanval <b>tegemoet</b> om de edelmannen onderweg te verslaan.',
+          'Edelmannen werken nog altijd niet tegen een stad met minder dan 45% van de punten van de aanvaller, en een heer heeft hooguit 2 vazallen.',
+        ],
+      },
+    ],
+  },
+  {
     id: 20,
     at: '2026-12-02T13:15:00+01:00',
     tag: 'Gevechten',
