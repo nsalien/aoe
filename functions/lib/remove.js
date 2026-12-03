@@ -9,6 +9,7 @@
 // bots; een naam die op meer dan één speler past, wordt overgeslagen.
 import { travelMs } from './game.js';
 import { freeVassal } from './vassal.js';
+import { relicsToClan, hillPlayerGone } from './hill.js';
 import { slowestSpeed } from '../../public/shared/battle.js';
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -62,6 +63,12 @@ async function removeOne(db, world, p, now) {
   for (const v of vas) {
     try { await freeVassal(db, world, v, now, 'gone'); } catch (e) { console.error('verwijderen: vazal', v.town_id, e && e.stack); }
   }
+  // Koning van de Heuvel: zijn troepen in de heuvelstad verdwijnen (was hij koning, dan een clanlid of leeg) en zijn
+  // relikwieën gaan naar het grootste monument van zijn clan (zonder monument gaan ze verloren)
+  try {
+    await relicsToClan(db, world, P, p.team_id, now);
+    await hillPlayerGone(db, world, P, now, 'removed');
+  } catch (e) { console.error('verwijderen: heuvel', e && e.stack); }
   const st = [];
   const note = (pid, title, text) => st.push(db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)')
     .bind(pid, now, 'info', title, JSON.stringify({ type: 'info', text })));

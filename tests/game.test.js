@@ -2011,10 +2011,10 @@ test('meldingen: elke soort apart aan/uit per toestel; aanval op je stad (en op 
   globalThis.fetch = async (url) => { sent.push(String(url)); return new Response(null, { status: 201 }); };
   try {
     let r = await call('POST', '/push/subscribe', { endpoint: ep1, keys: { p256dh: p1, auth: k1 } }, b.cookie);
-    assert.deepEqual(r.data.prefs, { now: true, ally: true, attack: true, build: true, march: true, chat: true }, 'standaard alles aan');
+    assert.deepEqual(r.data.prefs, { now: true, ally: true, attack: true, build: true, march: true, chat: true, relic: true }, 'standaard alles aan');
     await call('POST', '/push/subscribe', { endpoint: ep2, keys: { p256dh: p2, auth: k2 } }, b.cookie);
     r = await call('POST', '/push/prefs', { endpoint: ep2, now: false }, b.cookie);
-    assert.deepEqual(r.data.prefs, { now: false, ally: true, attack: true, build: true, march: true, chat: true });
+    assert.deepEqual(r.data.prefs, { now: false, ally: true, attack: true, build: true, march: true, chat: true, relic: true });
     assert.equal((await call('POST', '/push/prefs', { endpoint: ep2, now: true }, a.cookie)).status, 400, 'niet van een ander');
     // Cees (clanlid) heeft ook twee toestellen: op het tweede staat 'aanval op een clanlid' uit
     const [p3, k3] = await fakeDevice(); const [p4, k4] = await fakeDevice();

@@ -6,6 +6,9 @@ import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import {
+  hillTick, activeHill, insertHillAttack, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
+} from './hill.js';
+import {
   hashPassword, newSalt, safeEqual, createSession, sessionCookie, clearCookie, getSessionPlayer,
   destroySession, validateName, validatePassword,
 } from './auth.js';
@@ -23,7 +26,7 @@ import {
 import { slowestSpeed, countUnits, interceptPlan } from '../../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
-  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT,
+  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -68,12 +71,14 @@ export async function handle(context) {
     // aangekomen legers; een gewoon verzoek verwerkt dan enkel nog hooguit 2 legers van of naar deze speler.
     // Zo blijft elk verzoek ruim binnen ±10 ms CPU en 50 query's (gratis plan). Zonder cron: alles zoals vroeger.
     const cronOk = !!(ctx.world && ctx.world.cron_at && now - ctx.world.cron_at < CRON_STALE);
-    if (ctx.world && r.process !== false) {
+    if (ctx.world && r.process !== false && !ctx.world.ended_at) {
       if (cronOk) {
         const town = ctx.player ? await db.prepare('SELECT id FROM towns WHERE player_id = ?').bind(ctx.player.id).first() : null;
         if (town) await processDue(db, ctx.world, now, 14, { max: 2, light: true, mine: { player: ctx.player.id, town: town.id } });
-      } else {
+      } else if (!ctx.world.ended_at) {
         await processDue(db, ctx.world, now);
+        // Koning van de Heuvel (zonder cron-worker): nieuwe heuvelstad, einde van een ronde, relikwieën onderweg
+        if (db.ctx.count < 30) await hillTick(db, ctx.world, now).catch((e) => console.error('heuvel', e && e.stack));
         // meldingen 'leger komt bijna aan' en 'bouwer vrij' (vangnet als de cron-worker niet draait)
         if (context.waitUntil) context.waitUntil(notifyAll(wrapDb(env.DB), now, 2, ctx.world).catch((e) => console.error('notify', e && e.message)));
       }
@@ -81,10 +86,12 @@ export async function handle(context) {
     if (r.active) {
       const phase = phaseOf(ctx.world, now);
       if (phase === 'lobby') throw new GameError('Het spel is nog niet begonnen.');
+      // een clan heeft 4 relikwieën: het spel is gedaan
+      if (ctx.world.ended_at) throw new GameError(`Het spel is gedaan: ${ctx.world.winner_name || 'een clan'} won met ${HILL.relics} relikwieën.`);
     }
     const res = await r.fn(ctx);
     // computerspelers: zonder cron-worker komt bij gewone verzoeken telkens één bot aan de beurt (na het antwoord)
-    if (!cronOk && ctx.world && r.process !== false && db.ctx.count <= 18) {
+    if (!cronOk && ctx.world && !ctx.world.ended_at && r.process !== false && db.ctx.count <= 18) {
       const bt = botTick(db, ctx.world, now).catch((e) => console.error('bot', e && e.stack));
       if (context.waitUntil) context.waitUntil(bt); else await bt;
     }
@@ -101,6 +108,7 @@ function worldInfo(w, now) {
   return {
     ...times, phase: phaseOf(w, now), speed: w.speed, teamSize: w.team_size, size: w.size, seed: w.seed,
     needsCode: !!w.join_code,
+    ended: w.ended_at ? { at: w.ended_at, teamId: w.winner_team, name: w.winner_name } : null,
   };
 }
 
@@ -213,14 +221,15 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const team = townRow.team_name != null ? { id: player.team_id, name: townRow.team_name, color: townRow.team_color } : null;
   const marches = (await db.prepare(
     `SELECT m.*, p.name AS player_name, ft.name AS from_name,
-            CASE WHEN m.target_kind = 'town' THEN tt.name WHEN m.target_kind = 'march' THEN 'Open veld' ELSE 'Roverskamp' END AS to_name
+            CASE WHEN m.target_kind = 'town' THEN tt.name WHEN m.target_kind = 'march' THEN 'Open veld'
+                 WHEN m.target_kind = 'hill' THEN (SELECT name FROM hills WHERE id = m.target_id) ELSE 'Roverskamp' END AS to_name
      FROM marches m JOIN players p ON p.id = m.player_id JOIN towns ft ON ft.id = m.from_town
      LEFT JOIN towns tt ON tt.id = m.target_id AND m.target_kind = 'town'
      WHERE m.team_id = ? OR m.target_team = ?`,
   ).bind(player.team_id, player.team_id).all()).results.map((m) => {
     const own = m.team_id === player.team_id;
     // een aanval of verkenning op een stad van onze clan is vijandig, ook van een clanlid (verraad)
-    const hostile = ((m.kind === 'attack' || m.kind === 'scout') && m.target_kind === 'town' && m.target_team === player.team_id)
+    const hostile = ((m.kind === 'attack' || m.kind === 'scout') && (m.target_kind === 'town' || m.target_kind === 'hill') && m.target_team === player.team_id && m.team_id !== (m.target_kind === 'hill' ? player.team_id : -1))
       || (m.kind === 'intercept' && m.target_team === player.team_id && m.team_id !== player.team_id); // troepen die ons leger tegemoet gaan
     // versterking, karavanen en schatting naar ons (bv. van een vazal uit een andere clan) zijn vriendelijk
     const friendly = m.player_id === player.id || (!hostile && (own || (['support', 'trade', 'tribute'].includes(m.kind) && m.target_team === player.team_id)));
@@ -268,15 +277,24 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const vassals = (await db.prepare(
     'SELECT v.town_id, v.until, v.next_tribute, t.name, t.x, t.y, p.name AS pname FROM vassals v JOIN towns t ON t.id = v.town_id JOIN players p ON p.id = v.player_id WHERE v.lord_player = ?',
   ).bind(player.id).all()).results.map((r) => ({ townId: r.town_id, town: r.name, player: r.pname, x: r.x, y: r.y, until: r.until, nextTribute: r.next_tribute }));
+  // Koning van de Heuvel: mijn troepen in de heuvelstad en mijn relikwieën (enkel ik weet hoeveel er in mijn monument liggen)
+  const hillRow = await db.prepare(
+    "SELECT ht.units, h.id, h.name, h.x, h.y FROM hill_troops ht JOIN hills h ON h.id = ht.hill_id WHERE ht.player_id = ? AND h.status = 'active'",
+  ).bind(player.id).first();
+  const myHill = hillRow ? { id: hillRow.id, name: hillRow.name, x: hillRow.x, y: hillRow.y, units: JSON.parse(hillRow.units) } : null;
+  const relics = (await playerRelics(db, player.id)).map((r) => ({
+    id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id && r.player_id !== player.id,
+  }));
   let away = 0;
   for (const m of marches) if (m.own && m.units) away += unitsPop(m.units);
   for (const s of mySupport) away += unitsPop(s.units);
+  if (myHill) away += unitsPop(myHill.units);
   return json({
     now, world: worldInfo(world, now),
     me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player.created_at) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
-    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, battles, vassals,
+    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, battles, vassals, myHill, relics,
     chat: {
       world: lastWorld.last || 0, team: lastTeam.last || 0, newWorld: counts.nw || 0, newTeam: counts.nt || 0,
       lastWorld: preview(counts.pw), lastTeam: preview(counts.pt),
@@ -288,7 +306,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   });
 });
 
-route('GET', '/map', { auth: true }, async ({ db, world, now }) => {
+route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
   const towns = (await db.prepare(
     'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
   ).all()).results.map((r) => {
@@ -309,7 +327,8 @@ route('GET', '/map', { auth: true }, async ({ db, world, now }) => {
     };
   });
   const teams = (await db.prepare('SELECT id, name, color, slot FROM teams').all()).results;
-  return json({ now, towns, camps, teams });
+  const hill = await hillPublic(db, world, player, now);
+  return json({ now, towns, camps, teams, hill });
 });
 
 route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
@@ -388,7 +407,7 @@ route('GET', '/leaderboard', { auth: true }, async ({ db, world, now }) => {
     score: players.filter((p) => p.teamId === tm.id).reduce((a, p) => a + p.score, 0),
     members: players.filter((p) => p.teamId === tm.id).map((p) => p.name),
   })).sort((a, b) => b.score - a.score);
-  return json({ players, teams: teamScores, phase: phaseOf(world, now) });
+  return json({ players, teams: teamScores, phase: phaseOf(world, now), hill: await hillBoard(db, world, now) });
 });
 
 // ---------- acties in de eigen stad ----------
@@ -420,6 +439,15 @@ route('POST', '/walls/move', { auth: true, active: true }, async (ctx) => {
 // gebouw afbreken (een deel van de kosten komt terug)
 route('POST', '/demolish', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
+  // een monument met een relikwie (of een relikwie op komst) breek je niet af
+  const rel = await ctx.db.prepare("SELECT COUNT(*) AS c FROM relics WHERE (player_id = ? AND status IN ('stored', 'prep', 'carried', 'choose')) OR to_player = ?").bind(ctx.player.id, ctx.player.id).first();
+  if (rel.c) {
+    return townAction(ctx, (s) => {
+      const b = s.buildings.find((x) => x.id === int(body.id));
+      if (b && b.type === 'monument') throw new GameError('In je monument ligt een relikwie (of er is er een op komst): dat breek je niet af.');
+      return doDemolish(s, int(body.id));
+    });
+  }
   return townAction(ctx, (s) => doDemolish(s, int(body.id)));
 });
 
@@ -546,7 +574,8 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
 
   let target;
   let targetTeam = 0;
-  const tkind = body.targetKind === 'camp' ? 'camp' : 'town';
+  const tkind = body.targetKind === 'camp' ? 'camp' : body.targetKind === 'hill' ? 'hill' : 'town';
+  if (tkind === 'hill') return marchToHill(ctx, body, kind, home, homeTech);
   if (tkind === 'camp') {
     if (kind !== 'attack' && kind !== 'scout') throw new GameError('Rovers kan je enkel aanvallen of verkennen.');
     target = await db.prepare('SELECT id, x, y FROM camps WHERE id = ?').bind(int(body.targetId)).first();
@@ -619,6 +648,48 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   return json({ ok: true, arriveAt: now + dur, betray });
 });
 
+// Een leger naar de heuvelstad: aanvallen (in de wachtrij: hooguit één aanval per 15 minuten), verkennen of versterken
+// (enkel als je clan de stad houdt, of als ze leeg staat). Een vazal doet niet mee.
+async function marchToHill(ctx, body, kind, home, homeTech) {
+  const { db, world, player, now } = ctx;
+  if (kind === 'trade') throw new GameError('Naar de heuvelstad stuur je geen grondstoffen.');
+  const h = await activeHill(db);
+  if (!h || h.id !== int(body.targetId)) throw new GameError('Deze heuvelstad is er niet (meer).');
+  if (kind !== 'scout' && await isVassal(db, player.id)) throw new GameError('Je bent vazal: je kan de heuvelstad niet aanvallen of versterken.');
+  const mine = !h.bot && h.holder_team === player.team_id;
+  const empty = !h.bot && !h.holder_team;
+  if (kind === 'attack' && mine) throw new GameError('Je clan houdt de heuvelstad al: stuur versterking.');
+  if (kind === 'support' && !mine && !empty) throw new GameError('Versterking kan enkel als je clan de heuvelstad houdt (of als ze leeg staat).');
+  if (kind === 'attack' && now < peaceEnd(world, player.created_at)) throw new GameError('Je hebt nog vrede: tot dan kan je de heuvelstad niet aanvallen.');
+  const units = {};
+  for (const k of ARMY_UNITS) { const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
+  if (!countUnits(units)) throw new GameError('Kies troepen.');
+  if (kind === 'scout' && Object.keys(units).some((k) => k !== 'scout')) throw new GameError('Op verkenning stuur je enkel verkenners.');
+  if (units.noble) throw new GameError('Edelmannen kunnen niets doen in de heuvelstad.');
+  const dur = travelMs(world, home, h, slowestSpeed(units, homeTech));
+  await mutateTown(db, world, home.id, now, (s) => {
+    for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
+    for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
+  });
+  let arriveAt = now + dur;
+  try {
+    if (kind === 'attack') {
+      const r = await insertHillAttack(db, h, { player: player.id, team: player.team_id, town: home.id, x: home.x, y: home.y, units, now }, now + dur);
+      arriveAt = r.arriveAt;
+    } else {
+      await db.prepare(
+        `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
+           units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, 'hill', ?, ?, ?, ?, ?, '{}', ?, ?, 'out')`,
+      ).bind(player.id, player.team_id, kind, home.id, home.x, home.y, h.id, h.holder_team || 0, h.x, h.y, JSON.stringify(units), now, arriveAt).run();
+    }
+  } catch (e) {
+    // niet gelukt: de troepen blijven thuis
+    await mutateTown(db, world, home.id, now, (s) => { for (const k of Object.keys(units)) s.units[k] = (s.units[k] || 0) + units[k]; });
+    throw e;
+  }
+  return json({ ok: true, arriveAt, queued: arriveAt > now + dur + 1000 });
+}
+
 // open veldslag: een aanval op je stad onderweg tegemoet gaan (troepen van thuis; geen edelman)
 route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
@@ -672,6 +743,28 @@ route('POST', '/recall', { auth: true, active: true }, async (ctx) => {
   return json({ ok: true });
 });
 
+// ---------- Koning van de Heuvel ----------
+
+// eigen troepen uit de heuvelstad terughalen
+route('POST', '/hill/recall', { auth: true, active: true }, async ({ db, world, player, now }) => json(await recallHill(db, world, player.id, now)));
+
+// een relikwie (uit je monument) verplaatsen naar een clanlid met een monument: vertrekt na 2 uur, iedereen krijgt een melding
+route('POST', '/relic/move', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  return json({ ok: true, ...(await moveRelic(ctx.db, ctx.world, ctx.player, int(body.to), ctx.now)) });
+});
+
+route('POST', '/relic/cancel', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  return json(await cancelRelic(ctx.db, ctx.player, int(body.id), ctx.now));
+});
+
+// de koning zonder eigen monument kiest het clanlid dat de relikwie krijgt
+route('POST', '/relic/choose', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  return json({ ok: true, ...(await chooseRelic(ctx.db, ctx.world, ctx.player, int(body.id), int(body.to), ctx.now)) });
+});
+
 // ---------- meldingen op je gsm ----------
 
 route('GET', '/push/key', { auth: true, process: false }, async ({ db }) => json({ key: (await vapidKeys(db)).pub }));
@@ -695,8 +788,8 @@ route('POST', '/push/subscribe', { auth: true, process: false }, async (ctx) => 
 
 // welke meldingen staan aan op dit toestel (per inschrijving)
 async function pushPrefs(db, playerId, endpoint) {
-  const r = await db.prepare('SELECT n_now, n_ally, n_attack, n_build, n_march, n_chat FROM push_subs WHERE endpoint = ? AND player_id = ?').bind(endpoint, playerId).first();
-  return r ? { now: !!r.n_now, ally: !!r.n_ally, attack: !!r.n_attack, build: !!r.n_build, march: !!r.n_march, chat: !!r.n_chat } : null;
+  const r = await db.prepare('SELECT n_now, n_ally, n_attack, n_build, n_march, n_chat, n_relic FROM push_subs WHERE endpoint = ? AND player_id = ?').bind(endpoint, playerId).first();
+  return r ? { now: !!r.n_now, ally: !!r.n_ally, attack: !!r.n_attack, build: !!r.n_build, march: !!r.n_march, chat: !!r.n_chat, relic: !!r.n_relic } : null;
 }
 
 // meldingen apart aan/uit zetten op dit toestel
@@ -708,8 +801,8 @@ route('POST', '/push/prefs', { auth: true, process: false }, async (ctx) => {
   if (!cur) throw new GameError('Meldingen staan niet aan op dit toestel.');
   const v = (k) => (typeof body[k] === 'boolean' ? body[k] : cur[k]) ? 1 : 0;
   // chat uit: wat nog klaarstond, gaat ook niet meer uit
-  await db.prepare('UPDATE push_subs SET n_now = ?, n_ally = ?, n_attack = ?, n_build = ?, n_march = ?, n_chat = ?, chat_at = CASE WHEN ? = 1 THEN chat_at END, chat_ch = CASE WHEN ? = 1 THEN chat_ch ELSE 0 END WHERE endpoint = ? AND player_id = ?')
-    .bind(v('now'), v('ally'), v('attack'), v('build'), v('march'), v('chat'), v('chat'), v('chat'), ep, player.id).run();
+  await db.prepare('UPDATE push_subs SET n_now = ?, n_ally = ?, n_attack = ?, n_build = ?, n_march = ?, n_chat = ?, n_relic = ?, chat_at = CASE WHEN ? = 1 THEN chat_at END, chat_ch = CASE WHEN ? = 1 THEN chat_ch ELSE 0 END, relic_at = CASE WHEN ? = 1 THEN relic_at END WHERE endpoint = ? AND player_id = ?')
+    .bind(v('now'), v('ally'), v('attack'), v('build'), v('march'), v('chat'), v('relic'), v('chat'), v('chat'), v('relic'), ep, player.id).run();
   return json({ ok: true, prefs: await pushPrefs(db, player.id, ep) });
 });
 
@@ -914,7 +1007,8 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   const size = WORLD_SIZE;
   const terrain = generateTerrain(seed, size);
   const camps = generateCamps(seed, size, terrain, CAMP_EXTRA);
-  const stmts = ['world', 'teams', 'players', 'sessions', 'towns', 'camps', 'marches', 'support', 'reports', 'messages', 'battles', 'push_subs', 'vassals', 'replays', 'clan_invites', 'dms']
+  const stmts = ['world', 'teams', 'players', 'sessions', 'towns', 'camps', 'marches', 'support', 'reports', 'messages', 'battles', 'push_subs', 'vassals', 'replays', 'clan_invites', 'dms',
+    'hills', 'hill_troops', 'relics', 'hill_log']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
   stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
