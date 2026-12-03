@@ -128,6 +128,25 @@ test('wachtrij: aanvallen komen minstens 15 minuten na elkaar aan', () => {
   assert.equal(slotAfter([1000 + 3 * g], 1000), 1000, 'ruim voor een andere aanval mag');
 });
 
+test('een spel dat nog oude code draait (peiling /state zonder ?v=) krijgt 401 en laadt zichzelf opnieuw; nieuwe code niet', async () => {
+  const w = await world();
+  await w.tick();
+  const raw = async (path, browser) => {
+    const headers = { cookie: w.P.Anna };
+    if (browser) headers['sec-fetch-mode'] = 'cors';
+    const res = await handle({ request: new Request(`http://x/api${path}`, { headers }), env: { DB: w.db, ADMIN_KEY: 'k' } });
+    return { status: res.status, data: await res.json() };
+  };
+  const old = await raw('/state?cw=0&ct=0', true);
+  assert.equal(old.status, 401, 'oude peiling: 401 (daarop herlaadt de oude code)');
+  assert.ok(old.data.stale);
+  const fresh = await raw('/state?v=1&cw=0&ct=0', true);
+  assert.equal(fresh.status, 200);
+  assert.ok(fresh.data.hill, 'de nieuwe code krijgt de heuvelstad (of de countdown)');
+  assert.equal((await raw('/state', false)).status, 200, 'zonder browser (tests, scripts): gewoon antwoorden');
+  assert.equal((await raw('/map', true)).status, 200, 'enkel /state');
+});
+
 test('heuvelstad verschijnt op het afgesproken uur, met een countdown tot dan', async () => {
   const w = await world();
   w.sql('UPDATE world SET hill_next = ?', Date.now() + 3600000);

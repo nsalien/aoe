@@ -24,6 +24,7 @@ async function handle(rp) {
     const e = new Error(j.error || `Fout ${r.status}`);
     e.status = r.status;
     if (j.maintenance) e.maintenance = true; // even onderhoud: straks gewoon opnieuw proberen
+    if (j.stale) e.stale = true; // /state zonder ?v= (zie hieronder)
     throw e;
   }
   return j;
@@ -31,7 +32,11 @@ async function handle(rp) {
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
+// /state altijd met ?v=: zo herkent de server een spel dat nog oude code draait (dat krijgt 401 en laadt opnieuw)
+const withV = (path) => (/^\/state(\?|$)/.test(path) && !/[?&]v=/.test(path) ? `${path}${path.includes('?') ? '&' : '?'}v=1` : path);
+
 export async function api(method, path, body) {
+  path = withV(path);
   const opts = { method, credentials: 'same-origin', headers: {} };
   if (body !== undefined) {
     opts.headers['content-type'] = 'application/json';
@@ -59,7 +64,7 @@ export async function early(name, path) {
   const p = b && b[name];
   if (p) {
     b[name] = null;
-    try { return await handle(p); } catch (e) { if (!e.retry) throw e; }
+    try { return await handle(p); } catch (e) { if (!e.retry && !e.stale) throw e; }
   }
   return get(path);
 }

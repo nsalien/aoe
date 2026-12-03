@@ -6,12 +6,17 @@
 #   `npm test` (tests/headers.test.js) zegt welke hash hier moet komen.
 # - Lettertypes komen van Google Fonts; verder praat het spel enkel met zijn eigen server.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tiaOBcckr/qKpEGrDgTAWVZ3rcLDyf/4J6uRWEC+DK4=' 'sha256-CLKFQRuTUqYCHs9hxK+DVPRZv30xQQ4/PQloRWr/I/s=' 'sha256-lfZ2Rq7vE8CUhx/44XcUCN0lEdiPkHWGC4shKBLnZK4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-tRODPUG7G2U0WKzcN3XBvgU8Avi7vWmrhtaBH/UA1Ek=' 'sha256-CLKFQRuTUqYCHs9hxK+DVPRZv30xQQ4/PQloRWr/I/s=' 'sha256-lfZ2Rq7vE8CUhx/44XcUCN0lEdiPkHWGC4shKBLnZK4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# De versie van het spel (gemaakt door scripts/deploy.sh): altijd vers, zodat een open spel een update meteen ziet
+/version.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store
 
 # De Android-app: altijd als download, nooit uit een oude cache
 /rijken-van-de-vallei.apk
