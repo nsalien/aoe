@@ -283,8 +283,18 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   ).bind(player.id).first();
   const myHill = hillRow ? { id: hillRow.id, name: hillRow.name, x: hillRow.x, y: hillRow.y, units: JSON.parse(hillRow.units) } : null;
   const relics = (await playerRelics(db, player.id)).map((r) => ({
-    id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id && r.player_id !== player.id,
+    id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id,
   }));
+  // de heuvelstad in het kort (balk bovenaan): wie houdt ze, hoe lang nog; of wanneer de volgende verschijnt
+  const hs = await db.prepare(
+    `SELECT h.id, h.name, h.x, h.y, h.bot, h.holder_team, h.held_since, h.times, p.name AS king, tm.name AS team, tm.color,
+            (SELECT COUNT(*) FROM relics) AS relics
+     FROM (SELECT 1) LEFT JOIN hills h ON h.status = 'active' LEFT JOIN players p ON p.id = h.holder_player LEFT JOIN teams tm ON tm.id = h.holder_team`,
+  ).first();
+  const hill = hs && hs.id
+    ? { id: hs.id, name: hs.name, x: hs.x, y: hs.y, bot: !!hs.bot, king: hs.king || null, team: hs.team || null, color: hs.color || null, teamId: hs.holder_team || null,
+      endAt: hillEndAt({ holder_team: hs.holder_team, held_since: hs.held_since, times: JSON.parse(hs.times || '{}') }) }
+    : (hs && hs.relics >= HILL.relics) || world.ended_at ? null : { next: world.hill_next || (world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs) };
   let away = 0;
   for (const m of marches) if (m.own && m.units) away += unitsPop(m.units);
   for (const s of mySupport) away += unitsPop(s.units);
@@ -294,7 +304,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player.created_at) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
-    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, battles, vassals, myHill, relics,
+    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, battles, vassals, myHill, relics, hill,
     chat: {
       world: lastWorld.last || 0, team: lastTeam.last || 0, newWorld: counts.nw || 0, newTeam: counts.nt || 0,
       lastWorld: preview(counts.pw), lastTeam: preview(counts.pt),
