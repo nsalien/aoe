@@ -561,7 +561,7 @@ export class WorldView {
     const col = h.teamId ? this.teamColor(h.teamId) : '#9a8a6a';
     const left = h.endAt ? Math.max(0, h.endAt - now) : 0;
     const hh = Math.floor(left / 3600000); const mm = Math.floor((left % 3600000) / 60000);
-    const sub = h.bot ? `De Wachters · ±${h.guards} soldaten` : h.king ? `Koning ${h.king.name}${h.endAt ? ` · nog ${hh}u ${String(mm).padStart(2, '0')}m` : ''}` : 'Leeg: wie eerst aankomt, wordt koning';
+    const sub = h.bot ? 'De Wachters' : h.king ? `Koning ${h.king.name}${h.endAt ? ` · nog ${hh}u ${String(mm).padStart(2, '0')}m` : ''}` : 'Leeg: wie eerst aankomt, wordt koning';
     this.label(ctx, s.x, s.y, `${h.name}`, sub, col, true);
   }
 
