@@ -73,7 +73,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
   edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u +
   kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
-  schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3).
+  schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3). Een vazal is na **3 dagen**
+  vanzelf vrij (punt 86).
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
   320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
   en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
@@ -89,10 +90,10 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
   Een gewonnen aanval met levende edelmannen (`applyNobles` in `functions/lib/vassal.js`): de eerste op een stad met volle trouw
   −50, elke volgende −30/−35. Wie de trouw op 0 brengt (ook als anderen het meeste deden), maakt de stad zijn **vazal** (tabel
-  `vassals` + `s.vas`, **geen einde**): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
+  `vassals` + `s.vas`, **3 dagen**, `VASSAL.ms`, punt 86): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
   zijn heer en diens clanleden niet aan (de heer hem ook niet; helpen mag), de heer krijgt 20% van de punten van de vazal, een
-  bot-vazal stuurt zijn heer versterking. Vrij **enkel** als een clanlid van de vazal de heer verslaat (of iemand stopt); geen
-  losgeld meer. Daarna 24 u beschermd. Max. 2 vazallen; niet tegen steden met < 45% van je punten. Sterke bots gebruiken
+  bot-vazal stuurt zijn heer versterking. Vrij na 3 dagen, of eerder als een clanlid van de vazal de heer verslaat (of iemand stopt);
+  geen losgeld meer. Daarna 24 u beschermd. Max. 2 vazallen; niet tegen steden met < 45% van je punten. Sterke bots gebruiken
   edelmannen (vanaf ± week 3).
   Niemand verliest zijn stad (één stad per speler blijft).
 - **Afbreken**: elk gebouw behalve het stadscentrum; een kwart van de kosten terug (de helft van een lopende bouw).
@@ -899,6 +900,12 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       beeld per beeld met Playwright (24 bps, `toDataURL`) en `ffmpeg -c:v libx264 -crf … -movflags +faststart`.
     - Tests: `tests/hill.test.js` (heuvelstad, spreiding, wachtrij ook bij gelijktijdige verzoeken, veroveren, versterken, 24 uur,
       relikwie, vazal, verplaatsen, stelen, winnen, herstel, bots). Nagekeken in de browser op pc, gsm en liggend.
+
+86. **Vazal weer vrij na 3 dagen** (gevraagd 3/12, kort na punt 84: "een vazal komt vanzelf vrij na 3 dagen"). `VASSAL.ms` (echte tijd)
+    is terug: `applyNobles` zet `until = t + VASSAL.ms`, `processVassals` zet de vazal op die tijd vrij (`freeVassal` 'time', met de
+    gewone bescherming van 24 u). Bevrijden door een clanlid blijft, vrijkopen niet. Migratie `0018` gaf wie sinds punt 84 vazal werd
+    (until = 0) een einddatum: `since` + 3 dagen. Het uitlegfilmpje (punt 85) zegt het nu ook zo (twee ondertitels opnieuw gerenderd).
+    Nieuwsartikel nr. 23. Tests in `tests/game.test.js` (na 2 dagen nog vazal, bevrijding door een clanlid, na 3 dagen vanzelf vrij).
 
 ## 8. Bekende beperkingen en ideeën
 
