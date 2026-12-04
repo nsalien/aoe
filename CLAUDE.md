@@ -351,7 +351,7 @@ Daarom:
 - **Koning van de Heuvel** (`functions/lib/hill.js`, regels in `HILL` van `rules.js`, migratie `0017`): een heuvelstad (tabel `hills`,
   één rij per ronde, `status = 'active'`) verschijnt op `world.hill_next` (eerste keer `HILL.kickoff` = 3/12 17u, nieuwe wereld na
   `HILL.firstMs`), elk kwart van de kaart om beurten (`hillSpot`), ≥ `HILL.minDist` van elke stad. De Wachters (`bot = 1`,
-  `bot_units` + traag herstel `botUnitsAt` tot hun begin `bot_start`, nieuw = `HILL.garrison` = 400 troepen) of spelers (`hill_troops`, één rij per speler, versie `v`) verdedigen; muur/torens/smidse/
+  `bot_units` + traag herstel `botUnitsAt` tot hun begin `bot_start` = `HILL.garrison` = 400 bevolking) of spelers (`hill_troops`, één rij per speler, versie `v`) verdedigen; muur/torens/smidse/
   onderzoek altijd maximaal (`HILL_DEF`, `HILL_TECH`, stad uit `hillTown(h)`). Legers: `target_kind = 'hill'`; aanvallen komen
   hooguit om de `HILL.attackGapMs` aan via `insertHillAttack` (atomaire `INSERT … SELECT … WHERE NOT EXISTS`, `hills.last_at`).
   `resolveHillMarch` (game.js) → `arriveHill` (eigen clan/leeg = garnizoen, anders slag) → `maybeOfferBattle`/`attackHill`
