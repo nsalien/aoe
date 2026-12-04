@@ -975,6 +975,11 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Nieuwsartikel nr. 26 (vervangt nr. 25, dat ±10 minuten online stond met '400 troepen, enkel nieuwe heuvelsteden'; het
       nieuwe nummer zorgt dat wie 25 al las, het opnieuw als nieuw ziet). Tests in `tests/hill.test.js`.
 
+92. **Adelshof 's nachts geen gele vlek meer** (gemeld 4/12 met een schermafbeelding: "Adelshof trekt op niets?"). Elk raam van een
+    3D-gebouw krijgt 's nachts een gloed (`drawNightLights` in `town.js`, `'lighter'`: ze tellen op). Het Adelshof heeft 19-23 ramen op
+    één tegel (een huis hooguit 8), dus de hele gevel werd fel geel. Nu samen hooguit `NIGHT_WIN` (6) ramen gloed per tegel grondvlak;
+    overdag verandert niets. Nagekeken op gsm (Pixel 7) bij nacht, niveau 1-3. Geen nieuwsartikel (kleine bugfix).
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
