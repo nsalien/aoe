@@ -241,6 +241,9 @@ export const DEMOLISH = { built: 0.25, job: 0.5 };
 // Troepen en dorpelingen ontslaan (thuis): hun plaats in de bevolking komt vrij en je krijgt een deel van hun kosten terug.
 // Van de dorpelingen hou je er minstens minVillagers over (in totaal, ook wie in je gebied rondloopt), anders loopt je stad vast.
 export const DISMISS = { refund: 0.25, minVillagers: 5 };
+// Een training annuleren (troepen of dorpelingen die nog in de wachtrij staan): dit deel van de kosten komt terug.
+// Wat niet meer in je opslag past, gaat verloren (zoals alles wat binnenkomt).
+export const TRAIN_CANCEL = { refund: 1 };
 // Torens in een veldslag: levenspunten en schade per niveau
 // range = bereik per niveau (tegels): een hogere toren ziet en schiet verder (torenkruisbogen: +1). Een katapult schiet van
 // even ver als een schutter op de muur; een toren vlak achter de muur raakt hem pas vanaf niveau 2 à 3.

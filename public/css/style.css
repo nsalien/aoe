@@ -331,6 +331,10 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .qitem:first-of-type { border-top: 0; }
 .qitem img { width: 32px; height: 32px; object-fit: contain; }
 .qitem .nm { font-size: 13px; font-weight: 600; }
+.qitem.qcancel { grid-template-columns: 34px 1fr auto auto; }
+.qitem .qx { display: flex; gap: 4px; }
+.qitem .qx .btn { padding: 3px 6px; line-height: 1; min-width: 28px; }
+.qitem .qx .btn svg { width: 16px; height: 16px; vertical-align: middle; }
 .unitgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
 .ucell { display: grid; justify-items: center; background: rgba(139, 106, 58, 0.1); border-radius: 8px; padding: 4px; font-size: 11px; font-weight: 600; }
 .ucell img { width: 36px; height: 36px; }

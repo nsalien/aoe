@@ -1875,6 +1875,19 @@ const actions = {
     if (n < 1) { toast('Kies een aantal.', 'err'); return; }
     act('/train', { unit: el.dataset.unit, count: n }, 'Training gestart');
   },
+  // een training annuleren (de hele opdracht, of met data-n zoveel troepen minder): alles komt terug
+  async trainCancel(el) {
+    const d = el.dataset;
+    const body = { key: d.key, id: Number(d.id), i: Number(d.i), unit: d.unit };
+    if (d.n) body.n = Number(d.n);
+    el.disabled = true;
+    const r = await act('/train/cancel', body);
+    if (r && r.cancel) {
+      const c = r.cancel;
+      const back = RES.filter((k) => c.refund[k] > 0).map((k) => `${UI.fmt(c.refund[k])} ${RES_NAMES[k].toLowerCase()}`).join(', ');
+      toast(`${c.n}× ${UNITS[c.unit].name} geannuleerd${back ? `: ${back} terug` : ''}.`, 'ok');
+    } else el.disabled = false;
+  },
   research(el) {
     act('/research', { id: el.dataset.id }, 'Onderzoek gestart');
   },

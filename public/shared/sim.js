@@ -4,7 +4,7 @@
 import {
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, CIV_IDS, CASTLE_LEVEL, AGES,
-  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TECHS, TECH_IDS, LOYALTY, SIZE_V, GREW,
+  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, GREW,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH,
 } from './rules.js';
 import {
@@ -2073,7 +2073,47 @@ export function doTrain(s, unit, n, now, speed, awayPop = 0, awayNobles = 0) {
   const q = s.queues[key];
   const lvl = u.queue === 'castle' ? bLevel(s, 'tc') - CASTLE_LEVEL + 1 : bLevel(s, u.building);
   const dur = unitTime(unit, lvl, speed);
-  q.push({ unit, n, done: 0, dur, start: q.length ? null : now });
+  s.qid = (s.qid || 0) + 1; // nummer van de opdracht: zo annuleer je de juiste, ook als de rij intussen opschoof
+  q.push({ id: s.qid, unit, n, done: 0, dur, start: q.length ? null : now });
+}
+
+// Een training annuleren. key = de wachtrij (gebouw, of 'castle'), id = de opdracht (oudere opdrachten zonder id: i = plaats
+// in de rij en unit moet kloppen), n = hoeveel (standaard alles wat nog moet komen). Je verliest er de nog niet afgewerkte
+// troepen van; wie al klaar is, blijft. De laatste in de rij gaan eerst: wie nu getraind wordt, gaat pas weg als je alles
+// annuleert. Annuleer je de opdracht die bezig was, dan begint de volgende in de rij meteen. Geeft terug wat je terugkrijgt.
+export function trainCancelRefund(unit, n) {
+  const out = {};
+  const u = UNITS[unit];
+  if (u && n > 0) for (const r of RES) if (u.cost[r]) out[r] = Math.floor(u.cost[r] * n * TRAIN_CANCEL.refund);
+  return out;
+}
+function findQueued(s, key, id, i, unit) {
+  const q = typeof key === 'string' && Object.hasOwn(s.queues, key) ? s.queues[key] : null;
+  if (!q) return null;
+  const idx = id ? q.findIndex((it) => it.id === id) : (q[i] && !q[i].id && q[i].unit === unit ? i : -1);
+  return idx < 0 ? null : { q, idx, it: q[idx] };
+}
+export function checkCancelTrain(s, key, id, i, unit, n) {
+  const f = findQueued(s, key, id, i, unit);
+  if (!f || f.it.n - f.it.done <= 0) return 'Deze training is al klaar.';
+  if (n !== undefined && n !== null && (!Number.isInteger(n) || n < 1)) return 'Ongeldig aantal.';
+  return null;
+}
+export function doCancelTrain(s, key, id, i, unit, n, now) {
+  const err = checkCancelTrain(s, key, id, i, unit, n);
+  if (err) throw new GameError(err);
+  const { q, idx, it } = findQueued(s, key, id, i, unit);
+  const left = it.n - it.done;
+  const k = n ? Math.min(n, left) : left;
+  if (k < left) it.n -= k;
+  else {
+    q.splice(idx, 1);
+    if (idx === 0 && q[0]) q[0].start = now;
+    if (!q.length) delete s.queues[key];
+  }
+  const refund = trainCancelRefund(it.unit, k);
+  addRes(s, refund);
+  return { unit: it.unit, n: k, refund };
 }
 
 export function doAssign(s, alloc, rally) {
