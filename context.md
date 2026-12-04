@@ -100,6 +100,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   Niet als er nog getraind wordt. Werkers boven de nieuwe plaatsen worden vrij.
 - **Ontslaan**: soldaten en dorpelingen die thuis zijn; plaats in de bevolking vrij, een kwart van de kosten terug; minstens
   5 dorpelingen blijven over (zie §7 punt 63 en 67).
+- **Training annuleren**: troepen en dorpelingen in de wachtrij; alle kosten terug (`TRAIN_CANCEL.refund` = 1, wat niet in de
+  opslag past gaat verloren). Per opdracht −1 of alles (zie §7 punt 90).
 - **Vondsten**: af en toe een schaap/eik/rotsblokken/goud rond je stad; een dorpeling oogst ze (`BONUS`).
 - **Karavanen** (markt, naar bondgenoten): max. 1000 per marktniveau, en naar eenzelfde speler **één karavaan per 8 uur**
   (echte tijd, ook voor bots; zie §7 punt 69).
@@ -950,6 +952,14 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     meer (ook niet in de API); kaartlabel, kaartje en paneel zeggen enkel 'De Wachters'. Blijft: de clan van de koning ziet zijn eigen
     garnizoen (`garrison`, `mine`), verkennen geeft een momentopname zoals bij elke stad, en een slag toont de legers. Geen
     nieuwsartikel (kleine wijziging). Test in `tests/hill.test.js`.
+90. **Training annuleren** (gevraagd 4/12: "zorg dat je troepen die bezig zijn met aan te maken, ook nog kunt cancellen").
+    In de kaart Training (stadsoverzicht en gebouwpaneel) heeft elke opdracht een knop **−1** (bij meer dan één) en een rood kruisje
+    (alles wat nog moet komen). `doCancelTrain` in `sim.js`, route `/train/cancel` (`key`, `id`, `n`). Elke opdracht krijgt bij
+    `doTrain` een nummer (`it.id`, teller `s.qid`), zodat de juiste geannuleerd wordt ook als de rij intussen opschoof; oudere
+    opdrachten zonder nummer gaan via plaats in de rij + soort. −1 haalt de laatste uit de opdracht (wie nu getraind wordt, loopt
+    door); alles annuleren van de opdracht vooraan laat de volgende meteen beginnen. Wie al klaar is, blijft. Alle kosten terug
+    (`TRAIN_CANCEL` in `rules.js`). Let op: zo kan je grondstoffen even 'parkeren' voor plunderaars (enkel zoveel als er plaats is
+    in je bevolking); verlaag `refund` als dat misbruikt wordt. Geen nieuwsartikel. Test in `tests/traincancel.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

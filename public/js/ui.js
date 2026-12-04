@@ -14,7 +14,7 @@ import {
   depositById, depLeft, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
-  maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
+  maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
@@ -821,10 +821,13 @@ function trainQueueHtml(app, queues) {
       const it = q[i];
       const startNext = i === 0 ? it.start + it.done * it.dur : t;
       const end = startNext + (it.n - it.done) * it.dur;
-      html += `<div class="qitem"><img src="${unitThumb(it.unit, app.data.team.color)}" alt="">
-        <div><div class="nm">${it.n - it.done}× ${UNITS[it.unit].name} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>
+      const left = it.n - it.done;
+      const ref = (n) => RES.filter((r) => UNITS[it.unit].cost[r]).map((r) => `${fmt(trainCancelRefund(it.unit, n)[r] || 0)} ${RES_NAMES[r].toLowerCase()}`).join(', ');
+      const qa = `data-key="${key}" data-id="${it.id || 0}" data-i="${i}" data-unit="${it.unit}" ${app.canAct ? '' : 'disabled'}`;
+      html += `<div class="qitem qcancel"><img src="${unitThumb(it.unit, app.data.team.color)}" alt="">
+        <div><div class="nm">${left}× ${UNITS[it.unit].name} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>
         ${i === 0 ? `<div class="small muted">volgende over ${timer(it.start + (it.done + 1) * it.dur)}</div>` : '<div class="small muted">wacht in de rij</div>'}</div>
-        ${timer(end)}</div>`;
+        ${timer(end)}<span class="qx">${left > 1 ? `<button class="btn small" data-action="trainCancel" data-n="1" ${qa} title="Eén minder (${ref(1)} terug)">−1</button>` : ''}<button class="btn small" data-action="trainCancel" ${qa} title="${left > 1 ? `Alle ${left} annuleren` : 'Annuleren'} (${ref(left)} terug)" aria-label="Annuleren">${icon('cross')}</button></span></div>`;
       t = end;
     }
   }

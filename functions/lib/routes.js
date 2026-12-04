@@ -20,7 +20,7 @@ import {
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
   townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit,
-  doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doMoveWalls, doBoat, doDismiss, VILL_JOBS,
+  doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan } from '../../public/shared/battle.js';
@@ -482,6 +482,16 @@ route('POST', '/train', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const away = await awayInfo(ctx.db, ctx.player.id);
   return townAction(ctx, (s) => doTrain(s, String(body.unit), int(body.count), ctx.now, ctx.world.speed, away.pop, away.nobles));
+});
+
+// een training annuleren: key = wachtrij, id = opdracht (oudere opdrachten: i + unit), n = hoeveel (leeg = alles wat nog moet komen)
+route('POST', '/train/cancel', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  const id = await myTown(ctx);
+  const n = body.n === undefined || body.n === null ? null : int(body.n, -1);
+  const { town, result } = await mutateTown(ctx.db, ctx.world, id, ctx.now,
+    (s) => doCancelTrain(s, String(body.key), int(body.id, 0), int(body.i, -1), String(body.unit || ''), n, ctx.now));
+  return json({ ok: true, state: town.state, cancel: result });
 });
 
 // troepen en dorpelingen ontslaan (thuis): plaats in de bevolking vrij, een deel van de kosten terug; niet tijdens een slag
