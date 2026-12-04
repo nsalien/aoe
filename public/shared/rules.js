@@ -671,8 +671,9 @@ export const HILL = {
   relicPrepMs: 2 * 3600000, // een verplaatsing vertrekt pas na 2 uur (aangekondigd aan iedereen)
   relicSpeed: 6, // tegels per uur (een relikwie onderweg naar een monument)
   chooseMs: 3600000, // zo lang kiest de koning (zonder eigen monument) het clanlid dat de relikwie krijgt
-  // het garnizoen van de Wachters: dubbel zo veel als een volle stad (400 bevolking) = 800 bevolking aan soldaten
-  garrison: { spear: 190, sword: 160, archer: 240, knight: 60, rider: 40, priest: 10 },
+  // het garnizoen van de Wachters bij een nieuwe heuvelstad: 400 troepen, een vol leger (een stad met stadscentrum niveau 5
+  // heeft 400 bevolking). Tot 4/12 was het 700 troepen (800 bevolking); elke heuvelstad bewaart haar eigen begin (hills.bot_start).
+  garrison: { spear: 110, sword: 90, archer: 140, knight: 35, rider: 20, priest: 5 },
   level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
   names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
 };
