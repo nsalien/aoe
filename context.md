@@ -223,8 +223,9 @@ minuut een bot aan de beurt als niemand online is.
 
 **Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u,
 daarna telkens 1 uur na het einde van een ronde, elk kwart van de kaart om beurten, ≥ 6 tegels van elke stad), bezet door de **Wachters**
-(**400 troepen** = een vol leger van een stad met stadscentrum 5, sinds 4/12 zie §7 punt 91; tot dan 700 troepen = 800 bevolking;
-muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug tot het begin van die heuvelstad; hoeveel er nog
+(**400 bevolking** aan soldaten = 350 troepen = een volle stad met stadscentrum 5, sinds 4/12 ook in de heuvelstad die er al was,
+zie §7 punt 91; tot dan 800 bevolking = 700 troepen; muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug tot het begin
+van die heuvelstad; hoeveel er nog
 zitten, toont het spel nergens: zie §7 punt 89). Wie het **laatste
 leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
 Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
@@ -961,14 +962,18 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     door); alles annuleren van de opdracht vooraan laat de volgende meteen beginnen. Wie al klaar is, blijft. Alle kosten terug
     (`TRAIN_CANCEL` in `rules.js`). Let op: zo kan je grondstoffen even 'parkeren' voor plunderaars (enkel zoveel als er plaats is
     in je bevolking); verlaag `refund` als dat misbruikt wordt. Geen nieuwsartikel. Test in `tests/traincancel.test.js`.
-91. **Heuvelstad met 400 Wachters** (gevraagd 4/12: "pas de bezetting van Kroonheuvel aan vanaf nu voor nieuwe Kroonheuvel, het is
-    te moeilijk nu. Vanaf nu 400 troepen. Dit is een vol leger met stadhuis level 5. Deel de update met iedereen").
-    - `HILL.garrison` = 400 troepen (zelfde verhouding als vroeger: 110 speer, 90 zwaard, 140 boog, 35 ridder, 20 ruiter, 5 priester;
-      ±455 bevolking). Een volle stad (tijdperk 5, 14 huizen niveau 5) heeft 400 bevolking.
-    - Enkel **nieuwe** heuvelsteden: elke heuvelstad bewaart haar begin in `hills.bot_start` (migratie `0019`, die gaf bestaande
-      heuvelsteden het oude garnizoen van 700). `botUnitsAt` groeit terug tot dat begin (niet tot `HILL.garrison`). `hillInfo` stuurt
-      `start` (hoeveel troepen bij het begin, niet hoeveel er nog zijn); het paneel en de hulp tonen dat getal.
-    - Nieuwsartikel nr. 25. Tests in `tests/hill.test.js` (400 bij een nieuwe, oude heuvelstad houdt 700).
+91. **Heuvelstad met 400 bevolking aan Wachters** (gevraagd 4/12: "pas de bezetting van Kroonheuvel aan vanaf nu voor nieuwe
+    Kroonheuvel, het is te moeilijk nu. Vanaf nu 400 troepen. Dit is een vol leger met stadhuis level 5. Deel de update met
+    iedereen"; meteen daarna verduidelijkt: "ik bedoel 400 capaciteit, niet per se 400 units. Dit is voor nieuwe heuvelsteden,
+    maar ook diegene die nu reeds bestaat wordt hier naar verzwakt").
+    - `HILL.garrison` = **400 bevolking** (de helft van vroeger: 95 speer, 80 zwaard, 120 boog, 30 ridder, 20 ruiter, 5 priester
+      = 350 troepen; ridders en ruiters tellen 2). Een volle stad (tijdperk 5, 14 huizen niveau 5) heeft 400 bevolking.
+    - Elke heuvelstad bewaart haar begin in `hills.bot_start` (migratie `0019`). Migratie `0020` gaf de actieve heuvelstad het
+      nieuwe garnizoen als begin: `botUnitsAt` houdt elke soort op hooguit dat begin, dus de Wachters vallen meteen terug
+      (wie al sneuvelde, blijft weg en groeit traag terug). Afgelopen rondes blijven ongewijzigd.
+    - `hillInfo` stuurt `start` = de bevolking bij het begin (`unitsPop`, niet hoeveel er nog zijn); paneel en hulp tonen dat.
+    - Nieuwsartikel nr. 26 (vervangt nr. 25, dat ±10 minuten online stond met '400 troepen, enkel nieuwe heuvelsteden'; het
+      nieuwe nummer zorgt dat wie 25 al las, het opnieuw als nieuw ziet). Tests in `tests/hill.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
