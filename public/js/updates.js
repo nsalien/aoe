@@ -13,21 +13,21 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
-    id: 25,
-    at: '2026-12-04T17:05:00+01:00',
+    id: 26,
+    at: '2026-12-04T17:09:00+01:00',
     tag: 'Koning van de Heuvel',
     icon: 'crown',
-    title: 'De heuvelstad wordt makkelijker: 400 Wachters in plaats van 700',
-    intro: 'De heuvelstad bleek te zwaar om in te nemen. Vanaf nu verdedigen de Wachters een nieuwe heuvelstad met <b>400 soldaten</b>: '
-      + 'een vol leger, zoveel als een volle stad met een stadscentrum op niveau 5.',
+    title: 'De heuvelstad wordt makkelijker: de Wachters zijn gehalveerd',
+    intro: 'De heuvelstad bleek te zwaar om in te nemen. Vanaf nu hebben de Wachters een leger van <b>400 bevolking</b>: '
+      + 'zoveel als een volle stad met een stadscentrum op niveau 5. Dat geldt meteen, ook voor de heuvelstad die nu op de kaart staat.',
     body: [
       {
         h: 'Wat verandert er?', icon: 'crown',
         ul: [
-          'Elke <b>nieuwe</b> heuvelstad begint met <b>400</b> Wachters in plaats van 700: speerdragers, zwaardvechters, boogschutters, ridders, ruiters en een paar priesters.',
+          'De Wachters hebben nog <b>400 bevolking</b> aan soldaten in plaats van 800: de helft van vroeger. Ridders en ruiters nemen 2 plaatsen in, dus dat zijn 350 soldaten.',
+          'Dat geldt <b>nu al</b> voor de heuvelstad op de kaart, en voor elke nieuwe heuvelstad. Wie daar al sneuvelde, blijft weg.',
           'Muur, torens en onderzoek blijven op het hoogste niveau, en wat sneuvelt groeit nog altijd heel traag terug (1% per uur), nooit boven die 400.',
-          'De heuvelstad die nu al op de kaart staat, verandert niet. De nieuwe regel geldt vanaf de volgende heuvelstad.',
-          'Tik op de heuvelstad op de kaart: je ziet daar met hoeveel soldaten de Wachters begonnen. Hoeveel er nog over zijn, blijft geheim.',
+          'Tik op de heuvelstad op de kaart: je ziet daar hoe groot het leger van de Wachters bij het begin was. Hoeveel er nog over zijn, blijft geheim.',
         ],
       },
       {
