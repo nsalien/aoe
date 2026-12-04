@@ -26,6 +26,7 @@ const BAKE = FX.LOW_POWER ? 0.9 : 1.25;
 // aanraakscherm (gsm, tablet): daar remt vaak de GPU, niet het rekenwerk (adaptQuality)
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
+const NIGHT_WIN = 6; // 's nachts: hooguit zoveel ramen gloed per tegel grondvlak (drawNightLights)
 const SPRITE_H = { tc: 120, tower: 115, monument: 130, barracks: 70, house: 60, workshop: 60, smithy: 70 };
 // gereedschap per soort werk
 const TOOL = { food: 'hoe', wood: 'axe', stone: 'pick', gold: 'pick' };
@@ -3424,9 +3425,14 @@ export class TownView {
       const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b));
       const spr = s3 || A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id);
       const k = s3 ? 1 : bScale(b);
-      for (const [lx, ly, r] of spr.lights || []) {
+      const lights = spr.lights || [];
+      // de gloed van de ramen telt op ('lighter'): een gebouw met veel ramen op weinig grond (Adelshof: 19-23 ramen op 1 tegel)
+      // werd één gele vlek. Samen hooguit zoveel gloed als NIGHT_WIN ramen per tegel.
+      const tiles = (BUILDINGS[b.type].size || 1) ** 2;
+      const dens = Math.min(1, (NIGHT_WIN * tiles) / Math.max(1, lights.length));
+      for (const [lx, ly, r] of lights) {
         const fl = 0.85 + Math.sin(t * 0.003 + lx * 3.1 + b.id) * 0.08;
-        FX.drawGlow(ctx, c.x + lx * k, c.y + ly * k, 9 * r, FX.WARM, night * fl * 0.85);
+        FX.drawGlow(ctx, c.x + lx * k, c.y + ly * k, 9 * r, FX.WARM, night * fl * 0.85 * dens);
       }
       if (b.type === 'smithy') FX.drawGlow(ctx, c.x + 4, c.y - 2, 26, FX.FIRE, night * (0.7 + Math.sin(t * 0.02) * 0.15));
       if (b.type === 'tc') FX.drawGlow(ctx, c.x + 6, c.y + 24, 40, FX.WARM, night * 0.45);
