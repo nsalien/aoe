@@ -1,8 +1,8 @@
 // Koning van de Heuvel (zie HILL in public/shared/rules.js en context.md).
 //
 // - Op een willekeurige plek (elk kwart van de kaart om beurten, minstens HILL.minDist van elke stad) verschijnt een volledig
-//   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 troepen, groeit traag
-//   terug tot het begin van die heuvelstad, hills.bot_start). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
+//   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 bevolking aan soldaten,
+//   groeit traag terug tot het begin van die heuvelstad, hills.bot_start). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
 // - Aanvallen komen hooguit om de HILL.attackGapMs aan (wachtrij: insertHillAttack, atomair in één INSERT). Wie het laatste
 //   leger in de stad verslaat, wordt koning: zijn overlevenden blijven als garnizoen (hill_troops). Clanleden sturen versterking.
 // - Elke clan krijgt tijd zolang ze de stad houdt (hills.times + held_since). In totaal HILL.holdMs in één ronde = een relikwie:
@@ -15,7 +15,7 @@
 import {
   HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue,
 } from '../../public/shared/rules.js';
-import { newTownState, bLevel, settleBuilds, GameError } from '../../public/shared/sim.js';
+import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
 import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf } from '../../public/shared/battle.js';
 import { generateTerrain, isBuildable, mulberry32 } from '../../public/shared/worldgen.js';
@@ -30,7 +30,7 @@ const addU = (a, b) => { const o = { ...(a || {}) }; for (const k of Object.keys
 function parseHill(r) {
   if (!r) return null;
   r.bot_units = J(r.bot_units, {});
-  r.bot_start = J(r.bot_start, null) || HILL.garrison; // het begingarnizoen van deze heuvelstad (oudere: 700 troepen)
+  r.bot_start = J(r.bot_start, null) || HILL.garrison; // het begingarnizoen van deze heuvelstad
   r.times = J(r.times, {});
   return r;
 }
@@ -884,7 +884,7 @@ export async function hillPublic(db, world, player, now) {
   const mineClan = !!(player && h.holder_team && h.holder_team === player.team_id);
   out.hill = {
     id: h.id, round: h.round, name: h.name, x: h.x, y: h.y, civ: h.civ, bot: !!h.bot, createdAt: h.created_at,
-    start: countUnits(h.bot_start), // hoeveel troepen de Wachters bij het begin hadden (niet hoeveel er nog zijn)
+    start: unitsPop(h.bot_start), // hoeveel bevolking aan soldaten de Wachters bij het begin hadden (niet hoeveel er nog zijn)
     king: king ? { id: king.id, name: king.name, teamId: king.team_id } : null, teamId: h.holder_team || null, since: h.held_since || null,
     endAt: hillEndAt(h), holdMs: HILL.holdMs,
     times: Object.entries(times).map(([id, ms]) => ({ teamId: Number(id), ms, name: (teams.get(Number(id)) || {}).name || '?', color: (teams.get(Number(id)) || {}).color || '#888' }))
