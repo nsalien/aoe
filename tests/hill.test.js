@@ -161,7 +161,10 @@ test('heuvelstad verschijnt op het afgesproken uur, met een countdown tot dan', 
   assert.equal(h.bot, true);
   assert.ok(!('guards' in h) && !h.garrison, 'niemand ziet hoeveel troepen er in de stad zitten');
   const row = w.one("SELECT * FROM hills WHERE status = 'active'");
-  assert.ok(sumUnits(botUnitsAt({ ...row, bot_units: JSON.parse(row.bot_units) }, Date.now())) >= 700, 'de Wachters: ±800 bevolking');
+  const parsed = { ...row, bot_units: JSON.parse(row.bot_units), bot_start: JSON.parse(row.bot_start) };
+  assert.equal(sumUnits(botUnitsAt(parsed, Date.now())), 400, 'de Wachters: een vol leger van 400 troepen');
+  assert.deepEqual(parsed.bot_start, HILL.garrison, 'het begin wordt bewaard');
+  assert.equal(h.start, 400, 'iedereen ziet hoe groot het leger bij het begin was');
   for (const t of map.data.towns) assert.ok(Math.hypot(t.x - h.x, t.y - h.y) >= HILL.minDist);
   const chat = await w.call('GET', '/chat?channel=world', null, w.P.Anna);
   assert.match(chat.data.messages.at(-1).text, /verschenen/);
@@ -335,6 +338,26 @@ test('de Wachters groeien traag terug, nooit boven hun begin', () => {
   assert.equal(u.archer, Math.min(HILL.garrison.archer, Math.floor(100 + HILL.garrison.archer * HILL.regrow * 10)));
   const full = botUnitsAt(h, 1000 * 3600000);
   assert.deepEqual(full, HILL.garrison);
+  assert.equal(sumUnits(HILL.garrison), 400, 'een nieuwe heuvelstad: 400 troepen');
+});
+
+test('een heuvelstad van vóór 4/12 houdt haar eigen begin (700 troepen), een nieuwe krijgt er 400', async () => {
+  // de migratie gaf bestaande heuvelsteden hun oude garnizoen als begin
+  const old = { spear: 190, sword: 160, archer: 240, knight: 60, rider: 40, priest: 10 };
+  const h = { bot: 1, bot_at: 0, bot_units: { spear: 100 }, bot_start: old };
+  assert.deepEqual(botUnitsAt(h, 1000 * 3600000), old, 'groeit terug tot 700, niet tot 400');
+  assert.equal(botUnitsAt(h, 10 * 3600000).spear, Math.floor(100 + 190 * HILL.regrow * 10));
+  const w = await world();
+  w.sql('UPDATE world SET hill_next = ?', Date.now() - 1);
+  await w.tick();
+  const id = w.one("SELECT id FROM hills WHERE status = 'active'").id;
+  w.sql('UPDATE hills SET bot_start = NULL, bot_units = ?, bot_at = ? WHERE id = ?', JSON.stringify(old), Date.now(), id);
+  w.db.raw.exec(readFileSync(new URL('../migrations/0019_hill_garrison.sql', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('UPDATE')).join('\n'));
+  const row = await activeHill(w.d1);
+  assert.deepEqual(row.bot_start, old);
+  assert.equal(sumUnits(botUnitsAt(row, Date.now() + 100 * 3600000)), 700);
+  const map = await w.call('GET', '/map', null, w.P.Anna);
+  assert.equal(map.data.hill.hill.start, 700);
 });
 
 test('bots: vallen een zwakke heuvelstad aan via de wachtrij, en versterken ze als hun clan ze houdt', async () => {

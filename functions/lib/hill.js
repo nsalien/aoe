@@ -1,8 +1,8 @@
 // Koning van de Heuvel (zie HILL in public/shared/rules.js en context.md).
 //
 // - Op een willekeurige plek (elk kwart van de kaart om beurten, minstens HILL.minDist van elke stad) verschijnt een volledig
-//   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: 800 bevolking aan soldaten, groeit traag
-//   terug). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
+//   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 troepen, groeit traag
+//   terug tot het begin van die heuvelstad, hills.bot_start). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
 // - Aanvallen komen hooguit om de HILL.attackGapMs aan (wachtrij: insertHillAttack, atomair in één INSERT). Wie het laatste
 //   leger in de stad verslaat, wordt koning: zijn overlevenden blijven als garnizoen (hill_troops). Clanleden sturen versterking.
 // - Elke clan krijgt tijd zolang ze de stad houdt (hills.times + held_since). In totaal HILL.holdMs in één ronde = een relikwie:
@@ -30,6 +30,7 @@ const addU = (a, b) => { const o = { ...(a || {}) }; for (const k of Object.keys
 function parseHill(r) {
   if (!r) return null;
   r.bot_units = J(r.bot_units, {});
+  r.bot_start = J(r.bot_start, null) || HILL.garrison; // het begingarnizoen van deze heuvelstad (oudere: 700 troepen)
   r.times = J(r.times, {});
   return r;
 }
@@ -42,13 +43,14 @@ export async function loadHill(db, id) {
   return parseHill(await db.prepare('SELECT * FROM hills WHERE id = ?').bind(id).first());
 }
 
-// het garnizoen van de Wachters op tijdstip t (groeit traag terug, nooit boven het begin)
+// het garnizoen van de Wachters op tijdstip t (groeit traag terug, nooit boven het begin van deze heuvelstad)
 export function botUnitsAt(h, t) {
   if (!h || !h.bot) return {};
   const hrs = Math.max(0, (t - h.bot_at) / 3600000);
+  const begin = h.bot_start || HILL.garrison;
   const out = {};
-  for (const k of Object.keys(HILL.garrison)) {
-    const start = HILL.garrison[k];
+  for (const k of Object.keys(begin)) {
+    const start = begin[k];
     const n = Math.min(start, Math.floor((h.bot_units[k] || 0) + start * HILL.regrow * hrs));
     if (n > 0) out[k] = n;
   }
@@ -342,9 +344,9 @@ async function spawnHill(db, world, now) {
   const civ = CIV_IDS[(world.seed + round * 7) % CIV_IDS.length];
   const name = HILL.names[(round - 1) % HILL.names.length];
   const r = await db.prepare(
-    `INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_at, times, last_at, created_at)
-     SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, '{}', 0, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
-  ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), now, now).run();
+    `INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_start, bot_at, times, last_at, created_at)
+     SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
+  ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now).run();
   if (!r.meta.changes) return null;
   await herald(db, now, 'spawn', `${name} is verschenen op (${spot.x}, ${spot.y})! De Wachters verdedigen de stad met een enorm leger. `
     + `Wie hun laatste leger verslaat, wordt koning. Een clan die de stad in totaal 24 uur houdt, verdient een relikwie.`, true);
@@ -882,6 +884,7 @@ export async function hillPublic(db, world, player, now) {
   const mineClan = !!(player && h.holder_team && h.holder_team === player.team_id);
   out.hill = {
     id: h.id, round: h.round, name: h.name, x: h.x, y: h.y, civ: h.civ, bot: !!h.bot, createdAt: h.created_at,
+    start: countUnits(h.bot_start), // hoeveel troepen de Wachters bij het begin hadden (niet hoeveel er nog zijn)
     king: king ? { id: king.id, name: king.name, teamId: king.team_id } : null, teamId: h.holder_team || null, since: h.held_since || null,
     endAt: hillEndAt(h), holdMs: HILL.holdMs,
     times: Object.entries(times).map(([id, ms]) => ({ teamId: Number(id), ms, name: (teams.get(Number(id)) || {}).name || '?', color: (teams.get(Number(id)) || {}).color || '#888' }))

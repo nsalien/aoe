@@ -2101,7 +2101,7 @@ export function helpHtml(w, peaceEnd) {
     ${Math.round(LOYALTY.minScore * 100)}% van jouw punten. Een vazal doet niet mee om de heuvelstad.</p>
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
-    dubbel zo veel soldaten als een volle stad, achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
+    een vol leger van <b>${Object.values(HILL.garrison).reduce((a, b) => a + b, 0)} soldaten</b> (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.</p>
     <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen.</li>
     <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
@@ -2287,7 +2287,7 @@ export function hillPanelHtml(app, h) {
     <div><h2>${icon('crown')} ${esc(h.name)}</h2><div class="lvl">Koning van de Heuvel · ronde ${h.round}</div>
     <div class="small muted">Positie (${h.x}, ${h.y}) · ${dist.toFixed(1)} tegels</div></div></div>`;
   if (h.bot) {
-    html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">Een groot leger (bij het begin dubbel zo veel als een volle stad), achter een muur van niveau ${HILL.level},
+    html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">Een groot leger (bij het begin ${h.start || Object.values(HILL.garrison).reduce((a, b) => a + b, 0)} soldaten), achter een muur van niveau ${HILL.level},
       4 torens en al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Hoeveel er nog over zijn, weet niemand.
       Werk samen met je clan: wie het <b>laatste</b> leger verslaat, wordt koning.</p></div>`;
   } else if (h.king) {
