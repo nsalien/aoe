@@ -13,6 +13,33 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 25,
+    at: '2026-12-04T17:05:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'crown',
+    title: 'De heuvelstad wordt makkelijker: 400 Wachters in plaats van 700',
+    intro: 'De heuvelstad bleek te zwaar om in te nemen. Vanaf nu verdedigen de Wachters een nieuwe heuvelstad met <b>400 soldaten</b>: '
+      + 'een vol leger, zoveel als een volle stad met een stadscentrum op niveau 5.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'crown',
+        ul: [
+          'Elke <b>nieuwe</b> heuvelstad begint met <b>400</b> Wachters in plaats van 700: speerdragers, zwaardvechters, boogschutters, ridders, ruiters en een paar priesters.',
+          'Muur, torens en onderzoek blijven op het hoogste niveau, en wat sneuvelt groeit nog altijd heel traag terug (1% per uur), nooit boven die 400.',
+          'De heuvelstad die nu al op de kaart staat, verandert niet. De nieuwe regel geldt vanaf de volgende heuvelstad.',
+          'Tik op de heuvelstad op de kaart: je ziet daar met hoeveel soldaten de Wachters begonnen. Hoeveel er nog over zijn, blijft geheim.',
+        ],
+      },
+      {
+        h: 'Wat betekent dat voor jou?', icon: 'swords',
+        ul: [
+          'Met je clan samen is de heuvelstad nu goed haalbaar. Stuur jullie legers kort na elkaar: er komt hooguit om de 15 minuten een aanval aan.',
+          'Ook de computerspelers rekenen met de kleinere bezetting: verwacht dat zij ook sneller een poging wagen.',
+        ],
+      },
+    ],
+  },
+  {
     id: 24,
     at: '2026-12-03T18:45:00+01:00',
     tag: 'Computerspelers',
