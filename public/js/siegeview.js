@@ -623,6 +623,8 @@ export class SiegeView extends TownView {
       // soort: zwaard, boog, hoefijzer of ram
       this.glyph(ctx, UNITS[r.k] && UNITS[r.k].support ? 'sup' : role(r.k), x - bw / 2 + 10, by + bh / 2, r.st === 'rout' ? '#5a4a3a' : '#fff');
       // bij een priester: een gouden zonnetje boven de vlag (minder moedverlies, vlucht later)
+      // bang voor een olifant: een rood bolletje links boven de vlag (minder verdediging, sneller moedverlies)
+      if (r.fear && r.st !== 'rout') { ctx.fillStyle = '#d2412f'; ctx.strokeStyle = 'rgba(60,10,6,0.85)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x - bw / 2 + 3, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       if (r.bl && r.st !== 'rout') { ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = 'rgba(90,60,10,0.8)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x + bw / 2 + 1, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       ctx.fillStyle = r.st === 'rout' ? '#5a4a3a' : '#fff'; ctx.fillText(String(g.n), x + 7, by + bh / 2 + 0.5);
       // levens
