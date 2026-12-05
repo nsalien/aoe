@@ -5,13 +5,15 @@ import * as FIG from './figures.js';
 import { TownView } from './town.js';
 import { isoFns } from './iso.js';
 import { UNITS } from '../shared/rules.js';
+import { soldierOpts, lookOf } from './troops.js';
 import { tileOf } from '../shared/territory.js';
-import { FB, nav, inZone, cellOf, isRangedK, mobile } from '../shared/fieldbattle.js';
+import { FB, nav, inZone, cellOf, isRangedK, mobile, role, aliveN } from '../shared/fieldbattle.js';
 
 const { toWorld, toGrid } = isoFns(A.TW, A.TH);
 const TAU = Math.PI * 2;
 const isCav = (k) => UNITS[k] && UNITS[k].type === 'cav';
 const EMPTY_V = { idle: 0, food: 0, wood: 0, stone: 0, gold: 0 };
+const PAL_DROP = 5; // zoveel pixels staat wie op een palissade staat lager dan de punten van de palen
 
 // de stad zoals TownView ze verwacht (zonder dorpelingen, soldaten of oorlogsmist)
 function fakeTown(v) {
@@ -132,14 +134,105 @@ export class SiegeView extends TownView {
     return L >= 3 ? 16 + L * 2 : 15;
   }
 
-  // staat deze eenheid (op dit moment, op het scherm) op de muur?
+  // staat deze eenheid (op dit moment, op het scherm) op de muur? (de verdediger, of een aanvaller die na een bres
+  // naar boven klom)
   zOf(u, p) {
-    if (u.s !== 1 || !mobile(u)) return 0;
+    if (!mobile(u)) return 0;
     const st = this.bv.state;
     const c = cellOf(st, p.x, p.y);
     if (c < 0) return 0;
     const nv = nav(st);
-    return nv.p1[c] === 3 ? this.wallZ() : 0;
+    return (u.s ? nv.p1 : nv.p0)[c] === 3 ? this.wallZ() : 0;
+  }
+
+  // muur- en poorttegels die nog staan (per slag en per verandering aan de muren)
+  wallTiles() {
+    const st = this.bv.state;
+    const key = `${st.t0}|${st.nv}`;
+    if (this._wt && this._wtKey === key) return this._wt;
+    const m = new Map();
+    for (const w of st.walls) if (w.hp > 0) m.set(`${w.i},${w.j}`, w.g ? 2 : 1);
+    this._wt = m; this._wtKey = key;
+    return m;
+  }
+
+  // De muur is maar 0,18 tegel breed (een weergang met kantelen langs beide kanten), maar soldaten staan in het
+  // slagveld verspreid over de hele tegel. Wie op de muur staat, tekenen we daarom midden op de weergang, langs de
+  // richting van de muur ('x' of 'y'). Ook gebruikt om op een soldaat te tikken.
+  wallSpot(x, y) {
+    const W = this.wallTiles();
+    const i = Math.floor(x); const j = Math.floor(y); const cx = i + 0.5; const cy = j + 0.5;
+    const ex = W.has(`${i + 1},${j}`) || W.has(`${i - 1},${j}`); const ey = W.has(`${i},${j + 1}`) || W.has(`${i},${j - 1}`);
+    const ax = ex && ey ? (Math.abs(x - cx) >= Math.abs(y - cy) ? 'x' : 'y') : ey ? 'y' : 'x';
+    return ax === 'x' ? { x, y: cy, ax, i, j } : { x: cx, y, ax, i, j };
+  }
+
+  // waar en hoe hoog een soldaat getekend wordt; smooth = vloeiend op- en afklimmen (enkel bij het tekenen)
+  drawPos(u, p, smooth = false) {
+    const z = smooth ? this.zSmooth(u, p) : this.zOf(u, p);
+    if (z <= 0) return { x: p.x, y: p.y, z: 0, ax: null, f: 0 };
+    const sp = this.wallSpot(p.x, p.y);
+    const f = Math.min(1, z / this.wallZ());
+    return { x: p.x + (sp.x - p.x) * f, y: p.y + (sp.y - p.y) * f, z, ax: sp.ax, f, i: sp.i, j: sp.j };
+  }
+
+  // De voorste kantelen van een stenen muur staan vóór de benen van wie op de weergang staat: we tekenen de soldaat
+  // daar niet (gaten in het knipgebied), zodat de kantelen van het muurbeeld zichtbaar blijven. Zelfde maten als
+  // wallScene in models3d.js: kantelen 0,06 breed om de 0,12, 0,1 hoog (3,9 px), aan de rand van de 0,18 brede muur.
+  clipMerlons(ctx, d, x, y) {
+    const W = this.wallTiles();
+    const H = this.wallZ(); const top = H + 3.9;
+    const c = d.ax === 'x' ? d.j + 0.5 : d.i + 0.5; // midden van de muur (dwars)
+    const t = d.ax === 'x' ? d.i + 0.5 : d.j + 0.5; // midden van de tegel (langs)
+    const pos = d.ax === 'x' ? d.x : d.y;
+    const tile = (k) => (d.ax === 'x' ? W.get(`${d.i + k},${d.j}`) : W.get(`${d.i},${d.j + k}`));
+    // het muurstuk onder de soldaat: van het midden van deze tegel verder, of van het midden van de vorige tegel
+    let a0;
+    if (pos >= t) { if (!tile(1) || tile(1) === 2) return false; a0 = t; } else { const pv = tile(-1); if (!pv) return false; a0 = t - 1 + (pv === 2 ? 0.34 : 0); }
+    const f0 = c + 0.09 - 0.035; const f1 = c + 0.09 + 0.012; // de rij kantelen aan de voorkant
+    ctx.beginPath();
+    ctx.rect(x - 60, y - 90, 120, 110);
+    let any = false;
+    for (let k = 0; k < 10; k++) {
+      const m0 = a0 + k * 0.12; const m1 = m0 + 0.06;
+      if (m0 > pos + 0.4) break;
+      if (m1 < pos - 0.4) continue;
+      // omtrek van het blokje [x0,x1] x [y0,y1] x [H,top] zoals de camera het ziet (zeshoek)
+      const [x0, x1, y0, y1] = d.ax === 'x' ? [m0, m1, f0, f1] : [f0, f1, m0, m1];
+      const pts = [A.P(x0, y1, H), A.P(x1, y1, H), A.P(x1, y0, H), A.P(x1, y0, top), A.P(x0, y0, top), A.P(x0, y1, top)];
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let q = 1; q < pts.length; q++) ctx.lineTo(pts[q][0], pts[q][1]);
+      ctx.closePath();
+      any = true;
+    }
+    if (any) ctx.clip('evenodd');
+    return any;
+  }
+
+  // Een houten palissade (muur niveau 1-2) is een rij puntige palen: wie erop staat, staat op een looprichel net onder
+  // de punten. We tekenen hem iets lager (PAL_DROP) en enkel boven de lijn van de palen, zodat zijn benen erachter zitten.
+  clipPalisade(ctx, d) {
+    const H = this.wallZ() - 1;
+    const pos = d.ax === 'x' ? d.x : d.y; const c = d.ax === 'x' ? d.j + 0.5 : d.i + 0.5;
+    const P = (a) => (d.ax === 'x' ? A.P(a, c, H) : A.P(c, a, H));
+    const a = P(pos - 1.2); const b = P(pos + 1.2);
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b[0], b[1] - 120); ctx.lineTo(a[0], a[1] - 120); ctx.closePath();
+    ctx.clip();
+    return true;
+  }
+
+  // hoogte op het scherm, vloeiend: wie de muur op- of afgaat, klimt zichtbaar (in plaats van te springen)
+  zSmooth(u, p) {
+    if (!this.zs) this.zs = new Map();
+    const o = this.zs.get(u.id);
+    const zt = u.hp > 0 ? this.zOf(u, p) : o ? o.z : 0; // wie op de muur sneuvelt, valt daar
+    const tnow = performance.now();
+    if (!o || tnow - o.at > 500) { this.zs.set(u.id, { z: zt, at: tnow }); return zt; }
+    const step = ((tnow - o.at) / 1000) * 70; // ±70 pixels per seconde naar boven of beneden
+    o.z = o.z < zt ? Math.min(zt, o.z + step) : Math.max(zt, o.z - step);
+    o.at = tnow;
+    return o.z;
   }
 
   // ---------- onder de troepen: opstelplaats, plein, looplijnen ----------
@@ -193,25 +286,32 @@ export class SiegeView extends TownView {
       ctx.beginPath(); ctx.ellipse(P.x, P.y, rx + 4, ry + 2, 0, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, st.cap / FB.capMs)); ctx.stroke();
     }
     ctx.restore();
-    // looplijnen van de gekozen troepen
-    if (bv.sel.size) {
-      ctx.save(); ctx.setLineDash([4, 5]); ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(255,240,180,0.55)';
-      const goals = new Map();
+    // gekozen regimenten op weg: hun route, de plaatsen waar ze komen te staan en hun richting (zoals in Rome: Total War)
+    if (bv.sel.size && st.regs) {
+      ctx.save();
       for (const id of bv.sel) {
-        const u = bv.unit(id);
-        if (!u || u.hp <= 0 || !u.path || !u.path.length) continue;
-        const p = bv.pos(u); const a = toWorld(p.x, p.y);
+        const r = st.regs[id - 1];
+        if (!r || r.st !== 'move' || r.gx == null) continue;
+        const list = st.units.filter((u) => u.sq === id && u.hp > 0);
+        if (!list.length) continue;
+        ctx.setLineDash([4, 5]); ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(255,240,180,0.55)';
+        const a = toWorld(r.x, r.y);
         ctx.beginPath(); ctx.moveTo(a.x, a.y);
-        for (const q of u.path) { const b = toWorld(q[0], q[1]); ctx.lineTo(b.x, b.y); }
-        ctx.stroke();
-        const end = u.path[u.path.length - 1];
-        goals.set(`${Math.round(end[0] * 2)},${Math.round(end[1] * 2)}`, end);
+        for (const q of r.path || []) { const b = toWorld(q[0], q[1]); ctx.lineTo(b.x, b.y); }
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(150,240,120,0.42)'; ctx.strokeStyle = 'rgba(40,90,20,0.5)'; ctx.lineWidth = 0.8;
+        for (const u of list) { const h = toWorld(u.hx, u.hy); ctx.beginPath(); ctx.ellipse(h.x, h.y, 4.5, 2.2, 0, 0, TAU); ctx.fill(); ctx.stroke(); }
+        this.arrow(ctx, r.gx, r.gy, r.fx, r.fy, 1.6, 'rgba(150,240,120,0.85)');
       }
-      ctx.setLineDash([]);
-      for (const g of goals.values()) {
-        const b = toWorld(g[0], g[1]);
-        ctx.fillStyle = 'rgba(150,240,120,0.5)'; ctx.beginPath(); ctx.ellipse(b.x, b.y, 4, 2, 0, 0, TAU); ctx.fill();
-      }
+      ctx.restore();
+    }
+    // de lijn die je nu trekt: waar de formatie komt en waar ze naartoe kijkt
+    const dg = bv.drag;
+    if (dg) {
+      const a = toWorld(dg.ax, dg.ay); const b = toWorld(dg.bx, dg.by);
+      ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,225,110,0.9)'; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      this.arrow(ctx, (dg.ax + dg.bx) / 2, (dg.ay + dg.by) / 2, dg.fx, dg.fy, 2, 'rgba(255,225,110,0.95)');
       ctx.restore();
     }
     // waar je net een bevel gaf
@@ -222,6 +322,15 @@ export class SiegeView extends TownView {
       ctx.strokeStyle = m.attack ? `rgba(230,60,40,${1 - f})` : m.warn ? `rgba(255,170,40,${1 - f})` : `rgba(150,240,120,${1 - f})`;
       ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y, 8 + f * 18, 4 + f * 9, 0, 0, TAU); ctx.stroke();
     }
+  }
+
+  // een pijl op de grond vanaf tegel (x, y) in richting (fx, fy)
+  arrow(ctx, x, y, fx, fy, len, color) {
+    const a = toWorld(x, y); const b = toWorld(x + fx * len, y + fy * len);
+    const dx = b.x - a.x; const dy = b.y - a.y; const d = Math.hypot(dx, dy) || 1; const ux = dx / d; const uy = dy / d;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x - ux * 6, b.y - uy * 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux * 10 - uy * 6, b.y - uy * 10 + ux * 6); ctx.lineTo(b.x - ux * 10 + uy * 6, b.y - uy * 10 - ux * 6); ctx.closePath(); ctx.fill();
   }
 
   // ---------- de troepen tussen de gebouwen ----------
@@ -253,10 +362,11 @@ export class SiegeView extends TownView {
       }
       if (u.hp <= 0 && (u.died == null || bt - u.died > 6000)) continue;
       const p = bv.pos(u);
-      const w = toWorld(p.x, p.y);
-      if (!inView(w)) continue;
-      const z = u.hp > 0 ? this.zOf(u, p) : 0;
-      items.push({ depth: p.x + p.y + (z ? 1.9 : 0), kind: 'x', draw: (ctx) => this.drawUnit(ctx, u, p, w, z, t, bt) });
+      if (!inView(toWorld(p.x, p.y))) continue;
+      const d = this.drawPos(u, p, true);
+      const w = toWorld(d.x, d.y);
+      // op de muur: net na het muurstuk waarop hij staat (wie op de grond vóór de muur staat, komt er nog vóór)
+      items.push({ depth: d.x + d.y + (d.z ? 0.8 : 0), kind: 'x', draw: (ctx) => this.drawUnit(ctx, u, p, w, d.z, t, bt, d) });
     }
   }
 
@@ -272,9 +382,10 @@ export class SiegeView extends TownView {
     if (age < 5000) A.smoke(ctx, c.x, c.y - 6, this.frameT, seed, 0.9);
   }
 
-  drawUnit(ctx, u, p, w, z, t, bt) {
+  drawUnit(ctx, u, p, w, z, t, bt, d = null) {
     const bv = this.bv;
-    const x = w.x; const y = w.y - z;
+    const pal = !!(d && d.ax && d.f >= 0.95 && (bv.state.wallL || 1) < 3); // op een palissade: achter de punten
+    const x = w.x; const y = w.y - z + (pal ? PAL_DROP : 0);
     const color = this.colors[u.s];
     // richting: loopt hij naar links of rechts op het scherm, of kijkt hij naar zijn doelwit?
     const lw = this.lastW.get(u.id);
@@ -282,9 +393,11 @@ export class SiegeView extends TownView {
     const moving = u.hp > 0 && lw && Math.abs(lw.x - w.x) + Math.abs(lw.y - w.y) > 0.12;
     let dir = this.dirs.get(u.id) || (u.s ? -1 : 1);
     const tg = u.tg != null ? bv.unit(u.tg) : null;
+    const reg = u.sq && bv.state.regs ? bv.state.regs[u.sq - 1] : null;
     if (moving && Math.abs(lw.x - w.x) > 0.06) dir = w.x > lw.x ? 1 : -1;
     else if (tg) dir = toWorld(tg.x, tg.y).x >= w.x ? 1 : -1;
-    else if (u.tw >= 0 && bv.state.walls[u.tw]) dir = toWorld(bv.state.walls[u.tw].i + 0.5, bv.state.walls[u.tw].j + 0.5).x >= w.x ? 1 : -1;
+    else if (reg && reg.st === 'wall' && bv.state.walls[reg.tw]) dir = toWorld(bv.state.walls[reg.tw].i + 0.5, bv.state.walls[reg.tw].j + 0.5).x >= w.x ? 1 : -1;
+    else if (reg && Math.abs(reg.fx - reg.fy) > 0.15) dir = reg.fx - reg.fy > 0 ? 1 : -1;
     this.dirs.set(u.id, dir);
     if (u.hp <= 0) {
       const a = Math.min(1, (bt - u.died) / 6000);
@@ -295,19 +408,37 @@ export class SiegeView extends TownView {
       return;
     }
     const cav = isCav(u.k);
-    // kleur van de kant onder de voeten, ring rond selectie en doelwit
-    ctx.fillStyle = color; ctx.globalAlpha = 0.38;
-    ctx.beginPath(); ctx.ellipse(x, y + 0.5, cav ? 10 : 7, cav ? 4.6 : 3.4, 0, 0, TAU); ctx.fill();
+    // kleur van de kant onder de voeten, ring rond selectie en doelwit. Op de muur: een smalle streep op de weergang
+    // (in de richting van de muur), met een donkere schaduw van de voeten, zodat je ziet dat hij erop staat.
+    const up = d && d.ax && d.f > 0.6;
+    const rot = up ? (d.ax === 'x' ? 0.4636 : -0.4636) : 0; // richting van de muur op het scherm (atan(1/2))
+    const ring = (rx, ry) => { ctx.beginPath(); if (up) ctx.ellipse(x, y + 0.3, rx * 1.05, Math.max(1.4, ry * 0.42), rot, 0, TAU); else ctx.ellipse(x, y + 0.5, rx, ry, 0, 0, TAU); };
+    // op een stenen muur staan de voorste kantelen vóór zijn voeten (en vóór de streep op de weergang); op een palissade
+    // de palen vóór zijn benen
+    let clip = up && d.f >= 0.95;
+    if (clip) { ctx.save(); if (!(pal ? this.clipPalisade(ctx, d) : this.clipMerlons(ctx, d, x, y))) { ctx.restore(); clip = false; } }
+    if (up) { ctx.fillStyle = 'rgba(20,12,4,0.55)'; ctx.beginPath(); ctx.ellipse(x, y + 0.4, 4.2, 1.5, rot, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = color; ctx.globalAlpha = up ? 0.75 : 0.38;
+    ring(cav ? 10 : 7, cav ? 4.6 : 3.4); ctx.fill();
     ctx.globalAlpha = 1;
-    if (bv.sel.has(u.id)) { ctx.strokeStyle = 'rgba(255,228,90,0.95)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(x, y + 0.5, cav ? 12 : 9, cav ? 5.6 : 4.4, 0, 0, TAU); ctx.stroke(); }
-    if (bv.hoverU === u || bv.targets.has(u.id)) { ctx.strokeStyle = 'rgba(235,60,40,0.95)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(x, y + 0.5, 11, 5, 0, 0, TAU); ctx.stroke(); }
+    if (bv.isSel(u)) { ctx.strokeStyle = 'rgba(255,228,90,0.95)'; ctx.lineWidth = 1.8; ring(cav ? 12 : 9, cav ? 5.6 : 4.4); ctx.stroke(); }
+    if (bv.hoverU === u || bv.targets.has(u.id)) { ctx.strokeStyle = 'rgba(235,60,40,0.95)'; ctx.lineWidth = 1.8; ring(11, 5); ctx.stroke(); }
     const age = bt - (u.at ?? -1e9);
     const swing = u.at >= 0 && age >= 0 && age < 340 && !isRangedK(u.k) ? Math.sin((age / 340) * Math.PI) : 0;
     const lx = swing ? dir * swing * 3 : 0;
-    this.figure(ctx, u, x + lx, y, t, moving || swing > 0, dir, color);
+    // aanvalsbeweging: fase in de cyclus tussen twee slagen (0 = de slag of het schot); wacht hij nog, dan in de aanslag
+    let atk = null;
+    if (!moving && FIG.hasAttackAnim(u.k)) {
+      const tk = bv.state.tk && bv.state.tk[u.s];
+      const R = ((UNITS[u.k] && UNITS[u.k].rate) || 1500) * (isRangedK(u.k) && tk && tk.volley ? 0.85 : 1);
+      if (u.at != null && u.at >= 0 && age >= 0 && age < R) atk = age / R;
+      else if (u.tg != null || (reg && reg.eng)) atk = FIG.attackReady(u.k);
+    }
+    this.figure(ctx, u, x + lx, y, t, moving || (swing > 0 && atk == null), dir, color, atk);
+    if (clip) ctx.restore();
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
-    const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' ? 28 : 32;
+    const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' ? 30 : 32;
     if (u.hp < max - 0.01) {
       const bw = u.k === 'elephant' ? 20 : 13;
       const frac = Math.max(0, u.hp / max);
@@ -317,23 +448,39 @@ export class SiegeView extends TownView {
     }
   }
 
-  figure(ctx, u, x, y, t, moving, dir, team) {
+  // uitzicht van de troepen van een kant: smidse (st.ma / st.md) en onderzoek (st.tk)
+  sideLook(side) {
+    const st = this.bv.state;
+    if (!this._looks || this._looksOf !== st.t0) {
+      this._looksOf = st.t0;
+      const sm = (m) => Math.round(((m || 1) - 1) / 0.05);
+      this._looks = [lookOf(sm(st.ma), st.tk && st.tk[0]), lookOf(sm(st.md), st.tk && st.tk[1])];
+    }
+    return this._looks[side];
+  }
+
+  figure(ctx, u, x, y, t, moving, dir, team, atk = null) {
     const k = u.k;
-    const o = { s: 1.05, team, phase: t * 0.012 + u.id, walking: moving };
+    const o = { s: 1.05, team, phase: t * 0.012 + u.id, walking: moving, attack: atk };
     const flip = dir < 0;
     if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
     if (k === 'stonethrower') A.stoneThrower(ctx, x, y, 0.8, t);
+    else if (k === 'catapult') A.catapult(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk, fire: !!(this.bv.state.tk && this.bv.state.tk[u.s] && this.bv.state.tk[u.s].firestones) });
     else if (k === 'barbarian') A.person(ctx, x, y, { ...o, body: u.id % 2 ? '#4f3a2a' : '#5b4636', weapon: u.id % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.id % 3), team: null });
     else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' });
     else if (!FIG.uniqueUnit(ctx, k, x, y, o)) {
-      switch (k) {
-        case 'spear': A.person(ctx, x, y, { ...o, body: '#7b5a3a', helmet: '#8e959f', weapon: 'spear' }); break;
-        case 'sword': A.person(ctx, x, y, { ...o, body: '#5b6b85', helmet: '#aab1bb', armor: true, weapon: 'sword' }); break;
-        case 'archer': A.person(ctx, x, y, { ...o, body: '#4f7a3a', hat: '#3f5a2a', weapon: 'bow' }); break;
-        case 'scout': A.horseman(ctx, x, y, { s: 0.8, team, body: '#8a6a43', horse: '#a0703c', hat: '#6b4a2b', walking: moving, phase: o.phase }); break;
-        case 'rider': A.horseman(ctx, x, y, { s: 0.85, team, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear', horse: '#7b4f2c', walking: moving, phase: o.phase }); break;
-        case 'knight': A.horseman(ctx, x, y, { s: 0.9, team, body: '#9aa1ab', helmet: '#c9ced6', armor: true, weapon: 'spear', horse: '#3d3530', walking: moving, phase: o.phase }); break;
-        case 'ram': A.ram(ctx, x, y, 0.9); break;
+      const look = soldierOpts(k, this.sideLook(u.s));
+      if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: moving, phase: o.phase, attack: atk });
+      else if (look) A.person(ctx, x, y, { ...o, ...look });
+      else switch (k) {
+        case 'ram': {
+          if (A.ram(ctx, x, y, 1.35, { team, walking: moving, phase: o.phase, attack: atk })) break; // 3D: vaandel in teamkleur zit erop
+          // vlaggetje in de kleur van zijn kant op het dak
+          const fx = x - 1.35; const fy = y - 19 * 1.35;
+          ctx.strokeStyle = '#3e2a18'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 9); ctx.stroke();
+          ctx.fillStyle = team; ctx.beginPath(); ctx.moveTo(fx, fy - 9); ctx.lineTo(fx + 7, fy - 7); ctx.lineTo(fx, fy - 5); ctx.closePath(); ctx.fill();
+          break;
+        }
         default: A.person(ctx, x, y, o);
       }
     }
@@ -347,24 +494,37 @@ export class SiegeView extends TownView {
     const bt = now - st.t0;
     for (const u of st.units) {
       // schoten van schutters, torens en stenenwerpers
-      if (u.at != null && u.at >= 0 && (isRangedK(u.k) || u.k === 'stonethrower') && (u.hp > 0 || u.k === 'tower')) {
-        const fly = u.k === 'stonethrower' ? 650 : 420;
+      const art = u.k === 'stonethrower' || u.k === 'catapult';
+      const burn = u.k === 'catapult' && st.tk && st.tk[u.s] && st.tk[u.s].firestones;
+      if (u.at != null && u.at >= 0 && (isRangedK(u.k) || art) && (u.hp > 0 || u.k === 'tower')) {
+        const fly = u.k === 'catapult' ? 900 : art ? 650 : 420; // de katapult schiet van ver: een lange, hoge boog
         const age = bt - u.at;
         if (age >= 0 && age <= fly) {
-          const p = u.k === 'tower' ? { x: u.x, y: u.y } : bv.pos(u);
+          const p = u.k === 'tower' ? { x: u.x, y: u.y, z: 0 } : this.drawPos(u, bv.pos(u)); // op de muur: vanaf de weergang
           const a = toWorld(p.x, p.y); const b = toWorld(u.ax, u.ay);
-          const ay = a.y - (u.k === 'tower' ? 70 : 16 + this.zOf(u, p)); const by = b.y - 10;
+          const ay = a.y - (u.k === 'tower' ? 70 : 16 + p.z); const by = b.y - 10;
           const f = age / fly;
-          const arc = Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
+          const arc = art ? Math.min(u.k === 'catapult' ? 140 : 90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
           const x = a.x + (b.x - a.x) * f; const y = ay + (by - ay) * f - Math.sin(f * Math.PI) * arc;
           const ang = Math.atan2((by - ay) - Math.cos(f * Math.PI) * arc * Math.PI, b.x - a.x);
-          ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-          if (u.k === 'stonethrower') { ctx.fillStyle = '#8f887c'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill(); }
-          else {
-            ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(5, 0); ctx.stroke();
-            ctx.fillStyle = '#d5dbe2'; ctx.beginPath(); ctx.moveTo(6.5, 0); ctx.lineTo(4.2, -1.4); ctx.lineTo(4.2, 1.4); ctx.fill();
+          // vuurpijl: brandende punt met een spoor. Bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien.
+          const kind = burn ? 'firestone' : art ? 'stone' : u.k !== 'tower' && st.tk && st.tk[u.s] && st.tk[u.s].firearrows ? 'fire' : 'arrow';
+          A.shot(ctx, x, y, ang, Math.max(1, 1 / this.cam.zoom), kind);
+        } else if (art && age > fly && age < fly + 700) {
+          // inslag: stof (en vlammen bij brandende projectielen)
+          const b = toWorld(u.ax, u.ay); const k = (age - fly) / 700;
+          if (burn) { // vlammen op de plek van de inslag
+            const r = 14 * (1 - k * 0.5);
+            const g = ctx.createRadialGradient(b.x, b.y - 6, 0, b.x, b.y - 6, r);
+            g.addColorStop(0, 'rgba(255,190,80,0.6)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y - 6, r, 0, Math.PI * 2); ctx.fill();
+            for (let q = 0; q < 4; q++) {
+              const h = (5 + Math.sin(t * 0.02 + q * 1.7) * 2) * (1 - k * 0.6);
+              ctx.fillStyle = q % 2 ? '#ff7a1a' : '#ffd36a';
+              ctx.beginPath(); ctx.ellipse(b.x + (q - 1.5) * 3, b.y - 4 - h, 2.2, h, 0, 0, Math.PI * 2); ctx.fill();
+            }
           }
-          ctx.restore();
+          A.smoke(ctx, b.x, b.y - 10 - k * 14, t, u.id, 0.5 + k * 0.5);
         }
       }
       // torens: levensbalk
@@ -375,6 +535,18 @@ export class SiegeView extends TownView {
         ctx.fillStyle = bv.side === 1 ? '#62d44c' : '#e2452f'; ctx.fillRect(c.x - bw / 2, c.y - 107, bw * frac, 3);
         if (frac < 0.5) A.smoke(ctx, c.x + 4, c.y - 80, t, u.id, 0.8);
       }
+    }
+    // kokende pek: net gegoten over wie aan de poort staat
+    for (const w of st.walls) {
+      if (!w.g || !w.pt || w.hp <= 0) continue;
+      const age = bt - w.pt;
+      if (age < 0 || age > 1400) continue;
+      const c = toWorld(w.i + 0.5, w.j + 0.5); const top = c.y - this.wallZ() - 14;
+      const f = age / 1400;
+      ctx.fillStyle = `rgba(40,28,16,${0.75 * (1 - f)})`;
+      for (let k = 0; k < 4; k++) { const dx = (k - 1.5) * 4; ctx.beginPath(); ctx.ellipse(c.x + dx, top + 6 + f * 26 + k * 2, 2.2, 3.4, 0, 0, TAU); ctx.fill(); }
+      ctx.fillStyle = `rgba(255,150,50,${0.5 * (1 - f)})`; ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, 16 * (0.6 + f), 6 * (0.6 + f), 0, 0, TAU); ctx.fill();
+      A.smoke(ctx, c.x, top, t, w.i * 31 + w.j, 0.7);
     }
     // beschadigde muren en poorten
     for (const w of st.walls) {
@@ -387,6 +559,7 @@ export class SiegeView extends TownView {
       if (prev != null && w.hp < prev) this.particles.dust(c.x, c.y - 8, 3);
     }
     this.wallHp = new Map(st.walls.map((w) => [w, w.hp]));
+    this.drawBanners(ctx, st);
     // gekozen muurstuk om aan te vallen
     if (bv.hoverWall != null && st.walls[bv.hoverWall]) {
       const w = st.walls[bv.hoverWall];
@@ -394,6 +567,90 @@ export class SiegeView extends TownView {
       ctx.strokeStyle = 'rgba(235,60,40,0.9)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(d.x, d.y); ctx.lineTo(e.x, e.y); ctx.closePath(); ctx.stroke();
     }
+  }
+
+  // een vaandel boven elk regiment: kleur van de kant, soort, aantal en levens. Gekozen = gouden rand.
+  // In schermpunten getekend (altijd even groot) en bewaard in this.banners zodat je erop kan tikken.
+  drawBanners(ctx, st) {
+    const bv = this.bv; const cam = this.cam;
+    this.banners = [];
+    if (!st.regs) return;
+    const groups = new Map();
+    for (const u of st.units) {
+      if (u.hp <= 0 || !u.sq) continue;
+      let g = groups.get(u.sq);
+      if (!g) { g = { n: 0, hp: 0, hp0: 0, x: 0, y: 0, c: 0, top: Infinity }; groups.set(u.sq, g); }
+      const p = bv.pos(u); const w = toWorld(p.x, p.y); const sp = cam.worldToScreen(w.x, w.y - this.zOf(u, p));
+      g.x += sp.x; g.y += sp.y; g.c++; g.top = Math.min(g.top, sp.y - (isCav(u.k) ? 40 : 32) * cam.zoom);
+      g.n += aliveN(u); g.hp += u.hp; g.hp0 += u.hp0 * (u.n || 1);
+    }
+    ctx.save();
+    ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
+    ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const bw = 34; const bh = 17;
+    const items = [];
+    for (const [id, g] of groups) {
+      const r = st.regs[id - 1];
+      if (!r) continue;
+      const x = g.x / g.c; const yb = g.top - 6;
+      if (x < -40 || x > cam.w + 40 || yb < -40 || yb > cam.h + 40) continue;
+      items.push({ id, g, r, x, yb, by: yb - bh - 8 });
+    }
+    // vaandels die elkaar zouden bedekken, schuiven naar boven
+    items.sort((a, b) => b.by - a.by || a.id - b.id);
+    for (let i = 0; i < items.length; i++) {
+      for (let pass = 0; pass < 4; pass++) {
+        let moved = false;
+        for (let j = 0; j < i; j++) {
+          const A = items[i]; const B = items[j];
+          if (Math.abs(A.x - B.x) < bw + 2 && Math.abs(A.by - B.by) < bh + 6) { A.by = B.by - bh - 7; moved = true; }
+        }
+        if (!moved) break;
+      }
+    }
+    for (const { id, g, r, x, yb, by } of items) {
+      const mine = r.s === bv.side; const sel = bv.sel.has(id);
+      // stok en vlag
+      ctx.strokeStyle = 'rgba(40,25,10,0.8)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x - bw / 2 + 1, by); ctx.lineTo(x - bw / 2 + 1, Math.max(by + bh, yb + 4)); ctx.stroke();
+      ctx.fillStyle = this.colors[r.s]; ctx.globalAlpha = mine ? 0.95 : 0.8;
+      ctx.beginPath(); ctx.roundRect(x - bw / 2 + 2, by, bw, bh, 3); ctx.fill();
+      ctx.globalAlpha = 1;
+      if (sel) { ctx.strokeStyle = '#ffe45a'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.roundRect(x - bw / 2 + 1, by - 1, bw + 2, bh + 2, 4); ctx.stroke(); }
+      else { ctx.strokeStyle = 'rgba(20,12,6,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x - bw / 2 + 2, by, bw, bh, 3); ctx.stroke(); }
+      // vluchtend: een witte vlag
+      if (r.st === 'rout') { ctx.fillStyle = 'rgba(245,245,240,0.92)'; ctx.beginPath(); ctx.roundRect(x - bw / 2 + 2, by, bw, bh, 3); ctx.fill(); ctx.fillStyle = '#5a4a3a'; }
+      // soort: zwaard, boog, hoefijzer of ram
+      this.glyph(ctx, UNITS[r.k] && UNITS[r.k].support ? 'sup' : role(r.k), x - bw / 2 + 10, by + bh / 2, r.st === 'rout' ? '#5a4a3a' : '#fff');
+      // bij een priester: een gouden zonnetje boven de vlag (minder moedverlies, vlucht later)
+      if (r.bl && r.st !== 'rout') { ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = 'rgba(90,60,10,0.8)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x + bw / 2 + 1, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = r.st === 'rout' ? '#5a4a3a' : '#fff'; ctx.fillText(String(g.n), x + 7, by + bh / 2 + 0.5);
+      // levens
+      const f = Math.max(0, Math.min(1, g.hp / (g.hp0 || 1)));
+      ctx.fillStyle = 'rgba(20,12,6,0.75)'; ctx.fillRect(x - bw / 2 + 2, by + bh + 1, bw, 3);
+      ctx.fillStyle = mine ? (f > 0.5 ? '#62d44c' : f > 0.25 ? '#f2c230' : '#e2452f') : '#e2452f';
+      ctx.fillRect(x - bw / 2 + 2, by + bh + 1, bw * f, 3);
+      // moed van je eigen regimenten (goud)
+      if (mine) { const mo = Math.max(0, Math.min(1, (r.mo ?? 100) / 100)); ctx.fillStyle = 'rgba(20,12,6,0.75)'; ctx.fillRect(x - bw / 2 + 2, by + bh + 4, bw, 2); ctx.fillStyle = mo > 0.4 ? '#f2c95a' : '#e2452f'; ctx.fillRect(x - bw / 2 + 2, by + bh + 4, bw * mo, 2); }
+      // in gevecht: twee gekruiste streepjes boven de vlag
+      if (r.eng || (r.st === 'wall')) {
+        ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x - 5, by - 9); ctx.lineTo(x + 5, by - 1); ctx.moveTo(x + 5, by - 9); ctx.lineTo(x - 5, by - 1); ctx.stroke();
+      }
+      this.banners.push({ id, s: r.s, x: x + 1, y: by, w: bw + 2, h: bh + 4 });
+    }
+    ctx.restore();
+  }
+
+  glyph(ctx, ro, x, y, col = '#fff') {
+    ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (ro === 'rng') { ctx.arc(x - 2, y, 5, -1.2, 1.2); ctx.moveTo(x - 2 + 5 * Math.cos(-1.2), y + 5 * Math.sin(-1.2)); ctx.lineTo(x - 2 + 5 * Math.cos(1.2), y + 5 * Math.sin(1.2)); }
+    else if (ro === 'cav') { ctx.arc(x, y - 1, 4, Math.PI * 0.05, Math.PI * 0.95, true); }
+    else if (ro === 'siege') { ctx.rect(x - 5, y - 2.5, 10, 5); }
+    else if (ro === 'sup') { ctx.arc(x, y, 2.4, 0, Math.PI * 2); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; ctx.moveTo(x + Math.cos(a) * 3.6, y + Math.sin(a) * 3.6); ctx.lineTo(x + Math.cos(a) * 5.4, y + Math.sin(a) * 5.4); } }
+    else { ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 4, y - 4); ctx.moveTo(x - 4, y - 1); ctx.lineTo(x - 1, y + 4); }
+    ctx.stroke(); ctx.restore();
   }
 
   // schermpunt → tegel (ook als je op de voorkant van een muur tikt)
