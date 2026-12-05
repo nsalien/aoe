@@ -1010,6 +1010,23 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Replays (2 × 250 willekeurige): 0 fouten, 0 keer het laatste vangnet.
     - Nieuwsartikel nr. 27. Tests in `tests/autobattle.test.js`.
 
+94. **Eigenschappen van de elite ook in de live slag** (gevraagd 5/12: "waarom zijn de speciale eigenschappen enkel toegepast bij
+    automatische gevechten? Moet ook bij manuele werken"). Sterkte in `ELITE` (rules.js), alles in `fieldbattle.js`, dus ook voor
+    de computer, open veldslagen, overvallen en replays (die blijven exact: `st.fate`):
+    - `bonus`: de aanval zat al in `hitDamage`; nu ook het verdedigende deel: pantser × (1 + `ELITE.def` × bonus) tegen die soort
+      (`eliteArm`; `hitDamage(ka, kb, mult, arm)`).
+    - `tough` (hopliet, onsterfelijke): in `battleOutcome` blijkt `tough` × de gesneuvelden enkel gewond (zoals `survivors` in
+      battle.js: de winnaar verandert niet, de verliezen wel); niet in een replay.
+    - `defMult` (leeuwenwacht) als verdediger (kant 1): pantser, schade en moed × 1,5.
+    - `fear` (olifant): `fearTick` zet `r.fear` (0,3) op vijandelijke regimenten binnen `ELITE.aura` (4) tegels van een levende
+      olifant, niet als ze gezegend zijn (`r.bl`): pantser × (1 − fear), moedverlies × `ELITE.mo`. Rood bolletje bij het vaandel
+      (`siegeview.js`), 'bang voor een olifant' op het kaartje. Let op: `r.fr` bestond al (replay: begin van de vlucht).
+    - `walls` (stenenwerper): muurschade per seconde = 2 × die van een ram (`asRams`; de katapult houdt `CATAPULT.wall`).
+    - Gemeten (kritieke legergrootte, computer tegen computer): leeuwenwacht open veld live +31% (automatisch +43%), in een stad
+      met muur 2 live 1,0 → 1,8 (automatisch 1,4 → 1,9); kameel tegen ruiters live 1,2 → 1,6 (automatisch 1,2 → 1,7); olifanten
+      ±+15% (automatisch ±+20%); hopliet verliest live en automatisch ±40% minder. Replays 2 × 250: 0 fouten, 0 vangnet.
+      Overeenkomst automatisch/live 86%. `FB.v` = 4. Nieuwsartikel nr. 28. Tests in `tests/elite.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
@@ -1019,7 +1036,7 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 - Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres); kapotte muren blijven na de
   slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
 - Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93).
-  De eigenschappen van elite-eenheden `tough`, `defMult` en `fear` bestaan enkel in de automatische slag, niet in de live slag.
+- Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
 - Replay: in ±3% van de slagen loopt het vast en vallen de laatste soldaten door een gerichte klap van de dichtste vijand (de
   aantallen kloppen altijd). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals tijdens de overval).
 - Aanvallen wachten niet tot de aanvaller online komt (zie §3); er is nu wel een melding + aftelling. Mogelijke
