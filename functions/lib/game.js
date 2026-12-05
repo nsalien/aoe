@@ -1,7 +1,7 @@
 // Server-side spelmotor: laden/bewaren van steden, legers verwerken, gevechten.
 import {
   advance, addResources, addUnits, bLevel, totalVillagers, protectAmount, GameError, ensureTerritory,
-  towerDefense, townBaseDef, effectiveWall, newTownState, townScore, raidNow, applyRaid,
+  towerDefense, townBaseDef, effectiveWall, newTownState, townScore, raidNow, applyRaid, raidDefense,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import {
@@ -378,10 +378,12 @@ async function attackTown(db, world, m, t, override = null) {
 
   const { result: out, town: defTown } = await mutateTown(db, world, m.target_id, t, (s) => {
     const groups = [{ key: 'home', units: { ...s.units } }, ...supRows.map((r) => ({ key: r.id, units: r.unitsObj }))];
-    const b = override ? override.build(groups, s, smithy) : resolveBattle({
-      attUnits: m.units, attSmithy: smithy, groups, defSmithy: bLevel(s, 'smithy'),
-      wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s), attTech: tech, defTech: s.tech || null,
-    });
+    // alles wat de stad verdedigt (ook nodig als een live slag verlaten wordt en de rest automatisch verloopt)
+    const ctx = {
+      attSmithy: smithy, defSmithy: bLevel(s, 'smithy'), wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s),
+      attTech: tech, defTech: s.tech || null,
+    };
+    const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
     // torens die in de veldslag sneuvelden, verliezen een niveau (of vallen helemaal om)
     for (const id of (override && override.towersLost) || []) {
       const tw = s.buildings.find((x) => x.id === id);
@@ -517,7 +519,9 @@ async function attackCamp(db, world, m, t, override = null) {
     const c = await loadCamp(db, m.target_id, t);
     if (!c) { await sendBack(db, m, m.units, {}, t); return; }
     const groups = [{ key: 'camp', units: { ...c.state.units } }];
-    const b = override ? override.build(groups, null, smithy, campBaseDef(c.level)) : resolveBattle({ attUnits: m.units, attSmithy: smithy, groups, baseDef: campBaseDef(c.level) });
+    // het onderzoek van de aanvaller telt ook tegen rovers (zoals in de live slag)
+    const ctx = { attSmithy: smithy, baseDef: campBaseDef(c.level), attTech: tech };
+    const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
     let loot = { food: 0, wood: 0, stone: 0, gold: 0 };
     c.state.units = b.groupsLeft[0].units;
     const bounty = b.attWins ? bountyOf(b.groupsLost[0].units) : null;
@@ -762,7 +766,8 @@ async function fieldClash(db, world, A, I, t, override = null) {
   const ds = dt ? JSON.parse(dt.state) : null;
   const smithyD = ds ? bLevel(ds, 'smithy') : 0; const techD = (ds && ds.tech) || null;
   const groups = [{ key: 'field', units: { ...I.units } }];
-  const b = override ? override.build(groups) : resolveBattle({ attUnits: A.units, attSmithy: smithy, groups, defSmithy: smithyD, attTech: tech, defTech: techD });
+  const ctx = { attSmithy: smithy, defSmithy: smithyD, attTech: tech, defTech: techD };
+  const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: A.units, groups });
   const attLeft = b.attLeft; const defLeft = b.groupsLeft[0].units; const defLost = b.groupsLost[0].units;
   const from = { x: A.from_x, y: A.from_y }; const to = { x: A.to_x, y: A.to_y };
   const fm = routeFrac(A, { x: I.to_x, y: I.to_y });
@@ -1080,17 +1085,18 @@ export async function startRaid(db, world, player, now) {
 async function finishRaid(db, world, b, state, now, abandoned) {
   const o = battleOutcome(state);
   let attWins = o.attWins; let attLeft = o.attLeft; let survived = (o.defLeft && o.defLeft.home) || {};
-  if (abandoned && state.over == null) {
-    // niemand keek nog: de rest van de slag automatisch
-    const rr = resolveBattle({ attUnits: attLeft, groups: [{ key: 'home', units: survived }] });
-    attWins = rr.attWins; attLeft = rr.attLeft; survived = rr.groupsLeft[0].units;
-  }
   const init = (state.meta.defInit && state.meta.defInit.home) || {};
   let loot = {}; let applied = false;
   await mutateTown(db, world, b.target_id, now, (s) => {
+    attWins = o.attWins; attLeft = o.attLeft; survived = (o.defLeft && o.defLeft.home) || {}; // (mutateTown kan opnieuw proberen)
     const raid = raidNow(s);
     applied = !!(raid && raid.battle === b.id);
     if (!applied) return; // al automatisch afgehandeld (vangnet)
+    if (abandoned && state.over == null) {
+      // niemand keek nog: de rest van de slag automatisch, met muur, torens, dorpelingen, smidse en onderzoek (zoals raidAuto)
+      const rr = resolveBattle({ ...restCtx(raidDefense(s), state), attUnits: o.attLeft, groups: [{ key: 'home', units: (o.defLeft && o.defLeft.home) || {} }] });
+      attWins = rr.attWins; attLeft = rr.attLeft; survived = rr.groupsLeft[0].units;
+    }
     const before = raid.init || init;
     // overlevenden van de slag + wat er intussen bij kwam (getraind) of wegging (op pad gestuurd)
     const home = {};
@@ -1131,6 +1137,21 @@ async function autoBattle(db, world, b, now) {
   b.result = { auto: true, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, replay: (r && r.replay) || null };
   b.state = null;
   await saveBattle(db, b, now);
+}
+
+// Een verlaten slag (niemand kijkt nog, of een slag van een oudere versie): de rest wordt automatisch uitgerekend met alles
+// wat de verdediger nog heeft, zoals in een gewone automatische slag (ctx = de verdediging van resolveBattle: muur, torens,
+// dorpelingen en tijdperk, smidse en onderzoek van beide kanten). Wat er in het live deel gebeurde, telt: met een bres is de
+// muur open (30%, zoals een muur die niet rondom staat) en gesloopte torens schieten niet meer.
+export function restCtx(ctx, state) {
+  const c = { ...(ctx || {}) };
+  if (c.wall > 0 && (state.walls || []).some((w) => w.hp <= 0)) c.wall = Math.min(c.wall, Math.round((state.wallL || c.wall) * 3) / 10);
+  if (c.towerDef > 0) {
+    let L0 = 0; let L1 = 0;
+    for (const u of state.units || []) if (u.k === 'tower' && !u.tc) { L0 += u.L || 1; if (u.hp > 0) L1 += u.L || 1; }
+    if (L0 > 0) c.towerDef = Math.round((c.towerDef * L1) / L0);
+  }
+  return c;
 }
 
 // uitslag van het slagveld omzetten naar de vorm van resolveBattle (voor de bestaande verwerking)
@@ -1177,12 +1198,12 @@ async function finishBattle(db, world, b, now, abandoned = false) {
   let r = null;
   if (m) {
     m.units = state.meta.attInit;
-    // verlaten slagveld: de rest van de slag wordt automatisch uitgerekend
-    const finish = abandoned && state.over == null ? (part) => {
-      const rr = resolveBattle({ attUnits: part.attLeft, groups: part.groupsLeft.map((g) => ({ key: g.key, units: g.units })) });
+    // verlaten slagveld: de rest van de slag wordt automatisch uitgerekend, met muren, torens, smidse en onderzoek (restCtx)
+    const finish = abandoned && state.over == null ? (part, ctx) => {
+      const rr = resolveBattle({ ...restCtx(ctx, state), attUnits: part.attLeft, groups: part.groupsLeft.map((g) => ({ key: g.key, units: g.units })) });
       return { attWins: rr.attWins, attLeft: rr.attLeft, groupsLeft: rr.groupsLeft };
     } : null;
-    const override = { live: true, towersLost: o.towersLost, build: (groups) => fieldResult(o, state.meta, groups, finish) };
+    const override = { live: true, towersLost: o.towersLost, build: (groups, ctx) => fieldResult(o, state.meta, groups, finish && ((part) => finish(part, ctx))) };
     if (b.target_kind === 'field') {
       const I = await loadIntercept(db, b.target_id);
       if (I) { I.units = state.meta.defInit.field || I.units; r = await fieldClash(db, world, m, I, now, override); }

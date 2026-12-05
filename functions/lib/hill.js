@@ -609,10 +609,11 @@ export async function attackHill(db, world, m, t, override, ctx) {
   const groups = await hillGroups(db, h, t);
   const wasBot = !!h.bot;
   const oldKing = h.holder_player; const oldTeam = h.holder_team;
-  const b = override ? override.build(groups.map((g) => ({ key: g.key, units: g.units })), null, smithy) : resolveBattle({
-    attUnits: m.units, attSmithy: smithy, groups: groups.map((g) => ({ key: g.key, units: g.units })), defSmithy: HILL_DEF.smithy,
-    wall: HILL_DEF.wall, towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
-  });
+  const bg = groups.map((g) => ({ key: g.key, units: g.units }));
+  const bctx = {
+    attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
+  };
+  const b = override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg });
   const attLeft = clean(b.attLeft);
   const win = b.attWins && countUnits(attLeft) > 0;
   // de heuvel bijwerken (Wachters: hun garnizoen; nieuwe koning)

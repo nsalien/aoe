@@ -1595,14 +1595,16 @@ function raidStart(s, t) {
   pushLog(s, t, 'raid-warn', `${n} barbaren trekken naar je dorp! Verdedig het zelf of laat de slag automatisch verlopen.`);
 }
 
+// wat de stad verdedigt tegen een overval: muur, torens, dorpelingen en tijdperk, smidse en onderzoek (Academie)
+export function raidDefense(s) {
+  return { defSmithy: bLevel(s, 'smithy'), wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s), defTech: s.tech || null };
+}
+
 function raidAuto(s, t) {
   const n = s.terr.camp.raid.n;
   const groups = [{ key: 'home', units: { ...s.units } }];
   const smithy = bLevel(s, 'smithy');
-  const r = resolveBattle({
-    attUnits: { barbarian: n }, groups, defSmithy: smithy,
-    wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s),
-  });
+  const r = resolveBattle({ ...raidDefense(s), attUnits: { barbarian: n }, groups });
   const loot = applyRaid(s, t, r.attWins, r.attLeft, r.groupsLeft[0].units);
   // recept voor de replay (24 uur achteraf te bekijken in de browser, met de stad zoals ze dan is)
   const e = s.terr.log[s.terr.log.length - 1];
