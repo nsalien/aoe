@@ -373,7 +373,9 @@ Daarom:
   Browser: `hillPanelHtml`/`hillCardHtml`/`relicCardHtml`/`hillBoardHtml`/`hillBarHtml` (ui.js), `drawHill`/`drawRelicGlow`/
   `drawRelicMove` (world.js), acties `hillGo`, `hillRecall`, `relicMove/Cancel/Choose` (main.js). Tests: `tests/hill.test.js`.
 - Volkeren: `CIVS` en de elite-eenheden staan in `rules.js` (eigenschappen zoals `bonus`, `tough`, `defMult`, `walls`, `fear`
-  worden in `battle.js` verrekend). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`.
+  worden in `battle.js` verrekend, en in de live slag `fieldbattle.js` met de sterkte uit `ELITE`: `eliteArm` = pantser (bonus,
+  leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
+  een replay), `asRams` = stenenwerper tegen muren). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`.
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
 - **Clans wisselen, verraad, privéberichten** (`functions/lib/clan.js`, regels in `CLAN` in `rules.js`, migratie `0013`): een speler
   zit altijd in precies één clan (`players.team_id`). `/clan/leave` = een eigen clan stichten (`teams.founder`, kleur via `pickColor`);
