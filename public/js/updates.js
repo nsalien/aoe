@@ -13,6 +13,32 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 28,
+    at: '2026-12-05T19:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Elite-eenheden tonen hun kracht nu ook als je zelf bestuurt',
+    intro: 'De speciale eigenschappen van de elite-eenheden werkten tot nu toe vooral als een slag vanzelf verliep. '
+      + 'Vanaf nu werken ze ook in elke slag die je zelf bestuurt, en in de replays.',
+    body: [
+      {
+        h: 'Wat verandert er in een slag die je zelf bestuurt?', icon: 'shield',
+        ul: [
+          '<b>Hopliet</b> en <b>Onsterfelijke</b> zijn taai: na de slag blijkt een deel van wie viel enkel gewond. Je verliest er zo 40% (hopliet) of 30% (onsterfelijke) minder.',
+          'De <b>Leeuwenwacht</b> is als verdediger sterker: beter beschermd, harder in de aanval, en ze slaan niet snel op de vlucht.',
+          'De <b>Oorlogsolifant</b> zaait angst: vijanden in de buurt van een olifant verliezen een deel van hun verdediging en slaan sneller op de vlucht. '
+            + 'Je ziet het aan een <b>rood bolletje</b> bij hun vaandel. Wie bij een priester staat, is niet bang.',
+          'De <b>Stenenwerper</b> beukt muren nu echt zo hard als twee stormrammen.',
+          'Eenheden met een bonus tegen een soort vijand (zoals de <b>Kamelenruiter</b> tegen ruiters) houden ook beter stand tegen die vijand, net als in een automatische slag.',
+        ],
+      },
+      {
+        h: 'Wat betekent dat voor jou?', icon: 'swords',
+        p: 'Of je nu zelf bestuurt of de slag laat lopen: je elite-eenheden zijn even veel waard. Kijk in de hulp bij <b>Volkeren</b> wat jouw eenheden kunnen.',
+      },
+    ],
+  },
+  {
     id: 27,
     at: '2026-12-05T13:20:00+01:00',
     tag: 'Gevechten',
