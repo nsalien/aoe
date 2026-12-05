@@ -362,7 +362,8 @@ export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 15, auto:
 export const RECALL_KINDS = ['attack', 'scout', 'support', 'intercept'];
 
 // Open veldslag: een aanval op je stad onderweg tegemoet gaan. Niet meer als het leger binnen `minMs` (echte tijd) aankomt.
-export const INTERCEPT = { minMs: 60000, seed: 80000 };
+// Ook een verkenning kan je tegemoet gaan (zonder slag): elke soldaat vangt één verkenner, behalve `noCatch` (catchScouts in battle.js).
+export const INTERCEPT = { minMs: 60000, seed: 80000, noCatch: ['noble', 'priest'] };
 
 // Katapult (live slag): brandende projectielen (onderzoek 'firestones') doen `fire`× zoveel schade aan muren, poorten en torens;
 // bij een treffer op soldaten krijgt wie binnen `splash` tegels van de inslag staat `splashK` van die schade (vlammen).

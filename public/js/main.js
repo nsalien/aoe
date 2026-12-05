@@ -1941,7 +1941,7 @@ const actions = {
   intercept(el) {
     const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
     if (!m) return;
-    openSend({ kind: 'march', id: m.id, name: `het leger van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
+    openSend({ kind: 'march', id: m.id, name: `${m.kind === 'scout' ? 'de verkenners' : 'het leger'} van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
   },
   async turnback(el) {
     const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
@@ -1959,7 +1959,7 @@ const actions = {
       el.disabled = true;
       try {
         await post('/intercept', { march: t.id, units });
-        toast('Je troepen gaan het leger tegemoet!', 'ok');
+        toast(t.march && t.march.kind === 'scout' ? 'Je troepen gaan de verkenners tegemoet!' : 'Je troepen gaan het leger tegemoet!', 'ok');
         closeModal();
         await refresh();
         if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }

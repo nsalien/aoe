@@ -191,3 +191,85 @@ test('open veldslag (echte routes): rapport van wie tegemoet ging, zonder overle
   assert.deepEqual(d.attUnits, { spear: 3 });
   assert.ok(d.replay);
 });
+
+// ---------- verkenners tegemoet gaan ----------
+import { catchScouts, catchers } from '../public/shared/battle.js';
+
+test('verkenners vangen: elke soldaat vangt er één, priesters, edelmannen en belegeringstuig niet', () => {
+  assert.equal(catchers({ spear: 3, scout: 2, rider: 1, ram: 4, catapult: 1, priest: 2, noble: 1 }), 6);
+  assert.deepEqual(catchScouts(5, { spear: 5 }), { caught: 5, left: 0 }, 'evenveel: allemaal gevangen');
+  assert.deepEqual(catchScouts(5, { ram: 9 }), { caught: 0, left: 5 }, 'rammen vangen niets');
+  const part = catchScouts(10, { spear: 5 });
+  assert.ok(part.caught > 0 && part.caught < 5 && part.caught + part.left === 10, `te weinig: een deel (${part.caught})`);
+  assert.deepEqual(catchScouts(0, { spear: 5 }), { caught: 0, left: 0 });
+});
+
+test('verkenners tegemoet gaan: allemaal gevangen, of een deel en de rest trekt verder (echte routes)', async () => {
+  const { call, p, town, one, sql } = await world();
+  const scout = async () => {
+    const r = await call('POST', '/march', { kind: 'scout', targetKind: 'town', targetId: town('Bert'), units: { scout: 5 } }, p.Anna.cookie);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    return one("SELECT * FROM marches WHERE kind = 'scout'");
+  };
+  const meet = () => sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", Date.now() - 600000, Date.now() - 1000);
+  const reports = async (n) => (await call('GET', '/reports', null, p[n].cookie)).data.reports;
+  sql('UPDATE players SET last_seen = 0');
+  // 1. Bert gaat de verkenners tegemoet; rammen alleen vangen niets
+  let S = await scout();
+  assert.equal((await call('POST', '/intercept', { march: S.id, units: { ram: 2 } }, p.Bert.cookie)).status, 400, 'rammen vangen geen verkenners');
+  assert.equal((await call('POST', '/intercept', { march: S.id, units: { spear: 1 } }, p.Anna.cookie)).status, 400, 'enkel de verdediger');
+  let r = await call('POST', '/intercept', { march: S.id, units: { spear: 10, ram: 1, noble: 1 } }, p.Bert.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(r.data.meetAt < S.arrive_at, 'ontmoeting vóór de aankomst');
+  assert.deepEqual(JSON.parse(one("SELECT units FROM marches WHERE kind = 'intercept'").units), { spear: 10 }, 'enkel wie kan vangen');
+  const seen = (await call('GET', '/state', null, p.Anna.cookie)).data.marches.find((m) => m.kind === 'intercept');
+  assert.ok(seen && !seen.ally && seen.units == null && seen.to.id === S.id, 'Anna ziet troepen haar verkenners tegemoet gaan');
+  // 2. ze ontmoeten elkaar: 10 speerdragers tegen 5 verkenners = allemaal gevangen, de speerdragers keren ongedeerd terug
+  sql('UPDATE players SET last_seen = 0');
+  meet();
+  await call('GET', '/state', null, p.Cees.cookie);
+  assert.equal(one("SELECT COUNT(*) AS n FROM marches WHERE kind = 'scout'").n, 0, 'de verkenners zijn gevangen');
+  const back = one("SELECT * FROM marches WHERE kind = 'intercept'");
+  assert.equal(back.status, 'back'); assert.deepEqual(JSON.parse(back.units), { spear: 10 });
+  const ra = (await reports('Anna')).find((x) => /onderweg gevangen/.test(x.title));
+  const rb = (await reports('Bert')).find((x) => /Verkenners van Anna gevangen/.test(x.title));
+  assert.ok(ra && rb, 'beide krijgen een rapport');
+  const da = (await call('GET', `/report?id=${ra.id}`, null, p.Anna.cookie)).data.report.data;
+  assert.equal(da.type, 'scoutfield'); assert.equal(da.caught, 5); assert.equal(da.units, undefined, 'Anna weet niet welke troepen');
+  const db_ = (await call('GET', `/report?id=${rb.id}`, null, p.Bert.cookie)).data.report.data;
+  assert.equal(db_.sent, 5); assert.deepEqual(db_.units, { spear: 10 });
+  // 3. te weinig: 2 speerdragers vangen er een deel; de rest trekt verder en wordt in de stad door Berts 5 verkenners gevangen
+  sql('DELETE FROM marches');
+  sql("UPDATE towns SET state = json_set(state, '$.units.scout', 5) WHERE id = ?", town('Anna'));
+  S = await scout();
+  await call('POST', '/intercept', { march: S.id, units: { spear: 2 } }, p.Bert.cookie);
+  sql('UPDATE players SET last_seen = 0');
+  meet();
+  await call('GET', '/state', null, p.Cees.cookie);
+  const go = one('SELECT * FROM marches WHERE id = ?', S.id);
+  const left = JSON.parse(go.units).scout;
+  assert.ok(go.status === 'out' && go.fought === 1 && left > 0 && left < 5, `een deel trekt verder (${left})`);
+  assert.equal(go.arrive_at, S.arrive_at, 'zelfde aankomst');
+  sql('UPDATE marches SET arrive_at = ? WHERE id = ?', Date.now() - 500, S.id);
+  await call('GET', '/state', null, p.Cees.cookie);
+  assert.ok((await reports('Anna')).some((x) => /Verkenners gevangen bij/.test(x.title)), 'in de stad gevangen');
+});
+
+test('verkenners tegemoet gaan: de ontmoeting komt altijd eerst, ook als enkel de verkenner peilt', async () => {
+  const { call, p, town, one, sql } = await world();
+  const r = await call('POST', '/march', { kind: 'scout', targetKind: 'town', targetId: town('Bert'), units: { scout: 3 } }, p.Anna.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const S = one("SELECT * FROM marches WHERE kind = 'scout'");
+  await call('POST', '/intercept', { march: S.id, units: { sword: 4 } }, p.Bert.cookie);
+  sql("UPDATE towns SET state = json_set(state, '$.units.scout', 0) WHERE id = ?", town('Bert'));
+  // de cron-worker draait: een verzoek van Anna verwerkt enkel haar eigen legers (niet de onderschepping van Bert)
+  sql('UPDATE world SET cron_at = ?', Date.now());
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", Date.now() - 600000, Date.now() - 2000);
+  sql('UPDATE marches SET arrive_at = ? WHERE id = ?', Date.now() - 1000, S.id);
+  await call('GET', '/state', null, p.Anna.cookie);
+  await call('GET', '/state', null, p.Anna.cookie);
+  assert.equal(one("SELECT COUNT(*) AS n FROM marches WHERE kind = 'scout'").n, 0);
+  const reps = (await call('GET', '/reports', null, p.Anna.cookie)).data.reports;
+  assert.ok(reps.some((x) => /onderweg gevangen/.test(x.title)), 'onderweg gevangen');
+  assert.ok(!reps.some((x) => /Verkenning van/.test(x.title)), 'geen geslaagde verkenning (Bert had thuis geen verkenners)');
+});
