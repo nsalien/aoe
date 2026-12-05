@@ -1350,6 +1350,15 @@ function marchPanelHtml(app, m) {
       html += `<p class="small muted">${icon('clock')} Te laat om dit leger nog tegemoet te gaan: het staat bijna aan je poort.</p>`;
     }
   }
+  // vijandelijke verkenners: niet tegemoet te gaan (enkel een aanval); verkenners in de stad vangen ze (resolveScouting)
+  if (!m.ally && m.kind === 'scout' && m.to.kind === 'town' && m.status === 'out') {
+    const n = (app.live && app.live.units.scout) || 0;
+    html += `<div class="card"><h3>${icon('magnifier')} Verkenners vangen</h3>
+      <p class="small" style="margin:0">Verkenners kan je niet tegemoet gaan, enkel een aanval. Ze vechten en plunderen niet: ze komen kijken
+      wat er in de stad zit. <b>Verkenners in de stad vangen ze</b>: zijn het er minstens evenveel als er aankomen, dan worden ze allemaal
+      gevangen en ziet ${esc(m.player)} niets. ${mineTown ? `Je hebt er nu <b>${fmt(n)}</b> thuis (train ze in de stal).`
+        : `Stuur verkenners als versterking naar ${esc(m.to.name)}: daar tellen ze mee.`}</p></div>`;
+  }
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
@@ -1507,7 +1516,8 @@ function targetMarchesHtml(app, kind, id) {
 function marchCargo(m) {
   const res = m.res && RES.filter((r) => m.res[r] > 0).map((r) => `${fmt(m.res[r])} ${RES_NAMES[r].toLowerCase()}`).join(', ');
   if (m.kind === 'trade' || m.kind === 'tribute') return `lading: ${res || '—'}`;
-  const units = m.units ? unitsText(m.units) : 'onbekende troepen';
+  // een verkenning bestaat enkel uit verkenners (de server weigert iets anders): enkel het aantal is onbekend
+  const units = m.units ? unitsText(m.units) : m.kind === 'scout' ? 'onbekend aantal verkenners' : 'onbekende troepen';
   return res ? `${units} · buit: ${res}` : units;
 }
 

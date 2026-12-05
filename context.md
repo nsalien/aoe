@@ -753,6 +753,9 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     proefslagen op het open veld: legers starten ±8-10 tegels uit elkaar, een slag duurt ±15-50 s. Bots gaan (nog) niemand tegemoet.
     Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
     replay. Nieuwsartikel nr. 13. Nagekeken in het spel (wereldkaart gsm en pc, venster, keuze, live slag, rapport, replay).
+    Verkenningen kan je niet tegemoet gaan (vraag 5/12: "waarom kan ik deze niet tegemoet gaan?" bij een verkenning): het venster van
+    een vijandelijke verkenning legt nu uit dat verkenners in de stad ze vangen (minstens evenveel = allemaal gevangen) en toont
+    'onbekend aantal verkenners' i.p.v. 'onbekende troepen'.
 
 76. **Spelers verwijderen** (gevraagd 29/11: "verwijder de spelers 'Johannes Paulus  II' en 'burcht van Matthyyy', ze spelen niet
     meer; verwijder ook de clan waar ze in zaten"). `functions/lib/remove.js` (`removePlayers`): zoekt op naam van de speler of
