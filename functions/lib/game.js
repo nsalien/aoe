@@ -9,7 +9,7 @@ import {
 } from './hill.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
-  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, slowestSpeed,
+  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, slowestSpeed, catchScouts,
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
@@ -202,6 +202,20 @@ async function resolveMarch(db, world, m, now = m.arrive_at) {
   const t = m.arrive_at;
   // troepen die een aanval tegemoet gingen, ontmoeten het leger: open veldslag
   if (m.kind === 'intercept' && m.status !== 'back') return interceptArrive(db, world, m, now);
+  // troepen die dit leger tegemoet gingen en het al onderweg ontmoetten (maar dat werd nog niet verwerkt, bv. omdat enkel de
+  // aanvaller peilde): eerst die ontmoeting; daarna wordt dit leger opnieuw bekeken met wat overbleef
+  if (m.status === 'out' && (m.kind === 'attack' || m.kind === 'scout') && m.target_kind === 'town') {
+    const I = await db.prepare("SELECT * FROM marches WHERE target_kind = 'march' AND target_id = ? AND kind = 'intercept' AND status = 'out' AND arrive_at < ?")
+      .bind(m.id, m.arrive_at).first();
+    if (I) {
+      const lock = await db.prepare('UPDATE marches SET lock_until = ? WHERE id = ? AND lock_until < ?').bind(now + 30000, I.id, now).run();
+      if (!lock.meta.changes) return; // iemand anders verwerkt de ontmoeting: dit leger later opnieuw
+      await db.prepare('UPDATE marches SET lock_until = 0 WHERE id = ?').bind(m.id).run();
+      I.units = JSON.parse(I.units); I.res = JSON.parse(I.res);
+      await interceptArrive(db, world, I, now);
+      return;
+    }
+  }
   // de heuvelstad (Koning van de Heuvel, zie hill.js)
   if (m.target_kind === 'hill' && m.status !== 'back') return resolveHillMarch(db, world, m, now);
   // aanval en iemand is online: eerst kiezen tussen zelf besturen of automatisch
@@ -667,16 +681,35 @@ const routeFrac = (A, p) => {
 
 async function interceptArrive(db, world, I, now) {
   const t = I.arrive_at;
-  const A = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind = 'attack' AND status IN ('out', 'battle')").bind(I.target_id).first();
+  const A = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind IN ('attack', 'scout') AND status IN ('out', 'battle')").bind(I.target_id).first();
   // het leger is er niet meer (teruggekeerd, al aangekomen): de troepen keren om
   if (!A || A.target_kind !== 'town' || A.target_id !== I.from_town || A.arrive_at <= t) { await sendBack(db, I, I.units, {}, t); return; }
   A.units = JSON.parse(A.units); A.res = JSON.parse(A.res);
+  if (A.kind === 'scout') return scoutClash(db, A, I, t);
   if (I.status === 'out' && await maybeOfferField(db, world, A, I, now)) return;
   // vangnet: een open slag die nooit afgerond werd, wordt alsnog automatisch uitgerekend
   if (I.status === 'battle') {
     await db.prepare("UPDATE battles SET status = 'done', version = version + 1, updated_at = ? WHERE target_kind = 'field' AND target_id = ? AND status != 'done'").bind(now, I.id).run();
   }
   await fieldClash(db, world, A, I, t);
+}
+
+// Verkenners onderweg tegemoet gegaan (geen slag, catchScouts): wie gevangen wordt, is weg; de rest trekt verder naar de stad
+// (fought = 1: ze kunnen nog terugkeren). De vangers keren ongedeerd naar huis. Beide kanten krijgen een rapport.
+async function scoutClash(db, A, I, t) {
+  const sent = A.units.scout || 0;
+  const r = catchScouts(sent, I.units);
+  if (r.left > 0) await db.prepare('UPDATE marches SET units = ?, fought = 1 WHERE id = ?').bind(JSON.stringify({ scout: r.left }), A.id).run();
+  else await deleteMarch(db, A.id);
+  await sendBack(db, I, I.units, {}, t);
+  const dt = await db.prepare('SELECT t.name, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?').bind(I.from_town).first();
+  const att = await db.prepare('SELECT name FROM players WHERE id = ?').bind(A.player_id).first();
+  const town = dt ? dt.name : '?'; const attName = att ? att.name : '?';
+  // de verkenner weet niet welke troepen hem opwachtten (wie gevangen werd, vertelt niets; wie verder trok, keek niet om)
+  const data = { type: 'scoutfield', attacker: attName, defender: dt ? dt.pname : '?', town, sent, caught: r.caught, left: r.left };
+  await addReport(db, A.player_id, t, 'scout', r.left ? `Verkenners onderweg opgewacht bij ${town}` : `Verkenners onderweg gevangen bij ${town}`, { ...data, side: 'att' });
+  await addReport(db, I.player_id, t, 'scout', r.left ? `Verkenners van ${attName} deels gevangen` : `Verkenners van ${attName} gevangen`, { ...data, side: 'def', units: I.units });
+  return { caught: r.caught, left: r.left };
 }
 
 // iemand is online: eerst kiezen tussen zelf besturen of automatisch (zoals bij een aanval op een stad)

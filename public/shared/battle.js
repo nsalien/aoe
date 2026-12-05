@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, carryMult, faith } from './rules.js';
+import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, carryMult, faith } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -194,6 +194,24 @@ export function slowestSpeed(units, tech = null) {
     s = Math.min(s, UNITS[k].speed * (hs && UNITS[k].type === 'cav' && !UNITS[k].noble ? 1.1 : 1));
   }
   return s === Infinity ? 0 : s;
+}
+
+// ---------- verkenners onderweg tegemoet gaan ----------
+// Kan deze soort verkenners vangen? Niet: edelman, priester en belegeringstuig (rammen, katapulten, stenenwerpers).
+export const canCatch = (k) => !!UNITS[k] && !UNITS[k].siege && !INTERCEPT.noCatch.includes(k);
+export function catchers(units) {
+  let n = 0;
+  for (const k of Object.keys(units || {})) if (canCatch(k)) n += units[k] || 0;
+  return n;
+}
+// Elke soldaat vangt één verkenner: zijn er minstens evenveel vangers als verkenners, dan worden ze allemaal gevangen;
+// anders een deel (zoals resolveScouting in de stad) en de rest trekt verder. De vangers verliezen niets (verkenners vechten niet).
+export function catchScouts(scouts, units) {
+  const c = catchers(units);
+  if (scouts <= 0) return { caught: 0, left: 0 };
+  if (c >= scouts) return { caught: scouts, left: 0 };
+  const caught = Math.min(scouts, Math.round(scouts * Math.pow(c / scouts, COMBAT.lossExponent)));
+  return { caught, left: scouts - caught };
 }
 
 // ---------- open veldslag: een aanval onderweg tegemoet gaan ----------

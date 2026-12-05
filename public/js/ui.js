@@ -19,7 +19,7 @@ import {
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
-import { attackPower, carryCapacity, slowestSpeed, interceptPlan, unitDefense } from '../shared/battle.js';
+import { attackPower, carryCapacity, slowestSpeed, interceptPlan, unitDefense, canCatch, catchers } from '../shared/battle.js';
 import { icon } from './icons.js';
 
 export { icon };
@@ -1331,11 +1331,32 @@ function marchPanelHtml(app, m) {
   const back = m.status === 'back';
   const [ic, nm] = KIND[m.kind] || ['flag', m.kind];
   const mineTown = m.to.kind === 'town' && m.to.id === d.town.id;
-  const title = m.kind === 'intercept' ? (m.ally ? 'Je troepen gaan een leger tegemoet' : `${esc(m.player)} gaat je leger tegemoet`)
+  const foe = m.kind === 'intercept' ? interceptTarget(app, m) : null; // het leger (of de verkenners) waar dit naartoe gaat
+  const vs = foe && foe.kind === 'scout' ? 'verkenners' : 'leger';
+  const title = m.kind === 'intercept' ? (m.ally ? `Je troepen gaan ${vs === 'leger' ? 'een leger' : 'verkenners'} tegemoet` : `${esc(m.player)} gaat je ${vs} tegemoet`)
     : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
-  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)} · open veldslag` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
   let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
     <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
+  if (!m.ally && m.kind === 'scout' && mineTown && m.status !== 'back') {
+    // verkenners: tegemoet gaan (elke soldaat vangt er één) of thuis met verkenners opvangen
+    const mine = myIntercept(app, m);
+    const n = (app.live && app.live.units.scout) || 0;
+    if (mine) {
+      html += `<div class="card"><h3>${icon('shield')} Je troepen zijn onderweg</h3><p class="small" style="margin:0">Ze ontmoeten deze verkenners
+        ${clockTime(mine.arriveAt - (app.offset || 0))} (over ${timer(mine.arriveAt)}). ${marchCargo(mine)}</p></div>`;
+    } else if (canIntercept(app, m)) {
+      html += `<div class="card"><h3>${icon('magnifier')} Verkenners vangen</h3>
+        <p class="small" style="margin:0 0 6px">Ga ze tegemoet met troepen van thuis: <b>elke soldaat vangt één verkenner</b> (priesters, edelmannen
+        en belegeringstuig niet). Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal en ziet ${esc(m.player)} niets.
+        Anders vang je er een deel en trekt de rest verder naar je stad. Hoeveel het er zijn, weet je niet.</p>
+        <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
+    } else if (m.status === 'out') {
+      html += `<p class="small muted">${icon('clock')} Te laat om deze verkenners nog tegemoet te gaan: ze staan bijna aan je poort.</p>`;
+    }
+    html += `<p class="small muted">${icon('magnifier')} Ook verkenners in je stad vangen ze: zijn het er minstens evenveel, dan worden ze allemaal
+      gevangen. Je hebt er nu <b>${fmt(n)}</b> thuis.</p>`;
+  }
   if (!m.ally && m.kind === 'attack' && mineTown && m.status !== 'back') {
     const mine = myIntercept(app, m);
     if (mine) {
@@ -1350,14 +1371,10 @@ function marchPanelHtml(app, m) {
       html += `<p class="small muted">${icon('clock')} Te laat om dit leger nog tegemoet te gaan: het staat bijna aan je poort.</p>`;
     }
   }
-  // vijandelijke verkenners: niet tegemoet te gaan (enkel een aanval); verkenners in de stad vangen ze (resolveScouting)
-  if (!m.ally && m.kind === 'scout' && m.to.kind === 'town' && m.status === 'out') {
-    const n = (app.live && app.live.units.scout) || 0;
-    html += `<div class="card"><h3>${icon('magnifier')} Verkenners vangen</h3>
-      <p class="small" style="margin:0">Verkenners kan je niet tegemoet gaan, enkel een aanval. Ze vechten en plunderen niet: ze komen kijken
-      wat er in de stad zit. <b>Verkenners in de stad vangen ze</b>: zijn het er minstens evenveel als er aankomen, dan worden ze allemaal
-      gevangen en ziet ${esc(m.player)} niets. ${mineTown ? `Je hebt er nu <b>${fmt(n)}</b> thuis (train ze in de stal).`
-        : `Stuur verkenners als versterking naar ${esc(m.to.name)}: daar tellen ze mee.`}</p></div>`;
+  // vijandelijke verkenners naar een clanlid: enkel hij kan ze tegemoet gaan; verkenners als versterking vangen ze mee (resolveScouting)
+  if (!m.ally && m.kind === 'scout' && m.to.kind === 'town' && !mineTown && m.status === 'out') {
+    html += `<p class="small muted">${icon('magnifier')} Verkenners in ${esc(m.to.name)} vangen ze: zijn het er minstens evenveel, dan worden ze
+      allemaal gevangen. Stuur verkenners als versterking: daar tellen ze mee.</p>`;
   }
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
@@ -1454,10 +1471,10 @@ const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'],
 
 // Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
 export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
-export const canIntercept = (app, m) => !m.ally && m.kind === 'attack' && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
+export const canIntercept = (app, m) => !m.ally && (m.kind === 'attack' || m.kind === 'scout') && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
   && m.arriveAt - app.now() > INTERCEPT.minMs && !myIntercept(app, m);
 // het leger waartegen een onderschepping onderweg is (in de lijst van legers)
-const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && x.kind === 'attack');
+const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && (x.kind === 'attack' || x.kind === 'scout'));
 
 export function marchesHtml(app) {
   const d = app.data;
@@ -1471,8 +1488,10 @@ function marchItem(m, app = null, btns = true) {
   const hostile = !m.ally;
   const back = m.status === 'back';
   const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
+  const sc = foe && foe.kind === 'scout';
   const label = m.kind === 'intercept' && !back
-    ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
+    ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
+      : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
     : hostile && back ? `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`
     : hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
     : m.betray && !back ? `<b style="color:var(--red)">Verraad:</b> ${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`
@@ -1608,7 +1627,13 @@ export function sendHtml(app, live, target, kind) {
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
   const titles = { attack: `${icon('swords')} Aanvallen`, scout: `${icon('magnifier')} Verkennen`, support: `${icon('shield')} Troepen sturen`, trade: `${icon('cart')} Grondstoffen sturen`, intercept: `${icon('shield')} Tegemoet gaan` };
-  let html = kind === 'intercept'
+  const vsScouts = kind === 'intercept' && target.march && target.march.kind === 'scout';
+  let html = vsScouts
+    ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
+      <p class="desc">Stuur troepen de verkenners tegemoet. <b>Elke soldaat vangt één verkenner</b> (priesters, edelmannen en belegeringstuig niet).
+      Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal; anders vang je er een deel en trekt de rest verder.
+      Hoeveel verkenners het zijn, weet je niet. Je troepen keren daarna ongedeerd terug.</p>`
+    : kind === 'intercept'
     ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
       <p class="desc">Stuur troepen het leger tegemoet voor een <b>open veldslag</b>, zonder muren of torens. Win je, dan keert het vijandelijke
       leger terug en blijft je stad (en je voorraad) gespaard. Verlies je, dan kan de vijand met wat overblijft verder naar je stad:
@@ -1637,7 +1662,8 @@ export function sendHtml(app, live, target, kind) {
         <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}"><span></span></div>`;
     }
   } else {
-    const list = kind === 'scout' ? ['scout'] : kind === 'intercept' || target.kind === 'hill' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
+    const list = kind === 'scout' ? ['scout'] : vsScouts ? ARMY_UNITS.filter(canCatch)
+      : kind === 'intercept' || target.kind === 'hill' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
     const avail = list.filter((k) => live.units[k] > 0);
     if (!avail.length) return html + `<p class="req">${kind === 'scout' ? 'Je hebt geen verkenners thuis (train ze in de stal).' : 'Je hebt geen troepen thuis.'}</p>`;
     for (const k of avail) {
@@ -1735,11 +1761,15 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     const now = app.now();
     const p = interceptPlan({ fx: m.from.x, fy: m.from.y, tx: m.to.x, ty: m.to.y, dep: m.departAt, arr: m.arriveAt }, me, speed, now, d.world.speed);
     const far = Math.hypot(p.x - me.x, p.y - me.y);
-    const pw = attackPower(units, bLevel(live, 'smithy'), null, live.tech || null);
     let html = `<span>${icon('clock')} Ontmoeting <b>${clockTime(p.at - (app.offset || 0))}</b> (over ${fmtDuration(p.at - now)})</span>
-      <span>${icon('flag')} Op <b>${far.toFixed(1)}</b> tegels van je stad</span><span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
+      <span>${icon('flag')} Op <b>${far.toFixed(1)}</b> tegels van je stad</span>`;
+    if (m.kind === 'scout') html += `<span>${icon('magnifier')} Vangt tot <b>${fmt(catchers(units))}</b> verkenners</span>`;
+    else {
+      const pw = attackPower(units, bLevel(live, 'smithy'), null, live.tech || null);
+      html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
       <span>${icon('shield')} Verdediging <b>${fmt(unitDefense(units, { inf: 1 / 3, cav: 1 / 3, rng: 1 / 3 }))}</b></span>`;
-    if (p.left < INTERCEPT.minMs) html += '<span class="req">Te laat: het leger staat al bijna aan je poort.</span>';
+    }
+    if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: ${m.kind === 'scout' ? 'de verkenners staan' : 'het leger staat'} al bijna aan je poort.</span>`;
     return html;
   }
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
@@ -1860,6 +1890,18 @@ export function reportDetailHtml(r) {
       if (d.villagers) html += `<p class="small">Dorpelingen: ${d.villagers}</p>`;
     }
     return html;
+  }
+  if (d.type === 'scoutfield') { // verkenners onderweg tegemoet gegaan (catchScouts)
+    const att = d.side === 'att';
+    const all = !d.left;
+    const head = att ? (all ? 'Verkenners gevangen' : 'Verkenners opgewacht') : (all ? 'Spionnen gevangen!' : 'Spionnen deels gevangen');
+    const txt = att
+      ? `Troepen van ${esc(d.defender)} wachtten je verkenners onderweg naar ${esc(d.town)} op. ${all ? `Ze vingen ze alle ${d.sent}.`
+        : `Ze vingen er ${d.caught} van de ${d.sent}; de ${d.left} andere trekken verder naar ${esc(d.town)}.`}`
+      : `Je troepen gingen de verkenners van ${esc(d.attacker)} tegemoet en vingen er ${d.caught} van de ${d.sent}.${all ? ` ${esc(d.attacker)} ziet niets van ${esc(d.town)}.`
+        : ` De ${d.left} andere trekken verder naar ${esc(d.town)}: verkenners in je stad kunnen ze nog vangen.`}`;
+    return `<p class="outcome ${att ? 'lose' : 'win'}">${head}</p><p class="small muted">${when}</p><p>${txt}</p>
+      ${!att && d.units ? `<p class="small">Tegemoet: ${unitsText(d.units)} (allemaal terug naar huis).</p>` : ''}`;
   }
   if (d.type === 'scouted') return `<p class="outcome ${d.success ? 'lose' : 'win'}">${d.success ? 'Je werd bespioneerd' : 'Spionnen gevangen!'}</p><p>${esc(d.attacker)} stuurde ${d.sent} verkenners.</p>`;
   if (d.type === 'support') return `<p class="outcome win">Versterking aangekomen</p><p>${esc(d.from)} stuurde: ${unitsText(d.units)}.</p>`;

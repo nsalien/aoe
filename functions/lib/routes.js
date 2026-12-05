@@ -23,7 +23,7 @@ import {
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
-import { slowestSpeed, countUnits, interceptPlan } from '../../public/shared/battle.js';
+import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL,
@@ -716,19 +716,24 @@ async function marchToHill(ctx, body, kind, home, homeTech) {
   return json({ ok: true, arriveAt, queued: arriveAt > now + dur + 1000 });
 }
 
-// open veldslag: een aanval op je stad onderweg tegemoet gaan (troepen van thuis; geen edelman)
+// open veldslag: een aanval op je stad onderweg tegemoet gaan (troepen van thuis; geen edelman).
+// Ook een verkenning: dan geen slag maar vangen (catchScouts), enkel met soldaten die verkenners kunnen vangen.
 route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
   const home = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(player.id).first();
-  const m = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind = 'attack' AND status = 'out' AND target_kind = 'town' AND target_id = ?")
+  const m = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind IN ('attack', 'scout') AND status = 'out' AND target_kind = 'town' AND target_id = ?")
     .bind(int(body.march), home.id).first();
   if (!m) throw new GameError('Dit leger valt jouw stad niet (meer) aan.');
   const busy = await db.prepare("SELECT id FROM marches WHERE kind = 'intercept' AND target_kind = 'march' AND target_id = ? AND status IN ('out', 'battle')").bind(m.id).first();
   if (busy) throw new GameError('Je stuurde al troepen naar dit leger.');
+  const scouts = m.kind === 'scout';
   const units = {};
-  for (const k of ARMY_UNITS) { if (k === 'noble') continue; const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
-  if (!countUnits(units)) throw new GameError('Kies troepen.');
+  for (const k of ARMY_UNITS) {
+    if (k === 'noble' || (scouts && !canCatch(k))) continue;
+    const v = int(body.units && body.units[k]); if (v > 0) units[k] = v;
+  }
+  if (scouts ? !catchers(units) : !countUnits(units)) throw new GameError('Kies troepen.');
   const tech = JSON.parse(home.state).tech || null;
   const plan = interceptPlan({ fx: m.from_x, fy: m.from_y, tx: m.to_x, ty: m.to_y, dep: m.depart_at, arr: m.arrive_at }, home, slowestSpeed(units, tech), now, world.speed);
   if (plan.left < INTERCEPT.minMs) throw new GameError('Te laat: dit leger staat al bijna aan je poort.');
