@@ -13,6 +13,37 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 27,
+    at: '2026-12-05T13:20:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Eerlijkere automatische slagen en een slimmere computer',
+    intro: 'We hebben nagekeken of een slag die je niet zelf bestuurt eerlijk verloopt. Op een paar plaatsen telde niet alles mee wat '
+      + 'je stad verdedigt, en de computer deed soms rare dingen bij een belegering. Dat is nu rechtgezet.',
+    body: [
+      {
+        h: 'Wat telt nu wel mee?', icon: 'shield',
+        ul: [
+          'Speel je een slag zelf en sluit je het spel halverwege? Dan rekent de server de rest uit. Vroeger zonder je muur, torens, '
+            + 'dorpelingen, smidse en onderzoek: zo kon je een slag verliezen die je automatisch had gewonnen. Nu telt alles mee. '
+            + 'Is er al een bres, dan staat je muur open, en torens die al gesloopt zijn, schieten niet meer.',
+          'Bij een <b>overval van de barbaren</b> die vanzelf verloopt, telt nu ook je onderzoek uit de Academie (zoals kokende pek en torenkruisbogen).',
+          'Val je een <b>roverskamp</b> aan, dan helpt je eigen onderzoek nu ook als de slag vanzelf verloopt, net zoals wanneer je zelf bestuurt.',
+        ],
+      },
+      {
+        h: 'De computer belegert beter', icon: 'castle',
+        p: 'Dit zie je als je zelf verdedigt tegen een aanval die de computer bestuurt, en in de replays.',
+        ul: [
+          'Rammen rijden na een bres niet meer dwars door je verdedigers naar het plein. Ze lokten zo je soldaten weg van de bres.',
+          'Soldaten die wachten tot de muur valt, staan niet meer vlak voor je muur waar je schutters en torens hen zomaar neerschieten. '
+            + 'Ze wachten net buiten bereik, de ruiters op de flanken.',
+          'Doe je een <b>uitval</b> naar de rammen, dan vallen de wachtende soldaten je aan in plaats van toe te kijken.',
+        ],
+      },
+    ],
+  },
+  {
     id: 26,
     at: '2026-12-04T17:09:00+01:00',
     tag: 'Koning van de Heuvel',
