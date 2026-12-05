@@ -2130,6 +2130,9 @@ export function helpHtml(w, peaceEnd) {
     <p>Elk rijk hoort bij een volk met een eigen bouwstijl. Zodra je stadscentrum een <b>kasteel</b> wordt (${AGES[CASTLE_LEVEL].name}),
     train je daar twee elite-eenheden die enkel jouw volk heeft:</p>
     <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${CIVS[c].units.map((k) => `<b>${UNITS[k].name}</b> (${UNITS[k].desc.charAt(0).toLowerCase()}${UNITS[k].desc.slice(1).replace(/\.$/, '')})`).join(' en ')}.</li>`).join('')}</ul>
+    <p>Die eigenschappen werken in elke slag: automatisch én als je zelf bestuurt. Een <b>rood bolletje</b> bij een vaandel betekent:
+    dat regiment is bang voor een olifant (minder verdediging, sneller op de vlucht). Bij taaie eenheden blijkt na de slag een deel
+    van de gevallenen enkel gewond.</p>
     <h3>Vijf tijdperken</h3>
     <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
@@ -2139,7 +2142,7 @@ export function helpHtml(w, peaceEnd) {
     <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>
     ${buildingWikiHtml()}
     <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.
-    <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed en slaat veel later op de vlucht (in een automatische slag ook geen angst voor olifanten).</p>
+    <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.</p>
     <h3>Edelmannen en vazallen</h3>
     <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur ze mee met een aanval op een speler.
     Wint je leger, dan daalt de <b>trouw</b> van die stad voor elke edelman die overleeft: de <b>eerste</b> edelman op een stad met volle trouw (100) zorgt voor veel onrust (−${LOYALTY.first}),

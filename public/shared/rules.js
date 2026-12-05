@@ -252,7 +252,8 @@ export const towerRange = (L, xbow = false) => TOWER.range[Math.max(1, Math.min(
 
 // ---------- volkeren ----------
 // Elk volk heeft een eigen bouwstijl en twee eigen eenheden. Die train je in het kasteel: het stadscentrum
-// vanaf het IJzertijdperk (niveau 3). Speciale eigenschappen (zie battle.js):
+// vanaf het IJzertijdperk (niveau 3). Speciale eigenschappen, in de automatische slag (battle.js) én de live slag
+// (fieldbattle.js, sterkte in ELITE hieronder):
 //   bonus { inf|cav|rng|unique: x }  extra aanval (en wat extra verdediging) tegen dat soort vijand
 //   tough x    verliest x minder manschappen     defMult x  sterker als verdediger
 //   walls n    telt als n stormrammen tegen muren  fear x  verlaagt de vijandelijke verdediging
@@ -335,6 +336,15 @@ Object.assign(UNITS, {
   }),
 });
 UNITS.ram.walls = 1;
+
+// De eigenschappen van de elite in de live slag (fieldbattle.js), zo sterk als in de automatische slag:
+//   bonus    pantser x (1 + def x bonus) tegen dat soort vijand (de aanval zit al in hitDamage)
+//   tough    na de slag blijkt een deel x van de gesneuvelden enkel gewond: ze leven nog (zoals survivors in battle.js)
+//   defMult  als verdediger: pantser, schade en moed x defMult (een paleiswacht vlucht niet snel)
+//   fear     vijandelijke regimenten binnen aura tegels van een olifant zijn bang (niet als een priester hen zegent):
+//            pantser x (1 - fear) en moedverlies x mo
+//   walls    muurschade per seconde = walls x die van een stormram (de katapult heeft zijn eigen CATAPULT.wall)
+export const ELITE = { def: 0.5, aura: 4, mo: 1.5 };
 UNITS.stonethrower.artillery = true; // schiet van op afstand op muren (zoals de katapult)
 
 // Levenspunten (hp), schade per slag (dmg) en tijd tussen twee slagen (rate, ms) voor gevechten in je eigen gebied.

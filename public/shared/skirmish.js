@@ -16,13 +16,13 @@ export function combatants(units, hp = null, group = null) {
 
 export const maxHp = (k) => (UNITS[k] && UNITS[k].hp) || 30;
 
-// schade van één slag van a op b
-export function hitDamage(ka, kb, mult = 1) {
+// schade van één slag van a op b (arm = pantser van b maal dit, zie ELITE in rules.js)
+export function hitDamage(ka, kb, mult = 1, arm = 1) {
   const a = UNITS[ka]; const b = UNITS[kb];
   if (!a || !b) return 1;
   let bonus = 0;
   if (a.bonus) for (const t of Object.keys(a.bonus)) if (t === b.type || (t === 'unique' && b.unique)) bonus += a.bonus[t];
-  const armor = b.def ? b.def[a.type] || 0 : 0;
+  const armor = (b.def ? b.def[a.type] || 0 : 0) * arm;
   return Math.max(0.5, (a.dmg || 1) * (1 + bonus) * mult * (FIELD.armorK / (FIELD.armorK + armor)));
 }
 

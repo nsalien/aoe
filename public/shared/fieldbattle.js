@@ -12,13 +12,13 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, towerRange } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, ELITE, towerRange } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, age as townAge } from './sim.js';
 
 export const FB = {
-  v: 3, // versie van de toestand (oudere slagen worden automatisch afgerond)
+  v: 4, // versie van de toestand (oudere slagen worden automatisch afgerond)
   tick: 100,
   chooseMs: 45000, // zo lang heb je om te kiezen: zelf besturen of automatisch
   deployMs: 75000, // opstelling: hooguit zo lang, of tot beide kanten klaar zijn
@@ -81,7 +81,8 @@ const pickTech = (t) => { const o = {}; for (const id of TECH_IDS) if (t && t[id
 // priesters (steun): vechten amper, geven regimenten in de buurt moed (r.bl, zie blessTick)
 const isSup = (k) => !!K(k).support;
 // moedverlies van een regiment (krijgsdrill: voetvolk verliest een kwart minder; bij een priester nog minder)
-const moLoss = (st, r, v) => (role(r.k) === 'inf' && TK(st, r.s, 'drill') ? v * 0.75 : v) * (r.bl ? PRIEST.moLoss : 1);
+const moLoss = (st, r, v) => (role(r.k) === 'inf' && TK(st, r.s, 'drill') ? v * 0.75 : v) * (r.bl ? PRIEST.moLoss : 1) * (r.fear ? ELITE.mo : 1)
+  / (r.s === 1 && K(r.k).defMult ? K(r.k).defMult : 1); // angst voor een olifant; de leeuwenwacht houdt stand als verdediger
 export const aliveN = (u) => Math.max(0, Math.min(u.n || 1, Math.ceil(u.hp / u.hp0 - 1e-9)));
 export const wallHp = (L) => 160 + 90 * Math.max(1, L);
 
@@ -1188,6 +1189,7 @@ function splitRegs(st, side, ids, M) {
     };
     if (r.sp) nr.sp = r.sp;
     if (r.bl) nr.bl = r.bl;
+    if (r.fear) nr.fear = r.fear;
     st.regs.push(nr);
     for (const u of pick) { u.sq = nr.id; u.tg = null; u.path = null; u.np = 0; }
     // het oude regiment telt de vertrekkers niet als gesneuveld (geen verlies van moed)
@@ -1308,6 +1310,27 @@ function cover(st, nv, e) {
   return nv.p0[c] === 2 ? FB.forestCover : 1;
 }
 
+// een stormram doet aan een muur dmg x RAM_WALL per slag. Wie 'walls' heeft (de stenenwerper), telt als zoveel rammen:
+// dezelfde muurschade per seconde, met zijn eigen schade en tempo.
+const RAM_WALL = 8;
+const asRams = (k) => (K(k).walls * K('ram').dmg * RAM_WALL * (K(k).rate || 1500)) / ((K('ram').rate || 2500) * (K(k).dmg || 2));
+
+// Pantser van e tegen een slag van u: de eigenschappen van de elite (ELITE in rules.js, zoals in battle.js). Een bonus tegen
+// dat soort vijand geeft ook wat verdediging, de leeuwenwacht is sterker als verdediger, en wie bang is voor een olifant
+// (re.fear, zie fearTick) verliest een deel van zijn verdediging.
+function eliteArm(u, e, re) {
+  const a = K(u.k); const b = K(e.k);
+  let m = 1;
+  if (b.bonus) {
+    let x = 0;
+    for (const t of Object.keys(b.bonus)) if (t === a.type || (t === 'unique' && a.unique)) x += b.bonus[t];
+    if (x) m *= 1 + ELITE.def * x;
+  }
+  if (e.s === 1 && b.defMult) m *= b.defMult;
+  if (re && re.fear) m *= 1 - re.fear;
+  return m;
+}
+
 function counter(ka, kb) {
   const a = UNITS[ka]; const b = UNITS[kb];
   if (!a || !b || !a.def || b.type !== 'cav' || a.type === 'cav') return 1;
@@ -1323,7 +1346,7 @@ function damage(st, nv, u, e) {
   const burn = isArt(u.k) && TK(st, u.s, 'firestones') ? CATAPULT.fire : 1;
   if (e.wall) {
     const base = K(u.k).dmg || 2;
-    const f = u.k === 'ram' ? 8 : u.k === 'catapult' ? CATAPULT.wall * burn : isArt(u.k) ? 1.6 * burn : isRangedK(u.k) ? 0.08 * fire : 0.3;
+    const f = u.k === 'ram' ? RAM_WALL : u.k === 'catapult' ? CATAPULT.wall * burn : K(u.k).walls ? asRams(u.k) * burn : isArt(u.k) ? 1.6 * burn : isRangedK(u.k) ? 0.08 * fire : 0.3;
     return base * f * n * mult;
   }
   const re = regOf(st, e); const fe = fxOf(re);
@@ -1334,7 +1357,8 @@ function damage(st, nv, u, e) {
     return TOWER.dmg[u.L] * (TK(st, u.s, 'xbow') ? 1.2 : 1) * (FIELD.armorK / (FIELD.armorK + def)) * cover(st, nv, e) * (fe.missile || 1) * shield;
   }
   if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 * burn : isRangedK(u.k) ? 0.15 * fire : 0.5);
-  let d = hitDamage(u.k, e.k, mult) * counter(u.k, e.k) * n * FB.pace;
+  let d = hitDamage(u.k, e.k, mult, eliteArm(u, e, re)) * counter(u.k, e.k) * n * FB.pace;
+  if (u.s === 1 && K(u.k).defMult) d *= K(u.k).defMult; // leeuwenwacht als verdediger: meer schade (en pantser, moed)
   if (isRangedK(u.k)) return d * cover(st, nv, e) * (onWall(st, nv, u) ? 1.15 : 1) * (fe.missile || 1) * shield * (e.k === 'ram' ? fire : 1);
   const ru = regOf(st, u); const fu = fxOf(ru);
   d *= (fu.dealt || 1) * (fe.taken || 1);
@@ -1914,6 +1938,23 @@ function blessTick(st, alive, M) {
   }
 }
 
+// Welke regimenten zijn bang? Binnen ELITE.aura tegels van een levende vijand met 'fear' (de olifant) en zonder zegen van
+// een priester (zoals in battle.js: geloof neemt de angst weg). r.fear = hoeveel verdediging ze verliezen (de grootste angst).
+function fearTick(st, alive, M) {
+  const big = [[], []];
+  for (const u of alive) if (K(u.k).fear) big[u.s].push(u);
+  const A2 = ELITE.aura * ELITE.aura;
+  for (const r of st.regs) {
+    const foes = big[1 - r.s]; const list = M.get(r.id);
+    let fr = 0;
+    if (list && foes.length && !r.bl && role(r.k) !== 'siege') {
+      const c = centroid(list);
+      for (const e of foes) if (K(e.k).fear > fr && SQ(e.x - c.x) + SQ(e.y - c.y) <= A2) fr = K(e.k).fear;
+    }
+    if (fr !== (r.fear || 0)) { if (fr) r.fear = fr; else delete r.fear; }
+  }
+}
+
 // De computer laat priesters het grootste eigen regiment volgen, een paar stappen erachter (ze vallen zelf niet aan).
 function aiFollow(st, nv, sup, regs, M) {
   const main = regs.filter((r) => !isSup(r.k) && role(r.k) !== 'siege' && r.st !== 'rout' && M.has(r.id))
@@ -2108,6 +2149,7 @@ function step(st) {
   if (st.ai[1] && (st.n - st.ph1) % FB.ai === 0) aiDefend(st, nv, alive, M);
   if (st.ai[0] && (st.n - st.ph1) % FB.ai === 5) aiAttack(st, nv, alive, M);
   blessTick(st, alive, M);
+  fearTick(st, alive, M);
   for (const r of st.regs) {
     const list = M.get(r.id);
     if (!list) continue;
@@ -2225,13 +2267,18 @@ export function battleOutcome(st) {
   for (const u of st.units) {
     if (u.k === 'tower') { if (u.hp <= 0) towersLost.push(u.b); continue; }
     const key = `${u.s}|${u.s ? u.g : ''}|${u.k}`;
-    const p = pools.get(key) || { s: u.s, g: u.g, k: u.k, hp: 0, hp0: u.hp0, up: 0 };
+    const p = pools.get(key) || { s: u.s, g: u.g, k: u.k, hp: 0, hp0: u.hp0, up: 0, n0: 0 };
     p.hp += Math.max(0, u.hp);
     p.up += aliveN(u);
+    p.n0 += u.n || 1;
     pools.set(key, p);
   }
   for (const p of pools.values()) {
-    const n = p.up ? Math.min(p.up, Math.max(1, Math.round(p.hp / p.hp0))) : 0;
+    let n = p.up ? Math.min(p.up, Math.max(1, Math.round(p.hp / p.hp0))) : 0;
+    // taai (hopliet, onsterfelijke): een deel van de gesneuvelden was enkel gewond (zoals in battle.js). Niet in een replay:
+    // daar ligt vast hoeveel er sneuvelen, en dat telt de taaiheid al mee.
+    const tough = K(p.k).tough;
+    if (tough && !st.fate && n < p.n0) n += Math.round((p.n0 - n) * tough);
     if (p.s === 0) attLeft[p.k] = (attLeft[p.k] || 0) + n;
     else { const g = defLeft[p.g] || (defLeft[p.g] = {}); g[p.k] = (g[p.k] || 0) + n; }
   }
@@ -2243,4 +2290,4 @@ export const deployLeft = (st) => Math.max(0, FB.deployMs - st.n * FB.tick);
 export { inside as cellInside, standable, onWall };
 
 // enkel voor de tests
-export const _t = { damage: (st, u, e) => damage(st, nav(st), u, e) };
+export const _t = { damage: (st, u, e) => damage(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)) };
