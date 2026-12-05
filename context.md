@@ -988,6 +988,27 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     3D-gebouw krijgt 's nachts een gloed (`drawNightLights` in `town.js`, `'lighter'`: ze tellen op). Het Adelshof heeft 19-23 ramen op
     één tegel (een huis hooguit 8), dus de hele gevel werd fel geel. Nu samen hooguit `NIGHT_WIN` (6) ramen gloed per tegel grondvlak;
     overdag verandert niets. Nagekeken op gsm (Pixel 7) bij nacht, niveau 1-3. Geen nieuwsartikel (kleine bugfix).
+93. **Automatische slag nagekeken** (gevraagd 5/12: "ga na of de automatische veldslag correct en eerlijk verloopt, kwestie dat het
+    leger doet wat het moet doen voor een logische en eerlijke uitkomst"). Gevonden en opgelost:
+    - **Verlaten live slag** (niemand kijkt 30 s): de rest werd uitgerekend zonder muur, torens, dorpelingen, smidse of onderzoek, dus
+      in het voordeel van de aanvaller (een verdediger die zijn browser sloot, kon zo verliezen wat hij automatisch won). Nu met
+      dezelfde verdediging als de automatische slag (`override.build(groups, ctx)`, `restCtx`: bres = muur open 30%, gesloopte torens
+      tellen niet). Ook bij de heuvelstad, een open veldslag en een overval (`restCtx(raidDefense(s), state)`, binnen `mutateTown`).
+    - **Overval automatisch** (`raidAuto`): het onderzoek van de stad telde niet (in de live slag wel). Nu `raidDefense(s)`.
+    - **Roverskamp automatisch**: het onderzoek van de aanvaller telde niet (in de live slag wel). Nu `attTech`.
+    - **Computer als aanvaller** (`aiAttack`, ook in replays): (1) na een bres reden rammen tussen de verdedigers door naar het plein,
+      lokten zo de verdedigers weg en lieten de aanvaller winnen met een lokaas; nu blijven ze bij de muur zolang er verdedigers zijn.
+      (2) Wie op de bres wacht, stond op 3 tegels van de muur, binnen bereik van schutters en torens, en werd stilstaand
+      neergeschoten; nu zo dicht mogelijk maar buiten bereik (`standoff`), ruiters mee op de flanken. (3) Een uitval van de
+      verdediger bij de rammen werd genegeerd; nu valt wie wacht hen aan (`sallyReg`, het midden van het regiment buiten de muur).
+      (4) Replay: na de verliezen van de winnaar mikt hij op wie nog moet sneuvelen (`fateSkip` andersom), anders bleven rammen
+      die moesten vallen soms tot het laatste vangnet staan.
+    - Gemeten (scratch-scripts, 120 willekeurige slagen, computer tegen computer vs `resolveBattle`): zelfde winnaar in 85%
+      (kamp 85%, open veld 100%, lege stad 100%, houten muur 82%, stenen muur 74%). Waar ze verschillen, is de automatische slag
+      bijna altijd **strenger voor de aanvaller** van een ommuurde stad: bij muur 5 + 2 torens is ±1,6-2× de verdediging nodig,
+      live ±0,7-1,2×. Niet aangepast (balans = keuze van de gebruiker; raakt ook hoe vaak bots plunderen), wel gemeld.
+    - Replays (2 × 250 willekeurige): 0 fouten, 0 keer het laatste vangnet.
+    - Nieuwsartikel nr. 27. Tests in `tests/autobattle.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -997,6 +1018,8 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 
 - Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres); kapotte muren blijven na de
   slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
+- Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93).
+  De eigenschappen van elite-eenheden `tough`, `defMult` en `fear` bestaan enkel in de automatische slag, niet in de live slag.
 - Replay: in ±3% van de slagen loopt het vast en vallen de laatste soldaten door een gerichte klap van de dichtste vijand (de
   aantallen kloppen altijd). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals tijdens de overval).
 - Aanvallen wachten niet tot de aanvaller online komt (zie §3); er is nu wel een melding + aftelling. Mogelijke

@@ -250,7 +250,9 @@ Daarom:
   (`p1 === 3`). Man tegen man enkel op dezelfde hoogte: voetvolk op de muur slaat niemand beneden (`offLevel`), enkel schutters. Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
   na een bres, en enkel wie `climbs()` (te voet; geen ruiters, olifanten, `mount`, belegeringstuig). De browser tekent wie op de muur
   staat midden op de weergang achter de kantelen (`drawPos`/`clipMerlons` in `siegeview.js`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
-  voetvolk achter de bedreigde poort; rammen op de poort). Winnen: alle verdedigers weg of op de vlucht (torens tellen
+  voetvolk achter de bedreigde poort; rammen op de poort; wie bij de aanvaller op de bres wacht, staat zo dicht mogelijk maar buiten
+  bereik van schutters en torens (`standoff`), valt een uitval bij het belegeringstuig aan (`sallyReg`); na een bres rijdt het
+  belegeringstuig pas naar het plein als er geen verdedigers meer staan). Winnen: alle verdedigers weg of op de vlucht (torens tellen
   niet; zonder leger bij de start, `st.d0 === 0`, tot op het plein), of het plein (`plaza`) `FB.capMs` houden.
   **Regimenten zoals Rome: Total War** (`st.regs`, soldaat → `u.sq` = regiment-id, `regOf`): per soort hooguit `FB.squad` figuren.
   Een regiment heeft een formatie (`FORMS`: linie, blok, wig, los, kring; `slotOffsets` enkel met + en ×, geen goniometrie), een richting
@@ -274,6 +276,9 @@ Daarom:
   Met troepen gekozen is een tik naast een eigen soldaat een bevel (muis: ook rechts klikken). De server rekent per verzoek
   hooguit `FB.maxTicksPerCall` tikken. Een slag waar niemand meer naar kijkt (`FB.staleMs`) rondt `processBattles()` automatisch af.
   Het einde (`finishBattle`) gebruikt de gewone `attackTown`/`attackCamp` met een `override` (zelfde buit, rapporten en punten).
+  `override.build(groups, ctx)`: `ctx` = de verdediging zoals in de automatische slag (muur, torens, dorpelingen, smidse, onderzoek).
+  Een verlaten slag rekent de rest met `resolveBattle({ ...restCtx(ctx, state), ... })` (bres = muur open, 30%; enkel de torens die
+  nog staan); een verlaten overval met `restCtx(raidDefense(s), state)` (`raidDefense` = wat `raidAuto` ook gebruikt).
   **Oefenslag** (`/battle/practice`, `startPractice`, `target_kind = 'practice'`): meteen 30 tegen 30 tegen de computer, in een
   ommuurd oefendorp of in je eigen stad; `finishBattle` toont enkel de uitslag (geen verliezen, buit of rapport).
 - **Replay van een automatische slag** (24 uur, `REPLAY.ms` in `rules.js`): `attackTown`/`attackCamp` zonder `override` (dus
