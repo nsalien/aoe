@@ -753,9 +753,15 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     proefslagen op het open veld: legers starten ±8-10 tegels uit elkaar, een slag duurt ±15-50 s. Bots gaan (nog) niemand tegemoet.
     Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
     replay. Nieuwsartikel nr. 13. Nagekeken in het spel (wereldkaart gsm en pc, venster, keuze, live slag, rapport, replay).
-    Verkenningen kan je niet tegemoet gaan (vraag 5/12: "waarom kan ik deze niet tegemoet gaan?" bij een verkenning): het venster van
-    een vijandelijke verkenning legt nu uit dat verkenners in de stad ze vangen (minstens evenveel = allemaal gevangen) en toont
-    'onbekend aantal verkenners' i.p.v. 'onbekende troepen'.
+    **Verkenningen tegemoet gaan** (gevraagd 5/12: "je kan verkenners tegemoet gaan met gewoon leger ook"; uitdrukkelijk **geen
+    nieuwsartikel**): dezelfde knop 'Tegemoet gaan' bij een vijandelijke verkenning op je eigen stad. Geen slag: `catchScouts` in
+    `battle.js` = elke soldaat vangt één verkenner (niet: edelman, priester, belegeringstuig; `INTERCEPT.noCatch`, `canCatch`).
+    Minstens evenveel vangers = allemaal gevangen; anders een deel (zoals `resolveScouting`) en de rest trekt verder (`fought = 1`),
+    waar verkenners in de stad ze nog kunnen vangen. De vangers keren ongedeerd terug; geen punten of buit. Rapport `scoutfield`
+    voor beide (de verkenner ziet niet welke troepen hem opwachtten). `scoutClash` in `game.js`.
+    Vangnet (ook voor aanvallen): komt een aanval/verkenning aan terwijl een onderschepping die eerder moest ontmoeten nog niet
+    verwerkt werd (bv. enkel de aanvaller peilde, `mine`-filter), dan eerst die ontmoeting (`resolveMarch`).
+    Het venster toont 'onbekend aantal verkenners' i.p.v. 'onbekende troepen'. Tests: `tests/marches.test.js`.
 
 76. **Spelers verwijderen** (gevraagd 29/11: "verwijder de spelers 'Johannes Paulus  II' en 'burcht van Matthyyy', ze spelen niet
     meer; verwijder ook de clan waar ze in zaten"). `functions/lib/remove.js` (`removePlayers`): zoekt op naam van de speler of

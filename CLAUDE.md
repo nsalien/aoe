@@ -108,6 +108,10 @@ Daarom:
   replay en geen toegang tot de replay; `intel` in het rapport, `reportDetailHtml`). In een live open slag kan ook de verdediger zich
   terugtrekken (`giveOrder` retreat aan kant 1 enkel bij `kind: 'field'` → `st.over = 0`, `st.dretreat`; `battleOrderOnce`, knop in
   `battleview.js`): zijn overlevenden keren naar huis, de aanvaller trekt verder.
+  Ook een **verkenning** op je stad kan je tegemoet gaan (zelfde route en mars), maar zonder slag: `scoutClash` met `catchScouts`
+  (`battle.js`: elke soldaat vangt één verkenner, niet `INTERCEPT.noCatch` of belegeringstuig; minder vangers = een deel, de rest
+  trekt verder met `fought = 1`); rapport `type: 'scoutfield'`. Komt een aanval/verkenning aan terwijl haar onderschepping (die
+  eerder ontmoette) nog niet verwerkt is, dan doet `resolveMarch` eerst die ontmoeting.
   **Terugroepen** (`turnBack` in `game.js`, `RECALL_KINDS` in `rules.js`: aanval, verkenning, versterking, tegemoet; geen karavaan of
   schatting): enkel je eigen leger met status `out` dat nog niet aankwam (`arrive_at > now`, ook in de UPDATE: een aangekomen maar nog niet
   verwerkt leger kan niet terug); het keert om waar het staat (`status = 'back'`, `depart_at`/`arrive_at` zo gekozen dat de lijn op de
