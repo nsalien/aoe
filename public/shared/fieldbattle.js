@@ -419,8 +419,9 @@ const fateProg = (f, s, only = null) => {
 };
 const fateOwes = (f, s) => Object.keys(f.q).some((k) => k.charCodeAt(0) === 48 + s && f.d[k] < f.q[k]);
 const fateFull = (f, u) => !!u.pk && f.d[u.pk] >= f.q[u.pk]; // deze soort verliest niemand meer
-// replay: zolang de winnaar nog verliezen moet lijden, slaat de verliezer niet op wie niet meer kan sneuvelen
-const fateSkip = (st, u, e) => !!st.fate && !!st.fate.ow && u.s !== st.fate.win && fateFull(st.fate, e);
+// replay: zolang de winnaar nog verliezen moet lijden, slaat de verliezer niet op wie niet meer kan sneuvelen; daarna
+// mikt de winnaar op wie nog moet vallen (bv. rammen die bij de bres bleven staan) en laat hij wie ontkomt lopen
+const fateSkip = (st, u, e) => !!st.fate && fateFull(st.fate, e) && (st.fate.ow ? u.s !== st.fate.win : u.s === st.fate.win);
 
 // hoeveel soldaten van pool k nu nog mogen sneuvelen. De verliezer blijft overeind zolang de winnaar zijn verliezen nog
 // niet heeft (hooguit 35% voor op de winnaar, en nooit de laatste): zo kan hij ze toebrengen. Rammen tellen daarbij niet
@@ -1995,14 +1996,18 @@ function aiAttack(st, nv, alive, M) {
   const pc = cellOf(st, st.plaza.x, st.plaza.y);
   const open = !st.walls.some((w) => w.hp > 0) || alive.some((a) => { if (a.s !== 0) return false; const c = cellOf(st, a.x, a.y); return c >= 0 && nv.lab0[c] >= 0 && nv.lab0[c] === nv.lab0[pc]; });
   if (open) {
+    // staan er nog verdedigers (die niet vluchten)? Dan rijdt het belegeringstuig niet tussen hen door naar het plein:
+    // het kan zelf geen soldaten slaan en lokte zo enkel de verdedigers weg van de bres (een lokaas dat niets kost).
+    const foes = alive.some((u) => u.s === 1 && mobile(u) && u.hp > 0 && !(regOf(st, u) && regOf(st, u).st === 'rout'));
     for (const r of regs) {
       if (role(r.k) !== 'siege') { if (r.st === 'hold' || r.st === 'wall') regCharge(r); continue; }
-      // belegeringstuig zonder muren: de torens slopen, anders naar het plein
+      // belegeringstuig zonder muren: de torens slopen, en pas als er niemand meer verdedigt naar het plein
       if (r.st !== 'hold' && !(r.st === 'wall' && st.walls[r.tw] && st.walls[r.tw].hp > 0)) continue;
       const list = M.get(r.id); const c = centroid(list);
       let tw = null; let td = Infinity;
       for (const u of alive) if (u.k === 'tower' && u.hp > 0 && !u.tc) { const d = SQ(u.x - c.x) + SQ(u.y - c.y); if (d < td) { td = d; tw = u; } }
       if (tw) regAttack(r, tw);
+      else if (foes) continue; // blijft bij de muur (rammen beuken verder, wie wacht, blijft staan)
       else if (SQ(c.x - st.plaza.x) + SQ(c.y - st.plaza.y) > 4) { const f = unitVec(st.plaza.x - c.x, st.plaza.y - c.y, { x: r.fx, y: r.fy }); regMove(st, nv, r, list, st.plaza.x, st.plaza.y, f.x, f.y, regSpeed(r)); }
     }
     return;
@@ -2015,25 +2020,70 @@ function aiAttack(st, nv, alive, M) {
     const k = breachWall(st, nv, M.get(r.id)[0], st.plaza);
     if (k >= 0) { regWall(r, k, 1); if (focus < 0) focus = k; }
   }
+  // een uitval van de verdediger (buiten de muren, bij het belegeringstuig): wie wacht, valt hen aan
+  const sally = focus >= 0 ? sallyReg(st, nv, regs, M, st.walls[focus]) : 0;
   const escort = [];
   for (const r of regs) {
     const ro = role(r.k);
     if (ro === 'siege' || r.st === 'move' || r.st === 'attack' || (r.st === 'wall' && st.walls[r.tw] && st.walls[r.tw].hp > 0)) continue;
     if (ro === 'rng') { if (r.st !== 'charge') regCharge(r); continue; }
     if (r.st === 'charge') continue;
-    if (ro === 'cav' && siege.length) continue; // ruiters wachten op een bres
+    if (sally) { regAttack(r, { k: '', sq: sally }); r.esc = -1; continue; } // daarna terug naar de wachtplaats
+    // voetvolk en ruiters wachten samen op de bres (ruiters op de flanken), buiten bereik van de muur
     if (focus >= 0) { if (r.esc !== focus) escort.push(r); continue; }
+    if (ro === 'cav' && siege.length) continue; // ruiters wachten op een bres
     const k = breachWall(st, nv, M.get(r.id)[0], st.plaza);
     if (k >= 0) regWall(r, k, 1);
   }
   if (escort.length) {
     const w = st.walls[focus];
     const art = siege.some((r) => r.k === 'catapult' && r.tw === focus) && !siege.some((r) => r.k !== 'catapult' && r.tw === focus);
-    const off = art ? CATAPULT.keep - 0.6 : 3;
-    const x = w.i + 0.5 + st.dir.x * off; const y = w.j + 0.5 + st.dir.y * off;
     const f = { x: -st.dir.x, y: -st.dir.y };
-    for (const p of groupPlan(escort, M, x, y, f.x, f.y)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), nv.ins ? false : null); p.r.esc = focus; }
+    const plan = (off) => groupPlan(escort, M, w.i + 0.5 + st.dir.x * off, w.j + 0.5 + st.dir.y * off, f.x, f.y);
+    const off = art ? CATAPULT.keep - 0.6 : standoff(st, nv, alive, escort, M, plan);
+    for (const p of plan(off)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), nv.ins ? false : null); p.r.esc = focus; }
   }
+}
+
+// Waar wacht het voetvolk van de aanvaller op de bres? Zo dicht mogelijk bij het muurstuk (minstens 3 tegels ervoor),
+// maar buiten bereik van de schutters en torens van de verdediger: wie daar stilstaat, wordt enkel neergeschoten.
+function standoff(st, nv, alive, escort, M, plan) {
+  const sh = alive.filter((u) => u.s === 1 && u.hp > 0 && isRangedK(u.k));
+  if (!sh.length) return 3;
+  const safe = (off) => plan(off).every((p) => {
+    const list = M.get(p.r.id) || [];
+    const d = formDims(p.r.f, list.length, p.r.wid);
+    // de voorste hoeken en het midden van de voorste rij
+    const fx = -st.dir.x; const fy = -st.dir.y; const a = d.d / 2;
+    return [-d.w / 2, 0, d.w / 2].every((b) => {
+      const x = p.x + fx * a - fy * b; const y = p.y + fy * a + fx * b;
+      return !sh.some((u) => SQ(u.x - x) + SQ(u.y - y) <= SQ(reachOf(st, nv, u, null) + 0.8));
+    });
+  });
+  for (let off = 3; off < 10; off += 0.5) if (safe(off)) return off;
+  return 10;
+}
+
+// Een uitval: een regiment van de verdediger dat buiten de muren staat (zijn midden ligt waar de aanvaller bij kan), niet
+// verder dan 9 tegels van het muurstuk waar het belegeringstuig op beukt. Geeft het dichtstbijzijnde (id) of 0.
+function sallyReg(st, nv, regs, M, w) {
+  if (!w) return 0;
+  const ref = regs.find((r) => role(r.k) === 'siege') || regs[0];
+  const rl = M.get(ref.id);
+  const rc = rl && rl.length ? cellOf(st, rl[0].x, rl[0].y) : -1;
+  const la = rc >= 0 ? nv.lab0[rc] : -1;
+  if (la < 0) return 0;
+  const wx = w.i + 0.5; const wy = w.j + 0.5;
+  let best = 0; let bd = 81;
+  for (const o of st.regs) {
+    if (o.s !== 1 || o.st === 'rout' || !M.has(o.id) || isSup(o.k)) continue;
+    const c = centroid(M.get(o.id));
+    const cc = cellOf(st, c.x, c.y);
+    if (cc < 0 || nv.lab0[cc] !== la) continue;
+    const d = SQ(c.x - wx) + SQ(c.y - wy);
+    if (d < bd) { bd = d; best = o.id; }
+  }
+  return best;
 }
 
 // ---------- een tik ----------
