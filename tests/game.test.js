@@ -2178,7 +2178,7 @@ test('laden: index.html heeft een modulepreload voor precies alle modules van ma
   assert.deepEqual(extra, [], `niet meer gebruikt: ${extra.join(', ')}`);
 });
 
-test('tabblad Mijn leger: soldaten per soort, thuis, in het veld, onderweg, elders en in opleiding (geen dorpelingen)', async () => {
+test('tabblad Mijn leger: soldaten per soort, thuis, in het veld, onderweg, elders (ook de heuvelstad) en in opleiding (geen dorpelingen)', async () => {
   const { armySummary, armyBarHtml } = await import('../public/js/ui.js');
   const s = newTownState(0, 'greek');
   s.units = { spear: 5, archer: 2 };
@@ -2188,16 +2188,17 @@ test('tabblad Mijn leger: soldaten per soort, thuis, in het veld, onderweg, elde
     team: { color: '#c0392b' },
     marches: [{ own: true, units: { archer: 6 } }, { own: false, units: { spear: 50 } }, { own: true, units: null }],
     mySupport: [{ units: { knight: 2 } }],
+    myHill: { id: 1, name: 'De Kroonheuvel', units: { archer: 3 } },
   };
   const rows = armySummary(s, data);
   assert.deepEqual(rows.map((r) => r.k), ['spear', 'archer', 'knight'], 'volgorde van ARMY_UNITS, geen dorpelingen');
   const spear = rows.find((r) => r.k === 'spear');
   assert.deepEqual([spear.home, spear.field, spear.away, spear.train, spear.total], [5, 3, 0, 3, 8], 'opleiding telt niet mee in het totaal');
   const archer = rows.find((r) => r.k === 'archer');
-  assert.deepEqual([archer.home, archer.away, archer.total], [2, 6, 8], 'enkel eigen marsen');
+  assert.deepEqual([archer.home, archer.away, archer.total], [2, 9, 11], 'enkel eigen marsen, plus wie in de heuvelstad staat');
   assert.equal(rows.find((r) => r.k === 'knight').away, 2, 'gestationeerd bij een bondgenoot');
   const h = armyBarHtml({ data }, s);
-  assert.match(h, />18</, 'totaal 8 + 8 + 2');
+  assert.match(h, />21</, 'totaal 8 + 11 + 2');
   assert.doesNotMatch(h, /NaN|undefined/);
   assert.match(armyBarHtml({ data: { team: {}, marches: [] } }, newTownState(0, 'greek')), /nog geen soldaten/);
 });
