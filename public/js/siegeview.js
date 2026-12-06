@@ -434,9 +434,9 @@ export class SiegeView extends TownView {
       if (u.at != null && u.at >= 0 && age >= 0 && age < R) atk = age / R;
       else if (u.tg != null || (reg && reg.eng)) atk = FIG.attackReady(u.k);
     }
-    this.figure(ctx, u, x + lx, y, t, moving || (swing > 0 && atk == null), dir, color, atk);
-    // schilddak: het schild boven het hoofd
-    if (reg && reg.f === 'roof' && reg.st !== 'rout' && !up) this.roofShield(ctx, x + lx, y, dir, color, u.id);
+    // schilddak: de figuur houdt zijn eigen schild boven het hoofd (niet op de muur, niet op de vlucht)
+    const roof = !!(reg && reg.f === 'roof' && reg.st !== 'rout' && !up && UNITS[u.k] && UNITS[u.k].shield);
+    this.figure(ctx, u, x + lx, y, t, moving || (swing > 0 && atk == null), dir, color, atk, roof);
     if (clip) ctx.restore();
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
@@ -450,19 +450,6 @@ export class SiegeView extends TownView {
     }
   }
 
-  // een schild plat boven het hoofd (formatie Schilddak), licht schuin en met een schaduwrand
-  roofShield(ctx, x, y, dir, team, id) {
-    const tilt = ((id % 3) - 1) * 0.08 - dir * 0.1;
-    ctx.save();
-    ctx.translate(x + dir * 0.6, y - 23.2); ctx.rotate(tilt);
-    ctx.fillStyle = 'rgba(20,12,4,0.28)'; ctx.beginPath(); ctx.ellipse(0, 2.4, 7.4, 2.1, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#3e2a18'; ctx.beginPath(); ctx.ellipse(0, 0, 7.6, 3.1, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = team; ctx.beginPath(); ctx.ellipse(0, -0.2, 6.6, 2.4, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.ellipse(-1.6, -0.9, 3.4, 0.9, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#c9a23a'; ctx.beginPath(); ctx.ellipse(0, -0.2, 1.4, 0.75, 0, 0, TAU); ctx.fill();
-    ctx.restore();
-  }
-
   // uitzicht van de troepen van een kant: smidse (st.ma / st.md) en onderzoek (st.tk)
   sideLook(side) {
     const st = this.bv.state;
@@ -474,9 +461,9 @@ export class SiegeView extends TownView {
     return this._looks[side];
   }
 
-  figure(ctx, u, x, y, t, moving, dir, team, atk = null) {
+  figure(ctx, u, x, y, t, moving, dir, team, atk = null, roof = false) {
     const k = u.k;
-    const o = { s: 1.05, team, phase: t * 0.012 + u.id, walking: moving, attack: atk };
+    const o = { s: 1.05, team, phase: t * 0.012 + u.id, walking: moving, attack: atk, roof: roof || undefined };
     const flip = dir < 0;
     if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
     if (k === 'stonethrower') A.stoneThrower(ctx, x, y, 0.8, t);
