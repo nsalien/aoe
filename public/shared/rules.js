@@ -245,8 +245,8 @@ export const DISMISS = { refund: 0.25, minVillagers: 5 };
 // Wat niet meer in je opslag past, gaat verloren (zoals alles wat binnenkomt).
 export const TRAIN_CANCEL = { refund: 1 };
 // Torens in een veldslag: levenspunten en schade per niveau
-// range = bereik per niveau (tegels): een hogere toren ziet en schiet verder (torenkruisbogen: +1). Een katapult schiet van
-// even ver als een schutter op de muur; een toren vlak achter de muur raakt hem pas vanaf niveau 2 à 3.
+// range = bereik per niveau (tegels): een hogere toren ziet en schiet verder (torenkruisbogen: +1). Een katapult schiet op
+// soldaten van CATAPULT.men ver; een toren vlak achter de muur raakt hem pas vanaf niveau 2 à 3.
 export const TOWER = { hp: [0, 220, 320, 450, 600, 780], dmg: [0, 9, 13, 18, 23, 29], range: [0, 6, 6.5, 7, 7.5, 8], rate: 2000 };
 export const towerRange = (L, xbow = false) => TOWER.range[Math.max(1, Math.min(TOWER.range.length - 1, L || 1))] + (xbow ? 1 : 0);
 
@@ -336,6 +336,8 @@ Object.assign(UNITS, {
   }),
 });
 UNITS.ram.walls = 1;
+// wie te voet gaat met een schild, kan in een live slag een schilddak vormen (formatie 'roof' in fieldbattle.js)
+for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast']) UNITS[k].shield = true;
 
 // De eigenschappen van de elite in de live slag (fieldbattle.js), zo sterk als in de automatische slag:
 //   bonus    pantser x (1 + def x bonus) tegen dat soort vijand (de aanval zit al in hitDamage)
@@ -377,13 +379,13 @@ export const INTERCEPT = { minMs: 60000, seed: 80000, noCatch: ['noble', 'priest
 
 // Katapult (live slag): brandende projectielen (onderzoek 'firestones') doen `fire`× zoveel schade aan muren, poorten en torens;
 // bij een treffer op soldaten krijgt wie binnen `splash` tegels van de inslag staat `splashK` van die schade (vlammen).
-// range = zo ver schiet hij op muren, poorten en torens: verder dan schutters op de muur (6, met taxusboog 7) en dan de hoogste
-// toren (8, met torenkruisbogen 9). Hij komt tot op 0,9 × range van zijn doel en wijkt terug als hij dichter dan `keep` bij
-// het dichtste muurstuk staat, zodat niets op de muur of erachter hem raakt. Op soldaten schiet hij zo ver als een schutter
-// op de muur (6). Een regiment katapulten schiet samen op één muurstuk.
+// range = zo ver schiet hij op muren, poorten en torens: verder dan schutters (4,4, met taxusboog 5,4; op de muur even ver) en
+// dan de hoogste toren (8, met torenkruisbogen 9). Hij komt tot op 0,9 × range van zijn doel en wijkt terug als hij dichter dan
+// `keep` bij het dichtste muurstuk staat, zodat niets op de muur of erachter hem raakt. Op soldaten schiet hij `men` ver.
+// Elke katapult is in een live slag een eigen regiment (je stuurt ze los van elkaar).
 // Automatische slag: wint de aanvaller, dan verliest de katapult maar `safe` van wat de rest verliest (hij stond buiten bereik).
 // wall = schade aan muren en poorten per schot (× de gewone schade; de stenenwerper 1,6).
-export const CATAPULT = { fire: 1.5, splash: 1, splashK: 0.35, range: 10, keep: 8.4, safe: 0.4, wall: 2 };
+export const CATAPULT = { fire: 1.5, splash: 1, splashK: 0.35, range: 10, keep: 8.4, safe: 0.4, wall: 2, men: 6 };
 export function faith(units) {
   const p = (units && units.priest) || 0;
   if (p <= 0) return 0;

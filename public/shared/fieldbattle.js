@@ -30,9 +30,19 @@ export const FB = {
   pollMs: 600, // zo vaak vraagt de browser tijdens een slag de stand op
   maxPerSide: 64, // grote legers: één figuur staat dan voor meerdere soldaten
   squad: 12, // hooguit zoveel figuren per regiment (kaartje onderaan)
+  siegeSolo: 16, // belegeringstuig (rammen, katapulten, stenenwerpers): tot zoveel per kant elk een eigen figuur en regiment
   margin: 11, // zoveel tegels rond de stad horen bij het slagveld
   zone: 9, // hooguit zo diep is de opstelplaats van de aanvaller (en minstens 4 tegels van de stad)
-  melee: 0.85, ranged: 4.4, siegeRange: 5.6, wallRange: 1.6,
+  melee: 0.85, ranged: 4.4, siegeRange: 5.6,
+  // schutters op de muur (eender welk type): even ver als op de grond, maar ze doen minder schade (ze schieten schuin naar
+  // beneden, tussen de kantelen door). De muur geeft hen wel dekking (wallCover).
+  wallShot: 0.7,
+  // plaats op de muur: hooguit zoveel soldaten per muurtegel (en 2 figuren). Een figuur die voor meer soldaten staat
+  // (grote legers), neemt ook de plaats van de muurtegels ernaast in. Wie er niet meer op past, staat achter de muur.
+  wallCap: 4,
+  // zelf besturen: voetvolk en ruiters die zo lang beschoten worden terwijl ze stilstaan en zelf niemand raken, doen iets
+  // (de schutter aanvallen als ze erbij kunnen, anders de dichtste muur of poort rammen, anders buiten bereik wijken)
+  fireMs: 5000,
   fieldGap: 4, // open veldslag: de aanvaller stelt zich op vanaf zoveel tegels voorbij het midden (de verdediger erachter)
   aggro: 4, // de computer: zo dicht bij een vijand begint hij te vechten
   hold: 1.5, leash: 2.6, // wie op zijn plek staat, slaat vijanden binnen 'hold' en loopt hooguit 'leash' van zijn plek
@@ -94,20 +104,23 @@ export const role = (k) => (k === 'ram' || isArt(k) ? 'siege' : isRangedK(k) ? '
 // ---------- formaties ----------
 // gap = tussenruimte (tegels); de effecten: dealt = schade die ze doen, taken = schade die ze krijgen in een
 // gevecht van man tegen man, missile = schade van pijlen, stenen en torens, cav = schade van ruiters,
-// speed = looptempo, charge = extra bij een stormloop, noFlank = niet te flankeren
+// speed = looptempo, charge = extra bij een stormloop, flank = hoe erg een aanval in de flank is
+// Schilddak: enkel voor wie te voet gaat en een schild draagt (UNITS[k].shield): de schilden omhoog en rondom.
 export const FORMS = {
   line: { name: 'Linie', gap: 0.74, desc: 'Breed en ondiep: veel soldaten tegelijk in het gevecht.', fx: {} },
   block: { name: 'Blok', gap: 0.62, desc: 'Dicht opeen: minder schade in een gevecht en moeilijk te flankeren, iets trager.', fx: { taken: 0.8, flank: 0.5, speed: 0.9 } },
   wedge: { name: 'Wig', gap: 0.72, desc: 'Puntig: harde stormloop (vooral ruiters), maar zwakker in de verdediging.', fx: { dealt: 1.15, charge: 0.6, taken: 1.15 } },
   loose: { name: 'Los', gap: 1.25, desc: 'Verspreid: veel minder last van pijlen, stenen en torens, zwakker van man tegen man.', fx: { missile: 0.5, taken: 1.2 } },
   ring: { name: 'Kring', gap: 0.7, desc: 'Naar alle kanten gericht: niet te flankeren en sterk tegen ruiters, maar traag.', fx: { flank: 0, cav: 0.6, speed: 0.6 } },
+  roof: { name: 'Schilddak', gap: 0.58, desc: 'Schilden omhoog: veel minder last van pijlen, stenen en torens, maar traag en zwakker in een gevecht.', fx: { missile: 0.25, speed: 0.55, dealt: 0.6, flank: 0.5 } },
 };
 export const FORM_IDS = Object.keys(FORMS);
 // welke formaties een soort kan aannemen (belegeringstuig heeft er geen)
 export function formsFor(k) {
   const r = role(k);
-  if (r === 'inf') return ['line', 'block', 'wedge', 'loose', 'ring'];
-  if (r === 'rng') return ['line', 'loose', 'block'];
+  const roof = K(k).shield && !K(k).mount ? ['roof'] : [];
+  if (r === 'inf') return ['line', 'block', 'wedge', 'loose', 'ring', ...roof];
+  if (r === 'rng') return ['line', 'loose', 'block', ...roof];
   if (r === 'cav') return ['line', 'wedge', 'loose'];
   return [];
 }
@@ -140,7 +153,7 @@ export function slotOffsets(f, m, wid = null) {
   } else {
     let R;
     if (wid) R = Math.ceil(m / Math.max(1, Math.min(m, wid)));
-    else if (f === 'block') R = Math.max(1, Math.ceil(Math.sqrt(m)));
+    else if (f === 'block' || f === 'roof') R = Math.max(1, Math.ceil(Math.sqrt(m)));
     else if (f === 'loose') R = m <= 8 ? 1 : 2;
     else R = m <= 5 ? 1 : m <= 16 ? 2 : 3;
     const files = Math.ceil(m / R);
@@ -675,17 +688,25 @@ export function createBattle(o) {
   st.grid = cut;
   NAV.delete(st);
   // troepen: grote legers krijgen figuren die voor meerdere soldaten staan; per soort regimenten van hooguit
-  // FB.squad figuren, zo gelijk mogelijk verdeeld (13 figuren = 7 + 6)
-  const total = (u) => Object.values(u || {}).reduce((a, b) => a + (b || 0), 0);
-  const sA = Math.max(1, Math.ceil(total(o.att) / FB.maxPerSide));
-  const sD = Math.max(1, Math.ceil(o.defGroups.reduce((a, g) => a + total(g.units), 0) / FB.maxPerSide));
+  // FB.squad figuren, zo gelijk mogelijk verdeeld (13 figuren = 7 + 6). Belegeringstuig niet: elke ram, katapult of
+  // stenenwerper is een eigen figuur en een eigen regiment (tot FB.siegeSolo per kant), zodat je ze los van elkaar stuurt.
+  const total = (u, sg) => Object.keys(u || {}).reduce((a, k) => a + (!!isSiege(k) === sg ? u[k] || 0 : 0), 0);
+  const scales = (groups) => {
+    const sg = groups.reduce((a, g) => a + total(g, true), 0);
+    const ss = Math.max(1, Math.ceil(sg / FB.siegeSolo));
+    const sgFigs = Math.ceil(sg / ss);
+    return { ss, s: Math.max(1, Math.ceil(groups.reduce((a, g) => a + total(g, false), 0) / Math.max(FB.maxPerSide / 2, FB.maxPerSide - sgFigs))) };
+  };
+  const sA = scales([o.att]);
+  const sD = scales(o.defGroups.map((g) => g.units));
   const face0 = (side) => (side ? { x: st.dir.x, y: st.dir.y } : { x: -st.dir.x, y: -st.dir.y });
-  const add = (side, units, g, scale) => {
+  const add = (side, units, g, sc) => {
     const kinds = Object.keys(units || {}).filter((k) => units[k] > 0 && UNITS[k]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
     for (const k of kinds) {
       const figs = []; let n = units[k];
+      const scale = isSiege(k) ? sc.ss : sc.s;
       while (n > 0) { const m = Math.min(scale, n); n -= m; figs.push(m); }
-      const nr = Math.ceil(figs.length / FB.squad);
+      const nr = isSiege(k) ? figs.length : Math.ceil(figs.length / FB.squad);
       for (let r = 0; r < nr; r++) {
         const lo = Math.floor((r * figs.length) / nr); const hi = Math.floor(((r + 1) * figs.length) / nr);
         const f0 = face0(side);
@@ -890,11 +911,13 @@ function setHome(st, nv, u, x, y, used, zone, side = null) {
   let c = cellOf(st, x, y);
   // side: true = de formatie hoort binnen de muren, false = erbuiten (nooit langs de verkeerde kant van de muur)
   const sideOk = (cc) => side == null || !nv.ins || inner(nv, cc) === side;
-  if (!standable(nv, u.s, u.k, c) || (zone && !inZone(st, nv, u.s, c)) || !sideOk(c)) {
-    const ok = (cc) => standable(nv, u.s, u.k, cc) && (!zone || inZone(st, nv, u.s, cc)) && sideOk(cc) && (used.get(cc) || 0) < 2;
+  // een formatie staat nooit op de weergang: op de muur komt enkel wie er verspreid op gezet wordt (putOnWall, met plaats)
+  const ground = (cc) => (u.s ? nv.p1 : nv.p0)[cc] !== 3;
+  if (!standable(nv, u.s, u.k, c) || !ground(c) || (zone && !inZone(st, nv, u.s, c)) || !sideOk(c)) {
+    const ok = (cc) => standable(nv, u.s, u.k, cc) && ground(cc) && (!zone || inZone(st, nv, u.s, cc)) && sideOk(cc) && (used.get(cc) || 0) < 2;
     c = nearestStand(st, nv, u.s, u.k, x, y, ok, 10);
     if (!ok(c)) c = nearestStand(st, nv, u.s, u.k, x, y, ok, 40);
-    if (!ok(c)) c = nearestStand(st, nv, u.s, u.k, x, y, (cc) => standable(nv, u.s, u.k, cc) && (!zone || inZone(st, nv, u.s, cc)), 40);
+    if (!ok(c)) c = nearestStand(st, nv, u.s, u.k, x, y, (cc) => standable(nv, u.s, u.k, cc) && ground(cc) && (!zone || inZone(st, nv, u.s, cc)), 40);
     const m = used.get(c) || 0; const { i, j } = cellXY(st, c);
     const off = m % 2 ? [0.7, 0.66] : [0.32, 0.36];
     x = i + off[0]; y = j + off[1];
@@ -998,21 +1021,16 @@ function deployDefense(st, nv) {
   const alive = st.walls.map((w, k) => ({ w, k })).filter(({ w }) => w.hp > 0);
   const wallCells = st.enc ? alive.filter(({ w }) => !w.g).sort((a, b) => proj(st, b.w.i + 0.5, b.w.j + 0.5) - proj(st, a.w.i + 0.5, a.w.j + 0.5) || a.k - b.k) : [];
   if (wallCells.length) {
-    // schutters op de muur, zo dicht mogelijk bij de aanvaller (twee per muurstuk)
-    let wi = 0; const rest = [];
-    const cap = Math.floor(wallCells.length * 1.2);
+    // schutters op de muur aan de kant van de aanvaller (de voorste 60% van de muur, de dichtste tegels eerst; FB.wallCap
+    // soldaten per tegel). Wie er niet op past, staat er een eind achter.
+    const room = wallRoom(st, nv, 1, new Set(regs.map((r) => r.id)));
+    const cells = wallCells.slice(0, Math.max(1, Math.ceil(wallCells.length * 0.6))).map(({ w }) => cellOf(st, w.i + 0.5, w.j + 0.5));
+    const rest = [];
     for (const r of rng) {
-      const list = M.get(r.id);
-      if (!climbs(r.k) || wi + list.length > cap) { rest.push(r); continue; }
-      resetReg(r);
-      for (const u of list) {
-        const { w } = wallCells[Math.floor(wi / 2)];
-        const m = wi % 2; wi++;
-        u.x = u.hx = R3(w.i + (m ? 0.68 : 0.32)); u.y = u.hy = R3(w.j + (m ? 0.64 : 0.36)); u.oa = 0; u.ob = 0;
-        const c = cellOf(st, u.hx, u.hy); used.set(c, (used.get(c) || 0) + 1);
-      }
-      const c = centroid(list);
-      r.st = 'hold'; r.spread = 1; r.x = R3(c.x); r.y = R3(c.y); r.fx = d.x; r.fy = d.y; r.m = list.length;
+      if (!climbs(r.k)) { rest.push(r); continue; }
+      const left = putOnWall(st, nv, r, M, room, cells, true);
+      if (left) rest.push(left);
+      if (left !== r) { r.fx = d.x; r.fy = d.y; for (const u of M.get(r.id)) used.set(cellOf(st, u.hx, u.hy), (used.get(cellOf(st, u.hx, u.hy)) || 0) + 1); }
     }
     // voetvolk achter de bedreigde poort(en), anders achter de muur aan die kant
     const gates = alive.filter(({ w }) => w.g).sort((a, b) => proj(st, b.w.i + 0.5, b.w.j + 0.5) - proj(st, a.w.i + 0.5, a.w.j + 0.5) || a.k - b.k);
@@ -1033,7 +1051,7 @@ function deployDefense(st, nv) {
       const dd = formDims(part[0].f, M.get(part[0].id).length, part[0].wid).d / 2;
       place(part, sp.x - f.x * dd, sp.y - f.y * dd, f.x, f.y);
     });
-    if (rest.length) place(rest, P.x + d.x * 1.5, P.y + d.y * 1.5);
+    if (rest.length) { const back = Math.max(1.5, top - 2.6); place(rest, P.x + d.x * back, P.y + d.y * back); }
     if (cav.length) place(cav, P.x - d.x * 0.6, P.y - d.y * 0.6);
     return;
   }
@@ -1068,29 +1086,83 @@ function wallRun(st, nv, c, max) {
   return out;
 }
 
-// verdedigers op de muur: verspreid over de muur rond het aangeklikte stuk (wie niet op de muur kan, gaat erachter)
-function spreadOnWall(st, nv, regs, M, tc, x, y, tele) {
-  const climbers = regs.filter((r) => climbs(r.k)); const others = regs.filter((r) => !climbs(r.k));
-  const n = climbers.reduce((a, r) => a + M.get(r.id).length, 0);
-  const cells = wallRun(st, nv, tc, Math.ceil(n / 2) + 2);
-  let k = 0;
-  for (const r of climbers) {
-    const list = M.get(r.id);
-    resetReg(r);
-    for (const u of list) {
-      const c = cells[Math.floor(k / 2) % cells.length]; const { i, j } = cellXY(st, c);
-      u.hx = R3(i + (k % 2 ? 0.68 : 0.32)); u.hy = R3(j + (k % 2 ? 0.64 : 0.36)); k++;
-      u.tg = null; u.path = null; u.np = 0;
-      if (tele) { u.x = u.hx; u.y = u.hy; }
-    }
-    const c = centroid(list.map((u) => ({ x: u.hx, y: u.hy })));
-    r.st = 'hold'; r.spread = 1; r.x = R3(c.x); r.y = R3(c.y); r.gx = null; r.gy = null; r.m = list.length;
+// Plaats op de muur: hooguit FB.wallCap soldaten per muurtegel en 2 figuren (twee plekjes per tegel). Wie er al staat (of
+// naartoe loopt), telt mee, behalve de regimenten in skip. room = { load: tegel → soldaten, spots: tegel → bezette plekjes }
+function wallRoom(st, nv, side, skip) {
+  const room = { load: new Map(), spots: new Map() };
+  for (const u of st.units) {
+    if (u.s !== side || u.hp <= 0 || !mobile(u) || !u.sq || skip.has(u.sq)) continue;
+    const c = cellOf(st, u.hx, u.hy);
+    if (c < 0 || nv.p1[c] !== 3) continue;
+    room.spots.set(c, (room.spots.get(c) || 0) | (u.hx - Math.floor(u.hx) < 0.5 ? 1 : 2));
+    spill(st, nv, room.load, c, aliveN(u), false);
   }
-  if (others.length) {
+  return room;
+}
+
+// n soldaten op muurtegel c: wat daar niet meer past, neemt de plaats in op de muurtegels ernaast. need = enkel als ze er
+// allemaal op passen (anders verandert er niets en geeft het false)
+function spill(st, nv, load, c, n, need) {
+  const cap = FB.wallCap;
+  const run = wallRun(st, nv, c, Math.ceil(n / cap) + 6);
+  let left = n; const add = [];
+  for (const b of run) {
+    const free = cap - (load.get(b) || 0);
+    if (free <= 0) continue;
+    const t = Math.min(free, left); add.push(b, t); left -= t;
+    if (left <= 0) break;
+  }
+  if (need && left > 0) return false;
+  for (let k = 0; k < add.length; k += 2) load.set(add[k], (load.get(add[k]) || 0) + add[k + 1]);
+  return true;
+}
+
+// een plek op de muur voor figuur u: de eerste tegel uit cells waar hij (samen met de tegels ernaast) nog past, of null
+function wallSpot(st, nv, room, u, cells) {
+  const n = aliveN(u);
+  for (const c of cells) {
+    const sp = room.spots.get(c) || 0;
+    if (sp === 3 || (room.load.get(c) || 0) >= FB.wallCap || !spill(st, nv, room.load, c, n, true)) continue;
+    const b = sp & 1 ? 2 : 1;
+    room.spots.set(c, sp | b);
+    const { i, j } = cellXY(st, c);
+    return b === 1 ? { x: R3(i + 0.32), y: R3(j + 0.36) } : { x: R3(i + 0.68), y: R3(j + 0.64) };
+  }
+  return null;
+}
+
+// regiment r op de muur zetten (tegels in cells, de beste eerst). Wie er niet meer op past, gaat apart (splitRegs) en wordt
+// teruggegeven om achter de muur te gaan staan: dat nieuwe regiment, of r zelf als er niemand op past (anders null).
+function putOnWall(st, nv, r, M, room, cells, tele) {
+  const on = []; const off = [];
+  for (const u of M.get(r.id)) { const p = wallSpot(st, nv, room, u, cells); if (p) on.push([u, p]); else off.push(u); }
+  if (!on.length) return r;
+  let rest = null;
+  if (off.length) { splitRegs(st, r.s, off.map((u) => u.id), M); rest = regOf(st, off[0]); }
+  resetReg(r);
+  for (const [u, p] of on) {
+    u.hx = p.x; u.hy = p.y; u.oa = 0; u.ob = 0; u.tg = null; u.path = null; u.np = 0;
+    if (tele) { u.x = u.hx; u.y = u.hy; }
+  }
+  const c = centroid(on.map(([, p]) => p));
+  r.st = 'hold'; r.spread = 1; r.x = R3(c.x); r.y = R3(c.y); r.gx = null; r.gy = null; r.m = on.length;
+  return rest;
+}
+
+// verdedigers op de muur: verspreid over de muur rond het aangeklikte stuk. Wie niet op de muur kan (of er niet meer op
+// past), gaat erachter staan.
+function spreadOnWall(st, nv, regs, M, tc, x, y, tele) {
+  const climbers = regs.filter((r) => climbs(r.k));
+  const behindRegs = regs.filter((r) => !climbs(r.k));
+  const n = climbers.reduce((a, r) => a + M.get(r.id).reduce((s, u) => s + aliveN(u), 0), 0);
+  const cells = wallRun(st, nv, tc, 2 * Math.ceil(n / FB.wallCap) + 6);
+  const room = wallRoom(st, nv, regs[0].s, new Set(climbers.map((r) => r.id)));
+  for (const r of climbers) { const rest = putOnWall(st, nv, r, M, room, cells, tele); if (rest) behindRegs.push(rest); }
+  if (behindRegs.length) {
     const b = behind(st, nv, { i: Math.floor(x), j: Math.floor(y) });
     const f = unitVec(x - b.x, y - b.y, { x: st.dir.x, y: st.dir.y });
-    const used = usedHomes(st, regs[0].s, new Set(others.map((r) => r.id)));
-    for (const p of groupPlan(others, M, b.x, b.y, f.x, f.y)) {
+    const used = usedHomes(st, regs[0].s, new Set(behindRegs.map((r) => r.id)));
+    for (const p of groupPlan(behindRegs, M, b.x, b.y, f.x, f.y)) {
       if (tele) placeReg(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, used, true);
       else regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), sideAt(st, nv, b.x, b.y));
     }
@@ -1281,7 +1353,7 @@ export function giveOrder(st, side, ids, o) {
 
 // een getrokken lijn: de voorste linie (zoals groupPlan ze opstelt) wordt zo breed als de lijn
 function fitWidth(regs, M, w) {
-  const lines = ['inf', 'rng', 'siege', 'cav'].map((ro) => regs.filter((r) => role(r.k) === ro && (r.f === 'line' || r.f === 'block' || r.f === 'loose')));
+  const lines = ['inf', 'rng', 'siege', 'cav'].map((ro) => regs.filter((r) => role(r.k) === ro && (r.f === 'line' || r.f === 'block' || r.f === 'loose' || r.f === 'roof')));
   const front = lines.find((l) => l.length);
   if (!front) return;
   if (regs.length === 1) { const r = regs[0]; r.wid = Math.max(1, Math.min(30, Math.round(w / FORMS[r.f].gap) + 1)); return; }
@@ -1295,9 +1367,9 @@ function fitWidth(regs, M, w) {
 function reachOf(st, nv, u, e) {
   let r;
   if (u.k === 'tower') r = towerRange(u.L, TK(st, u.s, 'xbow')); // hogere torens schieten verder
-  else if (u.k === 'catapult') return e && (e.wall || e.k === 'tower') ? CATAPULT.range : FB.ranged + FB.wallRange; // muren en torens van ver, soldaten zo ver als een schutter op de muur
+  else if (u.k === 'catapult') return e && (e.wall || e.k === 'tower') ? CATAPULT.range : CATAPULT.men; // muren en torens van ver, soldaten minder ver
   else if (u.k === 'stonethrower') r = FB.siegeRange;
-  else if (isRangedK(u.k)) r = FB.ranged + (onWall(st, nv, u) ? FB.wallRange : 0) + (TK(st, u.s, 'yew') ? 1 : 0);
+  else if (isRangedK(u.k)) r = FB.ranged + (TK(st, u.s, 'yew') ? 1 : 0); // op de muur even ver als op de grond
   else r = FB.melee;
   if (e && (e.k === 'tower' || e.wall)) r += 0.55; // groot doelwit
   return r;
@@ -1359,8 +1431,9 @@ function damage(st, nv, u, e) {
   if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 * burn : isRangedK(u.k) ? 0.15 * fire : 0.5);
   let d = hitDamage(u.k, e.k, mult, eliteArm(u, e, re)) * counter(u.k, e.k) * n * FB.pace;
   if (u.s === 1 && K(u.k).defMult) d *= K(u.k).defMult; // leeuwenwacht als verdediger: meer schade (en pantser, moed)
-  if (isRangedK(u.k)) return d * cover(st, nv, e) * (onWall(st, nv, u) ? 1.15 : 1) * (fe.missile || 1) * shield * (e.k === 'ram' ? fire : 1);
   const ru = regOf(st, u); const fu = fxOf(ru);
+  // schutters: dekking, schutters op de muur, formatie van het doelwit (los, schilddak) en van de schutter zelf (schilddak)
+  if (isRangedK(u.k)) return d * cover(st, nv, e) * (onWall(st, nv, u) ? FB.wallShot : 1) * (fe.missile || 1) * (fu.dealt || 1) * shield * (e.k === 'ram' ? fire : 1);
   d *= (fu.dealt || 1) * (fe.taken || 1);
   if (isCav(u.k) && fe.cav) d *= fe.cav;
   // flank en rug: wie van opzij of van achter komt, doet meer schade
@@ -1510,9 +1583,11 @@ function hit(st, nv, u, e, bt) {
   u.at = bt; u.ax = R3(e.wall ? e.i + 0.5 : e.x); u.ay = R3(e.wall ? e.j + 0.5 : e.y);
   if (isArt(u.k) && TK(st, u.s, 'firestones')) burnSplash(st, nv, u, e, bt);
   if (e.wall) { if (e.hp <= 0) breakWall(st, e, bt); return; }
+  const re = regOf(st, e);
+  // beschoten (pijlen, stenen, torens): het regiment onthoudt wanneer en door wie (zie underFire)
+  if (re && isRangedK(u.k)) { re.uf = bt; re.ush = u.id; }
   if (e.hp <= 0) { e.died = bt; return; }
   // wie geraakt wordt terwijl hij op zijn plek staat, slaat terug
-  const re = regOf(st, e);
   if (mobile(e) && re && re.st === 'hold' && e.tg == null && meleeK(e.k) && meleeK(u.k)) e.tg = u.id;
   // in de flank of de rug aangevallen worden kost moed
   if (re && !re.spread && re.st !== 'rout' && meleeK(u.k) && FORMS[re.f] && (FORMS[re.f].fx.flank ?? 1) > 0) {
@@ -1850,6 +1925,58 @@ function regRout(st, r, list, M) {
   }
 }
 
+// Zelf besturen: wie stilstaat onder vuur en zelf niemand raakt, blijft daar niet staan. Na FB.fireMs valt het regiment de
+// schutter aan als het erbij kan (de verdediger enkel binnen zijn muren); anders slaat het voetvolk van de aanvaller een bres in
+// de dichtste muur of poort (en stormt daarna door), en wie dat niet kan, wijkt buiten bereik. Geldt voor voetvolk en ruiters
+// die op hun plek staan of een vijand aanvallen waar ze niet bij kunnen; niet voor wie verspreid op de muur staat.
+// r.uf / r.ush: laatste treffer en schutter (zie hit), r.uq: sinds wanneer ze stilstaan onder vuur. true = er is iets gebeurd.
+function underFire(st, nv, r, list, M, alive, byId) {
+  const bt = st.n * FB.tick;
+  const calm = () => { if (r.uq) r.uq = 0; return false; };
+  if (r.spread || !meleeK(r.k) || isSup(r.k) || (r.st !== 'hold' && r.st !== 'attack')) return calm();
+  if (r.uf == null || bt - r.uf > 2000 || list.some((u) => fought(st, u, 3000))) return calm();
+  if (r.st === 'attack') {
+    // een vijand waar ze bij kunnen: daar lopen ze naartoe, dat is geen stilstaan
+    const tgt = r.tu ? [byId.get(r.tu)] : r.tr ? (M.get(r.tr) || []) : [];
+    const ok = tgt.filter((e) => e && e.hp > 0);
+    if (ok.length) { const lead = nearestTo(list, centroid(ok)); const lc = cellOf(st, lead.x, lead.y); if (ok.some((e) => canHit(st, nv, lead, e, lc))) return calm(); }
+  }
+  if (!r.uq) { r.uq = bt || 1; return false; }
+  if (bt - r.uq < FB.fireMs) return false;
+  r.uq = 0;
+  const c = centroid(list);
+  // 1. de schutter zelf
+  const sh = byId.get(r.ush);
+  if (sh && sh.hp > 0) {
+    const lead = nearestTo(list, sh); const lc = cellOf(st, lead.x, lead.y); const sc = cellOf(st, sh.x, sh.y);
+    if (dist(lead, sh) < 14 && canHit(st, nv, lead, sh, lc) && (r.s === 0 || !nv.ins || (sc >= 0 && inner(nv, sc)))) { regAttack(r, sh); return true; }
+  }
+  // 2. voetvolk van de aanvaller: een bres slaan in de dichtste muur of poort; daarna verder naar het doelwit, of stormlopen
+  if (r.s === 0 && role(r.k) === 'inf' && st.walls.some((w) => w.hp > 0)) {
+    const wk = breachWall(st, nv, nearestTo(list, c), c);
+    if (wk >= 0) { const atr = r.st === 'attack' ? r.tr : 0; regWall(r, wk, 1); if (atr) { r.atr = atr; r.po = 1; } return true; }
+  }
+  // 3. buiten bereik van de schutters wijken (aan dezelfde kant van de muur)
+  retreatFrom(st, nv, r, list, alive, c);
+  return true;
+}
+
+// achteruit, weg van de schutters die het regiment raken, tot (zo goed als) buiten hun bereik; met het front naar hen toe
+function retreatFrom(st, nv, r, list, alive, c) {
+  const sh = alive.filter((e) => e.s !== r.s && e.hp > 0 && isRangedK(e.k) && SQ(e.x - c.x) + SQ(e.y - c.y) <= SQ(reachOf(st, nv, e, null) + 3));
+  if (!sh.length) return;
+  const sc = centroid(sh);
+  const away = unitVec(c.x - sc.x, c.y - sc.y, { x: -r.fx, y: -r.fy });
+  const depth = formDims(r.f, list.length, r.wid).d / 2 + 0.8;
+  let to = null;
+  for (let t = 1; t <= 16; t += 0.5) {
+    to = { x: clampX(st, c.x + away.x * t), y: clampY(st, c.y + away.y * t) };
+    if (sh.every((e) => SQ(e.x - to.x) + SQ(e.y - to.y) > SQ(reachOf(st, nv, e, null) + depth))) break;
+  }
+  const f = unitVec(sc.x - to.x, sc.y - to.y, { x: r.fx, y: r.fy });
+  regMove(st, nv, r, list, to.x, to.y, f.x, f.y, regSpeed(r), sideAt(st, nv, c.x, c.y));
+}
+
 function regTick(st, nv, r, list, M, alive, byId) {
   const m = list.length;
   // moed: gesneuvelden kosten moed, rust geeft het langzaam terug
@@ -1868,6 +1995,7 @@ function regTick(st, nv, r, list, M, alive, byId) {
   }
   if (role(r.k) !== 'siege' && r.mo < (r.bl ? PRIEST.rout : FB.rout) && (!st.fate || fateMayRout(st, r))) { regRout(st, r, list, M); r.m = m; return; }
   if (r.mo < 100 && !list.some((u) => fought(st, u, 3000))) r.mo = R3(Math.min(100, r.mo + 0.15 * (r.bl ? PRIEST.regen : 1)));
+  if (!st.ai[r.s] && !st.fate && underFire(st, nv, r, list, M, alive, byId)) { r.m = m; return; }
   if (r.st === 'move') {
     if (r.rp) { const po = r.po; r.rp = 0; regMove(st, nv, r, list, r.res ? r.rgx : r.gx, r.res ? r.rgy : r.gy, r.fx, r.fy, r.pace); r.po = po; return; }
     // vastgepind: veel soldaten in een gevecht van man tegen man → het regiment blijft staan en vecht
@@ -2015,11 +2143,12 @@ function aiDefend(st, nv, alive, M) {
     const idle = regs.filter((r) => r.spread && isRangedK(r.k) && climbs(r.k) && r.st === 'hold' && !inRange(M.get(r.id)));
     for (const r of idle.slice(0, 1)) {
       const list = M.get(r.id);
+      const room = wallRoom(st, nv, 1, new Set([r.id]));
       const free = st.walls.filter((w) => w.hp > 0 && !w.g)
         .map((w) => ({ w, d: SQ(w.i + 0.5 - cx) + SQ(w.j + 0.5 - cy) }))
-        .filter(({ w }) => !alive.some((u) => u.s === 1 && Math.floor(u.hx) === w.i && Math.floor(u.hy) === w.j))
+        .filter(({ w }) => (room.load.get(cellOf(st, w.i + 0.5, w.j + 0.5)) || 0) < FB.wallCap)
         .sort((a, b) => a.d - b.d || a.w.i - b.w.i || a.w.j - b.w.j);
-      if (free.length && free[0].d < SQ(FB.ranged + FB.wallRange + 2)) {
+      if (free.length && free[0].d < SQ(FB.ranged + 3.6)) {
         const w = free[0].w;
         spreadOnWall(st, nv, [r], M, cellOf(st, w.i + 0.5, w.j + 0.5), w.i + 0.5, w.j + 0.5, false);
         void list;
@@ -2290,4 +2419,4 @@ export const deployLeft = (st) => Math.max(0, FB.deployMs - st.n * FB.tick);
 export { inside as cellInside, standable, onWall };
 
 // enkel voor de tests
-export const _t = { damage: (st, u, e) => damage(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)) };
+export const _t = { damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)) };

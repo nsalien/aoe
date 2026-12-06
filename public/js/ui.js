@@ -1158,7 +1158,7 @@ function siegeHelpHtml(live) {
     <ul class="small unlock-list">
       <li><b>Stormram</b>: moet tot tegen de muur of de poort rijden, maar slaat er hard op.</li>
       <li><b>Katapult</b>: heel traag, maar schiet van ${R} tegels ver op muren, poorten en torens: verder dan de schutters op de muur
-        (${dec(FB.ranged + FB.wallRange)} tegels, met taxusboog ${dec(FB.ranged + FB.wallRange + 1)}) en de hoogste toren (${dec(towerRange(5))}, met torenkruisbogen ${dec(towerRange(5, true))}).
+        (${dec(FB.ranged)} tegels, met taxusboog ${dec(FB.ranged + 1)}; op de muur even ver) en de hoogste toren (${dec(towerRange(5))}, met torenkruisbogen ${dec(towerRange(5, true))}).
         Hij blijft zelf buiten hun bereik. Bescherm hem tegen een uitval van de verdediger.</li>
       <li>${cat ? `${icon('check')} Katapult onderzocht.` : `Eerst onderzoeken in de <b>Academie</b> (soort Belegering): <b>${TECHS.catapult.name}</b>.`}
         ${fire ? `${icon('check')} Brandende projectielen: ${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, en de vlammen raken ook wie ernaast staat.`
@@ -2079,7 +2079,7 @@ function buildingWiki() {
     wall: `Bepaalt hoe sterk je muur is (niveau 1-2 een houten palissade, vanaf 3 steen); de muurstukken en <b>poorten</b> (2 tegels breed) plaats je zelf, tegel per tegel, in één ring rond je stad.
       Een helemaal gesloten ring verdedigt volledig, een open muur maar 30%. Je eigen troepen gaan enkel via een poort naar binnen en buiten.
       In een belegering staan je schutters en voetvolk <b>op de muur</b>: de aanvaller geraakt pas aan hen als hij een bres slaat of de poort ramt, en dan klimt enkel zijn voetvolk naar boven (geen ruiters, olifanten of rammen).`,
-    range: `Train <b>boogschutters</b>: sterk in de verdediging, vooral op de muur, waar ze verder schieten en moeilijker te raken zijn. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
+    range: `Train <b>boogschutters</b>: sterk in de verdediging. Op de muur zijn ze moeilijker te raken, maar ze schieten er minder hard en er is maar plaats voor een paar per muurtegel. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
     stable: `Train <b>verkenners</b> (bespioneren andere steden), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
     smithy: `+5% aanval en verdediging per niveau voor al je troepen, en betere uitrusting die je ook ziet: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).`,
     market: `Ruil grondstoffen tegen elkaar (koers ${pctW(MARKET.rate)}, +${pctW(MARKET.ratePerLevel)} per niveau) en stuur <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan).`,
@@ -2231,8 +2231,10 @@ export function helpHtml(w, peaceEnd) {
     <b>Stormloop</b> = op de dichtstbijzijnde vijand af, <b>Halt</b> = blijven staan en in formatie gaan (en vechten tegen wie dichtbij komt).</li>
     <li><b>Lijn trekken</b>: sleep met de rechtermuisknop (op een gsm: knop <b>Lijn</b>, dan met je vinger). Daar komen ze te staan, zo breed als de lijn, met het front naar de vijand.
     De groene stippen tonen waar elke soldaat komt te staan.</li>
-    <li><b>Formaties</b> (knoppen onderaan, of de toetsen 1 tot 5): <b>Linie</b> (breed, veel soldaten tegelijk in het gevecht), <b>Blok</b> (minder schade, moeilijk te flankeren, iets trager),
-    <b>Wig</b> (harde stormloop, vooral voor ruiters), <b>Los</b> (veel minder last van pijlen en torens) en <b>Kring</b> (niet te flankeren, sterk tegen ruiters, traag).</li>
+    <li><b>Formaties</b> (knoppen onderaan, of de toetsen 1 tot 6): <b>Linie</b> (breed, veel soldaten tegelijk in het gevecht), <b>Blok</b> (minder schade, moeilijk te flankeren, iets trager),
+    <b>Wig</b> (harde stormloop, vooral voor ruiters), <b>Los</b> (veel minder last van pijlen en torens), <b>Kring</b> (niet te flankeren, sterk tegen ruiters, traag)
+    en <b>Schilddak</b> (enkel voor wie te voet gaat met een schild: speerdragers, zwaardvechters, hoplieten, leeuwenwacht, onsterfelijken en peltasten.
+    De schilden gaan omhoog: een kwart van de schade van pijlen, stenen en torens, maar traag en zwakker in een gevecht. Zo geraak je tot aan de muur.)</li>
     <li><b>Flanken en stormlopen</b>: wie een regiment van opzij of in de rug aanvalt, doet meer schade en breekt zijn moed. De eerste klap na een aanloop is extra hard.</li>
     <li><b>Moed</b>: het gouden balkje onder je vaandel. Een regiment dat zwaar verliest of omsingeld wordt, <b>slaat op de vlucht</b> (witte vlag) en luistert even niet;
     na wat rust hergroepeert het. Slaat een heel leger op de vlucht, dan is de slag verloren.</li>
@@ -2244,7 +2246,11 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Schutters en voetvolk van de verdediger staan <b>op de muur</b>:
     zolang de muur heel is, geraakt het voetvolk van de aanvaller niet aan hen (schutters schieten wel, maar de muur geeft dekking). Is er een bres of een kapotte poort,
     dan klimt het voetvolk van de aanvaller via de binnenkant op de muur als je die verdedigers aanvalt. Enkel wie op twee benen loopt, kan dat: ruiters, ridders,
-    kamelen, strijdwagens, olifanten, schutters te paard en belegeringstuig blijven beneden.</li>
+    kamelen, strijdwagens, olifanten, schutters te paard en belegeringstuig blijven beneden.
+    Schutters op de muur schieten even ver als op de grond en doen er minder schade; er is plaats voor ${FB.wallCap} soldaten per muurstuk, de rest staat erachter.</li>
+    <li><b>Onder vuur</b> (als je zelf bestuurt): worden je soldaten ${FB.fireMs / 1000} seconden beschoten terwijl ze stilstaan en zelf niemand raken, dan vallen ze de schutter aan
+    als ze erbij kunnen. Anders slaat je voetvolk een bres in de dichtste muur of poort (en stormt daarna door), of wijken ze tot buiten bereik.</li>
+    <li><b>Rammen en katapulten</b> zijn elk een eigen regiment: stuur ze los van elkaar naar verschillende muurstukken.</li>
     <li><b>Winnen</b>: zodra alle verdedigers verslagen zijn (of op de vlucht slaan), is de slag gewonnen. Torens of gebouwen slopen hoeft niet.
     Heeft de verdediger geen leger, dan moet je tot op het plein voor het stadscentrum geraken. Het plein ${FB.capMs / 1000} seconden houden wint ook.</li></ul>
     <h3>Gevechten</h3>
