@@ -3108,7 +3108,7 @@ test('dorpelingen verdelen: de browser rekent met dezelfde plaatsen als de serve
 });
 
 // ---------- replay van een automatisch verlopen slag ----------
-import { setFate, replayBattle, raidReplay, FATE, aliveN } from '../public/shared/fieldbattle.js';
+import { setFate, replayBattle, raidReplay, calibrate, calibrateSteps, FATE, aliveN } from '../public/shared/fieldbattle.js';
 import { fateOf } from '../public/shared/battle.js';
 
 // het stadsbeeld zoals de server het in het recept zet
@@ -3140,8 +3140,14 @@ test('replay: de nagespeelde slag eindigt exact zoals het rapport (winnaar en ge
       kind: 'town', att, defGroups: groups, view: viewOf(town, 7), dir: { x: -1, y: 0.2 },
       side: { att: { name: 'A', color: '#2e6fb5' }, def: { name: 'V', color: '#c0392b' } }, fate: fateOf(rb, groups),
     };
-    const st = replayBattle(rec);
-    let s2 = JSON.parse(JSON.stringify(replayBattle(rec)));
+    // zoals de browser: eerst kalibreren (in stukjes, het resultaat bewaard als JSON), dan naspelen
+    const cal = calibrate(rec);
+    const it = calibrateSteps(rec); let step; let n = 0;
+    while (!(step = it.next()).done) n++;
+    assert.deepEqual(step.value, cal, 'de kalibratie in stukjes geeft hetzelfde');
+    assert.ok(n > 0 && cal.n <= 6, 'een paar proefrondes, in stukjes');
+    const st = replayBattle(rec, cal);
+    let s2 = JSON.parse(JSON.stringify(replayBattle(rec, JSON.parse(JSON.stringify(cal)))));
     stepTo(st, FATE.end + 60000);
     while (s2.over == null) { stepTo(s2, s2.t + 23 * FB.tick, 23); s2 = JSON.parse(JSON.stringify(s2)); }
     const tag = JSON.stringify({ att, def });
@@ -3203,7 +3209,7 @@ test('replay: een automatische aanval bewaart een recept, 24 uur te bekijken doo
   assert.equal((await call('GET', `/replay?id=${id}`, null, b.cookie)).data.replay.role, 'def', 'de verdediger ziet ze ook');
   assert.equal((await call('GET', `/replay?id=${id}`, null, c.cookie)).status, 404, 'een ander niet');
   // de browser speelt ze na en komt uit bij dezelfde winnaar, met dezelfde verliezen als in het rapport
-  const st = replayBattle(rec);
+  const st = replayBattle(rec, calibrate(rec));
   stepTo(st, FATE.end + 60000);
   assert.equal(battleOutcome(st).attWins, rep.data.attWins);
   const lost = (side, init) => { const o = {}; for (const k of Object.keys(init)) o[k] = init[k] - st.units.filter((u) => u.s === side && u.k === k && u.hp > 0).reduce((a, u) => a + aliveN(u), 0); return o; };
@@ -3231,7 +3237,7 @@ test('replay: een overval die automatisch verliep, kan je naspelen vanuit het lo
   assert.deepEqual(e.rp.home, { spear: 6, archer: 4 });
   const rec = raidReplay(s, e, { town: 'Teststad', name: 'Anna', color: '#2e6fb5' });
   assert.equal(rec.role, 'def');
-  const st = replayBattle(rec);
+  const st = replayBattle(rec, calibrate(rec));
   stepTo(st, FATE.end + 60000);
   assert.equal(battleOutcome(st).attWins, e.kind === 'raid-lost');
   // de verliezen van je dorp in de replay = die van de overval
@@ -3280,7 +3286,7 @@ test('replay: ook als je zelf "Automatisch" kiest (uitslagkaartje) en bij een ro
   const rec = (await call('GET', `/replay?id=${rep.data.replay}`, null, a.cookie)).data.replay;
   assert.equal(rec.kind, 'camp');
   assert.equal((await call('GET', `/replay?id=${rep.data.replay}`, null, b.cookie)).status, 404, 'Bert was er niet bij');
-  const s2 = replayBattle(rec);
+  const s2 = replayBattle(rec, calibrate(rec));
   stepTo(s2, FATE.end + 60000);
   assert.equal(battleOutcome(s2).attWins, rep.data.attWins);
 });
@@ -3467,7 +3473,7 @@ test('open veldslag: tegemoet gaan, verliezen of winnen, doorstoten of terugkere
   assert.equal(rep.data.type, 'field'); assert.equal(rep.data.attWins, false);
   const rec = (await call('GET', `/replay?id=${rep.data.replay}`, null, a.cookie)).data.replay;
   assert.equal(rec.kind, 'field');
-  const st = replayBattle(rec);
+  const st = replayBattle(rec, calibrate(rec));
   assert.equal(st.kind, 'field');
   stepTo(st, FATE.end + 60000);
   assert.equal(battleOutcome(st).attWins, false, 'de replay eindigt zoals het rapport');
