@@ -68,6 +68,8 @@ export const ONE_OFF = [
   { key: 'noble-fix-brabantse-wacht-1', nobleFix: { attacker: 'MyHeroic', town: 'Brabantse Wacht', since: Date.UTC(2026, 11, 3) }, until: Date.UTC(2026, 11, 10) },
   // 6/12, daarna: de gebruiker wil de trouw van Brabantse Wacht op 50 (zonder het herstel sinds de aanval)
   { key: 'noble-fix-brabantse-wacht-2', setLoyalty: { town: 'Brabantse Wacht', value: 50, tell: 'MyHeroic' }, until: Date.UTC(2026, 11, 8) },
+  // 6/12, daarna: nieuwe regel 'onrust' (12 u geen herstel na een edelman); Brabantse Wacht weer op 50, onrust tot 12 u na de aanval
+  { key: 'noble-fix-brabantse-wacht-3', setLoyalty: { town: 'Brabantse Wacht', value: 50, tell: 'MyHeroic', unrestOf: { attacker: 'MyHeroic', since: Date.UTC(2026, 11, 3) } }, until: Date.UTC(2026, 11, 8) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert

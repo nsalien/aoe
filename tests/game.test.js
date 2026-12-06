@@ -1989,6 +1989,17 @@ test('eenmalig: de trouw rechtzetten na een edelman die niets deed (MyHeroic teg
     assert.equal((await runOneOff(db, world, clock + 3 * 3600000 + 60000, [set])).length, 0);
     put('Hertog Jan', (s) => { s.loy = 30; });
     assert.match((await runOneOff(db, world, clock + 3 * 3600000, [{ ...set, key: 'test-6' }]))[0].r.skipped, /lager/, 'nooit omhoog');
+    // daarna de regel 'onrust': weer op 50, en geen herstel tot 12 uur na de aanval
+    const calm = ONE_OFF.find((j) => j.key === 'noble-fix-brabantse-wacht-3');
+    assert.deepEqual(calm.setLoyalty.unrestOf, { attacker: 'MyHeroic', since: Date.UTC(2026, 11, 3) });
+    put('Hertog Jan', (s) => { s.loy = 61; });
+    const atk = get("SELECT MAX(created_at) AS t FROM reports WHERE player_id = ? AND kind = 'attack'", town('MyHeroic').pid).t;
+    const r3 = await runOneOff(db, world, clock + 3 * 3600000, [calm]);
+    assert.equal(r3[0].r.now, 50);
+    const hs = JSON.parse(town('Hertog Jan').state);
+    assert.equal(hs.loy, 50);
+    assert.equal(hs.unrest, atk + LOYALTY.unrestMs, 'onrust tot 12 uur na de aanval');
+    assert.match(JSON.parse(get("SELECT data FROM reports WHERE player_id = ? ORDER BY id DESC", town('MyHeroic').pid).data).text, /12 uur onrust.*nog ±7 uur/);
   } finally {
     Date.now = realNow;
   }
