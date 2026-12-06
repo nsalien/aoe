@@ -1942,6 +1942,16 @@ test('eenmalig: de trouw rechtzetten na een edelman die niets deed (MyHeroic teg
     sql("UPDATE reports SET data = json_set(data, '$.noble.blocked', 'Deze stad is veel kleiner dan de jouwe: daar doen edelmannen niets.') WHERE id = (SELECT MAX(id) FROM reports WHERE player_id = ? AND kind = 'attack')", town('MyHeroic').pid);
     assert.match((await runOneOff(db, world, clock + 70 * 3600000, [{ ...job, key: 'test-5' }]))[0].r.skipped, /al volledig hersteld/, 'na lange tijd: niets meer te doen');
     assert.match((await runOneOff(db, world, clock, [{ ...job, key: 'test-4', nobleFix: { ...job.nobleFix, town: 'Nergens' } }]))[0].r.skipped, /niet gevonden/);
+    // daarna gevraagd: de trouw gewoon op 50 (zonder herstel), met een bericht aan MyHeroic; nooit omhoog; één keer
+    const set = ONE_OFF.find((j) => j.key === 'noble-fix-brabantse-wacht-2');
+    assert.deepEqual(set.setLoyalty, { town: 'Brabantse Wacht', value: 50, tell: 'MyHeroic' });
+    const r50 = await runOneOff(db, world, clock + 3 * 3600000, [set]);
+    assert.equal(r50[0].r.now, 50);
+    assert.equal(JSON.parse(town('Hertog Jan').state).loy, 50);
+    assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('MyHeroic').pid).title, /trouw van Brabantse Wacht is 50/);
+    assert.equal((await runOneOff(db, world, clock + 3 * 3600000 + 60000, [set])).length, 0);
+    put('Hertog Jan', (s) => { s.loy = 30; });
+    assert.match((await runOneOff(db, world, clock + 3 * 3600000, [{ ...set, key: 'test-6' }]))[0].r.skipped, /lager/, 'nooit omhoog');
   } finally {
     Date.now = realNow;
   }

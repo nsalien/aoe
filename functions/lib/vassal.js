@@ -129,6 +129,28 @@ export async function fixBlockedNoble(db, world, fix, now) {
   return out;
 }
 
+// Eenmalig (ONE_OFF): de trouw van een stad op een vaste waarde zetten (enkel omlaag, niet bij een vazal).
+// o = { town: naam van de stad, value, tell: naam van de speler die een bericht krijgt }.
+export async function setLoyalty(db, world, o, now) {
+  const def = await db.prepare('SELECT t.id, t.name FROM towns t WHERE t.name = ?').bind(o.town).first();
+  if (!def) return { skipped: 'stad niet gevonden' };
+  const { result: r } = await mutateTown(db, world, def.id, now, (s) => {
+    if (isVassal(s, now)) return { skipped: 'al vazal' };
+    const cur = loyalty(s);
+    if (cur <= o.value) return { skipped: 'al even laag of lager', now: Math.floor(cur) };
+    s.loy = o.value;
+    return { before: Math.floor(cur), now: o.value, regen: loyaltyRegen(s) * world.speed };
+  });
+  const p = !r.skipped && o.tell ? await db.prepare('SELECT id FROM players WHERE name = ?').bind(o.tell).first() : null;
+  if (p) {
+    await addReport(db, p.id, now, 'info', `Rechtgezet: trouw van ${def.name} is ${o.value}`, {
+      type: 'info',
+      text: `De trouw van ${def.name} staat nu op ${o.value}, zoals meteen na je edelman. Vanaf nu herstelt ze vanzelf met ${String(Math.round(r.regen * 10) / 10).replace('.', ',')} per uur.`,
+    });
+  }
+  return { town: def.name, ...r };
+}
+
 export async function lordCount(db, playerId) {
   const r = await db.prepare('SELECT COUNT(*) AS c FROM vassals WHERE lord_player = ?').bind(playerId).first();
   return r ? r.c : 0;
