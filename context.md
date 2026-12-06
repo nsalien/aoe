@@ -207,7 +207,10 @@ registratie; oude spelers kregen een vast willekeurig volk.
   5. **Replay** (gevraagd: "als een gevecht automatisch verliep, achteraf een replay van hoe de oorlog ging, zonder zelf te
      besturen; 24 uur beschikbaar"): elke automatisch uitgerekende slag (stad, roverskamp, overval van de barbaren) kan je 24 uur
      lang naspelen via 'Bekijk de replay' in het rapport (of 'Replay' in het logboek bij een overval). De computer leidt beide
-     legers in de echte stad; de slag wordt bijgestuurd zodat de winnaar en de verliezen kloppen met het rapport.
+     legers in de echte stad; de slag wordt bijgestuurd zodat de winnaar en de verliezen kloppen met het rapport. Eerst zoekt de
+     browser met een paar onzichtbare proefrondes de sterkte waarbij de slag vanzelf zo verloopt ('Replay voorbereiden…'), zodat
+     er weinig bijgestuurd moet worden (gevraagd: "dat de replay er echt uitziet zoals het behind the scenes gebeurde"; keuze:
+     de formule blijft de waarheid, de replay is een zo natuurlijk mogelijke naspeling, zie §7 nr. 99).
 
 **Computerspelers (bots)** (gevraagd: "bots die als echte spelers hun stad uitbouwen en je na je 24 uur vrede aanvallen,
 in eigen clans die samenwerken"): standaard 4 bots in clans van 2 (beheer: aantal 0–12 en niveau makkelijk/normaal/sterk).
@@ -1114,6 +1117,41 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       andere koning toont. Tests in `tests/hill.test.js` (zien in `/state` en `/map`, terughalen, thuis) en `tests/game.test.js`.
       Nagekeken op pc, gsm en liggend. Geen nieuwsartikel (kleine bugfix).
 
+99. **Replay natuurlijker: kalibratie vooraf** (gevraagd 6/12: "kunnen we ervoor zorgen dat de getoonde replay bij een automatisch
+    gevecht er ook echt uitziet zoals het werkelijk behind the scenes is gebeurd?"). Uitgelegd: achter de schermen is een
+    automatische slag een formule (`resolveBattle`, geen tijdlijn), de replay een naspeling met de slagmotor. Keuze van de
+    gebruiker: **formule houden** (een echte slag per automatisch gevecht kost 150–300 ms CPU, de server heeft 10 ms), maar de
+    naspeling zo natuurlijk mogelijk, zonder zichtbare trucjes, en exact per soort. Gemeten vooraf (30 slagen): de winnaar sloeg
+    tot ×9 harder, de verliezer tot ×10, ±10 000 dodelijke klappen werden 'enkel gewond', 200 verliezers stierven onzichtbaar.
+    Nu (`fieldbattle.js`, zie de uitleg boven `FATE`):
+    - **Kalibratie** (`calibrateSteps`/`calibrate`, `CAL`): de browser speelt de slag tot 6 keer onzichtbaar na (proefronde =
+      `replayBattle(rec, { trial: true, m })`: dezelfde AI en bewegingen, geen bijsturing van de schade, niemand vlucht) en zoekt
+      de sterkteverhouding x (rooster 2^(i/4), enkel `Math.sqrt` → overal hetzelfde getal; `calM`: onder 2^-3 wordt de winnaar
+      sterker in plaats van de verliezer zwakker) waarbij de winnaar zoveel verliest als in het rapport. `c` = wanneer de winnaar in
+      de proefronde begon te verliezen (vanaf dan telt `FATE.pace`). Uitkomst `{ m, x, g, T, c, n }` → `replayBattle(rec, cal)`.
+    - **Lichte bijsturing** (`fateTick`): sterkte van de verliezer schuift hooguit 6%/s binnen [½, 2]× de kalibratie, per soort
+      van de winnaar hooguit 3×, en **enkel omhoog als de verliezer hen ook echt raakt** (`f.hl`, `f.hk`; anders stapelde het zich
+      op tot het eerste contact en stortte de winnaar in). Voorlopen mag de winnaar (`FATE.lead`).
+    - **Verslagen** (`f.dn`, `fateBeaten`): de winnaar heeft zijn verliezen, of de verliezer heeft enkel nog belegeringstuig, of
+      van de winnaar moet enkel nog zijn laatste strijder vallen. Dan **vlucht de verliezer** (`regRout`, verzamelplaats aan de
+      rand van zijn opstelling), de winnaar **achtervolgt** (`FATE.mop`) en slaat ×`FATE.chase`; vluchters die 12 s niemand meer
+      verliezen (ingesloten), **draaien zich om** (`r.cn`). De winnaar houdt altijd één strijder over zolang er van de verliezer
+      nog moeten vallen (`fateRoom`).
+    - **Wonden**: een klein restje van de winnaar (`FATE.wounds`) houdt de laatste vijanden niet meer overeind; wie dan nog moest
+      vallen, bezwijkt na de slag (`fateSettle`, per kant in `f.wn`); het eindscherm zegt het ("Na de slag bezweken nog …").
+    - Stuck/stall tellen pas vanaf de jacht (`f.hs`), niet vanaf het begin (dat doodde in sommige belegeringen de verdedigers
+      met gerichte klappen terwijl de rammen nog aan de poort stonden).
+    - **Opstelplaats zonder eilandjes** (`inZone`, `zoneLab0`): de aanvaller enkel op de grootste samenhangende strook, de
+      verdediger (open stad, kamp, veld) enkel wat hij vanaf het plein bereikt. Barbaren stonden soms op 2 tegels land tussen water
+      en de rand van het slagveld; niemand kon erbij (ook in echte slagen).
+    - Browser (`battleview.js`): `showReplay` start met `calibrateSteps` in stukjes van ±12 ms per beeld (`prepTick`), balk
+      'Replay voorbereiden…' terwijl de legers in hun beginopstelling staan; bewaard in localStorage `rvs-rpcal` (per recept,
+      hash, `CAL.v`; 20 stuks, 2 dagen) zodat opnieuw bekijken meteen start.
+    Gemeten (90 willekeurige slagen, 2 reeksen): 0 fouten, 0 keer het eindvangnet (vroeger 2), duur mediaan 71–89 s, max 3:45;
+    winnaar hooguit ±3× (vroeger ±9×), 'enkel gewond' 2 000–3 200 (vroeger ±10 000), ±3 soldaten per slag bezwijken na de slag aan
+    hun wonden. Kalibratie: mediaan ±0,3 s, p90 ±1 s op de pc (gsm ±4× trager; een echte slag lokaal: 0,6 s pc, ±3 s gsm-proef).
+    Tests: replay-tests kalibreren eerst (ook in stukjes en na JSON). Nieuwsartikel nr. 30. Nagekeken op pc, gsm en liggend.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
@@ -1125,8 +1163,11 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 - Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93);
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
 - Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
-- Replay: in ±3% van de slagen loopt het vast en vallen de laatste soldaten door een gerichte klap van de dichtste vijand (de
-  aantallen kloppen altijd). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals tijdens de overval).
+- Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
+  de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%
+  van zijn verliezen) bezwijkt na de slag aan zijn wonden (op het eindscherm vermeld). Bijna gelijke slagen (het rapport zegt dat
+  de winnaar ±90–100% verliest) duren het langst (tot ±3:45). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals
+  tijdens de overval).
 - Aanvallen wachten niet tot de aanvaller online komt (zie §3); er is nu wel een melding + aftelling. Mogelijke
   uitbreiding: een wachttijd voor de stad tot de aanvaller online komt.
 - Headless Chromium meldt meldingen altijd als 'geblokkeerd': de echte inschrijving is niet in de container te testen

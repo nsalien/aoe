@@ -293,7 +293,13 @@ Daarom:
   `battles.result`. Recept = wat `createBattle` nodig heeft (legers, `defGroups`, smidse, onderzoek, `dir`, stadsbeeld `view`,
   namen/kleuren) + de vaste uitslag `fate` (`fateOf` in `battle.js`: winnaar en overlevenden per pool, sleutels zoals
   `battleOutcome`) + `res` (verliezen en buit uit het rapport). `GET /replay?id=` (`loadReplay`, 404 voor anderen, 410 na 24 u).
-  De browser speelt de slag na: `replayBattle(rec)` (fieldbattle.js) = `createBattle` met beide kanten AI + `setFate`.
+  De browser speelt de slag na: `replayBattle(rec, cal)` (fieldbattle.js) = `createBattle` met beide kanten AI + `setFate`.
+  **Kalibratie** (`calibrateSteps` = generator, `calibrate` = in één keer, `CAL`; verhoog `CAL.v` als de motor of de AI verandert):
+  tot `CAL.tries` onzichtbare proefrondes (`cal.trial`: dezelfde AI, geen bijsturing van de schade, niemand vlucht) zoeken de
+  sterkteverhouding (`calX` = rooster 2^(i/4), enkel `Math.sqrt`; `calM`: onder `CAL.floor` wordt de winnaar sterker i.p.v. de
+  verliezer zwakker) waarbij de winnaar vanzelf zijn verliezen uit het rapport heeft. Uitkomst `{ m, x, g, T, c, n }`; `c` = wanneer
+  de winnaar in de proef begon te verliezen (`f.c0`, vanaf dan telt `pace`). Browser (`battleview.js`): `prepTick` rekent ±12 ms
+  per beeld ('Replay voorbereiden…', klok staat stil), bewaard in localStorage `rvs-rpcal` (`calKey` = hash van het recept + `CAL.v`).
   **Bijsturing** (`st.fate`, `FATE`): per pool (`kant|groep|soort`, `u.pk`) ligt vast hoeveel soldaten sneuvelen (`q`, `d` = al
   gesneuveld, geteld als `aliveN`: gewonden leven, dus wat je ziet = het rapport, **voor beide kanten exact**). `fateCap`: een klap
   die er meer zou doden, verwondt enkel (ook pek, vallen van de muur, achtervolging). `fateRoom`: de verliezer blijft overeind
@@ -301,12 +307,18 @@ Daarom:
   moet bloeden (`f.ow`): de verliezer slaat/schiet niet op wie niet meer kan sneuvelen (`fateSkip` in `pickEnemy`, `pickFoe`,
   `shoot`, `nearestFoeReg`, `regFight`, torens), slaat sneller een bres, valt na `push` zelf aan en vlucht niet; geen vooruitgang
   na `stall` → de regimenten van de winnaar die nog moeten bloeden, trekken naar de dichtste vijand (ook torens); na `stuck`
-  elke seconde één gerichte klap/pijl van de dichtste vijand (`fateStrike`); `end` = laatste vangnet (`fateSettle`). Schade
-  bijgestuurd: `f.m` per kant (verliezen van de winnaar in het tempo van de verliezer, en binnen `pace`), `f.r` per soort van de
-  winnaar, de winnaar sterker na `ramp`. Het stadscentrum schiet mee voor de verdediger (toren met `tc: 1`, onverwoestbaar, geen
+  elke seconde één gerichte klap/pijl van de dichtste vijand (`fateStrike`); `end` = laatste vangnet (`fateSettle`); `stall`/`stuck`
+  tellen pas vanaf de jacht (`f.hs`). Schade bijgestuurd (licht, rond de kalibratie): `f.m` per kant en `f.r` per soort van de winnaar
+  gaan **enkel omhoog als de verliezer hen echt raakt** (`f.hl`, `f.hk`), omlaag pas als de winnaar `lead` voorloopt op `pace`; de
+  winnaar sterker na `ramp`. **Verslagen** (`f.dn = fateBeaten(f)`: winnaar heeft zijn verliezen, verliezer enkel nog belegeringstuig,
+  of van de winnaar moet enkel nog zijn laatste vallen): de verliezer vlucht (`fateMayRout`, verzamelplaats `st.zmin`), de winnaar jaagt
+  (`mop`) en slaat ×`chase`; ingesloten vluchters (`corner`) draaien zich om (`r.cn`). De winnaar houdt één strijder over zolang de
+  verliezer nog moet vallen (`fateRoom`). `fateWounds`: een restje (`wounds` × q) van de winnaar beschermt de laatste vijanden niet
+  meer; wat dan nog moet vallen, bezwijkt na de slag (`fateSettle`, per kant `f.wn`, vermeld op het eindscherm). Opstelzones zonder
+  eilandjes: `inZone` neemt enkel de grootste samenhangende strook (`zoneLab0`), de verdediger wat hij vanaf het plein bereikt. Het stadscentrum schiet mee voor de verdediger (toren met `tc: 1`, onverwoestbaar, geen
   doelwit: de bezetting/dorpelingen uit `townBaseDef`). Enkel de echte winnaar kan winnen en pas als beide kanten klaar zijn
-  (`judgeFate`). Gemeten op 350 willekeurige slagen (stad, kamp, overval, versterking, grote legers): 0 fouten, geen eindvangnet,
-  in ±3% een paar gerichte klappen; duur mediaan ±45 s, 90% < 1:45, max ±3:30.
+  (`judgeFate`). Gemeten op 90 willekeurige slagen (stad, kamp, overval, versterking, grote legers): 0 fouten, geen eindvangnet,
+  winnaar hooguit ±3× sterker, duur mediaan ±80 s, max ±3:45; kalibratie ±0,3 s (p90 1 s) op een pc, gsm ±4× trager.
   Het eindscherm toont de cijfers van het rapport. Overvallen van de barbaren die automatisch verliepen (`raidAuto` in
   `sim.js`) zetten het recept `rp` in het logboek van de stad; `raidReplay(s, e, me)` maakt er een replay van (stad zoals ze nu is).
   Browser: `BattleView.showReplay(rec)` (eigen klok `rp.t`, `clock()`, pauze/spatiebalk, 1×–8×, Einde, Opnieuw; geen peilingen,
