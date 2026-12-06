@@ -15,19 +15,23 @@ import { mutateTown, addReport, travelMs } from './game.js';
 import { MARKET } from '../../public/shared/rules.js';
 
 // waarom de edelmannen van deze aanval niets kunnen doen (of null als het wel mag)
-export function nobleBlock(s, t, attScore, lordCount) {
+// defScore = de punten van de verdediger vóór de slag (zoals de aanvaller ze zag; zonder: nu)
+export function nobleBlock(s, t, attScore, lordCount, defScore = townScore(s)) {
   if (isVassal(s, t)) return 'Deze stad is al vazal.';
   if (s.loyShield && s.loyShield > t) return 'Deze stad is net bevrijd en nog beschermd tegen edelmannen.';
-  if (townScore(s) < attScore * LOYALTY.minScore) return 'Deze stad is veel kleiner dan de jouwe: daar doen edelmannen niets.';
+  if (defScore < attScore * LOYALTY.minScore) {
+    return `Deze stad is veel kleiner dan de jouwe (${Math.round(defScore)} punten, minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw ${Math.round(attScore)}): daar doen edelmannen niets.`;
+  }
   if (lordCount >= VASSAL.maxPerLord) return `Je hebt al ${VASSAL.maxPerLord} vazallen.`;
   return null;
 }
 
 // Pas de trouw aan na een gewonnen aanval (in de mutateTown van de verdediger). Geeft een samenvatting terug.
 // att = { playerId, name, townId, town, score, court } (court = niveau van het Adelshof van de aanvaller)
-export function applyNobles(s, t, nobles, att, lordCount) {
+// defScore = de punten van de stad vóór de slag: haar gesneuvelde troepen tellen nog mee (zoals op de kaart vóór de aanval)
+export function applyNobles(s, t, nobles, att, lordCount, defScore) {
   if (!nobles) return null;
-  const why = nobleBlock(s, t, att.score, lordCount);
+  const why = nobleBlock(s, t, att.score, lordCount, defScore);
   const before = Math.floor(loyalty(s));
   if (why) return { nobles, before, after: before, blocked: why };
   const hit = nobleHit(att.court);

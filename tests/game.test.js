@@ -1826,6 +1826,56 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
   }
 });
 
+test('edelman: de punten van de verdediger tellen van vóór de slag (zijn gesneuvelde troepen tellen mee)', async () => {
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  try {
+    const call = async (method, path, body, cookie) => {
+      const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+      if (cookie) headers.cookie = cookie;
+      const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+      let data = null; try { data = await res.json(); } catch { data = null; }
+      return { status: res.status, data };
+    };
+    assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, bots: 0, seed: 11 })).status, 200);
+    const reg = async (name) => (await handle({ request: new Request('http://x/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password: 'geheim123', civ: 'greek' }) }), env })).headers.get('set-cookie').split(';')[0];
+    const A = await reg('Anna'); await reg('Bert'); const D = await reg('Dirk');
+    const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+    const get = (q, ...v) => db.raw.prepare(q).get(...v);
+    const town = (n) => get('SELECT t.id, t.state, p.id AS pid FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = ?', n);
+    const put = (n, fn) => { const r = town(n); const s = JSON.parse(r.state); fn(s); sql('UPDATE towns SET state = ? WHERE id = ?', JSON.stringify(s), r.id); };
+    sql('UPDATE world SET start_at = ?', clock - 5 * 86400000);
+    sql('UPDATE players SET created_at = ?', clock - 4 * 86400000);
+    // Anna: Kroon, Adelshof, 400 ridders thuis die blijven en 300 + een edelman die gaan
+    put('Anna', (s) => { s.buildings[0].level = 5; s.buildings.push({ id: 90, type: 'court', x: 1, y: 1, level: 1 }); s.units = { knight: 700, noble: 1 }; });
+    const annaAfter = townScore({ ...JSON.parse(town('Anna').state), units: { knight: 400 } }); // zo telt de server haar (het leger is weg)
+    // Bert: zonder troepen te klein, met zijn katapulten (die sneuvelen) groot genoeg
+    put('Bert', (s) => { s.buildings[0].level = 4; s.units = {}; });
+    const bare = townScore(JSON.parse(town('Bert').state));
+    assert.ok(bare < annaAfter * LOYALTY.minScore, `zonder troepen is Bert te klein (${bare} < ${annaAfter * LOYALTY.minScore})`);
+    const cats = Math.ceil((annaAfter * LOYALTY.minScore - bare) / (uValue({ catapult: 1 }) / 100)) + 10;
+    put('Bert', (s) => { s.units = { catapult: cats }; });
+    assert.ok(townScore(JSON.parse(town('Bert').state)) >= annaAfter * LOYALTY.minScore, 'met zijn troepen is Bert groot genoeg');
+    clock += 120000; // niemand online: automatische slag
+    assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert').id, units: { knight: 300, noble: 1 } }, A)).status, 200);
+    sql("UPDATE marches SET arrive_at = ? WHERE status = 'out'", clock - 1);
+    sql("UPDATE players SET last_seen = 0 WHERE name != 'Dirk'");
+    clock += 1000;
+    await call('GET', '/state', null, D);
+    const rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Anna').pid).data);
+    assert.ok(rep.attWins, 'Anna wint');
+    assert.equal(rep.defLost.catapult, cats, 'al Berts troepen sneuvelden');
+    assert.ok(!rep.noble.blocked, `niet tegengehouden (${rep.noble.blocked})`);
+    assert.equal(rep.noble.after, 50);
+    assert.equal(JSON.parse(town('Bert').state).loy, 50);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test('verbeterpaneel toont voor elk gebouw wat het volgende niveau oplevert', async () => {
   const { gainsHtml } = await import('../public/js/ui.js');
   const { BUILDINGS } = await import('../public/shared/rules.js');
