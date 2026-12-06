@@ -13,6 +13,41 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 29,
+    at: '2026-12-06T12:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'shield',
+    title: 'Een stad met veel boogschutters is niet langer onneembaar',
+    intro: 'Een stad vol boogschutters hield een aanvaller bijna altijd weg van de muur. Schutters op de muur zijn nu minder sterk, '
+      + 'je soldaten blijven niet meer stilstaan onder vuur en je hebt een nieuwe formatie om tot aan de muur te geraken.',
+    body: [
+      {
+        h: 'Schutters op de muur', icon: 'target',
+        ul: [
+          'Ze schieten <b>niet verder</b> dan op de grond, en hun pijlen doen er <b>30% minder schade</b>. De muur geeft hen nog wel dekking.',
+          'Er is maar <b>plaats voor 4 schutters per muurstuk</b>. Wie er niet meer op past, staat achter de muur.',
+        ],
+      },
+      {
+        h: 'Als je zelf bestuurt', icon: 'swords',
+        ul: [
+          '<b>Niet stilstaan onder vuur</b>: worden je soldaten ±5 seconden beschoten zonder dat ze zelf iemand kunnen raken, dan doen ze iets. '
+            + 'Kunnen ze bij de schutter, dan vallen ze hem aan. Zo niet, dan slaat je voetvolk een bres in de dichtste muur of poort en stormt het daarna door. '
+            + 'Lukt ook dat niet (ruiters, of als verdediger), dan wijken ze tot buiten het bereik van de schutters.',
+          'Nieuwe formatie <b>Schilddak</b> (toets 6): de schilden gaan omhoog. Je soldaten krijgen nog maar <b>een kwart</b> van de schade van pijlen, stenen en torens, '
+            + 'maar ze lopen traag en vechten minder goed. Ideaal om tot aan de muur te geraken. Voor wie te voet gaat met een schild: '
+            + 'speerdragers, zwaardvechters, hoplieten, leeuwenwacht, onsterfelijken en peltasten.',
+          '<b>Rammen en katapulten</b> zijn nu elk een eigen regiment, ook in een groot leger. Zo stuur je ze los van elkaar en val je op meerdere plaatsen tegelijk aan.',
+        ],
+      },
+      {
+        h: 'Uitproberen?', icon: 'flag',
+        p: 'In de <b>oefenslag</b> heb je als aanvaller nu 2 rammen en 2 katapulten. Een stad met veel schutters blijft sterk, '
+          + 'maar met genoeg troepen, rammen en een schilddak geraak je er nu wel in.',
+      },
+    ],
+  },
+  {
     id: 28,
     at: '2026-12-05T19:30:00+01:00',
     tag: 'Gevechten',

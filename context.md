@@ -78,9 +78,9 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
   320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
   en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
-  verder dan schutters op de muur (6, taxusboog 7) en torens (6/6,5/7/7,5/8 per niveau, +1 met torenkruisbogen). Hij houdt zelf
-  afstand (nooit dichter dan 8,4 tegels bij het dichtste muurstuk), een regiment schiet samen op één stuk; op soldaten schiet hij
-  6 tegels ver. Vuur: ×1,5 schade aan muren/torens + vlammen rond de inslag (35%). Verdedigers houden hem enkel tegen met een uitval.
+  verder dan schutters (4,4, taxusboog 5,4; sinds 6/12 ook op de muur) en torens (6/6,5/7/7,5/8 per niveau, +1 met torenkruisbogen).
+  Hij houdt zelf afstand (nooit dichter dan 8,4 tegels bij het dichtste muurstuk); op soldaten schiet hij `CATAPULT.men` (6) ver.
+  Sinds 6/12 is elke katapult (en ram, stenenwerper) in een live slag een eigen regiment. Vuur: ×1,5 schade aan muren/torens + vlammen rond de inslag (35%). Verdedigers houden hem enkel tegen met een uitval.
   Gemeten (3 katapulten + 20 zwaard + 6 boog tegen een stenen muur, torens, taxusboog en torenkruisbogen, 3 richtingen): eerste bres
   na ±20-24 s (met vuur ±13-17 s; 6 katapulten alleen ±9-13 s), geen enkele katapult geraakt vóór de bres (vroeger ±26 s mét
   verliezen; 3 rammen ±31 s). Automatische slag: telt als 2 rammen tegen muren, en wie wint, verliest maar 40% zoveel katapulten.
@@ -198,6 +198,12 @@ registratie; oude spelers kregen een vast willekeurig volk.
      de flanken); **lijn trekken** (rechts slepen, gsm: knop Lijn) = richting en breedte. Flank/rug en stormloop doen meer
      schade. **Moed**: wie zwaar verliest of omsingeld wordt, vlucht (witte vlag) en hergroepeert na rust; vlucht een heel
      leger, dan is de slag verloren. Kijkt niemand meer (30 s), dan rekent de server de rest automatisch uit.
+     **Sinds 6/12** (gevraagd: "als aanvaller bijna onmogelijk te winnen tegen 100+ boogschutters"): schutters op de muur schieten
+     even ver als op de grond (4,4) en doen ×0,7 schade (`FB.wallShot`); hooguit 4 soldaten per muurtegel (`FB.wallCap`), de rest
+     staat als eigen regiment achter de muur. Formatie **Schilddak** voor wie te voet gaat met een schild (¼ van de schade van
+     pijlen, traag). **Niet stilstaan onder vuur** (enkel wie zelf bestuurt): na 5 s beschoten zonder iemand te raken valt een
+     regiment de schutter aan (als het erbij kan), anders slaat het voetvolk van de aanvaller een bres in de dichtste muur of poort,
+     anders wijkt het buiten bereik. Elke ram, katapult en stenenwerper is een eigen figuur en regiment (tot 16 per kant).
   5. **Replay** (gevraagd: "als een gevecht automatisch verliep, achteraf een replay van hoe de oorlog ging, zonder zelf te
      besturen; 24 uur beschikbaar"): elke automatisch uitgerekende slag (stad, roverskamp, overval van de barbaren) kan je 24 uur
      lang naspelen via 'Bekijk de replay' in het rapport (of 'Replay' in het logboek bij een overval). De computer leidt beide
@@ -1026,6 +1032,35 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       met muur 2 live 1,0 → 1,8 (automatisch 1,4 → 1,9); kameel tegen ruiters live 1,2 → 1,6 (automatisch 1,2 → 1,7); olifanten
       ±+15% (automatisch ±+20%); hopliet verliest live en automatisch ±40% minder. Replays 2 × 250: 0 fouten, 0 vangnet.
       Overeenkomst automatisch/live 86%. `FB.v` = 4. Nieuwsartikel nr. 28. Tests in `tests/elite.test.js`.
+95. **Belegering: kansen voor de aanvaller** (gevraagd 6/12: "als aanvaller bijna onmogelijk te winnen; 100+ boogschutters houden
+    je leger weg van de muur; 300 verloren, 20 gedood"). Eerst geanalyseerd (scratch-scripts, computer tegen computer en
+    'zelf besturen'): de computer won wel met een stormloop, maar een speler die zijn voetvolk op de schutters op de muur afstuurde
+    of een bres liet slaan, bleef onder de muur staan en werd 10 minuten lang neergeschoten (300 → 10). Gebouwd:
+    - **Schutters op de muur** (eender welk type): geen extra bereik meer (`reachOf`: 4,4, taxusboog 5,4) en schade × `FB.wallShot`
+      (0,7; was ×1,15). Ze blijven gedekt (`FB.wallCover` 0,5). De katapult schiet op soldaten `CATAPULT.men` (6) ver.
+    - **Plaats op de muur**: `FB.wallCap` = 4 soldaten per muurtegel en 2 figuren (twee plekjes). Een figuur die voor meer soldaten
+      staat (groot leger), neemt ook de muurtegels ernaast in (`spill`, langs `wallRun`). `wallRoom` telt wie er al staat,
+      `wallSpot` zoekt een plek, `putOnWall` zet een regiment erop en splitst wie niet past af (`splitRegs`) om achter de muur te
+      staan. Bij de opstelling (`deployDefense`) enkel de voorste 60% van de muur; de rest van de schutters ±2,6 tegels achter
+      de muur. `setHome` zet een formatie nooit op de weergang (enkel `putOnWall` doet dat). Gekozen op 4: bij 186 schutters
+      (7 per figuur) staan er ±130 op de voorste 60% van een ring van 60 tegels, maar rond één aanvalspunt hooguit ±35 (vroeger ±120).
+    - **Niet stilstaan onder vuur** (`underFire`, enkel als `!st.ai[side]`, nooit in een replay): `hit` onthoudt per regiment de
+      laatste treffer van een schutter (`r.uf`, `r.ush`); wie stilstaat (`hold`, of `attack` op een vijand waar het niet bij kan),
+      geen man-tegen-man heeft (3 s) en `FB.fireMs` (5 s) beschoten wordt (`r.uq` = begin), valt de schutter aan als het erbij
+      kan (de verdediger enkel binnen zijn muren), anders (voetvolk van de aanvaller) `breachWall` naar de dichtste muur/poort met
+      `chg` 1 (daarna stormloop, of terug naar het doelwit `atr`), anders `retreatFrom`: weg van alle schutters in de buurt tot
+      buiten hun bereik, aan dezelfde kant van de muur. Voetvolk en ruiters (ruiters slaan geen bres); niet wie op de muur staat.
+    - **Schilddak** (`FORMS.roof`, `UNITS[k].shield` voor speerdrager, zwaardvechter, hopliet, leeuwenwacht, onsterfelijke,
+      peltast): pijlen/stenen/torens × 0,25, tempo × 0,55, schade × 0,6 (ook de werpsperen van de peltast), flank × 0,5, dicht
+      blok. Toets 6, icoon `froof`; `siegeview.roofShield` tekent het schild plat boven het hoofd.
+    - **Belegeringstuig los**: in `createBattle` krijgt elke ram/katapult/stenenwerper een eigen figuur (n = 1) en regiment, tot
+      `FB.siegeSolo` (16) per kant; de rest van het leger wordt geschaald over de overige figuren. De oefenslag heeft nu 2 rammen
+      en 2 katapulten (`PRACTICE`).
+    - Gemeten (computer tegen computer, stad met muur 5 + 2 torens): 300 tegen 120 boog + 40 speer: aanvaller wint (236 → 277 over);
+      200 tegen 150 boog + 50 speer met volledig onderzoek: vroeger verdediger (22 over), nu aanvaller (129 over); 150 tegen 250:
+      nog steeds verdediger; het rapport van de gebruiker (231 tegen 541): nog steeds kansloos. 'Zelf besturen' met
+      300 tegen 160 (bevel op de schutters, of een bres): vroeger verloren (83 / 10 over), nu gewonnen (±250 over).
+      `FB.v` niet verhoogd (lopende slagen rekenen gewoon verder). Nieuwsartikel nr. 29. Tests in `tests/siege.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -1035,7 +1070,8 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 
 - Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres); kapotte muren blijven na de
   slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
-- Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93).
+- Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93);
+  sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
 - Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
 - Replay: in ±3% van de slagen loopt het vast en vallen de laatste soldaten door een gerichte klap van de dichtste vijand (de
   aantallen kloppen altijd). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals tijdens de overval).
