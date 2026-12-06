@@ -1073,6 +1073,12 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       het kost ("Trouw van X: 100 → 20", "= je vazal"): `nobleWhy`/`loyaltyAfter` in `ui.js`, ook gebruikt door de hint in het
       stadspaneel (die rekent met je hele leger mee; het venster precies met wat je kiest). De reden in het rapport noemt de punten.
     - Tests in `tests/game.test.js` (verdediger telt van vóór de slag; venster met uitleg en trouw). Geen nieuwsartikel.
+    - Daarna gevraagd: "fix de trouw op die bot". Eenmalige opdracht `noble-fix-brabantse-wacht-1` in `ONE_OFF` (relocate.js,
+      soort `nobleFix`, tot 10/12) → `fixBlockedNoble` (vassal.js): het laatste rapport van MyHeroic tegen Brabantse Wacht met een
+      gewonnen slag en een levende edelman; enkel als die tegengehouden werd door de puntenregel ('kleiner'). Trouw alsof het toen
+      gebeurde (−50 vanaf `noble.before`, `nobleHit` voor de volgende) plus het herstel sindsdien (`loyaltyRegen` × uren × snelheid);
+      wat nu nog geldt (al vazal, beschermd, al 2 vazallen) blokkeert wel; bij 0 een gewone vazal (`addVassal`). De aanvaller krijgt
+      altijd een bericht ('Rechtgezet: …' of 'Nagekeken: …' met de reden), een echte verdediger ook. Test in `tests/game.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
