@@ -1709,6 +1709,43 @@ test('edelmannen: de eerste op een trouwe stad -50, daarna -30 (-35 met Adelshof
   ({ r } = hit(99, 3, 3)); assert.ok(r.conquered, 'niet vol, Adelshof 3: 3 x 35');
 });
 
+import { publicSummary } from '../public/shared/sim.js';
+
+test('onrust: na een edelman herstelt de trouw 12 uur niet, een nieuwe edelman begint opnieuw', () => {
+  const att = { playerId: 7, name: 'Anna', townId: 70, town: 'Annastad', score: 100, court: 1 };
+  assert.equal(LOYALTY.unrestMs, 12 * 3600000);
+  const s = bigTown(5);
+  s.t = 0;
+  const r = applyNobles(s, 0, 1, att, 0);
+  assert.equal(r.after, 50);
+  assert.equal(r.unrest, LOYALTY.unrestMs, 'in het rapport');
+  assert.equal(s.unrest, LOYALTY.unrestMs);
+  advance(s, 11 * 3600000, 1);
+  assert.equal(loyOf(s), 50, 'na 11 uur nog altijd 50');
+  advance(s, 14 * 3600000, 1);
+  assert.ok(Math.abs(loyOf(s) - (50 + 2 * loyaltyRegen(s))) < 1e-6, 'pas na 12 uur herstelt ze (2 uur herstel)');
+  assert.equal(s.unrest, undefined, 'onrust voorbij');
+  // een nieuwe edelman tijdens de onrust: de 12 uur beginnen opnieuw
+  const s2 = bigTown(5);
+  s2.t = 0;
+  applyNobles(s2, 0, 1, att, 0);
+  advance(s2, 10 * 3600000, 1);
+  applyNobles(s2, 10 * 3600000, 1, att, 0);
+  assert.equal(s2.loy, 20);
+  advance(s2, 21 * 3600000, 1);
+  assert.equal(loyOf(s2), 20, 'nog 1 uur onrust');
+  advance(s2, 23 * 3600000, 1);
+  assert.ok(Math.abs(loyOf(s2) - (20 + loyaltyRegen(s2))) < 1e-6);
+  // onderworpen: geen onrust (een vazal herstelt sowieso niet)
+  const s3 = bigTown(5);
+  const r3 = applyNobles(s3, 0, 3, { ...att, court: 2 }, 0);
+  assert.ok(r3.conquered && !r3.unrest && s3.unrest === undefined);
+  // de kaart ziet het ook
+  assert.equal(publicSummary(s2).unrest, 0, 'voorbij = 0');
+  const s4 = bigTown(5); s4.t = 0; applyNobles(s4, 0, 1, att, 0);
+  assert.equal(publicSummary(s4).unrest, LOYALTY.unrestMs);
+});
+
 test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de clan van de heer, geen losgeld of einde, bevrijding', async () => {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
@@ -1974,7 +2011,7 @@ test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelf
   assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/);
   assert.match(sum({ noble: 2 }), /Je edelmannen kunnen hier niets doen: deze stad is veel kleiner dan de jouwe/);
   live.units = { knight: 300, noble: 1 }; // (een edelman die thuis blijft, telt ook mee in je punten)
-  assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je wint en je edelman overleeft/);
+  assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je wint en je edelman overleeft; daarna 12 uur geen herstel/);
   assert.match(sum({ noble: 1 }), /Je edelman kan hier niets doen: deze stad is veel kleiner dan de jouwe/);
   assert.doesNotMatch(sum({ knight: 300 }), /edelm/i, 'zonder edelman geen uitleg');
   t.loyalty = 40;
