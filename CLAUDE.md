@@ -250,7 +250,8 @@ Daarom:
   (`p1 === 3`). Schutters op de muur schieten even ver als op de grond, met schade × `FB.wallShot`; er is plaats voor `FB.wallCap`
   soldaten per muurtegel (`wallRoom`, `wallSpot`, `putOnWall`: wie niet past, gaat als eigen regiment achter de muur).
   Wie zelf bestuurt, blijft niet stilstaan onder vuur (`underFire`: schutter aanvallen, bres slaan of buiten bereik wijken).
-  Formatie Schilddak (`roof`) voor wie te voet een schild draagt (`UNITS[k].shield`). Elke ram/katapult is een eigen regiment. Man tegen man enkel op dezelfde hoogte: voetvolk op de muur slaat niemand beneden (`offLevel`), enkel schutters. Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
+  Formatie Schilddak (`roof`) voor wie te voet een schild draagt (`UNITS[k].shield`); de figuur houdt dan zijn eigen schild boven
+  het hoofd (optie `roof` van de figuur, zie 3D-look), er komt geen tweede schild bij. Elke ram/katapult is een eigen regiment. Man tegen man enkel op dezelfde hoogte: voetvolk op de muur slaat niemand beneden (`offLevel`), enkel schutters. Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
   na een bres, en enkel wie `climbs()` (te voet; geen ruiters, olifanten, `mount`, belegeringstuig). De browser tekent wie op de muur
   staat midden op de weergang achter de kantelen (`drawPos`/`clipMerlons` in `siegeview.js`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
   voetvolk achter de bedreigde poort; rammen op de poort; wie bij de aanvaller op de bres wacht, staat zo dicht mogelijk maar buiten
@@ -418,9 +419,12 @@ Daarom:
   en details van het onderzoek (`kit`: S schild, P pluim, G goud, F vuurpijlen, L lange boog, Q twee pijlkokers, B kleed,
   N lans, H paardenpluim). Nieuwe opties ook toevoegen aan `FIG_KEYS` in `sprite3d.js` en aan de sleutels in `figures.js`.
 - **3D-look** (zoals vooraf gerenderde sprites in klassieke RTS-spellen): `render3d.js` is een kleine straalvolger
-  (vormen: convexe veelvlakken, cilinders, kegels, ellipsoïden, capsules; procedurele materialen; zon, slagschaduw,
-  omgevingsschaduw). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` = mensen en
-  ruiters (8 beelden per loop-/werkcyclus). `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
+  (vormen: convexe veelvlakken, cilinders, kegels, ellipsoïden, gedraaide ellipsoïden `oell`, capsules; procedurele materialen;
+  zon, slagschaduw, omgevingsschaduw). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` =
+  mensen en ruiters (8 beelden per loop-/werkcyclus). Figuuroptie `roof` (formatie Schilddak): de linkerarm houdt hetzelfde schild
+  (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
+  van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
+  gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
   afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen veranderen; nu 13) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
