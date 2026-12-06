@@ -6,7 +6,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
-  HILL,
+  HILL, unitValue,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -668,6 +668,27 @@ function researchQueueHtml(app, live) {
 // is deze stad (nog) vazal? until = 0: tot ze bevrijd wordt (oude vazallen hebben nog een einddatum)
 const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
 const loyBar = (v, cls = '') => `<div class="loybar ${cls}" title="Trouw ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
+
+// Waarom kunnen edelmannen bij deze stad (t van de kaart) niets doen? null = ze kunnen er de trouw verlagen.
+// Dezelfde regels als nobleBlock op de server: de punten van de stad vóór de slag tegenover die van jouw stad met de troepen
+// die meegaan (away) eruit, want die zijn dan niet thuis.
+export function nobleWhy(app, t, away = {}) {
+  const now = app.now();
+  if (vasOn(t.vassal, now)) return 'deze stad is al vazal';
+  if (t.shield && t.shield > now) return 'deze stad is net bevrijd';
+  const mine = app.live ? townScore(app.live) - unitValue(away) / 100 : ((app.map && app.map.towns.find((x) => x.id === app.data.town.id)) || {}).score || 0;
+  if ((t.score || 0) < mine * LOYALTY.minScore) {
+    return `deze stad is veel kleiner dan de jouwe (${fmt(t.score || 0)} punten, minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw ${fmt(Math.round(mine))})`;
+  }
+  if ((app.data.vassals || []).length >= VASSAL.maxPerLord) return `je hebt al ${VASSAL.maxPerLord} vazallen`;
+  return null;
+}
+
+// trouw na een gewonnen aanval waarin n edelmannen overleven (zoals applyNobles)
+function loyaltyAfter(v, n, court) {
+  for (let i = 0; i < n && v > 0; i++) v -= v >= LOYALTY.max ? LOYALTY.first : nobleHit(court);
+  return Math.max(0, v);
+}
 
 function loyaltyCardHtml(app, live) {
   const d = app.data;
@@ -1451,8 +1472,7 @@ export function worldPanelHtml(app, sel) {
     if (lordClan) html += `<p class="req">${icon('crown')} ${esc(t.player)} zit in de clan van je heer: zolang je vazal bent, kan je die niet aanvallen.</p>`;
     const nob = (app.live && app.live.units.noble) || 0;
     if (nob && !mine) {
-      const why = vasOn(t.vassal, now) ? 'deze stad is al vazal' : t.shield && t.shield > now ? 'deze stad is net bevrijd'
-        : t.score < (((app.map && app.map.towns.find((x) => x.id === me.id)) || {}).score || 0) * LOYALTY.minScore ? 'deze stad is veel kleiner dan de jouwe' : (d.vassals || []).length >= VASSAL.maxPerLord ? `je hebt al ${VASSAL.maxPerLord} vazallen` : null;
+      const why = nobleWhy(app, t, app.live.units); // (met je hele leger mee; het verzendvenster rekent het precies uit)
       html += `<p class="small ${why ? 'req' : 'muted'}">${icon('crown')} ${why ? `Edelmannen kunnen hier niets doen: ${why}.` : `Stuur edelmannen mee: wint je leger, dan zakt de trouw per edelman die overleeft (${nobleHitText(bLevel(app.live, 'court'))}).`}</p>`;
     }
     html += `<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
@@ -1795,6 +1815,16 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   if ((kind === 'attack' || kind === 'scout') && target.kind === 'town') {
     const peace = Math.max(d.me.peaceEnd, target.peaceEnd || 0);
     if (app.now() + ms < peace) html += `<span class="req">${icon('dove')} Komt aan tijdens de vrede (die eindigt ${clockTime(peace - (app.offset || 0))}): dat mag niet.</span>`;
+  }
+  // edelmannen mee: kunnen ze hier iets doen, en hoeveel trouw kost het de stad?
+  const t = kind === 'attack' && target.kind === 'town' && units.noble && app.map ? app.map.towns.find((x) => x.id === target.id) : null;
+  if (t) {
+    const why = nobleWhy(app, t, units);
+    const n = units.noble;
+    const v = t.loyalty ?? LOYALTY.max;
+    const after = loyaltyAfter(v, n, bLevel(live, 'court'));
+    html += why ? `<span class="req">${icon('crown')} Je edelm${n > 1 ? 'annen kunnen' : 'an kan'} hier niets doen: ${why}.</span>`
+      : `<span>${icon('crown')} Trouw van ${esc(t.name)}: <b>${Math.floor(v)}</b> → <b>${Math.floor(after)}</b>${after < 1 ? ' = je vazal' : ''} als je wint en ${n > 1 ? `je ${n} edelmannen overleven` : 'je edelman overleeft'}</span>`;
   }
   return html;
 }
@@ -2154,7 +2184,8 @@ export function helpHtml(w, peaceEnd) {
     <li>geeft zijn heer ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten.</li></ul>
     <p>Een vazal is na <b>${VASSAL.ms / 86400000} dagen</b> vanzelf vrij, of eerder als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer). Vrijkopen kan niet.
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen, en edelmannen werken niet tegen een stad met minder dan
-    ${Math.round(LOYALTY.minScore * 100)}% van jouw punten. Een vazal doet niet mee om de heuvelstad.</p>
+    ${Math.round(LOYALTY.minScore * 100)}% van jouw punten (de stad zoals ze vóór de slag was; jouw troepen die meegaan, tellen dan niet mee).
+    Stuur je edelmannen mee, dan zie je in het venster <b>Vertrekken</b> meteen of ze er iets kunnen doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
