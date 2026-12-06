@@ -115,7 +115,8 @@ function face(s, L, hz, skin, hair) {
   s.cap([0.038, -0.009, hz - 0.017], [0.038, 0.009, hz - 0.017], 0.0028, plain(shade(skin, -0.3))); // mond
 }
 
-function head(s, L, hz, skin) {
+// capped = schilddak: een schild ligt vlak op de helm, dus geen kam of pluim
+function head(s, L, hz, skin, capped = false) {
   const hair = HAIR[(L.skin || 0) % HAIR.length];
   s.ell(0.006, 0, hz, 0.036, 0.034, 0.04, plain(skin));
   s.ell(0.04, 0, hz - 0.004, 0.006, 0.008, 0.008, plain(shade(skin, -0.08))); // neus
@@ -131,7 +132,7 @@ function head(s, L, hz, skin) {
   }
   if (L.look === 'hoplite') {
     s.ell(0.002, 0, hz + 0.006, 0.042, 0.039, 0.044, metal('#c8963e'));
-    s.ell(-0.01, 0, hz + 0.06, 0.055, 0.008, 0.03, cloth(L.team || '#b03a2e'));
+    if (!capped) s.ell(-0.01, 0, hz + 0.06, 0.055, 0.008, 0.03, cloth(L.team || '#b03a2e'));
     return;
   }
   if (L.look === 'samurai' || L.look === 'yabusame') {
@@ -164,8 +165,8 @@ function head(s, L, hz, skin) {
     s.cap([0.04, 0, hz + 0.01], [0.044, 0, hz - 0.022], 0.005, metal(shade(L.helmet, -0.15)));
     for (const side of [1, -1]) s.ell(0.018, side * 0.036, hz - 0.016, 0.017, 0.006, 0.02, metal(shade(L.helmet, -0.08))); // wangstukken
     s.ell(-0.03, 0, hz - 0.02, 0.016, 0.036, 0.02, L.armor ? mail() : leather('#4a3320')); // nekbescherming
-    if (L.team && (L.armor || (L.kit || '').includes('P'))) s.ell(-0.01, 0, hz + 0.05, 0.045, 0.008, 0.022, cloth(L.team));
-    if ((L.kit || '').includes('P')) s.ell(-0.02, 0, hz + 0.075, 0.05, 0.007, 0.018, { k: 'gold' }); // krijgsdrill: gouden pluim
+    if (L.team && (L.armor || (L.kit || '').includes('P')) && !capped) s.ell(-0.01, 0, hz + 0.05, 0.045, 0.008, 0.022, cloth(L.team));
+    if ((L.kit || '').includes('P') && !capped) s.ell(-0.02, 0, hz + 0.075, 0.05, 0.007, 0.018, { k: 'gold' }); // krijgsdrill: gouden pluim
     return;
   }
   if (L.hat && L.weapon === 'bow') { s.ell(-0.004, 0, hz + 0.004, 0.043, 0.041, 0.046, cloth(L.hat), hz - 0.03); return; }
@@ -253,17 +254,19 @@ export function person(s, L, mode, f, seated = null) {
     s.ell(0, side * 0.062, shZ, L.plate ? 0.032 : 0.026, L.plate ? 0.026 : 0.02, L.plate ? 0.022 : 0.018, metal(L.plate ? '#cfd6de' : '#9aa3ad'));
     if (L.plate) s.ell(0, side * 0.064, shZ - 0.016, 0.03, 0.024, 0.012, metal('#b7bfc8')); // tweede schouderplaat
   }
+  const shielded = L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal' || L.look === 'peltast';
+  const roof = !!L.roof && shielded && !seated; // formatie Schilddak
   s.cap([0, 0, shZ], [0.004, 0, shZ + 0.03], 0.016, plain(shade(skin, -0.1)));
-  head(s, L, hz, skin);
+  head(s, L, hz, skin, roof);
   // armen
   const shL = [0, 0.066, shZ]; const shR = [0, -0.066, shZ];
   const sleeve = shade(body, -0.05);
   const carry = L.carry;
   let leftAng = walk ? -sw * 0.5 : 0.1;
   if (carry === 'wood') leftAng = Math.PI - 0.5;
-  // schild links
-  if (L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal' || L.look === 'peltast') {
-    arm(s, shL, atk ? 0.95 : 0.6, sleeve, skin, 0.9);
+  // schild links (schilddak: hetzelfde schild, met de linkerarm boven het hoofd gehouden)
+  if (shielded) {
+    if (!roof) arm(s, shL, atk ? 0.95 : 0.6, sleeve, skin, 0.9);
     const big = L.look === 'hoplite';
     const sc = L.look === 'hoplite' ? '#c8963e' : L.look === 'lionguard' ? '#2c5fae' : L.look === 'immortal' ? '#a07a46' : L.look === 'peltast' ? '#8a6238' : L.team || '#8a6238';
     const kit = L.kit || '';
@@ -271,16 +274,41 @@ export function person(s, L, mode, f, seated = null) {
     const rz = (L.weapon === 'sword' && !L.look ? 0.085 : big ? 0.09 : 0.07) * (wide ? 1.3 : 1);
     const rw = (big ? 0.085 : 0.065) * (wide ? 1.15 : 1);
     const rim = kit.includes('G') ? { k: 'gold' } : wide || L.armor ? metal('#8e959f') : wood('#4a3020');
-    // in een gevecht houdt hij het schild hoger en meer voor zich
-    const sx = atk ? 0.065 : 0.04; const sz = hipZ + (atk ? 0.12 : 0.1);
-    s.ell(sx, 0.088, sz, rw + 0.006, 0.01, rz + 0.006, rim);
-    s.ell(sx, 0.092, sz, rw, 0.012, rz, { k: 'cloth', c: rgb(sc) });
-    if (!L.look || L.look === 'lionguard') { // embleem: een kruis in een lichtere kleur
-      const em = shade(sc, sc === L.team ? 0.55 : 0.3);
-      s.ell(sx, 0.1, sz, 0.008, 0.006, rz * 0.82, plain(em));
-      s.ell(sx, 0.1, sz, rw * 0.82, 0.006, 0.008, plain(em));
-    } else if (L.look === 'hoplite') s.ell(sx, 0.1, sz, rw * 0.5, 0.006, rz * 0.5, plain('#7a2a20')); // hoplietenschild: rode cirkel
-    s.ell(sx, 0.103, sz, 0.016, 0.01, 0.016, kit.includes('G') ? { k: 'gold' } : metal('#c9a23a'));
+    const em = shade(sc, sc === L.team ? 0.55 : 0.3);
+    const boss = kit.includes('G') ? { k: 'gold' } : metal('#c9a23a');
+    if (roof) {
+      // Schilddak: het schild ligt boven het hoofd met de voorkant naar boven, de lange kant naar voren en de voorrand
+      // iets lager (tegen pijlen van voren). De linkerhand houdt de greep onder het midden vast.
+      // u = lengte van het schild (naar voren), v = breedte, w = voorkant van het schild
+      const tau = 0.14;
+      const u = [Math.cos(tau), 0, -Math.sin(tau)]; const v = [0, 1, 0]; const w = [Math.sin(tau), 0, Math.cos(tau)];
+      const ax = [u, v, w];
+      const c = [0.006, 0.026, hz + (L.look === 'lionguard' ? 0.1 : 0.08)]; // vlak op de helm (de hoge muts van de leeuwenwacht: erboven)
+      const at = (k) => add(c, mul(w, k));
+      // de elleboog steekt naar buiten (en wat naar achter), zodat je de arm naast het hoofd ziet opgaan
+      const grip = add(at(-0.017), mul(v, 0.02));
+      armTo(s, shL, grip, sleeve, skin, [-0.3, 1, 0]);
+      s.cap(add(grip, mul(u, -0.022)), add(grip, mul(u, 0.022)), 0.005, leather('#3a2414')); // greep onder het schild
+      // de bovenkant vangt veel meer zon dan de zijkant: wat donkerder, zodat het schild dezelfde kleur houdt als opzij
+      const dim = (m) => (m.k === 'plain' || m.k === 'cloth' ? { ...m, c: m.c.map((x) => x * 0.8) } : m);
+      s.oell(c, ax, [rz + 0.006, rw + 0.006, 0.01], dim(rim));
+      s.oell(at(0.004), ax, [rz, rw, 0.012], dim({ k: 'cloth', c: rgb(sc) }));
+      if (!L.look || L.look === 'lionguard') { // zelfde embleem als opzij
+        s.oell(at(0.012), ax, [rz * 0.82, 0.008, 0.006], dim(plain(em)));
+        s.oell(at(0.012), ax, [0.008, rw * 0.82, 0.006], dim(plain(em)));
+      } else if (L.look === 'hoplite') s.oell(at(0.012), ax, [rz * 0.5, rw * 0.5, 0.006], dim(plain('#7a2a20')));
+      s.oell(at(0.015), ax, [0.016, 0.016, 0.01], boss);
+    } else {
+      // in een gevecht houdt hij het schild hoger en meer voor zich
+      const sx = atk ? 0.065 : 0.04; const sz = hipZ + (atk ? 0.12 : 0.1);
+      s.ell(sx, 0.088, sz, rw + 0.006, 0.01, rz + 0.006, rim);
+      s.ell(sx, 0.092, sz, rw, 0.012, rz, { k: 'cloth', c: rgb(sc) });
+      if (!L.look || L.look === 'lionguard') { // embleem: een kruis in een lichtere kleur
+        s.ell(sx, 0.1, sz, 0.008, 0.006, rz * 0.82, plain(em));
+        s.ell(sx, 0.1, sz, rw * 0.82, 0.006, 0.008, plain(em));
+      } else if (L.look === 'hoplite') s.ell(sx, 0.1, sz, rw * 0.5, 0.006, rz * 0.5, plain('#7a2a20')); // hoplietenschild: rode cirkel
+      s.ell(sx, 0.103, sz, 0.016, 0.01, 0.016, boss);
+    }
   } else if (L.weapon === 'bow' && atk) {
     // aanspannen en schieten: boog recht voor zich, de rechterhand haalt een pijl, legt aan, trekt en laat los
     const kit = L.kit || ''; const bl = kit.includes('L') ? 1.4 : 1;
@@ -348,12 +376,17 @@ export function person(s, L, mode, f, seated = null) {
     if (L.team) s.ell(tip[0] - 0.07, tip[1] + 0.012, tip[2] + 0.02, 0.035, 0.004, 0.014, cloth(L.team));
   } else if (atk && (L.weapon === 'spear' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal')) {
     // steken: de speer ligt vooruit, de hand trekt terug en stoot naar voren
-    const over = L.look === 'hoplite' || seated; // hoplieten en ruiters steken van boven
+    const over = (L.look === 'hoplite' && !roof) || seated; // hoplieten en ruiters steken van boven (niet onder een schilddak)
     const hand = armTo(s, shR, [SPEAR_X[f], -0.05, over ? shZ + 0.055 : shZ - 0.025], sleeve, skin, over ? [-0.5, -0.6, 0.4] : [-0.3, -0.8, -0.6]);
     pole(s, hand, [1, 0, (over ? -0.14 : 0) + SPEAR_DZ[f]], 0.26, 0.48);
   } else if (atk && (L.weapon === 'sword' || L.look === 'samurai')) {
-    const hand = arm(s, shR, SWORD_ARM[f], sleeve, skin, SWORD_BEND[f]);
-    swordAt(s, hand, SWORD_ROT[f], L.look === 'samurai' ? '#e8edf2' : '#d5dbe2', L.look === 'samurai');
+    if (roof) { // onder het schilddak: geen zwaai boven het hoofd maar een steek naar voren
+      const hand = armTo(s, shR, [0.03 + SPEAR_X[f] * 0.7, -0.06, hipZ + 0.1 + SPEAR_DZ[f] * 0.2], sleeve, skin, [-0.3, -0.8, -0.6]);
+      swordAt(s, hand, 1.45 - SPEAR_DZ[f], '#d5dbe2');
+    } else {
+      const hand = arm(s, shR, SWORD_ARM[f], sleeve, skin, SWORD_BEND[f]);
+      swordAt(s, hand, SWORD_ROT[f], L.look === 'samurai' ? '#e8edf2' : '#d5dbe2', L.look === 'samurai');
+    }
     if (!seated && L.look !== 'samurai') { // lege schede aan de heup
       s.cap([-0.006, 0.062, hipZ + 0.03], [-0.07, 0.07, hipZ - 0.09], 0.009, leather('#3a2414'));
       s.ell(-0.07, 0.07, hipZ - 0.092, 0.009, 0.009, 0.01, metal('#b08a3a'));

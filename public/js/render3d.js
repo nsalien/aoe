@@ -83,6 +83,17 @@ export class Scene {
   cone(cx, cy, r, z0, z1, mat) { return this.add({ t: 2, cx, cy, r, z0, z1, bb: [cx - r, cy - r, z0, cx + r, cy + r, z1] }, mat); }
   // ellipsoïde; zmin knipt de onderkant af (koepel)
   ell(cx, cy, cz, rx, ry, rz, mat, zmin = -1e9) { return this.add({ t: 3, cx, cy, cz, rx, ry, rz, zmin, bb: [cx - rx, cy - ry, Math.max(zmin, cz - rz), cx + rx, cy + ry, cz + rz] }, mat); }
+  // gedraaide ellipsoïde: middelpunt c, assen ax = [u, v, w] (loodrecht op elkaar, lengte 1) met stralen r = [ru, rv, rw]
+  // (bv. een schuin gehouden schild)
+  oell(c, ax, r, mat) {
+    const U = ax.map((a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; });
+    const bb = [0, 0, 0, 0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const h = Math.hypot(U[0][k] * r[0], U[1][k] * r[1], U[2][k] * r[2]);
+      bb[k] = c[k] - h; bb[k + 3] = c[k] + h;
+    }
+    return this.add({ t: 6, c: [c[0], c[1], c[2]], U, r: [r[0], r[1], r[2]], bb }, mat);
+  }
   // venster of deur: dun blokje tegen een muur (face: 'y' = linkervoorkant op y = c, 'x' = rechtervoorkant op x = c)
   win(face, c, a0, a1, z0, z1, mat = 'win', d = 0.012) {
     const p = face === 'y' ? this.box(a0, c - 0.004, z0, a1, c + d, z1, mat) : this.box(c - 0.004, a0, z0, c + d, a1, z1, mat);
@@ -216,6 +227,23 @@ function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
     }
     if (best > 0 && out) { out[0] = n0; out[1] = n1; out[2] = n2; }
     return best;
+  }
+  if (p.t === 6) { // gedraaide ellipsoïde: de straal in het eigen assenstelsel van de vorm, dan zoals hieronder
+    const [u, v, w] = p.U; const [ru, rv, rw] = p.r;
+    const qx = ox - p.c[0]; const qy = oy - p.c[1]; const qz = oz - p.c[2];
+    const fx = (u[0] * qx + u[1] * qy + u[2] * qz) / ru; const fy = (v[0] * qx + v[1] * qy + v[2] * qz) / rv; const fz = (w[0] * qx + w[1] * qy + w[2] * qz) / rw;
+    const ex = (u[0] * dx + u[1] * dy + u[2] * dz) / ru; const ey = (v[0] * dx + v[1] * dy + v[2] * dz) / rv; const ez = (w[0] * dx + w[1] * dy + w[2] * dz) / rw;
+    const a = ex * ex + ey * ey + ez * ez; const b = 2 * (fx * ex + fy * ey + fz * ez); const c = fx * fx + fy * fy + fz * fz - 1;
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return -1;
+    const t = (-b - Math.sqrt(disc)) / (2 * a);
+    if (t <= EPS || t > tmax) return -1;
+    if (out) {
+      const nu = (fx + t * ex) / ru; const nv = (fy + t * ey) / rv; const nw = (fz + t * ez) / rw;
+      const nx = u[0] * nu + v[0] * nv + w[0] * nw; const ny = u[1] * nu + v[1] * nv + w[1] * nw; const nz = u[2] * nu + v[2] * nv + w[2] * nw;
+      const l = Math.hypot(nx, ny, nz) || 1; out[0] = nx / l; out[1] = ny / l; out[2] = nz / l;
+    }
+    return t;
   }
   // ellipsoïde
   const fx = (ox - p.cx) / p.rx; const fy = (oy - p.cy) / p.ry; const fz = (oz - p.cz) / p.rz;

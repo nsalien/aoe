@@ -199,8 +199,29 @@ function kiteShield(c, x, y, col) {
   c.strokeStyle = '#c9a23a'; c.lineWidth = 0.3; path(); c.stroke();
 }
 
+// Schilddak: het schild dat de figuur anders opzij draagt, plat boven het hoofd. Dezelfde tekening (draw, rond sx, sy),
+// gedraaid (rot: de lange kant naar voren) en platgedrukt zoals je een liggend schild schuin van boven ziet, met een
+// donkere onderkant als dikte. rx, ry = halve lengte en breedte van het schild (voor die onderkant), k = vergroting.
+function overheadShield(c, draw, sx, sy, x, y, rx, ry, rot = 0, k = 1) {
+  const F = 0.42;
+  c.fillStyle = 'rgba(20,12,4,0.3)'; c.beginPath(); c.ellipse(x - 0.3, y + 2.2, rx * k * 0.9, ry * k * F * 0.8, 0, 0, TAU); c.fill(); // schaduw op het hoofd
+  c.fillStyle = '#2e1f12'; c.beginPath(); c.ellipse(x, y + 0.75, rx * k * 0.98, ry * k * F + 0.15, 0, 0, TAU); c.fill(); // onderkant
+  c.save(); c.translate(x, y); c.scale(k, k * F); if (rot) c.rotate(rot); c.translate(-sx, -sy);
+  draw();
+  c.restore();
+}
+
+// opgeheven arm die het schild boven het hoofd vasthoudt (vanaf de schouder sx, sy tot de hand onder het schild)
+function raisedArm(c, sx, sy, hx, hy, sleeve, skin) {
+  const ex = Math.min(sx, hx) - 2.1; const ey = (sy + hy) / 2 + 0.6; // elleboog naar buiten
+  line(c, sx, sy, ex, ey, sleeve, 1.7);
+  line(c, ex, ey, hx, hy, shade(sleeve, -0.08), 1.45);
+  disc(c, hx, hy, 0.8, skin);
+}
+
 // hoofd met haar, oog en hoofddeksel
-function head(c, o, hx, hy) {
+// capped = schilddak: het schild ligt op de helm, dus geen pluim
+function head(c, o, hx, hy, capped = false) {
   const skin = SKIN[o.skin || 0];
   const hair = HAIR[(o.skin || 0) % HAIR.length];
   if (!o.helmet && !o.barb && !(o.hat && o.weapon === 'bow')) {
@@ -238,7 +259,7 @@ function head(c, o, hx, hy) {
     return;
   }
   if (o.helmet) {
-    if (o.team && (o.armor || (o.kit && o.kit.includes('P')))) { // pluim in teamkleur (krijgsdrill: een grotere, met goud)
+    if (o.team && (o.armor || (o.kit && o.kit.includes('P'))) && !capped) { // pluim in teamkleur (krijgsdrill: een grotere, met goud)
       if (o.kit && o.kit.includes('P')) { c.fillStyle = '#e0b23a'; c.beginPath(); c.moveTo(hx - 0.2, hy - 3.6); c.quadraticCurveTo(hx - 3.4, hy - 8, hx - 6.4, hy - 4.2); c.quadraticCurveTo(hx - 3.4, hy - 5.6, hx - 1.2, hy - 2.6); c.closePath(); c.fill(); }
       c.fillStyle = shade(o.team, -0.15);
       c.beginPath(); c.moveTo(hx - 0.2, hy - 3.2); c.quadraticCurveTo(hx - 2.6, hy - 6.2, hx - 5.2, hy - 3.6); c.quadraticCurveTo(hx - 3, hy - 4.2, hx - 1.2, hy - 2.4); c.closePath(); c.fill();
@@ -285,6 +306,7 @@ function drawPerson(c, o, mode, f) {
   const hipY = -5.4 - bob;
   const ty = -11.9 - bob; // schouders
   const hx = 0.3; const hy = ty - 2.9;
+  const roof = !!o.roof && (o.weapon === 'spear' || o.weapon === 'sword') && !o.barb; // formatie Schilddak
 
   // pijlkoker op de rug
   if (o.weapon === 'bow') {
@@ -348,7 +370,7 @@ function drawPerson(c, o, mode, f) {
   let backAng = walk ? -sw * 0.55 : 0.12;
   if (carry === 'wood') backAng = Math.PI - 0.35;
   if (o.weapon === 'bow') backAng = 0.2;
-  arm(c, -1.9, ty + 1.1, backAng, shade(body, -0.3), shade(skin, -0.12));
+  if (!roof) arm(c, -1.9, ty + 1.1, backAng, shade(body, -0.3), shade(skin, -0.12)); // (schilddak: die arm houdt het schild omhoog)
   // stammen op de schouder (achter het hoofd)
   if (carry === 'wood') load(c, 'wood', -1.9, ty - 0.9);
 
@@ -391,19 +413,25 @@ function drawPerson(c, o, mode, f) {
   // schild (vooraan, aan de linkerkant)
   // schildmuur: een groter schild met ijzeren rand; op het hoogste niveau een gouden rand
   const kit = o.kit || '';
-  if (o.weapon === 'spear' && kit.includes('S')) { c.save(); c.translate(-2.6, ty + 3.4); c.scale(1.18, 1.12); kiteShield(c, 0, 0, o.team || '#7a8696'); c.restore(); }
-  else if (o.weapon === 'spear') roundShield(c, -2.5, ty + 3.6, 2.9, o.team || '#8a6238', !o.team);
-  if (o.weapon === 'sword') {
-    if (o.barb) roundShield(c, -2.6, ty + 3.4, 2.8, '#8a6238', true);
-    else { c.save(); c.translate(-2.6, ty + 3.4); if (kit.includes('S')) c.scale(1.15, 1.12); kiteShield(c, 0, 0, o.team || '#7a8696'); c.restore(); }
-  }
-  if (kit.includes('G') && (o.weapon === 'spear' || o.weapon === 'sword') && !o.barb) {
-    c.strokeStyle = '#e0b23a'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(-2.6, ty + 3.6, 2.9, 4.4, 0, 0, TAU); c.stroke();
-  }
+  const sideShield = () => {
+    if (o.weapon === 'spear' && kit.includes('S')) { c.save(); c.translate(-2.6, ty + 3.4); c.scale(1.18, 1.12); kiteShield(c, 0, 0, o.team || '#7a8696'); c.restore(); }
+    else if (o.weapon === 'spear') roundShield(c, -2.5, ty + 3.6, 2.9, o.team || '#8a6238', !o.team);
+    if (o.weapon === 'sword') {
+      if (o.barb) roundShield(c, -2.6, ty + 3.4, 2.8, '#8a6238', true);
+      else { c.save(); c.translate(-2.6, ty + 3.4); if (kit.includes('S')) c.scale(1.15, 1.12); kiteShield(c, 0, 0, o.team || '#7a8696'); c.restore(); }
+    }
+    if (kit.includes('G') && (o.weapon === 'spear' || o.weapon === 'sword') && !o.barb) {
+      c.strokeStyle = '#e0b23a'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(-2.6, ty + 3.6, 2.9, 4.4, 0, 0, TAU); c.stroke();
+    }
+  };
+  if (!roof) sideShield();
 
   // nek en hoofd
   c.fillStyle = shade(skin, -0.12); c.fillRect(-0.6, ty - 1.5, 1.4, 1.3);
-  head(c, o, hx, hy);
+  head(c, o, hx, hy, roof);
+  // schilddak: de linkerarm omhoog naar de greep onder het schild
+  const shX = hx - 0.5; const shY = hy - 3.6;
+  if (roof) raisedArm(c, -1.9, ty + 1.1, shX - 1.4, shY + 1.3, shade(body, -0.12), skin);
 
   // voorste arm met wapen of gereedschap
   const sleeve = shade(body, -0.06);
@@ -421,6 +449,14 @@ function drawPerson(c, o, mode, f) {
     c.fillStyle = '#c9d0d8'; c.beginPath(); c.moveTo(ex + 1.5, -31.2); c.quadraticCurveTo(ex + 0.3, -29, ex + 1.25, -27); c.quadraticCurveTo(ex + 2.5, -29, ex + 1.5, -31.2); c.closePath(); c.fill();
     line(c, ex + 1.5, -30.8, ex + 1.3, -27.4, 'rgba(255,255,255,0.75)', 0.25);
     c.fillStyle = '#5a3a1e'; c.fillRect(ex + 0.85, -27.2, 0.9, 0.8);
+    disc(c, ex, ey, 0.8, skin);
+  } else if (o.weapon === 'sword' && roof && atk) { // onder het schilddak: steken in plaats van zwaaien
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, 1.2 + SPEAR_X[f] * 1.6, sleeve, skin, 4.2);
+    c.save(); c.translate(ex, ey); c.rotate(1.5);
+    c.fillStyle = '#e6eaef'; c.beginPath(); c.moveTo(-0.45, -1); c.lineTo(0.45, -1); c.lineTo(0.3, -7.6); c.lineTo(0, -8.4); c.lineTo(-0.3, -7.6); c.closePath(); c.fill();
+    c.fillStyle = '#b08a3a'; c.fillRect(-1.5, -1.3, 3, 0.65);
+    c.fillStyle = '#5a3a1e'; c.fillRect(-0.35, -0.7, 0.7, 1.6);
+    c.restore();
     disc(c, ex, ey, 0.8, skin);
   } else if (o.weapon === 'sword') {
     const [ex, ey] = arm(c, 2.1, ty + 1.1, atk ? SWORD_ARM[f] : walk ? 0.7 + sw * 0.15 : 0.75, sleeve, skin, 4.2);
@@ -479,6 +515,13 @@ function drawPerson(c, o, mode, f) {
   // mand met eten voor de buik
   if (carry === 'food') load(c, 'food', 3.4, hipY - 1.2);
   else if (carry && !onBack && carry !== 'wood') load(c, carry, -3.3, ty + 2.4);
+  // schilddak: hetzelfde schild plat boven het hoofd (een vlieger met de punt naar voren, of rond)
+  if (roof) {
+    const kite = o.weapon === 'sword' || kit.includes('S');
+    const big = kit.includes('S') ? 1.15 : 1;
+    if (kite) overheadShield(c, sideShield, -2.6, ty + 3.4, shX, shY, 4.4 * 1.12, 2.3 * big, -Math.PI / 2, 1.1);
+    else overheadShield(c, sideShield, -2.5, ty + 3.6, shX, shY, 2.9, 2.9, 0, 1.25);
+  }
 }
 
 export function person(ctx, x, y, o = {}) {
@@ -489,7 +532,7 @@ export function person(ctx, x, y, o = {}) {
   const f3 = S3.getFig('p', o, mode, f, needOf(ctx, s));
   if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
   const R = resFor(ctx, s);
-  const key = `p|${mode}${f}|${R}|${o.body || ''}|${o.leg || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.tool || ''}|${o.carry || ''}|${o.team || ''}|${o.barb ? 1 : 0}|${o.plate ? 1 : 0}|${o.kit || ''}|${o.look || ''}`;
+  const key = `p|${mode}${f}|${R}|${o.body || ''}|${o.leg || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.tool || ''}|${o.carry || ''}|${o.team || ''}|${o.barb ? 1 : 0}|${o.plate ? 1 : 0}|${o.kit || ''}|${o.look || ''}|${o.roof ? 1 : 0}`;
   blit(ctx, sprite(key, R, P_BOX, (c) => drawPerson(c, o, mode, f), [-4.6, 4.4]), P_BOX, x, y, s);
 }
 
@@ -744,7 +787,7 @@ export function boar(ctx, x, y, o = {}) {
 const BRONZE = '#c8963e';
 
 // helm of hoofddeksel van een elite-eenheid
-function eliteHead(c, look, hx, hy, team, skin) {
+function eliteHead(c, look, hx, hy, team, skin, capped = false) {
   if (look === 'immortal' || look === 'lionguard') { // baard
     c.fillStyle = '#2a1a10'; c.beginPath(); c.moveTo(hx - 1.4, hy + 0.6); c.quadraticCurveTo(hx + 0.4, hy + 4.6, hx + 2.4, hy + 0.8); c.closePath(); c.fill();
   }
@@ -752,8 +795,10 @@ function eliteHead(c, look, hx, hy, team, skin) {
     c.fillStyle = BRONZE; c.beginPath(); c.arc(hx, hy - 0.2, 2.95, Math.PI * 0.9, Math.PI * 2.25); c.lineTo(hx + 1.2, hy + 2.6); c.lineTo(hx - 2.6, hy + 2.2); c.closePath(); c.fill();
     c.fillStyle = '#2a1a10'; c.fillRect(hx + 0.6, hy - 0.6, 2.2, 0.7); c.fillRect(hx + 1, hy - 0.2, 0.5, 2.2);
     c.fillStyle = 'rgba(255,240,200,0.5)'; c.beginPath(); c.arc(hx - 1, hy - 1.6, 0.9, 0, TAU); c.fill();
-    c.fillStyle = team || '#b03a2e'; c.beginPath(); c.ellipse(hx - 0.4, hy - 3.6, 3.6, 1.6, -0.15, Math.PI, 0); c.fill();
-    c.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = -3; i < 3; i++) c.fillRect(hx - 0.4 + i * 1.1, hy - 4.6, 0.35, 1.2);
+    if (!capped) { // kam (niet onder een schilddak)
+      c.fillStyle = team || '#b03a2e'; c.beginPath(); c.ellipse(hx - 0.4, hy - 3.6, 3.6, 1.6, -0.15, Math.PI, 0); c.fill();
+      c.fillStyle = 'rgba(0,0,0,0.2)'; for (let i = -3; i < 3; i++) c.fillRect(hx - 0.4 + i * 1.1, hy - 4.6, 0.35, 1.2);
+    }
   } else if (look === 'samurai') { // kabuto met gouden hoorns
     c.fillStyle = '#25242a'; c.beginPath(); c.arc(hx, hy - 0.4, 3, Math.PI, 0); c.fill();
     c.fillStyle = '#3a3840'; c.beginPath(); c.moveTo(hx - 3.6, hy - 0.5); c.lineTo(hx + 3.4, hy - 0.5); c.lineTo(hx + 4, hy + 1.2); c.lineTo(hx - 4.2, hy + 1.2); c.closePath(); c.fill();
@@ -791,6 +836,7 @@ function drawElite(c, o, mode, f) {
   const skin = SKIN[o.skin || (look === 'samurai' ? 1 : look === 'immortal' || look === 'lionguard' ? 2 : 0)];
   const team = o.team || '#c0392b';
   const hipY = -5.4 - bob; const ty = -11.9 - bob; const hx = 0.3; const hy = ty - 2.9;
+  const roof = !!o.roof && look !== 'samurai'; // formatie Schilddak (de samoerai heeft geen schild)
   // rugvlag (samoerai) of pijlkoker (onsterfelijke)
   if (look === 'samurai') { line(c, -2.2, ty + 2, -2.6, ty - 11, '#3a2a1a', 0.6); c.fillStyle = team; c.fillRect(-2.5, ty - 11, 3.4, 5.6); c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(-0.8, ty - 8.2, 0.9, 0, TAU); c.fill(); }
   if (look === 'immortal') { c.save(); c.translate(-2.4, ty + 1.4); c.rotate(-0.3); c.fillStyle = '#6b4523'; c.fillRect(-0.9, -1, 1.8, 6); c.restore(); }
@@ -802,7 +848,7 @@ function drawElite(c, o, mode, f) {
     c.fillStyle = look === 'hoplite' ? BRONZE : '#3a2a1c'; c.beginPath(); c.ellipse(fx + 0.55, -0.65 - lift, 1.35, 0.72, 0, 0, TAU); c.fill();
   };
   leg(-0.8, -sw, shade(L.leg, -0.18)); leg(0.8, sw, L.leg);
-  arm(c, -1.9, ty + 1.1, walk ? -sw * 0.4 : 0.15, shade(L.body, -0.3), shade(skin, -0.12));
+  if (!roof) arm(c, -1.9, ty + 1.1, walk ? -sw * 0.4 : 0.15, shade(L.body, -0.3), shade(skin, -0.12));
   // romp
   const torso = () => {
     c.beginPath(); c.moveTo(-2.8, ty + 1.3); c.quadraticCurveTo(-2.9, ty - 0.2, -1.3, ty - 0.45); c.lineTo(1.5, ty - 0.45);
@@ -822,6 +868,7 @@ function drawElite(c, o, mode, f) {
   c.restore();
   if (look !== 'immortal') { c.fillStyle = '#3e2a18'; c.fillRect(-3.0, hipY - 0.45, 6.3, 0.95); }
   // schilden
+  const sideShield = () => {
   if (look === 'hoplite') {
     disc(c, -2.4, ty + 4, 4.1, shade(BRONZE, -0.3)); disc(c, -2.4, ty + 4, 3.6, BRONZE);
     c.fillStyle = team; c.beginPath(); c.moveTo(-3.8, ty + 6); c.lineTo(-2.4, ty + 1.8); c.lineTo(-1, ty + 6); c.lineTo(-1.7, ty + 6); c.lineTo(-2.4, ty + 3.6); c.lineTo(-3.1, ty + 6); c.closePath(); c.fill();
@@ -837,10 +884,15 @@ function drawElite(c, o, mode, f) {
     c.strokeStyle = 'rgba(80,55,25,0.6)'; c.lineWidth = 0.35; for (let yy = ty + 1; yy < ty + 7.6; yy += 1) { c.beginPath(); c.moveTo(-4.8, yy); c.lineTo(-1.4, yy); c.stroke(); }
     c.fillStyle = team; c.fillRect(-3.6, ty + 3, 1, 1.4);
   }
+  };
+  if (!roof) sideShield();
   // hoofd
   c.fillStyle = shade(skin, -0.12); c.fillRect(-0.6, ty - 1.5, 1.4, 1.3);
   head(c, { skin: o.skin || (look === 'samurai' ? 1 : look === 'immortal' || look === 'lionguard' ? 2 : 0), helmet: look === 'hoplite' || look === 'samurai' ? '#000' : null, hat: null }, hx, hy);
-  eliteHead(c, look, hx, hy, team, skin);
+  eliteHead(c, look, hx, hy, team, skin, roof);
+  // schilddak: boven de helm (hopliet), de muts (peltast) of de hoge muts/tiara (leeuwenwacht, onsterfelijke)
+  const shX = hx - 0.5; const shY = hy - (look === 'lionguard' ? 7.6 : look === 'immortal' ? 6.1 : look === 'peltast' ? 4.6 : 3.8);
+  if (roof) raisedArm(c, -1.9, ty + 1.1, shX - 1.4, shY + 1.3, shade(L.body, -0.12), skin);
   // wapen in de voorste hand
   const sleeve = shade(L.body, -0.06);
   if (look === 'samurai') {
@@ -861,6 +913,13 @@ function drawElite(c, o, mode, f) {
     if (look === 'immortal') disc(c, ex + 0.2, 1.4, 0.9, '#e0b23a'); // granaatappel onderaan de speer
     disc(c, ex, ey, 0.8, skin);
   }
+  // schilddak: hetzelfde schild plat boven het hoofd
+  if (roof) {
+    if (look === 'hoplite') overheadShield(c, sideShield, -2.4, ty + 4, shX, shY, 4.1, 4.1, 0, 1);
+    else if (look === 'lionguard') overheadShield(c, sideShield, -2.6, ty + 3.8, shX, shY, 3.2, 3.2, 0, 1.15);
+    else if (look === 'immortal') overheadShield(c, sideShield, -3.1, ty + 4.1, shX, shY, 3.7, 1.7, -Math.PI / 2, 1.1);
+    else overheadShield(c, sideShield, -2.4, ty + 4.4, shX, shY, 3, 1.8, 0, 1.2);
+  }
 }
 
 export function elite(ctx, x, y, o = {}) {
@@ -869,10 +928,11 @@ export function elite(ctx, x, y, o = {}) {
   ctx.beginPath(); ctx.ellipse(x + 0.4 * s, y, 4.6 * s, 2 * s, 0, 0, TAU); ctx.fill();
   const [mode, f] = modeOf(o);
   const lk = LOOK[o.look] || {};
-  const f3 = S3.getFig('p', { body: lk.body, leg: lk.leg, look: o.look, team: o.team, skin: o.skin || (o.look === 'samurai' ? 1 : o.look === 'immortal' || o.look === 'lionguard' ? 2 : 0), thumb: o.thumb }, mode, f, needOf(ctx, s));
+  const roof = o.roof && o.look !== 'samurai' ? 1 : undefined;
+  const f3 = S3.getFig('p', { body: lk.body, leg: lk.leg, look: o.look, team: o.team, skin: o.skin || (o.look === 'samurai' ? 1 : o.look === 'immortal' || o.look === 'lionguard' ? 2 : 0), roof, thumb: o.thumb }, mode, f, needOf(ctx, s));
   if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
   const R = resFor(ctx, s);
-  blit(ctx, sprite(`e|${o.look}|${mode}${f}|${R}|${o.team || ''}|${o.skin || 0}`, R, P_BOX, (c) => drawElite(c, o, mode, f), [-4.8, 4.4]), P_BOX, x, y, s);
+  blit(ctx, sprite(`e|${o.look}|${mode}${f}|${R}|${o.team || ''}|${o.skin || 0}|${roof ? 1 : 0}`, R, P_BOX, (c) => drawElite(c, o, mode, f), [-4.8, 4.4]), P_BOX, x, y, s);
 }
 
 // ---------- kameel, strijdwagen en olifant ----------
@@ -1044,7 +1104,7 @@ export function catapult3d(ctx, x, y, s, o = {}) {
 
 // eenheid van een volk tekenen (geeft false terug als het geen eenheid van een volk is)
 export function uniqueUnit(ctx, kind, x, y, o = {}) {
-  const base = { s: o.s || 1, team: o.team, walking: o.walking, phase: o.phase, thumb: o.thumb, attack: o.attack };
+  const base = { s: o.s || 1, team: o.team, walking: o.walking, phase: o.phase, thumb: o.thumb, attack: o.attack, roof: o.roof };
   switch (kind) {
     case 'hoplite': case 'peltast': case 'samurai': case 'lionguard': case 'immortal':
       elite(ctx, x, y, { ...base, look: kind }); return true;
