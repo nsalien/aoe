@@ -170,6 +170,47 @@ test('heuvelstad verschijnt op het afgesproken uur, met een countdown tot dan', 
   assert.match(chat.data.messages.at(-1).text, /verschenen/);
 });
 
+test('versterking in de heuvelstad: te zien in de peiling (myHill, op de kaart mine) en terug te halen naar huis', async () => {
+  const w = await world();
+  await w.tick();
+  let h = await activeHill(w.d1);
+  w.sql('UPDATE hills SET bot_units = ?, bot_at = ? WHERE id = ?', JSON.stringify({ spear: 3 }), Date.now(), h.id);
+  w.setUnits('Anna', { sword: 200, knight: 40, ram: 6 });
+  let r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 200, knight: 40, ram: 6 } }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.equal(h.holder_player, w.id('Anna').id);
+  // Bert (clanlid) stuurt versterking
+  w.setUnits('Bert', { spear: 30, archer: 5 });
+  r = await w.call('POST', '/march', { kind: 'support', targetKind: 'hill', targetId: h.id, units: { spear: 30 } }, w.P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  let st = await w.call('GET', '/state', null, w.P.Bert);
+  assert.deepEqual(st.data.myHill && st.data.myHill.units, { spear: 30 }, 'Bert ziet zijn versterking in de peiling');
+  assert.equal(st.data.myHill.id, h.id);
+  assert.ok(st.data.myHill.name);
+  assert.equal(st.data.awayPop, 30, 'telt mee als troepen weg');
+  const map = await w.call('GET', '/map', null, w.P.Bert);
+  assert.deepEqual(map.data.hill.hill.mine, { spear: 30 }, 'en op de kaart (paneel van de heuvelstad)');
+  // terughalen: de rij verdwijnt, een terugkeer naar Berts stad, Anna blijft koning
+  r = await w.call('POST', '/hill/recall', {}, w.P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM hill_troops WHERE player_id = ?', w.id('Bert').id).c, 0);
+  const back = w.one("SELECT * FROM marches WHERE player_id = ? AND kind = 'return'", w.id('Bert').id);
+  assert.ok(back && back.status === 'back' && back.from_town === w.town('Bert').id, 'op weg naar huis');
+  st = await w.call('GET', '/state', null, w.P.Bert);
+  assert.equal(st.data.myHill, null);
+  assert.ok(st.data.marches.some((m) => m.own && m.kind === 'return' && m.units && m.units.spear === 30), 'de terugkeer staat bij de legers');
+  assert.equal((await activeHill(w.d1)).holder_player, w.id('Anna').id, 'Anna blijft koning');
+  // nog eens terughalen kan niet
+  r = await w.call('POST', '/hill/recall', {}, w.P.Bert);
+  assert.equal(r.status, 400);
+  await w.tick(back.arrive_at - Date.now() + 1000);
+  st = await w.call('GET', '/state', null, w.P.Bert);
+  assert.equal(st.data.town.state.units.spear, 30, 'weer thuis');
+});
+
 test('wachtrij: twee aanvallen tegelijk verstuurd komen 15 minuten na elkaar aan (ook bij gelijktijdige verzoeken)', async () => {
   const w = await world();
   await w.tick();

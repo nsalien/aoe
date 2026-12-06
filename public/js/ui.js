@@ -293,6 +293,7 @@ export function armySummary(live, data) {
   for (const g of live.field || []) for (const [k, n] of Object.entries(g.units || {})) add(k, 'field', n);
   for (const m of (data && data.marches) || []) if (m.own && m.units) for (const [k, n] of Object.entries(m.units)) add(k, 'away', n);
   for (const sp of (data && data.mySupport) || []) for (const [k, n] of Object.entries(sp.units || {})) add(k, 'away', n);
+  if (data && data.myHill) for (const [k, n] of Object.entries(data.myHill.units || {})) add(k, 'away', n); // in de heuvelstad
   for (const q of Object.values(live.queues || {})) for (const it of q) add(it.unit, 'train', it.n - it.done);
   const order = (k) => { const i = ARMY_UNITS.indexOf(k); return i < 0 ? 99 : i; };
   return [...rows.values()].sort((a, b) => order(a.k) - order(b.k));
@@ -504,7 +505,7 @@ export function townOverviewHtml(app, live) {
     : '<p class="empty">Nog geen soldaten. Bouw een kazerne!</p>';
   html += '</div>';
 
-  if (d.supportHere.length || d.mySupport.length) {
+  if (d.supportHere.length || d.mySupport.length || d.myHill) {
     html += `<div class="card"><h3>${icon('team')} Versterkingen</h3>`;
     for (const s of d.supportHere) {
       html += `<div class="row small"><span class="grow">Van <b>${esc(s.player)}</b>: ${unitsText(s.units)}</span>
@@ -513,6 +514,11 @@ export function townOverviewHtml(app, live) {
     for (const s of d.mySupport) {
       html += `<div class="row small"><span class="grow">Bij <b>${esc(s.host)}</b>: ${unitsText(s.units)}</span>
         <button class="btn small" data-action="recall" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugroepen</button></div>`;
+    }
+    // je troepen in de heuvelstad (Koning van de Heuvel): zelfde rij, terughalen via /hill/recall
+    if (d.myHill) {
+      html += `<div class="row small"><span class="grow">${icon('crown')} In <b>${esc(d.myHill.name)}</b>: ${unitsText(d.myHill.units)}</span>
+        <button class="btn small" data-action="hillRecall" ${canAct ? '' : 'disabled'}>Terugroepen</button></div>`;
     }
     html += '</div>';
   }
@@ -761,6 +767,7 @@ function awayNobles(app) {
   let n = 0;
   for (const m of app.data.marches || []) if (m.own && m.units) n += m.units.noble || 0;
   for (const sp of app.data.mySupport || []) n += sp.units.noble || 0;
+  if (app.data.myHill) n += app.data.myHill.units.noble || 0;
   return n;
 }
 
@@ -2380,6 +2387,8 @@ export function hillPanelHtml(app, h) {
   const vassal = app.live && app.live.vas && (!app.live.vas.until || app.live.vas.until > now);
   const peace = now < d.me.peaceEnd;
   const team = h.teamId ? teamOf(app, h.teamId) : null;
+  // mijn troepen in de stad: uit de peiling (/state, elke 20 s), anders uit de kaart (die kan wat ouder zijn)
+  const mine = (d.myHill && d.myHill.id === h.id ? d.myHill.units : null) || h.mine || null;
   let html = `<div class="ph"><img class="thumb" src="${buildingThumb('tc', 5, team ? team.color : '#5a5a5a', h.civ)}" alt="">
     <div><h2>${icon('crown')} ${esc(h.name)}</h2><div class="lvl">Koning van de Heuvel · ronde ${h.round}</div>
     <div class="small muted">Positie (${h.x}, ${h.y}) · ${dist.toFixed(1)} tegels</div></div></div>`;
@@ -2404,9 +2413,11 @@ export function hillPanelHtml(app, h) {
   const can = app.canAct && !vassal;
   if (mineClan) {
     html += `<div class="actions wrapbtns"><button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Versterking sturen</button>
-      ${h.mine ? `<button class="btn" data-action="hillRecall">${icon('home')} Mijn troepen terughalen</button>` : ''}</div>
-      ${h.mine ? `<p class="small muted">Jouw troepen in de stad: ${unitsText(h.mine)}</p>` : ''}`;
+      ${mine ? `<button class="btn" data-action="hillRecall" ${app.canAct ? '' : 'disabled'}>${icon('home')} Mijn troepen terughalen</button>` : ''}</div>
+      ${mine ? `<p class="small muted">Jouw troepen in de stad: ${unitsText(mine)}</p>` : ''}`;
   } else {
+    // (kaart nog niet bijgewerkt na een wissel van koning) je troepen staan er nog: ook hier terug te halen
+    if (mine) html += `<p class="small muted">Jouw troepen in de stad: ${unitsText(mine)}</p><div class="actions"><button class="btn" data-action="hillRecall" ${app.canAct ? '' : 'disabled'}>${icon('home')} Mijn troepen terughalen</button></div>`;
     if (peace) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je de heuvelstad niet aanvallen.</p>`;
     html += `<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
       ${empty ? `<button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>` : ''}
