@@ -204,11 +204,15 @@ export const loyaltyRegen = (s) => {
 function accrue(s, t, speed) {
   const dt = (t - s.t) / 3600000;
   if (dt <= 0) return;
-  // de trouw herstelt vanzelf (niet zolang je vazal bent)
+  // de trouw herstelt vanzelf: niet zolang je vazal bent, en niet tijdens de onrust na een edelman (tot s.unrest)
   if (s.loy != null && s.loy < LOYALTY.max && !isVassal(s)) {
-    s.loy = Math.min(LOYALTY.max, s.loy + loyaltyRegen(s) * dt * speed);
-    if (s.loy >= LOYALTY.max) delete s.loy;
+    const from = Math.max(s.t, s.unrest || 0);
+    if (t > from) {
+      s.loy = Math.min(LOYALTY.max, s.loy + loyaltyRegen(s) * ((t - from) / 3600000) * speed);
+      if (s.loy >= LOYALTY.max) delete s.loy;
+    }
   }
+  if (s.unrest && s.unrest <= t) delete s.unrest;
   const r = rates(s, speed);
   const extra = gatherAccrue(s, dt, speed);
   const cap = capacity(s);
@@ -2248,6 +2252,7 @@ export function publicSummary(s) {
     score: townScore(s),
     loyalty: Math.floor(loyalty(s)),
     shield: s.loyShield && s.loyShield > s.t ? s.loyShield : 0,
+    unrest: s.unrest || 0, // onrust: tot dan herstelt de trouw niet (de browser vergelijkt met nu)
     vassal: isVassal(s) ? { lord: s.vas.lord, lname: s.vas.lname, ltown: s.vas.ltown, until: s.vas.until } : null,
   };
 }

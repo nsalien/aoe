@@ -205,7 +205,7 @@ export const UNITS = {
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 5000, wood: 4000, stone: 3000, gold: 7000 },
     time: 4 * 3600, atk: 8, def: { inf: 20, cav: 20, rng: 20 }, speed: 6, carry: 0, pop: 5, noble: true,
-    desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Bij 0 wordt de stad je vazal.',
+    desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal.',
   },
 };
 
@@ -550,6 +550,7 @@ export const LOYALTY = {
   first: 50, // de eerste edelman op een stad met volle trouw zorgt voor extra veel onrust
   hit: [30, 30, 35], // elke volgende edelman, volgens het niveau van het Adelshof van de aanvaller (1, 2, 3)
   shieldMs: 24 * 3600000, // na een bevrijding: zo lang geen edelmannen tegen die stad
+  unrestMs: 12 * 3600000, // onrust: na elke edelman die de trouw verlaagt, herstelt ze zo lang niet (echte tijd, s.unrest)
   minScore: 0.45, // niet tegen steden met minder dan 45% van je punten
 };
 // trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)
