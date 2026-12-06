@@ -247,7 +247,10 @@ Daarom:
   torens; `grid`, `ins` = binnen de muren), met A*-routes (`findPath`), een opstelling (`phase: 'deploy'`, zone per kant via
   `inZone`, knop Start = `{ready}`), daarna de slag (vaste tikken van 100 ms, deterministisch, geen Math.random/hypot).
   De aanvaller komt uit de richting van zijn stad (`dir`); de verdediger kan door zijn poorten en zijn voetvolk/schutters op de muur
-  (`p1 === 3`). Man tegen man enkel op dezelfde hoogte: voetvolk op de muur slaat niemand beneden (`offLevel`), enkel schutters. Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
+  (`p1 === 3`). Schutters op de muur schieten even ver als op de grond, met schade × `FB.wallShot`; er is plaats voor `FB.wallCap`
+  soldaten per muurtegel (`wallRoom`, `wallSpot`, `putOnWall`: wie niet past, gaat als eigen regiment achter de muur).
+  Wie zelf bestuurt, blijft niet stilstaan onder vuur (`underFire`: schutter aanvallen, bres slaan of buiten bereik wijken).
+  Formatie Schilddak (`roof`) voor wie te voet een schild draagt (`UNITS[k].shield`). Elke ram/katapult is een eigen regiment. Man tegen man enkel op dezelfde hoogte: voetvolk op de muur slaat niemand beneden (`offLevel`), enkel schutters. Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
   na een bres, en enkel wie `climbs()` (te voet; geen ruiters, olifanten, `mount`, belegeringstuig). De browser tekent wie op de muur
   staat midden op de weergang achter de kantelen (`drawPos`/`clipMerlons` in `siegeview.js`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
   voetvolk achter de bedreigde poort; rammen op de poort; wie bij de aanvaller op de bres wacht, staat zo dicht mogelijk maar buiten
