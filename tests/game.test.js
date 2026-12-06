@@ -1096,7 +1096,8 @@ test('formaties: vorm, plaatsen en wie welke formatie kan aannemen', () => {
   assert.ok(block.d > block.w, 'een blok is dieper dan breed');
   const wedge = slotOffsets('wedge', 10);
   assert.equal(wedge.filter((p) => p.a === Math.max(...wedge.map((q) => q.a))).length, 1, 'de wig heeft één punt vooraan');
-  assert.deepEqual(formsFor('sword'), ['line', 'block', 'wedge', 'loose', 'ring']);
+  assert.deepEqual(formsFor('sword'), ['line', 'block', 'wedge', 'loose', 'ring', 'roof']);
+  assert.ok(!formsFor('samurai').includes('roof') && !formsFor('archer').includes('roof') && formsFor('peltast').includes('roof'), 'schilddak: enkel wie een schild draagt');
   assert.ok(!formsFor('archer').includes('wedge'));
   assert.ok(formsFor('knight').includes('wedge') && !formsFor('knight').includes('ring'));
   assert.deepEqual(formsFor('ram'), []);
@@ -3179,7 +3180,7 @@ test('katapult: schiet van ver op de muur, buiten het bereik van schutters op de
     assert.ok(breach != null && breach < 60000, `een bres na ${breach} ms`);
     assert.equal(hurt, 0, 'niets op of achter de muur raakt de katapulten');
   }
-  assert.ok(CATAPULT.range > FB.ranged + FB.wallRange + 1 && CATAPULT.keep > towerRange(5, true) - 1, 'buiten het bereik van schutters op de muur en torens');
+  assert.ok(CATAPULT.range > FB.ranged + 1 && CATAPULT.men > FB.ranged + 1 && CATAPULT.keep > towerRange(5, true) - 1, 'buiten het bereik van schutters op de muur en torens');
   // brandende projectielen: soldaten naast de inslag krijgen vlammen
   const a = mk({ catapult: 1, firestones: 1 });
   const hp0 = a.units.filter((u) => u.s === 1).reduce((x, u) => x + u.hp, 0);

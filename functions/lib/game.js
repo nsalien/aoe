@@ -957,9 +957,10 @@ function sides(attName, attColor, defName, defColor) {
 }
 
 // ---------- oefenslag: meteen een slag van 30 tegen 30 tegen de computer, zonder gevolgen ----------
-// (met 2 priesters per kant en een katapult bij de aanvaller, zodat je kan zien wat ze doen)
+// (met 2 priesters per kant en 2 rammen en 2 katapulten bij de aanvaller, zodat je kan zien wat ze doen en ze los van
+// elkaar kan sturen)
 export const PRACTICE = {
-  att: { sword: 10, spear: 4, archer: 8, knight: 4, ram: 1, catapult: 1, priest: 2 },
+  att: { sword: 9, spear: 3, archer: 8, knight: 4, ram: 2, catapult: 2, priest: 2 },
   def: { spear: 10, sword: 4, archer: 10, rider: 4, priest: 2 },
 };
 

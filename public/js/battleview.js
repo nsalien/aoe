@@ -14,7 +14,7 @@ import * as FX from './fx.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const coarse = () => matchMedia('(pointer: coarse)').matches;
-const FORM_ICON = { line: 'fline', block: 'fblock', wedge: 'fwedge', loose: 'floose', ring: 'fring' };
+const FORM_ICON = { line: 'fline', block: 'fblock', wedge: 'fwedge', loose: 'floose', ring: 'fring', roof: 'froof' };
 // wat een regiment nu doet (klein tekentje op het kaartje)
 const doing = (r) => (r.st === 'rout' ? 'vlucht' : r.st === 'move' ? 'loopt' : r.st === 'wall' ? 'muur' : (r.st === 'attack' || r.st === 'charge') ? (r.eng ? 'vecht' : 'valt aan') : '');
 
@@ -350,7 +350,7 @@ export class BattleView {
 
   onKey(e) {
     if (!this.open || e.target.closest('input, textarea')) return;
-    const forms = { 1: 'line', 2: 'block', 3: 'wedge', 4: 'loose', 5: 'ring' };
+    const forms = { 1: 'line', 2: 'block', 3: 'wedge', 4: 'loose', 5: 'ring', 6: 'roof' };
     if (this.rp) {
       if (e.key === 'Escape') this.close();
       else if (e.key === ' ') this.replayAct('rpPause');

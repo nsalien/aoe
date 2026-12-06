@@ -435,6 +435,8 @@ export class SiegeView extends TownView {
       else if (u.tg != null || (reg && reg.eng)) atk = FIG.attackReady(u.k);
     }
     this.figure(ctx, u, x + lx, y, t, moving || (swing > 0 && atk == null), dir, color, atk);
+    // schilddak: het schild boven het hoofd
+    if (reg && reg.f === 'roof' && reg.st !== 'rout' && !up) this.roofShield(ctx, x + lx, y, dir, color, u.id);
     if (clip) ctx.restore();
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
@@ -446,6 +448,19 @@ export class SiegeView extends TownView {
       ctx.fillStyle = u.s === bv.side ? (frac > 0.6 ? '#62d44c' : frac > 0.3 ? '#f2c230' : '#e2452f') : (frac > 0.3 ? '#e2452f' : '#9b1c12');
       ctx.fillRect(x - bw / 2, y - tall, bw * frac, 2);
     }
+  }
+
+  // een schild plat boven het hoofd (formatie Schilddak), licht schuin en met een schaduwrand
+  roofShield(ctx, x, y, dir, team, id) {
+    const tilt = ((id % 3) - 1) * 0.08 - dir * 0.1;
+    ctx.save();
+    ctx.translate(x + dir * 0.6, y - 23.2); ctx.rotate(tilt);
+    ctx.fillStyle = 'rgba(20,12,4,0.28)'; ctx.beginPath(); ctx.ellipse(0, 2.4, 7.4, 2.1, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3e2a18'; ctx.beginPath(); ctx.ellipse(0, 0, 7.6, 3.1, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = team; ctx.beginPath(); ctx.ellipse(0, -0.2, 6.6, 2.4, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.ellipse(-1.6, -0.9, 3.4, 0.9, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#c9a23a'; ctx.beginPath(); ctx.ellipse(0, -0.2, 1.4, 0.75, 0, 0, TAU); ctx.fill();
+    ctx.restore();
   }
 
   // uitzicht van de troepen van een kant: smidse (st.ma / st.md) en onderzoek (st.tk)
