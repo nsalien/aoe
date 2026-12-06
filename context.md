@@ -1104,6 +1104,15 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Figuren zonder schilddak blijven pixel voor pixel gelijk (vergeleken), dus `VERSION` in `sprite3d.js` blijft 13.
     - Getest: `tests/figures.test.js` (gedraaide ellipsoïde = gewone; elke schilddrager in elke beweging: geen schild opzij, één
       schild boven het hoofd met dezelfde maat, hand eronder), oefenslag op pc en gsm in 3D en 2D. Geen nieuwsartikel (kleine correctie).
+98. **Versterking in de heuvelstad zichtbaar en terug te roepen** (gemeld 6/12: "als spelers versterking sturen naar Kroonheuvel
+    kunnen ze niet zien in hun spel dat ze die versterking gestuurd hebben en kunnen ze die ook niet terugtrekken; bij de dorpen
+    van echte spelers wel"). De server stuurde `myHill` al in `/state` en `/hill/recall` bestond, maar de browser gebruikte `myHill`
+    nergens: enkel het paneel van de heuvelstad op de wereldkaart toonde de troepen (uit `/map`, tot 40 s oud). Nu:
+    - Stadsoverzicht, kaart **Versterkingen**: rij "In De Kroonheuvel: …" met **Terugroepen** (`hillRecall`), net als bij een bondgenoot.
+    - Tabblad **Mijn leger** (`armySummary`) telt ze als 'onderweg of elders'; `awayNobles` telt ze mee.
+    - Paneel van de heuvelstad: neemt `myHill` uit de peiling (verser dan de kaart) en toont de knop ook als de kaart nog een
+      andere koning toont. Tests in `tests/hill.test.js` (zien in `/state` en `/map`, terughalen, thuis) en `tests/game.test.js`.
+      Nagekeken op pc, gsm en liggend. Geen nieuwsartikel (kleine bugfix).
 
 ## 8. Bekende beperkingen en ideeën
 
