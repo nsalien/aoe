@@ -1061,6 +1061,18 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       nog steeds verdediger; het rapport van de gebruiker (231 tegen 541): nog steeds kansloos. 'Zelf besturen' met
       300 tegen 160 (bevel op de schutters, of een bres): vroeger verloren (83 / 10 over), nu gewonnen (±250 over).
       `FB.v` niet verhoogd (lopende slagen rekenen gewoon verder). Nieuwsartikel nr. 29. Tests in `tests/siege.test.js`.
+96. **Edelman won, maar de trouw zakte niet** (gemeld 6/12 met een rapport: MyHeroic won met een edelman die overleefde tegen de
+    bot Hertog Jan, "trouw werd niet verlaagd?"). Nagekeken met het echte leger uit het rapport via de echte routes: de automatische
+    slag, de keuze en de live slag verlagen de trouw wel (100 → 50). Wat tegenhoudt, staat onderaan het rapport (Trouw van …):
+    al vazal, net bevrijd (24 u), al 2 vazallen, of de stad heeft < 45% van jouw punten. Gevonden en opgelost:
+    - De server mat de punten van de verdediger **na** de slag, zonder zijn net gesneuvelde troepen, terwijl de kaart (en dus de
+      speler) die van vóór de slag toont. Een stad net boven de 45% viel zo na een gewonnen slag eronder en de edelman deed niets.
+      Nu `defScore` (vóór de slag) in `attackTown` → `applyNobles(…, defScore)` → `nobleBlock`. De aanvaller telt zoals voorheen
+      zonder de troepen die meegaan (die zijn niet thuis). Let op: een edelman telt 190 punten mee in je stad.
+    - Het venster **Vertrekken** toont met edelmannen meteen of ze er iets kunnen doen (rode uitleg met de punten) of hoeveel trouw
+      het kost ("Trouw van X: 100 → 20", "= je vazal"): `nobleWhy`/`loyaltyAfter` in `ui.js`, ook gebruikt door de hint in het
+      stadspaneel (die rekent met je hele leger mee; het venster precies met wat je kiest). De reden in het rapport noemt de punten.
+    - Tests in `tests/game.test.js` (verdediger telt van vóór de slag; venster met uitleg en trouw). Geen nieuwsartikel.
 
 ## 8. Bekende beperkingen en ideeën
 
