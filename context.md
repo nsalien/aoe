@@ -1052,7 +1052,7 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       buiten hun bereik, aan dezelfde kant van de muur. Voetvolk en ruiters (ruiters slaan geen bres); niet wie op de muur staat.
     - **Schilddak** (`FORMS.roof`, `UNITS[k].shield` voor speerdrager, zwaardvechter, hopliet, leeuwenwacht, onsterfelijke,
       peltast): pijlen/stenen/torens × 0,25, tempo × 0,55, schade × 0,6 (ook de werpsperen van de peltast), flank × 0,5, dicht
-      blok. Toets 6, icoon `froof`; `siegeview.roofShield` tekent het schild plat boven het hoofd.
+      blok. Toets 6, icoon `froof`. De figuur houdt zijn eigen schild boven het hoofd (zie nr. 97).
     - **Belegeringstuig los**: in `createBattle` krijgt elke ram/katapult/stenenwerper een eigen figuur (n = 1) en regiment, tot
       `FB.siegeSolo` (16) per kant; de rest van het leger wordt geschaald over de overige figuren. De oefenslag heeft nu 2 rammen
       en 2 katapulten (`PRACTICE`).
@@ -1090,6 +1090,20 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       Adelshof, hulp (Edelmannen en vazallen), wiki (Adelshof; daar stond ook nog 'één edelman per niveau' → 2/3/3), uitleg van de
       edelman (`UNITS.noble.desc`). Derde opdracht `noble-fix-brabantse-wacht-3` (`setLoyalty` met `unrestOf`): weer op 50 en onrust
       tot 12 u na de aanval (zoals de regel er altijd was), bericht aan MyHeroic. Bewust **geen nieuwsartikel**. Tests in `tests/game.test.js`.
+97. **Schilddak: hun eigen schild boven het hoofd** (gevraagd 6/12: "momenteel hebben ze plots 2 schilden, en het schild boven hun
+    hoofd is niet mooi ontworpen; je moet echt zien dat ze hun huidig (enig) schild gebruiken"). Vroeger tekende `siegeview` een los
+    ovaal boven de gewone figuur (die zijn schild opzij hield). Nu is het een houding van de figuur zelf (optie `roof`, ook in
+    `FIG_KEYS` en de 2D-sleutels; `siegeview.figure(…, roof)`, `uniqueUnit` geeft het door):
+    - 3D (`figmodels.js`): geen schild opzij; de linkerarm (IK `armTo`, elleboog naar buiten) houdt **hetzelfde** schild (zelfde
+      maat, rand, embleem, gouden knop, 'S'/'G' van het onderzoek) vlak op de helm, lange kant naar voren en de voorrand iets lager
+      (`tau` 0,14). Nieuwe vorm `oell` (gedraaide ellipsoïde) in `render3d.js`. Kleuren op de bovenkant × 0,8, want die vangt veel
+      meer zon dan de zijkant (zo blijft het schild dezelfde kleur). Geen kam/pluim onder het schild; de leeuwenwacht houdt het boven
+      zijn hoge muts. Aanval: zwaard = steek naar voren (geen zwaai door het schild), hopliet steekt laag.
+    - 2D (`figures.js`): `overheadShield` tekent de gewone schildtekening (vlieger, rond, aspis, rieten schild, pelta) gedraaid en
+      platgedrukt boven het hoofd, met onderkant en schaduw; `raisedArm` = de arm omhoog; achterste arm en pluim/kam vallen weg.
+    - Figuren zonder schilddak blijven pixel voor pixel gelijk (vergeleken), dus `VERSION` in `sprite3d.js` blijft 13.
+    - Getest: `tests/figures.test.js` (gedraaide ellipsoïde = gewone; elke schilddrager in elke beweging: geen schild opzij, één
+      schild boven het hoofd met dezelfde maat, hand eronder), oefenslag op pc en gsm in 3D en 2D. Geen nieuwsartikel (kleine correctie).
 
 ## 8. Bekende beperkingen en ideeën
 
