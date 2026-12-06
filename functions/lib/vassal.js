@@ -1,7 +1,8 @@
 // Edelmannen, trouw en vazallen.
 // Elke stad heeft trouw (0-100, in towns.state.loy; ontbreekt = 100). Wint een aanvaller met levende edelmannen, dan daalt
 // de trouw: de eerste edelman op een stad met volle trouw doet LOYALTY.first (-50), elke volgende nobleHit(Adelshof van de
-// aanvaller) (-30, of -35 met Adelshof 3). Wie de trouw op 0 brengt, maakt de stad zijn vazal (ook als anderen het meeste deden):
+// aanvaller) (-30, of -35 met Adelshof 3); daarna herstelt de trouw LOYALTY.unrestMs (12 u) niet (onrust, s.unrest).
+// Wie de trouw op 0 brengt, maakt de stad zijn vazal (ook als anderen het meeste deden):
 //   - ze stuurt om de VASSAL.tributeMs een karavaan met schatting (VASSAL.tribute = de helft van haar productie) naar haar heer;
 //   - ze kan haar heer en diens clanleden niet aanvallen (en de heer haar niet);
 //   - een bot-vazal stuurt zijn heer ook versterking als die aangevallen wordt (bots.js);
@@ -44,11 +45,27 @@ export function applyNobles(s, t, nobles, att, lordCount, defScore) {
   const after = Math.max(0, v);
   s.loy = after;
   const out = { nobles, before, after: Math.floor(after), hit, first, conquered: after < 1 }; // (de trouw herstelde intussen een fractie)
+  // onrust: de trouw herstelt LOYALTY.unrestMs niet (elke nieuwe edelman begint opnieuw)
+  if (!out.conquered) out.unrest = s.unrest = Math.max(s.unrest || 0, t + LOYALTY.unrestMs);
   if (out.conquered) {
+    delete s.unrest;
     s.loy = 0;
     s.vas = { lord: att.playerId, lname: att.name, ltown: att.townId, ltname: att.town, since: t, until: t + VASSAL.ms };
   }
   return out;
+}
+
+// het laatste rapport van een aanvaller tegen deze stad waarin hij won en een edelman overleefde (of null)
+async function lastNobleWin(db, attId, townName, since = 0) {
+  const reps = (await db.prepare("SELECT id, created_at, data FROM reports WHERE player_id = ? AND kind = 'attack' AND created_at >= ? ORDER BY id DESC LIMIT 100")
+    .bind(attId, since).all()).results;
+  for (const r of reps) {
+    const d = JSON.parse(r.data);
+    const alive = d.type === 'battle' && d.attWins && d.defender && d.defender.town === townName
+      ? ((d.attUnits || {}).noble || 0) - ((d.attLost || {}).noble || 0) : 0;
+    if (alive > 0) return { id: r.id, t: r.created_at, d, alive };
+  }
+  return null;
 }
 
 // Eenmalige correctie (ONE_OFF in relocate.js): een gewonnen aanval waarbij de edelman overleefde maar niets deed omdat de
@@ -62,15 +79,7 @@ export async function fixBlockedNoble(db, world, fix, now) {
     .bind(fix.attacker).first();
   const def = await db.prepare('SELECT t.id, t.name, t.player_id, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE t.name = ?').bind(fix.town).first();
   if (!att || !def) return { skipped: 'speler of stad niet gevonden' };
-  const reps = (await db.prepare("SELECT id, created_at, data FROM reports WHERE player_id = ? AND kind = 'attack' AND created_at >= ? ORDER BY id DESC LIMIT 100")
-    .bind(att.id, fix.since || 0).all()).results;
-  let rep = null;
-  for (const r of reps) {
-    const d = JSON.parse(r.data);
-    const alive = d.type === 'battle' && d.attWins && d.defender && d.defender.town === def.name
-      ? ((d.attUnits || {}).noble || 0) - ((d.attLost || {}).noble || 0) : 0;
-    if (alive > 0) { rep = { id: r.id, t: r.created_at, d, alive }; break; }
-  }
+  const rep = await lastNobleWin(db, att.id, def.name, fix.since);
   // lukt het niet, dan hoort de aanvaller waarom (zo is de uitkomst altijd te zien)
   const skip = async (why, extra = {}) => {
     await addReport(db, att.id, now, 'info', `Nagekeken: trouw van ${def.name}`, {
@@ -130,22 +139,36 @@ export async function fixBlockedNoble(db, world, fix, now) {
 }
 
 // Eenmalig (ONE_OFF): de trouw van een stad op een vaste waarde zetten (enkel omlaag, niet bij een vazal).
-// o = { town: naam van de stad, value, tell: naam van de speler die een bericht krijgt }.
+// o = { town: naam van de stad, value, tell: naam van de speler die een bericht krijgt,
+//       unrestOf: { attacker, since } = ook de onrust zetten: tot LOYALTY.unrestMs na de laatste gewonnen aanval van die speler
+//       met een levende edelman op deze stad }.
 export async function setLoyalty(db, world, o, now) {
   const def = await db.prepare('SELECT t.id, t.name FROM towns t WHERE t.name = ?').bind(o.town).first();
   if (!def) return { skipped: 'stad niet gevonden' };
+  let until = 0;
+  if (o.unrestOf) {
+    const a = await db.prepare('SELECT id FROM players WHERE name = ?').bind(o.unrestOf.attacker).first();
+    const rep = a ? await lastNobleWin(db, a.id, def.name, o.unrestOf.since) : null;
+    if (rep) until = rep.t + LOYALTY.unrestMs;
+  }
   const { result: r } = await mutateTown(db, world, def.id, now, (s) => {
     if (isVassal(s, now)) return { skipped: 'al vazal' };
     const cur = loyalty(s);
-    if (cur <= o.value) return { skipped: 'al even laag of lager', now: Math.floor(cur) };
-    s.loy = o.value;
-    return { before: Math.floor(cur), now: o.value, regen: loyaltyRegen(s) * world.speed };
+    const calm = until > now; // nog onrust
+    if (cur <= o.value && !calm) return { skipped: 'al even laag of lager', now: Math.floor(cur) };
+    if (cur > o.value) s.loy = o.value;
+    if (calm) s.unrest = Math.max(s.unrest || 0, until);
+    return { before: Math.floor(cur), now: Math.floor(loyalty(s)), regen: loyaltyRegen(s) * world.speed, unrest: calm ? s.unrest : 0 };
   });
   const p = !r.skipped && o.tell ? await db.prepare('SELECT id FROM players WHERE name = ?').bind(o.tell).first() : null;
   if (p) {
-    await addReport(db, p.id, now, 'info', `Rechtgezet: trouw van ${def.name} is ${o.value}`, {
+    const per = String(Math.round(r.regen * 10) / 10).replace('.', ',');
+    const left = Math.max(1, Math.round((r.unrest - now) / 3600000));
+    await addReport(db, p.id, now, 'info', `Rechtgezet: trouw van ${def.name} is ${r.now}`, {
       type: 'info',
-      text: `De trouw van ${def.name} staat nu op ${o.value}, zoals meteen na je edelman. Vanaf nu herstelt ze vanzelf met ${String(Math.round(r.regen * 10) / 10).replace('.', ',')} per uur.`,
+      text: r.unrest
+        ? `De trouw van ${def.name} staat nu op ${r.now}, zoals meteen na je edelman. Na een edelman is er ${LOYALTY.unrestMs / 3600000} uur onrust: de trouw herstelt dan niet. Bij ${def.name} duurt dat nog ±${left} uur (${LOYALTY.unrestMs / 3600000} uur na je aanval); daarna herstelt ze met ${per} per uur.`
+        : `De trouw van ${def.name} staat nu op ${r.now}, zoals meteen na je edelman. Vanaf nu herstelt ze vanzelf met ${per} per uur.`,
     });
   }
   return { town: def.name, ...r };
@@ -185,6 +208,7 @@ export async function freeVassal(db, world, row, t, why) {
   const { town } = await mutateTown(db, world, row.town_id, t, (s) => {
     s.vas = null;
     delete s.loy;
+    delete s.unrest;
     s.loyShield = t + LOYALTY.shieldMs;
   });
   const lord = await db.prepare('SELECT name FROM players WHERE id = ?').bind(row.lord_player).first();

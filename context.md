@@ -74,7 +74,7 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u +
   kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
   schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3). Een vazal is na **3 dagen**
-  vanzelf vrij (punt 86).
+  vanzelf vrij (punt 86). Sinds 6/12 (punt 96): na elke edelman die de trouw verlaagt **12 uur onrust** (geen herstel; `s.unrest`).
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
   320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
   en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
@@ -1082,6 +1082,14 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Daarna: "zet het op 50" (de gebruiker dacht dat de trouw na een edelman even niet herstelt; dat klopt niet: ze herstelt meteen,
       enkel een vazal niet). Tweede opdracht `noble-fix-brabantse-wacht-2` (soort `setLoyalty`, `setLoyalty` in vassal.js: enkel omlaag,
       niet bij een vazal, bericht aan MyHeroic), tot 8/12.
+    - Daarna: "ik dacht dat er altijd een pauze van 12 uur onrust was … zet het op; geen update (nieuwsartikel), wel de wiki enz.".
+      Nieuwe regel **onrust**: `LOYALTY.unrestMs` (12 u, echte tijd zoals het schild); `applyNobles` zet `s.unrest` (niet bij onderwerpen;
+      een nieuwe edelman begint opnieuw), `accrue` herstelt pas vanaf `s.unrest` en wist het daarna, `freeVassal` wist het ook.
+      Getoond: eigen stad (kaart Trouw: 'Onrust: herstelt pas weer over …'), stadspaneel op de kaart ('onrust nog …', via
+      `publicSummary.unrest`), rapport (vanaf wanneer ze weer herstelt), venster Vertrekken ('daarna 12 uur geen herstel'),
+      Adelshof, hulp (Edelmannen en vazallen), wiki (Adelshof; daar stond ook nog 'één edelman per niveau' → 2/3/3), uitleg van de
+      edelman (`UNITS.noble.desc`). Derde opdracht `noble-fix-brabantse-wacht-3` (`setLoyalty` met `unrestOf`): weer op 50 en onrust
+      tot 12 u na de aanval (zoals de regel er altijd was), bericht aan MyHeroic. Bewust **geen nieuwsartikel**. Tests in `tests/game.test.js`.
 97. **Schilddak: hun eigen schild boven het hoofd** (gevraagd 6/12: "momenteel hebben ze plots 2 schilden, en het schild boven hun
     hoofd is niet mooi ontworpen; je moet echt zien dat ze hun huidig (enig) schild gebruiken"). Vroeger tekende `siegeview` een los
     ovaal boven de gewone figuur (die zijn schild opzij hield). Nu is het een houding van de figuur zelf (optie `roof`, ook in
