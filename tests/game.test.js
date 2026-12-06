@@ -1876,6 +1876,77 @@ test('edelman: de punten van de verdediger tellen van vóór de slag (zijn gesne
   }
 });
 
+test('eenmalig: de trouw rechtzetten na een edelman die niets deed (MyHeroic tegen Brabantse Wacht)', async () => {
+  const { runOneOff, ONE_OFF } = await import('../functions/lib/relocate.js');
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const realNow = Date.now;
+  let clock = Date.UTC(2026, 11, 6, 9, 0);
+  Date.now = () => clock;
+  try {
+    const call = async (method, path, body, cookie) => {
+      const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+      if (cookie) headers.cookie = cookie;
+      const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+      let data = null; try { data = await res.json(); } catch { data = null; }
+      return { status: res.status, data };
+    };
+    assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, bots: 0, seed: 11 })).status, 200);
+    const reg = async (name) => (await handle({ request: new Request('http://x/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password: 'geheim123', civ: 'greek' }) }), env })).headers.get('set-cookie').split(';')[0];
+    const M = await reg('MyHeroic'); await reg('Hertog Jan'); const D = await reg('Dirk');
+    const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+    const get = (q, ...v) => db.raw.prepare(q).get(...v);
+    const town = (n) => get('SELECT t.id, t.state, p.id AS pid FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = ?', n);
+    const put = (n, fn) => { const r = town(n); const s = JSON.parse(r.state); fn(s); sql('UPDATE towns SET state = ? WHERE id = ?', JSON.stringify(s), r.id); };
+    sql('UPDATE world SET start_at = ?', clock - 5 * 86400000);
+    sql('UPDATE players SET created_at = ?', clock - 4 * 86400000);
+    sql("UPDATE towns SET name = 'Brabantse Wacht' WHERE id = ?", town('Hertog Jan').id);
+    put('MyHeroic', (s) => { s.buildings[0].level = 5; s.buildings.push({ id: 90, type: 'court', x: 1, y: 1, level: 1 }); s.units = { knight: 3000, noble: 1 }; });
+    put('Hertog Jan', (s) => { s.units = { spear: 5 }; });
+    // de aanval: gewonnen, de edelman overleeft, maar de stad is (volgens de 45%-regel) te klein
+    clock += 120000;
+    assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Hertog Jan').id, units: { knight: 100, noble: 1 } }, M)).status, 200);
+    sql("UPDATE marches SET arrive_at = ? WHERE status = 'out'", clock - 1);
+    sql("UPDATE players SET last_seen = 0 WHERE name != 'Dirk'");
+    clock += 1000;
+    await call('GET', '/state', null, D);
+    const rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('MyHeroic').pid).data);
+    assert.ok(rep.attWins && !rep.attLost.noble && /kleiner/.test(rep.noble.blocked), 'zoals in het rapport van de gebruiker');
+    assert.equal(JSON.parse(town('Hertog Jan').state).loy, undefined, 'trouw nog 100');
+    sql("UPDATE players SET bot = 1 WHERE name = 'Hertog Jan'"); // (pas nu: zonder bots in de wereld haalt het spel hem anders weg)
+    // de eenmalige opdracht, 2 uur later: -50 toen, daarna 2 uur herstel
+    const job = ONE_OFF.find((j) => j.key === 'noble-fix-brabantse-wacht-1');
+    assert.deepEqual(job.nobleFix, { attacker: 'MyHeroic', town: 'Brabantse Wacht', since: Date.UTC(2026, 11, 3) });
+    clock += 2 * 3600000;
+    const world = get('SELECT * FROM world');
+    const done = await runOneOff(db, world, clock, [job]);
+    assert.equal(done.length, 1);
+    const want = 50 + LOYALTY.regen * 2 * world.speed;
+    assert.equal(done[0].r.then, 50);
+    assert.equal(done[0].r.now, Math.floor(want));
+    assert.ok(Math.abs(JSON.parse(town('Hertog Jan').state).loy - want) < 0.01, 'trouw rechtgezet (met het herstel sinds de aanval)');
+    const info = get("SELECT title, data FROM reports WHERE player_id = ? ORDER BY id DESC", town('MyHeroic').pid);
+    assert.match(info.title, /Rechtgezet: trouw van Brabantse Wacht/);
+    assert.match(JSON.parse(info.data).text, /van 100 naar 50/);
+    assert.equal(get("SELECT COUNT(*) AS c FROM reports WHERE player_id = ? AND kind = 'info'", town('Hertog Jan').pid).c, 0, 'een bot krijgt geen bericht');
+    // één keer: een tweede tik doet niets meer
+    assert.equal((await runOneOff(db, world, clock + 60000, [job])).length, 0);
+    // een aanval waarbij de trouw wel zakte, of een stad die nu vazal is: niets te doen
+    const again = { ...job, key: 'test-2' };
+    sql("UPDATE reports SET data = json_set(data, '$.noble.blocked', NULL) WHERE id = (SELECT MAX(id) FROM reports WHERE player_id = ? AND kind = 'attack')", town('MyHeroic').pid);
+    assert.match((await runOneOff(db, world, clock + 120000, [again]))[0].r.skipped, /zakte de trouw wel/);
+    const note = get("SELECT title, data FROM reports WHERE player_id = ? ORDER BY id DESC", town('MyHeroic').pid);
+    assert.match(note.title, /Nagekeken: trouw van Brabantse Wacht/, 'de aanvaller hoort ook waarom het niet kon');
+    sql("UPDATE reports SET data = json_set(data, '$.noble.blocked', 'Deze stad is net bevrijd en nog beschermd tegen edelmannen.') WHERE id = (SELECT MAX(id) FROM reports WHERE player_id = ? AND kind = 'attack')", town('MyHeroic').pid);
+    assert.match((await runOneOff(db, world, clock + 180000, [{ ...job, key: 'test-3' }]))[0].r.skipped, /terecht.*bevrijd/, 'een terechte reden blijft');
+    sql("UPDATE reports SET data = json_set(data, '$.noble.blocked', 'Deze stad is veel kleiner dan de jouwe: daar doen edelmannen niets.') WHERE id = (SELECT MAX(id) FROM reports WHERE player_id = ? AND kind = 'attack')", town('MyHeroic').pid);
+    assert.match((await runOneOff(db, world, clock + 70 * 3600000, [{ ...job, key: 'test-5' }]))[0].r.skipped, /al volledig hersteld/, 'na lange tijd: niets meer te doen');
+    assert.match((await runOneOff(db, world, clock, [{ ...job, key: 'test-4', nobleFix: { ...job.nobleFix, town: 'Nergens' } }]))[0].r.skipped, /niet gevonden/);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelfde regels als de server)', async () => {
   const { nobleWhy, sendSummaryHtml } = await import('../public/js/ui.js');
   const live = bigTown(5);

@@ -4,6 +4,7 @@
 // op de kaart: aankomsttijden blijven gelijk). Het eigen gebied rond een stad hangt aan het stadsnummer en blijft.
 import { generateTerrain, findSpot, isBuildable } from '../../public/shared/worldgen.js';
 import { removePlayers } from './remove.js';
+import { fixBlockedNoble } from './vassal.js';
 
 // team = id of naam van de clan
 export async function relocateTeam(db, world, team, now, rnd = Math.random) {
@@ -54,12 +55,16 @@ export async function relocateTeam(db, world, team, now, rnd = Math.random) {
 
 // Eenmalige opdrachten (elk één keer, bijgehouden in config 'once:<key>'), uitgevoerd door de cron-worker.
 // team = een clan verplaatsen; remove = spelers (naam van de speler of van zijn stad) uit het spel halen (remove.js).
+// nobleFix = de trouw rechtzetten na een edelman die ten onrechte niets deed (fixBlockedNoble in vassal.js).
 // 25/11: de gebruiker vroeg de 2 spelers van de Rozenwacht weg te zetten (5 spelers zaten te dicht bij elkaar).
 // 29/11: de gebruiker vroeg 2 spelers die niet meer spelen te verwijderen, met hun clan.
 // until = daarna niet meer uitvoeren (een volgend seizoen kan dezelfde namen hebben).
 export const ONE_OFF = [
   { key: 'move-rozenwacht-1', team: 'Rozenwacht', until: Date.UTC(2026, 10, 27) },
   { key: 'remove-gestopt-1', remove: ['Johannes Paulus  II', 'burcht van Matthyyy'], until: Date.UTC(2026, 11, 6) },
+  // 6/12: MyHeroic won met een edelman tegen de bot Hertog Jan, maar de trouw zakte niet (fout in de 45%-regel, zie
+  // fixBlockedNoble in vassal.js); de gebruiker vroeg de trouw van die stad recht te zetten.
+  { key: 'noble-fix-brabantse-wacht-1', nobleFix: { attacker: 'MyHeroic', town: 'Brabantse Wacht', since: Date.UTC(2026, 11, 3) }, until: Date.UTC(2026, 11, 10) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -77,7 +82,9 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
       ? await db.prepare('UPDATE config SET v = ? WHERE k = ? AND v = ?').bind(`busy:${now}`, k, row.v).run()
       : await db.prepare('INSERT OR IGNORE INTO config (k, v) VALUES (?, ?)').bind(k, `busy:${now}`).run();
     if (!claim.meta.changes) continue;
-    const r = job.remove ? await removePlayers(db, world, job.remove, now) : await relocateTeam(db, world, job.team, now);
+    const r = job.remove ? await removePlayers(db, world, job.remove, now)
+      : job.nobleFix ? await fixBlockedNoble(db, world, job.nobleFix, now)
+        : await relocateTeam(db, world, job.team, now);
     await db.prepare('UPDATE config SET v = ? WHERE k = ?').bind(JSON.stringify(r || { skipped: true, at: now }), k).run();
     console.log('eenmalig', job.key, JSON.stringify(r));
     done.push({ job: job.key, r });

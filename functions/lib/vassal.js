@@ -10,8 +10,9 @@
 // of als de heer of de vazal het spel verlaat. Daarna is de stad LOYALTY.shieldMs beschermd tegen edelmannen.
 // (Vazallen van 3/12/2026 zonder einddatum (until = 0) kregen er een via migratie 0018: since + 3 dagen.)
 import { LOYALTY, VASSAL, RES, nobleHit } from '../../public/shared/rules.js';
-import { rates, isVassal, loyalty, townScore } from '../../public/shared/sim.js';
+import { rates, isVassal, loyalty, loyaltyRegen, townScore, bLevel } from '../../public/shared/sim.js';
 import { mutateTown, addReport, travelMs } from './game.js';
+import { hillPlayerGone } from './hill.js';
 import { MARKET } from '../../public/shared/rules.js';
 
 // waarom de edelmannen van deze aanval niets kunnen doen (of null als het wel mag)
@@ -46,6 +47,84 @@ export function applyNobles(s, t, nobles, att, lordCount, defScore) {
   if (out.conquered) {
     s.loy = 0;
     s.vas = { lord: att.playerId, lname: att.name, ltown: att.townId, ltname: att.town, since: t, until: t + VASSAL.ms };
+  }
+  return out;
+}
+
+// Eenmalige correctie (ONE_OFF in relocate.js): een gewonnen aanval waarbij de edelman overleefde maar niets deed omdat de
+// 45%-regel de verdediger na de slag telde, zonder zijn gesneuvelde troepen (opgelost 6/12, zie applyNobles).
+// fix = { attacker: naam van de speler, town: naam van de stad, since: rapporten vanaf dit tijdstip }.
+// Neemt het laatste rapport van die aanvaller tegen die stad waarin hij won en een edelman overleefde, en verlaagt de trouw
+// alsof het toen gebeurde (zelfde regels als applyNobles, met het herstel sindsdien). Wat nu nog geldt (al vazal, beschermd,
+// al 2 vazallen), telt wel. Aanvaller (en een echte verdediger) krijgen een bericht.
+export async function fixBlockedNoble(db, world, fix, now) {
+  const att = await db.prepare('SELECT p.id, p.name, t.id AS tid, t.name AS town, t.state FROM players p JOIN towns t ON t.player_id = p.id WHERE p.name = ?')
+    .bind(fix.attacker).first();
+  const def = await db.prepare('SELECT t.id, t.name, t.player_id, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE t.name = ?').bind(fix.town).first();
+  if (!att || !def) return { skipped: 'speler of stad niet gevonden' };
+  const reps = (await db.prepare("SELECT id, created_at, data FROM reports WHERE player_id = ? AND kind = 'attack' AND created_at >= ? ORDER BY id DESC LIMIT 100")
+    .bind(att.id, fix.since || 0).all()).results;
+  let rep = null;
+  for (const r of reps) {
+    const d = JSON.parse(r.data);
+    const alive = d.type === 'battle' && d.attWins && d.defender && d.defender.town === def.name
+      ? ((d.attUnits || {}).noble || 0) - ((d.attLost || {}).noble || 0) : 0;
+    if (alive > 0) { rep = { id: r.id, t: r.created_at, d, alive }; break; }
+  }
+  // lukt het niet, dan hoort de aanvaller waarom (zo is de uitkomst altijd te zien)
+  const skip = async (why, extra = {}) => {
+    await addReport(db, att.id, now, 'info', `Nagekeken: trouw van ${def.name}`, {
+      type: 'info', text: `De spelleider keek na waarom je edelman bij ${def.name} de trouw niet verlaagde: ${why}`,
+    });
+    return { ...extra, skipped: why };
+  };
+  if (!rep) return skip('er is geen gewonnen aanval op die stad gevonden waarin een edelman overleefde.');
+  const { d, alive } = rep;
+  if (d.noble && !d.noble.blocked) return skip(`bij je laatste aanval zakte de trouw wel (van ${d.noble.before} naar ${d.noble.after}).`, { report: rep.id });
+  if (d.noble && !/kleiner/.test(d.noble.blocked)) { // een andere (terechte) reden
+    return skip(`dat was terecht volgens de regels: ${d.noble.blocked}`, { report: rep.id });
+  }
+  const court = bLevel(JSON.parse(att.state), 'court');
+  const lc = await lordCount(db, att.id);
+  const { town, result: r } = await mutateTown(db, world, def.id, now, (s) => {
+    const why = nobleBlock(s, now, 0, lc); // wat nu nog geldt (de puntenregel niet: attScore 0)
+    if (why) return { skipped: why };
+    const before = d.noble ? d.noble.before : LOYALTY.max;
+    let v = before;
+    for (let i = 0; i < alive && v > 0; i++) v -= v >= LOYALTY.max ? LOYALTY.first : nobleHit(court);
+    const then = Math.max(0, v);
+    if (then < 1) {
+      s.loy = 0;
+      s.vas = { lord: att.id, lname: att.name, ltown: att.tid, ltname: att.town, since: now, until: now + VASSAL.ms };
+      return { before, then: 0, now: 0, conquered: true };
+    }
+    // sindsdien herstelde de trouw (zoals accrue in sim.js)
+    const cur = loyalty(s);
+    const want = Math.min(LOYALTY.max, then + loyaltyRegen(s) * (Math.max(0, now - rep.t) / 3600000) * world.speed);
+    if (want >= cur) return { skipped: 'al hersteld', before, then: Math.floor(then), now: Math.floor(cur) };
+    s.loy = want;
+    return { before, then: Math.floor(then), now: Math.floor(want) };
+  });
+  if (r.skipped) {
+    return skip(r.now != null ? `de trouw zou intussen al volledig hersteld zijn (nu ${r.now}).`
+      : `de trouw kan nu niet verlaagd worden. ${r.skipped}`, { report: rep.id, ...r });
+  }
+  const out = { report: rep.id, nobles: alive, ...r };
+  if (r.conquered) {
+    await addVassal(db, def.id, def.player_id, town.state, now);
+    await hillPlayerGone(db, world, def.player_id, now, 'vassal');
+  }
+  const what = r.conquered ? `${def.name} is nu je vazal.`
+    : `De trouw zakte toen van ${r.before} naar ${r.then}; met het herstel sindsdien is ze nu ${r.now}.`;
+  await addReport(db, att.id, now, 'info', `Rechtgezet: trouw van ${def.name}`, {
+    type: 'info',
+    text: `Bij je gewonnen aanval op ${def.name} overleefde je edelm${alive > 1 ? 'annen' : 'an'}, maar door een fout in het spel zakte de trouw niet. Dat is rechtgezet. ${what}`,
+  });
+  if (!def.bot) {
+    await addReport(db, def.player_id, now, 'info', `Rechtgezet: trouw van ${def.name}`, {
+      type: 'info',
+      text: `${att.name} won een aanval op ${def.name} met een edelman die overleefde, maar door een fout in het spel zakte de trouw niet. Dat is rechtgezet. ${r.conquered ? `${def.name} is nu vazal van ${att.name}.` : `De trouw is nu ${r.now}.`}`,
+    });
   }
   return out;
 }
