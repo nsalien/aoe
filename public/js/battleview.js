@@ -5,7 +5,7 @@
 // (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
 import { UNITS } from '../shared/rules.js';
-import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, climbs, isRangedK } from '../shared/fieldbattle.js';
+import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
 import { setHTML } from './dom.js';
@@ -47,8 +47,30 @@ export function askHtml(b, now) {
 // ---------- replay van een automatisch uitgerekende slag ----------
 // rec = het recept van de server (/replay, zie saveReplay in game.js) of van een overval (raidReplay in fieldbattle.js).
 // De browser speelt de slag na (replayBattle in fieldbattle.js): de computer leidt beide kanten, setFate laat ze
-// uitkomen zoals het rapport zegt.
+// uitkomen zoals het rapport zegt. Eerst zoekt calibrateSteps (een paar onzichtbare proefrondes, in stukjes per beeld)
+// de sterkteverhouding waarbij de slag vanzelf zo verloopt; die bewaren we (localStorage), zodat opnieuw bekijken
+// meteen start.
 const SPEEDS = [1, 2, 4, 8];
+const RP_HINT = 'Replay: zo verliep de slag. De computer leidt beide legers; de uitslag en de verliezen zijn die van het rapport.';
+const CAL_LS = 'rvs-rpcal';
+function calKey(rec) {
+  const s = JSON.stringify(rec);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${CAL.v}:${(h >>> 0).toString(36)}:${s.length}`;
+}
+function calLoad(key) {
+  try { const o = JSON.parse(localStorage.getItem(CAL_LS) || '{}'); return o[key] ? o[key].c : null; } catch { return null; }
+}
+function calSave(key, c) {
+  try {
+    const o = JSON.parse(localStorage.getItem(CAL_LS) || '{}');
+    o[key] = { c, at: Date.now() };
+    const keys = Object.keys(o).sort((a, b) => o[b].at - o[a].at);
+    keys.forEach((k, i) => { if (i >= 20 || Date.now() - o[k].at > 2 * 86400000) delete o[k]; });
+    localStorage.setItem(CAL_LS, JSON.stringify(o));
+  } catch { /* geen opslag: dan volgende keer opnieuw voorbereiden */ }
+}
 
 export class BattleView {
   // opts: { now(), get(path), post(path, body), toast(msg, type, icon), onClose(), unitThumb(k, color), openReports() }
@@ -106,16 +128,36 @@ export class BattleView {
     this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
     this.id = `replay:${rec.id ?? rec.at}`; this.fixed = null; this.srv = null;
     const speed = this.rp ? this.rp.speed : (this.rpSpeed || 2);
-    this.rp = { rec, t: 0, speed, paused: false, endAt: 0 };
-    this.state = replayBattle(rec);
+    const key = calKey(rec); const cal = calLoad(key);
+    // zonder bewaarde kalibratie: eerst voorbereiden (de slag staat zolang stil in haar beginopstelling)
+    this.rp = { rec, t: 0, speed, paused: false, endAt: 0, key, prep: cal ? null : { it: calibrateSteps(rec), p: 0 } };
+    this.state = replayBattle(rec, cal);
     this.b = { id: this.id, title: rec.title, status: 'live', role: rec.role, kind: rec.kind, attMode: 'auto', defMode: 'auto', replay: true };
     this.root.classList.add('replay');
     this.root.hidden = false;
     document.body.classList.add('in-battle');
     this.view.setBattle(this.state);
-    this.flashHint(`Replay: zo verliep de slag. De computer leidde beide legers; de uitslag is die van het rapport.`);
+    if (!this.rp.prep) this.flashHint(RP_HINT);
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
     this.renderBars(true);
+  }
+
+  // de replay voorbereiden: een stukje van de proefrondes per beeld (±12 ms), daarna begint de slag
+  prepTick() {
+    const rp = this.rp; const pr = rp.prep;
+    const t0 = performance.now();
+    do {
+      const r = pr.it.next();
+      if (r.done) {
+        calSave(rp.key, r.value);
+        setFate(this.state, rp.rec.fate, r.value); // de slag staat nog in haar beginopstelling (tik 0)
+        rp.prep = null;
+        this.flashHint(RP_HINT);
+        this.renderBars(true);
+        return;
+      }
+      pr.p = Math.max(pr.p, r.value || 0);
+    } while (performance.now() - t0 < 12);
   }
 
   // de klok van de slag: in een replay die van de speler (pauze, sneller), anders die van de server
@@ -127,7 +169,7 @@ export class BattleView {
     if (a === 'rpPause') rp.paused = !rp.paused;
     else if (a === 'rpSpeed') { rp.speed = Number(el.dataset.speed) || 1; this.rpSpeed = rp.speed; }
     else if (a === 'rpAgain') this.showReplay(rp.rec);
-    else if (a === 'rpEnd') { rp.skip = true; rp.paused = false; } // snel naar het einde (per beeld een stuk, de gsm blijft vlot)
+    else if (a === 'rpEnd' && !rp.prep) { rp.skip = true; rp.paused = false; } // snel naar het einde (per beeld een stuk, de gsm blijft vlot)
   }
 
   close() {
@@ -555,7 +597,9 @@ export class BattleView {
         <span class="bt-count">${icon('people')} ${n}</span></div>`;
     };
     let mid;
-    if (this.rp && st) {
+    if (this.rp && st && this.rp.prep) {
+      mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} Voorbereiden… ${Math.round(this.rp.prep.p * 100)}%</span>`;
+    } else if (this.rp && st) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${mmss(battleTime(st))}${st.over != null ? ' · voorbij' : ''}</span>
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
     } else if (b.status === 'choose' || !st) mid = `<b>${esc(b.title)}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
@@ -572,7 +616,13 @@ export class BattleView {
 
     // onderbalk: een kaartje per regiment, de formaties en de bevelen
     let html = '';
-    if (this.rp && st) {
+    if (this.rp && st && this.rp.prep) {
+      // de proefrondes lopen nog: een balk en wat er gebeurt
+      html += `<div class="bt-cmds bt-replay bt-prep">
+        <div class="bt-prep-txt"><b>Replay voorbereiden…</b><span class="small">De slag wordt eerst even onzichtbaar nagespeeld, zodat de replay precies uitkomt zoals het rapport.</span>
+        <div class="bt-prepbar"><i style="width:${Math.round(this.rp.prep.p * 100)}%"></i></div></div>
+        <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+    } else if (this.rp && st) {
       const rp = this.rp;
       html += `<div class="bt-cmds bt-replay">
         <button class="btn small primary" data-bact="rpPause" ${st.over != null ? 'disabled' : ''} title="Pauze (spatiebalk)">${icon(rp.paused ? 'play' : 'pause')} ${rp.paused ? 'Verder' : 'Pauze'}</button>
@@ -691,6 +741,13 @@ export class BattleView {
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
         : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.');
     const hours = rec.until ? Math.max(0, Math.ceil((rec.until - Date.now()) / 3600000)) : 0;
+    // wie na de slag nog aan zijn verwondingen bezweek (een klein restje dat de slag zelf niet meer toonde)
+    const wn = (this.state && this.state.fate && this.state.fate.wn) || [0, 0];
+    const me = att ? 0 : 1;
+    const wParts = [];
+    if (wn[me]) wParts.push(`${wn[me]} van je soldaten`);
+    if (wn[1 - me]) wParts.push(`${wn[1 - me]} ${wn[1 - me] === 1 ? 'vijand' : 'vijanden'}`);
+    const wounds = wParts.length ? `Na de slag ${wn[me] + wn[1 - me] === 1 ? 'bezweek' : 'bezweken'} nog ${wParts.join(' en ')} aan ${wn[me] + wn[1 - me] === 1 ? 'zijn' : 'hun'} verwondingen (meegeteld). ` : '';
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
       <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
@@ -699,7 +756,7 @@ export class BattleView {
       <dl class="kv"><dt>Jouw verliezen</dt><dd>${list(lost)}</dd><dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${att ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
-      <p class="small muted" style="margin:0">De aantallen zijn die van het rapport.</p>
+      <p class="small muted" style="margin:0">${wounds}De aantallen zijn die van het rapport.</p>
       <div class="bt-ask-btns"><button class="btn primary" data-bact="rpAgain">${icon('replay')} Opnieuw bekijken</button><button class="btn" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
   }
@@ -712,8 +769,9 @@ export class BattleView {
     const dt = Math.min(100, t - (this.lastT || t));
     this.lastT = t;
     const st = this.state;
-    // replay: de klok loopt zo snel als gekozen (en staat stil bij pauze)
-    if (this.rp && st && !this.rp.paused && st.over == null) {
+    // replay: eerst voorbereiden; daarna loopt de klok zo snel als gekozen (en staat stil bij pauze)
+    if (this.rp && this.rp.prep && st) this.prepTick();
+    if (this.rp && st && !this.rp.paused && !this.rp.prep && st.over == null) {
       if (this.rp.skip) {
         let k = 0;
         while (st.over == null && k < 150) { stepTo(st, st.t + FB.tick, 1); k++; }

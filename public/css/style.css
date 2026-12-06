@@ -805,6 +805,11 @@ body.in-battle #toasts { top: 74px; }
 .log-replay .ic { width: 12px; height: 12px; }
 .bt-replay .btn { display: inline-flex; gap: 4px; align-items: center; }
 .bt-replay .bt-fbtn { min-width: 34px; justify-content: center; font-weight: 700; }
+.bt-prep { flex: 1; flex-wrap: nowrap; gap: 12px; }
+.bt-prep-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: #f3e6c4; }
+.bt-prep-txt .small { color: #d8c49a; }
+.bt-prepbar { height: 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(217, 164, 58, 0.5); overflow: hidden; }
+.bt-prepbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold2)); transition: width 0.25s linear; }
 @media (max-width: 700px) {
   .bt-top { grid-template-columns: 1fr 1fr; padding: 6px 8px; gap: 4px 8px; }
   .bt-mid { grid-column: 1 / -1; grid-row: 1; }

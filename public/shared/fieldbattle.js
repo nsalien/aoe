@@ -93,8 +93,8 @@ export const FATE = {
 // Kalibratie: hooguit 'tries' proefrondes van hooguit 'ms' slag; x (verliezer t.o.v. winnaar) tussen 2^lo en 2^hi, in
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
-// meer verloor dan het doel.
-export const CAL = { tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+// meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
+export const CAL = { v: 1, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -573,19 +573,22 @@ function fateStrike(st) {
   by.at = bt; by.ax = R3(best.x); by.ay = R3(best.y); // het slaan of schieten tonen
 }
 
-// iedereen die nog moest sneuvelen, bezwijkt aan zijn wonden (de zwaarst gewonden eerst); geeft het aantal
+// iedereen die nog moest sneuvelen, bezwijkt aan zijn wonden (de zwaarst gewonden eerst); geeft het aantal (per kant in
+// f.wn, voor het eindscherm)
 function fateSettle(st) {
   let n = 0;
   const f = st.fate; const bt = st.n * FB.tick;
+  if (!f.wn) f.wn = [0, 0];
   for (const k of Object.keys(f.q)) {
     let owe = f.q[k] - f.d[k];
     if (owe <= 0) continue;
+    const s = k.charCodeAt(0) - 48;
     const list = st.units.filter((u) => u.pk === k && u.hp > 0).sort((a, b) => a.hp - b.hp || a.id - b.id);
     for (const u of list) {
       while (owe > 0 && u.hp > 0) {
         const a = soldiers(u);
         u.hp = a > 1 ? R3((a - 1) * u.hp0 - 0.5 * u.hp0) : 0;
-        owe--; f.d[k]++; n++;
+        owe--; f.d[k]++; n++; f.wn[s]++;
         if (u.hp <= 0) u.died = bt;
       }
       if (owe <= 0) break;
@@ -771,7 +774,7 @@ function calM(W, i) {
 
 // Eén proefronde met de verliezer x keer zo sterk, zonder bijsturing en zonder dat iemand vlucht. Uitkomst g: het deel van
 // zijn soldaten dat de winnaar verloor; boven 1 als de verliezer won (1 + het deel dat hij overhield).
-// Generator: geeft om de 40 tikken de beurt terug, zodat de browser in stukjes kan rekenen.
+// Generator: geeft om de 40 tikken de beurt terug (met hoe ver de proefronde is), zodat de browser in stukjes kan rekenen.
 function* calTrial(rec, i, T) {
   const W = rec.fate.win ? 1 : 0; const L = 1 - W;
   const st = replayBattle(rec, { trial: true, m: calM(W, i) });
@@ -783,7 +786,7 @@ function* calTrial(rec, i, T) {
     if (!c && st.ph1 != null && fateShare(st.fate, W, 'd') > 0) c = (st.n - st.ph1) * FB.tick;
     if (st.ph1 != null && st.n - st.ph1 >= lim) break;
     if (fateShare(st.fate, W, 'd') > T + CAL.over) break; // de winnaar verloor al veel te veel: x is te groot
-    yield 40;
+    yield st.ph1 == null ? 0 : (st.n - st.ph1) / lim;
   }
   fateCount(st);
   const lw = fateShare(st.fate, W, 'd');
@@ -798,12 +801,16 @@ function* calTrial(rec, i, T) {
 // (T). x op een vast rooster (2^(i/4), tussen 2^lo en 2^hi); hooguit CAL.tries proefrondes. Deterministisch: elke browser
 // vindt hetzelfde. Geeft { m: [sterkte aanvaller, sterkte verdediger], x, g, T, c, n } (voor setFate / replayBattle; c =
 // slagtijd waarop de winnaar in die proefronde begon te verliezen: vanaf dan telt FATE.pace).
+// Geeft tussendoor de geschatte voortgang (0..1) terug.
 export function* calibrateSteps(rec) {
   const W = rec.fate.win ? 1 : 0;
   const T = fateShare(replayBattle(rec, { trial: true }).fate, W, 'q');
   const seen = new Map();
   const tryI = function* (i) {
-    if (!seen.has(i)) seen.set(i, yield* calTrial(rec, i, T));
+    if (!seen.has(i)) {
+      const it = calTrial(rec, i, T); const k = seen.size;
+      for (;;) { const r = it.next(); if (r.done) { seen.set(i, r.value); break; } yield Math.min(0.99, (k + r.value) / CAL.tries); }
+    }
     return seen.get(i);
   };
   let lo = null; let hi = null; // hoogste i met g < T, laagste i met g > T
