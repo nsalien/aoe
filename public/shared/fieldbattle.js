@@ -56,20 +56,45 @@ export const FB = {
   ai: 10, // de computer denkt om de zoveel tikken na
 };
 
-// Replay van een automatisch uitgerekende slag: de uitslag ligt al vast (resolveBattle in battle.js). Met setFate()
-// speelt de computer de slag voor beide kanten na en stuurt ze bij zodat ze daar precies uitkomt: per soort (en groep)
-// sneuvelen er exact zoveel soldaten als in het rapport, voor beide kanten. Een klap die er meer zou doden, verwondt enkel;
-// de verliezer blijft overeind (en valt de soorten aan die nog verliezen moeten lijden) tot de winnaar zijn verliezen heeft;
-// enkel de echte winnaar kan winnen, de winnaar vlucht nooit, de verliezer pas op het einde en wie vlucht wordt neergehaald.
+// Replay van een automatisch uitgerekende slag: de uitslag ligt al vast (resolveBattle in battle.js). De computer speelt
+// de slag voor beide kanten na en ze moet daar precies uitkomen: per soort (en groep) sneuvelen er exact zoveel soldaten
+// als in het rapport, voor beide kanten. Dat moet er natuurlijk uitzien:
+//   1. Kalibratie (calibrate): vóór de replay speelt de browser de slag een paar keer onzichtbaar na (proefrondes zonder
+//      bijsturing) en zoekt zo één vaste sterkte voor de verliezer (zijn schade maal x) waarbij de winnaar vanzelf ongeveer
+//      zoveel soldaten verliest als in het rapport. Die sterkte blijft de hele slag (bijna) dezelfde.
+//   2. Lichte bijsturing (setFate, fateTick): wat dan nog afwijkt, wordt langzaam rechtgezet (de sterkte van de verliezer
+//      schuift hooguit FATE.drift per seconde, binnen de helft en het dubbele; per soort van de winnaar hooguit 3x). Een klap die er meer zou doden dan het rapport
+//      zegt, verwondt enkel; de verliezer blijft overeind tot de winnaar zijn verliezen heeft (en mikt op wie nog moet vallen);
+//      enkel de echte winnaar kan winnen. De winnaar vlucht nooit; de verliezer vecht tot de winnaar zijn verliezen heeft,
+//      breekt dan en vlucht, en de winnaar zet de achtervolging in (wie nog moet sneuvelen, wordt opgezocht en neergehaald).
+//   3. Een klein restje verliezen van de winnaar (FATE.wounds) houdt de laatste vijanden niet kunstmatig overeind: zij vallen,
+//      en wie van de winnaar nog moest sneuvelen, bezwijkt na de slag aan zijn verwondingen (de zwaarst gewonden; het eindscherm
+//      zegt het, st.fate.wounds).
+//   4. Vangnetten voor een slag die toch vastloopt (zelden): de regimenten van de winnaar die nog moeten bloeden trekken naar
+//      de vijand (stall), daarna één gerichte klap per seconde (stuck), en op het einde bezwijkt wie nog moest vallen (end).
 export const FATE = {
-  ramp: 45000, rampK: 15000, maxM: 12, // na 45 s slag doet de winnaar elke 15 s één keer zijn schade extra (hooguit 12x)
+  ramp: 120000, rampK: 30000, maxM: 3, // pas na 2 min slag wordt de winnaar sterker (+1x per 30 s, hooguit 3x)
   push: 40000, // zolang de winnaar nog verliezen moet lijden, valt de verliezer na 40 s zelf aan (wie stilstaat)
-  stall: 15000, // ... en lijdt hij 15 s lang geen verliezen meer, dan trekken zijn regimenten die nog moeten bloeden naar de vijand
-  pace: 90000, // de winnaar heeft zijn verliezen liefst binnen 90 s slag
+  stall: 8000, // ... en lijdt hij 8 s lang geen verliezen meer, dan trekken zijn regimenten die nog moeten bloeden naar de vijand
+  hunt: 0.8, // is de verliezer zo ver (deel van zijn verliezen) of duurt het langer dan 'push': hij gaat af op wie nog moet vallen
+  aim: 4, // de verliezer mikt liefst op soorten die nog achterlopen op hun verliezen: + aim tegels voor een soort die al rond is
+  pace: 120000, // de winnaar heeft zijn verliezen liefst binnen 2 min nadat ze begonnen (in de proefronde), en niet trager dan de verliezer
+  lead: 0.3, // voorlopen mag de winnaar wel (dan vlucht de verliezer wat vroeger), maar niet meer dan dit deel van zijn verliezen
+  drift: 0.06, // zoveel mag de sterkte van de verliezer per seconde veranderen (binnen de helft en het dubbele van de kalibratie)
+  mop: 3000, // de winnaar heeft zijn verliezen: elke 3 s gaan zijn vrije regimenten naar wie van de verliezer nog moet vallen
+  chase: 3, // ... en ze slaan dan 3x zo hard (wie vlucht of alleen overblijft, valt snel)
+  corner: 12000, // ... raken ze 12 s lang niemand meer, dan draaien de vluchters zich om en vechten ze terug (ingesloten)
+  // een klein restje verliezen van de winnaar (hooguit dit deel van zijn verliezen, en per soort hooguit 'woundsK' daarvan of 1)
+  // houdt de laatste vijanden niet meer overeind: wie dan nog moet vallen, bezwijkt na de slag aan zijn wonden (zwaarst gewond eerst)
+  wounds: 0.15, woundsK: 0.34,
   stuck: 45000, // zit het daarna nog vast, dan valt er elke seconde één soldaat die nog moet sneuvelen (klap of pijl van de dichtste vijand)
-  mayRout: 90000, routAll: 150000, // de verliezer mag op de vlucht slaan na 90 s (of als hij al 75% kwijt is); na 150 s vlucht alles
   end: 240000, // laatste vangnet: dan is de slag sowieso voorbij (wie dan nog moest sneuvelen, bezwijkt aan zijn wonden)
 };
+// Kalibratie: hooguit 'tries' proefrondes van hooguit 'ms' slag; x (verliezer t.o.v. winnaar) tussen 2^lo en 2^hi, in
+// stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
+// zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
+// meer verloor dan het doel.
+export const CAL = { tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -405,7 +430,8 @@ const poolKey = (u) => `${u.s}|${u.s ? u.g : ''}|${u.k}`; // zoals battleOutcome
 const soldiers = (u, hp = u.hp) => (hp <= 0 ? 0 : Math.min(u.n || 1, Math.ceil(hp / u.hp0 - 1e-9))); // = aliveN
 
 // fate: { win: 0 (aanvaller wint) | 1, left: { poolKey: overlevenden } }
-export function setFate(st, fate) {
+// cal: { m: [sterkte aanvaller, sterkte verdediger], trial } (zie calibrate); trial = proefronde zonder bijsturing
+export function setFate(st, fate, cal = null) {
   const n0 = {};
   for (const u of st.units) {
     if (u.k === 'tower') continue;
@@ -417,7 +443,9 @@ export function setFate(st, fate) {
     const left = Math.max(0, Math.round(Number(fate.left && fate.left[k]) || 0));
     q[k] = n0[k] - Math.min(n0[k], left); d[k] = 0; r[k] = 1;
   }
-  st.fate = { win: fate.win ? 1 : 0, n0, q, d, m: [1, 1], r, ow: 1 };
+  const m = cal && Array.isArray(cal.m) ? [Number(cal.m[0]) || 1, Number(cal.m[1]) || 1] : [1, 1];
+  const c0 = cal && Number(cal.c) > 0 ? Math.min(FATE.ramp, Number(cal.c)) : 0; // wanneer de winnaar in de proefronde begon te verliezen
+  st.fate = { win: fate.win ? 1 : 0, n0, q, d, m: [...m], m0: [...m], r, c0, hk: {}, ow: 1, dn: 0, tr: cal && cal.trial ? 1 : 0 };
   return st;
 }
 
@@ -435,17 +463,58 @@ const fateOwes = (f, s) => Object.keys(f.q).some((k) => k.charCodeAt(0) === 48 +
 const fateFull = (f, u) => !!u.pk && f.d[u.pk] >= f.q[u.pk]; // deze soort verliest niemand meer
 // replay: zolang de winnaar nog verliezen moet lijden, slaat de verliezer niet op wie niet meer kan sneuvelen; daarna
 // mikt de winnaar op wie nog moet vallen (bv. rammen die bij de bres bleven staan) en laat hij wie ontkomt lopen
-const fateSkip = (st, u, e) => !!st.fate && fateFull(st.fate, e) && (st.fate.ow ? u.s !== st.fate.win : u.s === st.fate.win);
+// hoe ongraag de verliezer op e mikt (in tegels, bij de afstand opgeteld): liefst op wie nog het meest moet verliezen
+const fateAim = (st, u, e) => { const f = st.fate; if (!f || f.tr || !f.ow || u.s === f.win || !e.pk || !f.q[e.pk]) return 0; return FATE.aim * Math.min(1, f.d[e.pk] / f.q[e.pk]); };
+const fateSkip = (st, u, e) => !!st.fate && !st.fate.tr && fateFull(st.fate, e) && (st.fate.ow ? u.s !== st.fate.win : u.s === st.fate.win);
+
+// moet de winnaar nog maar een klein restje verliezen (FATE.wounds)? Dat mag na de slag aan de wonden bezwijken. Verliest
+// hij volgens het rapport al zijn soldaten, dan is dat zeker zo voor de laatste (die bleef staan tot de verliezer op was).
+function fateWounds(f) {
+  const W = f.win; let q = 0; let owe = 0; let left = 0;
+  for (const k of Object.keys(f.q)) {
+    if (k.charCodeAt(0) !== 48 + W) continue;
+    const o = f.q[k] - f.d[k];
+    q += f.q[k];
+    if (!isSiege(k.slice(k.lastIndexOf('|') + 1))) left += f.n0[k] - f.d[k];
+    if (o <= 0) continue;
+    if (o > Math.max(1, Math.floor(f.q[k] * FATE.woundsK))) return false;
+    owe += o;
+  }
+  return owe <= Math.floor(q * FATE.wounds) || (owe === 1 && left === 1) || fateLeft(f, 1 - W) === 0;
+}
+// hoeveel strijders (geen belegeringstuig) kant s nog heeft
+function fateLeft(f, s) {
+  let n = 0;
+  for (const k of Object.keys(f.q)) if (k.charCodeAt(0) === 48 + s && !isSiege(k.slice(k.lastIndexOf('|') + 1))) n += f.n0[k] - f.d[k];
+  return n;
+}
+// is de verliezer verslagen? De winnaar heeft zijn verliezen, of de verliezer kan ze hem niet meer toebrengen: hij heeft
+// enkel nog belegeringstuig, of van de winnaar moet enkel nog de laatste vallen (die blijft staan tot de verliezer op is)
+function fateBeaten(f) {
+  if (!f.ow) return true;
+  const W = f.win;
+  if (fateLeft(f, 1 - W) === 0) return true;
+  let owe = 0;
+  for (const k of Object.keys(f.q)) if (k.charCodeAt(0) === 48 + W) owe += Math.max(0, f.q[k] - f.d[k]);
+  return owe === 1 && fateLeft(f, W) === 1;
+}
 
 // hoeveel soldaten van pool k nu nog mogen sneuvelen. De verliezer blijft overeind zolang de winnaar zijn verliezen nog
 // niet heeft (hooguit 35% voor op de winnaar, en nooit de laatste): zo kan hij ze toebrengen. Rammen tellen daarbij niet
-// mee (die raken geen soldaten).
+// mee (die raken geen soldaten). Moet de winnaar nog maar een restje verliezen (fateWounds), dan mag de verliezer vallen.
+// Omgekeerd houdt de winnaar altijd één strijder over zolang er van de verliezer nog moeten vallen (wie zou hen anders
+// verslaan?), ook als hij volgens het rapport iedereen verliest.
 function fateRoom(st, k) {
   const f = st.fate;
   let room = f.q[k] - f.d[k];
   if (room <= 0) return 0;
   const L = 1 - f.win;
-  if (k.charCodeAt(0) === 48 + L && !isSiege(k.slice(k.lastIndexOf('|') + 1))) {
+  if (k.charCodeAt(0) === 48 + f.win && !isSiege(k.slice(k.lastIndexOf('|') + 1)) && fateOwes(f, L)) {
+    let left = 0;
+    for (const j of Object.keys(f.q)) if (j.charCodeAt(0) === 48 + f.win && !isSiege(j.slice(j.lastIndexOf('|') + 1))) left += f.n0[j] - f.d[j];
+    room = Math.min(room, left - 1);
+  }
+  if (k.charCodeAt(0) === 48 + L && !isSiege(k.slice(k.lastIndexOf('|') + 1)) && !fateWounds(f)) {
     const w = fateSum(f, f.win);
     if (w.d < w.q) {
       const l = fateSum(f, L, true);
@@ -458,7 +527,7 @@ function fateRoom(st, k) {
 // hoeveel levens e verliest bij een klap van dmg: wie niet meer mag sneuvelen, raakt enkel gewond
 function fateCap(st, e, dmg) {
   const f = st.fate;
-  if (!e.pk || f.q[e.pk] == null || dmg <= 0) return dmg;
+  if (f.tr || !e.pk || f.q[e.pk] == null || dmg <= 0) return dmg;
   const a0 = soldiers(e);
   let nh = R3(e.hp - dmg);
   let die = a0 - soldiers(e, nh);
@@ -479,9 +548,11 @@ function fateCap(st, e, dmg) {
 function fateDmg(st, s, e, d) {
   const f = st.fate;
   const win = s === f.win;
-  if (e.wall) return win || f.ow ? d * f.m[s] : d; // de verliezer moet soms nog een bres slaan om de winnaar te raken
   if (e.tc) return 0; // het stadscentrum (pijlen van de bezetting) valt niet
   if (e.k === 'tower') return win ? d * f.m[s] : 0; // de verliezer sloopt geen torens (die bleven echt staan)
+  if (e.wall || f.tr) return d * f.m[s];
+  if (win && f.dn) return fateCap(st, e, d * f.m[s] * FATE.chase); // de verliezer is verslagen: wie nog rondloopt, valt snel
+  if (!win && e.pk) { f.hl = st.n; f.hk[e.pk] = st.n; } // de verliezer raakt de winnaar (zie fateTick: enkel dan bijsturen)
   return fateCap(st, e, d * f.m[s] * (f.r[e.pk] || 1));
 }
 
@@ -491,7 +562,7 @@ function fateStrike(st) {
   const foes = st.units.filter((u) => u.s !== f.win && u.hp > 0 && u.k !== 'ram');
   let best = null; let by = null; let bd = Infinity;
   for (const e of st.units) {
-    if (e.s !== f.win || e.hp <= 0 || !e.pk || f.d[e.pk] >= f.q[e.pk]) continue;
+    if (e.s !== f.win || e.hp <= 0 || !e.pk || fateRoom(st, e.pk) <= 0) continue;
     for (const a of foes) { const d = SQ(a.x - e.x) + SQ(a.y - e.y); if (d < bd || (d === bd && e.id < best.id)) { bd = d; best = e; by = a; } }
   }
   if (!best) return;
@@ -502,8 +573,9 @@ function fateStrike(st) {
   by.at = bt; by.ax = R3(best.x); by.ay = R3(best.y); // het slaan of schieten tonen
 }
 
-// iedereen van pool k die nog moest sneuvelen (laatste vangnet op het einde: bezweken aan zijn wonden)
+// iedereen die nog moest sneuvelen, bezwijkt aan zijn wonden (de zwaarst gewonden eerst); geeft het aantal
 function fateSettle(st) {
+  let n = 0;
   const f = st.fate; const bt = st.n * FB.tick;
   for (const k of Object.keys(f.q)) {
     let owe = f.q[k] - f.d[k];
@@ -513,52 +585,62 @@ function fateSettle(st) {
       while (owe > 0 && u.hp > 0) {
         const a = soldiers(u);
         u.hp = a > 1 ? R3((a - 1) * u.hp0 - 0.5 * u.hp0) : 0;
-        owe--; f.d[k]++; f.settled = (f.settled || 0) + 1;
+        owe--; f.d[k]++; n++;
         if (u.hp <= 0) u.died = bt;
       }
       if (owe <= 0) break;
     }
   }
+  return n;
 }
 
 // elke tik: tellen wie er sneuvelde, schade bijsturen, de verliezer laten aanvallen of vluchten als het moet
-function fateTick(st, nv, M) {
+// tellen wie er al sneuvelde (per pool)
+function fateCount(st) {
   const f = st.fate;
   const alive = {};
   for (const u of st.units) if (u.pk && u.hp > 0) alive[u.pk] = (alive[u.pk] || 0) + soldiers(u);
   for (const k of Object.keys(f.q)) f.d[k] = f.n0[k] - (alive[k] || 0);
+}
+
+function fateTick(st, nv, M) {
+  const f = st.fate;
+  fateCount(st);
   const bt = (st.n - st.ph1) * FB.tick;
   const W = f.win; const L = 1 - W;
   f.ow = fateOwes(f, W) ? 1 : 0;
-  // wie van de verliezer vlucht, wordt (na 2 s) achtervolgd en neergehaald, tot zijn verliezen kloppen met het rapport
-  for (const u of st.units) {
-    if (u.s !== L || u.hp <= 0 || !u.sq) continue;
-    const r = st.regs[u.sq - 1];
-    if (!r || r.st !== 'rout') continue;
-    if (r.fr == null) r.fr = st.n;
-    if (st.n - r.fr < 20) continue;
-    const d = fateCap(st, u, u.hp0 * (u.n || 1) * (0.012 + (u.id % 5) * 0.004));
-    if (d > 0) { u.hp = R3(Math.max(0, u.hp - d)); if (u.hp <= 0) u.died = st.n * FB.tick; }
-  }
+  f.dn = fateBeaten(f) ? 1 : 0;
   if ((st.n - st.ph1) % 10 !== 0) return;
-  f.m[W] = R3(Math.min(FATE.maxM, 1 + Math.max(0, bt - FATE.ramp) / FATE.rampK));
-  // de winnaar verliest zijn soldaten in hetzelfde tempo als de verliezer (een beetje vroeger), en hoe dan ook binnen ±90 s
-  const pl = fateProg(f, L); const pw = fateProg(f, W);
-  const want = Math.min(1, Math.max(pl * 1.15 + 0.05, bt / FATE.pace));
-  if (pw < want - 0.06) f.m[L] = R3(Math.min(10, f.m[L] * 1.3));
-  else if (pw > want + 0.06) f.m[L] = R3(Math.max(0.2, f.m[L] * 0.8));
-  // en per soort: wie achterloopt op zijn verliezen, krijgt meer schade (schutters achteraan, ruiters, ...)
-  for (const k of Object.keys(f.r)) {
-    if (k.charCodeAt(0) !== 48 + W) continue;
-    const p = fateProg(f, W, k);
-    if (p < want - 0.06) f.r[k] = R3(Math.min(8, f.r[k] * 1.25));
-    else if (p > want + 0.06) f.r[k] = R3(Math.max(0.25, f.r[k] * 0.8));
+  // (een proefronde speelt dezelfde bewegingen, maar zonder bijsturing van de schade)
+  const pl = fateProg(f, L);
+  if (!f.tr) {
+    // een slag die blijft hangen: de winnaar wordt pas na 2 min (langzaam) sterker
+    f.m[W] = R3(f.m0[W] * Math.min(FATE.maxM, 1 + Math.max(0, bt - FATE.ramp) / FATE.rampK));
+    // de winnaar verliest zijn soldaten in hetzelfde tempo als de verliezer, en hoe dan ook binnen ±2 min; loopt het uit
+    // de pas, dan schuift de sterkte van de verliezer langzaam bij (de kalibratie zette ze al ongeveer goed)
+    const pw = fateProg(f, W);
+    const want = Math.min(1, Math.max(pl, (bt - f.c0) / FATE.pace));
+    const up = 1 + FATE.drift;
+    // (enkel sterker als de verliezer hen ook echt raakt: anders stapelt het zich op tot ze elkaar treffen)
+    const hit = (t) => t != null && st.n - t <= 30;
+    if (pw < want - 0.08) { if (hit(f.hl)) f.m[L] = R3(Math.min(f.m0[L] * 2, f.m[L] * up)); }
+    else if (pw > want + FATE.lead) f.m[L] = R3(Math.max(f.m0[L] / 2, f.m[L] / up));
+    // en per soort: wie achterloopt op zijn verliezen, krijgt wat meer schade (schutters achteraan, ruiters, ...)
+    for (const k of Object.keys(f.r)) {
+      if (k.charCodeAt(0) !== 48 + W) continue;
+      const p = fateProg(f, W, k);
+      if (p < want - 0.08) { if (hit(f.hk[k])) f.r[k] = R3(Math.min(3, f.r[k] * up)); }
+      else if (p > want + FATE.lead) f.r[k] = R3(Math.max(0.5, f.r[k] / up));
+    }
   }
   // geen vooruitgang meer bij de winnaar (de verliezer raakt ze niet: schutters op de muur, ruiters achteraan, ...):
   // zijn regimenten die nog verliezen moeten lijden, trekken naar de dichtstbijzijnde vijand
+  // (geteld vanaf het moment dat de verliezer op hen afgaat, f.hs: tot dan is er geen reden om vooruit te gaan)
   const wd = fateSum(f, W).d - (f.sk || 0); // vooruitgang zonder de klappen van het vangnet (fateStrike)
   if (f.wd !== wd) { f.wd = wd; f.wt = st.n; }
-  if (f.ow && bt >= FATE.push && st.n - (f.wt ?? st.ph1) >= FATE.stall / FB.tick && st.n - (f.wm ?? 0) >= FATE.stall / FB.tick) {
+  if (!f.dn && f.hs == null && (pl >= FATE.hunt || bt >= FATE.push)) f.hs = st.n;
+  const still = f.hs == null ? 0 : st.n - Math.max(f.wt ?? st.ph1, f.hs);
+  if (!f.dn && still >= FATE.stall / FB.tick && st.n - (f.wm ?? 0) >= FATE.stall / FB.tick) {
     f.wm = st.n;
     const foes = st.units.filter((u) => u.s === L && u.hp > 0); // ook torens en het stadscentrum: die schieten
     if (foes.length) {
@@ -573,27 +655,67 @@ function fateTick(st, nv, M) {
     }
   }
   // zit het echt vast: elke seconde één soldaat die nog moet sneuvelen, geraakt door de dichtstbijzijnde vijand
-  if (f.ow && bt >= FATE.push && st.n - (f.wt ?? st.ph1) >= FATE.stuck / FB.tick && st.n - (f.ws ?? 0) >= 10) {
+  if (!f.tr && !f.dn && still >= FATE.stuck / FB.tick && st.n - (f.ws ?? 0) >= 10) {
     f.ws = st.n;
     fateStrike(st);
   }
+  // wie van de winnaar nog moet vallen (de verliezer gaat daarop af als hij bijna op is of het lang duurt)
+  const hunt = !f.dn && (pl >= FATE.hunt || bt >= FATE.push) ? st.units.filter((u) => u.s === W && u.hp > 0 && mobile(u) && !fateFull(f, u)) : null;
   for (const r of st.regs) {
-    // belegeringstuig vlucht niet (een katapult wel: hij blijft buiten bereik, dus anders valt hij nooit)
-    if (r.s !== L || r.st === 'rout' || (role(r.k) === 'siege' && r.k !== 'catapult')) continue;
+    if (r.s !== L || r.st === 'rout' || role(r.k) === 'siege') continue;
     const list = M.get(r.id);
     if (!list || !list.length) continue;
-    // de winnaar moet nog verliezen lijden en het duurt: het voetvolk van de verliezer valt zelf aan
-    if (f.ow) { if (bt >= FATE.push && r.st === 'hold' && !r.spread) regCharge(r); continue; }
-    // de verliezer slaat op de vlucht: een soort die verloor wat ze moest verliezen (wie overblijft, ontkomt), of iedereen na 'routAll'
-    const k = list[0].pk;
-    const atFloor = f.d[k] >= f.q[k] && (f.q[k] > 0 || bt >= FATE.mayRout);
-    if (atFloor || bt >= FATE.routAll) regRout(st, r, list, M);
+    if (!f.dn) {
+      // de winnaar moet nog verliezen lijden: de verliezer valt aan wie nog moet vallen (de dichtste), of anders gewoon aan
+      if (hunt && hunt.length && !r.eng && !r.spread && st.n - (r.ht ?? -99) >= 30) { r.ht = st.n; regAttack(r, aimAt(st, r, hunt, centroid(list))); }
+      else if (bt >= FATE.push && r.st === 'hold' && !r.spread) regCharge(r);
+      continue;
+    }
+    // de winnaar heeft zijn verliezen: de verliezer breekt en vlucht (de winnaar zet de achtervolging in, zie hieronder);
+    // wie ingesloten raakte en zich omdraaide (r.cn), vecht door
+    if (f.tr) continue;
+    if (!r.cn) regRout(st, r, list, M);
+    else if (!r.eng && st.n - (r.ht ?? -99) >= 30) {
+      const foes = st.units.filter((u) => u.s === W && u.hp > 0 && mobile(u));
+      if (foes.length) { r.ht = st.n; regAttack(r, nearestTo(foes, centroid(list))); }
+    }
+  }
+  if (f.tr) return;
+  // geraakt de winnaar niet meer bij wie nog moet vallen (vluchters op een plek waar hij niet komt), dan draaien die zich
+  // na een tijdje om en vechten ze terug
+  const ld = fateSum(f, L).d;
+  if (f.ld !== ld) { f.ld = ld; f.lt = st.n; }
+  if (f.dn && f.od == null) f.od = st.n;
+  if (f.dn && fateOwes(f, L) && st.n - Math.max(f.lt ?? st.n, f.od, f.cn ?? 0) >= FATE.corner / FB.tick) {
+    f.cn = st.n;
+    const foes = st.units.filter((u) => u.s === W && u.hp > 0 && mobile(u));
+    for (const r of st.regs) {
+      if (r.s !== L || r.st !== 'rout' || role(r.k) === 'siege' || !foes.length) continue;
+      const list = M.get(r.id);
+      if (!list || !list.length) continue;
+      r.cn = 1; r.mo = Math.max(r.mo ?? 0, 50); r.ht = st.n;
+      regAttack(r, nearestTo(foes, centroid(list)));
+    }
+  }
+  // achtervolgen en opruimen: de winnaar heeft zijn verliezen, maar van de verliezer moeten er nog vallen (wie vlucht, een
+  // katapult die buiten bereik blijft, schutters achter een muur): zijn vrije regimenten gaan erop af
+  if (f.dn && st.n - (f.wo ?? st.ph1) >= FATE.mop / FB.tick && fateOwes(f, L)) {
+    f.wo = st.n;
+    const owe = st.units.filter((u) => u.s === L && u.hp > 0 && mobile(u) && !fateFull(f, u));
+    if (owe.length) {
+      for (const r of st.regs) {
+        if (r.s !== W || (r.st !== 'hold' && r.st !== 'move') || r.spread || isSup(r.k)) continue;
+        const list = M.get(r.id);
+        if (!list || !list.length || role(r.k) === 'siege') continue;
+        regAttack(r, nearestTo(owe, centroid(list)));
+      }
+    }
   }
 }
 
 // De slag van een replay opbouwen uit het recept (saveReplay in game.js, raidReplay hieronder): dezelfde stad,
 // legers en richting, de computer aan beide kanten, en de vaste uitslag.
-export function replayBattle(rec) {
+export function replayBattle(rec, cal = null) {
   const v = rec.view || {};
   const camp = rec.kind === 'camp' || rec.kind === 'field'; // geen stad: roverskamp of open veld
   const town = camp ? null : {
@@ -610,12 +732,107 @@ export function replayBattle(rec) {
     const z = (BUILDINGS.tc && BUILDINGS.tc.size) || 2;
     st.units.push({ id: st.uid++, s: 1, k: 'tower', b: 0, tc: 1, L: 1, x: tc.x + z / 2, y: tc.y + z / 2, hp: TOWER.hp[1], hp0: TOWER.hp[1], n: 1, cd: 600, tg: null, tw: -1, at: -1 });
   }
-  setFate(st, rec.fate);
+  setFate(st, rec.fate, cal);
   st.meta = {
     replay: true, attInit: rec.att, defInit: Object.fromEntries(rec.defGroups.map((g) => [g.key, g.units])), style: rec.style || null,
     level: rec.level || 0, view: v, att: rec.side.att, def: rec.side.def,
   };
   return st;
+}
+
+// ---------- kalibratie van een replay (zie FATE en CAL) ----------
+// welk deel van zijn soldaten (zonder belegeringstuig, tenzij hij enkel dat heeft) kant s al verloor (key 'd') of
+// volgens het rapport verliest (key 'q')
+function fateShare(f, s, key) {
+  let a = 0; let n = 0; let a2 = 0; let n2 = 0;
+  for (const k of Object.keys(f.q)) {
+    if (k.charCodeAt(0) !== 48 + s) continue;
+    a2 += f[key][k]; n2 += f.n0[k];
+    if (isSiege(k.slice(k.lastIndexOf('|') + 1))) continue;
+    a += f[key][k]; n += f.n0[k];
+  }
+  return n ? a / n : n2 ? a2 / n2 : 0;
+}
+
+// x = 2^(i/4), enkel met vierkantswortels en vermenigvuldigen: overal (elke browser) exact hetzelfde getal
+function calX(i) {
+  const b = i < 0 ? 1 / Math.sqrt(Math.SQRT2) : Math.sqrt(Math.SQRT2);
+  let v = 1;
+  for (let k = Math.abs(i); k > 0; k--) v *= b;
+  return R3(v);
+}
+// sterktes [aanvaller, verdediger] voor stap i: de verliezer x = 2^(i/4) keer zo sterk; onder 2^floor wordt in de plaats
+// de winnaar sterker (een verdediger die volgens het rapport won dankzij wat de slag niet toont, bv. de bezetting)
+function calM(W, i) {
+  const F = CAL.floor * 4;
+  const l = calX(Math.max(i, F)); const w = calX(Math.max(i, F) - i);
+  return W ? [l, w] : [w, l];
+}
+
+// Eén proefronde met de verliezer x keer zo sterk, zonder bijsturing en zonder dat iemand vlucht. Uitkomst g: het deel van
+// zijn soldaten dat de winnaar verloor; boven 1 als de verliezer won (1 + het deel dat hij overhield).
+// Generator: geeft om de 40 tikken de beurt terug, zodat de browser in stukjes kan rekenen.
+function* calTrial(rec, i, T) {
+  const W = rec.fate.win ? 1 : 0; const L = 1 - W;
+  const st = replayBattle(rec, { trial: true, m: calM(W, i) });
+  const lim = CAL.ms / FB.tick;
+  let c = 0; // slagtijd van het eerste verlies van de winnaar
+  while (st.over == null) {
+    stepTo(st, st.t + 40 * FB.tick, 40);
+    fateCount(st);
+    if (!c && st.ph1 != null && fateShare(st.fate, W, 'd') > 0) c = (st.n - st.ph1) * FB.tick;
+    if (st.ph1 != null && st.n - st.ph1 >= lim) break;
+    if (fateShare(st.fate, W, 'd') > T + CAL.over) break; // de winnaar verloor al veel te veel: x is te groot
+    yield 40;
+  }
+  fateCount(st);
+  const lw = fateShare(st.fate, W, 'd');
+  if (st.over === W) return { g: lw, c };
+  if (st.over === L) return { g: 1 + (1 - fateShare(st.fate, L, 'd')), c };
+  // nog niet beslist: doortrekken (verliest de winnaar in dit tempo alles vóór de verliezer op is, dan wint de verliezer)
+  const g = lw / Math.max(0.05, fateShare(st.fate, L, 'd'));
+  return { g: g <= 1 ? Math.max(lw, g) : Math.min(2, 1 + (g - 1) / g), c };
+}
+
+// Zoek de sterkte x van de verliezer waarbij de winnaar in een proefronde ongeveer zoveel verliest als in het rapport
+// (T). x op een vast rooster (2^(i/4), tussen 2^lo en 2^hi); hooguit CAL.tries proefrondes. Deterministisch: elke browser
+// vindt hetzelfde. Geeft { m: [sterkte aanvaller, sterkte verdediger], x, g, T, c, n } (voor setFate / replayBattle; c =
+// slagtijd waarop de winnaar in die proefronde begon te verliezen: vanaf dan telt FATE.pace).
+export function* calibrateSteps(rec) {
+  const W = rec.fate.win ? 1 : 0;
+  const T = fateShare(replayBattle(rec, { trial: true }).fate, W, 'q');
+  const seen = new Map();
+  const tryI = function* (i) {
+    if (!seen.has(i)) seen.set(i, yield* calTrial(rec, i, T));
+    return seen.get(i);
+  };
+  let lo = null; let hi = null; // hoogste i met g < T, laagste i met g > T
+  let best = null;
+  let i = 0;
+  for (let n = 0; n < CAL.tries; n++) {
+    const { g, c } = yield* tryI(i);
+    // het beste tot nu: de juiste winnaar en zo dicht mogelijk bij T
+    const err = Math.abs(g - T) + (g > 1 ? 1 : 0);
+    if (!best || err < best.err || (err === best.err && Math.abs(i) < Math.abs(best.i))) best = { i, g, c, err };
+    if (Math.abs(g - T) <= CAL.tol) break;
+    if (g < T) { if (lo == null || i > lo.i) lo = { i, g }; } else if (hi == null || i < hi.i) hi = { i, g };
+    let next;
+    if (lo && hi) {
+      if (hi.i - lo.i <= 1) break; // zo fijn gaat het rooster niet
+      const fr = Math.min(0.75, Math.max(0.25, (T - lo.g) / ((hi.g - lo.g) || 1)));
+      next = Math.max(lo.i + 1, Math.min(hi.i - 1, Math.round(lo.i + (hi.i - lo.i) * fr)));
+    } else if (lo) next = Math.min(CAL.hi * 4, lo.i + CAL.step);
+    else next = Math.max(CAL.lo * 4, hi.i - CAL.step);
+    if (seen.has(next)) break;
+    i = next;
+  }
+  return { m: calM(W, best.i), x: calX(best.i), g: R3(best.g), T: R3(T), c: best.c, n: seen.size };
+}
+
+// hetzelfde in één keer (tests, Node)
+export function calibrate(rec) {
+  const it = calibrateSteps(rec);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
 }
 
 const replayLook = (s) => ({
@@ -642,7 +859,15 @@ export function raidReplay(s, e, me) {
   };
 }
 
-const fateMayRout = (st, r) => r.s !== st.fate.win && !st.fate.ow && ((st.n - st.ph1) * FB.tick >= FATE.mayRout || fateProg(st.fate, r.s) >= 0.75);
+// het doelwit uit list waar de verliezer het liefst op afgaat (dichtbij en van een soort die nog moet verliezen)
+function aimAt(st, r, list, c) {
+  let best = list[0]; let bd = Infinity;
+  for (const e of list) { const d = Math.sqrt(SQ(e.x - c.x) + SQ(e.y - c.y)) + fateAim(st, r, e); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+
+// replay: de winnaar vlucht nooit, de verliezer pas als de winnaar zijn verliezen heeft (proefronde: niemand)
+const fateMayRout = (st, r) => !st.fate.tr && r.s !== st.fate.win && !!st.fate.dn && !r.cn;
 
 // ---------- een nieuw slagveld ----------
 // o: { kind: 'town'|'camp', att, defGroups: [{key, units}], town (staat van de stad), townId, campSeed, level,
@@ -838,16 +1063,33 @@ function fieldMap(st, seed) {
 
 // ---------- opstelling ----------
 // waar mag deze kant zich opstellen?
+// (geen eilandjes: enkel de grootste samenhangende strook van de aanvaller, en wat de verdediger vanaf het plein bereikt)
 export function inZone(st, nv, side, c) {
   if (c < 0) return false;
+  if (side === 0) return zone0(st, nv, c) && nv.lab0[c] === zoneLab0(st, nv);
   const { i, j } = cellXY(st, c);
   const cx = i + 0.5; const cy = j + 0.5;
-  if (side === 0) return !!nv.p0[c] && nv.p0[c] !== 3 && !inside(nv, c) && proj(st, cx, cy) >= st.zmin;
   if (!nv.p1[c]) return false;
+  if (st.enc) return inside(nv, c) || nv.p1[c] === 3 || nv.p1[c] === 4;
+  const pc = cellOf(st, st.plaza.x, st.plaza.y);
+  if (pc >= 0 && nv.lab1[pc] >= 0 && nv.lab1[c] !== nv.lab1[pc]) return false;
   if (st.kind === 'camp') return SQ(cx - st.plaza.x) + SQ(cy - st.plaza.y) <= 36;
   if (st.kind === 'field') return SQ(cx - st.plaza.x) + SQ(cy - st.plaza.y) <= 100 && proj(st, cx, cy) < 0.5;
-  if (st.enc) return inside(nv, c) || nv.p1[c] === 3 || nv.p1[c] === 4;
   return ringOf(i, j) <= st.ring && proj(st, cx, cy) < st.zmin - 2;
+}
+function zone0(st, nv, c) {
+  if (!nv.p0[c] || nv.p0[c] === 3 || inside(nv, c)) return false;
+  const { i, j } = cellXY(st, c);
+  return proj(st, i + 0.5, j + 0.5) >= st.zmin;
+}
+function zoneLab0(st, nv) {
+  if (nv.zl0 != null) return nv.zl0;
+  const cnt = new Map();
+  for (let c = 0; c < nv.N; c++) if (zone0(st, nv, c)) cnt.set(nv.lab0[c], (cnt.get(nv.lab0[c]) || 0) + 1);
+  let best = -1; let bn = 0;
+  for (const [l, n] of cnt) if (n > bn || (n === bn && l < best)) { best = l; bn = n; }
+  nv.zl0 = best;
+  return best;
 }
 
 const clampX = (st, x) => Math.min(st.box.x0 + st.box.w - 0.2, Math.max(st.box.x0 + 0.2, x));
@@ -1488,7 +1730,7 @@ function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false, keepLevel =
     if (keepLevel && offLevel(st, nv, u, e)) continue;
     const d = Math.sqrt(SQ(e.x - from.x) + SQ(e.y - from.y));
     if (d > maxD) continue;
-    const score = d + (e.k === 'tower' ? 2.5 : 0);
+    const score = d + (e.k === 'tower' ? 2.5 : 0) + fateAim(st, u, e);
     if (score >= bd) continue;
     if (!canHit(st, nv, u, e, uc)) continue;
     bd = score; best = e;
@@ -1815,7 +2057,7 @@ function nearestFoeReg(st, nv, r, list, M, c) {
     const ol = M.get(o.id);
     if (!ol || !ol.length) continue;
     if (fateSkip(st, r, ol[0])) continue;
-    const oc = centroid(ol); const d = Math.sqrt(SQ(oc.x - c.x) + SQ(oc.y - c.y)) + (o.st === 'rout' ? 6 : 0);
+    const oc = centroid(ol); const d = Math.sqrt(SQ(oc.x - c.x) + SQ(oc.y - c.y)) + (o.st === 'rout' ? 6 : 0) + fateAim(st, r, ol[0]);
     if (d >= bd) continue;
     if (!ranged && !ol.some((e) => e.hp > 0 && canHit(st, nv, lead, e, lc))) continue;
     bd = d; best = { id: o.id, d };
@@ -1898,7 +2140,8 @@ function regFight(st, nv, r, list, M, alive, byId) {
 // verzamelpunt voor wie vlucht: de aanvaller achter zijn opstelplaats, de verdediger aan de andere kant van de stad
 // (binnen de muren als die er zijn)
 function rallyPoint(st, r) {
-  const f = r.s === 0 ? st.zmin + 7 : st.enc ? -3.5 : -8;
+  // replay: wie van de verliezer vlucht, blijft op het slagveld (aan de rand van zijn opstelplaats), zodat de winnaar hem haalt
+  const f = r.s === 0 ? (st.fate ? st.zmin : st.zmin + 7) : st.enc ? -3.5 : -8;
   const x = clampX(st, st.plaza.x + st.dir.x * f); const y = clampY(st, st.plaza.y + st.dir.y * f);
   if (r.s === 0 || !st.enc) return { x, y };
   const nv = nav(st);
@@ -2358,7 +2601,7 @@ function judge(st, nv) {
     else if (mobile(u)) { def++; if (fled) defFled++; else if (SQ(u.x - P.x) + SQ(u.y - P.y) <= SQ(FB.capR + 1.5)) defNear++; } else towers++;
   }
   void nv;
-  if (st.fate) { judgeFate(st, att, attFled, attNear, def, defFled, towers); return; }
+  if (st.fate && !st.fate.tr) { judgeFate(st, att, attFled, attNear, def, defFled, towers); return; }
   if (attNear && !defNear) st.cap += FB.tick; else st.cap = Math.max(0, st.cap - FB.tick);
   // een leger dat helemaal op de vlucht slaat, heeft verloren (zoals in Rome: Total War). Is het leger van de verdediger
   // verslagen (of op de vlucht), dan wint de aanvaller meteen: torens of gebouwen slopen hoeft niet. Had de verdediger
@@ -2369,15 +2612,16 @@ function judge(st, nv) {
   else if ((st.n - st.ph1) * FB.tick >= FB.maxMs) st.over = 1;
 }
 
-// replay: enkel de echte winnaar kan winnen, en pas als beide kanten precies zoveel verloren als in het rapport
-// (wie vlucht, wordt eerst nog neergehaald: zie fateTick)
+// replay: enkel de echte winnaar kan winnen, en pas als beide kanten precies zoveel verloren als in het rapport (wie vlucht,
+// wordt eerst nog neergehaald: zie fateTick). Een klein restje van de winnaar bezwijkt na de slag aan zijn wonden (fateWounds).
 function judgeFate(st, att, attFled, attNear, def, defFled, towers) {
   const f = st.fate; const W = f.win;
-  const done = !fateOwes(f, 1 - W) && !fateOwes(f, W);
+  const done = !fateOwes(f, 1 - W) && (!fateOwes(f, W) || fateWounds(f));
   if (W === 0) {
     if (done && (!att || ((!def || defFled === def) && (st.d0 !== 0 || !towers || attNear)))) st.over = 0;
   } else if (done && (!att || attFled === att || (!def && !towers))) st.over = 1;
-  if (st.over == null && (st.n - st.ph1) * FB.tick >= FATE.end) { fateSettle(st); st.over = W; }
+  if (st.over == null && (st.n - st.ph1) * FB.tick >= FATE.end) { f.settled = fateSettle(st); st.over = W; }
+  else if (st.over != null && fateOwes(f, W)) f.wounds = fateSettle(st);
 }
 
 // speel de slag af tot tijdstip t (hooguit maxTicks tikken); geeft het aantal gespeelde tikken terug

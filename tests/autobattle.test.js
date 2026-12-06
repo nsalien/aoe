@@ -9,7 +9,7 @@ import { resolveBattle, fateOf } from '../public/shared/battle.js';
 import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
 import { campBaseDef } from '../public/shared/rules.js';
 import { tileIndex } from '../public/shared/territory.js';
-import { createBattle, stepTo, battleOutcome, replayBattle, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
+import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
 
 async function memoryD1() {
   const { DatabaseSync } = await import('node:sqlite');
@@ -205,7 +205,8 @@ test('replay: rammen die moeten sneuvelen, worden vernietigd zonder het laatste 
   const rb = resolveBattle({ attUnits: att, groups, wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s) });
   assert.equal(rb.attWins, false); assert.equal(rb.attLeft.ram, 0);
   const view = { seed: 7, civ: s.civ, buildings: s.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, level: b.level })), walls: s.walls, gates: s.gates, cl: [], lots: [] };
-  const st = replayBattle({ kind: 'town', att, defGroups: groups, view, dir: { x: -1, y: 0.1006 }, side: { att: {}, def: {} }, fate: fateOf(rb, groups) });
+  const rec = { kind: 'town', att, defGroups: groups, view, dir: { x: -1, y: 0.1006 }, side: { att: {}, def: {} }, fate: fateOf(rb, groups) };
+  const st = replayBattle(rec, calibrate(rec));
   stepTo(st, FATE.end + 60000);
   assert.equal(battleOutcome(st).attWins, false);
   assert.ok((st.n - st.ph1) * FB.tick < FATE.end, 'zonder het laatste vangnet');
