@@ -1876,6 +1876,36 @@ test('edelman: de punten van de verdediger tellen van vóór de slag (zijn gesne
   }
 });
 
+test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelfde regels als de server)', async () => {
+  const { nobleWhy, sendSummaryHtml } = await import('../public/js/ui.js');
+  const live = bigTown(5);
+  live.buildings.push({ id: 90, type: 'court', x: 6, y: 6, level: 1 });
+  live.units = { knight: 300, noble: 2 };
+  const now = 1e12;
+  const score = townScore(live);
+  const away = townScore({ ...live, units: {} }); // jouw punten als het hele leger weg is
+  const t = { id: 2, name: 'Brabantse Wacht', x: 5, y: 5, score: Math.ceil(away * LOYALTY.minScore) + 1, loyalty: 100, shield: 0, vassal: null };
+  const app = { now: () => now, live, map: { towns: [t] }, data: { town: { id: 1, x: 0, y: 0 }, me: { peaceEnd: 0 }, world: { speed: 1 }, vassals: [] } };
+  // met het hele leger mee is de stad groot genoeg, met enkel de edelmannen niet (de ridders thuis tellen dan mee)
+  assert.equal(nobleWhy(app, t, live.units), null);
+  assert.ok(t.score < score * LOYALTY.minScore);
+  const sum = (units) => sendSummaryHtml(app, live, { kind: 'town', id: 2, x: 5, y: 5 }, 'attack', units, {});
+  assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/);
+  assert.match(sum({ noble: 2 }), /Je edelmannen kunnen hier niets doen: deze stad is veel kleiner dan de jouwe/);
+  live.units = { knight: 300, noble: 1 }; // (een edelman die thuis blijft, telt ook mee in je punten)
+  assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je wint en je edelman overleeft/);
+  assert.match(sum({ noble: 1 }), /Je edelman kan hier niets doen: deze stad is veel kleiner dan de jouwe/);
+  assert.doesNotMatch(sum({ knight: 300 }), /edelm/i, 'zonder edelman geen uitleg');
+  t.loyalty = 40;
+  assert.match(sum({ knight: 300, noble: 2 }), /40<\/b> → <b>0<\/b> = je vazal/);
+  t.shield = now + 1000;
+  assert.match(sum({ knight: 300, noble: 1 }), /net bevrijd/);
+  t.shield = 0; t.vassal = { lord: 9, lname: 'Eva', until: now + 1000 };
+  assert.match(sum({ knight: 300, noble: 1 }), /al vazal/);
+  t.vassal = null; app.data.vassals = [{}, {}];
+  assert.match(sum({ knight: 300, noble: 1 }), /al 2 vazallen/);
+});
+
 test('verbeterpaneel toont voor elk gebouw wat het volgende niveau oplevert', async () => {
   const { gainsHtml } = await import('../public/js/ui.js');
   const { BUILDINGS } = await import('../public/shared/rules.js');
