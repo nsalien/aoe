@@ -1079,6 +1079,9 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       gebeurde (−50 vanaf `noble.before`, `nobleHit` voor de volgende) plus het herstel sindsdien (`loyaltyRegen` × uren × snelheid);
       wat nu nog geldt (al vazal, beschermd, al 2 vazallen) blokkeert wel; bij 0 een gewone vazal (`addVassal`). De aanvaller krijgt
       altijd een bericht ('Rechtgezet: …' of 'Nagekeken: …' met de reden), een echte verdediger ook. Test in `tests/game.test.js`.
+    - Daarna: "zet het op 50" (de gebruiker dacht dat de trouw na een edelman even niet herstelt; dat klopt niet: ze herstelt meteen,
+      enkel een vazal niet). Tweede opdracht `noble-fix-brabantse-wacht-2` (soort `setLoyalty`, `setLoyalty` in vassal.js: enkel omlaag,
+      niet bij een vazal, bericht aan MyHeroic), tot 8/12.
 
 ## 8. Bekende beperkingen en ideeën
 
