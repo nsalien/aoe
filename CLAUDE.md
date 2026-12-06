@@ -157,7 +157,9 @@ Daarom:
   herstelt in `accrue`, niet als vazal), `LOYALTY`/`VASSAL` in `rules.js`. Adelshof: `BUILDINGS.court.nobles` = [2, 3, 3]
   edelmannen per niveau (`noblesMax`). `attackTown` roept `applyNobles` op met het Adelshofniveau van de aanvaller
   (`participants` → `court`): de eerste edelman op een stad met volle trouw `LOYALTY.first` (−50), elke volgende `nobleHit(court)`
-  (−30, −35 op niveau 3); `nobleBlock`: al vazal, beschermd `s.loyShield`, < 45% van je punten, max. 2 vazallen. Wie de trouw op 0
+  (−30, −35 op niveau 3), daarna **onrust**: `s.unrest = t + LOYALTY.unrestMs` (12 u echte tijd, elke nieuwe edelman opnieuw; `accrue`
+  herstelt pas vanaf `s.unrest`; `publicSummary.unrest` → 'onrust nog …' op de kaart); `nobleBlock` (punten van de verdediger van vóór
+  de slag, `defScore`): al vazal, beschermd `s.loyShield`, < 45% van je punten, max. 2 vazallen. Wie de trouw op 0
   brengt, wordt heer (`s.vas` met `until = t + VASSAL.ms` (3 dagen, echte tijd) + rij in `vassals`). `processVassals` (in
   `processDue`, ≤ 2 per verzoek) stuurt schatting (`kind = 'tribute'`, `VASSAL.tribute` = 50% van de productie om de 6 u) en zet
   de vazal vrij op `until` (`freeVassal` 'time'; `next_tribute` valt nooit na `until`; `isVassal`). Eerder vrij: `liberateByAttack`
