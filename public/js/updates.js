@@ -13,6 +13,41 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 30,
+    at: '2026-12-06T17:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'replay',
+    title: 'Replays tonen nu een slag die echt zo verlopen kan zijn',
+    intro: 'Een slag die vanzelf verliep, wordt berekend en daarna voor jou nagespeeld. Tot nu toe moest de replay daarvoor flink '
+      + 'bijsturen, en dat zag je soms: een soldaat die niet viel, een winnaar die plots veel harder sloeg. '
+      + 'De replay speelt de slag nu veel natuurlijker na, en blijft precies kloppen met het rapport.',
+    body: [
+      {
+        h: 'Wat is er anders?', icon: 'swords',
+        ul: [
+          'Voor de replay begint, zie je even <b>Replay voorbereiden…</b>. Je toestel speelt de slag dan een paar keer onzichtbaar na '
+            + 'en zoekt zo de sterkte waarbij ze vanzelf uitkomt zoals het rapport zegt. Dat duurt meestal een seconde, op een gsm soms wat langer. '
+            + 'Bekijk je dezelfde replay opnieuw, dan start ze meteen.',
+          'Daarna hoeft er nog maar <b>heel weinig bijgestuurd</b> te worden. Soldaten vallen waar ze echt geraakt worden, '
+            + 'de verliezer vecht tot het einde en de winnaar wordt niet plots onverslaanbaar.',
+          'Heeft de winnaar zijn verliezen gehad, dan <b>breekt de verliezer en vlucht</b> hij, en de winnaar zet de achtervolging in. '
+            + 'Wie ingesloten raakt, draait zich om en vecht terug.',
+        ],
+      },
+      {
+        h: 'Bezweken aan hun verwondingen', icon: 'scroll',
+        p: 'Soms moet volgens het rapport nog een klein restje van de winnaar sneuvelen terwijl er geen vijanden meer over zijn. '
+          + 'Die soldaten bezwijken dan na de slag aan hun verwondingen. Het eindscherm zegt eerlijk hoeveel dat er waren. '
+          + 'Ze zitten al in de aantallen van het rapport: aan de uitslag en je verliezen verandert niets.',
+      },
+      {
+        h: 'Waar vind je replays?', icon: 'play',
+        p: 'Zoals voorheen: in het <b>rapport</b> van een slag die automatisch verliep (24 uur lang), op het uitslagkaartje, '
+          + 'en voor overvallen van de barbaren in het <b>logboek</b> van je stad.',
+      },
+    ],
+  },
+  {
     id: 29,
     at: '2026-12-06T12:00:00+01:00',
     tag: 'Gevechten',
