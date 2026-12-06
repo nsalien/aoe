@@ -377,6 +377,7 @@ async function attackTown(db, world, m, t, override = null) {
   const relicsHere = (await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(m.target_id).first()).c;
 
   const { result: out, town: defTown } = await mutateTown(db, world, m.target_id, t, (s) => {
+    const defScore = townScore(s); // vóór de slag (voor de edelmannen: zo zag de aanvaller de stad)
     const groups = [{ key: 'home', units: { ...s.units } }, ...supRows.map((r) => ({ key: r.id, units: r.unitsObj }))];
     // alles wat de stad verdedigt (ook nodig als een live slag verlaten wordt en de rest automatisch verloopt)
     const ctx = {
@@ -418,7 +419,7 @@ async function attackTown(db, world, m, t, override = null) {
     const look = override ? null : { view: townView(s, m.target_id), smithyD: bLevel(s, 'smithy'), techD: s.tech || null, style: { civ: s.civ, age: bLevel(s, 'tc') } };
     // edelmannen die de slag overleefden, verlagen de trouw
     const noble = b.attWins && attacker ? applyNobles(s, t, b.attLeft.noble || 0,
-      { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, score, court }, lc) : null;
+      { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, score, court }, lc, defScore) : null;
     return { b, loot, wallDamage, monumentDamage, groups, noble, bounty, look };
   });
 
