@@ -464,7 +464,7 @@ async function military(db, world, bot, town, now, ctx) {
       let loot = 0; const prot = protectAmount(ts);
       for (const k of RES) loot += Math.max(0, (ts.res[k] || 0) - prot);
       // met edelmannen: liefst een stad waar ze iets kunnen doen (en waarvan de trouw al laag staat)
-      const conquer = !wave && nob > 0 && r.attLoss < 0.35 && !nobleBlock(ts, now, myScore, vassalCount);
+      const conquer = !wave && nob > 0 && r.attLoss < 0.35 && !nobleBlock(ts, now, vassalCount);
       // liefst iemand van ongeveer zijn eigen sterkte
       const near = 1 / (1 + 1.5 * Math.abs(Math.log(Math.max(0.05, ratio))));
       const score = ((Math.min(loot, 6000) + 400) / (1 + dur / H)) * (t.bot ? 0.35 : 1) * near

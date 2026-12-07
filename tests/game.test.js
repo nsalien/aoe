@@ -1863,7 +1863,7 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
   }
 });
 
-test('edelman: de punten van de verdediger tellen van vóór de slag (zijn gesneuvelde troepen tellen mee)', async () => {
+test('edelman: werkt ook tegen een veel kleinere stad (geen grens op de punten)', async () => {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
   const realNow = Date.now;
@@ -1888,14 +1888,11 @@ test('edelman: de punten van de verdediger tellen van vóór de slag (zijn gesne
     sql('UPDATE players SET created_at = ?', clock - 4 * 86400000);
     // Anna: Kroon, Adelshof, 400 ridders thuis die blijven en 300 + een edelman die gaan
     put('Anna', (s) => { s.buildings[0].level = 5; s.buildings.push({ id: 90, type: 'court', x: 1, y: 1, level: 1 }); s.units = { knight: 700, noble: 1 }; });
-    const annaAfter = townScore({ ...JSON.parse(town('Anna').state), units: { knight: 400 } }); // zo telt de server haar (het leger is weg)
-    // Bert: zonder troepen te klein, met zijn katapulten (die sneuvelen) groot genoeg
-    put('Bert', (s) => { s.buildings[0].level = 4; s.units = {}; });
+    const annaAfter = townScore({ ...JSON.parse(town('Anna').state), units: { knight: 400 } });
+    // Bert: een kleine stad zonder troepen (vroeger te klein voor edelmannen: minder dan 45% van Anna)
+    put('Bert', (s) => { s.units = {}; });
     const bare = townScore(JSON.parse(town('Bert').state));
-    assert.ok(bare < annaAfter * LOYALTY.minScore, `zonder troepen is Bert te klein (${bare} < ${annaAfter * LOYALTY.minScore})`);
-    const cats = Math.ceil((annaAfter * LOYALTY.minScore - bare) / (uValue({ catapult: 1 }) / 100)) + 10;
-    put('Bert', (s) => { s.units = { catapult: cats }; });
-    assert.ok(townScore(JSON.parse(town('Bert').state)) >= annaAfter * LOYALTY.minScore, 'met zijn troepen is Bert groot genoeg');
+    assert.ok(bare < annaAfter * 0.2, `Bert is veel kleiner (${bare} tegen ${annaAfter})`);
     clock += 120000; // niemand online: automatische slag
     assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert').id, units: { knight: 300, noble: 1 } }, A)).status, 200);
     sql("UPDATE marches SET arrive_at = ? WHERE status = 'out'", clock - 1);
@@ -1904,7 +1901,6 @@ test('edelman: de punten van de verdediger tellen van vóór de slag (zijn gesne
     await call('GET', '/state', null, D);
     const rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Anna').pid).data);
     assert.ok(rep.attWins, 'Anna wint');
-    assert.equal(rep.defLost.catapult, cats, 'al Berts troepen sneuvelden');
     assert.ok(!rep.noble.blocked, `niet tegengehouden (${rep.noble.blocked})`);
     assert.equal(rep.noble.after, 50);
     assert.equal(JSON.parse(town('Bert').state).loy, 50);
@@ -1948,7 +1944,11 @@ test('eenmalig: de trouw rechtzetten na een edelman die niets deed (MyHeroic teg
     clock += 1000;
     await call('GET', '/state', null, D);
     const rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('MyHeroic').pid).data);
-    assert.ok(rep.attWins && !rep.attLost.noble && /kleiner/.test(rep.noble.blocked), 'zoals in het rapport van de gebruiker');
+    assert.ok(rep.attWins && !rep.attLost.noble, 'gewonnen, de edelman overleeft');
+    // de 45%-regel bestaat niet meer (7/12): zet het rapport en de stad terug zoals ze toen waren (zoals in het rapport van de gebruiker)
+    sql("UPDATE reports SET data = json_set(data, '$.noble', json(?)) WHERE id = (SELECT MAX(id) FROM reports WHERE player_id = ? AND kind = 'attack')",
+      JSON.stringify({ nobles: 1, before: 100, after: 100, blocked: 'Deze stad is veel kleiner dan de jouwe: daar doen edelmannen niets.' }), town('MyHeroic').pid);
+    put('Hertog Jan', (s) => { delete s.loy; delete s.unrest; });
     assert.equal(JSON.parse(town('Hertog Jan').state).loy, undefined, 'trouw nog 100');
     sql("UPDATE players SET bot = 1 WHERE name = 'Hertog Jan'"); // (pas nu: zonder bots in de wereld haalt het spel hem anders weg)
     // de eenmalige opdracht, 2 uur later: -50 toen, daarna 2 uur herstel
@@ -2012,18 +2012,16 @@ test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelf
   live.units = { knight: 300, noble: 2 };
   const now = 1e12;
   const score = townScore(live);
-  const away = townScore({ ...live, units: {} }); // jouw punten als het hele leger weg is
-  const t = { id: 2, name: 'Brabantse Wacht', x: 5, y: 5, score: Math.ceil(away * LOYALTY.minScore) + 1, loyalty: 100, shield: 0, vassal: null };
+  // een stad die veel kleiner is dan de jouwe: edelmannen werken er toch (geen grens op de punten meer)
+  const t = { id: 2, name: 'Brabantse Wacht', x: 5, y: 5, score: Math.ceil(score * 0.1), loyalty: 100, shield: 0, vassal: null };
   const app = { now: () => now, live, map: { towns: [t] }, data: { town: { id: 1, x: 0, y: 0 }, me: { peaceEnd: 0 }, world: { speed: 1 }, vassals: [] } };
-  // met het hele leger mee is de stad groot genoeg, met enkel de edelmannen niet (de ridders thuis tellen dan mee)
-  assert.equal(nobleWhy(app, t, live.units), null);
-  assert.ok(t.score < score * LOYALTY.minScore);
+  assert.equal(nobleWhy(app, t), null);
   const sum = (units) => sendSummaryHtml(app, live, { kind: 'town', id: 2, x: 5, y: 5 }, 'attack', units, {});
   assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/);
-  assert.match(sum({ noble: 2 }), /Je edelmannen kunnen hier niets doen: deze stad is veel kleiner dan de jouwe/);
-  live.units = { knight: 300, noble: 1 }; // (een edelman die thuis blijft, telt ook mee in je punten)
+  assert.match(sum({ noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/, 'ook met enkel de edelmannen');
+  live.units = { knight: 300, noble: 1 };
   assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je wint en je edelman overleeft; daarna 12 uur geen herstel/);
-  assert.match(sum({ noble: 1 }), /Je edelman kan hier niets doen: deze stad is veel kleiner dan de jouwe/);
+  assert.doesNotMatch(sum({ noble: 1 }), /kleiner/);
   assert.doesNotMatch(sum({ knight: 300 }), /edelm/i, 'zonder edelman geen uitleg');
   t.loyalty = 40;
   assert.match(sum({ knight: 300, noble: 2 }), /40<\/b> → <b>0<\/b> = je vazal/);
