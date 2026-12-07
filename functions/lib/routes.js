@@ -5,6 +5,7 @@ import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
+import { challengeFriendly, answerFriendly, notifyChallenge } from './friendly.js';
 import {
   hillTick, activeHill, insertHillAttack, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
 } from './hill.js';
@@ -349,7 +350,7 @@ route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
 
 route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
   const rows = (await db.prepare(
-    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?',
+    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?',
   ).bind(player.team_id).all()).results;
   const members = rows.map((r) => {
     const s = JSON.parse(r.state);
@@ -359,7 +360,7 @@ route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
     for (const k of RES) res[k] = Math.floor(s.res[k]);
     return {
       townId: r.id, town: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, me: r.pid === player.id,
-      lastSeen: r.last_seen, killPts: r.kill_pts, res, units: s.units, villagers: totalVillagers(s),
+      lastSeen: r.last_seen, killPts: r.kill_pts, res, units: s.units, villagers: totalVillagers(s), bot: !!r.bot,
       // viel de laatste dagen een clanlid aan: de clan kan hem buitenzetten
       traitor: !!(r.traitor_at && now - r.traitor_at < CLAN.traitorMs),
       ...publicSummary(s),
@@ -502,7 +503,7 @@ route('POST', '/dismiss', { auth: true, active: true }, async (ctx) => {
   for (const k of ARMY_UNITS) { const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
   const vill = {};
   for (const k of VILL_JOBS) { const v = int(body.villagers && body.villagers[k]); if (v > 0) vill[k] = v; }
-  const busy = await ctx.db.prepare("SELECT id FROM battles WHERE def_player = ? AND status != 'done' AND target_kind != 'practice' LIMIT 1").bind(ctx.player.id).first();
+  const busy = await ctx.db.prepare("SELECT id FROM battles WHERE def_player = ? AND status IN ('choose', 'live') AND target_kind NOT IN ('practice', 'friendly') LIMIT 1").bind(ctx.player.id).first();
   if (busy) throw new GameError('Je stad wordt aangevallen: ontslaan kan pas na de slag.');
   return townAction(ctx, (s) => doDismiss(s, units, vill));
 });
@@ -879,6 +880,23 @@ route('POST', '/battle/practice', { auth: true, process: false }, async (ctx) =>
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
   return json({ now, battle: await startPractice(db, world, player, String(body.role || ''), now) });
+});
+
+// vriendschappelijke slag: een clanlid uitdagen met je huidige leger (role = jouw kant: 'att' of 'def'), zonder gevolgen
+route('POST', '/friendly/challenge', { auth: true, process: false, active: true }, async (ctx) => {
+  const { db, world, player, now, later } = ctx;
+  const body = await readJson(ctx.request);
+  const r = await challengeFriendly(db, world, player, int(body.to), String(body.role || ''), now);
+  later((d) => notifyChallenge(d, r.battle.id, now)); // melding op de gsm van je clanlid
+  return json({ now, battle: r.battle, msg: r.msg });
+});
+
+// antwoord op een uitdaging: aanvaarden (mode 'manual' = zelf besturen, 'auto' = de computer), weigeren of intrekken
+route('POST', '/friendly/answer', { auth: true, process: false, active: true }, async (ctx) => {
+  const { db, world, player, now } = ctx;
+  const body = await readJson(ctx.request);
+  const r = await answerFriendly(db, world, player, int(body.id), !!body.accept, String(body.mode || ''), now);
+  return json({ now, battle: r.battle, msg: r.msg || null });
 });
 
 // overval van de barbaren: de slag zelf spelen (binnen de 15 minuten dat ze naar je dorp trekken)

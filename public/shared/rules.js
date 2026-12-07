@@ -486,6 +486,10 @@ export const CLAN = {
   nameMax: 24,
 };
 
+// Vriendschappelijke slag tussen clanleden (functions/lib/friendly.js): een uitdaging met je huidige leger, in de echte stad
+// van de verdediger, zonder gevolgen. inviteMs: zo lang kan je clanlid antwoorden (echte tijd).
+export const FRIENDLY = { inviteMs: 15 * 60000 };
+
 export const WORLD_SIZE = 56;
 export const CAMP_EXTRA = 12; // naast de 3 kampen rond elk startgebied
 
