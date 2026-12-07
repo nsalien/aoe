@@ -551,7 +551,6 @@ export const LOYALTY = {
   hit: [30, 30, 35], // elke volgende edelman, volgens het niveau van het Adelshof van de aanvaller (1, 2, 3)
   shieldMs: 24 * 3600000, // na een bevrijding: zo lang geen edelmannen tegen die stad
   unrestMs: 12 * 3600000, // onrust: na elke edelman die de trouw verlaagt, herstelt ze zo lang niet (echte tijd, s.unrest)
-  minScore: 0.45, // niet tegen steden met minder dan 45% van je punten
 };
 // trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)
 export const nobleHit = (court) => LOYALTY.hit[Math.max(1, Math.min(LOYALTY.hit.length, court || 1)) - 1];

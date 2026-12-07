@@ -11,29 +11,25 @@
 // of als de heer of de vazal het spel verlaat. Daarna is de stad LOYALTY.shieldMs beschermd tegen edelmannen.
 // (Vazallen van 3/12/2026 zonder einddatum (until = 0) kregen er een via migratie 0018: since + 3 dagen.)
 import { LOYALTY, VASSAL, RES, nobleHit } from '../../public/shared/rules.js';
-import { rates, isVassal, loyalty, loyaltyRegen, townScore, bLevel } from '../../public/shared/sim.js';
+import { rates, isVassal, loyalty, loyaltyRegen, bLevel } from '../../public/shared/sim.js';
 import { mutateTown, addReport, travelMs } from './game.js';
 import { hillPlayerGone } from './hill.js';
 import { MARKET } from '../../public/shared/rules.js';
 
-// waarom de edelmannen van deze aanval niets kunnen doen (of null als het wel mag)
-// defScore = de punten van de verdediger vóór de slag (zoals de aanvaller ze zag; zonder: nu)
-export function nobleBlock(s, t, attScore, lordCount, defScore = townScore(s)) {
+// waarom de edelmannen van deze aanval niets kunnen doen (of null als het wel mag).
+// Sinds 7/12/2026 geldt er geen grens meer op de grootte van de stad (vroeger: niet onder 45% van jouw punten).
+export function nobleBlock(s, t, lordCount) {
   if (isVassal(s, t)) return 'Deze stad is al vazal.';
   if (s.loyShield && s.loyShield > t) return 'Deze stad is net bevrijd en nog beschermd tegen edelmannen.';
-  if (defScore < attScore * LOYALTY.minScore) {
-    return `Deze stad is veel kleiner dan de jouwe (${Math.round(defScore)} punten, minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw ${Math.round(attScore)}): daar doen edelmannen niets.`;
-  }
   if (lordCount >= VASSAL.maxPerLord) return `Je hebt al ${VASSAL.maxPerLord} vazallen.`;
   return null;
 }
 
 // Pas de trouw aan na een gewonnen aanval (in de mutateTown van de verdediger). Geeft een samenvatting terug.
-// att = { playerId, name, townId, town, score, court } (court = niveau van het Adelshof van de aanvaller)
-// defScore = de punten van de stad vóór de slag: haar gesneuvelde troepen tellen nog mee (zoals op de kaart vóór de aanval)
-export function applyNobles(s, t, nobles, att, lordCount, defScore) {
+// att = { playerId, name, townId, town, court } (court = niveau van het Adelshof van de aanvaller)
+export function applyNobles(s, t, nobles, att, lordCount) {
   if (!nobles) return null;
-  const why = nobleBlock(s, t, att.score, lordCount, defScore);
+  const why = nobleBlock(s, t, lordCount);
   const before = Math.floor(loyalty(s));
   if (why) return { nobles, before, after: before, blocked: why };
   const hit = nobleHit(att.court);
@@ -96,7 +92,7 @@ export async function fixBlockedNoble(db, world, fix, now) {
   const court = bLevel(JSON.parse(att.state), 'court');
   const lc = await lordCount(db, att.id);
   const { town, result: r } = await mutateTown(db, world, def.id, now, (s) => {
-    const why = nobleBlock(s, now, 0, lc); // wat nu nog geldt (de puntenregel niet: attScore 0)
+    const why = nobleBlock(s, now, lc); // wat nu nog geldt
     if (why) return { skipped: why };
     const before = d.noble ? d.noble.before : LOYALTY.max;
     let v = before;

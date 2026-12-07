@@ -6,7 +6,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
-  HILL, unitValue,
+  HILL,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -676,16 +676,11 @@ const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
 const loyBar = (v, cls = '') => `<div class="loybar ${cls}" title="Trouw ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
 
 // Waarom kunnen edelmannen bij deze stad (t van de kaart) niets doen? null = ze kunnen er de trouw verlagen.
-// Dezelfde regels als nobleBlock op de server: de punten van de stad vóór de slag tegenover die van jouw stad met de troepen
-// die meegaan (away) eruit, want die zijn dan niet thuis.
-export function nobleWhy(app, t, away = {}) {
+// Dezelfde regels als nobleBlock op de server (geen grens op de grootte van de stad).
+export function nobleWhy(app, t) {
   const now = app.now();
   if (vasOn(t.vassal, now)) return 'deze stad is al vazal';
   if (t.shield && t.shield > now) return 'deze stad is net bevrijd';
-  const mine = app.live ? townScore(app.live) - unitValue(away) / 100 : ((app.map && app.map.towns.find((x) => x.id === app.data.town.id)) || {}).score || 0;
-  if ((t.score || 0) < mine * LOYALTY.minScore) {
-    return `deze stad is veel kleiner dan de jouwe (${fmt(t.score || 0)} punten, minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw ${fmt(Math.round(mine))})`;
-  }
   if ((app.data.vassals || []).length >= VASSAL.maxPerLord) return `je hebt al ${VASSAL.maxPerLord} vazallen`;
   return null;
 }
@@ -825,7 +820,7 @@ function courtHtml(app, live, b) {
     ${nobleHitText(L)}. Daarna is er ${LOYALTY.unrestMs / 3600000} uur <b>onrust</b>: zolang herstelt de trouw niet (elke nieuwe edelman begint opnieuw).
     Bij 0 wordt de stad je <b>vazal</b>, ook als anderen er eerder edelmannen op stuurden: wie de trouw op 0 brengt, wint.
     Een vazal stuurt je om de ${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van zijn productie en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten,
-    tot een clanlid van hem jou verslaat. Niet tegen steden met minder dan ${Math.round(LOYALTY.minScore * 100)}% van jouw punten, en niet tegen een stad die net bevrijd werd.</p></div>`
+    tot een clanlid van hem jou verslaat. Dat kan tegen elke stad, groot of klein, behalve een stad die net bevrijd werd.</p></div>`
     + trainHtml(app, live, b, ['noble']);
 }
 
@@ -1482,7 +1477,7 @@ export function worldPanelHtml(app, sel) {
     if (lordClan) html += `<p class="req">${icon('crown')} ${esc(t.player)} zit in de clan van je heer: zolang je vazal bent, kan je die niet aanvallen.</p>`;
     const nob = (app.live && app.live.units.noble) || 0;
     if (nob && !mine) {
-      const why = nobleWhy(app, t, app.live.units); // (met je hele leger mee; het verzendvenster rekent het precies uit)
+      const why = nobleWhy(app, t);
       html += `<p class="small ${why ? 'req' : 'muted'}">${icon('crown')} ${why ? `Edelmannen kunnen hier niets doen: ${why}.` : `Stuur edelmannen mee: wint je leger, dan zakt de trouw per edelman die overleeft (${nobleHitText(bLevel(app.live, 'court'))}).`}</p>`;
     }
     html += `<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
@@ -1829,7 +1824,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   // edelmannen mee: kunnen ze hier iets doen, en hoeveel trouw kost het de stad?
   const t = kind === 'attack' && target.kind === 'town' && units.noble && app.map ? app.map.towns.find((x) => x.id === target.id) : null;
   if (t) {
-    const why = nobleWhy(app, t, units);
+    const why = nobleWhy(app, t);
     const n = units.noble;
     const v = t.loyalty ?? LOYALTY.max;
     const after = loyaltyAfter(v, n, bLevel(live, 'court'));
@@ -2194,8 +2189,7 @@ export function helpHtml(w, peaceEnd) {
     <li>kan zijn heer en diens clanleden niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>
     <li>geeft zijn heer ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten.</li></ul>
     <p>Een vazal is na <b>${VASSAL.ms / 86400000} dagen</b> vanzelf vrij, of eerder als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer). Vrijkopen kan niet.
-    Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen, en edelmannen werken niet tegen een stad met minder dan
-    ${Math.round(LOYALTY.minScore * 100)}% van jouw punten (de stad zoals ze vóór de slag was; jouw troepen die meegaan, tellen dan niet mee).
+    Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
     Stuur je edelmannen mee, dan zie je in het venster <b>Vertrekken</b> meteen of ze er iets kunnen doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met

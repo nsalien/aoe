@@ -1,7 +1,7 @@
 // Server-side spelmotor: laden/bewaren van steden, legers verwerken, gevechten.
 import {
   advance, addResources, addUnits, bLevel, totalVillagers, protectAmount, GameError, ensureTerritory,
-  towerDefense, townBaseDef, effectiveWall, newTownState, townScore, raidNow, applyRaid, raidDefense,
+  towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import {
@@ -324,7 +324,7 @@ async function participants(db, m) {
     'SELECT p.id, p.name, p.team_id, p.bot, tm.color, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
   ).bind(m.from_town, m.player_id).first();
   const as = attacker ? JSON.parse(attacker.state) : null;
-  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, score: as ? townScore(as) : 0, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0 };
+  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0 };
 }
 
 const sumRes = (o) => RES.reduce((a, r) => a + (o[r] || 0), 0);
@@ -360,7 +360,7 @@ export async function loadReplay(db, id, playerId, now) {
 }
 
 async function attackTown(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, score, age: attAge, court } = await participants(db, m);
+  const { attacker, smithy, tech, age: attAge, court } = await participants(db, m);
   const lc = m.units.noble ? await lordCount(db, m.player_id) : 0;
   const def = await db.prepare(
     'SELECT t.id, t.name, t.player_id, p.name AS pname, p.bot, p.team_id, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
@@ -377,7 +377,6 @@ async function attackTown(db, world, m, t, override = null) {
   const relicsHere = (await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(m.target_id).first()).c;
 
   const { result: out, town: defTown } = await mutateTown(db, world, m.target_id, t, (s) => {
-    const defScore = townScore(s); // vóór de slag (voor de edelmannen: zo zag de aanvaller de stad)
     const groups = [{ key: 'home', units: { ...s.units } }, ...supRows.map((r) => ({ key: r.id, units: r.unitsObj }))];
     // alles wat de stad verdedigt (ook nodig als een live slag verlaten wordt en de rest automatisch verloopt)
     const ctx = {
@@ -419,7 +418,7 @@ async function attackTown(db, world, m, t, override = null) {
     const look = override ? null : { view: townView(s, m.target_id), smithyD: bLevel(s, 'smithy'), techD: s.tech || null, style: { civ: s.civ, age: bLevel(s, 'tc') } };
     // edelmannen die de slag overleefden, verlagen de trouw
     const noble = b.attWins && attacker ? applyNobles(s, t, b.attLeft.noble || 0,
-      { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, score, court }, lc, defScore) : null;
+      { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, court }, lc) : null;
     return { b, loot, wallDamage, monumentDamage, groups, noble, bounty, look };
   });
 

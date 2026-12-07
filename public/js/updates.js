@@ -13,6 +13,30 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 31,
+    at: '2026-12-07T12:30:00+01:00',
+    tag: 'Vazallen',
+    icon: 'crown',
+    title: 'Edelmannen werken nu tegen elke stad, groot of klein',
+    intro: 'Tot nu toe konden je edelmannen niets doen tegen een stad met minder dan 45% van jouw punten. Die grens is weg: '
+      + 'je kan nu van elke stad je vazal maken, hoe klein ze ook is.',
+    body: [
+      {
+        h: 'Wat blijft hetzelfde?', icon: 'scroll',
+        ul: [
+          'Je hebt nog altijd hooguit <b>2 vazallen</b> tegelijk.',
+          'Een stad die net <b>bevrijd</b> werd, is 24 uur beschermd tegen edelmannen.',
+          'Een vazal is na <b>3 dagen</b> vanzelf vrij, of eerder als een clanlid van hem jou verslaat.',
+        ],
+      },
+      {
+        h: 'Waar zie je het?', icon: 'crown',
+        p: 'Tik op de wereldkaart op een stad: met edelmannen thuis zie je meteen of ze er iets kunnen doen. '
+          + 'In het venster <b>Vertrekken</b> zie je hoeveel trouw de stad verliest als je wint.',
+      },
+    ],
+  },
+  {
     id: 30,
     at: '2026-12-06T17:30:00+01:00',
     tag: 'Gevechten',
