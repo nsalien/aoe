@@ -1215,6 +1215,13 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Nagekeken: pc, gsm rechtop (iPhone, Pixel) en liggend, wereldkaart, oefenslag, avond en nacht (vensters op hun plaats).
     Daarna gevraagd: "Kameel en strijdwagen moet ook mooi zijn. Daarna pushen" → beide als 3D-figuur (zie CLAUDE.md), met
     aanvalsbeweging (speerstoot, boogschot). Gepusht zonder nieuwsartikel (de gebruiker vroeg eerst 'geen update op de website').
+    Daarna (met een beeld van de ingezoomde strijdwagen): "Ga intussen nog verder met de characters hun vormen beter te maken.
+    Figuur is niet realistisch en iets te bol-achtig of ovaal achtig. Maak het ook realistischer voor alle mannetjes. Dan pushen.
+    Je mag achteraf toch update online zetten van dit alles" → nieuwe vormen in de renderer (`rcone`, `frustum`, ovale doorsnede,
+    `zmin`), alle mensen, paarden, de kameel en de olifant opnieuw opgebouwd met echte lichaamsvormen (zie CLAUDE.md
+    › Lichaamsbouw), paarden met vacht, de strijdwagenpaarden met een kort dekkleed i.p.v. een kleed rond het hele lijf.
+    Rendertijd van figuren ±20-28% hoger (omgevingsschaduw bleef 3 stralen; 5 gaf geen zichtbare winst). `VERSION` 15.
+    Nu wel een nieuwsartikel over alle graphics samen.
 
 ## 8. Bekende beperkingen en ideeën
 
