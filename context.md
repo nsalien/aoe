@@ -93,7 +93,7 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   `vassals` + `s.vas`, **3 dagen**, `VASSAL.ms`, punt 86): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
   zijn heer en diens clanleden niet aan (de heer hem ook niet; helpen mag), de heer krijgt 20% van de punten van de vazal, een
   bot-vazal stuurt zijn heer versterking. Vrij na 3 dagen, of eerder als een clanlid van de vazal de heer verslaat (of iemand stopt);
-  geen losgeld meer. Daarna 24 u beschermd. Max. 2 vazallen; niet tegen steden met < 45% van je punten. Sterke bots gebruiken
+  geen losgeld meer. Daarna 24 u beschermd. Max. 2 vazallen; sinds 7/12 (§7 nr. 100) tegen elke stad, hoe klein ook. Sterke bots gebruiken
   edelmannen (vanaf ± week 3).
   Niemand verliest zijn stad (één stad per speler blijft).
 - **Afbreken**: elk gebouw behalve het stadscentrum; een kwart van de kosten terug (de helft van een lopende bouw).
@@ -1151,6 +1151,12 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     winnaar hooguit ±3× (vroeger ±9×), 'enkel gewond' 2 000–3 200 (vroeger ±10 000), ±3 soldaten per slag bezwijken na de slag aan
     hun wonden. Kalibratie: mediaan ±0,3 s, p90 ±1 s op de pc (gsm ±4× trager; een echte slag lokaal: 0,6 s pc, ±3 s gsm-proef).
     Tests: replay-tests kalibreren eerst (ook in stukjes en na JSON). Nieuwsartikel nr. 30. Nagekeken op pc, gsm en liggend.
+100. **Geen puntengrens meer voor vazallen** (gevraagd 7/12, met een schermafbeelding van "Edelmannen kunnen hier niets doen: deze
+    stad is veel kleiner dan de jouwe (… minder dan 45% van jouw …)": "haal de limiet voor maken van vazal weg"). `LOYALTY.minScore`
+    is weg; `nobleBlock(s, t, lordCount)` (server, ook voor de bots) en `nobleWhy(app, t)` (browser) kijken niet meer naar de punten.
+    Wat blijft: al vazal, net bevrijd (24 u schild), max. 2 vazallen (`VASSAL.maxPerLord`). Uitleg in de hulp en op het Adelshof
+    aangepast. `fixBlockedNoble` (eenmalige correctie van 6/12) herkent oude rapporten nog aan 'kleiner'. Nieuwsartikel nr. 31.
+    Tests: edelman tegen een veel kleinere stad, verzendvenster zonder puntengrens.
 
 ## 8. Bekende beperkingen en ideeën
 
