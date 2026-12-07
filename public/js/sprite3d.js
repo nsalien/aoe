@@ -33,10 +33,27 @@ const openStore = () => storeP || (storeP = caches.open(STORE).catch(() => null)
 // Figuren in meerdere resoluties: eerst de gewone (SCALE), bij inzoomen een scherpere (HI). Zolang de scherpe niet
 // klaar is, tekent het spel de beste die er al is. Scherpe beelden nemen veel geheugen: hooguit HI_BUDGET pixels.
 const HI = [4, 6].filter((x) => x > SCALE + 0.5);
-// geheugen voor scherpe beelden, in pixels (gebouwen op 6x zijn groot): de langst niet gebruikte gaan eerst weg
-const HI_BUDGET = (LOW ? 12 : 28) * 1e6;
+// geheugen voor scherpe beelden, in pixels (gebouwen op 6x zijn groot): de langst niet gebruikte gaan eerst weg.
+// Wat de laatste HI_KEEP ms nog getekend werd, gaat nooit weg: anders zouden beelden die samen in beeld staan elkaar
+// blijven verdringen (telkens opnieuw laden, en ondertussen wazig). Is alles in gebruik en het geheugen vol, dan
+// worden er even geen nieuwe scherpe beelden aangevraagd (hiFull) en tekent het spel de beste die er al is.
+const HI_BUDGET = (LOW ? 26 : 56) * 1e6;
+const HI_KEEP = 1500;
 const hiKeys = new Set();
+const hiUse = new Map(); // sleutel -> laatst getekend (performance.now)
 let hiPx = 0;
+let hiFull = 0; // tot wanneer er geen nieuwe scherpe beelden aangevraagd worden
+function trimHi() {
+  const now = performance.now();
+  while (hiPx > HI_BUDGET && hiKeys.size > 1) {
+    const old = hiKeys.values().next().value;
+    if (now - (hiUse.get(old) || 0) < HI_KEEP) { hiFull = now + 1000; return; }
+    hiKeys.delete(old); hiUse.delete(old);
+    const o = cache.get(old);
+    if (o && o.cv) hiPx -= o.cv.width * o.cv.height;
+    cache.delete(old);
+  }
+}
 
 // figuren krijgen een zachte donkere rand (beter leesbaar op het gras); even dik bij elke resolutie
 // (enkel nog als de werker geen OffscreenCanvas kent; anders doet de werker dit zelf)
@@ -60,14 +77,9 @@ function finish(key, img, meta) {
   cache.set(key, { cv: img, w: img.width / sc, h: img.height / sc, ax: -meta.ox, ay: -meta.oy, lights: meta.lights.map(([x, y]) => [x, y, 1]), anchors: meta.anchors, d3: true });
   if (key.includes('@')) {
     hiKeys.add(key);
+    hiUse.set(key, performance.now());
     hiPx += img.width * img.height;
-    while (hiPx > HI_BUDGET && hiKeys.size > 1) {
-      const old = hiKeys.values().next().value;
-      hiKeys.delete(old);
-      const o = cache.get(old);
-      if (o && o.cv) hiPx -= o.cv.width * o.cv.height;
-      cache.delete(old);
-    }
+    trimHi();
   }
   ready++;
 }
@@ -284,10 +296,14 @@ function tiered(key, job, need) {
   const tier = HI.find((x) => x >= need * 0.85) || HI[HI.length - 1];
   const hk = `${key}@${tier}`;
   const h = cache.get(hk);
-  if (h) { hiKeys.delete(hk); hiKeys.add(hk); return h; }
+  const now = performance.now();
+  if (h) { hiKeys.delete(hk); hiKeys.add(hk); hiUse.set(hk, now); return h; }
   if (h === false) return s;
-  if (h === undefined && !(holdUntil && performance.now() < holdUntil)) request(hk, job, tier, 1);
-  for (let i = HI.indexOf(tier) - 1; i >= 0; i--) { const lo = cache.get(`${key}@${HI[i]}`); if (lo) return lo; }
+  if (h === undefined && !(holdUntil && now < holdUntil) && !(hiFull > now)) request(hk, job, tier, 1);
+  for (let i = HI.indexOf(tier) - 1; i >= 0; i--) {
+    const lk = `${key}@${HI[i]}`; const lo = cache.get(lk);
+    if (lo) { hiKeys.delete(lk); hiKeys.add(lk); hiUse.set(lk, now); return lo; }
+  }
   return s;
 }
 
@@ -296,3 +312,6 @@ export function getProp(kind, v = 0, need = 0) {
   if (!enabled() || !HAS_PROP.has(kind)) return null;
   return tiered(`p|${kind}|${v}`, { prop: { kind, v } }, need);
 }
+
+// voor metingen in de console: wat er klaar is en wat nog wacht
+export const stats = () => ({ ready, cached: cache.size, hi: hiKeys.size, hiMpx: Math.round(hiPx / 1e5) / 10, full: hiFull > performance.now(), pending: pending.size, queued: queue.size, workers: workers.length, scale: SCALE, low: LOW });

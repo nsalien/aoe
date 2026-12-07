@@ -30,15 +30,26 @@ export class Camera {
     this.dragging = false;
     this.enabled = true;
     this.dpr = 1;
-    this.quality = 1; // < 1: tekenen op lagere resolutie als het toestel het niet bijhoudt
+    // Resolutie: hooguit de echte pixeldichtheid van het scherm (tot 3, zoals op de meeste gsm's). quality = deel daarvan
+    // terwijl de kaart beweegt, qStill = als ze stilstaat (dan mag het scherper: een trager beeld valt minder op dan een
+    // wazig beeld). Beide beginnen op 2 pixels per punt (zoals vroeger) en gaan omhoog als het toestel het aankan
+    // (TownView.adaptQuality); bij een te traag toestel zakt eerst de resolutie tijdens het bewegen.
+    this.maxDpr = opts.maxDpr || 3;
+    const dev = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    this.quality = Math.min(1, 2 / Math.min(dev, this.maxDpr));
+    this.qStill = this.quality;
     this.movedAt = 0; // laatste keer dat de camera verschoof of zoomde (performance.now)
     this._bind();
   }
 
+  // beweegt de kaart (slepen, knijpen of net gezoomd)?
+  moving(now = performance.now()) { return this.dragging || !!this.pinch || now - this.movedAt < 450; }
+
   resize() {
     const c = this.canvas;
-    const base = Math.min(window.devicePixelRatio || 1, 2);
-    this.dpr = Math.max(Math.min(base, 0.75), base * this.quality);
+    const base = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    const q = this.moving() ? this.quality : Math.max(this.quality, this.qStill);
+    this.dpr = Math.max(Math.min(base, 0.75), Math.round(base * q * 100) / 100);
     const w = c.clientWidth; const h = c.clientHeight;
     if (c.width !== Math.round(w * this.dpr) || c.height !== Math.round(h * this.dpr)) {
       c.width = Math.round(w * this.dpr);
