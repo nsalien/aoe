@@ -287,6 +287,12 @@ Daarom:
   nog staan); een verlaten overval met `restCtx(raidDefense(s), state)` (`raidDefense` = wat `raidAuto` ook gebruikt).
   **Oefenslag** (`/battle/practice`, `startPractice`, `target_kind = 'practice'`): meteen 30 tegen 30 tegen de computer, in een
   ommuurd oefendorp of in je eigen stad; `finishBattle` toont enkel de uitslag (geen verliezen, buit of rapport).
+  **Vriendschappelijke slag** (`functions/lib/friendly.js`, `target_kind = 'friendly'`, `FRIENDLY` in `rules.js`): een clanlid
+  uitdagen met de legers van nu (`/friendly/challenge` {to, role}), in de echte stad van de verdediger. Eerst `status = 'invite'`
+  (`choose_until` = antwoordtermijn; de uitdager heeft al een modus, het uitgedaagde clanlid nog `NULL`), `/friendly/answer`
+  (aanvaarden met `mode` manual/auto, weigeren, intrekken) maakt de live slag (uitdager offline = computer tot hij overneemt).
+  `meta.auto` = wat `resolveBattle` gezegd had; `finishFriendly` verandert niets aan de steden, toont de uitslag en schrijft een
+  verslag in de clanchat. Een openstaande uitdaging telt nergens als 'in een slag' (controles op `status IN ('choose', 'live')`).
 - **Replay van een automatische slag** (24 uur, `REPLAY.ms` in `rules.js`): `attackTown`/`attackCamp` zonder `override` (dus
   automatisch uitgerekend) bewaren met `saveReplay` een klein recept in de tabel `replays` (migratie `0011`; `who` = wie het mag
   zien: aanvaller, verdediger, versterkers; enkel als er een echte speler bij is) en zetten `replay` (id) in het rapport en in
