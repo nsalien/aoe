@@ -1968,6 +1968,7 @@ export function teamHtml(app, team, chan, clan) {
   return `<h2>${icon('team')} <span style="color:${d.team.color}">${esc(d.team.name)}</span></h2>
     <p class="desc">Bondgenoten helpen elkaar met troepen en grondstoffen. Je kan je clan verlaten, andere spelers uitnodigen of vragen om bij hun clan te komen, en iedereen een privébericht sturen.</p>
     <div id="clanAsk">${clanAskHtml(c)}</div>
+    <div id="friendlyAsk">${friendlyAskHtml(app)}</div>
     <div class="members">${(team || []).map((m) => `<div class="card${m.traitor ? ' traitor' : ''}" style="margin:0">
       <h3>${esc(m.player)}${m.me ? ' (jij)' : ''}${m.traitor ? ` <span class="traitor-tag" title="Viel de laatste dagen een clanlid aan">${icon('swords')} verrader</span>` : ''}<span class="right">${agoText(m.lastSeen)}</span></h3>
       <div class="small">${esc(m.town)} · (${m.x}, ${m.y}) · ${AGES[m.age].short}tijd · ${fmt(m.score + m.killPts)} ptn</div>
@@ -1978,6 +1979,7 @@ export function teamHtml(app, team, chan, clan) {
         <button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button>
         <button class="btn small" data-action="dmOpen" data-id="${m.playerId}">${icon('chat')} Bericht</button>
         ${m.traitor ? `<button class="btn small danger" data-action="clanKick" data-id="${m.playerId}" data-name="${esc(m.player)}">Uit de clan zetten</button>` : ''}`}</div>
+      ${friendlyMemberHtml(team, m)}
     </div>`).join('')}</div>
     <div class="chat"><div class="tabs">
       <button class="tab ${chan === 'team' ? 'active' : ''}" data-action="chatTab" data-chan="team">Clanchat</button>
@@ -1987,6 +1989,65 @@ export function teamHtml(app, team, chan, clan) {
       <form id="chatForm"><input class="field" name="text" maxlength="300" placeholder="Schrijf een bericht…" autocomplete="off"><button class="btn primary">Stuur</button></form>
     </div>
     <div id="clanList">${clanListHtml(app, c)}</div>`;
+}
+
+// ---------- vriendschappelijke slag (clanleden dagen elkaar uit, zie functions/lib/friendly.js) ----------
+const troopCount = (u) => Object.entries(u || {}).reduce((a, [k, n]) => a + (UNITS[k] && n > 0 ? n : 0), 0);
+
+// in de kaart van een clanlid: uitdagen als aanvaller of als verdediger
+function friendlyMemberHtml(team, m) {
+  if (m.me || m.bot) return '';
+  const me = (team || []).find((x) => x.me);
+  const myN = me ? troopCount(me.units) : 0; const hisN = troopCount(m.units);
+  return `<details class="friendly"><summary>${icon('swords')} Vriendschappelijke slag…</summary>
+    <p class="small muted" style="margin:4px 0 6px">Oefen een belegering met jullie legers van nu, in de echte stad van wie verdedigt (muren, poorten en torens).
+      Zonder gevolgen: niemand verliest troepen, grondstoffen of punten. ${esc(m.player)} moet eerst aanvaarden.</p>
+    <div class="actions wrapbtns">
+      <button class="btn small" data-action="friendlyChallenge" data-id="${m.playerId}" data-role="att" ${myN ? '' : 'disabled title="Je hebt geen soldaten thuis"'}>${icon('swords')} Ik val ${esc(m.town)} aan</button>
+      <button class="btn small" data-action="friendlyChallenge" data-id="${m.playerId}" data-role="def" ${hisN ? '' : `disabled title="${esc(m.player)} heeft geen soldaten thuis"`}>${icon('shield')} ${esc(m.player)} valt mij aan</button>
+    </div></details>`;
+}
+
+// uitdagingen die nog openstaan (bovenaan het Team-venster): antwoorden of je eigen uitdaging intrekken
+export function friendlyAskHtml(app) {
+  const now = app.now();
+  const list = ((app.data && app.data.battles) || []).filter((b) => b.kind === 'friendly' && b.status === 'invite' && b.chooseUntil > now);
+  if (!list.length) return '';
+  const rows = list.map((b) => {
+    const mine = b.role === 'att' ? b.attMode : b.defMode;
+    const other = esc(b.role === 'att' ? b.defName : b.attName);
+    const what = b.role === 'att' ? `jij valt ${esc(b.title)} aan` : `${other} valt jouw stad aan`;
+    const left = `<span class="small muted">nog <span data-end="${b.chooseUntil}">${fmtDuration(b.chooseUntil - now)}</span></span>`;
+    if (mine) {
+      return `<div class="row"><span class="grow">Je daagde <b>${other}</b> uit: ${what} · wacht op antwoord · ${left}</span>
+        <button class="btn small" data-action="friendlyAnswer" data-id="${b.id}">Intrekken</button></div>`;
+    }
+    return `<div class="row"><span class="grow"><b>${other}</b> daagt je uit: ${what} · ${left}</span>
+      <button class="btn small green" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="manual">${icon('flag')} Zelf besturen</button>
+      <button class="btn small" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="auto">Computer</button>
+      <button class="btn small" data-action="friendlyAnswer" data-id="${b.id}">Weigeren</button></div>`;
+  }).join('');
+  return `<div class="card clan-ask friendly-ask"><h3>${icon('swords')} Vriendschappelijke slag</h3>${rows}</div>`;
+}
+
+// venstertje als een clanlid je uitdaagt (zoals de keuze bij een echte aanval)
+export function friendlyInviteHtml(b, now) {
+  const att = b.role === 'att';
+  const other = esc(att ? b.defName : b.attName);
+  const left = Math.max(0, Math.ceil((b.chooseUntil - now) / 1000));
+  return `<div class="bt-ask-card" role="dialog" aria-modal="true">
+    <div class="bt-ask-crest">${icon('swords')}</div>
+    <h2>${other} daagt je uit!</h2>
+    <p>${att ? `Een vriendschappelijke slag: jij valt <b>${esc(b.title)}</b> (${other}) aan met het leger dat nu thuis staat.`
+    : `Een vriendschappelijke slag: ${other} valt jouw stad aan met het leger dat nu thuis staat. Jij verdedigt met je troepen, muren en torens.`}
+      Zonder gevolgen: niemand verliest troepen, grondstoffen of punten.</p>
+    <div class="bt-ask-btns">
+      <button class="btn primary big" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="manual">${icon('flag')} Zelf besturen</button>
+      <button class="btn big" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="auto" title="De computer leidt je troepen (je kan het later nog overnemen)">${icon('hourglass')} Computer</button>
+    </div>
+    <div class="bt-ask-btns"><button class="btn small" data-action="friendlyAnswer" data-id="${b.id}">Weigeren</button><button class="btn small ghost" data-action="friendlyLater">Later</button></div>
+    <p class="small muted">Nog <b data-askend="${b.chooseUntil}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> om te antwoorden (ook in het Team-venster).</p>
+  </div>`;
 }
 
 // bovenaan het Team-venster: uitnodigingen voor jou en verzoeken om bij jouw clan te komen
@@ -2215,6 +2276,9 @@ export function helpHtml(w, peaceEnd) {
     Ongeveer evenveel soldaten volstaan om het te verwoesten. Stuur je leger liefst samen: wie alleen aankomt, vecht alleen.
     Wacht niet te lang: <b>het kamp groeit elke dag</b> dat je het met rust laat (tot drie keer zo sterk), en hoe groter het wordt,
     hoe groter en vaker de overvallen op je dorp. Een groot kamp verwoesten levert wel meer buit op.</p>
+    <p><b>Oefenen:</b> op de wereldkaart start je een <b>oefenslag</b> van 30 tegen 30 tegen de computer. Met een clanlid speel je een
+    <b>vriendschappelijke slag</b> (Team-venster, bij zijn naam): jullie echte legers, in de echte stad van wie verdedigt, zonder gevolgen.
+    Op het eindscherm zie je ook wat de automatische berekening had gezegd.</p>
     <h3>Overvallen op je dorp</h3>
     <p>Komen de barbaren je dorp overvallen, dan krijg je een melding (ook op je gsm, bij 'aanval op je stad'). Je hebt dan
     <b>${Math.round(WILD.raid.warnMs / 60000)} minuten</b> om te kiezen: <b>zelf verdedigen</b> (een veldslag in je eigen stad, met je

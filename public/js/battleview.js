@@ -377,7 +377,8 @@ export class BattleView {
     else if (a === 'charge') this.order({ charge: true });
     else if (a === 'stop') this.order({ stop: true });
     else if (a === 'retreat') {
-      const msg = this.b && this.b.role === 'def'
+      const msg = this.b && this.b.kind === 'friendly' ? 'Wil je je troepen terugtrekken? Dan is de slag verloren (vriendschappelijk: er gaat niets echt verloren).'
+        : this.b && this.b.role === 'def'
         ? 'Wil je je troepen terugtrekken? De overlevenden keren naar huis, maar het vijandelijke leger trekt verder naar je stad. Je troepen zagen het vijandelijke leger maar vluchtig.'
         : 'Wil je je troepen terugtrekken? De overlevenden keren naar huis terug.';
       if (confirm(msg)) this.order({ retreat: true });
@@ -387,6 +388,13 @@ export class BattleView {
     else if (a === 'reports') { this.close(); this.o.openReports(); }
     else if (a === 'replay') { if (this.o.openReplay) this.o.openReplay(Number(el.dataset.id)); }
     else if (a === 'again') { const role = this.b.role; this.close(); if (this.o.practice) this.o.practice(role); }
+    else if (a === 'rematch' || a === 'swap') {
+      // vriendschappelijk: opnieuw uitdagen (zelfde kanten of omgekeerd); je clanlid moet weer aanvaarden
+      const r = this.b.result || {}; const role = this.b.role;
+      const other = r.players ? (role === 'att' ? r.players.def : r.players.att) : null;
+      this.close();
+      if (other && this.o.friendly) this.o.friendly(other, a === 'swap' ? (role === 'att' ? 'def' : 'att') : role);
+    }
     this.renderBars(true);
   }
 
@@ -597,19 +605,20 @@ export class BattleView {
         <span class="bt-count">${icon('people')} ${n}</span></div>`;
     };
     let mid;
+    const T = b.kind === 'friendly' ? `Vriendschappelijk · ${esc(b.title)}` : esc(b.title);
     if (this.rp && st && this.rp.prep) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} Voorbereiden… ${Math.round(this.rp.prep.p * 100)}%</span>`;
     } else if (this.rp && st) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${mmss(battleTime(st))}${st.over != null ? ' · voorbij' : ''}</span>
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
-    } else if (b.status === 'choose' || !st) mid = `<b>${esc(b.title)}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
+    } else if (b.status === 'choose' || !st) mid = `<b>${T}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
     else if (st.phase === 'deploy' && b.status !== 'done') {
       const waiting = st.ready[this.side] && !st.ready[1 - this.side];
-      mid = `<b>${esc(b.title)}</b><span class="bt-clock">${icon('flag')} Opstelling ${mmss(deployLeft(st))}</span>
+      mid = `<b>${T}</b><span class="bt-clock">${icon('flag')} Opstelling ${mmss(deployLeft(st))}</span>
         <span class="bt-mode">${waiting ? 'Wachten op de tegenstander' : this.manual ? 'Zet je regimenten klaar' : 'Automatisch'}</span>`;
     } else {
       const cap = st.cap > 0 && b.status !== 'done' && st.over == null ? ` · plein nog ${Math.ceil((FB.capMs - st.cap) / 1000)} s` : '';
-      mid = `<b>${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${b.status === 'done' ? 'Voorbij' : mmss(FB.maxMs - battleTime(st))}${cap}</span>
+      mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} ${b.status === 'done' ? 'Voorbij' : mmss(FB.maxMs - battleTime(st))}${cap}</span>
         <span class="bt-mode">${this.manual ? 'Jij voert het bevel' : 'Automatisch'}</span>`;
     }
     setHTML(this.top, `${side(0)}<div class="bt-mid">${mid}</div>${side(1)}`);
@@ -704,6 +713,7 @@ export class BattleView {
     const bounty = won ? resPills(r.bounty) : '';
     const practice = this.b.kind === 'practice' || r.practice;
     const raid = this.b.kind === 'raid' || r.raid;
+    if (this.b.kind === 'friendly' || r.friendly) { this.showFriendlyResult(won); return; }
     const text = raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
       : this.b.kind === 'field'
@@ -718,6 +728,34 @@ export class BattleView {
       ${loot ? `<dt>${this.b.role === 'att' ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
       <div class="bt-ask-btns">${r.replay ? `<button class="btn primary" data-bact="replay" data-id="${r.replay}">${icon('play')} Bekijk de replay</button>` : ''}${practice ? `<button class="btn primary" data-bact="again">${icon('swords')} Nog eens</button>` : raid ? '' : `<button class="btn${r.replay ? '' : ' primary'}" data-bact="reports">${icon('scroll')} Rapport</button>`}<button class="btn${raid ? ' primary' : ''}" data-bact="close">Sluiten</button></div></div>`;
+    this.resultEl.hidden = false;
+    if (won && this.view.cam) { const c = this.view.cam; for (let i = 0; i < 4; i++) setTimeout(() => this.view.particles.confetti(c.x + (i - 1.5) * 80, c.y - 60, 40), i * 250); }
+  }
+
+  // einde van een vriendschappelijke slag: de uitslag, beide legers, en wat de automatische slag gezegd had
+  showFriendlyResult(won) {
+    const r = this.b.result; const att = this.b.role === 'att';
+    const cnt = (o) => Object.values(o || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0);
+    // kort: '55 van 60 gesneuveld' en per soort op één regel
+    const lost = (who, role, o, n) => {
+      const parts = Object.entries(o || {}).filter(([, k]) => k > 0).map(([k, m]) => `${m} ${esc(UNITS[k] ? UNITS[k].name.toLowerCase() : k)}`);
+      return `<div class="bt-fside"><b>${esc(who)}</b> <span class="muted">(${role})</span>: <b>${cnt(o)} van ${n}</b> gesneuveld${parts.length ? `<div class="small muted">${parts.join(' · ')}</div>` : ''}</div>`;
+    };
+    const other = esc(att ? r.def : r.att);
+    const text = `${r.retreat ? 'De aanvaller trok zich terug. ' : ''}${att ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : `${other} brak door je verdediging.`)}`;
+    const p = r.pred;
+    const pred = p ? `<div class="bt-pred">${icon('hourglass')} <span><b>Automatisch berekend</b> (zoals een echte aanval die niemand zelf bestuurt) had
+      <b>${p.attWins ? 'de aanvaller' : 'de verdediger'}</b> gewonnen: ${esc(r.att)} −${cnt(p.attLost)} van ${r.attN}, ${esc(r.def)} −${cnt(p.defLost)} van ${r.defN}.
+      ${p.attWins === r.attWins ? 'Zelfde winnaar als hier.' : '<b>Een andere winnaar dan hier!</b>'}</span></div>` : '';
+    const again = r.players ? `<button class="btn primary" data-bact="rematch">${icon('swords')} Nog eens</button><button class="btn" data-bact="swap">${icon('shield')} Wissel van kant</button>` : '';
+    this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
+      <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
+      <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
+      <p class="small muted" style="margin:0">Vriendschappelijke slag tegen ${other}: niemand verliest echt troepen of grondstoffen.${r.auto ? ' Niemand keek nog mee: de rest van de slag werd automatisch uitgerekend.' : ''}</p>
+      <p>${text}</p>
+      ${lost(r.att, 'aanvaller', r.attLost, r.attN)}${lost(r.def, 'verdediger', r.defLost, r.defN)}
+      ${pred}
+      <div class="bt-ask-btns">${again}<button class="btn" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
     if (won && this.view.cam) { const c = this.view.cam; for (let i = 0; i < 4; i++) setTimeout(() => this.view.particles.confetti(c.x + (i - 1.5) * 80, c.y - 60, 40), i * 250); }
   }
