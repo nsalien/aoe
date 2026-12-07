@@ -478,7 +478,12 @@ Daarom:
   `babylonWonder` ziggurat met hangende tuinen, `yamatoWonder` pagode (2/3/5 verdiepingen) met torii, `persiaWonder` koepelpaleis
   met minaretten en tuin; gedeeld plein `wonderPlaza`. Zonder volk: het oude plein met de obelisk (`monument` + `monumentYard`).
   De boerderij is ook 3D (akker met ruggen, graan, hek; de wieken van het molentje
-  tekent `drawOverlay3d` via het anker `blades`). Kameel en strijdwagen zijn nog getekend.
+  tekent `drawOverlay3d` via het anker `blades`).
+  **Kameel en strijdwagen** zijn 3D-figuren (`figmodels.js`: `camel` = soort `k`, `chariot` = soort `w`; materiaal `fur` = vacht).
+  Kameel: dromedaris in telgang, kleed in teamkleur met kwasten, zadel, zadeltassen, halster; ruiter `look: 'camel'` (hoofddoek)
+  met speer en schild, zittend met `straddle` (breder). Strijdwagen: twee paarden met `span: true` (`horse()` tekent dan kleed,
+  borstriem, jukkussen en pluim i.p.v. zadel en geeft `bit` terug voor de teugels), wagen met zespakige wielen en een menner
+  `look: 'nemes'` met boog. Tekenen in `figures.js` (`camel`/`chariot`, schaal `C3D`/`K3D`), terugval de oude tekening; beide in `ATK_KINDS`.
   **Olifant en stormram** zijn 3D-figuren (`figmodels.js`: `elephant` = soort `e`, `ram` = soort `r`; materiaal `hide` in
   `render3d.js` = olifantenhuid met fijne rimpels). Olifant: kleed en kopkleed in teamkleur met goud, slagtanden, torentje met
   een boogschutter en een mahout (gewone `person` via `at()` = verschoven scène); lopen = één poot tegelijk, aanval
