@@ -1213,6 +1213,8 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Gemeten (container zonder GPU): pc alle 3D klaar 6,9 → 4,6 s bij een koude start; gsm (4x trager) 13,4-14,7 → 12,9-13,9 s;
     beeldsnelheid gelijk (verschillen binnen de ruis), geen haperingen meer door het wisselen van scherpe beelden.
     Nagekeken: pc, gsm rechtop (iPhone, Pixel) en liggend, wereldkaart, oefenslag, avond en nacht (vensters op hun plaats).
+    Daarna gevraagd: "Kameel en strijdwagen moet ook mooi zijn. Daarna pushen" → beide als 3D-figuur (zie CLAUDE.md), met
+    aanvalsbeweging (speerstoot, boogschot). Gepusht zonder nieuwsartikel (de gebruiker vroeg eerst 'geen update op de website').
 
 ## 8. Bekende beperkingen en ideeën
 
