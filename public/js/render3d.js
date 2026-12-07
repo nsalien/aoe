@@ -600,6 +600,15 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 2;
   },
+  // vacht (kameel, paard): zachte vlekken, fijne haren die naar onder lopen en een satijnen glans
+  fur(m, p, n, u, v) {
+    const c = m.c || [0.62, 0.48, 0.32];
+    const h = vnoise(u * 220, v * 40, 71);
+    const k = (0.93 + 0.1 * fbm(p[0] * 9 + p[1] * 5, p[2] * 9, 72)) * (0.975 + 0.045 * h);
+    bmp[0] = (h - 0.5) * 0.05;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 4;
+  },
   // leer: warme kleur met vlekjes en fijne nerf
   hide(m, p) { // olifantenhuid: grijs, met fijne rimpels rondom (op de hoogte) en vlekkerig
     const c = m.c || [0.52, 0.5, 0.48];

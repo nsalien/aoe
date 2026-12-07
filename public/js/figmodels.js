@@ -158,6 +158,23 @@ function head(s, L, hz, skin, capped = false) {
   if (L.look === 'lionguard') { s.cyl(0, 0, 0.037, hz, hz + 0.075, cloth('#244e8f')); s.cyl(0, 0, 0.039, hz + 0.004, hz + 0.014, metal('#e0b23a')); return; }
   if (L.look === 'immortal') { s.cyl(0, 0, 0.038, hz + 0.005, hz + 0.05, cloth('#e8dcc0')); s.cyl(0, 0, 0.04, hz + 0.02, hz + 0.03, cloth('#1f9a9a')); return; }
   if (L.look === 'peltast') { s.ell(0, 0, hz + 0.012, 0.039, 0.037, 0.038, cloth('#7a5129')); return; }
+  if (L.look === 'camel') { // kamelenruiter: blauwe hoofddoek met een gouden band, de doek hangt in de nek
+    const sc = cloth('#2f6fb5');
+    s.ell(-0.004, 0, hz + 0.014, 0.043, 0.041, 0.043, sc, hz - 0.012);
+    s.ell(0.0, 0, hz + 0.02, 0.0445, 0.0425, 0.007, { k: 'gold' });
+    s.ell(-0.032, 0, hz - 0.028, 0.02, 0.04, 0.05, cloth('#2a5f9c'));
+    for (const side of [1, -1]) s.ell(-0.006, side * 0.036, hz - 0.03, 0.02, 0.012, 0.04, sc);
+    return;
+  }
+  if (L.look === 'nemes') { // wagenmenner: gestreepte hoofddoek (blauw en goud) met slippen op de borst
+    const nm = { k: 'cloth', c: rgb('#2a5fa8'), c2: rgb('#d9b04a'), sw: 0.011, vert: true };
+    s.ell(-0.006, 0, hz + 0.014, 0.044, 0.043, 0.044, nm, hz - 0.006);
+    s.ell(-0.03, 0, hz - 0.03, 0.022, 0.04, 0.05, nm);
+    for (const side of [1, -1]) s.cap([0.0, side * 0.042, hz - 0.01], [0.022, side * 0.034, hz - 0.075], 0.013, nm);
+    s.ell(0.0, 0, hz + 0.006, 0.045, 0.044, 0.006, { k: 'gold' });
+    s.ell(0.044, 0, hz + 0.03, 0.007, 0.006, 0.01, { k: 'gold' }); // uraeus
+    return;
+  }
   if (L.look === 'mahout') { s.ell(0, 0, hz + 0.022, 0.043, 0.041, 0.034, cloth('#efe6d2')); s.ell(0.01, 0, hz + 0.03, 0.044, 0.042, 0.012, cloth('#d0a63a')); return; }
   if (L.helmet) {
     s.ell(0, 0, hz + 0.006, 0.041, 0.039, 0.04, metal(L.helmet), hz - 0.004);
@@ -199,7 +216,8 @@ export function person(s, L, mode, f, seated = null) {
     const ph = side * sw;
     const hip = [0, side * 0.028, hipZ];
     if (seated) {
-      const knee = [0.06, side * 0.075, hipZ - 0.02]; const foot = [0.045, side * 0.08, hipZ - 0.13];
+      const wy = L.straddle || 0.075; // hoe breed de benen uiteen (op een kameel breder)
+      const knee = [0.06, side * wy, hipZ - 0.02]; const foot = [0.045, side * (wy + 0.005), hipZ - 0.13];
       s.cap(hip, knee, 0.021, cloth(pants)); s.cap(knee, foot, 0.018, plain(boots));
       continue;
     }
@@ -249,6 +267,11 @@ export function person(s, L, mode, f, seated = null) {
   if (L.look === 'noble') { s.ell(-0.035, 0, hipZ + 0.06, 0.018, 0.065, 0.1, cloth('#5b2a7a')); s.ell(0.006, 0, hipZ + 0.03, 0.05, 0.062, 0.012, { k: 'gold' }); }
   if (L.look === 'hoplite') s.ell(0.006, 0, hipZ + 0.09, 0.048, 0.06, 0.07, metal('#c8963e'));
   if (L.look === 'samurai') s.ell(0.006, 0, hipZ + 0.08, 0.05, 0.062, 0.085, plain('#7a1f1f', true));
+  if (L.look === 'nemes') { // blote borst met een brede halskraag (goud en blauw) en een witte schort
+    s.ell(0.004, 0, shZ - 0.012, 0.046, 0.066, 0.022, { k: 'gold' }, shZ - 0.03);
+    s.ell(0.006, 0, shZ - 0.016, 0.046, 0.066, 0.014, cloth('#2a5fa8'), shZ - 0.03);
+    if (!seated) s.ell(0, 0, hipZ - 0.0, 0.058, 0.066, 0.05, cloth('#f1ebdc'));
+  }
   if (L.team && !L.barb && L.weapon && L.weapon !== 'tool') s.ell(0.036, 0, hipZ + 0.08, 0.016, 0.03, 0.085, cloth(L.team));
   if (L.armor) for (const side of [1, -1]) {
     s.ell(0, side * 0.062, shZ, L.plate ? 0.032 : 0.026, L.plate ? 0.026 : 0.02, L.plate ? 0.022 : 0.018, metal(L.plate ? '#cfd6de' : '#9aa3ad'));
@@ -495,11 +518,25 @@ export function horse(s, L, mode, f) {
   s.cap([-0.23, 0, bz - 0.04], [-0.245 + tw, tw, bz - 0.15], 0.017, cloth(hair));
   // hoofdstel en teugels (naar de handen van de ruiter)
   const lth = leather('#2e1d10');
+  const bit = [0.3, 0.031, bz + 0.1 + nod];
   s.cap([0.29, 0.03, bz + 0.105 + nod], [0.29, -0.03, bz + 0.105 + nod], 0.004, lth); // neusriem
   s.cap([0.24, 0.035, bz + 0.13 + nod], [0.21, 0.03, bz + 0.2 + nod], 0.004, lth); // wangriem
   s.ell(0.3, 0.031, bz + 0.1 + nod, 0.005, 0.004, 0.005, metal('#c9a23a')); // bit
-  s.cap([0.3, 0.033, bz + 0.1 + nod], [0.08, 0.045, bz + 0.2], 0.0028, lth); // teugel
+  if (!L.span) s.cap([0.3, 0.033, bz + 0.1 + nod], [0.08, 0.045, bz + 0.2], 0.0028, lth); // teugel
   const hk = L.kit || '';
+  if (L.span) { // paard voor een strijdwagen: kleed, borstriem, jukkussen en een pluim in de teamkleur, geen zadel
+    const team = L.team || '#c0392b';
+    s.ell(-0.02, 0, bz + 0.012, 0.13, 0.08, 0.078, cloth(team), bz - 0.03);
+    s.ell(-0.02, 0, bz - 0.03, 0.123, 0.077, 0.008, { k: 'gold' }); // gouden zoom
+    for (let i = 0; i < 6; i++) s.ell(-0.12 + i * 0.04, 0.078, bz - 0.045, 0.007, 0.007, 0.009, cloth(shade(team, -0.25))); // kwastjes
+    s.ell(0.13, 0, bz + 0.0, 0.05, 0.078, 0.022, leather('#4a2e18')); // borstriem
+    s.ell(0.155, 0.04, bz - 0.005, 0.012, 0.012, 0.012, { k: 'gold' }); // schijf op de borstriem
+    s.ell(0.09, 0, bz + 0.085, 0.04, 0.05, 0.022, leather('#5a3a1e')); // jukkussen op de schoft
+    s.ell(0.205, 0, bz + 0.212 + nod, 0.009, 0.009, 0.008, { k: 'gold' }); // houder van de pluim, tussen de oren
+    s.cap([0.204, 0, bz + 0.22 + nod], [0.19, 0, bz + 0.27 + nod], 0.009, cloth(team));
+    s.ell(0.186, 0, bz + 0.282 + nod, 0.014, 0.012, 0.022, cloth(shade(team, 0.2)));
+    return { bit, bz };
+  }
   if (L.armor && L.team) {
     s.ell(0, 0, bz - 0.01, 0.19, 0.082, 0.085, cloth(L.team), bz - 0.1);
     s.ell(0.12, 0, bz + 0.0, 0.08, 0.075, 0.085, cloth(L.team), bz - 0.1);
@@ -519,6 +556,7 @@ export function horse(s, L, mode, f) {
   }
   // ruiter (niet bij een paard in de wei)
   if (!L.noRider) person(s, { ...L, horse: undefined }, mode === 'atk' ? 'atk' : 'idle', mode === 'atk' ? f : 0, bz + 0.05);
+  return { bit, bz };
 }
 
 // schaap: wollen lijf uit plukjes, donkere kop, dunne poten; graast met de kop omlaag
@@ -865,6 +903,173 @@ export function catapult(s, L, mode, f) {
   s.ell(-0.305, -0.116 + wave, 0.565, 0.02, 0.004, 0.02, { k: 'gold' });
 }
 
+// Kamelenruiter (Egyptenaren): een dromedaris met één bult, een lange gebogen hals, lange dunne poten met eeltknieën en
+// brede voeten; een kleed in de teamkleur met kwasten over de bult, een zadel met twee knoppen, gestreepte zadeltassen,
+// een halster met kwastjes en een halsband. De ruiter draagt een hoofddoek, een rond schild en een speer.
+// Lopen: telgang (de twee poten aan dezelfde kant samen), het lijf wiegt en de hals deint. Aanval: de ruiter stoot met de
+// speer, de kameel heft de kop.
+const K_HEAD = [0.03, 0.04, 0.03, 0.015, 0.0, -0.01, -0.005, 0.015];
+export function camel(s, L, mode, f) {
+  const a = (f / 8) * TAU;
+  const walk = mode === 'walk'; const atk = mode === 'atk';
+  const team = L.team || '#c0392b';
+  const coat = { k: 'fur', c: rgb('#c49a62') };
+  const coatL = { k: 'fur', c: rgb('#d3b07c') };
+  const coatD = { k: 'fur', c: rgb('#9c7442') };
+  const bob = walk ? Math.abs(Math.sin(a)) * 0.012 : 0;
+  const bz = 0.5 + bob;
+  // poten: voorpoot met 'knie' (pols) en eeltkussen, achterpoot met een sprong naar achter; brede platte voeten
+  for (const [lx, side, ph, hind] of [[0.15, 1, 0, false], [-0.17, 1, 0, true], [0.15, -1, Math.PI, false], [-0.17, -1, Math.PI, true]]) {
+    const q = a + ph;
+    const sw = walk ? Math.sin(q) * 0.075 : 0;
+    const lift = walk ? Math.max(0, Math.cos(q)) * 0.05 : 0;
+    const y = side * 0.056;
+    const top = [lx, y, bz - 0.045];
+    const foot = [lx + sw - lift * 0.3, y, 0.02 + lift];
+    const knee = hind ? [lx - 0.035 + sw * 0.45, y, 0.255 + lift * 0.7] : [lx + 0.012 + sw * 0.55, y, 0.23 + lift * 0.8];
+    if (hind) s.ell(lx + 0.005, y * 0.9, bz - 0.06, 0.07, 0.045, 0.1, coat); // dij
+    else s.ell(lx + 0.01, y * 0.9, bz - 0.07, 0.045, 0.04, 0.08, coat); // schouder en opperarm
+    s.cap(top, knee, hind ? 0.026 : 0.024, coat);
+    s.cap(knee, foot, 0.0145, coatL);
+    s.ell(knee[0], knee[1], knee[2], 0.022, 0.021, 0.024, coatD); // knobbelige knie met eelt
+    s.ell(foot[0], foot[1], foot[2] + 0.02, 0.016, 0.016, 0.016, coatL); // kogel
+    s.ell(foot[0] + 0.014, foot[1], foot[2], 0.036, 0.028, 0.016, plain('#6e5238')); // brede voet
+  }
+  // romp: borst, buik, achterhand en het eeltkussen onder de borst
+  s.ell(0, 0, bz, 0.2, 0.098, 0.1, coat);
+  s.ell(0.12, 0, bz - 0.005, 0.1, 0.094, 0.11, coat);
+  s.ell(-0.15, 0, bz + 0.012, 0.1, 0.084, 0.1, coat);
+  s.ell(0.0, 0, bz - 0.06, 0.17, 0.084, 0.055, coatL);
+  s.ell(0.13, 0, bz - 0.108, 0.04, 0.04, 0.022, coatD);
+  // bult
+  s.ell(-0.02, 0, bz + 0.085, 0.12, 0.072, 0.11, coat);
+  // staart met een pluim
+  const tw = walk ? Math.sin(a) * 0.015 : 0;
+  s.cap([-0.245, 0, bz + 0.04], [-0.27, tw * 0.5, bz - 0.08], 0.011, coat);
+  s.cap([-0.27, tw * 0.5, bz - 0.08], [-0.275, tw, bz - 0.15], 0.009, coatD);
+  s.ell(-0.276, tw, bz - 0.165, 0.011, 0.011, 0.024, plain('#4a3420'));
+  // kleed in de teamkleur over de bult, met een gouden zoom en kwasten
+  const kz = bz + 0.03;
+  s.ell(-0.02, 0, kz, 0.135, 0.108, 0.15, cloth(team), bz - 0.055);
+  s.ell(-0.02, 0, kz, 0.138, 0.11, 0.152, cloth(shade(team, -0.3)), bz - 0.07); // donkere rand onderaan
+  s.ell(-0.02, 0, bz - 0.07, 0.127, 0.101, 0.008, { k: 'gold' });
+  for (let i = 0; i < 7; i++) {
+    const x = -0.12 + i * 0.033; const y = 0.101 * Math.sqrt(Math.max(0, 1 - ((x + 0.02) / 0.127) ** 2));
+    s.cap([x, y, bz - 0.075], [x, y + 0.003, bz - 0.1], 0.006, { k: 'gold' });
+    s.ell(x, y + 0.004, bz - 0.108, 0.011, 0.011, 0.014, cloth(i % 2 ? '#e0b23a' : shade(team, 0.2)));
+  }
+  s.ell(-0.02, 0.105, bz + 0.02, 0.03, 0.008, 0.03, { k: 'gold' }); // medaillon
+  s.ell(-0.02, 0.11, bz + 0.02, 0.016, 0.006, 0.016, plain(shade(team, 0.35)));
+  // zadel bovenop de bult: kussen, een voorste en achterste knop
+  const sz0 = bz + 0.185;
+  s.ell(-0.02, 0, sz0, 0.09, 0.075, 0.03, leather('#6b3e1e'));
+  s.ell(-0.02, 0, sz0 + 0.012, 0.075, 0.066, 0.022, cloth('#e8d6a8'));
+  for (const [x, h] of [[0.06, 0.08], [-0.105, 0.065]]) {
+    s.cap([x, 0, sz0], [x + (x > 0 ? 0.012 : -0.012), 0, sz0 + h], 0.011, wood('#5c3b1f'));
+    s.ell(x + (x > 0 ? 0.014 : -0.014), 0, sz0 + h + 0.006, 0.016, 0.016, 0.016, { k: 'gold' });
+  }
+  // gestreepte zadeltassen aan beide kanten, achter het zadel
+  for (const side of [1, -1]) {
+    s.ell(-0.13, side * 0.104, bz + 0.07, 0.05, 0.026, 0.055, { k: 'cloth', c: rgb('#8a2f25'), c2: rgb('#e3c27a'), sw: 0.018, vert: true });
+    s.cap([-0.13, side * 0.07, bz + 0.15], [-0.13, side * 0.104, bz + 0.12], 0.005, leather('#3a2414'));
+  }
+  // hals: van de schoft eerst naar voren en omlaag, dan omhoog naar de kop
+  const nod = (walk ? Math.sin(a * 2) * 0.012 : 0) + (atk ? K_HEAD[f] : 0);
+  const N = [[0.18, 0, bz + 0.03], [0.29, 0, bz - 0.005 + nod * 0.4], [0.37, 0, bz + 0.08 + nod * 0.8], [0.395, 0, bz + 0.2 + nod]];
+  const NR = [0.062, 0.046, 0.038, 0.034];
+  for (let i = 0; i < N.length - 1; i++) s.cap(N[i], N[i + 1], NR[i + 1], coat);
+  s.ell(0.27, 0, bz - 0.03 + nod * 0.4, 0.06, 0.045, 0.05, coat); // keel
+  // kop: lange snuit met een hangende lip, zware oogleden, kleine oren
+  const hx = 0.41; const hz = bz + 0.235 + nod;
+  s.ell(hx, 0, hz, 0.046, 0.034, 0.04, coat);
+  s.cap([hx + 0.02, 0, hz - 0.006], [hx + 0.1, 0, hz - 0.032], 0.026, coat);
+  s.ell(hx + 0.108, 0, hz - 0.048, 0.022, 0.022, 0.013, coatD); // onderlip
+  s.ell(hx + 0.115, 0, hz - 0.03, 0.02, 0.024, 0.018, coatL); // bovenlip
+  for (const side of [1, -1]) {
+    s.ell(hx + 0.016, side * 0.03, hz + 0.008, 0.009, 0.006, 0.008, plain(DARK)); // ogen
+    s.cap([hx + 0.006, side * 0.031, hz + 0.02], [hx + 0.028, side * 0.03, hz + 0.018], 0.006, coatD); // ooglid
+    s.cap([hx - 0.03, side * 0.022, hz + 0.025], [hx - 0.045, side * 0.03, hz + 0.05], 0.008, coatD); // oren
+    s.ell(hx + 0.122, side * 0.012, hz - 0.024, 0.004, 0.004, 0.005, plain('#2a1a10')); // neusgaten
+  }
+  // halster met kwastjes in de teamkleur, en een halsband met een bel
+  const lth = leather('#3a2414');
+  s.ell(hx + 0.06, 0, hz - 0.018, 0.012, 0.03, 0.03, lth);
+  s.ell(hx - 0.012, 0, hz + 0.005, 0.01, 0.038, 0.044, lth);
+  for (const side of [1, -1]) s.ell(hx + 0.035, side * 0.03, hz - 0.045, 0.008, 0.008, 0.016, cloth(team));
+  s.ell(0.33, 0, bz + 0.03 + nod * 0.6, 0.04, 0.05, 0.01, cloth(team));
+  s.ell(0.345, 0.0, bz - 0.005 + nod * 0.6, 0.014, 0.014, 0.018, metal('#c9a23a')); // bel
+  // touw van de halster naar de hand van de ruiter
+  s.cap([hx + 0.04, 0.03, hz - 0.035], [0.06, 0.05, sz0 + 0.12], 0.0028, plain('#7a5a34'));
+  // ruiter op het zadel
+  person(at(s, -0.02, 0, 0), { team, body: '#d3bd92', leg: '#c9b184', weapon: 'spear', look: 'camel', skin: 2, straddle: 0.105 }, atk ? 'atk' : 'idle', atk ? f : 0, sz0 + 0.01);
+}
+
+// Strijdwagen (Egyptenaren): twee vossen in een span (kleed, borstriem en pluim in de teamkleur), een lichte wagen met de
+// as achteraan en twee wielen met zes spaken, beschilderde zijwanden met goud, een boogkoker en een pijlkoker opzij, en een
+// wagenmenner met een gestreepte hoofddoek die met de boog schiet (de teugels om zijn middel, zoals bij de Egyptenaren).
+// Rijden: de paarden draven, de wielen draaien. Aanval: de paarden staan, de menner schiet.
+export function chariot(s, L, mode, f) {
+  const walk = mode === 'walk'; const atk = mode === 'atk';
+  const team = L.team || '#c0392b';
+  const timber = wood('#7a5129'); const timberD = wood('#5a3a1e');
+  // paarden: een ietsje verschillend in kleur en stap
+  const hx = 0.14;
+  const bits = [];
+  for (const [side, coat, df] of [[-1, '#6e4426', 1], [1, '#8a5832', 0]]) {
+    const r = horse(at(s, hx, side * 0.088, 0), { horse: coat, team, span: true, noRider: true }, atk ? 'idle' : mode, (f + df) & 7);
+    bits.push([r.bit[0] + hx, r.bit[1] + side * 0.088, r.bit[2]]);
+  }
+  // juk over de schoft en de dissel die van onder de wagen naar het juk loopt
+  const yx = hx + 0.09; const yz = 0.43;
+  s.cap([yx, -0.15, yz - 0.01], [yx, 0.15, yz - 0.01], 0.009, timberD);
+  for (const y of [-0.15, 0.15]) s.ell(yx, y, yz - 0.01, 0.012, 0.012, 0.012, { k: 'gold' });
+  s.cap([-0.24, 0, 0.2], [-0.04, 0, 0.21], 0.011, timber);
+  s.cap([-0.04, 0, 0.21], [yx, 0, yz - 0.02], 0.01, timber);
+  // wielen: zes spaken, velg met ijzeren band, gouden naaf (achteraan aan de wagen)
+  const ax = -0.3; const R = 0.13; const wz = R;
+  const spin = walk ? (f / 8) * (Math.PI / 3) : 0;
+  for (const side of [1, -1]) {
+    const wy = side * 0.165;
+    for (let k = 0; k < 6; k++) {
+      const an = spin + (k / 6) * TAU;
+      s.cap([ax, wy, wz], [ax + Math.cos(an) * R * 0.9, wy, wz + Math.sin(an) * R * 0.9], 0.0065, wood('#8a6238'));
+    }
+    for (let k = 0; k < 16; k++) {
+      const a0 = (k / 16) * TAU; const a1 = ((k + 1) / 16) * TAU;
+      s.cap([ax + Math.cos(a0) * R, wy, wz + Math.sin(a0) * R], [ax + Math.cos(a1) * R, wy, wz + Math.sin(a1) * R], 0.011, timberD);
+      s.cap([ax + Math.cos(a0) * (R + 0.008), wy, wz + Math.sin(a0) * (R + 0.008)], [ax + Math.cos(a1) * (R + 0.008), wy, wz + Math.sin(a1) * (R + 0.008)], 0.005, metal('#6e747c'));
+    }
+    s.cap([ax, wy - 0.02, wz], [ax, wy + 0.02, wz], 0.017, { k: 'gold' }); // naaf
+  }
+  s.cap([ax, -0.17, wz], [ax, 0.17, wz], 0.009, timberD); // as
+  // wagenbak: vloer, voorwand en zijwanden in de teamkleur met gouden randen
+  const x0 = -0.37; const x1 = -0.17; const fz = 0.2;
+  s.box(x0, -0.11, fz - 0.02, x1, 0.11, fz + 0.005, timberD);
+  s.box(x1 - 0.015, -0.11, fz, x1, 0.11, fz + 0.16, { k: 'leather', c: rgb(shade(team, -0.1)) });
+  for (const side of [1, -1]) {
+    const y0 = side > 0 ? 0.097 : -0.11; const y1 = side > 0 ? 0.11 : -0.097;
+    s.box(x0 + 0.02, y0, fz, x1, y1, fz + 0.11, { k: 'leather', c: rgb(team) });
+    s.cap([x0 + 0.01, side * 0.106, fz + 0.1], [x1 + 0.005, side * 0.106, fz + 0.16], 0.008, { k: 'gold' }); // bovenrand loopt op naar voren
+    s.cap([x0 + 0.02, side * 0.106, fz + 0.005], [x0 + 0.01, side * 0.106, fz + 0.1], 0.007, { k: 'gold' });
+  }
+  s.cap([x1, -0.11, fz + 0.16], [x1, 0.11, fz + 0.16], 0.008, { k: 'gold' });
+  s.ell(x1 + 0.002, 0.0, fz + 0.09, 0.006, 0.04, 0.04, { k: 'gold' }); // zonneschijf op de voorwand
+  s.ell(x1 + 0.004, 0.0, fz + 0.09, 0.005, 0.024, 0.024, plain(shade(team, 0.35)));
+  for (const y of [-0.06, 0.06]) s.ell(-0.29, y, fz + 0.115, 0.006, 0.006, 0.006, { k: 'gold' });
+  s.ell(-0.27, 0.113, fz + 0.055, 0.03, 0.005, 0.03, { k: 'gold' }); // medaillon opzij
+  s.ell(-0.27, 0.117, fz + 0.055, 0.017, 0.004, 0.017, plain(shade(team, 0.35)));
+  // boogkoker en pijlkoker schuin aan de zijwand
+  s.cap([-0.205, 0.122, fz + 0.15], [-0.34, 0.124, fz + 0.03], 0.02, leather('#7a4a24'));
+  for (const t of [0.25, 0.7]) s.cap([-0.205 - 0.135 * t, 0.123, fz + 0.15 - 0.12 * t], [-0.205 - 0.135 * t - 0.008, 0.123, fz + 0.15 - 0.12 * t - 0.007], 0.022, { k: 'gold' });
+  s.cap([-0.19, 0.13, fz + 0.17], [-0.25, 0.132, fz + 0.04], 0.014, leather('#5a3a1e'));
+  for (const [dx, dz, c] of [[0, 0, '#efe7d6'], [0.008, -0.006, '#d24a3a'], [-0.007, 0.004, '#efe7d6']]) s.cap([-0.19 + dx, 0.13, fz + 0.17 + dz], [-0.18 + dx, 0.131, fz + 0.2 + dz], 0.004, plain(c));
+  // wagenmenner: staat in de bak en schiet met de boog
+  const px = -0.27;
+  person(at(s, px, 0, fz), { team, body: '#b87a4c', leg: '#efe6d0', weapon: 'bow', look: 'nemes', skin: 2 }, atk ? 'atk' : 'idle', atk ? f : 0);
+  // teugels van de bitten naar zijn middel
+  for (const b of bits) s.cap(b, [px + 0.05, b[1] > 0 ? 0.04 : -0.04, fz + 0.235], 0.0028, leather('#2e1d10'));
+}
+
 // de opties van de getekende figuur → een scène
 export function figureScene(kind, L, mode, f) {
   const s = new Scene();
@@ -874,6 +1079,8 @@ export function figureScene(kind, L, mode, f) {
   else if (kind === 'e') elephant(s, L, mode, f);
   else if (kind === 'r') ram(s, L, mode, f);
   else if (kind === 'c') catapult(s, L, mode, f);
+  else if (kind === 'k') camel(s, L, mode, f);
+  else if (kind === 'w') chariot(s, L, mode, f);
   else person(s, L, mode, f);
   return s;
 }
@@ -888,4 +1095,6 @@ export const GALLERY = [
   ['olifant', () => figureScene('e', { team: '#c0392b' }, 'walk', 2), { ground: false, scale: 4, show: 2, fill: 0.5, ao: 3 }],
   ['ram', () => figureScene('r', { team: '#c0392b' }, 'idle', 0), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
   ['katapult', () => figureScene('c', { team: '#c0392b' }, 'idle', 0), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
+  ['kameel', () => figureScene('k', { team: '#c0392b' }, 'walk', 2), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
+  ['strijdwagen', () => figureScene('w', { team: '#c0392b' }, 'walk', 2), { ground: false, scale: 4, show: 3, fill: 0.5, ao: 3 }],
 ];

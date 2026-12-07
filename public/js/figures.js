@@ -99,11 +99,11 @@ const frameOf = (phase) => {
 };
 // Welke eenheden een aanvalsbeweging hebben, en in welke houding ze wachten op hun volgende slag of schot
 // (zwaard omhoog, speer naar achter, boog helemaal aangespannen).
-const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult']);
+const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult', 'camel', 'chariot']);
 export const hasAttackAnim = (k) => ATK_KINDS.has(k);
 // (ram: stam naar achter getrokken; olifant: kop en slurf omhoog)
-export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' ? 0.9
-  : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' ? 0.6
+export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' || k === 'chariot' ? 0.9
+  : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' || k === 'camel' ? 0.6
     : k === 'ram' ? 0.55 : k === 'catapult' ? 0.75 : 0.8);
 
 // mode en beeld van een figuur. o.attack = fase in de aanvalscyclus (0..1, 0 = de slag of het schot): dan 'atk'.
@@ -1052,15 +1052,25 @@ function drawElephant(c, o, mode, f) {
   c.fillStyle = '#e8dcc0'; c.fillRect(5.4, by - 8, 2.6, 3.4);
 }
 
+// kameel en strijdwagen: 3D-model (figmodels.js), anders de getekende versie (de kameel iets kleiner: hij is hoog)
+const K3D = 1.05; const C3D = 0.95;
 export function camel(ctx, x, y, o = {}) {
   const s = sz(o);
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill();
+  const [m3, f3i] = modeOf(o);
+  const s3 = s * C3D;
+  const f3 = S3.getFig('k', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3));
+  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); return; }
   const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
   blit(ctx, sprite(`k|${mode}${f}|${R}|${o.team || ''}`, R, C_BOX, (c) => drawCamel(c, o, mode, f), [-11, 12]), C_BOX, x, y, s);
 }
 export function chariot(ctx, x, y, o = {}) {
   const s = sz(o);
   ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x, y, 13 * s, 3 * s, 0, 0, TAU); ctx.fill();
+  const [m3, f3i] = modeOf(o);
+  const s3 = s * K3D;
+  const f3 = S3.getFig('w', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3));
+  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); return; }
   const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
   blit(ctx, sprite(`w|${mode}${f}|${R}|${o.team || ''}`, R, W_BOX, (c) => drawChariot(c, o, mode, f), [-14, 14]), W_BOX, x, y, s);
 }
