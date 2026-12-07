@@ -425,6 +425,7 @@ function battleView() {
   if (!battle) {
     battle = new BattleView({
       now: () => app.now(), get, post, toast, unitThumb: UI.unitThumb, practice: (role) => startPractice(role),
+      friendly: (to, role) => challengeFriendly(to, role),
       openReports: () => openModal('reports'), openReplay: (id) => openReplay(id),
       onClose: () => { renderAlert(); setTimeout(refresh, 400); },
     });
@@ -470,6 +471,7 @@ function handleBattles(data, first) {
     const prev = knownBattles.get(b.id);
     knownBattles.set(b.id, b.status);
     const mine = b.role === 'att' ? b.attMode : b.defMode;
+    if (b.kind === 'friendly') { friendlyNews(b, prev, mine, first); continue; }
     if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
     if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
     else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
@@ -483,7 +485,88 @@ function handleBattles(data, first) {
   const ask = $('#battleAsk');
   if (ask && !ask.hidden && ask.dataset.id !== 'raid') {
     const b = (data.battles || []).find((x) => x.id === Number(ask.dataset.id));
-    if (!b || b.status !== 'choose') hideAsk();
+    if (!b || b.status !== (b.kind === 'friendly' ? 'invite' : 'choose')) hideAsk();
+  }
+  // Team-venster open: de openstaande uitdagingen bijwerken
+  const fa = $('#friendlyAsk');
+  if (fa) setHTML(fa, UI.friendlyAskHtml(app));
+}
+
+// ---------- vriendschappelijke slag (clanleden dagen elkaar uit; zonder gevolgen) ----------
+const askedFriendly = new Set();
+function friendlyNews(b, prev, mine, first) {
+  const other = b.role === 'att' ? b.defName : b.attName;
+  if (b.status === 'invite') {
+    // je wordt uitgedaagd (je hebt nog geen keuze): één keer het venster, daarna via de balk bovenaan of het Team-venster
+    if (mine || b.chooseUntil <= app.now()) return;
+    const shown = !askedFriendly.has(b.id) && offerFriendly(b);
+    if (shown) askedFriendly.add(b.id);
+    else if (!prev && !first) toast(`${other} daagt je uit voor een vriendschappelijke slag!`, '', 'swords');
+    return;
+  }
+  if (b.status === 'live' && prev !== 'live') {
+    if (mine === 'manual' && !inLiveBattle()) { closeModal(); openBattle(b.id); }
+    else if (prev === 'invite' && !first) toast(`${other} aanvaardde de uitdaging: de slag bij ${b.title} is bezig. Klik bovenaan om mee te ${mine === 'manual' ? 'doen' : 'kijken'}.`, '', 'swords');
+    return;
+  }
+  if (b.status !== 'done' || !prev || prev === 'done' || !b.result || first) return;
+  const r = b.result;
+  if (r.declined && mine) toast(`${other} weigerde je uitdaging.`, '', 'swords');
+  else if (r.withdrawn && !mine) toast(`${other} trok de uitdaging in.`, '', 'swords');
+  else if (r.expired) toast(mine ? `${other} antwoordde niet op je uitdaging.` : `De uitdaging van ${other} is verlopen.`, '', 'hourglass');
+  else if (prev === 'live' && r.att && !(battle && battle.id === b.id && battle.resultShown)) { // (de uitslag niet al gezien)
+    toast(`Vriendschappelijke slag bij ${b.title}: ${r.attWins ? `${r.att} won` : `${r.def} hield stand`}.`, '', 'trophy');
+  }
+}
+
+// het venster 'X daagt je uit' (niet tijdens een slag en niet over een andere keuze heen); true = getoond
+function offerFriendly(b) {
+  if (inLiveBattle()) return false;
+  let el = $('#battleAsk');
+  if (el && !el.hidden && el.dataset.kind !== 'friendly') return false;
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'battleAsk'; el.className = 'bt-ask';
+    document.body.appendChild(el);
+  }
+  el.dataset.id = b.id; el.dataset.kind = 'friendly'; el.dataset.until = b.chooseUntil;
+  el.innerHTML = UI.friendlyInviteHtml(b, app.now());
+  el.hidden = false;
+  return true;
+}
+
+// een uitdaging die op jouw antwoord wacht
+const friendlyInvite = () => (app.data.battles || []).find((b) => b.kind === 'friendly' && b.status === 'invite' && !(b.role === 'att' ? b.attMode : b.defMode) && b.chooseUntil > app.now());
+
+async function challengeFriendly(to, role, el = null) {
+  if (el) el.disabled = true;
+  try {
+    const r = await post('/friendly/challenge', { to, role });
+    knownBattles.set(r.battle.id, 'invite');
+    toast(r.msg, 'ok', 'swords');
+    const d = el && el.closest('details'); if (d) d.open = false;
+    await refresh();
+  } catch (e) { toast(e.message, 'err', 'swords'); }
+  if (el) el.disabled = false;
+}
+
+async function answerFriendly(id, accept, mode) {
+  const btns = [...document.querySelectorAll(`[data-action="friendlyAnswer"][data-id="${id}"]`)];
+  for (const x of btns) x.disabled = true;
+  try {
+    const r = await post('/friendly/answer', { id, accept, mode });
+    const ask = $('#battleAsk');
+    if (ask && ask.dataset.kind === 'friendly' && Number(ask.dataset.id) === id) hideAsk();
+    knownBattles.set(id, r.battle.status);
+    if (r.battle.status === 'live') {
+      const mine = r.battle.role === 'att' ? r.battle.attMode : r.battle.defMode;
+      if (mine === 'manual') { closeModal(); openBattle(id, r.battle); }
+      else toast('De computer leidt je troepen. Klik bovenaan om mee te kijken of het over te nemen.', '', 'hourglass');
+    } else if (r.msg) toast(r.msg, 'ok', 'swords');
+    await refresh();
+  } catch (e) {
+    toast(e.message, 'err', 'swords');
+    for (const x of btns) x.disabled = false;
   }
 }
 
@@ -494,7 +577,7 @@ function showAsk(b) {
     el.id = 'battleAsk'; el.className = 'bt-ask';
     document.body.appendChild(el);
   }
-  el.dataset.id = b.id;
+  el.dataset.id = b.id; el.dataset.kind = b.kind;
   el.dataset.until = b.chooseUntil;
   el.innerHTML = askHtml(b, app.now());
   el.hidden = false;
@@ -635,7 +718,9 @@ function tick() {
     for (const el of ask.querySelectorAll('[data-askend]')) el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     if (now > until + 1500) { hideAsk(); refresh(); }
   }
-  if (tickN % 5 === 0 && (app.data.battles || []).some((b) => b.status !== 'done') && !inLiveBattle()) poll();
+  // een slag op komst: vaker peilen (ook als je wacht op het antwoord op je uitdaging; niet als je zelf nog moet antwoorden)
+  const waiting = (b) => b.status !== 'done' && !(b.status === 'invite' && !(b.role === 'att' ? b.attMode : b.defMode));
+  if (tickN % 5 === 0 && (app.data.battles || []).some(waiting) && !inLiveBattle()) poll();
   // legers die net aankwamen: even later opnieuw ophalen
   if (app.data.marches.some((m) => m.arriveAt <= now && m.arriveAt > now - 1000)) setTimeout(refresh, 1500);
 }
@@ -749,7 +834,7 @@ function renderAlert() {
     el.hidden = false;
     el.dataset.action = 'battleGo';
     el.dataset.id = lb.id;
-    setHTML(el, `${UI.icon('swords')} Veldslag bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''} — bekijken`);
+    setHTML(el, `${UI.icon('swords')} ${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''} — bekijken`);
     return;
   }
   const hostile = app.data.marches.filter((m) => !m.ally && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
@@ -759,6 +844,15 @@ function renderAlert() {
     el.hidden = false;
     el.dataset.action = 'raidAsk';
     setHTML(el, `${UI.icon('swords')} ${raid.n} barbaren vallen aan! Kies binnen <span data-end="${raid.at}">${fmtDuration(raid.at - app.now())}</span>`);
+    return;
+  }
+  // een clanlid daagt je uit (een echte aanval gaat voor)
+  const fr = !hostile.length && friendlyInvite();
+  if (fr) {
+    el.hidden = false;
+    el.dataset.action = 'friendlyShow';
+    el.dataset.id = fr.id;
+    setHTML(el, `${UI.icon('swords')} Uitdaging van ${UI.esc(fr.role === 'att' ? fr.defName : fr.attName)} — antwoorden · <span data-end="${fr.chooseUntil}">${fmtDuration(fr.chooseUntil - app.now())}</span>`);
     return;
   }
   if (!hostile.length) { el.hidden = true; return; }
@@ -779,14 +873,14 @@ function raidIncoming() {
 function offerRaid(raid) {
   if (inLiveBattle()) return;
   let el = $('#battleAsk');
-  if (el && !el.hidden && el.dataset.id !== 'raid') return; // eerst de andere keuze
+  if (el && !el.hidden && el.dataset.id !== 'raid' && el.dataset.kind !== 'friendly') return; // eerst de andere keuze
   if (!el) {
     el = document.createElement('div');
     el.id = 'battleAsk'; el.className = 'bt-ask';
     document.body.appendChild(el);
   }
   app.raidAsked = raid.start;
-  el.dataset.id = 'raid';
+  el.dataset.id = 'raid'; el.dataset.kind = 'raid';
   el.dataset.until = raid.at;
   el.innerHTML = UI.raidAskHtml(app.live, raid, app.now());
   el.hidden = false;
@@ -2040,6 +2134,13 @@ const actions = {
     if (t) { world.selected = { kind: 'town', obj: t }; renderPanel(); }
   },
   battleGo(el) { openBattle(Number(el.dataset.id)); },
+  friendlyChallenge(el) { challengeFriendly(Number(el.dataset.id), el.dataset.role, el); },
+  friendlyAnswer(el) { answerFriendly(Number(el.dataset.id), !!el.dataset.accept, el.dataset.mode || null); },
+  friendlyLater() { hideAsk(); toast('Antwoorden kan later via de balk bovenaan of in het Team-venster.', '', 'swords'); },
+  friendlyShow(el) {
+    const b = (app.data.battles || []).find((x) => x.id === Number(el.dataset.id) && x.status === 'invite');
+    if (b && !offerFriendly(b)) openModal('team');
+  },
   practice(el) { startPractice(el.dataset.role); },
   pushOn() { enablePush(); },
   pushOff() { disablePush(); },
