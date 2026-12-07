@@ -279,11 +279,11 @@ function blocked(prims, ox, oy, oz, dx, dy, dz, tmax) {
 }
 
 // kijkstraal naar beneden op schermpunt sx: enkel vormen uit de rij waarvan het schermvak sx bevat
-function nearestAt(row, sb, sx, ox, oy, oz, nrm) {
+function nearestAt(row, sb, sx, sy, ox, oy, oz, nrm) {
   let best = 1e9; let hit = null;
   for (let i = 0; i < row.length; i++) {
     const p = row[i]; const b = sb[p.id];
-    if (sx < b[0] || sx > b[2]) continue;
+    if (sx < b[0] || sx > b[2] || sy < b[1] || sy > b[3]) continue;
     const t = hitPrim(p, ox, oy, oz, -VX, -VY, -VZ, best, tmpN);
     if (t > 0 && t < best) { best = t; hit = p; nrm[0] = tmpN[0]; nrm[1] = tmpN[1]; nrm[2] = tmpN[2]; }
   }
@@ -291,42 +291,87 @@ function nearestAt(row, sb, sx, ox, oy, oz, nrm) {
   return hit ? best : -1;
 }
 
-// lijsten per vorm: wie kan er zon wegnemen (in de richting van de zon, overlappend gezien vanuit de zon) en wie ligt
-// binnen het bereik van de korte straaltjes voor omgevingsschaduw
+// Versnelling met rasters (zelfde beeld, veel minder testen):
+// - scherm: per vak van GS schermpixels de vormen waarvan het schermvak dat vak raakt (kijkstralen);
+// - zon: de vormen geprojecteerd op een vlak loodrecht op de zon (schaduwstralen lopen loodrecht op dat vlak, dus een
+//   straal kan enkel vormen raken in zijn eigen vak en die verder richting zon liggen);
+// - omgevingsschaduw: een 3D-raster; per cel de vormen die een kort straaltje (lengte <= AO_R) vanuit die cel kan raken.
+const AO_R = 0.31;
+const EMPTY = [];
 function buildAccel(prims, proj) {
   const n = prims.length;
-  const corners = (b) => { const c = []; for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) c.push([x, y, z]); return c; };
-  // twee richtingen loodrecht op de zon
   let e1 = [SUN[1], -SUN[0], 0]; const l1 = Math.hypot(e1[0], e1[1]) || 1; e1 = [e1[0] / l1, e1[1] / l1, 0];
   const e2 = [SUN[1] * e1[2] - SUN[2] * e1[1], SUN[2] * e1[0] - SUN[0] * e1[2], SUN[0] * e1[1] - SUN[1] * e1[0]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const sb = []; const ps = [];
+  let A0 = Infinity; let A1 = -Infinity; let B0 = Infinity; let B1 = -Infinity;
+  let X0 = Infinity; let Y0 = Infinity; let Z0 = Infinity; let X1 = -Infinity; let Y1 = -Infinity; let Z1 = -Infinity;
   for (const p of prims) {
-    const cs = corners(p.bb);
+    const b = p.bb;
     let a0 = Infinity; let a1 = -Infinity; let b0 = Infinity; let b1 = -Infinity; let s0 = Infinity; let s1 = -Infinity;
     let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
-    for (const c of cs) {
-      const u = dot(c, e1); const v = dot(c, e2); const w = dot(c, SUN);
-      a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); s0 = Math.min(s0, w); s1 = Math.max(s1, w);
-      const [sx, sy] = proj(c[0], c[1], c[2]);
-      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    for (let q = 0; q < 8; q++) {
+      const cx = q & 1 ? b[3] : b[0]; const cy = q & 2 ? b[4] : b[1]; const cz = q & 4 ? b[5] : b[2];
+      const u = cx * e1[0] + cy * e1[1]; const v = cx * e2[0] + cy * e2[1] + cz * e2[2]; const w = cx * SUN[0] + cy * SUN[1] + cz * SUN[2];
+      if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v; if (w < s0) s0 = w; if (w > s1) s1 = w;
+      const [sx, sy] = proj(cx, cy, cz);
+      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
     }
     sb.push([x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01]);
-    ps.push([a0, a1, b0, b1, s0, s1]);
+    ps.push([a0 - 0.002, a1 + 0.002, b0 - 0.002, b1 + 0.002, s0, s1 + 0.002]);
+    A0 = Math.min(A0, a0); A1 = Math.max(A1, a1); B0 = Math.min(B0, b0); B1 = Math.max(B1, b1);
+    X0 = Math.min(X0, b[0]); Y0 = Math.min(Y0, b[1]); Z0 = Math.min(Z0, b[2]); X1 = Math.max(X1, b[3]); Y1 = Math.max(Y1, b[4]); Z1 = Math.max(Z1, b[5]);
   }
-  const E = 0.01; const R = 0.24;
-  const sh = []; const ao = [];
-  for (let i = 0; i < n; i++) {
-    const P = ps[i]; const B = prims[i].bb;
-    const s = []; const o = [];
-    for (let k = 0; k < n; k++) {
-      const Q = ps[k]; const C = prims[k].bb;
-      if (Q[1] >= P[0] - E && Q[0] <= P[1] + E && Q[3] >= P[2] - E && Q[2] <= P[3] + E && Q[5] >= P[4] - E) s.push(prims[k]);
-      if (C[3] >= B[0] - R && C[0] <= B[3] + R && C[4] >= B[1] - R && C[1] <= B[4] + R && C[5] >= B[2] - R && C[2] <= B[5] + R) o.push(prims[k]);
-    }
-    sh.push(s); ao.push(o);
+  // zonraster
+  const span = Math.max(A1 - A0, B1 - B0, 0.01);
+  const SC = Math.max(0.025, span / 72);
+  const sw = Math.max(1, Math.ceil((A1 - A0) / SC) + 1); const shh = Math.max(1, Math.ceil((B1 - B0) / SC) + 1);
+  const sun = new Array(sw * shh);
+  for (let k = 0; k < n; k++) {
+    const P = ps[k];
+    const i0 = Math.max(0, Math.floor((P[0] - A0) / SC)); const i1 = Math.min(sw - 1, Math.floor((P[1] - A0) / SC));
+    const j0 = Math.max(0, Math.floor((P[2] - B0) / SC)); const j1 = Math.min(shh - 1, Math.floor((P[3] - B0) / SC));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * sw + i; (sun[c] || (sun[c] = [])).push(prims[k]); }
   }
-  return { sb, sh, ao };
+  // omgevingsraster
+  const AC = 0.2;
+  const ax0 = X0 - AO_R; const ay0 = Y0 - AO_R; const az0 = Math.min(Z0, 0) - AO_R;
+  const anx = Math.max(1, Math.ceil((X1 + AO_R - ax0) / AC)); const any = Math.max(1, Math.ceil((Y1 + AO_R - ay0) / AC)); const anz = Math.max(1, Math.ceil((Z1 + AO_R - az0) / AC));
+  const aog = new Array(anx * any * anz);
+  for (let k = 0; k < n; k++) {
+    const b = prims[k].bb;
+    const i0 = Math.max(0, Math.floor((b[0] - AO_R - ax0) / AC)); const i1 = Math.min(anx - 1, Math.floor((b[3] + AO_R - ax0) / AC));
+    const j0 = Math.max(0, Math.floor((b[1] - AO_R - ay0) / AC)); const j1 = Math.min(any - 1, Math.floor((b[4] + AO_R - ay0) / AC));
+    const l0 = Math.max(0, Math.floor((b[2] - AO_R - az0) / AC)); const l1 = Math.min(anz - 1, Math.floor((b[5] + AO_R - az0) / AC));
+    for (let l = l0; l <= l1; l++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = (l * any + j) * anx + i; (aog[c] || (aog[c] = [])).push(prims[k]); }
+  }
+  return {
+    sb, ps,
+    // vormen die een schaduwstraal vanuit (x, y, z) kan raken
+    sunList(x, y, z) {
+      const i = Math.floor((x * e1[0] + y * e1[1] - A0) / SC); const j = Math.floor((x * e2[0] + y * e2[1] + z * e2[2] - B0) / SC);
+      if (i < 0 || j < 0 || i >= sw || j >= shh) return EMPTY;
+      return sun[j * sw + i] || EMPTY;
+    },
+    sunW: (x, y, z) => x * SUN[0] + y * SUN[1] + z * SUN[2],
+    aoList(x, y, z) {
+      const i = Math.floor((x - ax0) / AC); const j = Math.floor((y - ay0) / AC); const l = Math.floor((z - az0) / AC);
+      if (i < 0 || j < 0 || l < 0 || i >= anx || j >= any || l >= anz) return EMPTY;
+      return aog[(l * any + j) * anx + i] || EMPTY;
+    },
+  };
+}
+// valt er schaduw op dit punt? (straal naar de zon)
+function sunBlocked(acc, x, y, z) {
+  const list = acc.sunList(x, y, z);
+  if (!list.length) return false;
+  const w = acc.sunW(x, y, z);
+  const ps = acc.ps;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (ps[p.id][5] < w) continue; // ligt helemaal achter het punt (verder van de zon af)
+    if (hitPrim(p, x, y, z, SUN[0], SUN[1], SUN[2], 20, null) > 0) return true;
+  }
+  return false;
 }
 
 // ---------- materialen ----------
@@ -619,7 +664,7 @@ export function render(scene, scale = 2, opts = {}) {
     // zon
     const dl = n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2];
     let sun = 0;
-    if (dl > 0) sun = blocked(prim ? accel.sh[prim.id] : prims, px + n[0] * 0.002, py + n[1] * 0.002, pz + n[2] * 0.002, SUN[0], SUN[1], SUN[2], 20) ? 0 : dl;
+    if (dl > 0) sun = sunBlocked(accel, px + n[0] * 0.002, py + n[1] * 0.002, pz + n[2] * 0.002) ? 0 : dl;
     // hemel en omgevingsschaduw: korte straaltjes rond de normaal
     let ao = 1;
     if (AO_N) {
@@ -629,10 +674,11 @@ export function render(scene, scale = 2, opts = {}) {
       let tx = ay * n[2] - az * n[1]; let ty = az * n[0] - ax * n[2]; let tz = ax * n[1] - ay * n[0];
       const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
       const bx = n[1] * tz - n[2] * ty; const by = n[2] * tx - n[0] * tz; const bz = n[0] * ty - n[1] * tx;
+      const near = accel.aoList(px, py, pz);
       for (const [ca, sa] of dirs) {
         const dx = n[0] * 0.75 + (tx * ca + bx * sa) * 0.66; const dy = n[1] * 0.75 + (ty * ca + by * sa) * 0.66; const dz = n[2] * 0.75 + (tz * ca + bz * sa) * 0.66;
         const ox = px + n[0] * 0.003; const oy = py + n[1] * 0.003; const oz = pz + n[2] * 0.003;
-        if ((dz < 0 && oz + dz * 0.22 < 0) || blocked(prim ? accel.ao[prim.id] : prims, ox, oy, oz, dx, dy, dz, 0.22)) occ++;
+        if ((dz < 0 && oz + dz * 0.22 < 0) || (near.length && blocked(near, ox, oy, oz, dx, dy, dz, 0.22))) occ++;
       }
       ao = 1 - (occ / AO_N) * 0.75;
     }
@@ -658,9 +704,10 @@ export function render(scene, scale = 2, opts = {}) {
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0;
     const tg = oz / VZ;
     const gx = ox - VX * tg; const gy = oy - VY * tg;
-    const inShadow = blocked(prims, gx, gy, 0.001, SUN[0], SUN[1], SUN[2], 20);
+    const inShadow = sunBlocked(accel, gx, gy, 0.001);
     let aoG = 0;
-    for (const [ca, sa] of dirs) if (blocked(prims, gx, gy, 0.003, ca * 0.6, sa * 0.6, 0.8, 0.3)) aoG++;
+    const near = accel.aoList(gx, gy, 0.003);
+    if (near.length) for (const [ca, sa] of dirs) if (blocked(near, gx, gy, 0.003, ca * 0.6, sa * 0.6, 0.8, 0.3)) aoG++;
     aoG = AO_N ? aoG / AO_N : 0;
     let a = 0;
     if (ap) {
@@ -684,18 +731,26 @@ export function render(scene, scale = 2, opts = {}) {
   // anti-aliasing (figuren en spullen): per pixel onthouden welke vorm geraakt werd (-1 = niets, -2 = schaduw op de grond);
   // waar buren verschillen, daarna 4 extra stralen per pixel en het gemiddelde nemen (gladde randen, ook vergroot)
   const ids = opts.aa ? new Int32Array(W * H).fill(-1) : null;
-  // per pixelrij: de vormen waarvan het schermvak die rij raakt
-  const rowList = (j) => { const ya = y0 + j / scale; const yb = y0 + (j + 1) / scale; return prims.filter((p) => accel.sb[p.id][1] <= yb && accel.sb[p.id][3] >= ya); };
+  // schermraster: per vak van GS x GS schermpixels de vormen waarvan het schermvak dat vak raakt
+  const GS = 4;
+  const gw = Math.max(1, Math.ceil((x1 - x0) / GS)); const gh = Math.max(1, Math.ceil((y1 - y0) / GS));
+  const scr = new Array(gw * gh);
+  for (const p of prims) {
+    const b = accel.sb[p.id];
+    const i0 = Math.max(0, Math.floor((b[0] - x0) / GS)); const i1 = Math.min(gw - 1, Math.floor((b[2] - x0) / GS));
+    const j0 = Math.max(0, Math.floor((b[1] - y0) / GS)); const j1 = Math.min(gh - 1, Math.floor((b[3] - y0) / GS));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * gw + i; (scr[c] || (scr[c] = [])).push(p); }
+  }
+  const cellAt = (sx, sy) => { const i = Math.floor((sx - x0) / GS); const j = Math.floor((sy - y0) / GS); return i < 0 || j < 0 || i >= gw || j >= gh ? EMPTY : scr[j * gw + i] || EMPTY; };
   const apronMat = { k: 'dirt', c: opts.apronC || [0.52, 0.43, 0.3] };
   for (let j = 0; j < H; j++) {
     const sy = y0 + (j + 0.5) / scale;
-    const row = rowList(j);
     for (let i = 0; i < W; i++) {
       const sx = x0 + (i + 0.5) / scale;
       // punt op hoogte ZT dat op deze pixel valt, dan langs de kijkrichting naar beneden
       const dxy = sx / 32; const sxy = (sy + ZT * ZPX) / 16;
       const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2; const oz = ZT;
-      const t = nearestAt(row, accel.sb, sx, ox, oy, oz, nrm);
+      const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
       const o = (j * W + i) * 4;
       if (t > 0) {
         const hit = lastHit;
@@ -724,19 +779,17 @@ export function render(scene, scale = 2, opts = {}) {
         if ((i > 0 && ids[k - 1] !== id) || (i < W - 1 && ids[k + 1] !== id) || (j > 0 && ids[k - W] !== id) || (j < H - 1 && ids[k + W] !== id)) edge[k] = 1;
       }
     }
-    let rj = -1; let row = null;
     const base = data.slice(); // kleuren van de eerste ronde: een extra straal op dezelfde vorm als een buur hergebruikt die
     for (let k = 0; k < W * H; k++) {
       if (!edge[k]) continue;
       const i = k % W; const j = (k - i) / W;
-      if (j !== rj) { rj = j; row = rowList(j); }
       let r = 0; let g = 0; let b = 0; let n = 0;
       const GS = opts.ground !== false;
       for (const [du, dv] of SUB) {
         const sx = x0 + (i + 0.5 + du) / scale; const sy = y0 + (j + 0.5 + dv) / scale;
         const dxy = sx / 32; const sxy = (sy + ZT * ZPX) / 16;
         const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2; const oz = ZT;
-        const t = nearestAt(row, accel.sb, sx, ox, oy, oz, nrm);
+        const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
         if (!(t > 0)) {
           if (!GS) continue;
           ground(ox, oy, oz, GR);
