@@ -69,8 +69,8 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
         assert.ok(rimO.c[2] > 0.44, `${name}: boven het hoofd (${rimO.c[2]})`);
         assert.deepEqual([...rimO.r.slice(0, 2)].sort(), [rimS.rx, rimS.rz].sort(), `${name}: zelfde maat als opzij`);
         assert.deepEqual(rimO.mat.k, rimS.mat.k, `${name}: zelfde rand`);
-        // de linkerhand (een huidkleurige bol links van het lijf) zit net onder het schild
-        const hands = sc.prims.filter((p) => p.t === 3 && p.rx === 0.014 && p.cy > 0.01);
+        // de linkerhand (een kleine huidkleurige vuist links van het lijf) zit net onder het schild
+        const hands = sc.prims.filter((p) => p.t === 3 && p.mat.k === 'plain' && p.rx > 0.009 && p.rx < 0.016 && p.cy > 0.01);
         assert.ok(hands.some((h) => h.cz > rimO.c[2] - 0.05 && h.cz < rimO.c[2]), `${name}: hand onder het schild`);
       }
     }

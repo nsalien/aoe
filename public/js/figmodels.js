@@ -35,16 +35,38 @@ const DARK = '#1c1410';
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
+const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+// dezelfde scène, verkleind rond punt c (factor k): zo krijgt het hoofd met alles erop (helm, hoed, haar) de juiste maat
+function scl(s, c, k) {
+  const P = (a) => [c[0] + (a[0] - c[0]) * k, c[1] + (a[1] - c[1]) * k, c[2] + (a[2] - c[2]) * k];
+  const Z = (z) => c[2] + (z - c[2]) * k;
+  return {
+    cap: (a, b, r, m) => s.cap(P(a), P(b), r * k, m),
+    ell: (cx, cy, cz, rx, ry, rz, m, zmin = -1e9) => { const q = P([cx, cy, cz]); return s.ell(q[0], q[1], q[2], rx * k, ry * k, rz * k, m, zmin <= -1e8 ? zmin : Z(zmin)); },
+    cyl: (cx, cy, r, z0, z1, m) => { const q = P([cx, cy, z0]); return s.cyl(q[0], q[1], r * k, q[2], Z(z1), m); },
+    cone: (cx, cy, r, z0, z1, m) => { const q = P([cx, cy, z0]); return s.cone(q[0], q[1], r * k, q[2], Z(z1), m); },
+    rcone: (a, b, ra, rb, m, sc, zmin) => s.rcone(P(a), P(b), ra * k, rb * k, m, sc, zmin == null ? zmin : Z(zmin)),
+    frustum: (cx, cy, r0, r1, z0, z1, m, sc, top) => { const q = P([cx, cy, z0]); return s.frustum(q[0], q[1], r0 * k, r1 * k, q[2], Z(z1), m, sc, top); },
+    oell: (cc, ax, r, m) => s.oell(P(cc), ax, r.map((v) => v * k), m),
+  };
+}
+
+// een arm tekenen: opperarm (dikker bij de schouder), onderarm die naar de pols toe smaller wordt, een manchet en de vuist
+function limb(s, sh, el, hand, sleeve, skin, guard = null) {
+  const dx = hand[0] - el[0]; const dy = hand[1] - el[1]; const dz = hand[2] - el[2]; const dl = Math.hypot(dx, dy, dz) || 1;
+  const wrist = [hand[0] - (dx / dl) * 0.011, hand[1] - (dy / dl) * 0.011, hand[2] - (dz / dl) * 0.011];
+  s.rcone(sh, el, 0.0185, 0.0128, cloth(sleeve));
+  s.rcone(el, wrist, 0.0138, 0.0098, cloth(shade(sleeve, -0.08)));
+  s.rcone(lerp3(el, wrist, 0.5), wrist, 0.0136, 0.0114, guard || leather(shade(sleeve, -0.3))); // manchet of armbeschermer
+  s.ell(hand[0], hand[1], hand[2], 0.0112, 0.0102, 0.0122, plain(skin));
+}
+
 // arm vanaf de schouder: hoek 0 = recht omlaag, positief = naar voren (+x); geeft de hand terug
 function arm(s, sh, ang, sleeve, skin, bend = 0.35, len = 0.075, guard = null) {
   const el = add(sh, [Math.sin(ang) * len, 0, -Math.cos(ang) * len]);
   const hand = add(el, [Math.sin(ang + bend) * len * 0.95, 0, -Math.cos(ang + bend) * len * 0.95]);
-  s.cap(sh, el, 0.017, cloth(sleeve));
-  s.cap(el, hand, 0.015, cloth(shade(sleeve, -0.08)));
-  // manchet of armbeschermer op de onderarm
-  const mid = [(el[0] + hand[0] * 2) / 3, (el[1] + hand[1] * 2) / 3, (el[2] + hand[2] * 2) / 3];
-  s.cap(mid, [hand[0] * 0.85 + el[0] * 0.15, hand[1] * 0.85 + el[1] * 0.15, hand[2] * 0.85 + el[2] * 0.15], 0.0165, guard || leather(shade(sleeve, -0.3)));
-  s.ell(hand[0], hand[1], hand[2], 0.014, 0.014, 0.014, plain(skin));
+  limb(s, sh, el, hand, sleeve, skin, guard);
   return hand;
 }
 
@@ -65,11 +87,7 @@ function armTo(s, sh, target, sleeve, skin, pole) {
   const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
   const pp = norm(sub(pole, mul(u, dot(pole, u))));
   const el = add(add(sh, mul(u, a)), mul(pp, h));
-  s.cap(sh, el, 0.017, cloth(sleeve));
-  s.cap(el, t, 0.015, cloth(shade(sleeve, -0.08)));
-  const mid = [(el[0] + t[0] * 2) / 3, (el[1] + t[1] * 2) / 3, (el[2] + t[2] * 2) / 3];
-  s.cap(mid, [t[0] * 0.85 + el[0] * 0.15, t[1] * 0.85 + el[1] * 0.15, t[2] * 0.85 + el[2] * 0.15], 0.0165, leather(shade(sleeve, -0.3)));
-  s.ell(t[0], t[1], t[2], 0.014, 0.014, 0.014, plain(skin));
+  limb(s, sh, el, t, sleeve, skin);
   return t;
 }
 
@@ -118,7 +136,9 @@ function face(s, L, hz, skin, hair) {
 // capped = schilddak: een schild ligt vlak op de helm, dus geen kam of pluim
 function head(s, L, hz, skin, capped = false) {
   const hair = HAIR[(L.skin || 0) % HAIR.length];
-  s.ell(0.006, 0, hz, 0.036, 0.034, 0.04, plain(skin));
+  s.ell(0.004, 0, hz + 0.004, 0.036, 0.033, 0.037, plain(skin)); // schedel
+  s.ell(0.014, 0, hz - 0.016, 0.026, 0.026, 0.022, plain(skin)); // kaak en kin
+  for (const side of [1, -1]) s.ell(0.028, side * 0.017, hz - 0.004, 0.01, 0.009, 0.009, plain(skin)); // jukbeenderen
   s.ell(0.04, 0, hz - 0.004, 0.006, 0.008, 0.008, plain(shade(skin, -0.08))); // neus
   face(s, L, hz, skin, hair);
   // baard bij een deel van de mannen (niet bij de elite met een eigen uitzicht)
@@ -167,7 +187,7 @@ function head(s, L, hz, skin, capped = false) {
     return;
   }
   if (L.look === 'nemes') { // wagenmenner: gestreepte hoofddoek (blauw en goud) met slippen op de borst
-    const nm = { k: 'cloth', c: rgb('#2a5fa8'), c2: rgb('#d9b04a'), sw: 0.011, vert: true };
+    const nm = { k: 'cloth', c: rgb('#2a5fa8'), c2: rgb('#d9b04a'), sw: 0.0085, zs: true };
     s.ell(-0.006, 0, hz + 0.014, 0.044, 0.043, 0.044, nm, hz - 0.006);
     s.ell(-0.03, 0, hz - 0.03, 0.022, 0.04, 0.05, nm);
     for (const side of [1, -1]) s.cap([0.0, side * 0.042, hz - 0.01], [0.022, side * 0.034, hz - 0.075], 0.013, nm);
@@ -209,80 +229,92 @@ export function person(s, L, mode, f, seated = null) {
   const body = L.body || '#8b6a43';
   const pants = L.leg || shade(body, -0.42);
   const base = seated ? seated : 0;
-  const hipZ = base + (seated ? 0.04 : 0.205 + bob); const shZ = hipZ + 0.15; const hz = shZ + 0.055;
+  const hipZ = base + (seated ? 0.04 : 0.225 + bob); const shZ = hipZ + 0.145; const hz = shZ + 0.052;
   const boots = '#3a2a1c';
-  // benen
+  const priest = L.look === 'priest' && !seated;
+  // romp: breder dan diep, smal in de taille en breed in de borst (een taps toelopende vorm, platgedrukt)
+  const TS = [0.78, 1.22, 1];
+  const torso = (d, m, z0 = hipZ) => s.rcone([0, 0, z0], [0.003, 0, shZ - 0.033], 0.04 + d, 0.047 + d, m, TS);
+  const skirt = (d, m, z0, z1, r0, r1) => s.frustum(0, 0, r0 + d, r1 + d, z0, z1, m, [0.86, 1.1, 1]);
+  // benen: dij en scheen lopen taps toe, met een kuit, een laars met omslag en een voet
   for (const side of [1, -1]) {
     const ph = side * sw;
-    const hip = [0, side * 0.028, hipZ];
+    const hip = [0, side * 0.03, hipZ];
     if (seated) {
       const wy = L.straddle || 0.075; // hoe breed de benen uiteen (op een kameel breder)
-      const knee = [0.06, side * wy, hipZ - 0.02]; const foot = [0.045, side * (wy + 0.005), hipZ - 0.13];
-      s.cap(hip, knee, 0.021, cloth(pants)); s.cap(knee, foot, 0.018, plain(boots));
+      const knee = [0.065, side * wy, hipZ - 0.016]; const foot = [0.05, side * (wy + 0.005), hipZ - 0.125];
+      s.rcone(hip, knee, 0.026, 0.0165, cloth(pants));
+      s.rcone(knee, foot, 0.0165, 0.0105, cloth(pants));
+      s.rcone(lerp3(knee, foot, 0.4), foot, 0.0165, 0.013, leather(boots));
+      s.rcone([foot[0] - 0.006, foot[1], foot[2] - 0.008], [foot[0] + 0.026, foot[1], foot[2] - 0.02], 0.012, 0.009, leather(boots), [1, 1, 0.85]);
       continue;
     }
     const lift = walk ? Math.max(0, ph) * 0.03 : 0;
     // in een gevecht: wijde stand, linkervoet voor, rechtervoet achter
     const st = atk ? side * 0.05 : ph * 0.075;
-    const foot = [st, side * (atk ? 0.04 : 0.032), 0.02 + lift];
-    const knee = [st * 0.45 + 0.018 + (atk ? 0.008 : 0), side * (atk ? 0.035 : 0.03), 0.11 + bob + lift * 0.5 - (atk ? 0.006 : 0)];
-    s.cap(hip, knee, 0.022, cloth(pants));
-    s.cap(knee, foot, 0.019, leather(boots));
-    s.ell(foot[0] + 0.016, foot[1], foot[2] - 0.006, 0.03, 0.017, 0.013, leather(boots));
-    const cuff = [knee[0] * 0.75 + foot[0] * 0.25, knee[1], knee[2] * 0.75 + foot[2] * 0.25];
-    s.ell(cuff[0], cuff[1], cuff[2], 0.022, 0.022, 0.012, leather(shade(boots, 0.18))); // omslag van de laars
-    s.ell(foot[0] + 0.016, foot[1], foot[2] - 0.016, 0.031, 0.018, 0.004, plain('#1a120c')); // zool
+    const foot = [st, side * (atk ? 0.04 : 0.032), 0.026 + lift]; // enkel
+    const knee = [st * 0.45 + 0.02 + (atk ? 0.008 : 0), side * (atk ? 0.036 : 0.031), 0.127 + bob + lift * 0.5 - (atk ? 0.006 : 0)];
+    if (!priest) {
+      s.rcone(hip, knee, 0.027, 0.0165, cloth(pants)); // dij
+      s.rcone(knee, foot, 0.0165, 0.0105, cloth(pants)); // scheen
+      const cf = lerp3(knee, foot, 0.28); s.ell(cf[0] - 0.006, cf[1], cf[2], 0.0155, 0.0155, 0.028, cloth(pants)); // kuit
+      s.rcone(lerp3(knee, foot, 0.44), foot, 0.0172, 0.0135, leather(boots)); // laars
+      const cu = lerp3(knee, foot, 0.42); s.rcone(cu, lerp3(knee, foot, 0.5), 0.0186, 0.0182, leather(shade(boots, 0.18))); // omslag
+    }
+    s.rcone([foot[0] - 0.008, foot[1], foot[2] - 0.012], [foot[0] + 0.03, foot[1], foot[2] - 0.015], 0.0125, 0.0098, leather(boots), [1, 1, 0.82]); // voet
+    s.ell(foot[0] + 0.011, foot[1], foot[2] - 0.023, 0.03, 0.0135, 0.0035, plain('#1a120c')); // zool
   }
   // priester: een lange pij tot op de voeten, met een donkere zoom
-  if (L.look === 'priest' && !seated) {
-    s.ell(0, 0, hipZ * 0.52, 0.062, 0.07, hipZ * 0.6, cloth(shade(body, -0.04)));
-    s.ell(0, 0, 0.04, 0.068, 0.076, 0.014, cloth(shade(body, -0.28)));
+  if (priest) {
+    s.frustum(0, 0, 0.068, 0.046, 0.012, hipZ + 0.03, cloth(shade(body, -0.04)), [0.88, 1.06, 1]);
+    s.frustum(0, 0, 0.0695, 0.066, 0.012, 0.03, cloth(shade(body, -0.28)), [0.88, 1.06, 1]);
   }
-  // mantel in teamkleur (achter), met een speld op de schouder
+  // mantel in teamkleur (achter, van de schouders tot over de knieën), met een speld op de schouder
   const cape = L.team && !L.barb && (L.weapon === 'spear' || L.weapon === 'sword');
   if (cape) {
-    s.ell(-0.03, 0, shZ - 0.012, 0.022, 0.072, 0.03, cloth(shade(L.team, -0.12)));
-    s.ell(-0.04, 0, hipZ + 0.05, 0.016, 0.066, 0.12, cloth(shade(L.team, -0.22)));
-    s.ell(0.026, 0.05, shZ - 0.004, 0.008, 0.008, 0.008, { k: 'gold' });
+    s.rcone([-0.03, 0, shZ - 0.012], [-0.046, 0, seated ? hipZ - 0.02 : hipZ - 0.085], 0.05, 0.062, cloth(shade(L.team, -0.2)), [0.34, 1.08, 1]);
+    s.ell(0.026, 0.05, shZ - 0.006, 0.008, 0.008, 0.008, { k: 'gold' });
   }
-  // romp
-  s.ell(0, 0, hipZ + 0.075, 0.048, 0.06, 0.1, cloth(body));
-  if (!seated) {
-    s.ell(0, 0, hipZ + 0.005, 0.054, 0.062, 0.045, cloth(shade(body, -0.1)));
-    s.ell(0, 0, hipZ - 0.032, 0.056, 0.064, 0.008, cloth(shade(body, -0.3))); // zoom van de tuniek
+  // romp, tuniek met een rok tot boven de knieën en een zoom, gordel met gesp
+  torso(0, cloth(body));
+  if (!seated && !priest) {
+    skirt(0, cloth(shade(body, -0.08)), hipZ - 0.05, hipZ + 0.03, 0.062, 0.046);
+    skirt(0.0015, cloth(shade(body, -0.32)), hipZ - 0.05, hipZ - 0.041, 0.062, 0.0605); // zoom van de tuniek
   }
-  s.ell(0.02, 0, shZ - 0.01, 0.03, 0.034, 0.014, cloth(shade(body, -0.25))); // kraag
-  s.ell(0, 0, hipZ + 0.03, 0.05, 0.061, 0.012, leather('#3e2a18'));
-  s.ell(0.05, 0, hipZ + 0.03, 0.005, 0.011, 0.01, L.armor || L.look ? { k: 'gold' } : metal('#8e959f')); // gesp
-  if (!L.armor && !L.look && !seated) s.ell(0.012, -0.058, hipZ + 0.008, 0.016, 0.012, 0.022, leather('#6b4523')); // buidel
+  s.ell(0.014, 0, shZ - 0.008, 0.03, 0.036, 0.012, cloth(shade(body, -0.25))); // kraag
+  skirt(-0.0005, leather('#3e2a18'), hipZ + 0.016, hipZ + 0.03, 0.05, 0.0495); // gordel
+  s.ell(0.043, 0, hipZ + 0.023, 0.005, 0.011, 0.009, L.armor || L.look ? { k: 'gold' } : metal('#8e959f')); // gesp
+  if (!L.armor && !L.look && !seated) s.ell(0.012, -0.056, hipZ + 0.004, 0.016, 0.012, 0.022, leather('#6b4523')); // buidel
   if (L.armor && !L.plate) {
-    s.ell(0.006, 0, hipZ + 0.09, 0.048, 0.06, 0.072, mail('#b2bac4'));
-    if (!seated) s.ell(0.004, 0, hipZ - 0.004, 0.056, 0.064, 0.04, mail('#a3abb5')); // maliënrok
+    torso(0.004, mail('#b2bac4'), hipZ + 0.01);
+    if (!seated) skirt(0.002, mail('#a3abb5'), hipZ - 0.042, hipZ + 0.02, 0.062, 0.05); // maliënrok
   }
   if (L.armor && L.plate) {
-    s.ell(0.006, 0, hipZ + 0.09, 0.05, 0.062, 0.075, metal('#dfe4ea'));
-    s.ell(0.03, 0, hipZ + 0.1, 0.03, 0.03, 0.05, metal('#eef2f6')); // borstplaat
-    if (!seated) for (const dz of [0, -0.022]) s.ell(0.004, 0, hipZ + dz, 0.056, 0.064, 0.014, metal(dz ? '#c3cad3' : '#d3d9e0')); // heupplaten
+    torso(0.006, metal('#dfe4ea'), hipZ + 0.018);
+    s.rcone([0.034, 0, hipZ + 0.035], [0.036, 0, shZ - 0.04], 0.012, 0.016, metal('#eef2f6'), [0.6, 1, 1]); // rib van de borstplaat
+    if (!seated) for (const dz of [0, -0.02]) skirt(0.004, metal(dz ? '#c3cad3' : '#d3d9e0'), hipZ + dz - 0.012, hipZ + dz + 0.006, 0.06, 0.054); // heupplaten
   }
-  if (L.look === 'noble') { s.ell(-0.035, 0, hipZ + 0.06, 0.018, 0.065, 0.1, cloth('#5b2a7a')); s.ell(0.006, 0, hipZ + 0.03, 0.05, 0.062, 0.012, { k: 'gold' }); }
-  if (L.look === 'hoplite') s.ell(0.006, 0, hipZ + 0.09, 0.048, 0.06, 0.07, metal('#c8963e'));
-  if (L.look === 'samurai') s.ell(0.006, 0, hipZ + 0.08, 0.05, 0.062, 0.085, plain('#7a1f1f', true));
+  if (L.look === 'noble') { s.rcone([-0.03, 0, shZ - 0.012], [-0.044, 0, hipZ - 0.06], 0.05, 0.06, cloth('#5b2a7a'), [0.34, 1.08, 1]); skirt(0.001, { k: 'gold' }, hipZ + 0.016, hipZ + 0.03, 0.05, 0.0495); }
+  if (L.look === 'hoplite') { torso(0.004, metal('#c8963e'), hipZ + 0.012); s.rcone([0.032, 0, hipZ + 0.04], [0.034, 0, shZ - 0.04], 0.012, 0.015, metal('#d8a64e'), [0.55, 1, 1]); }
+  if (L.look === 'samurai') torso(0.004, plain('#7a1f1f', true), hipZ + 0.005);
   if (L.look === 'nemes') { // blote borst met een brede halskraag (goud en blauw) en een witte schort
-    s.ell(0.004, 0, shZ - 0.012, 0.046, 0.066, 0.022, { k: 'gold' }, shZ - 0.03);
-    s.ell(0.006, 0, shZ - 0.016, 0.046, 0.066, 0.014, cloth('#2a5fa8'), shZ - 0.03);
-    if (!seated) s.ell(0, 0, hipZ - 0.0, 0.058, 0.066, 0.05, cloth('#f1ebdc'));
+    s.ell(0.004, 0, shZ - 0.014, 0.044, 0.064, 0.02, { k: 'gold' }, shZ - 0.03);
+    s.ell(0.008, 0, shZ - 0.02, 0.042, 0.066, 0.012, cloth('#2a5fa8'), shZ - 0.03);
+    if (!seated) skirt(0.002, cloth('#f1ebdc'), hipZ - 0.055, hipZ + 0.028, 0.062, 0.046);
   }
-  if (L.team && !L.barb && L.weapon && L.weapon !== 'tool') s.ell(0.036, 0, hipZ + 0.08, 0.016, 0.03, 0.085, cloth(L.team));
+  if (L.team && !L.barb && L.weapon && L.weapon !== 'tool') s.rcone([0.03, 0, hipZ - 0.03], [0.035, 0, shZ - 0.034], 0.024, 0.026, cloth(L.team), [0.4, 1.5, 1]); // wapenrok
   if (L.armor) for (const side of [1, -1]) {
-    s.ell(0, side * 0.062, shZ, L.plate ? 0.032 : 0.026, L.plate ? 0.026 : 0.02, L.plate ? 0.022 : 0.018, metal(L.plate ? '#cfd6de' : '#9aa3ad'));
-    if (L.plate) s.ell(0, side * 0.064, shZ - 0.016, 0.03, 0.024, 0.012, metal('#b7bfc8')); // tweede schouderplaat
+    s.ell(0, side * 0.06, shZ - 0.004, L.plate ? 0.03 : 0.025, L.plate ? 0.025 : 0.02, L.plate ? 0.02 : 0.017, metal(L.plate ? '#cfd6de' : '#9aa3ad'));
+    if (L.plate) s.ell(0, side * 0.062, shZ - 0.02, 0.028, 0.023, 0.011, metal('#b7bfc8')); // tweede schouderplaat
   }
   const shielded = L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal' || L.look === 'peltast';
   const roof = !!L.roof && shielded && !seated; // formatie Schilddak
-  s.cap([0, 0, shZ], [0.004, 0, shZ + 0.03], 0.016, plain(shade(skin, -0.1)));
-  head(s, L, hz, skin, roof);
+  // schouders (de lijn van schouder tot schouder) en een smallere hals
+  s.cap([0, 0.04, shZ - 0.012], [0, -0.04, shZ - 0.012], 0.02, cloth(body));
+  s.rcone([0.002, 0, shZ - 0.008], [0.006, 0, hz - 0.018], 0.0172, 0.0138, plain(shade(skin, -0.08)));
+  head(scl(s, [0, 0, hz], 0.9), L, hz, skin, roof);
   // armen
-  const shL = [0, 0.066, shZ]; const shR = [0, -0.066, shZ];
+  const shL = [0, 0.061, shZ - 0.012]; const shR = [0, -0.061, shZ - 0.012];
   const sleeve = shade(body, -0.05);
   const carry = L.carry;
   let leftAng = walk ? -sw * 0.5 : 0.1;
@@ -477,74 +509,99 @@ export function person(s, L, mode, f, seated = null) {
 export function horse(s, L, mode, f) {
   const a = (f / 8) * TAU;
   const walk = mode === 'walk';
-  const coat = L.horse || '#7b4f2c';
-  const dark = shade(coat, -0.35);
-  const hair = shade(coat, -0.55);
+  const coatC = L.horse || '#7b4f2c';
+  const coat = { k: 'fur', c: rgb(coatC) };
+  const coatD = { k: 'fur', c: rgb(shade(coatC, -0.12)) };
+  const dark = shade(coatC, -0.35);
+  const hair = shade(coatC, -0.55);
   const bob = walk ? Math.abs(Math.sin(a)) * 0.012 : 0;
   const bz = 0.33 + bob;
   const nod = walk ? Math.sin(a * 2) * 0.008 : 0;
-  // benen (diagonaal paar beweegt samen): dij, scheen, kogel en hoef
-  for (const [lx, side, ph] of [[0.11, 1, 0], [0.11, -1, Math.PI], [-0.12, 1, Math.PI], [-0.12, -1, 0]]) {
+  // benen (diagonaal paar beweegt samen): voorbeen = onderarm, knie, pijp, kogel, koot en hoef;
+  // achterbeen = schenkel die schuin naar achter loopt, sprong, pijp, kogel, koot en hoef
+  for (const [lx, side, ph, hind] of [[0.12, 1, 0, false], [0.12, -1, Math.PI, false], [-0.13, 1, Math.PI, true], [-0.13, -1, 0, true]]) {
     const sw = walk ? Math.sin(a + ph) : 0; const lift = walk ? Math.max(0, Math.cos(a + ph)) * 0.035 : 0;
-    const top = [lx, side * 0.042, bz - 0.03]; const knee = [lx + sw * 0.04 + 0.01, side * 0.045, 0.14 + lift];
-    const hoof = [lx + sw * 0.07, side * 0.045, 0.015 + lift];
-    s.cap(top, knee, lx > 0 ? 0.024 : 0.028, plain(coat)); s.cap(knee, hoof, 0.014, plain(shade(coat, -0.12)));
-    s.ell(knee[0], knee[1], knee[2], 0.019, 0.017, 0.018, plain(shade(coat, -0.06))); // knie
-    s.ell(hoof[0] + 0.004, hoof[1], hoof[2] + 0.022, 0.017, 0.016, 0.016, plain(shade(coat, -0.22))); // kogel
-    s.ell(hoof[0] + 0.006, hoof[1], hoof[2], 0.021, 0.019, 0.015, plain('#2a1f17')); // hoef
+    const y = side * 0.044;
+    const hoof = [lx + sw * 0.07 + (hind ? -0.01 : 0), y, lift];
+    const fet = [hoof[0] - 0.012, y, 0.052 + lift];
+    let joint;
+    if (hind) {
+      joint = [lx - 0.04 + sw * 0.035, y, 0.19 + lift * 0.8]; // sprong
+      s.rcone([lx + 0.02, y * 0.95, bz - 0.035], joint, 0.036, 0.0165, coat); // schenkel
+      s.ell(joint[0] - 0.004, y, joint[2], 0.017, 0.015, 0.02, coatD);
+    } else {
+      joint = [lx + sw * 0.04 + 0.008, y, 0.155 + lift]; // knie
+      s.rcone([lx + 0.006, y * 0.95, bz - 0.03], joint, 0.031, 0.0155, coat); // onderarm
+      s.ell(joint[0], y, joint[2], 0.016, 0.015, 0.018, coatD);
+    }
+    s.rcone(joint, fet, 0.0128, 0.0112, coatD); // pijp
+    s.ell(fet[0], y, fet[2], 0.0145, 0.0135, 0.0145, coatD); // kogel
+    s.rcone(fet, [hoof[0] + 0.006, y, hoof[2] + 0.024], 0.011, 0.0112, plain(shade(coatC, -0.22))); // koot
+    s.frustum(hoof[0] + 0.007, y, 0.0175, 0.0135, hoof[2], hoof[2] + 0.025, plain('#2a1f17'), [1.12, 1, 1], true); // hoef
   }
-  // romp: borst, buik en kruis
-  s.ell(0, 0, bz, 0.17, 0.074, 0.083, plain(coat));
-  s.ell(0.11, 0, bz + 0.012, 0.075, 0.07, 0.08, plain(coat));
-  s.ell(-0.12, 0, bz + 0.015, 0.08, 0.078, 0.082, plain(shade(coat, 0.04)));
-  // hals en hoofd
-  s.cap([0.13, 0, bz + 0.02], [0.21, 0, bz + 0.15 + nod], 0.05, plain(coat));
-  s.cap([0.22, 0, bz + 0.165 + nod], [0.3, 0, bz + 0.1 + nod], 0.031, plain(coat));
-  s.ell(0.226, 0, bz + 0.165 + nod, 0.04, 0.035, 0.034, plain(coat)); // kaak
-  s.ell(0.31, 0, bz + 0.093 + nod, 0.024, 0.027, 0.026, plain(dark)); // snuit
+  // romp: een lange ton, met borst en schoft vooraan en een ronde achterhand (kruis iets hoger)
+  s.rcone([0.1, 0, bz], [-0.11, 0, bz + 0.01], 0.079, 0.082, coat, [1, 0.86, 1]);
+  s.ell(0.145, 0, bz + 0.008, 0.062, 0.064, 0.076, coat); // borst en schouder
+  s.ell(-0.148, 0, bz + 0.022, 0.07, 0.07, 0.077, coat); // achterhand
+  s.ell(0.098, 0, bz + 0.066, 0.05, 0.03, 0.03, coat); // schoft
+  s.ell(-0.01, 0, bz - 0.05, 0.12, 0.058, 0.036, coatD); // buik
+  // hals: plat opzij (smaller dan hoog), van de borst schuin omhoog naar de kop
+  s.rcone([0.15, 0, bz + 0.045], [0.226, 0, bz + 0.162 + nod], 0.056, 0.032, coat, [1, 0.68, 1]);
+  // kop: van de nek smal naar de snuit, met wangen, oren, ogen en neusgaten
+  s.rcone([0.234, 0, bz + 0.17 + nod], [0.316, 0, bz + 0.094 + nod], 0.031, 0.02, coat, [1, 0.72, 1]);
+  s.ell(0.238, 0, bz + 0.142 + nod, 0.034, 0.028, 0.03, coat); // wang
+  s.ell(0.316, 0, bz + 0.09 + nod, 0.022, 0.019, 0.02, plain(dark)); // snuit
   for (const side of [1, -1]) {
-    s.ell(0.25, side * 0.026, bz + 0.158 + nod, 0.008, 0.005, 0.007, plain(DARK)); // ogen
-    s.cap([0.2, side * 0.014, bz + 0.19 + nod], [0.195, side * 0.02, bz + 0.232 + nod], 0.008, plain(dark)); // oren
-    s.ell(0.327, side * 0.011, bz + 0.098 + nod, 0.005, 0.004, 0.005, plain('#150f0b')); // neusgaten
+    s.ell(0.258, side * 0.021, bz + 0.16 + nod, 0.008, 0.005, 0.007, plain(DARK)); // ogen
+    s.rcone([0.217, side * 0.014, bz + 0.19 + nod], [0.213, side * 0.02, bz + 0.232 + nod], 0.0085, 0.003, plain(dark)); // oren
+    s.ell(0.333, side * 0.009, bz + 0.094 + nod, 0.005, 0.004, 0.005, plain('#150f0b')); // neusgaten
   }
-  // manen in plukjes langs de hals, staart in twee delen
+  // manen: een kam langs de hals met plukjes die opzij vallen, een lok op het voorhoofd en een golvende staart
+  s.rcone([0.14, -0.003, bz + 0.1], [0.214, -0.003, bz + 0.198 + nod], 0.012, 0.009, cloth(hair));
   for (let k = 0; k < 5; k++) {
     const q = k / 4;
-    s.ell(0.115 + q * 0.09, -0.006, bz + 0.07 + q * 0.14 + nod * q, 0.018, 0.02, 0.026, cloth(hair));
+    s.ell(0.142 + q * 0.07, -0.016, bz + 0.088 + q * 0.094 + nod * q, 0.014, 0.009, 0.022, cloth(hair));
   }
-  s.cap([0.19, 0, bz + 0.2 + nod], [0.24, 0, bz + 0.19 + nod], 0.012, cloth(hair)); // bles op het voorhoofd
+  s.cap([0.222, 0, bz + 0.2 + nod], [0.248, 0, bz + 0.186 + nod], 0.009, cloth(hair)); // lok op het voorhoofd
   const tw = walk ? Math.sin(a) * 0.012 : 0;
-  s.cap([-0.19, 0, bz + 0.04], [-0.23, 0, bz - 0.04], 0.02, cloth(hair));
-  s.cap([-0.23, 0, bz - 0.04], [-0.245 + tw, tw, bz - 0.15], 0.017, cloth(hair));
+  s.rcone([-0.205, 0, bz + 0.05], [-0.232, 0, bz - 0.02], 0.016, 0.02, cloth(hair));
+  s.rcone([-0.232, 0, bz - 0.02], [-0.244 + tw, tw, bz - 0.17], 0.02, 0.011, cloth(hair));
   // hoofdstel en teugels (naar de handen van de ruiter)
   const lth = leather('#2e1d10');
-  const bit = [0.3, 0.031, bz + 0.1 + nod];
-  s.cap([0.29, 0.03, bz + 0.105 + nod], [0.29, -0.03, bz + 0.105 + nod], 0.004, lth); // neusriem
-  s.cap([0.24, 0.035, bz + 0.13 + nod], [0.21, 0.03, bz + 0.2 + nod], 0.004, lth); // wangriem
-  s.ell(0.3, 0.031, bz + 0.1 + nod, 0.005, 0.004, 0.005, metal('#c9a23a')); // bit
-  if (!L.span) s.cap([0.3, 0.033, bz + 0.1 + nod], [0.08, 0.045, bz + 0.2], 0.0028, lth); // teugel
+  const bit = [0.302, 0.019, bz + 0.09 + nod];
+  s.cap([0.296, 0.021, bz + 0.106 + nod], [0.296, -0.021, bz + 0.106 + nod], 0.004, lth); // neusriem
+  for (const side of [1, -1]) {
+    s.cap([0.25, side * 0.024, bz + 0.13 + nod], [0.219, side * 0.02, bz + 0.196 + nod], 0.004, lth); // wangriem
+    s.ell(0.302, side * 0.019, bz + 0.09 + nod, 0.005, 0.004, 0.005, metal('#c9a23a')); // bit
+  }
+  if (!L.span) s.cap(bit, [0.08, 0.045, bz + 0.2], 0.0028, lth); // teugel
   const hk = L.kit || '';
   if (L.span) { // paard voor een strijdwagen: kleed, borstriem, jukkussen en een pluim in de teamkleur, geen zadel
     const team = L.team || '#c0392b';
-    s.ell(-0.02, 0, bz + 0.012, 0.13, 0.08, 0.078, cloth(team), bz - 0.03);
-    s.ell(-0.02, 0, bz - 0.03, 0.123, 0.077, 0.008, { k: 'gold' }); // gouden zoom
-    for (let i = 0; i < 6; i++) s.ell(-0.12 + i * 0.04, 0.078, bz - 0.045, 0.007, 0.007, 0.009, cloth(shade(team, -0.25))); // kwastjes
-    s.ell(0.13, 0, bz + 0.0, 0.05, 0.078, 0.022, leather('#4a2e18')); // borstriem
-    s.ell(0.155, 0.04, bz - 0.005, 0.012, 0.012, 0.012, { k: 'gold' }); // schijf op de borstriem
+    // (een zoom = dezelfde vorm, net iets kleiner en lager afgeknipt: je ziet hem enkel onder het kleed)
+    // een kort dekkleed over de rug (tot halverwege de flank): borst, buik en benen blijven zichtbaar
+    s.rcone([0.045, 0, bz + 0.008], [-0.09, 0, bz + 0.016], 0.0815, 0.084, cloth(team), [1, 0.9, 1], bz + 0.012);
+    s.rcone([0.045, 0, bz + 0.008], [-0.09, 0, bz + 0.016], 0.0803, 0.0828, { k: 'gold' }, [1, 0.9, 1], bz + 0.004); // gouden zoom
+    for (let i = 0; i < 5; i++) s.ell(-0.085 + i * 0.031, 0.075, bz + 0.0, 0.005, 0.005, 0.008, cloth(shade(team, -0.25))); // kwastjes
+    s.rcone([0.072, 0, bz + 0.004], [0.06, 0, bz + 0.005], 0.0835, 0.0835, leather('#4a2e18'), [1, 0.88, 1]); // buikriem
+    s.rcone([0.15, 0, bz + 0.002], [0.16, 0, bz + 0.012], 0.066, 0.066, leather('#4a2e18'), [0.5, 1, 0.3]); // borstriem
+    s.ell(0.198, 0.03, bz + 0.0, 0.012, 0.012, 0.012, { k: 'gold' }); // schijf op de borstriem
     s.ell(0.09, 0, bz + 0.085, 0.04, 0.05, 0.022, leather('#5a3a1e')); // jukkussen op de schoft
     s.ell(0.205, 0, bz + 0.212 + nod, 0.009, 0.009, 0.008, { k: 'gold' }); // houder van de pluim, tussen de oren
     s.cap([0.204, 0, bz + 0.22 + nod], [0.19, 0, bz + 0.27 + nod], 0.009, cloth(team));
     s.ell(0.186, 0, bz + 0.282 + nod, 0.014, 0.012, 0.022, cloth(shade(team, 0.2)));
     return { bit, bz };
   }
-  if (L.armor && L.team) {
-    s.ell(0, 0, bz - 0.01, 0.19, 0.082, 0.085, cloth(L.team), bz - 0.1);
-    s.ell(0.12, 0, bz + 0.0, 0.08, 0.075, 0.085, cloth(L.team), bz - 0.1);
-  } else if (hk.includes('B') && L.team) s.ell(-0.02, 0, bz + 0.01, 0.11, 0.079, 0.075, cloth(L.team), bz - 0.05); // hoefijzers: kleed
-  if (hk.includes('H') && L.team) s.cap([0.2, 0, bz + 0.21 + nod], [0.15, 0, bz + 0.3 + nod], 0.014, cloth(L.team)); // flankrit: pluim
+  if (L.armor && L.team) { // kleed over het hele paard (tot boven de knieën) en over de hals
+    s.rcone([0.13, 0, bz + 0.005], [-0.14, 0, bz + 0.018], 0.082, 0.085, cloth(L.team), [1, 0.9, 1], bz - 0.088);
+    s.rcone([0.13, 0, bz + 0.005], [-0.14, 0, bz + 0.018], 0.0808, 0.0838, { k: 'gold' }, [1, 0.9, 1], bz - 0.097); // gouden zoom
+    s.rcone([0.15, 0, bz + 0.045], [0.226, 0, bz + 0.162 + nod], 0.06, 0.036, cloth(L.team), [1, 0.74, 1]);
+  } else if (hk.includes('B') && L.team) s.rcone([0.05, 0, bz + 0.006], [-0.1, 0, bz + 0.014], 0.08, 0.082, cloth(L.team), [1, 0.9, 1], bz - 0.04); // hoefijzers: kleed
+  if (hk.includes('H') && L.team) s.cap([0.21, 0, bz + 0.215 + nod], [0.16, 0, bz + 0.3 + nod], 0.014, cloth(L.team)); // flankrit: pluim
   if (L.armor && L.plate) {
-    s.ell(0.24, 0, bz + 0.15 + nod, 0.045, 0.04, 0.05, metal('#c3cad3')); // halsstuk
-    s.ell(0.27, 0, bz + 0.15 + nod, 0.04, 0.03, 0.02, metal('#d3d9e0')); // hoofdplaat
+    s.rcone([0.158, 0, bz + 0.098], [0.222, 0, bz + 0.192 + nod], 0.026, 0.018, metal('#c3cad3'), [1, 0.86, 1]); // halsstuk langs de manen
+    s.rcone([0.236, 0, bz + 0.178 + nod], [0.31, 0, bz + 0.108 + nod], 0.0295, 0.019, metal('#d3d9e0'), [1, 0.8, 1]); // hoofdplaat
+    s.ell(0.262, 0, bz + 0.17 + nod, 0.01, 0.01, 0.01, { k: 'gold' });
   }
   // zadel op een dekentje, met stijgbeugels
   s.ell(-0.01, 0, bz + 0.066, 0.075, 0.079, 0.012, cloth(L.team ? shade(L.team, -0.15) : '#7a6a48'));
@@ -608,13 +665,18 @@ export function boar(s, L, mode, f) {
 }
 
 // dezelfde scène, verschoven (om een figuur op een olifant te zetten)
-const at = (s, dx, dy, dz) => ({
-  cap: (a, b, r, m) => s.cap([a[0] + dx, a[1] + dy, a[2] + dz], [b[0] + dx, b[1] + dy, b[2] + dz], r, m),
-  ell: (cx, cy, cz, rx, ry, rz, m, zmin = -1e9) => s.ell(cx + dx, cy + dy, cz + dz, rx, ry, rz, m, zmin + dz),
-  cyl: (cx, cy, r, z0, z1, m) => s.cyl(cx + dx, cy + dy, r, z0 + dz, z1 + dz, m),
-  cone: (cx, cy, r, z0, z1, m) => s.cone(cx + dx, cy + dy, r, z0 + dz, z1 + dz, m),
-});
-const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const at = (s, dx, dy, dz) => {
+  const P = (a) => [a[0] + dx, a[1] + dy, a[2] + dz];
+  return {
+    cap: (a, b, r, m) => s.cap(P(a), P(b), r, m),
+    ell: (cx, cy, cz, rx, ry, rz, m, zmin = -1e9) => s.ell(cx + dx, cy + dy, cz + dz, rx, ry, rz, m, zmin + dz),
+    cyl: (cx, cy, r, z0, z1, m) => s.cyl(cx + dx, cy + dy, r, z0 + dz, z1 + dz, m),
+    cone: (cx, cy, r, z0, z1, m) => s.cone(cx + dx, cy + dy, r, z0 + dz, z1 + dz, m),
+    rcone: (a, b, ra, rb, m, sc, zmin) => s.rcone(P(a), P(b), ra, rb, m, sc, zmin == null ? zmin : zmin + dz),
+    frustum: (cx, cy, r0, r1, z0, z1, m, sc, top) => s.frustum(cx + dx, cy + dy, r0, r1, z0 + dz, z1 + dz, m, sc, top),
+    oell: (c, ax, r, m) => s.oell(P(c), ax, r, m),
+  };
+};
 
 // Oorlogsolifant (Perzen): gerimpelde huid, slagtanden met gouden punten, een kleed in de teamkleur met gouden franje,
 // een torentje met een boogschutter en een berijder op de nek. Lopen: telkens één poot (zoals een echte olifant).
@@ -645,10 +707,10 @@ export function elephant(s, L, mode, f) {
     const top = [lx, side * 0.088, bz - 0.04];
     const knee = [(lx + fx) / 2 + (hind ? -0.01 : 0.012), side * 0.09, 0.25 + lift * 0.6];
     const foot = [fx, side * 0.09, 0.05 + lift];
-    s.cap(top, knee, hind ? 0.082 : 0.076, skin);
-    s.cap(knee, foot, 0.066, skin);
-    s.ell(knee[0] + (hind ? -0.01 : 0.01), knee[1], knee[2], 0.07, 0.068, 0.056, skin); // knie
-    s.ell(foot[0], foot[1], foot[2] - 0.008, 0.076, 0.074, 0.046, skinD); // voet
+    s.rcone(top, knee, hind ? 0.09 : 0.084, 0.066, skin); // dikke zuil, smaller naar de knie
+    s.rcone(knee, foot, 0.066, 0.07, skin); // en weer breder naar de voet
+    s.ell(knee[0] + (hind ? -0.012 : 0.012), knee[1], knee[2], 0.05, 0.062, 0.05, skin); // knie
+    s.frustum(foot[0], foot[1], 0.077, 0.071, foot[2] - 0.05, foot[2] + 0.004, skinD, null, true); // voet
     for (const dy of [-0.036, 0, 0.036]) s.ell(foot[0] + 0.066, foot[1] + dy, foot[2] - 0.022, 0.015, 0.014, 0.013, plain('#e3d9c6')); // teennagels
     if (L.team) s.cyl(foot[0], foot[1], 0.071, foot[2] + 0.035, foot[2] + 0.055, { k: 'gold' }); // gouden enkelband
   }
@@ -927,13 +989,14 @@ export function camel(s, L, mode, f) {
     const top = [lx, y, bz - 0.045];
     const foot = [lx + sw - lift * 0.3, y, 0.02 + lift];
     const knee = hind ? [lx - 0.035 + sw * 0.45, y, 0.255 + lift * 0.7] : [lx + 0.012 + sw * 0.55, y, 0.23 + lift * 0.8];
-    if (hind) s.ell(lx + 0.005, y * 0.9, bz - 0.06, 0.07, 0.045, 0.1, coat); // dij
-    else s.ell(lx + 0.01, y * 0.9, bz - 0.07, 0.045, 0.04, 0.08, coat); // schouder en opperarm
-    s.cap(top, knee, hind ? 0.026 : 0.024, coat);
-    s.cap(knee, foot, 0.0145, coatL);
-    s.ell(knee[0], knee[1], knee[2], 0.022, 0.021, 0.024, coatD); // knobbelige knie met eelt
-    s.ell(foot[0], foot[1], foot[2] + 0.02, 0.016, 0.016, 0.016, coatL); // kogel
-    s.ell(foot[0] + 0.014, foot[1], foot[2], 0.036, 0.028, 0.016, plain('#6e5238')); // brede voet
+    const fet = [foot[0] - 0.006, y, foot[2] + 0.035];
+    if (hind) s.rcone([lx + 0.012, y * 0.95, bz - 0.03], knee, 0.046, 0.017, coat, [1, 0.8, 1]); // dij en schenkel
+    else s.rcone([lx + 0.012, y * 0.95, bz - 0.045], knee, 0.036, 0.0155, coat, [1, 0.85, 1]); // schouder en onderarm
+    s.ell(knee[0], knee[1], knee[2], 0.019, 0.018, 0.021, coatD); // knobbelige knie met eelt
+    s.rcone(knee, fet, 0.0125, 0.0105, coatL); // pijp
+    s.ell(fet[0], fet[1], fet[2], 0.013, 0.012, 0.014, coatL); // kogel
+    s.rcone(fet, [foot[0] + 0.008, y, foot[2] + 0.012], 0.011, 0.014, coatL);
+    s.frustum(foot[0] + 0.012, y, 0.026, 0.02, foot[2] - 0.016, foot[2] + 0.006, plain('#6e5238'), [1.3, 1, 1], true); // brede voet
   }
   // romp: borst, buik, achterhand en het eeltkussen onder de borst
   s.ell(0, 0, bz, 0.2, 0.098, 0.1, coat);
@@ -976,13 +1039,13 @@ export function camel(s, L, mode, f) {
   // hals: van de schoft eerst naar voren en omlaag, dan omhoog naar de kop
   const nod = (walk ? Math.sin(a * 2) * 0.012 : 0) + (atk ? K_HEAD[f] : 0);
   const N = [[0.18, 0, bz + 0.03], [0.29, 0, bz - 0.005 + nod * 0.4], [0.37, 0, bz + 0.08 + nod * 0.8], [0.395, 0, bz + 0.2 + nod]];
-  const NR = [0.062, 0.046, 0.038, 0.034];
-  for (let i = 0; i < N.length - 1; i++) s.cap(N[i], N[i + 1], NR[i + 1], coat);
-  s.ell(0.27, 0, bz - 0.03 + nod * 0.4, 0.06, 0.045, 0.05, coat); // keel
+  const NR = [0.066, 0.046, 0.036, 0.031];
+  for (let i = 0; i < N.length - 1; i++) s.rcone(N[i], N[i + 1], NR[i], NR[i + 1], coat, [1, 0.72, 1]); // plat opzij
+  s.ell(0.27, 0, bz - 0.03 + nod * 0.4, 0.055, 0.034, 0.045, coat); // keel
   // kop: lange snuit met een hangende lip, zware oogleden, kleine oren
   const hx = 0.41; const hz = bz + 0.235 + nod;
-  s.ell(hx, 0, hz, 0.046, 0.034, 0.04, coat);
-  s.cap([hx + 0.02, 0, hz - 0.006], [hx + 0.1, 0, hz - 0.032], 0.026, coat);
+  s.ell(hx, 0, hz, 0.044, 0.031, 0.038, coat);
+  s.rcone([hx + 0.012, 0, hz - 0.002], [hx + 0.1, 0, hz - 0.032], 0.032, 0.021, coat, [1, 0.78, 1]); // snuit
   s.ell(hx + 0.108, 0, hz - 0.048, 0.022, 0.022, 0.013, coatD); // onderlip
   s.ell(hx + 0.115, 0, hz - 0.03, 0.02, 0.024, 0.018, coatL); // bovenlip
   for (const side of [1, -1]) {
