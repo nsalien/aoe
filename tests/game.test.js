@@ -2005,6 +2005,64 @@ test('eenmalig: de trouw rechtzetten na een edelman die niets deed (MyHeroic teg
   }
 });
 
+test('eenmalig: Brabantse Wacht (Hertog Jan) alsnog vazal van MyHeroic', async () => {
+  const { runOneOff, ONE_OFF } = await import('../functions/lib/relocate.js');
+  const { VASSAL } = await import('../public/shared/rules.js');
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const realNow = Date.now;
+  let clock = Date.UTC(2026, 11, 7, 12, 0);
+  Date.now = () => clock;
+  try {
+    const call = async (method, path, body, cookie) => {
+      const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+      if (cookie) headers.cookie = cookie;
+      const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+      let data = null; try { data = await res.json(); } catch { data = null; }
+      return { status: res.status, data };
+    };
+    assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, bots: 0, seed: 11 })).status, 200);
+    const reg = async (name) => (await handle({ request: new Request('http://x/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password: 'geheim123', civ: 'greek' }) }), env })).headers.get('set-cookie').split(';')[0];
+    const M = await reg('MyHeroic'); await reg('Hertog Jan'); await reg('Eva');
+    const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+    const get = (q, ...v) => db.raw.prepare(q).get(...v);
+    const town = (n) => get('SELECT t.id, t.name, t.state, p.id AS pid FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = ?', n);
+    sql("UPDATE towns SET name = 'Brabantse Wacht' WHERE id = ?", town('Hertog Jan').id);
+    const put = (n, fn) => { const r = town(n); const s = JSON.parse(r.state); fn(s); sql('UPDATE towns SET state = ? WHERE id = ?', JSON.stringify(s), r.id); };
+    put('Hertog Jan', (s) => { s.loy = 50; s.unrest = clock + 3600000; });
+    sql("UPDATE players SET bot = 1 WHERE name = 'Hertog Jan'");
+    const world = get('SELECT * FROM world');
+    const job = ONE_OFF.find((j) => j.key === 'vassal-brabantse-wacht-1');
+    assert.deepEqual(job.vassal, { town: 'Brabantse Wacht', lord: 'MyHeroic' });
+    const done = await runOneOff(db, world, clock, [job]);
+    assert.equal(done.length, 1);
+    assert.ok(!done[0].r.skipped, JSON.stringify(done[0].r));
+    const hs = JSON.parse(town('Hertog Jan').state);
+    assert.equal(hs.vas.lord, town('MyHeroic').pid);
+    assert.equal(hs.vas.ltown, town('MyHeroic').id);
+    assert.equal(hs.vas.until, clock + VASSAL.ms, '3 dagen vazal');
+    assert.equal(hs.loy, 0);
+    assert.equal(hs.unrest, undefined);
+    const row = get('SELECT * FROM vassals WHERE town_id = ?', town('Hertog Jan').id);
+    assert.equal(row.lord_player, town('MyHeroic').pid);
+    assert.equal(row.until, clock + VASSAL.ms);
+    assert.equal(row.next_tribute, clock + VASSAL.tributeMs);
+    assert.match(get("SELECT title FROM reports WHERE player_id = ? ORDER BY id DESC", town('MyHeroic').pid).title, /Brabantse Wacht is nu je vazal/);
+    assert.equal(get("SELECT COUNT(*) AS c FROM reports WHERE player_id = ? AND kind = 'info'", town('Hertog Jan').pid).c, 0, 'een bot krijgt geen bericht');
+    // één keer; en een stad die al vazal is (van wie ook), wordt niet overgenomen
+    assert.equal((await runOneOff(db, world, clock + 60000, [job])).length, 0);
+    const other = { key: 'test-other', vassal: { town: 'Brabantse Wacht', lord: 'Eva' } };
+    assert.match((await runOneOff(db, world, clock + 60000, [other]))[0].r.skipped, /al vazal van MyHeroic/);
+    assert.match((await runOneOff(db, world, clock, [{ key: 'test-x', vassal: { town: 'Nergens', lord: 'MyHeroic' } }]))[0].r.skipped, /niet gevonden/);
+    // in het spel: MyHeroic ziet zijn vazal (als laatste: zonder bots in de wereld haalt het spel Hertog Jan daarna weg)
+    const st = await call('GET', '/state', null, M);
+    assert.equal(st.status, 200);
+    assert.equal((st.data.vassals || []).length, 1);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelfde regels als de server)', async () => {
   const { nobleWhy, sendSummaryHtml } = await import('../public/js/ui.js');
   const live = bigTown(5);

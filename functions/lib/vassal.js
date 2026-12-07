@@ -170,6 +170,43 @@ export async function setLoyalty(db, world, o, now) {
   return { town: def.name, ...r };
 }
 
+// Eenmalig (ONE_OFF): een stad meteen vazal maken van een speler, zoals na een geslaagde edelman (3 dagen, schatting, heuvelstad).
+// o = { town: naam van de stad, lord: naam van de speler die heer wordt }. Niet als de stad al vazal is (van wie ook).
+// De heer krijgt een bericht (de vazal ook, als het geen computerspeler is).
+export async function makeVassal(db, world, o, now) {
+  const lord = await db.prepare('SELECT p.id, p.name, t.id AS tid, t.name AS town FROM players p JOIN towns t ON t.player_id = p.id WHERE p.name = ?')
+    .bind(o.lord).first();
+  const def = await db.prepare('SELECT t.id, t.name, t.player_id, p.name AS pname, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE t.name = ?')
+    .bind(o.town).first();
+  if (!lord || !def) return { skipped: 'speler of stad niet gevonden' };
+  if (lord.id === def.player_id) return { skipped: 'dezelfde speler' };
+  const { town, result: r } = await mutateTown(db, world, def.id, now, (s) => {
+    if (isVassal(s, now)) return { skipped: `al vazal van ${s.vas.lname}` };
+    s.loy = 0;
+    delete s.unrest;
+    delete s.loyShield;
+    s.vas = { lord: lord.id, lname: lord.name, ltown: lord.tid, ltname: lord.town, since: now, until: now + VASSAL.ms };
+    return { until: s.vas.until };
+  });
+  if (r.skipped) return { town: def.name, ...r };
+  await addVassal(db, def.id, def.player_id, town.state, now);
+  // een vazal doet niet mee om de heuvelstad (zoals na een gewone edelman)
+  await hillPlayerGone(db, world, def.player_id, now, 'vassal');
+  const days = VASSAL.ms / 86400000;
+  await addReport(db, lord.id, now, 'info', `${def.name} is nu je vazal`, {
+    type: 'info',
+    text: `Je aanval op ${def.name} had de stad je vazal moeten maken, maar de puntengrens (45%) hield dat tegen. `
+      + `Die grens bestaat niet meer en dat is rechtgezet: ${def.name} is nu ${days} dagen je vazal en stuurt je om de `
+      + `${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van haar productie.`,
+  });
+  if (!def.bot) {
+    await addReport(db, def.player_id, now, 'info', `${def.name} is nu vazal van ${lord.name}`, {
+      type: 'info', text: `${def.name} is nu ${days} dagen vazal van ${lord.name} (rechtgezet door de spelleider).`,
+    });
+  }
+  return { town: def.name, lord: lord.name, ...r };
+}
+
 export async function lordCount(db, playerId) {
   const r = await db.prepare('SELECT COUNT(*) AS c FROM vassals WHERE lord_player = ?').bind(playerId).first();
   return r ? r.c : 0;
