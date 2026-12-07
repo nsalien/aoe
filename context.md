@@ -1157,6 +1157,9 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Wat blijft: al vazal, net bevrijd (24 u schild), max. 2 vazallen (`VASSAL.maxPerLord`). Uitleg in de hulp en op het Adelshof
     aangepast. `fixBlockedNoble` (eenmalige correctie van 6/12) herkent oude rapporten nog aan 'kleiner'. Nieuwsartikel nr. 31.
     Tests: edelman tegen een veel kleinere stad, verzendvenster zonder puntengrens.
+    Daarna gevraagd: Brabantse Wacht (bot Hertog Jan) alsnog vazal van MyHeroic, zonder nieuwsartikel: eenmalige opdracht
+    `vassal-brabantse-wacht-1` (`makeVassal` in `vassal.js`: zoals na een geslaagde edelman, 3 dagen, rij in `vassals`, heuvelstad;
+    niet als de stad al vazal is; bericht aan de heer).
 
 ## 8. Bekende beperkingen en ideeën
 
