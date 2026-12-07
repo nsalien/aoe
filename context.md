@@ -1191,6 +1191,29 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       intrekken, verlopen, computer + overnemen, verlaten slag). Nagekeken met twee spelers in Playwright op pc, gsm en liggend.
       Nieuwsartikel nr. 32, uitleg in de Hulp (Gevechten).
 
+102. **Graphics mooier, realistischer en scherp bij inzoomen** (gevraagd 7/12: "verhoog de graphics: gebouwen, leger, dorpelingen,
+    omgeving; hoe mooier en realistischer hoe beter, gezellige en realistische verlichting; ingezoomd is alles flou en wazig;
+    laadtijden niet te hoog, vlot blijven werken. **Maak hiervan geen update op de website**" → niet gepusht, geen nieuwsartikel;
+    eerst vragen of het online mag). Eerst gevraagd of mooiere graphics meer Cloudflare-verbruik geven: nee, alles wordt in de
+    browser getekend (statische bestanden zijn gratis); enkel wijzigingen in `public/shared/` of in `towns.state` kosten iets.
+    Oorzaken van het wazige beeld (gemeten met een uitgebouwde stad, iPhone/Pixel nagebootst, zoom 2,8):
+    - de renderer was traag (kazerne niveau 3 in 6x: 35 s; stadscentrum 6x: 5,7 s), dus scherpe versies kwamen laat;
+    - `HI_BUDGET` op gsm (12 Mpx) was te klein voor wat ingezoomd in beeld staat: scherpe beelden werden voortdurend weggegooid
+      en opnieuw geladen (1782 keer 'klaar' voor 450 beelden in 40 s) en ondertussen toonde het spel de wazige;
+    - gebouwen op gewone resolutie zonder anti-aliasing (kartelranden, uitvergroot);
+    - het canvas tekende hooguit 2 px per punt (iPhone/Pixel: ±3) en zakte op een gsm snel naar 1,1-1,4.
+    Gedaan:
+    - `render3d.js`: rasters voor kijk-, schaduw- en omgevingsstralen (exact hetzelfde beeld, pixel voor pixel nagekeken):
+      9-21x sneller voor gebouwen (kazerne 6x 35 → 1,7 s, stadscentrum 6x 5,7 → 0,66 s);
+    - `sprite3d.js`: beelden in gebruik blijven staan, groter budget (gsm 26, pc 56 Mpx), alles met anti-aliasing, `VERSION` 14;
+    - `iso.js`/`town.js`: resolutie apart voor bewegen en stilstaan, tot de echte pixeldichtheid (zie CLAUDE.md);
+    - licht en materialen: reliëf per materiaal, metaal weerspiegelt hemel en grond, glans op pannen/leer/leien, zachte
+      schaduwranden, verwering (vuil onderaan, regenstrepen, korstmos), warmere zon die lager en meer van links komt (linkergevels
+      warm in de zon, rechts koele schaduw); schaduwen van muren en bomen en het reliëf van de grond draaien mee.
+    Gemeten (container zonder GPU): pc alle 3D klaar 6,9 → 4,6 s bij een koude start; gsm (4x trager) 13,4-14,7 → 12,9-13,9 s;
+    beeldsnelheid gelijk (verschillen binnen de ruis), geen haperingen meer door het wisselen van scherpe beelden.
+    Nagekeken: pc, gsm rechtop (iPhone, Pixel) en liggend, wereldkaart, oefenslag, avond en nacht (vensters op hun plaats).
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
