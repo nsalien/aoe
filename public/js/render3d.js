@@ -10,11 +10,16 @@ const VX = 0.6123724; const VY = 0.6123724; const VZ = 0.5; // richting naar de 
 const EPS = 1e-4;
 
 // zon links op het scherm (in tegelruimte -x), schaduw valt naar rechts, zoals de schaduwen in de stad
-const SL = Math.hypot(-0.62, 0.14, 0.77);
-export const SUN = [-0.62 / SL, 0.14 / SL, 0.77 / SL];
-const SUN_COL = [1.08, 1.0, 0.86];
-const SKY_COL = [0.5, 0.58, 0.72];
-const GROUND_COL = [0.34, 0.33, 0.2];
+// (late namiddag: iets lager en meer van links, zodat de linkergevels warm zonlicht krijgen en de rechtergevels in de schaduw
+// liggen). SHADOW = verschuiving van een slagschaduw op het scherm per eenheid hoogte, voor de schaduwen die het spel zelf tekent.
+const SL = Math.hypot(-0.6, 0.36, 0.7);
+export const SUN = [-0.6 / SL, 0.36 / SL, 0.7 / SL];
+export const SHADOW = [((-SUN[0] + SUN[1]) / SUN[2]) * 32 / ZPX, ((-SUN[0] - SUN[1]) / SUN[2]) * 16 / ZPX];
+// warm zonlicht (late namiddag), koele hemel in de schaduw, warm teruggekaatst licht van de grond
+const SUN_COL = [1.13, 1.0, 0.8];
+const SKY_COL = [0.5, 0.57, 0.7];
+const GROUND_COL = [0.43, 0.36, 0.22];
+const FILL_COL = [1.06, 0.98, 0.86];
 
 // ---------- ruis ----------
 function hash(x, y, z = 0) {
@@ -298,39 +303,69 @@ function nearestAt(row, sb, sx, sy, ox, oy, oz, nrm) {
 // - omgevingsschaduw: een 3D-raster; per cel de vormen die een kort straaltje (lengte <= AO_R) vanuit die cel kan raken.
 const AO_R = 0.31;
 const EMPTY = [];
-function buildAccel(prims, proj) {
+// raster voor stralen in één vaste richting D (zon, of een richting rond de zon voor de halfschaduw)
+export function sunGrid(prims, D) {
+  let e1 = [D[1], -D[0], 0]; const l1 = Math.hypot(e1[0], e1[1]) || 1; e1 = [e1[0] / l1, e1[1] / l1, 0];
+  const e2 = [D[1] * e1[2] - D[2] * e1[1], D[2] * e1[0] - D[0] * e1[2], D[0] * e1[1] - D[1] * e1[0]];
   const n = prims.length;
-  let e1 = [SUN[1], -SUN[0], 0]; const l1 = Math.hypot(e1[0], e1[1]) || 1; e1 = [e1[0] / l1, e1[1] / l1, 0];
-  const e2 = [SUN[1] * e1[2] - SUN[2] * e1[1], SUN[2] * e1[0] - SUN[0] * e1[2], SUN[0] * e1[1] - SUN[1] * e1[0]];
-  const sb = []; const ps = [];
+  const ps = new Array(n);
   let A0 = Infinity; let A1 = -Infinity; let B0 = Infinity; let B1 = -Infinity;
-  let X0 = Infinity; let Y0 = Infinity; let Z0 = Infinity; let X1 = -Infinity; let Y1 = -Infinity; let Z1 = -Infinity;
-  for (const p of prims) {
-    const b = p.bb;
-    let a0 = Infinity; let a1 = -Infinity; let b0 = Infinity; let b1 = -Infinity; let s0 = Infinity; let s1 = -Infinity;
-    let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+  for (let k = 0; k < n; k++) {
+    const b = prims[k].bb;
+    let a0 = Infinity; let a1 = -Infinity; let b0 = Infinity; let b1 = -Infinity; let s1 = -Infinity;
     for (let q = 0; q < 8; q++) {
       const cx = q & 1 ? b[3] : b[0]; const cy = q & 2 ? b[4] : b[1]; const cz = q & 4 ? b[5] : b[2];
-      const u = cx * e1[0] + cy * e1[1]; const v = cx * e2[0] + cy * e2[1] + cz * e2[2]; const w = cx * SUN[0] + cy * SUN[1] + cz * SUN[2];
-      if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v; if (w < s0) s0 = w; if (w > s1) s1 = w;
-      const [sx, sy] = proj(cx, cy, cz);
-      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+      const u = cx * e1[0] + cy * e1[1]; const v = cx * e2[0] + cy * e2[1] + cz * e2[2]; const w = cx * D[0] + cy * D[1] + cz * D[2];
+      if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v; if (w > s1) s1 = w;
     }
-    sb.push([x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01]);
-    ps.push([a0 - 0.002, a1 + 0.002, b0 - 0.002, b1 + 0.002, s0, s1 + 0.002]);
+    ps[k] = [a0 - 0.002, a1 + 0.002, b0 - 0.002, b1 + 0.002, s1 + 0.002];
     A0 = Math.min(A0, a0); A1 = Math.max(A1, a1); B0 = Math.min(B0, b0); B1 = Math.max(B1, b1);
-    X0 = Math.min(X0, b[0]); Y0 = Math.min(Y0, b[1]); Z0 = Math.min(Z0, b[2]); X1 = Math.max(X1, b[3]); Y1 = Math.max(Y1, b[4]); Z1 = Math.max(Z1, b[5]);
   }
-  // zonraster
   const span = Math.max(A1 - A0, B1 - B0, 0.01);
   const SC = Math.max(0.025, span / 72);
   const sw = Math.max(1, Math.ceil((A1 - A0) / SC) + 1); const shh = Math.max(1, Math.ceil((B1 - B0) / SC) + 1);
-  const sun = new Array(sw * shh);
+  const cells = new Array(sw * shh);
   for (let k = 0; k < n; k++) {
     const P = ps[k];
     const i0 = Math.max(0, Math.floor((P[0] - A0) / SC)); const i1 = Math.min(sw - 1, Math.floor((P[1] - A0) / SC));
     const j0 = Math.max(0, Math.floor((P[2] - B0) / SC)); const j1 = Math.min(shh - 1, Math.floor((P[3] - B0) / SC));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * sw + i; (sun[c] || (sun[c] = [])).push(prims[k]); }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * sw + i; (cells[c] || (cells[c] = [])).push(prims[k]); }
+  }
+  return {
+    D, ps,
+    list(x, y, z) {
+      const i = Math.floor((x * e1[0] + y * e1[1] - A0) / SC); const j = Math.floor((x * e2[0] + y * e2[1] + z * e2[2] - B0) / SC);
+      if (i < 0 || j < 0 || i >= sw || j >= shh) return EMPTY;
+      return cells[j * sw + i] || EMPTY;
+    },
+  };
+}
+// raakt een straal vanuit (x, y, z) in de richting van het raster iets?
+function dirBlocked(g, x, y, z) {
+  const list = g.list(x, y, z);
+  if (!list.length) return false;
+  const D = g.D; const ps = g.ps;
+  const w = x * D[0] + y * D[1] + z * D[2];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (ps[p.id][4] < w) continue; // ligt helemaal achter het punt
+    if (hitPrim(p, x, y, z, D[0], D[1], D[2], 20, null) > 0) return true;
+  }
+  return false;
+}
+function buildAccel(prims, proj) {
+  const n = prims.length;
+  const sb = new Array(n);
+  let X0 = Infinity; let Y0 = Infinity; let Z0 = Infinity; let X1 = -Infinity; let Y1 = -Infinity; let Z1 = -Infinity;
+  for (let k = 0; k < n; k++) {
+    const b = prims[k].bb;
+    let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+    for (let q = 0; q < 8; q++) {
+      const [sx, sy] = proj(q & 1 ? b[3] : b[0], q & 2 ? b[4] : b[1], q & 4 ? b[5] : b[2]);
+      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+    }
+    sb[k] = [x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01];
+    X0 = Math.min(X0, b[0]); Y0 = Math.min(Y0, b[1]); Z0 = Math.min(Z0, b[2]); X1 = Math.max(X1, b[3]); Y1 = Math.max(Y1, b[4]); Z1 = Math.max(Z1, b[5]);
   }
   // omgevingsraster
   const AC = 0.2;
@@ -345,14 +380,8 @@ function buildAccel(prims, proj) {
     for (let l = l0; l <= l1; l++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = (l * any + j) * anx + i; (aog[c] || (aog[c] = [])).push(prims[k]); }
   }
   return {
-    sb, ps,
-    // vormen die een schaduwstraal vanuit (x, y, z) kan raken
-    sunList(x, y, z) {
-      const i = Math.floor((x * e1[0] + y * e1[1] - A0) / SC); const j = Math.floor((x * e2[0] + y * e2[1] + z * e2[2] - B0) / SC);
-      if (i < 0 || j < 0 || i >= sw || j >= shh) return EMPTY;
-      return sun[j * sw + i] || EMPTY;
-    },
-    sunW: (x, y, z) => x * SUN[0] + y * SUN[1] + z * SUN[2],
+    sb,
+    sun: n ? sunGrid(prims, SUN) : null,
     aoList(x, y, z) {
       const i = Math.floor((x - ax0) / AC); const j = Math.floor((y - ay0) / AC); const l = Math.floor((z - az0) / AC);
       if (i < 0 || j < 0 || l < 0 || i >= anx || j >= any || l >= anz) return EMPTY;
@@ -361,18 +390,7 @@ function buildAccel(prims, proj) {
   };
 }
 // valt er schaduw op dit punt? (straal naar de zon)
-function sunBlocked(acc, x, y, z) {
-  const list = acc.sunList(x, y, z);
-  if (!list.length) return false;
-  const w = acc.sunW(x, y, z);
-  const ps = acc.ps;
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i];
-    if (ps[p.id][5] < w) continue; // ligt helemaal achter het punt (verder van de zon af)
-    if (hitPrim(p, x, y, z, SUN[0], SUN[1], SUN[2], 20, null) > 0) return true;
-  }
-  return false;
-}
+const sunBlocked = (acc, x, y, z) => !!acc.sun && dirBlocked(acc.sun, x, y, z);
 
 // ---------- materialen ----------
 // Elk materiaal zet een kleur (alb) en mag de normaal licht verbuigen (voor reliëf: voegen, pannen, balken).
@@ -385,20 +403,36 @@ const MAT = {
     const uu = u / bw + hash(row, 7, 1) * 3; const col = Math.floor(uu); const fu = uu - col;
     const eu = Math.min(fu, 1 - fu) * bw; const ev = Math.min(fv, 1 - fv) * rowH;
     const mort = 0.0055;
-    if (eu < mort || ev < mort) { const k = 0.55; alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k; return 0.75; }
+    // vuil en vocht onderaan de muur, en hier en daar een regenstreep
+    const wz = Math.abs(n[2]) < 0.25 ? 0.84 + 0.16 * sstep(0, 0.3, p[2] - (m.z0 || 0)) : 1;
+    const streak = Math.abs(n[2]) < 0.25 ? 1 - 0.12 * sstep(0.6, 0.85, vnoise(u * 22, v * 1.6, 7)) : 1;
+    if (eu < mort || ev < mort) { // voeg: wat dieper en donkerder, korrelig
+      const k = (0.5 + 0.1 * hash(Math.floor(u * 400), Math.floor(v * 400), 6)) * wz;
+      alb[0] = base[0] * k; alb[1] = base[1] * k * 0.98; alb[2] = base[2] * k * 0.94; return 1;
+    }
+    // afgeschuinde rand van het blok (reliëf), en elk blok een tikje anders gekanteld
+    const B = 0.012; const S = 0.6;
+    if (eu - mort < B && eu <= ev) bmp[0] = (fu < 0.5 ? 1 : -1) * S * (1 - (eu - mort) / B);
+    else if (ev - mort < B) bmp[1] = (fv < 0.5 ? 1 : -1) * S * (1 - (ev - mort) / B);
+    bmp[0] += (hash(col, row, 31) - 0.5) * 0.14; bmp[1] += (hash(col, row, 32) - 0.5) * 0.14;
     let k = 0.82 + 0.3 * hash(col, row, 5);
     k *= 0.9 + 0.2 * fbm(u * 30, v * 30, 3, 2);
-    if (fv > 1 - 0.18 && ev < 0.014) k *= 1.12; // lichte bovenrand
-    if (fv < 0.2 && ev < 0.012) k *= 0.82; // schaduw onderaan het blok
+    k *= 0.94 + 0.12 * vnoise(u * 160, v * 160, 33); // fijne korrel
+    k *= wz * streak;
     const t = hash(col, row, 8);
     alb[0] = base[0] * k * (0.97 + t * 0.06); alb[1] = base[1] * k; alb[2] = base[2] * k * (1.03 - t * 0.06);
-    if (p[2] < 0.12 && fbm(u * 10, v * 10, 4) > 0.55) { alb[0] *= 0.8; alb[1] *= 0.9; alb[2] *= 0.7; } // mos onderaan
+    if (p[2] < 0.14) { const mo = sstep(0.5, 0.62, fbm(u * 10, v * 10, 4)) * (1 - p[2] / 0.14); alb[0] *= 1 - 0.25 * mo; alb[1] *= 1 - 0.08 * mo; alb[2] *= 1 - 0.35 * mo; } // mos onderaan
     return 1;
   },
   plaster(m, p, n, u, v) {
     const base = m.c || [0.92, 0.86, 0.72];
     let k = 0.9 + 0.14 * fbm(u * 7, v * 7, 11, 3) + (hash(Math.floor(u * 300), Math.floor(v * 300), 2) - 0.5) * 0.05;
     k *= 0.8 + 0.2 * sstep(0, 0.22, p[2] - (m.z0 || 0)); // vuil onderaan
+    if (Math.abs(n[2]) < 0.3) k *= 1 - 0.07 * sstep(0.62, 0.85, vnoise(u * 18, v * 1.4, 12)); // regenstrepen
+    { // handgesmeerd: kleine oneffenheden in het pleister
+      const F = 70; const h0 = vnoise(u * F, v * F, 13); const e = 0.004;
+      bmp[0] = (vnoise((u + e) * F, v * F, 13) - h0) / e * 0.0008; bmp[1] = (vnoise(u * F, (v + e) * F, 13) - h0) / e * 0.0008;
+    }
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     if (m.grid && Math.abs(n[2]) < 0.3) { // houten roosters (shoji)
       const fu = ((u % 0.055) + 0.055) % 0.055; const zl = p[2] - (m.z0 || 0);
@@ -426,15 +460,19 @@ const MAT = {
     const bw = m.bw || 0.045; const b = Math.floor(u / bw); const fu = u / bw - b;
     let k = 0.85 + 0.3 * hash(b, 1, 21);
     k *= 0.85 + 0.3 * vnoise(u * 40, v * 6 + b * 3, 5);
-    if (fu < 0.09 || fu > 0.95) k *= 0.45;
+    k *= 0.9 + 0.14 * Math.sin(u * 900 + vnoise(u * 30, v * 9 + b * 5, 25) * 9); // nerf
+    if (fu < 0.09 || fu > 0.95) { k *= 0.45; bmp[0] = fu < 0.5 ? 0.7 : -0.7; }
+    else bmp[0] = (hash(b, 2, 26) - 0.5) * 0.18;
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
   logs(m, p, n, u, v) { // liggende stammen
     const base = m.c || [0.5, 0.33, 0.18];
     const lh = m.lh || 0.06; const r = Math.floor(v / lh); const fv = v / lh - r;
-    let k = 0.55 + 0.55 * Math.sin(fv * Math.PI);
+    let k = 0.72 + 0.3 * Math.sin(fv * Math.PI);
     k *= 0.85 + 0.25 * vnoise(u * 12, r * 5, 6);
+    k *= 0.92 + 0.12 * vnoise(u * 90, fv * 6 + r * 7, 27); // schors
+    bmp[1] = Math.cos(fv * Math.PI) * 1.1;
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
@@ -442,36 +480,49 @@ const MAT = {
     const base = m.c || [0.66, 0.3, 0.18];
     const rh = m.rh || 0.045; const r = Math.floor(v / rh); const fv = v / rh - r;
     const tw = m.tw || 0.042; const uu = u / tw + (r % 2) * 0.5; const c = Math.floor(uu); const fu = uu - c;
-    let k = 0.62 + 0.5 * Math.sin(fu * Math.PI); // bolle pan
-    if (fv < 0.25) k *= 0.55 + fv * 1.8; // overlap: schaduw van de rij erboven
-    k *= 0.85 + 0.3 * hash(c, r, 13);
-    alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
-    if (fbm(u * 6, v * 6, 14) > 0.62) { alb[0] = alb[0] * 0.6 + 0.08; alb[1] = alb[1] * 0.6 + 0.14; alb[2] = alb[2] * 0.6 + 0.04; } // mos
-    return 1;
+    let k = 0.8 + 0.24 * Math.sin(fu * Math.PI); // bolle pan
+    bmp[0] = Math.cos(fu * Math.PI) * 0.8;
+    if (fv < 0.22) { k *= 0.72 + fv * 1.27; bmp[1] = -0.3 * (1 - fv / 0.22); } // overlap: schaduw van de rij erboven
+    k *= 0.9 + 0.2 * hash(c, r, 13);
+    k *= 0.94 + 0.1 * vnoise(u * 120, v * 120, 34);
+    const hue = hash(c, r, 35) - 0.5; // gebakken klei: elke pan een tikje anders
+    alb[0] = base[0] * k * (1 + hue * 0.1); alb[1] = base[1] * k * (1 - hue * 0.06); alb[2] = base[2] * k;
+    // verweerd: hier en daar wat korstmos (grijsgroen), meer in de holtes tussen de pannen
+    const mo = sstep(0.64, 0.78, fbm(u * 7 + vnoise(v * 5, u * 5, 15) * 0.6, v * 7, 14, 4) + (1 - Math.sin(fu * Math.PI)) * 0.08) * 0.4;
+    if (mo > 0.01) {
+      const g = 0.8 + 0.4 * vnoise(u * 70, v * 70, 36);
+      alb[0] += (0.36 * g * k - alb[0]) * mo; alb[1] += (0.37 * g * k - alb[1]) * mo; alb[2] += (0.22 * g * k - alb[2]) * mo;
+    }
+    return 4;
   },
   slate(m, p, n, u, v) {
     const base = m.c || [0.36, 0.39, 0.45];
     const rh = m.rh || 0.04; const r = Math.floor(v / rh); const fv = v / rh - r;
     const tw = 0.05; const uu = u / tw + (r % 2) * 0.5; const c = Math.floor(uu); const fu = uu - c;
     let k = 0.85 + 0.25 * hash(c, r, 15);
-    if (fv < 0.2) k *= 0.6 + fv * 2;
+    if (fv < 0.2) { k *= 0.6 + fv * 2; bmp[1] = -0.45; }
     if (fu < 0.06) k *= 0.7;
+    bmp[0] += (hash(c, r, 37) - 0.5) * 0.22; bmp[1] += (hash(c, r, 38) - 0.5) * 0.18;
+    k *= 0.93 + 0.12 * vnoise(u * 140, v * 140, 39);
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
-    return 1;
+    return 4;
   },
   thatch(m, p, n, u, v) {
     const base = m.c || [0.78, 0.62, 0.3];
     const rh = 0.09; const r = Math.floor(v / rh); const fv = v / rh - r;
-    let k = 0.7 + 0.45 * vnoise(u * 140, v * 5 + r * 2.3, 16);
+    const sn = vnoise(u * 140, v * 5 + r * 2.3, 16);
+    let k = 0.7 + 0.45 * sn;
     k *= 0.85 + 0.2 * fbm(u * 6, v * 6, 17);
-    if (fv < 0.22) k *= 0.6 + fv * 1.8;
+    bmp[0] = Math.sin(u * 620 + sn * 9) * 0.32;
+    if (fv < 0.22) { k *= 0.6 + fv * 1.8; bmp[1] = -0.5; }
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
   cloth(m, p, n, u, v) {
     const s = m.c2 && Math.floor((m.vert ? v : u) / (m.sw || 0.06)) % 2;
     const base = s ? m.c2 : m.c || [0.7, 0.2, 0.15];
-    const k = 0.9 + 0.15 * fbm(u * 20, v * 20, 18);
+    const k = (0.9 + 0.15 * fbm(u * 20, v * 20, 18)) * (0.95 + 0.08 * vnoise(u * 260, v * 260, 40)); // weefsel
+    bmp[0] = Math.sin(u * 70 + vnoise(u * 6, v * 6, 41) * 5) * 0.22; // plooien
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
@@ -492,11 +543,12 @@ const MAT = {
   dirt(m, p, n, u, v) {
     const base = m.c || [0.5, 0.41, 0.28];
     let k = 0.82 + 0.3 * fbm(p[0] * 14, p[1] * 14, 21, 3);
-    if (hash(Math.floor(p[0] * 90), Math.floor(p[1] * 90), 22) > 0.96) k *= 1.3;
+    const ci = Math.floor(p[0] * 90); const cj = Math.floor(p[1] * 90);
+    if (hash(ci, cj, 22) > 0.96) { k *= 1.3; bmp[0] = (p[0] * 90 - ci - 0.5) * 1.2; bmp[1] = (p[1] * 90 - cj - 0.5) * 1.2; }
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
-  plain(m) { const c = m.c || [0.6, 0.6, 0.6]; alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return m.shiny ? 2 : 1; },
+  plain(m) { const c = m.c || [0.6, 0.6, 0.6]; alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return m.shiny ? 3 : 1; },
   // maliënkolder: rijen kleine ringetjes (verspringend), glanzend
   mail(m, p, n, u, v) {
     const c = m.c || [0.62, 0.65, 0.7];
@@ -504,15 +556,19 @@ const MAT = {
     const du = ru - Math.floor(ru) - 0.5; const dv = rv - row - 0.5;
     const d = Math.sqrt(du * du + dv * dv);
     const ring = 1 - Math.min(1, Math.abs(d - 0.32) * 5);
-    const k = 0.55 + 0.55 * ring;
+    const k = 0.5 + 0.6 * ring;
+    if (d > 0.05) { bmp[0] = (du / d) * (d < 0.32 ? 1 : -1) * 0.5 * ring; bmp[1] = (dv / d) * (d < 0.32 ? 1 : -1) * 0.5 * ring; }
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
-    return 2;
+    return 3;
   },
   // bladeren: kleine vlekjes licht en donker (struiken, fruitbomen)
   leaf(m, p, n, u, v) {
     const c = m.c || [0.3, 0.55, 0.2];
     const k = 0.62 + 0.5 * vnoise(p[0] * 160 + p[2] * 40, p[1] * 160 - p[2] * 40, 61) + 0.18 * vnoise(p[0] * 40, p[1] * 40 + p[2] * 30, 62);
-    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k * 0.95;
+    const ci = Math.floor(p[0] * 110 + p[2] * 50); const cj = Math.floor(p[1] * 110 - p[2] * 50);
+    bmp[0] = (hash(ci, cj, 67) - 0.5) * 1.1; bmp[1] = (hash(ci, cj, 68) - 0.5) * 1.1;
+    const y = hash(ci, cj, 69) - 0.5; // jong en oud blad
+    alb[0] = c[0] * k * (1 + y * 0.25); alb[1] = c[1] * k * (1 + y * 0.12); alb[2] = c[2] * k * 0.95;
     return 1;
   },
   // boomstam: schors met groeven in de lengte, op de zaagkant licht hout met jaarringen (prim = liggende/staande cilinder)
@@ -540,6 +596,7 @@ const MAT = {
   water(m, p) {
     const c = m.c || [0.13, 0.28, 0.38];
     const k = 0.85 + 0.3 * vnoise(p[0] * 50 + p[1] * 20, p[1] * 50, 66);
+    bmp[0] = Math.sin(p[0] * 160 + vnoise(p[0] * 20, p[1] * 20, 70) * 6) * 0.12; bmp[1] = Math.sin(p[1] * 140 + p[0] * 30) * 0.1;
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 2;
   },
@@ -557,7 +614,7 @@ const MAT = {
     const c = m.c || [0.42, 0.27, 0.15];
     const k = 0.8 + 0.25 * fbm(u * 70, v * 70, 52) + 0.06 * vnoise(u * 300, v * 40, 53);
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
-    return 1;
+    return 4;
   },
   brick(m, p, n, u, v) { // leemstenen: kleine blokjes, warm van kleur
     return MAT.stone({ c: m.c || [0.74, 0.58, 0.4], row: 0.045, bw: 0.09 }, p, n, u, v);
@@ -571,10 +628,12 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 2;
   },
-  gold(m, p, n, u, v) { const c = m.c || [0.95, 0.72, 0.2]; const k = 0.8 + 0.3 * vnoise(u * 40, v * 40, 42); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 2; },
+  gold(m, p, n, u, v) { const c = m.c || [0.95, 0.72, 0.2]; const k = 0.85 + 0.2 * vnoise(u * 40, v * 40, 42); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 3; },
   hay(m, p, n, u, v) {
     const c = m.c || [0.86, 0.7, 0.32];
-    const k = 0.7 + 0.45 * vnoise(u * 90 + p[2] * 20, v * 30, 43) * (0.8 + 0.2 * vnoise(p[0] * 30, p[1] * 30, 44));
+    const sn = vnoise(u * 90 + p[2] * 20, v * 30, 43);
+    const k = 0.7 + 0.45 * sn * (0.8 + 0.2 * vnoise(p[0] * 30, p[1] * 30, 44));
+    bmp[0] = Math.sin(u * 500 + sn * 8) * 0.3;
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 1;
   },
   target(m, p, n) { // schietschijf: ringen
@@ -584,7 +643,7 @@ const MAT = {
     if (Math.abs(n[0]) < 0.5) { alb[0] = 0.75; alb[1] = 0.6; alb[2] = 0.35; return 1; }
     alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return 1;
   },
-  metal(m, p, n, u, v) { const c = m.c || [0.55, 0.57, 0.6]; const k = 0.85 + 0.2 * vnoise(u * 30, v * 30, 23); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 1; },
+  metal(m, p, n, u, v) { const c = m.c || [0.55, 0.57, 0.6]; const k = 0.85 + 0.2 * vnoise(u * 30, v * 30, 23); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 3; },
   // venster: houten kozijn, donker glas met weerspiegeling en een kruis
   win(m, p, n, u, v, prim) {
     const bb = prim.bb;
@@ -607,14 +666,36 @@ const MAT = {
     const fz = (p[2] - bb[2]) / (bb[5] - bb[2]);
     const c = m.c || [0.4, 0.25, 0.13];
     let k = 0.85 + 0.25 * vnoise(fu * 40, fz * 4, 24);
-    if ((fu * 4) % 1 < 0.08) k *= 0.55;
-    if (Math.abs(fz - 0.25) < 0.04 || Math.abs(fz - 0.75) < 0.04) { alb[0] = 0.2; alb[1] = 0.19; alb[2] = 0.18; return 1; }
+    k *= 0.9 + 0.14 * Math.sin(fu * 160 + vnoise(fu * 12, fz * 3, 28) * 8);
+    if ((fu * 4) % 1 < 0.08) { k *= 0.55; bmp[0] = 0.6; }
+    if (Math.abs(fz - 0.25) < 0.04 || Math.abs(fz - 0.75) < 0.04) { alb[0] = 0.26; alb[1] = 0.25; alb[2] = 0.24; bmp[1] = (fz % 0.5 < 0.25 ? -1 : 1) * 0.5; return 3; }
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 1;
   },
 };
 
 // ---------- weergeven ----------
+// Licht: warme zon (late namiddag), koele hemel in de schaduw, warm teruggekaatst licht van de grond. Materialen geven
+// een kleur (alb), eventueel reliëf (bmp = helling dh/du, dh/dv) en een soort: 1 mat, 2 glanzend (glas, glazuur, water),
+// 3 metaal (weerspiegelt de hemel en de grond), 4 zijdeglans (pannen, leer, huid).
+const HORIZON = [1.05, 0.96, 0.8]; const ZENITH = [0.52, 0.66, 0.92]; const GROUND_ENV = [0.6, 0.54, 0.4];
+const HX = SUN[0] + VX; const HY = SUN[1] + VY; const HZ = SUN[2] + VZ; const HL = Math.hypot(HX, HY, HZ);
+const HN = [HX / HL, HY / HL, HZ / HL];
+// halfschaduw: een paar richtingen rond de zon (schijfje van ±2,6 graden), voor zachte schaduwranden
+const SOFT_K = 8; const SOFT_R = 0.045;
+const SOFT_DIRS = (() => {
+  let e1 = [SUN[1], -SUN[0], 0]; const l1 = Math.hypot(e1[0], e1[1]); e1 = [e1[0] / l1, e1[1] / l1, 0];
+  const e2 = [SUN[1] * e1[2] - SUN[2] * e1[1], SUN[2] * e1[0] - SUN[0] * e1[2], SUN[0] * e1[1] - SUN[1] * e1[0]];
+  const out = [];
+  for (let i = 0; i < SOFT_K; i++) {
+    const r = Math.sqrt((i + 0.5) / SOFT_K) * SOFT_R; const a = i * 2.39996;
+    const d = [SUN[0] + (e1[0] * Math.cos(a) + e2[0] * Math.sin(a)) * r, SUN[1] + (e1[1] * Math.cos(a) + e2[1] * Math.sin(a)) * r, SUN[2] + (e1[2] * Math.cos(a) + e2[2] * Math.sin(a)) * r];
+    const l = Math.hypot(d[0], d[1], d[2]); out.push([d[0] / l, d[1] / l, d[2] / l]);
+  }
+  return out;
+})();
+const bmp = [0, 0];
+
 // Geeft { w, h, ax, ay, data (RGBA), lights } terug. scale = pixels per wereldpixel.
 // opts.apron: straal van de aangestampte aarde rond het gebouw (tegels), opts.size: grootte van de voet in tegels.
 export function render(scene, scale = 2, opts = {}) {
@@ -629,47 +710,70 @@ export function render(scene, scale = 2, opts = {}) {
       const [sx, sy] = proj(x, y, z); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
     }
   }
-  // Versnelling (exact, zelfde beeld): per vorm de vormen die er schaduw op kunnen werpen (sh) of dichtbij liggen (ao),
-  // en per vorm het vak op het scherm (sb) zodat een kijkstraal enkel de vormen op zijn pixel test.
+  // Versnelling (exact, zelfde beeld): rasters voor kijk-, schaduw- en omgevingsstralen (zie buildAccel)
   for (let k = 0; k < prims.length; k++) prims[k].id = k;
   const accel = buildAccel(prims, proj);
+  let soft = null; // rasters voor de richtingen rond de zon (pas gemaakt als er een schaduwrand is)
+  const softVis = (x, y, z) => {
+    if (!soft) soft = SOFT_DIRS.map((d) => sunGrid(prims, d));
+    let lit = 0;
+    for (const g of soft) if (!dirBlocked(g, x, y, z)) lit++;
+    return lit / SOFT_K;
+  };
   const ap = opts.apron || 0;
   if (ap) for (const [x, y] of [[-ap, -ap], [ap, -ap], [-ap, ap], [ap, ap]]) { const [sx, sy] = proj(x, y, 0); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
-  if (opts.ground !== false) { x1 += zTop * 40 + 6; y1 += zTop * 8 + 4; } // slagschaduw
+  if (opts.ground !== false) { x1 += zTop * ZPX * SHADOW[0] + 6; y1 += zTop * ZPX * Math.max(0, SHADOW[1]) + 6; } // slagschaduw
   x0 = Math.floor(x0 - 3); y0 = Math.floor(y0 - 3); x1 = Math.ceil(x1 + 3); y1 = Math.ceil(y1 + 3);
   const W = Math.ceil((x1 - x0) * scale); const H = Math.ceil((y1 - y0) * scale);
   const data = new Uint8ClampedArray(W * H * 4);
   const ZT = zTop + 0.5;
-  const nrm = [0, 0, 0]; const pt = [0, 0, 0];
+  const nrm = [0, 0, 0]; const pt = [0, 0, 0]; const nb = [0, 0, 0];
   const AO_N = opts.ao === undefined ? 5 : opts.ao;
   const FILL = opts.fill === undefined ? 0.16 : opts.fill;
   const dirs = [];
   for (let k = 0; k < AO_N; k++) { const a = (k / AO_N) * Math.PI * 2 + 0.4; dirs.push([Math.cos(a), Math.sin(a)]); }
-  const shade = (px, py, pz, n, mat, prim, out) => {
-    // textuurcoördinaten op het vlak
-    let u; let v;
-    if (Math.abs(n[2]) > 0.94) { u = px + py * 0.37; v = py - px * 0.37; }
+  // zon op het laatst gekleurde punt: 0..1 (zichtbaarheid), of -1 als het vlak van de zon af staat
+  let lastVis = -1;
+  const shade = (px, py, pz, n, mat, prim, out, sft = false) => {
+    // textuurcoördinaten op het vlak, met hun richting in de ruimte (voor het reliëf)
+    let u; let v; let gux; let guy; let guz; let gvx; let gvy; let gvz;
+    if (Math.abs(n[2]) > 0.94) { u = px + py * 0.37; v = py - px * 0.37; gux = 1; guy = 0.37; guz = 0; gvx = -0.37; gvy = 1; gvz = 0; }
     else {
       let tx = n[1]; let ty = -n[0]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-      u = px * tx + py * ty;
-      if (Math.abs(n[2]) < 0.25) v = pz;
+      u = px * tx + py * ty; gux = tx; guy = ty; guz = 0;
+      if (Math.abs(n[2]) < 0.25) { v = pz; gvx = 0; gvy = 0; gvz = 1; }
       else { // dakvlak: afstand langs de helling
-        const bx = n[1] * 0 - n[2] * ty; const by = n[2] * tx; const bz = n[0] * ty - n[1] * tx;
-        v = px * bx + py * by + pz * bz; v = -v;
+        const bx = -n[2] * ty; const by = n[2] * tx; const bz = n[0] * ty - n[1] * tx;
+        v = -(px * bx + py * by + pz * bz); gvx = -bx; gvy = -by; gvz = -bz;
       }
     }
     pt[0] = px; pt[1] = py; pt[2] = pz;
+    bmp[0] = 0; bmp[1] = 0;
     const fn = MAT[mat.k] || MAT.plain;
     const kind = fn(mat, pt, n, u, v, prim);
-    // zon
-    const dl = n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2];
-    let sun = 0;
-    if (dl > 0) sun = sunBlocked(accel, px + n[0] * 0.002, py + n[1] * 0.002, pz + n[2] * 0.002) ? 0 : dl;
+    // reliëf: de normaal kantelen volgens de helling van het materiaal
+    nb[0] = n[0]; nb[1] = n[1]; nb[2] = n[2];
+    if (bmp[0] || bmp[1]) {
+      let gx = bmp[0] * gux + bmp[1] * gvx; let gy = bmp[0] * guy + bmp[1] * gvy; let gz = bmp[0] * guz + bmp[1] * gvz;
+      const d = gx * n[0] + gy * n[1] + gz * n[2]; gx -= d * n[0]; gy -= d * n[1]; gz -= d * n[2];
+      nb[0] = n[0] - gx; nb[1] = n[1] - gy; nb[2] = n[2] - gz;
+      const l = Math.hypot(nb[0], nb[1], nb[2]) || 1; nb[0] /= l; nb[1] /= l; nb[2] /= l;
+      if (nb[0] * VX + nb[1] * VY + nb[2] * VZ < 0.02) { nb[0] = n[0]; nb[1] = n[1]; nb[2] = n[2]; }
+    }
+    // zon (de schaduwstraal vertrekt van het echte vlak; het reliëf bepaalt hoeveel licht er valt)
+    const dg = n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2];
+    const dl = nb[0] * SUN[0] + nb[1] * SUN[1] + nb[2] * SUN[2];
+    let vis = 0;
+    if (dg > 0) {
+      const sx = px + n[0] * 0.002; const sy = py + n[1] * 0.002; const sz = pz + n[2] * 0.002;
+      vis = sft ? softVis(sx, sy, sz) : sunBlocked(accel, sx, sy, sz) ? 0 : 1;
+      lastVis = vis;
+    } else lastVis = -1;
+    const sun = vis * Math.max(0, dl);
     // hemel en omgevingsschaduw: korte straaltjes rond de normaal
     let ao = 1;
     if (AO_N) {
       let occ = 0;
-      // raaklijnen
       let ax = Math.abs(n[2]) < 0.9 ? 0 : 1; let ay = 0; let az = Math.abs(n[2]) < 0.9 ? 1 : 0;
       let tx = ay * n[2] - az * n[1]; let ty = az * n[0] - ax * n[2]; let tz = ax * n[1] - ay * n[0];
       const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
@@ -680,31 +784,53 @@ export function render(scene, scale = 2, opts = {}) {
         const ox = px + n[0] * 0.003; const oy = py + n[1] * 0.003; const oz = pz + n[2] * 0.003;
         if ((dz < 0 && oz + dz * 0.22 < 0) || (near.length && blocked(near, ox, oy, oz, dx, dy, dz, 0.22))) occ++;
       }
-      ao = 1 - (occ / AO_N) * 0.75;
+      ao = 1 - (occ / AO_N) * 0.78;
     }
-    if (pz < 0.08) ao *= 0.7 + 0.3 * (pz / 0.08);
-    const sky = 0.55 + 0.45 * n[2];
-    const bounce = (1 - n[2]) * 0.5;
+    if (pz < 0.08) ao *= 0.68 + 0.32 * (pz / 0.08);
+    const sky = 0.55 + 0.45 * nb[2];
+    const bounce = (1 - nb[2]) * 0.5;
     // zacht invullicht vanuit de kijker, zodat de kant naar de speler niet te donker wordt
-    const fill = FILL * Math.max(0, n[0] * VX + n[1] * VY + n[2] * VZ) * ao;
-    for (let c = 0; c < 3; c++) {
-      out[c] = alb[c] * (SUN_COL[c] * sun * 1.05 + (SKY_COL[c] * sky + GROUND_COL[c] * bounce) * ao + fill);
+    const nv = nb[0] * VX + nb[1] * VY + nb[2] * VZ;
+    const fill = FILL * Math.max(0, nv) * ao;
+    const ndh = Math.max(0, nb[0] * HN[0] + nb[1] * HN[1] + nb[2] * HN[2]);
+    if (kind === 3) { // metaal: weerspiegelt de omgeving (hemel boven, warme grond onder) en blinkt in de zon
+      const rx = 2 * nv * nb[0] - VX; const ry = 2 * nv * nb[1] - VY; const rz = 2 * nv * nb[2] - VZ;
+      let e0; let e1; let e2;
+      if (rz >= 0) { const t = Math.sqrt(rz); e0 = HORIZON[0] + (ZENITH[0] - HORIZON[0]) * t; e1 = HORIZON[1] + (ZENITH[1] - HORIZON[1]) * t; e2 = HORIZON[2] + (ZENITH[2] - HORIZON[2]) * t; }
+      else { const t = 1 + rz * 0.5; e0 = GROUND_ENV[0] * t; e1 = GROUND_ENV[1] * t; e2 = GROUND_ENV[2] * t; }
+      // de rand van een bolle vorm vangt de horizon (fel)
+      const rim = Math.pow(1 - Math.abs(rz), 6) * 0.35;
+      const sp = Math.pow(ndh, 70) * 2.2 * vis + Math.pow(ndh, 12) * 0.3 * vis;
+      const ka = 0.8 * ao;
+      out[0] = alb[0] * (SUN_COL[0] * sun * 0.6 + (e0 + rim) * ka + fill * FILL_COL[0]) + sp * SUN_COL[0] * (0.5 + alb[0] * 0.5);
+      out[1] = alb[1] * (SUN_COL[1] * sun * 0.6 + (e1 + rim) * ka + fill * FILL_COL[1]) + sp * SUN_COL[1] * (0.5 + alb[1] * 0.5);
+      out[2] = alb[2] * (SUN_COL[2] * sun * 0.6 + (e2 + rim) * ka + fill * FILL_COL[2]) + sp * SUN_COL[2] * (0.5 + alb[2] * 0.5);
+      return sun;
     }
-    if (kind === 2) { // glans van glas
-      const hx = SUN[0] + VX; const hy = SUN[1] + VY; const hz = SUN[2] + VZ; const hl = Math.hypot(hx, hy, hz);
-      const sp = Math.pow(clamp01((n[0] * hx + n[1] * hy + n[2] * hz) / hl), 30) * 0.6;
-      out[0] += sp; out[1] += sp; out[2] += sp;
+    for (let c = 0; c < 3; c++) {
+      out[c] = alb[c] * (SUN_COL[c] * sun * 1.05 + (SKY_COL[c] * sky + GROUND_COL[c] * bounce) * ao + fill * FILL_COL[c]);
+    }
+    if (kind === 2) { // glas, glazuur, water: scherpe glans en een beetje hemel aan de randen
+      const sp = Math.pow(ndh, 40) * 0.7 * vis;
+      const fr = (0.04 + 0.96 * Math.pow(1 - Math.max(0, nv), 5)) * 0.5 * ao;
+      out[0] += sp * SUN_COL[0] + fr * ZENITH[0]; out[1] += sp * SUN_COL[1] + fr * ZENITH[1]; out[2] += sp * SUN_COL[2] + fr * ZENITH[2];
+    } else if (kind === 4) { // zijdeglans
+      const sp = Math.pow(ndh, 14) * 0.13 * vis;
+      out[0] += sp * SUN_COL[0]; out[1] += sp * SUN_COL[1]; out[2] += sp * SUN_COL[2];
     }
     return sun;
   };
   const col = [0, 0, 0];
   // de grond (z = 0) onder een kijkstraal: aarde rond het gebouw en de slagschaduw; out = [r, g, b, a] (0..255)
   const GR = [0, 0, 0, 0];
-  const ground = (ox, oy, oz, out) => {
+  let groundVis = 1;
+  const ground = (ox, oy, oz, out, sft = false) => {
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0;
     const tg = oz / VZ;
     const gx = ox - VX * tg; const gy = oy - VY * tg;
-    const inShadow = sunBlocked(accel, gx, gy, 0.001);
+    const sv = sft ? softVis(gx, gy, 0.001) : sunBlocked(accel, gx, gy, 0.001) ? 0 : 1;
+    groundVis = sv;
+    const sh = 1 - sv; // 0 = in de zon, 1 = helemaal in de schaduw
     let aoG = 0;
     const near = accel.aoList(gx, gy, 0.003);
     if (near.length) for (const [ca, sa] of dirs) if (blocked(near, gx, gy, 0.003, ca * 0.6, sa * 0.6, 0.8, 0.3)) aoG++;
@@ -716,21 +842,20 @@ export function render(scene, scale = 2, opts = {}) {
       a = 1 - sstep(edge - 0.1, edge, d);
     }
     if (a > 0.01) {
-      shade(gx, gy, 0, [0, 0, 1], apronMat, null, col);
-      const sh = inShadow ? 0.55 : 1;
+      shade(gx, gy, 0, [0, 0, 1], apronMat, null, col, sft);
       const k = (1 - aoG * 0.5);
-      const f = (c) => tone(c);
-      out[0] = f(col[0] * (inShadow ? sh : 1) * k); out[1] = f(col[1] * (inShadow ? sh : 1) * k); out[2] = f(col[2] * (inShadow ? sh * 1.05 : 1) * k);
+      // in de schaduw: zonder zon (shade rekende die al weg) en wat koeler
+      out[0] = tone(col[0] * (1 - sh * 0.5) * k); out[1] = tone(col[1] * (1 - sh * 0.48) * k); out[2] = tone(col[2] * (1 - sh * 0.4) * k);
       out[3] = Math.round(a * 255);
-      if (inShadow) { out[0] = f(col[0] * 0.5 * k); out[1] = f(col[1] * 0.52 * k); out[2] = f(col[2] * 0.6 * k); }
     } else {
-      const s = (inShadow ? 0.42 : 0) + aoG * 0.3;
-      if (s > 0.01) { out[0] = 18; out[1] = 24; out[2] = 10; out[3] = Math.round(Math.min(0.6, s) * 255); }
+      const s = sh * 0.42 + aoG * 0.3;
+      if (s > 0.01) { out[0] = 16; out[1] = 22; out[2] = 14; out[3] = Math.round(Math.min(0.6, s) * 255); }
     }
   };
-  // anti-aliasing (figuren en spullen): per pixel onthouden welke vorm geraakt werd (-1 = niets, -2 = schaduw op de grond);
-  // waar buren verschillen, daarna 4 extra stralen per pixel en het gemiddelde nemen (gladde randen, ook vergroot)
+  // per pixel: welke vorm geraakt werd (-1 = niets, -2 = schaduw op de grond), voor de gladde randen
   const ids = opts.aa ? new Int32Array(W * H).fill(-1) : null;
+  // per pixel de zon: 0..200 = zichtbaarheid x 200, 255 = geen zon (van de zon af of niets geraakt)
+  const sv = new Uint8Array(W * H).fill(255);
   // schermraster: per vak van GS x GS schermpixels de vormen waarvan het schermvak dat vak raakt
   const GS = 4;
   const gw = Math.max(1, Math.ceil((x1 - x0) / GS)); const gh = Math.max(1, Math.ceil((y1 - y0) / GS));
@@ -743,33 +868,68 @@ export function render(scene, scale = 2, opts = {}) {
   }
   const cellAt = (sx, sy) => { const i = Math.floor((sx - x0) / GS); const j = Math.floor((sy - y0) / GS); return i < 0 || j < 0 || i >= gw || j >= gh ? EMPTY : scr[j * gw + i] || EMPTY; };
   const apronMat = { k: 'dirt', c: opts.apronC || [0.52, 0.43, 0.3] };
+  const GS_ON = opts.ground !== false;
+  // één straal door schermpunt (sx, sy): kleur in out (0..255) en geeft de geraakte vorm (of -1/-2) terug
+  const px4 = [0, 0, 0, 0];
+  const trace = (sx, sy, sft, out) => {
+    // punt op hoogte ZT dat op deze pixel valt, dan langs de kijkrichting naar beneden
+    const dxy = sx / 32; const sxy = (sy + ZT * ZPX) / 16;
+    const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2; const oz = ZT;
+    const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
+    if (t > 0) {
+      const hit = lastHit;
+      let n0 = nrm[0]; let n1 = nrm[1]; let n2 = nrm[2];
+      if (n0 * VX + n1 * VY + n2 * VZ < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
+      const mat = hit.mat.side && Math.abs(n2) < 0.2 ? hit.mat.side : hit.mat;
+      shade(ox - VX * t, oy - VY * t, oz - VZ * t, [n0, n1, n2], mat, hit, col, sft);
+      out[0] = tone(col[0]); out[1] = tone(col[1]); out[2] = tone(col[2]); out[3] = 255;
+      return hit.id;
+    }
+    lastVis = -1;
+    if (!GS_ON) { out[3] = 0; return -1; }
+    ground(ox, oy, oz, out, sft);
+    lastVis = out[3] ? groundVis : -1;
+    return out[3] ? -2 : -1;
+  };
   for (let j = 0; j < H; j++) {
     const sy = y0 + (j + 0.5) / scale;
     for (let i = 0; i < W; i++) {
       const sx = x0 + (i + 0.5) / scale;
-      // punt op hoogte ZT dat op deze pixel valt, dan langs de kijkrichting naar beneden
-      const dxy = sx / 32; const sxy = (sy + ZT * ZPX) / 16;
-      const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2; const oz = ZT;
-      const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
-      const o = (j * W + i) * 4;
-      if (t > 0) {
-        const hit = lastHit;
-        if (ids) ids[j * W + i] = hit.id;
-        let n0 = nrm[0]; let n1 = nrm[1]; let n2 = nrm[2];
-        if (n0 * VX + n1 * VY + n2 * VZ < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
-        const px = ox - VX * t; const py = oy - VY * t; const pz = oz - VZ * t;
-        const mat = hit.mat.side && Math.abs(n2) < 0.2 ? hit.mat.side : hit.mat;
-        shade(px, py, pz, [n0, n1, n2], mat, hit, col);
-        data[o] = tone(col[0]); data[o + 1] = tone(col[1]); data[o + 2] = tone(col[2]); data[o + 3] = 255;
-      } else if (opts.ground === false) {
-        // geen grond: blijft doorzichtig (de schaduw tekent het spel zelf)
-      } else {
-        ground(ox, oy, oz, GR);
-        if (GR[3]) { data[o] = GR[0]; data[o + 1] = GR[1]; data[o + 2] = GR[2]; data[o + 3] = GR[3]; }
-        if (ids) ids[j * W + i] = GR[3] ? -2 : -1;
-      }
+      const k = j * W + i;
+      const id = trace(sx, sy, false, px4);
+      if (ids) ids[k] = id;
+      if (px4[3]) { const o = k * 4; data[o] = px4[0]; data[o + 1] = px4[1]; data[o + 2] = px4[2]; data[o + 3] = px4[3]; }
+      if (lastVis >= 0) sv[k] = Math.round(lastVis * 200);
     }
   }
+  // Zachte schaduwranden: waar de zon tussen buren wisselt (licht <-> schaduw), een strook van een paar pixels opnieuw
+  // met halfschaduw (8 richtingen rond de zon). Enkel daar: de rest van het beeld blijft zoals het was.
+  const band = new Uint8Array(W * H);
+  {
+    const D = Math.max(1, Math.round(scale * 0.6));
+    const edge = [];
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i; const a = sv[k];
+        if (a === 255) continue;
+        if ((i < W - 1 && sv[k + 1] !== 255 && sv[k + 1] !== a) || (j < H - 1 && sv[k + W] !== 255 && sv[k + W] !== a)) edge.push(k);
+      }
+    }
+    for (const k of edge) {
+      const i = k % W; const j = (k - i) / W;
+      for (let dj = -D; dj <= D + 1; dj++) {
+        const jj = j + dj; if (jj < 0 || jj >= H) continue;
+        for (let di = -D; di <= D + 1; di++) { const ii = i + di; if (ii >= 0 && ii < W) band[jj * W + ii] = 1; }
+      }
+    }
+    for (let k = 0; k < W * H; k++) {
+      if (!band[k] || sv[k] === 255) continue;
+      const i = k % W; const j = (k - i) / W;
+      trace(x0 + (i + 0.5) / scale, y0 + (j + 0.5) / scale, true, px4);
+      const o = k * 4; data[o] = px4[0]; data[o + 1] = px4[1]; data[o + 2] = px4[2]; data[o + 3] = px4[3];
+    }
+  }
+  // gladde randen: waar buren een andere vorm raakten, 4 extra stralen per pixel en het gemiddelde nemen
   if (ids) {
     const SUB = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]];
     const edge = new Uint8Array(W * H);
@@ -784,29 +944,22 @@ export function render(scene, scale = 2, opts = {}) {
       if (!edge[k]) continue;
       const i = k % W; const j = (k - i) / W;
       let r = 0; let g = 0; let b = 0; let n = 0;
-      const GS = opts.ground !== false;
+      const sft = band[k] === 1;
       for (const [du, dv] of SUB) {
         const sx = x0 + (i + 0.5 + du) / scale; const sy = y0 + (j + 0.5 + dv) / scale;
+        // dezelfde vorm als deze pixel of een buur (en geen schaduwrand): die kleur hergebruiken
         const dxy = sx / 32; const sxy = (sy + ZT * ZPX) / 16;
-        const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2; const oz = ZT;
-        const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
-        if (!(t > 0)) {
-          if (!GS) continue;
-          ground(ox, oy, oz, GR);
-          const w = GR[3] / 255;
-          r += GR[0] * w; g += GR[1] * w; b += GR[2] * w; n += w;
-          continue;
+        const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2;
+        const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, ZT, nrm);
+        if (t > 0 && !sft) {
+          const hid = lastHit.id;
+          let src = ids[k] === hid ? k : -1;
+          if (src < 0) for (const q of [k - 1, k + 1, k - W, k + W]) if (q >= 0 && q < W * H && ids[q] === hid && Math.abs((q % W) - i) <= 1) { src = q; break; }
+          if (src >= 0) { r += base[src * 4]; g += base[src * 4 + 1]; b += base[src * 4 + 2]; n++; continue; }
         }
-        const hit = lastHit;
-        n++;
-        let src = ids[k] === hit.id ? k : -1;
-        if (src < 0) for (const q of [k - 1, k + 1, k - W, k + W]) if (q >= 0 && q < W * H && ids[q] === hit.id && Math.abs((q % W) - i) <= 1) { src = q; break; }
-        if (src >= 0) { r += base[src * 4]; g += base[src * 4 + 1]; b += base[src * 4 + 2]; continue; }
-        let n0 = nrm[0]; let n1 = nrm[1]; let n2 = nrm[2];
-        if (n0 * VX + n1 * VY + n2 * VZ < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
-        const mat = hit.mat.side && Math.abs(n2) < 0.2 ? hit.mat.side : hit.mat;
-        shade(ox - VX * t, oy - VY * t, oz - VZ * t, [n0, n1, n2], mat, hit, col);
-        r += tone(col[0]); g += tone(col[1]); b += tone(col[2]);
+        trace(sx, sy, sft, px4);
+        const w = px4[3] / 255;
+        r += px4[0] * w; g += px4[1] * w; b += px4[2] * w; n += w;
       }
       const o = k * 4;
       if (n < 1e-6) { data[o + 3] = 0; continue; }

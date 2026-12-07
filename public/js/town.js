@@ -17,6 +17,7 @@ import * as FIG from './figures.js';
 import { fbm } from '../shared/worldgen.js';
 import { buildDress, drawProp, dressKey } from './towndress.js';
 import * as S3 from './sprite3d.js';
+import { SHADOW as SUN_SHADOW } from './render3d.js';
 import * as GH from './groundhd.js';
 import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
 
@@ -522,7 +523,7 @@ export class TownView {
           const hu = (HG[(v + 1) * HN + u + 2] - HG[(v + 1) * HN + u]) * RS * 0.5;
           const hv = (HG[(v + 2) * HN + u + 1] - HG[v * HN + u + 1]) * RS * 0.5;
           const flat = Math.min(1, 0.3 + ringOf(i, j) / 7);
-          const sh = Math.max(-0.2, Math.min(0.2, (hu * 1.7 + hv * 0.25) * flat));
+          const sh = Math.max(-0.2, Math.min(0.2, (hu * 1.5 - hv * 0.9) * flat)); // zon van links (-x, +y), zoals de 3D-beelden
           if (sh > 0) lerp(c, SUN, sh * 1.3); else lerp(c, COOL, -sh * 1.1);
           const lv = 1 + sh * 0.6 - (hc < 0.42 ? (0.42 - hc) * 0.3 * flat : 0);
           const o = (v * NW + u) * 4;
@@ -2350,12 +2351,14 @@ export class TownView {
     g.beginPath();
     const Ls = 26 * (Math.round(len * 10) / 10);
     const rx = Ls * 0.55 + 6;
+    const a = Math.atan2(SUN_SHADOW[1], SUN_SHADOW[0]); // richting van de zon (zelfde als de 3D-beelden)
+    const ox = Math.cos(a) * Ls * 0.54; const oy = Math.sin(a) * Ls * 0.54;
     for (const d of this.visTrees) {
       const p = toWorld(d.gx, d.gy);
-      const ex = p.x + 4 + Ls * 0.5; const ey = p.y + 2 + Ls * 0.2;
+      const ex = p.x + 4 + ox; const ey = p.y + 2 + oy;
       if (R && (ex < R.x0 - rx || ex > R.x1 + rx || ey < R.y0 - 8 || ey > R.y1 + 8)) continue;
-      g.moveTo(ex + rx * Math.cos(0.38), ey + rx * Math.sin(0.38));
-      g.ellipse(ex, ey, rx, 5, 0.38, 0, Math.PI * 2);
+      g.moveTo(ex + rx * Math.cos(a), ey + rx * Math.sin(a));
+      g.ellipse(ex, ey, rx, 5, a, 0, Math.PI * 2);
     }
     g.fillStyle = `rgba(20,32,8,${Math.round(alpha * 40) / 40})`;
     g.fill('nonzero');
@@ -3395,7 +3398,8 @@ export class TownView {
     const len = 0.75 + Math.min(0.7, Math.abs(h - 13) / 8);
     const alpha = 0.26 * (1 - light.dark * 0.75);
     if (alpha < 0.02) return;
-    const vx = 0.95 * len; const vy = 0.38 * len;
+    // zelfde richting als de schaduwen in de 3D-beelden (render3d.js SHADOW), lengte volgens het uur
+    const k = len * 0.95 / 0.8; const vx = SUN_SHADOW[0] * k; const vy = SUN_SHADOW[1] * k;
     ctx.beginPath();
     const addShape = (cx, cy, half, hgt) => {
       if (hgt <= 0) return;
