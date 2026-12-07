@@ -13,6 +13,47 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 33,
+    at: '2026-12-07T21:15:00+01:00',
+    tag: 'Grafisch',
+    icon: 'sun',
+    title: 'Scherper, warmer licht en echte mensen en paarden',
+    intro: 'Het spel ziet er een stuk mooier uit. Zoom je in op je stad of je leger, dan blijft alles scherp in plaats van wazig. '
+      + 'Het licht is warmer, de materialen echter, en soldaten, dorpelingen, paarden, kamelen en olifanten hebben nu echte '
+      + 'lichaamsvormen in plaats van bolletjes.',
+    body: [
+      {
+        h: 'Scherp, ook ingezoomd', icon: 'magnifier',
+        ul: [
+          'Gebouwen, muren, troepen en bomen worden in een hogere resolutie getekend zodra je inzoomt, met gladde randen.',
+          'Op een gsm met een scherp scherm gebruikt het spel nu de volle scherpte van dat scherm.',
+          'De scherpe beelden blijven staan zolang ze in beeld zijn: geen geknipper meer tussen wazig en scherp.',
+        ],
+      },
+      {
+        h: 'Gezelliger licht', icon: 'sunmoon',
+        p: 'De zon staat lager en warmer, zoals op een late namiddag, en komt van links: de linkergevels baden in het zonlicht, '
+          + 'rechts ligt een koele schaduw. Schaduwen hebben zachte randen. Stenen, dakpannen, planken, riet en stof hebben '
+          + 'reliëf, metaal blinkt echt en oude muren krijgen wat vuil en mos onderaan.',
+      },
+      {
+        h: 'Echte figuren', icon: 'people',
+        ul: [
+          'Soldaten en dorpelingen hebben armen en benen die naar onderen smaller worden, schouders, een borstkas, een kaaklijn en vuisten.',
+          'Paarden hebben een sterke borst, gespierde achterbenen, knieën, hoeven, een smalle hals en een lange kop.',
+          'De <b>kameel</b> en de <b>strijdwagen</b> zijn nieuw in 3D getekend, met een ruiter met speer en een boogschutter op de wagen, '
+            + 'en ze bewegen als ze aanvallen.',
+        ],
+      },
+      {
+        h: 'Even geduld bij de eerste keer', icon: 'hourglass',
+        p: 'De nieuwe beelden worden op je toestel zelf gemaakt. De eerste keer dat je het spel opent, zie je daarom heel even de '
+          + 'oude tekeningen; daarna onthoudt je browser de nieuwe en gaat het laden even vlot als vroeger. '
+          + 'Het spel tekent niet meer dan nodig: het blijft vlot, ook op een gsm.',
+      },
+    ],
+  },
+  {
     id: 32,
     at: '2026-12-07T13:00:00+01:00',
     tag: 'Gevechten',
