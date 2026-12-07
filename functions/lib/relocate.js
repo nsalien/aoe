@@ -4,7 +4,7 @@
 // op de kaart: aankomsttijden blijven gelijk). Het eigen gebied rond een stad hangt aan het stadsnummer en blijft.
 import { generateTerrain, findSpot, isBuildable } from '../../public/shared/worldgen.js';
 import { removePlayers } from './remove.js';
-import { fixBlockedNoble, setLoyalty } from './vassal.js';
+import { fixBlockedNoble, setLoyalty, makeVassal } from './vassal.js';
 
 // team = id of naam van de clan
 export async function relocateTeam(db, world, team, now, rnd = Math.random) {
@@ -57,6 +57,7 @@ export async function relocateTeam(db, world, team, now, rnd = Math.random) {
 // team = een clan verplaatsen; remove = spelers (naam van de speler of van zijn stad) uit het spel halen (remove.js).
 // nobleFix = de trouw rechtzetten na een edelman die ten onrechte niets deed (fixBlockedNoble in vassal.js).
 // setLoyalty = de trouw van een stad op een vaste waarde zetten (setLoyalty in vassal.js).
+// vassal = een stad meteen vazal maken van een speler (makeVassal in vassal.js).
 // 25/11: de gebruiker vroeg de 2 spelers van de Rozenwacht weg te zetten (5 spelers zaten te dicht bij elkaar).
 // 29/11: de gebruiker vroeg 2 spelers die niet meer spelen te verwijderen, met hun clan.
 // until = daarna niet meer uitvoeren (een volgend seizoen kan dezelfde namen hebben).
@@ -70,6 +71,8 @@ export const ONE_OFF = [
   { key: 'noble-fix-brabantse-wacht-2', setLoyalty: { town: 'Brabantse Wacht', value: 50, tell: 'MyHeroic' }, until: Date.UTC(2026, 11, 8) },
   // 6/12, daarna: nieuwe regel 'onrust' (12 u geen herstel na een edelman); Brabantse Wacht weer op 50, onrust tot 12 u na de aanval
   { key: 'noble-fix-brabantse-wacht-3', setLoyalty: { town: 'Brabantse Wacht', value: 50, tell: 'MyHeroic', unrestOf: { attacker: 'MyHeroic', since: Date.UTC(2026, 11, 3) } }, until: Date.UTC(2026, 11, 8) },
+  // 7/12: de 45%-regel is weg; de gebruiker vroeg Brabantse Wacht (Hertog Jan) alsnog vazal te maken van MyHeroic (geen nieuwsartikel)
+  { key: 'vassal-brabantse-wacht-1', vassal: { town: 'Brabantse Wacht', lord: 'MyHeroic' }, until: Date.UTC(2026, 11, 10) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -90,6 +93,7 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
     const r = job.remove ? await removePlayers(db, world, job.remove, now)
       : job.nobleFix ? await fixBlockedNoble(db, world, job.nobleFix, now)
           : job.setLoyalty ? await setLoyalty(db, world, job.setLoyalty, now)
+            : job.vassal ? await makeVassal(db, world, job.vassal, now)
             : await relocateTeam(db, world, job.team, now);
     await db.prepare('UPDATE config SET v = ? WHERE k = ?').bind(JSON.stringify(r || { skipped: true, at: now }), k).run();
     console.log('eenmalig', job.key, JSON.stringify(r));
