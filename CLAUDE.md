@@ -440,12 +440,17 @@ Daarom:
   N lans, H paardenpluim). Nieuwe opties ook toevoegen aan `FIG_KEYS` in `sprite3d.js` en aan de sleutels in `figures.js`.
 - **3D-look** (zoals vooraf gerenderde sprites in klassieke RTS-spellen): `render3d.js` is een kleine straalvolger
   (vormen: convexe veelvlakken, cilinders, kegels, ellipsoïden, gedraaide ellipsoïden `oell`, capsules; procedurele materialen;
-  zon, slagschaduw, omgevingsschaduw). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` =
+  zon, slagschaduw, omgevingsschaduw). Snel dankzij rasters (`buildAccel`/`sunGrid`: scherm, zonrichting, 3D voor omgevingsschaduw):
+  elke straal test enkel de vormen in de buurt. Materialen geven een kleur, reliëf (`bmp` = helling dh/du, dh/dv: afgeschuinde
+  stenen, bolle pannen, naden, plooien, blaadjes) en een soort (1 mat, 2 glanzend, 3 metaal = weerspiegelt hemel en grond, 4 zijdeglans).
+  Zachte schaduwranden: enkel waar licht en schaduw wisselen 8 stralen rond de zon (`SOFT_DIRS`). Zon `SUN` = late namiddag, van
+  links (linkergevels in de zon); `SHADOW` = de richting van een slagschaduw op het scherm: `town.js` tekent schaduwen van muren en
+  bomen in dezelfde richting (`SUN_SHADOW`). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` =
   mensen en ruiters (8 beelden per loop-/werkcyclus). Figuuroptie `roof` (formatie Schilddak): de linkerarm houdt hetzelfde schild
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen veranderen; nu 13) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 14) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
@@ -482,8 +487,12 @@ Daarom:
   x, y, s, { team, walking, phase, attack })` → `FIG.ram3d`; zonder opties of als het beeld nog niet klaar is, de oude tekening.
   Beide staan in `ATK_KINDS` (aanvalsbeweging in de slag). Kaartjes in het menu (`thumb`) blijven getekend, zoals bij alle troepen.
   **Alles scherp bij inzoomen**: gebouwen (`S3.get(..., need)`), muren/torens (`S3.getWall(..., need)`), figuren, spullen en
-  bomen gaan via `tiered()` (4 of 6 px per wereldpixel, sleutel `…@6`, geheugen `HI_BUDGET` in pixels, scherpe gebouwen
-  en muren met anti-aliasing). Getekende (2D) stukken die als afbeelding bewaard worden, krijgen ook een resolutie volgens
+  bomen gaan via `tiered()` (4 of 6 px per wereldpixel, sleutel `…@6`, geheugen `HI_BUDGET` in pixels; alles met anti-aliasing).
+  Wat de laatste `HI_KEEP` ms getekend werd, wordt nooit weggegooid (anders verdringen beelden die samen in beeld staan elkaar
+  eindeloos); is het geheugen vol, dan even geen nieuwe scherpe aanvragen (`hiFull`). `S3.stats()` toont de stand (console).
+  **Resolutie van het canvas** (`Camera` in `iso.js`): tot de echte pixeldichtheid (`maxDpr` 3). `cam.quality` geldt terwijl de
+  kaart beweegt, `cam.qStill` als ze stilstaat (`cam.moving()`); beide starten op 2 px per punt en `adaptQuality` (`town.js`)
+  verhoogt of verlaagt ze apart (stilstaand pas lager onder ±26 beelden/s: scherp is daar belangrijker dan vlot). Getekende (2D) stukken die als afbeelding bewaard worden, krijgen ook een resolutie volgens
   de zoom: `A.buildingSprite(..., need)` en `spriteQ(need)` voor poortbogen en 2D-muren in `town.js`.
   **Aankleding in 3D** (`propmodels.js`, `S3.getProp(kind, v, need)`, tekenen met `A.prop3d(ctx, kind, v, x, y, s)`):
   spullen uit `towndress.js` (lantaarn, put, struik, bloemen, fruitboom, tonnen, kisten, hooi, kar, bank, houtstapel,
@@ -495,7 +504,7 @@ Daarom:
   Figuren in meerdere resoluties: `getFig(..., need)` (need = schermpixels per wereldpixel, `needOf` in `figures.js`) vraagt
   bij inzoomen een scherpe versie (`HI` = 4 of 6, sleutel `…@6`) en toont tot dan de beste die er is; wachtrij met voorrang
   (gewone eerst), hooguit `MAX_HI` scherpe beelden in het geheugen. Figuren krijgen anti-aliasing (`aa`) in `render()`.
-  `render3d.js` versnelt exact met lijsten per vorm (`buildAccel`: schaduw, omgevingsschaduw, schermvak per beeldlijn).
+  `render3d.js` versnelt exact met rasters (`buildAccel`: schermvakken, zonrichting, 3D-raster voor omgevingsschaduw).
   Materialen voor figuren: `cloth`, `leather`, `mail` (maliën), `plain`/`metal`/`gold`.
   **Aanvallen**: figuren hebben de modus `atk` (8 beelden, beeld 0 = het moment van de slag of het schot): zwaard
   (`SWORD_ARM`/`SWORD_ROT`), speer en lans (`SPEAR_X`, stoten), boog (`BOW_DRAW`: pijl uit de koker, op de pees, spannen,
