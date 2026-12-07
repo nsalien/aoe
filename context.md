@@ -1160,10 +1160,42 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Daarna gevraagd: Brabantse Wacht (bot Hertog Jan) alsnog vazal van MyHeroic, zonder nieuwsartikel: eenmalige opdracht
     `vassal-brabantse-wacht-1` (`makeVassal` in `vassal.js`: zoals na een geslaagde edelman, 3 dagen, rij in `vassals`, heuvelstad;
     niet als de stad al vazal is; bericht aan de heer).
+101. **Vriendschappelijke slag tussen clanleden** (gevraagd 7/12: "vriendelijke oefen battles met clanleden; elkaar uitdagen met je
+    huidige legers (verdediger/aanvaller), om tactieken uit te proberen en in de gaten te houden of het realistisch is om als aanvaller
+    toch eens te winnen"). Nieuw bestand `functions/lib/friendly.js`, `FRIENDLY.inviteMs` (15 min) in `rules.js`, geen migratie:
+    - **Uitdagen**: Team-venster › kaart van een clanlid › 'Vriendschappelijke slag…' › 'Ik val … aan' of '… valt mij aan'
+      (`/friendly/challenge` {to, role}). Enkel clanleden, geen bots, één openstaande uitdaging per uitdager, niet als je al in een
+      slag zit; de aanvaller moet soldaten thuis hebben (verdedigen zonder leger mag: muren/torens/dorpelingen). Rij in `battles`
+      met `target_kind = 'friendly'`, `status = 'invite'`, `target_id` = stad van de verdediger, `title` = haar naam,
+      `choose_until` = termijn. Wie uitdaagde = de kant met een modus (de andere `NULL`); geen extra kolom nodig. Melding op de gsm
+      van het clanlid (`notifyChallenge`, soort 'chat', opent het Team-venster).
+    - **Antwoorden** (`/friendly/answer` {id, accept, mode}): venster 'X daagt je uit!' (`friendlyInviteHtml`, in `#battleAsk` met
+      `data-kind="friendly"`), de balk bovenaan ('Uitdaging van X — antwoorden', na echte aanvallen) en een kaart bovenaan het
+      Team-venster (`friendlyAskHtml`, `#friendlyAsk`, ververst bij elke peiling). Zelf besturen / Computer / Weigeren; de uitdager
+      kan intrekken. Verlopen: `processBattles` (`status IN ('choose','invite')`) → `expireFriendly`. De uitdager krijgt een
+      melding bij weigeren/verlopen; bij aanvaarden opent zijn slag vanzelf (of de computer speelt tot hij overneemt als hij
+      offline was).
+    - **De slag**: `createBattle` met het hele leger dat de aanvaller thuis heeft en de verdediging zoals bij een echte aanval
+      (thuis + versterking van anderen, muur, poorten, torens, smidse en onderzoek van beide kanten), richting = vanuit de stad van de
+      aanvaller. Zelfde clan → `sides()` geeft de aanvaller een andere kleur. `meta.auto` = `resolveBattle` met dezelfde `ctx` als
+      `attackTown` (wat een echte, niet bestuurde aanval had opgeleverd); `meta.ctx` voor een verlaten slag (`restCtx`).
+    - **Einde** (`finishFriendly`): niets verandert in de steden (geen verliezen, buit, punten of rapporten). Eindscherm
+      (`showFriendlyResult`): winnaar, gesneuveld per kant, 'Automatisch berekend had … gewonnen' (zelfde of andere winnaar),
+      **Nog eens** / **Wissel van kant** (nieuwe uitdaging). Verslag in de clanchat van beide spelers.
+    - Een openstaande uitdaging telt nergens als 'in een slag': `startPractice`, `startRaid` en `/dismiss` kijken nu naar
+      `status IN ('choose','live')` (`/dismiss` slaat ook vriendschappelijke slagen over). `/battle/mode` op een uitdaging → fout.
+    - Gemeten lokaal (twee nieuwe steden zonder muur, 60 tegen 60, beide door de computer geleid): live won de aanvaller 1 van 3
+      keer (telkens ±55 van 60 gesneuveld aan beide kanten); de automatische berekening gaf telkens de verdediger
+      (aanvaller −60, verdediger −51).
+    - Tests: `tests/friendly.test.js` (uitdagen, regels, aanvaarden, slag uitspelen, steden ongewijzigd, clanchat; weigeren,
+      intrekken, verlopen, computer + overnemen, verlaten slag). Nagekeken met twee spelers in Playwright op pc, gsm en liggend.
+      Nieuwsartikel nr. 32, uitleg in de Hulp (Gevechten).
 
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
+- Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
+  clanleden; een uitdaging aan iemand van een andere clan of een computerspeler kan (nog) niet.
 - Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart lopen legers nog
   in een rechte lijn, ook over water.
 

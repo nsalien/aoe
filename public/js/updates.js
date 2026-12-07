@@ -13,6 +13,36 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 32,
+    at: '2026-12-07T13:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Vriendschappelijke slag: daag een clanlid uit',
+    intro: 'Je kan nu een clanlid uitdagen voor een oefenslag met jullie echte legers, in de echte stad van wie verdedigt. '
+      + 'Zonder gevolgen: niemand verliest troepen, grondstoffen of punten. Ideaal om tactieken uit te proberen, en om te zien '
+      + 'of je als aanvaller een ommuurde stad kan innemen.',
+    body: [
+      {
+        h: 'Zo werkt het', icon: 'team',
+        ul: [
+          'Open het <b>Team</b>-venster en tik bij een clanlid op <b>Vriendschappelijke slag…</b>. Kies of jij aanvalt of verdedigt.',
+          'Je clanlid krijgt een melding (ook op de gsm) en heeft <b>15 minuten</b> om te antwoorden: <b>Zelf besturen</b>, '
+            + 'de <b>Computer</b> laten spelen, of weigeren.',
+          'De aanvaller komt met <b>al zijn soldaten die thuis staan</b>. De verdediger vecht met zijn troepen, versterking van '
+            + 'bondgenoten, muren, poorten en torens, met de smidse en het onderzoek van beide kanten.',
+          'De slag gaat zoals een echte belegering: eerst de opstelling, dan de slag. Ben je even weg, dan leidt de computer je '
+            + 'troepen tot je de slag opent en het bevel weer overneemt.',
+        ],
+      },
+      {
+        h: 'Wat leer je eruit?', icon: 'hourglass',
+        p: 'Op het eindscherm zie je wie won en hoeveel er aan elke kant sneuvelden, en ook wat de <b>automatische berekening</b> '
+          + 'had gezegd: zo zou een echte aanval die niemand zelf bestuurt, afgelopen zijn. De clanchat krijgt telkens een kort verslag. '
+          + 'Met <b>Nog eens</b> of <b>Wissel van kant</b> daag je meteen opnieuw uit.',
+      },
+    ],
+  },
+  {
     id: 31,
     at: '2026-12-07T12:30:00+01:00',
     tag: 'Vazallen',
