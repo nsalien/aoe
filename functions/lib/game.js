@@ -4,6 +4,7 @@ import {
   towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
+import { finishFriendly, expireFriendly } from './friendly.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone,
 } from './hill.js';
@@ -627,7 +628,7 @@ export function freshCampState(level) {
 // ---------- veldslagen die je zelf kan besturen ----------
 
 const ONLINE_MS = 90000;
-const isOnline = (row, now) => !!row && row.last_seen > now - ONLINE_MS;
+export const isOnline = (row, now) => !!row && row.last_seen > now - ONLINE_MS;
 
 // Aanval komt aan: als de aanvaller of verdediger online is, krijgen ze even de keuze.
 async function maybeOfferBattle(db, world, m, now) {
@@ -849,7 +850,7 @@ export async function loadBattle(db, id) {
   return b;
 }
 
-async function saveBattle(db, b, now) {
+export async function saveBattle(db, b, now) {
   const r = await db.prepare(
     'UPDATE battles SET status = ?, att_mode = ?, def_mode = ?, state = ?, result = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
   ).bind(b.status, b.att_mode, b.def_mode, b.state ? JSON.stringify(b.state) : null, b.result ? JSON.stringify(b.result) : null, now, b.id, b.version).run();
@@ -860,7 +861,7 @@ async function saveBattle(db, b, now) {
 // keuzes, verlopen keuzetijd, verlaten slagvelden en opruimen
 async function processBattles(db, world, now) {
   const due = (await db.prepare(
-    `SELECT id FROM battles WHERE (status = 'choose' AND choose_until <= ?) OR (status = 'live' AND updated_at < ?) OR (status = 'done' AND updated_at < ?) LIMIT 3`,
+    `SELECT id FROM battles WHERE (status IN ('choose', 'invite') AND choose_until <= ?) OR (status = 'live' AND updated_at < ?) OR (status = 'done' AND updated_at < ?) LIMIT 3`,
   ).bind(now, now - FB.staleMs, now - 15 * 60000).all()).results;
   for (const { id } of due) {
     if (db.ctx.count > 20) break;
@@ -869,6 +870,7 @@ async function processBattles(db, world, now) {
     try {
       if (b.status === 'done') await db.prepare('DELETE FROM battles WHERE id = ?').bind(id).run();
       else if (b.status === 'choose') await startBattle(db, world, b, now);
+      else if (b.status === 'invite') await expireFriendly(db, b, now); // vriendschappelijke uitdaging zonder antwoord
       else await finishBattle(db, world, b, now, true);
     } catch (e) { console.error('battle', id, e && e.stack); }
   }
@@ -951,7 +953,7 @@ export function contrastColor(c) {
 }
 
 // namen en kleuren van beide kanten op het slagveld; zelfde clan (verraad): de aanvaller krijgt een andere kleur
-function sides(attName, attColor, defName, defColor) {
+export function sides(attName, attColor, defName, defColor) {
   const a = attColor || '#2e6fb5'; const d = defColor || '#c0392b';
   return { att: { name: attName, color: a.toLowerCase() === d.toLowerCase() ? contrastColor(d) : a }, def: { name: defName, color: d } };
 }
@@ -981,7 +983,7 @@ function practiceTown(now, civ) {
 
 export async function startPractice(db, world, player, role, now) {
   if (role !== 'att' && role !== 'def') throw new GameError('Kies aanvallen of verdedigen.');
-  const busy = await db.prepare("SELECT id FROM battles WHERE (att_player = ? OR def_player = ?) AND status != 'done' LIMIT 1").bind(player.id, player.id).first();
+  const busy = await db.prepare("SELECT id FROM battles WHERE (att_player = ? OR def_player = ?) AND status IN ('choose', 'live') LIMIT 1").bind(player.id, player.id).first();
   if (busy) throw new GameError('Je zit al in een slag. Rond die eerst af.');
   const me = await db.prepare('SELECT t.id, t.name, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.player_id = ?').bind(player.id).first();
   if (!me) throw new GameError('Je hebt nog geen stad.');
@@ -1028,14 +1030,14 @@ export async function startPractice(db, world, player, role, now) {
 }
 
 // ---------- overval van de barbaren: de slag zelf spelen (binnen de 15 minuten dat ze naar je dorp trekken) ----------
-const townView = (s, seed) => ({
+export const townView = (s, seed) => ({
   seed, civ: s.civ || null,
   buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })),
   walls: s.walls || [], gates: s.gates || [], cl: (s.terr && s.terr.cl) || [], lots: (s.terr && s.terr.lots) || [],
 });
 
 export async function startRaid(db, world, player, now) {
-  const busy = await db.prepare("SELECT id FROM battles WHERE (att_player = ? OR def_player = ?) AND status != 'done' LIMIT 1").bind(player.id, player.id).first();
+  const busy = await db.prepare("SELECT id FROM battles WHERE (att_player = ? OR def_player = ?) AND status IN ('choose', 'live') LIMIT 1").bind(player.id, player.id).first();
   const me = await db.prepare('SELECT t.id, t.name, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.player_id = ?').bind(player.id).first();
   if (!me) throw new GameError('Je hebt nog geen stad.');
   const town = await loadTown(db, me.id);
@@ -1194,6 +1196,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
     return;
   }
   if (b.target_kind === 'raid') { await finishRaid(db, world, b, state, now, abandoned); return; }
+  if (b.target_kind === 'friendly') { await finishFriendly(db, world, b, state, now, abandoned); return; }
   const m = await loadMarch(db, b.march_id);
   const o = battleOutcome(state);
   let r = null;
@@ -1281,6 +1284,7 @@ async function setBattleModeOnce(db, world, id, playerId, mode, now, have) {
   if (!role) throw new GameError('Dit is niet jouw veldslag.', 403);
   if (mode !== 'manual' && mode !== 'auto') throw new GameError('Kies zelf of automatisch.');
   if (b.status === 'done') return publicBattle(b, role, have);
+  if (b.status === 'invite') throw new GameError('Antwoord eerst op de uitdaging.');
   if (role === 'att') b.att_mode = mode; else b.def_mode = mode;
   // tijdens de slag: de computer neemt het over (of geeft het bevel terug)
   if (b.status === 'live' && b.state && b.state.v === FB.v) {
@@ -1341,13 +1345,13 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
 
 export async function myBattles(db, playerId, now) {
   const rows = (await db.prepare(
-    `SELECT b.id, b.title, b.status, b.choose_until, b.att_player, b.def_player, b.att_mode, b.def_mode, b.result, b.target_kind, p.name AS att_name
-     FROM battles b LEFT JOIN players p ON p.id = b.att_player
+    `SELECT b.id, b.title, b.status, b.choose_until, b.att_player, b.def_player, b.att_mode, b.def_mode, b.result, b.target_kind, p.name AS att_name, d.name AS def_name
+     FROM battles b LEFT JOIN players p ON p.id = b.att_player LEFT JOIN players d ON d.id = b.def_player
      WHERE (b.att_player = ? OR b.def_player = ?) AND (b.status != 'done' OR b.updated_at > ?)`,
   ).bind(playerId, playerId, now - 120000).all()).results;
   return rows.map((b) => ({
     id: b.id, title: b.title, status: b.status, chooseUntil: b.choose_until, kind: b.target_kind,
-    role: b.att_player === playerId ? 'att' : 'def', attMode: b.att_mode, defMode: b.def_mode, attName: b.att_name,
+    role: b.att_player === playerId ? 'att' : 'def', attMode: b.att_mode, defMode: b.def_mode, attName: b.att_name, defName: b.def_name,
     result: b.status === 'done' && b.result ? JSON.parse(b.result) : null,
   }));
 }
