@@ -80,9 +80,33 @@ export class Scene {
     return this.add({ t: 4, ax, c1, cz, r, a0, a1, bb }, mat);
   }
   // capsule (staaf met ronde uiteinden) tussen twee punten: armen, benen, speren, stelen
+  // (heel dunne staafjes, zoals teugels en pezen, werpen geen schaduw: met de halfschaduw zouden ze anders als een rij
+  // fijne streepjes op wat eronder ligt vallen)
   cap(a, b, r, mat) {
     const bb = [Math.min(a[0], b[0]) - r, Math.min(a[1], b[1]) - r, Math.min(a[2], b[2]) - r, Math.max(a[0], b[0]) + r, Math.max(a[1], b[1]) + r, Math.max(a[2], b[2]) + r];
-    return this.add({ t: 5, a, b, r, bb }, mat);
+    return this.add({ t: 5, a, b, r, bb, ns: r < THIN }, mat);
+  }
+  // taps toelopende capsule: een bol in a (straal ra) en een bol in b (straal rb) met een rechte mantel ertussen
+  // (ledematen, hals, staart). sc = [sx, sy, sz]: geschaald rond het midden, bv. een romp die breder is dan diep.
+  // zmin knipt de onderkant af (een kleed over een paard); gebruik het enkel met sz = 1
+  rcone(a, b, ra, rb, mat, sc = null, zmin = null) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    if (L <= Math.abs(ra - rb) + 1e-6) { // de ene bol zit in de andere: gewoon een bol
+      const [c, r] = ra >= rb ? [a, ra] : [b, rb];
+      return sc ? this.ell(c[0], c[1], c[2], r * sc[0], r * sc[1], r * sc[2], mat) : this.ell(c[0], c[1], c[2], r, r, r, mat);
+    }
+    const bb = [Math.min(a[0] - ra, b[0] - rb), Math.min(a[1] - ra, b[1] - rb), Math.min(a[2] - ra, b[2] - rb),
+      Math.max(a[0] + ra, b[0] + rb), Math.max(a[1] + ra, b[1] + rb), Math.max(a[2] + ra, b[2] + rb)];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const p = scaled({ t: 7, a, b, ra, rb, ns: Math.max(ra, rb) < THIN }, bb, sc, mid);
+    if (zmin !== null && zmin !== undefined) { p.zmin = zmin; p.bb[2] = Math.max(p.bb[2], zmin); }
+    return this.add(p, mat);
+  }
+  // afgeknotte kegel, staand en open: straal r0 op hoogte z0, r1 op z1 (rok, mantel, laars, hoef); top = met bovenvlak.
+  // sc zoals bij rcone (ovaal: breder dan diep)
+  frustum(cx, cy, r0, r1, z0, z1, mat, sc = null, top = false) {
+    const r = Math.max(r0, r1);
+    return this.add(scaled({ t: 8, cx, cy, r0, r1, z0, z1, top }, [cx - r, cy - r, z0, cx + r, cy + r, z1], sc, [cx, cy, (z0 + z1) / 2]), mat);
   }
   cyl(cx, cy, r, z0, z1, mat) { return this.add({ t: 1, cx, cy, r, z0, z1, bb: [cx - r, cy - r, z0, cx + r, cy + r, z1] }, mat); }
   cone(cx, cy, r, z0, z1, mat) { return this.add({ t: 2, cx, cy, r, z0, z1, bb: [cx - r, cy - r, z0, cx + r, cy + r, z1] }, mat); }
@@ -107,6 +131,17 @@ export class Scene {
   }
 }
 
+const THIN = 0.0045;
+// een vorm geschaald rond so (sc = [sx, sy, sz]): de straal wordt in de ongeschaalde vorm gerekend (zie hitPrim)
+function scaled(p, bb, sc, so) {
+  if (sc && (sc[0] !== 1 || sc[1] !== 1 || sc[2] !== 1)) {
+    p.sc = sc; p.so = so;
+    for (let k = 0; k < 3; k++) { bb[k] = so[k] + (bb[k] - so[k]) * sc[k]; bb[k + 3] = so[k] + (bb[k + 3] - so[k]) * sc[k]; }
+  }
+  p.bb = bb;
+  return p;
+}
+
 // ---------- stralen ----------
 function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
   const bb = p.bb;
@@ -121,6 +156,96 @@ function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
       if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
       if (t0 > t1) return -1;
     }
+  }
+  if (p.sc) { // geschaalde vorm: de straal ongeschaald (zelfde t), de normaal terug geschaald
+    const S = p.sc; const o = p.so;
+    const t = hitShape(p, o[0] + (ox - o[0]) / S[0], o[1] + (oy - o[1]) / S[1], o[2] + (oz - o[2]) / S[2], dx / S[0], dy / S[1], dz / S[2], tmax, out);
+    if (t > 0 && out) {
+      const nx = out[0] / S[0]; const ny = out[1] / S[1]; const nz = out[2] / S[2]; const l = Math.hypot(nx, ny, nz) || 1;
+      out[0] = nx / l; out[1] = ny / l; out[2] = nz / l;
+    }
+    return t;
+  }
+  return hitShape(p, ox, oy, oz, dx, dy, dz, tmax, out);
+}
+function hitShape(p, ox, oy, oz, dx, dy, dz, tmax, out) {
+  if (p.t === 7) { // taps toelopende capsule (formule van Inigo Quilez, 'rounded cone')
+    const dl = Math.hypot(dx, dy, dz); const rx = dx / dl; const ry = dy / dl; const rz = dz / dl;
+    const A = p.a; const B = p.b; const ra = p.ra; const rb = p.rb;
+    const bax = B[0] - A[0]; const bay = B[1] - A[1]; const baz = B[2] - A[2];
+    const oax = ox - A[0]; const oay = oy - A[1]; const oaz = oz - A[2];
+    const obx = ox - B[0]; const oby = oy - B[1]; const obz = oz - B[2];
+    const rr = ra - rb;
+    const m0 = bax * bax + bay * bay + baz * baz; const m1 = bax * oax + bay * oay + baz * oaz; const m2 = bax * rx + bay * ry + baz * rz;
+    const m3 = rx * oax + ry * oay + rz * oaz; const m5 = oax * oax + oay * oay + oaz * oaz;
+    const m6 = obx * rx + oby * ry + obz * rz; const m7 = obx * obx + oby * oby + obz * obz;
+    const d2 = m0 - rr * rr;
+    const k2 = d2 - m2 * m2; const k1 = d2 * m3 - m1 * m2 + m2 * rr * ra; const k0 = d2 * m5 - m1 * m1 + m1 * rr * ra * 2 - m0 * ra * ra;
+    const h = k1 * k1 - k0 * k2;
+    if (h < 0) return -1;
+    let t = -1; let side = 0; // 0 = mantel, 1 = bol a, 2 = bol b
+    if (Math.abs(k2) > 1e-12) {
+      t = (-Math.sqrt(h) - k1) / k2;
+      const y = m1 - ra * rr + t * m2;
+      if (!(y > 0 && y < d2)) t = -1;
+    }
+    if (t < 0) {
+      const h1 = m3 * m3 - m5 + ra * ra; const h2 = m6 * m6 - m7 + rb * rb;
+      if (h1 < 0 && h2 < 0) return -1;
+      t = 1e20;
+      if (h1 > 0) { t = -m3 - Math.sqrt(h1); side = 1; }
+      if (h2 > 0) { const t2 = -m6 - Math.sqrt(h2); if (t2 < t) { t = t2; side = 2; } }
+    }
+    if (!(t > EPS)) return -1;
+    const td = t / dl;
+    if (td > tmax) return -1;
+    if (p.zmin !== undefined && oz + rz * t < p.zmin) return -1;
+    if (out) {
+      const px = ox + rx * t; const py = oy + ry * t; const pz = oz + rz * t;
+      let nx; let ny; let nz;
+      if (side === 1) { nx = px - A[0]; ny = py - A[1]; nz = pz - A[2]; } else if (side === 2) { nx = px - B[0]; ny = py - B[1]; nz = pz - B[2]; } else {
+        // mantel: loodrecht op de as, gekanteld naar de kleinere bol
+        const L = Math.sqrt(m0); const ux = bax / L; const uy = bay / L; const uz = baz / L;
+        const qx = px - A[0]; const qy = py - A[1]; const qz = pz - A[2]; const al = qx * ux + qy * uy + qz * uz;
+        let wx = qx - ux * al; let wy = qy - uy * al; let wz = qz - uz * al; const wl = Math.hypot(wx, wy, wz) || 1; wx /= wl; wy /= wl; wz /= wl;
+        const sn = rr / L; const cs = Math.sqrt(Math.max(0, 1 - sn * sn));
+        nx = wx * cs + ux * sn; ny = wy * cs + uy * sn; nz = wz * cs + uz * sn;
+      }
+      const l = Math.hypot(nx, ny, nz) || 1; out[0] = nx / l; out[1] = ny / l; out[2] = nz / l;
+    }
+    return td;
+  }
+  if (p.t === 8) { // afgeknotte kegel, staand en open (bovenvlak als p.top)
+    const k = (p.r1 - p.r0) / (p.z1 - p.z0);
+    const fx = ox - p.cx; const fy = oy - p.cy; const R0 = p.r0 + k * (oz - p.z0);
+    const a = dx * dx + dy * dy - k * k * dz * dz; const b = 2 * (fx * dx + fy * dy - R0 * k * dz); const c = fx * fx + fy * fy - R0 * R0;
+    let best = -1; let n0 = 0; let n1 = 0; let n2 = 0;
+    if (Math.abs(a) > 1e-12) {
+      const disc = b * b - 4 * a * c;
+      if (disc >= 0) {
+        const sq = Math.sqrt(disc);
+        let ta = (-b - sq) / (2 * a); let tb = (-b + sq) / (2 * a);
+        if (ta > tb) { const q = ta; ta = tb; tb = q; }
+        for (const t of [ta, tb]) {
+          if (t <= EPS || t > tmax) continue;
+          const z = oz + t * dz; if (z < p.z0 || z > p.z1) continue;
+          const r = R0 + k * t * dz; if (r < 0) continue;
+          const x = fx + t * dx; const y = fy + t * dy; const l = Math.hypot(x, y, r * k) || 1;
+          best = t; n0 = x / l; n1 = y / l; n2 = (-r * k) / l;
+          if (n0 * dx + n1 * dy + n2 * dz > 0) { n0 = -n0; n1 = -n1; n2 = -n2; } // binnenkant
+          break;
+        }
+      }
+    }
+    if (p.top && Math.abs(dz) > 1e-12) {
+      const t = (p.z1 - oz) / dz;
+      if (t > EPS && t < tmax && (best < 0 || t < best)) {
+        const x = fx + t * dx; const y = fy + t * dy;
+        if (x * x + y * y <= p.r1 * p.r1) { best = t; n0 = 0; n1 = 0; n2 = 1; }
+      }
+    }
+    if (best > 0 && out) { out[0] = n0; out[1] = n1; out[2] = n2; }
+    return best;
   }
   if (p.t === 0) {
     const P = p.P; let tn = -1e30; let tf = 1e30; let ni = -1;
@@ -329,6 +454,7 @@ export function sunGrid(prims, D) {
     const P = ps[k];
     const i0 = Math.max(0, Math.floor((P[0] - A0) / SC)); const i1 = Math.min(sw - 1, Math.floor((P[1] - A0) / SC));
     const j0 = Math.max(0, Math.floor((P[2] - B0) / SC)); const j1 = Math.min(shh - 1, Math.floor((P[3] - B0) / SC));
+    if (prims[k].ns) continue;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * sw + i; (cells[c] || (cells[c] = [])).push(prims[k]); }
   }
   return {
@@ -374,6 +500,7 @@ function buildAccel(prims, proj) {
   const aog = new Array(anx * any * anz);
   for (let k = 0; k < n; k++) {
     const b = prims[k].bb;
+    if (prims[k].ns) continue;
     const i0 = Math.max(0, Math.floor((b[0] - AO_R - ax0) / AC)); const i1 = Math.min(anx - 1, Math.floor((b[3] + AO_R - ax0) / AC));
     const j0 = Math.max(0, Math.floor((b[1] - AO_R - ay0) / AC)); const j1 = Math.min(any - 1, Math.floor((b[4] + AO_R - ay0) / AC));
     const l0 = Math.max(0, Math.floor((b[2] - AO_R - az0) / AC)); const l1 = Math.min(anz - 1, Math.floor((b[5] + AO_R - az0) / AC));
@@ -519,7 +646,7 @@ const MAT = {
     return 1;
   },
   cloth(m, p, n, u, v) {
-    const s = m.c2 && Math.floor((m.vert ? v : u) / (m.sw || 0.06)) % 2;
+    const s = m.c2 && Math.floor((m.zs ? p[2] + 10 : m.vert ? v : u) / (m.sw || 0.06)) % 2; // zs: strepen op de hoogte (rechte banden op een bol)
     const base = s ? m.c2 : m.c || [0.7, 0.2, 0.15];
     const k = (0.9 + 0.15 * fbm(u * 20, v * 20, 18)) * (0.95 + 0.08 * vnoise(u * 260, v * 260, 40)); // weefsel
     bmp[0] = Math.sin(u * 70 + vnoise(u * 6, v * 6, 41) * 5) * 0.22; // plooien
@@ -738,6 +865,7 @@ export function render(scene, scale = 2, opts = {}) {
   const ZT = zTop + 0.5;
   const nrm = [0, 0, 0]; const pt = [0, 0, 0]; const nb = [0, 0, 0];
   const AO_N = opts.ao === undefined ? 5 : opts.ao;
+  const AO_L = Math.min(AO_R * 0.7, opts.aoLen || 0.22); // lengte van de straaltjes (figuren: korter, anders vlekken)
   const FILL = opts.fill === undefined ? 0.16 : opts.fill;
   const dirs = [];
   for (let k = 0; k < AO_N; k++) { const a = (k / AO_N) * Math.PI * 2 + 0.4; dirs.push([Math.cos(a), Math.sin(a)]); }
@@ -791,7 +919,7 @@ export function render(scene, scale = 2, opts = {}) {
       for (const [ca, sa] of dirs) {
         const dx = n[0] * 0.75 + (tx * ca + bx * sa) * 0.66; const dy = n[1] * 0.75 + (ty * ca + by * sa) * 0.66; const dz = n[2] * 0.75 + (tz * ca + bz * sa) * 0.66;
         const ox = px + n[0] * 0.003; const oy = py + n[1] * 0.003; const oz = pz + n[2] * 0.003;
-        if ((dz < 0 && oz + dz * 0.22 < 0) || (near.length && blocked(near, ox, oy, oz, dx, dy, dz, 0.22))) occ++;
+        if ((dz < 0 && oz + dz * AO_L < 0) || (near.length && blocked(near, ox, oy, oz, dx, dy, dz, AO_L))) occ++;
       }
       ao = 1 - (occ / AO_N) * 0.78;
     }
