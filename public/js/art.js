@@ -1908,7 +1908,7 @@ export function scaffold(ctx, x, y, size, progress) {
   ctx.save(); ctx.translate(x, y);
   const s = size >= 2 ? size * 0.425 : 0.4;
   ground(ctx, -s - 0.05, -s - 0.05, s + 0.05, s + 0.05, '#b8955c', 'rgba(60,40,20,0.4)');
-  const h = 8 + progress * (size >= 4 ? 44 : size === 2 ? 30 : 18);
+  const h = 8 + progress * (size >= 4 ? 44 : size === 3 ? 38 : size === 2 ? 30 : 18);
   box(ctx, -s * 0.85, -s * 0.85, s * 0.85, s * 0.85, 0, Math.max(2, h * 0.8), '#cdb48a');
   ctx.strokeStyle = '#7a5129'; ctx.lineWidth = 1.3;
   const corners = [[-s, -s], [s, -s], [s, s], [-s, s]];
