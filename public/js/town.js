@@ -162,7 +162,7 @@ function drawSub(ctx, cv, scale, ox, oy, W, H, v) {
 }
 
 // kleine gebouwen iets groter tekenen dan hun tegel, zodat de stad voller en gedetailleerder oogt. De getekende (2D) terugval
-// van gebouwen die groter werden (1x1 → 2x2, monument 2x2 → 4x4) is gemaakt voor de oude grootte: die schalen we mee op.
+// van gebouwen die groter werden (1x1 → 2x2 of 3x3, monument 2x2 → 3x3) is gemaakt voor de oude grootte: die schalen we mee op.
 const bScale = (b) => {
   const z = BUILDINGS[b.type].size || 1; const a = A.artSize(b.type);
   return z === 1 ? 1.12 : z === a ? 1 : (z / a) * 0.85;
