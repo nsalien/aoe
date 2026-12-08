@@ -4,7 +4,7 @@
 import {
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, CIV_IDS, CASTLE_LEVEL, AGES,
-  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, GREW,
+  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH,
 } from './rules.js';
 import {
@@ -1806,14 +1806,15 @@ export function scaleCost(cost, n) {
 
 // ---------- plaatsing ----------
 
-// Gebouwen die groter werden (SIZE_V en GREW in rules.js). Past het grotere grondvlak nog op de oude plek, dan blijft het
+// Gebouwen die groter werden (SIZE_V en GREW_AT in rules.js). Past het grotere grondvlak nog op de oude plek, dan blijft het
 // staan; anders moet de speler het opnieuw plaatsen (b.rp): het blijft gewoon werken (trainen, productie, punten), staat even
 // niet op de kaart en plaatsen is gratis en meteen klaar (doMove). s.szm = wanneer dat gebeurde (voor de melding).
 // Bots plaatsen zelf (placeNear).
 export function growBuildings(s) {
   if ((s.szv || 1) >= SIZE_V) return;
+  const grew = grewSince(s.szv || 1);
   s.szv = SIZE_V;
-  const grown = s.buildings.filter((b) => GREW.has(b.type)).sort((a, c) => a.id - c.id);
+  const grown = s.buildings.filter((b) => grew.has(b.type)).sort((a, c) => a.id - c.id);
   if (!grown.length) return;
   for (const b of grown) b.rp = 1;
   for (const b of grown) if (canPlaceAt(s, b.type, b.x, b.y, b.id)) delete b.rp;
