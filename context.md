@@ -51,8 +51,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Niveau N vraagt tijdperk N** (`levelAge`): bijna alle gebouwen gaan tot niveau 5 (vroeger 3). Uitzondering: de Academie
   (`levelAges` [3, 4, 5]). Niveaus 4–5 zijn zichtbaar (vaandels, gouden piek en voetband; huizen een aanbouw en een torentje).
 - **Bouwers**: 2 tegelijk, 3 vanaf het IJzertijdperk, +1 met een bouwloods (`maxBuilds`); de bouwloods bouwt ook 5%/niveau sneller (`buildTime`).
-- **Groottes**: stadscentrum, kazerne, schietbaan, stal, markt, belegwerkplaats, Academie, gildehuis en bouwloods 2x2;
-  monument 4x4; de rest 1x1 (zie 66).
+- **Groottes**: stadscentrum, kazerne, schietbaan, stal, markt, belegwerkplaats, Academie, gildehuis, bouwloods en Adelshof 2x2;
+  kathedraal en monument 3x3; de rest 1x1 (zie 66 en 103).
 - **Gebouwen**: stadscentrum, huis, boerderij, houthakkerskamp, steengroeve, goudmijn, opslagplaats, kazerne, stadsmuur
   (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.) (2); belegwerkplaats, **Academie** (3);
   monument (+0,5 trouw/u per niveau), **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof** (edelmannen), **kathedraal**
@@ -1222,6 +1222,20 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     › Lichaamsbouw), paarden met vacht, de strijdwagenpaarden met een kort dekkleed i.p.v. een kleed rond het hele lijf.
     Rendertijd van figuren ±20-28% hoger (omgevingsschaduw bleef 3 stralen; 5 gaf geen zichtbare winst). `VERSION` 15.
     Nu wel een nieuwsartikel over alle graphics samen.
+
+103. **Adelshof 2x2, kathedraal en monument 3x3** (gevraagd 8/12: "Maak adelshof grootte van 2x2, kathedraal 3x3. Monument 3x3").
+    - Regels: `size` in `BUILDINGS`; `SIZE_V` 3. `GREW_AT` (per versie wat groter werd) vervangt de vaste lijst: `grewSince(v)`
+      geeft wat een stad op versie v moet nakijken (`growBuildings`), zodat een stad van versie 2 enkel Adelshof en kathedraal
+      nakijkt. Het monument werd kleiner (4x4 → 3x3): past altijd op zijn oude plek (zelfde hoek `x, y`).
+    - Browser: het venster 'Gebouwen zijn groter geworden' heeft een sleutel per versie (`rvs-grew3-<stad>`), anders zag wie het
+      in november al kreeg het niet meer. Tekst noemt Adelshof, kathedraal en monument.
+    - 3D (`models3d.js`): Adelshof = het paleis (`BIG`, k 1.4) met een erehof (`courtYard`: parterres, wachters, fontein, edelman
+      met paard, koets `coach`, smeedijzeren hek). Kathedraal = nieuw ontwerp `greatCathedral` op -1..1, door `FIT` (×1,5) naar
+      3x3 geschaald: schip met apsis, dwarsschip met roosvenster, twee torens, vieringstoren, zijbeuk/steunberen (2), luchtbogen
+      en pinakels (3), voorplein met priesters, kerkhof met kapel (3); werkt voor alle volken (spitsen of koepels/torentjes).
+      Monument: de ontwerpen voor 4x4 met `FIT` ×0,75. `s.apron` volgt de grootte. `VERSION` 16. Steigers voor 3x3 (`art.js`).
+    - Nieuwsartikel nr. 34. Getest: `tests/sizes.test.js` (v3: herplaatsen, monument blijft), modelbladen (alle niveaus en
+      volken) en in het spel op pc, gsm rechtop en liggend (melding, herplaatsen, gebouwen die op hun plek meegroeien).
 
 ## 8. Bekende beperkingen en ideeën
 
