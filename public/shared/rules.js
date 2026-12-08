@@ -97,7 +97,7 @@ export const BUILDINGS = {
     trains: true, desc: 'Bouw stormrammen om muren en monumenten te slopen.',
   },
   monument: {
-    name: 'Monument', size: 4, max: 1, maxLevel: 5, age: 4, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
+    name: 'Monument', size: 3, max: 1, maxLevel: 5, age: 4, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
     time: 8 * 3600, growth: 1.35, score: 1500, loyalty: 0.5,
     desc: 'Een wereldwonder. Elk niveau levert 1500 extra punten op, en je volk is er trots op: de trouw herstelt per niveau 0,5 per uur sneller. Rammen kunnen het beschadigen!',
   },
@@ -123,12 +123,12 @@ export const BUILDINGS = {
     builders: 1, buildSpeed: 0.05, desc: 'Eén bouwer extra, en elk niveau bouwt 5% sneller.',
   },
   court: {
-    name: 'Adelshof', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 8000, wood: 8000, stone: 10000, gold: 12000 },
+    name: 'Adelshof', size: 2, max: 1, maxLevel: 3, age: 5, cost: { food: 8000, wood: 8000, stone: 10000, gold: 12000 },
     time: 8 * 3600, growth: 1.5, trains: true, nobles: [2, 3, 3], // zoveel edelmannen per niveau
     desc: 'Train edelmannen om andere steden te onderwerpen. Niveau 1: 2 edelmannen, niveau 2: 3 edelmannen, niveau 3: elke edelman stookt het volk harder op.',
   },
   cathedral: {
-    name: 'Kathedraal', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
+    name: 'Kathedraal', size: 3, max: 1, maxLevel: 3, age: 5, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
     time: 12 * 3600, growth: 1.5, score: 600, loyalty: 1, trains: true,
     desc: 'Leidt priesters op die je leger moed geven. Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
   },
@@ -232,11 +232,18 @@ export const GATE = { cost: { wood: 80, stone: 40 }, max: 4 };
 // v = versie: oudere steden met meer muur of met lagen houden enkel hun buitenste ring (trimWalls, kosten terug).
 export const WALLS = { base: [0, 44, 52, 60, 68, 68], v: 1 };
 // Afbreken: dit deel van wat het gebouw kostte, krijg je terug (een lopende bouw krijg je voor de helft terug)
-// Groottes van gebouwen veranderden (nov. 2026: kazerne, schietbaan, stal, markt, belegwerkplaats, academie, gildehuis en
-// bouwloods 2x2, monument 4x4). SIZE_V = versie van de groottes; GREW = wat toen groter werd. Een oude stad met zo'n gebouw dat
-// op zijn plek niet meer past, moet het opnieuw plaatsen (gratis, zie growBuildings in sim.js).
-export const SIZE_V = 2;
-export const GREW = new Set(['barracks', 'range', 'stable', 'market', 'workshop', 'academy', 'guild', 'lodge', 'monument']);
+// Groottes van gebouwen veranderden. SIZE_V = versie van de groottes; GREW_AT = per versie wat toen groter werd:
+//   2 (nov. 2026): kazerne, schietbaan, stal, markt, belegwerkplaats, academie, gildehuis en bouwloods 2x2, monument 4x4;
+//   3 (dec. 2026): Adelshof 2x2, kathedraal 3x3 (het monument werd 3x3: kleiner, dat past altijd op zijn oude plek).
+// Een oude stad met zo'n gebouw dat op zijn plek niet meer past, moet het opnieuw plaatsen (gratis, zie growBuildings in sim.js).
+export const SIZE_V = 3;
+export const GREW_AT = {
+  2: ['barracks', 'range', 'stable', 'market', 'workshop', 'academy', 'guild', 'lodge', 'monument'],
+  3: ['court', 'cathedral'],
+};
+export const GREW = new Set(Object.values(GREW_AT).flat());
+// wat groter werd na versie v (een stad op versie v moet dat nakijken)
+export const grewSince = (v) => new Set(Object.entries(GREW_AT).filter(([k]) => Number(k) > v).flatMap(([, l]) => l));
 export const DEMOLISH = { built: 0.25, job: 0.5 };
 // Troepen en dorpelingen ontslaan (thuis): hun plaats in de bevolking komt vrij en je krijgt een deel van hun kosten terug.
 // Van de dorpelingen hou je er minstens minVillagers over (in totaal, ook wie in je gebied rondloopt), anders loopt je stad vast.

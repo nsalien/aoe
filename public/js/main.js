@@ -8,7 +8,7 @@ import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, askHtml, raidReplay } from './battleview.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -774,7 +774,7 @@ function renderPlacePill() {
   const show = list.length > 0 && app.view === 'town' && !(town && town.moveB);
   pill.hidden = !show;
   if (show) setHTML(pill, `${UI.icon('move')}<span>${list.length === 1 ? `${BUILDINGS[list[0].type].name} opnieuw plaatsen` : `${list.length} gebouwen opnieuw plaatsen`}<span class="where"> (gratis)</span></span>`);
-  const key = `rvs-grew-${app.data.town.id}`;
+  const key = `rvs-grew${SIZE_V > 2 ? SIZE_V : ''}-${app.data.town.id}`; // per versie van de groottes (SIZE_V) één keer
   if (list.length && app.live.szm && !app.grewAsked && !app.modal && (!store.get(key) || app.grewAgain)) {
     app.grewAsked = true;
     app.grewAgain = store.get(key) ? 0 : 1; // de eerste keer kan het welkomstvenster ervoor komen: dan nog één keer

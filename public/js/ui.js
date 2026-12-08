@@ -435,8 +435,9 @@ function placeListHtml(live, team) {
 export function grewHtml(live, team) {
   const list = toPlace(live);
   return `<h2>${icon('move')} Gebouwen zijn groter geworden</h2>
-    <p class="desc">De kazerne, schietbaan, stal, markt, belegwerkplaats, academie, het gildehuis en de bouwloods nemen nu
-    <b>2x2 tegels</b> in, het monument <b>4x4</b>. Ze zijn ook opnieuw ontworpen.</p>
+    <p class="desc">Het <b>Adelshof</b> neemt nu <b>2x2 tegels</b> in, de <b>kathedraal</b> en het monument <b>3x3</b>
+    (net als eerder de kazerne, schietbaan, stal, markt, belegwerkplaats, academie, het gildehuis en de bouwloods: 2x2).
+    Ze zijn ook opnieuw ontworpen.</p>
     ${list.length ? `<p>${list.length === 1 ? 'Dit gebouw past' : 'Deze gebouwen passen'} niet meer op ${list.length === 1 ? 'zijn' : 'hun'} plek. Zet ${list.length === 1 ? 'het' : 'ze'}
     opnieuw neer: dat is <b>gratis en meteen klaar</b>, zonder bouwtijd. Tot dan ${list.length === 1 ? 'werkt het' : 'werken ze'} gewoon verder.</p>
     <div class="card grew-list">${placeListHtml(live, team)}</div>
