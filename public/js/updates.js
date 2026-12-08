@@ -13,6 +13,35 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 34,
+    at: '2026-12-08T12:00:00+01:00',
+    tag: 'Gebouwen',
+    icon: 'move',
+    title: 'Een groot Adelshof, een echte kathedraal en een handiger monument',
+    intro: 'Het Adelshof en de kathedraal waren even klein als een huisje. Dat klopte niet voor de duurste gebouwen van het spel. '
+      + 'Het Adelshof neemt nu <b>2x2 tegels</b> in, de kathedraal <b>3x3</b>. Het monument werd net iets kleiner: <b>3x3</b> in '
+      + 'plaats van 4x4, zodat het makkelijker in je stad past.',
+    body: [
+      {
+        h: 'Opnieuw ontworpen', icon: 'crown',
+        ul: [
+          'Het <b>Adelshof</b> staat nu achteraan een erehof: een grindplein met bloemperken, wachters bij de ingang, een fontein, '
+            + 'een edelman met zijn paard en op niveau 3 een koets en een smeedijzeren hek met gouden punten.',
+          'De <b>kathedraal</b> is een echte kruiskerk: een lang schip met een roosvenster, twee torens aan de voorgevel en een '
+            + 'vieringstoren, met een plein vol priesters en een kerkhof met een kapelletje. Elk niveau komt er meer bij: '
+            + 'steunberen, spitsen, luchtbogen en goud.',
+          'Het <b>monument</b> is hetzelfde wereldwonder van je volk, op een kleiner plein.',
+        ],
+      },
+      {
+        h: 'Wat moet je doen?', icon: 'move',
+        p: 'Past je Adelshof of kathedraal niet meer op zijn plek, dan krijg je een melding en een gouden knop bovenaan je stad. '
+          + 'Zet het gebouw opnieuw neer: dat is <b>gratis en meteen klaar</b>, zonder bouwtijd. Tot dan werkt het gewoon verder '
+          + '(edelmannen en priesters trainen, punten en trouw). Je monument blijft gewoon staan: er komt wat plaats naast vrij.',
+      },
+    ],
+  },
+  {
     id: 33,
     at: '2026-12-07T21:15:00+01:00',
     tag: 'Grafisch',
