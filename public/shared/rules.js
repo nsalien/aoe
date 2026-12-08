@@ -21,48 +21,51 @@ export const AGES = [
   { name: 'Tijdperk van de Vuursteen', short: 'Vuursteen' },
   { name: 'Tijdperk van het Brons', short: 'Brons' },
   { name: 'Tijdperk van het IJzer', short: 'IJzer' },
+  { name: 'Tijdperk van de Gilden', short: 'Gilden' },
   { name: 'Tijdperk van de Kroon', short: 'Kroon' },
 ];
+export const MAX_AGE = AGES.length - 1;
 
 // Kosten en bouwtijd (seconden bij snelheid 1) om het stadscentrum naar dat tijdperk te brengen.
 export const AGE_UP = {
   2: { cost: { food: 1200, wood: 1000, gold: 300 }, time: 2 * 3600 },
   3: { cost: { food: 6000, wood: 5000, stone: 2500, gold: 3000 }, time: 12 * 3600 },
   4: { cost: { food: 18000, wood: 15000, stone: 10000, gold: 12000 }, time: 36 * 3600 },
+  5: { cost: { food: 40000, wood: 32000, stone: 24000, gold: 30000 }, time: 48 * 3600 },
 };
 
 // Gebouwen. cost/time gelden voor niveau 1; hogere niveaus schalen met growth/timeGrowth.
 export const BUILDINGS = {
   tc: {
-    name: 'Stadscentrum', size: 2, max: 1, maxLevel: 4, age: 1, placeable: false,
+    name: 'Stadscentrum', size: 2, max: 1, maxLevel: 5, age: 1, placeable: false,
     desc: 'Het hart van je rijk. Train dorpelingen en breng je volk naar een nieuw tijdperk.',
   },
   house: {
-    name: 'Huis', size: 1, max: 14, maxLevel: 3, age: 1, cost: { wood: 50 }, time: 180,
+    name: 'Huis', size: 1, max: 14, maxLevel: 5, age: 1, cost: { wood: 50 }, time: 180,
     pop: 5, desc: '+5 bevolking per niveau.',
   },
   farm: {
-    name: 'Boerderij', size: 1, max: 10, maxLevel: 3, age: 1, cost: { wood: 75 }, time: 300,
+    name: 'Boerderij', size: 1, max: 10, maxLevel: 5, age: 1, cost: { wood: 75 }, time: 300,
     slots: { food: 4 }, desc: 'Werk voor 4 boeren per niveau.',
   },
   lumber: {
-    name: 'Houthakkerskamp', size: 1, max: 4, maxLevel: 3, age: 1, cost: { wood: 100 }, time: 300,
+    name: 'Houthakkerskamp', size: 1, max: 4, maxLevel: 5, age: 1, cost: { wood: 100 }, time: 300,
     slots: { wood: 5 }, desc: 'Werk voor 5 houthakkers per niveau.',
   },
   quarry: {
-    name: 'Steengroeve', size: 1, max: 4, maxLevel: 3, age: 1, cost: { wood: 100, food: 50 }, time: 360,
+    name: 'Steengroeve', size: 1, max: 4, maxLevel: 5, age: 1, cost: { wood: 100, food: 50 }, time: 360,
     slots: { stone: 4 }, desc: 'Werk voor 4 steenhouwers per niveau.',
   },
   goldmine: {
-    name: 'Goudmijn', size: 1, max: 4, maxLevel: 3, age: 1, cost: { wood: 100, food: 50 }, time: 360,
+    name: 'Goudmijn', size: 1, max: 4, maxLevel: 5, age: 1, cost: { wood: 100, food: 50 }, time: 360,
     slots: { gold: 4 }, desc: 'Werk voor 4 goudzoekers per niveau.',
   },
   storage: {
-    name: 'Opslagplaats', size: 1, max: 2, maxLevel: 3, age: 1, cost: { wood: 150 }, time: 600,
+    name: 'Opslagplaats', size: 1, max: 2, maxLevel: 5, age: 1, cost: { wood: 150 }, time: 600,
     storage: 4000, protect: 500, desc: '+4000 opslag per niveau en verbergt 500 per niveau voor plunderaars.',
   },
   barracks: {
-    name: 'Kazerne', size: 1, max: 1, maxLevel: 3, age: 1, cost: { wood: 150, stone: 50 }, time: 900,
+    name: 'Kazerne', size: 2, max: 1, maxLevel: 5, age: 1, cost: { wood: 150, stone: 50 }, time: 900,
     trains: true, desc: 'Train voetvolk. Elk niveau traint 15% sneller.',
   },
   wall: {
@@ -70,11 +73,11 @@ export const BUILDINGS = {
     placeable: false, desc: 'Bepaalt hoe sterk je muren zijn. Plaats ze zelf, tegel per tegel. Een volledig gesloten muur verdedigt het best.',
   },
   range: {
-    name: 'Schietbaan', size: 1, max: 1, maxLevel: 3, age: 2, cost: { wood: 200, gold: 60 }, time: 1500,
+    name: 'Schietbaan', size: 2, max: 1, maxLevel: 5, age: 2, cost: { wood: 200, gold: 60 }, time: 1500,
     trains: true, desc: 'Train boogschutters.',
   },
   stable: {
-    name: 'Stal', size: 1, max: 1, maxLevel: 3, age: 2, cost: { wood: 200, food: 120, gold: 60 }, time: 1800,
+    name: 'Stal', size: 2, max: 1, maxLevel: 5, age: 2, cost: { wood: 200, food: 120, gold: 60 }, time: 1800,
     trains: true, desc: 'Train verkenners, ruiters en ridders.',
   },
   smithy: {
@@ -82,28 +85,67 @@ export const BUILDINGS = {
     desc: '+5% aanval en verdediging per niveau voor al je troepen.',
   },
   market: {
-    name: 'Markt', size: 1, max: 1, maxLevel: 3, age: 2, cost: { wood: 250, stone: 50 }, time: 1800,
+    name: 'Markt', size: 2, max: 1, maxLevel: 5, age: 2, cost: { wood: 250, stone: 50 }, time: 1800,
     desc: 'Ruil grondstoffen en stuur karavanen naar bondgenoten.',
   },
   tower: {
-    name: 'Wachttoren', size: 1, max: 4, maxLevel: 3, age: 2, cost: { stone: 250, wood: 80 }, time: 2400,
+    name: 'Wachttoren', size: 1, max: 4, maxLevel: 5, age: 2, cost: { stone: 250, wood: 80 }, time: 2400,
     defense: 80, desc: 'Schiet tijdens een veldslag op de dichtstbijzijnde vijand. Elk niveau geeft meer schade en levens. Aanvallers kunnen hem slopen.',
   },
   workshop: {
-    name: 'Belegwerkplaats', size: 1, max: 1, maxLevel: 2, age: 3, cost: { wood: 350, gold: 200, stone: 100 }, time: 3600,
+    name: 'Belegwerkplaats', size: 2, max: 1, maxLevel: 3, age: 3, cost: { wood: 350, gold: 200, stone: 100 }, time: 3600,
     trains: true, desc: 'Bouw stormrammen om muren en monumenten te slopen.',
   },
   monument: {
-    name: 'Monument', size: 2, max: 1, maxLevel: 5, age: 4, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
-    time: 8 * 3600, growth: 1.35, score: 1500,
-    desc: 'Een wereldwonder. Elk niveau levert 1500 extra punten op. Rammen kunnen het beschadigen!',
+    name: 'Monument', size: 4, max: 1, maxLevel: 5, age: 4, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
+    time: 8 * 3600, growth: 1.35, score: 1500, loyalty: 0.5,
+    desc: 'Een wereldwonder. Elk niveau levert 1500 extra punten op, en je volk is er trots op: de trouw herstelt per niveau 0,5 per uur sneller. Rammen kunnen het beschadigen!',
+  },
+  harbor: {
+    name: 'Havenhuis', size: 1, max: 1, maxLevel: 5, age: 2, cost: { wood: 260, food: 100, stone: 40 }, time: 1800, shore: true,
+    desc: 'Ligt aan het water. Bouw vissersbootjes en laat dorpelingen vissen: dat brengt sneller voedsel op dan de boerderij. Elk niveau: een bootje meer (hooguit 4) en sneller vissen.',
+  },
+  mill: {
+    name: 'Molen', size: 1, max: 1, maxLevel: 5, age: 2, cost: { wood: 200, stone: 60 }, time: 1500,
+    boost: { food: 0.05 }, desc: 'Werkt vanzelf (je maakt hier niets): +5% voedsel per niveau.',
+  },
+  academy: {
+    name: 'Academie', size: 2, max: 1, maxLevel: 3, age: 3, cost: { wood: 400, stone: 200, gold: 300 }, time: 3600,
+    levelAges: [3, 4, 5], research: true,
+    desc: 'Onderzoek nieuwe vaardigheden voor je troepen en je stad. Elk niveau opent een nieuwe rij onderzoek.',
+  },
+  guild: {
+    name: 'Gildehuis', size: 2, max: 1, maxLevel: 5, age: 4, cost: { wood: 2500, stone: 1500, gold: 2000 }, time: 4 * 3600,
+    boost: { food: 0.03, wood: 0.03, stone: 0.03, gold: 0.03 }, desc: 'Werkt vanzelf (je maakt hier niets): +3% voedsel, hout, steen en goud per niveau.',
+  },
+  lodge: {
+    name: 'Bouwloods', size: 2, max: 1, maxLevel: 3, age: 4, cost: { wood: 3000, stone: 2000, food: 1000 }, time: 3 * 3600,
+    builders: 1, buildSpeed: 0.05, desc: 'Eén bouwer extra, en elk niveau bouwt 5% sneller.',
+  },
+  court: {
+    name: 'Adelshof', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 8000, wood: 8000, stone: 10000, gold: 12000 },
+    time: 8 * 3600, growth: 1.5, trains: true, nobles: [2, 3, 3], // zoveel edelmannen per niveau
+    desc: 'Train edelmannen om andere steden te onderwerpen. Niveau 1: 2 edelmannen, niveau 2: 3 edelmannen, niveau 3: elke edelman stookt het volk harder op.',
+  },
+  cathedral: {
+    name: 'Kathedraal', size: 1, max: 1, maxLevel: 3, age: 5, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
+    time: 12 * 3600, growth: 1.5, score: 600, loyalty: 1, trains: true,
+    desc: 'Leidt priesters op die je leger moed geven. Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
   },
 };
 
 export const BUILD_ORDER = ['house', 'farm', 'lumber', 'quarry', 'goldmine', 'storage', 'barracks', 'range',
-  'stable', 'smithy', 'market', 'tower', 'workshop', 'monument'];
+  'stable', 'smithy', 'market', 'tower', 'mill', 'harbor', 'workshop', 'academy', 'guild', 'lodge', 'monument', 'court', 'cathedral'];
 
-export const TC_SLOTS = { food: 5, wood: 5, stone: 2, gold: 2 };
+export const TC_SLOTS = { food: 5, wood: 5, stone: 2, gold: 2, fish: 0 };
+// Taken van dorpelingen: de vier grondstoffen en vissen (levert voedsel op, enkel met een havenhuis en bootjes)
+export const JOBS = ['food', 'wood', 'stone', 'gold', 'fish'];
+// Vissen vanuit het havenhuis. Per bootje 'crew' vissers; elke visser vangt 'rate' voedsel per uur (de boerderij: 16),
+// +levelBonus per niveau van het havenhuis boven 1 (en zoals alles +10% per tijdperk). Hooguit boats[niveau] bootjes.
+// Een bootje kost boatCost en is na boatTime seconden klaar (spelsnelheid 1). Het havenhuis staat op een vrije tegel naast
+// water, tot reach ringen voorbij je bouwgrond (de vijver ligt net buiten het dorp).
+// sight = zoveel tegels rond het havenhuis (een vierkant) is er nooit mist
+export const FISH = { rate: 24, crew: 2, levelBonus: 0.08, boats: [0, 1, 2, 3, 4, 4], boatCost: { wood: 120, food: 40 }, boatTime: 900, reach: 4, sight: 3 };
 export const TC_POP_PER_AGE = 10;
 export const TC_STORAGE_PER_AGE = 3000;
 export const BASE_PROTECT = 300;
@@ -149,6 +191,22 @@ export const UNITS = {
     atk: 35, def: { inf: 20, cav: 10, rng: 60 }, speed: 5, carry: 0, pop: 3, siege: true,
     desc: 'Traag, maar beschadigt muren en monumenten na een gewonnen gevecht.',
   },
+  // katapult: vraagt het onderzoek 'Katapult' in de Academie (tech); schiet van op afstand op muren, poorten en torens
+  catapult: {
+    name: 'Katapult', type: 'rng', building: 'workshop', bl: 1, age: 3, tech: 'catapult', cost: { wood: 320, stone: 80, gold: 160 }, time: 900,
+    atk: 40, def: { inf: 10, cav: 6, rng: 35 }, speed: 4, carry: 0, pop: 3, siege: true, artillery: true, walls: 2,
+    desc: 'Heel traag, maar schiet van ver muren, poorten en torens kapot: verder dan de schutters op de muur en de torens reiken. Bescherm hem tegen een uitval.',
+  },
+  priest: {
+    name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 5, cost: { food: 100, gold: 180 }, time: 600,
+    atk: 2, def: { inf: 8, cav: 8, rng: 10 }, speed: 8, carry: 0, pop: 1, support: true,
+    desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, verliest minder moed en slaat pas veel later op de vlucht.',
+  },
+  noble: {
+    name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 5000, wood: 4000, stone: 3000, gold: 7000 },
+    time: 4 * 3600, atk: 8, def: { inf: 20, cav: 20, rng: 20 }, speed: 6, carry: 0, pop: 5, noble: true,
+    desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal.',
+  },
 };
 
 // wilde tegenstanders in je eigen gebied (niet trainbaar)
@@ -167,14 +225,35 @@ export const landCost = (n) => {
 export const WALL_TILE = { cost: [null, { wood: 6 }, { wood: 8 }, { stone: 6, wood: 2 }, { stone: 8, wood: 2 }, { stone: 10, wood: 2 }], maxPerOrder: 60 };
 // Poort: in een recht stuk muur. Is je stad helemaal dicht, dan gaan je troepen enkel via een poort binnen en buiten.
 export const GATE = { cost: { wood: 80, stone: 40 }, max: 4 };
+// Hoeveel muur (wallCap in sim.js): genoeg voor één ring langs de rand van je bouwgrond (het vierkant van je tijdperk plus
+// gekochte loten), hoeken en poorten inbegrepen, en niet meer. Zonder loten per niveau van het stadscentrum: base. Gemeten
+// (nov. 2026, 40 uitgebouwde steden per niveau): de kleinste ring rond alle gebouwen is altijd korter (hooguit 25/46/54/62/64).
+// Eén ring: elk muurstuk moet (ook schuin) aan de buitenkant grenzen, dus geen tweede muur binnen of tegen een andere.
+// v = versie: oudere steden met meer muur of met lagen houden enkel hun buitenste ring (trimWalls, kosten terug).
+export const WALLS = { base: [0, 44, 52, 60, 68, 68], v: 1 };
 // Afbreken: dit deel van wat het gebouw kostte, krijg je terug (een lopende bouw krijg je voor de helft terug)
+// Groottes van gebouwen veranderden (nov. 2026: kazerne, schietbaan, stal, markt, belegwerkplaats, academie, gildehuis en
+// bouwloods 2x2, monument 4x4). SIZE_V = versie van de groottes; GREW = wat toen groter werd. Een oude stad met zo'n gebouw dat
+// op zijn plek niet meer past, moet het opnieuw plaatsen (gratis, zie growBuildings in sim.js).
+export const SIZE_V = 2;
+export const GREW = new Set(['barracks', 'range', 'stable', 'market', 'workshop', 'academy', 'guild', 'lodge', 'monument']);
 export const DEMOLISH = { built: 0.25, job: 0.5 };
+// Troepen en dorpelingen ontslaan (thuis): hun plaats in de bevolking komt vrij en je krijgt een deel van hun kosten terug.
+// Van de dorpelingen hou je er minstens minVillagers over (in totaal, ook wie in je gebied rondloopt), anders loopt je stad vast.
+export const DISMISS = { refund: 0.25, minVillagers: 5 };
+// Een training annuleren (troepen of dorpelingen die nog in de wachtrij staan): dit deel van de kosten komt terug.
+// Wat niet meer in je opslag past, gaat verloren (zoals alles wat binnenkomt).
+export const TRAIN_CANCEL = { refund: 1 };
 // Torens in een veldslag: levenspunten en schade per niveau
-export const TOWER = { hp: [0, 220, 320, 450], dmg: [0, 9, 13, 18], range: 6, rate: 2000 };
+// range = bereik per niveau (tegels): een hogere toren ziet en schiet verder (torenkruisbogen: +1). Een katapult schiet op
+// soldaten van CATAPULT.men ver; een toren vlak achter de muur raakt hem pas vanaf niveau 2 à 3.
+export const TOWER = { hp: [0, 220, 320, 450, 600, 780], dmg: [0, 9, 13, 18, 23, 29], range: [0, 6, 6.5, 7, 7.5, 8], rate: 2000 };
+export const towerRange = (L, xbow = false) => TOWER.range[Math.max(1, Math.min(TOWER.range.length - 1, L || 1))] + (xbow ? 1 : 0);
 
 // ---------- volkeren ----------
 // Elk volk heeft een eigen bouwstijl en twee eigen eenheden. Die train je in het kasteel: het stadscentrum
-// vanaf het IJzertijdperk (niveau 3). Speciale eigenschappen (zie battle.js):
+// vanaf het IJzertijdperk (niveau 3). Speciale eigenschappen, in de automatische slag (battle.js) én de live slag
+// (fieldbattle.js, sterkte in ELITE hieronder):
 //   bonus { inf|cav|rng|unique: x }  extra aanval (en wat extra verdediging) tegen dat soort vijand
 //   tough x    verliest x minder manschappen     defMult x  sterker als verdediger
 //   walls n    telt als n stormrammen tegen muren  fear x  verlaagt de vijandelijke verdediging
@@ -231,7 +310,7 @@ Object.assign(UNITS, {
     desc: 'Meester van het zwaard: dubbele aanval tegen de elite van andere volkeren.',
   }),
   yabusame: castle('yamato', {
-    name: 'Yabusame', type: 'rng', cost: { wood: 60, gold: 70 }, time: 300, pop: 2,
+    name: 'Yabusame', type: 'rng', cost: { wood: 60, gold: 70 }, time: 300, pop: 2, mount: true, // te paard: kan niet op een muur
     atk: 36, def: { inf: 22, cav: 22, rng: 30 }, speed: 17, carry: 140,
     desc: 'Boogschutter te paard en snelle plunderaar: draagt bijzonder veel buit.',
   }),
@@ -257,33 +336,77 @@ Object.assign(UNITS, {
   }),
 });
 UNITS.ram.walls = 1;
+// wie te voet gaat met een schild, kan in een live slag een schilddak vormen (formatie 'roof' in fieldbattle.js)
+for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast']) UNITS[k].shield = true;
+
+// De eigenschappen van de elite in de live slag (fieldbattle.js), zo sterk als in de automatische slag:
+//   bonus    pantser x (1 + def x bonus) tegen dat soort vijand (de aanval zit al in hitDamage)
+//   tough    na de slag blijkt een deel x van de gesneuvelden enkel gewond: ze leven nog (zoals survivors in battle.js)
+//   defMult  als verdediger: pantser, schade en moed x defMult (een paleiswacht vlucht niet snel)
+//   fear     vijandelijke regimenten binnen aura tegels van een olifant zijn bang (niet als een priester hen zegent):
+//            pantser x (1 - fear) en moedverlies x mo
+//   walls    muurschade per seconde = walls x die van een stormram (de katapult heeft zijn eigen CATAPULT.wall)
+export const ELITE = { def: 0.5, aura: 4, mo: 1.5 };
+UNITS.stonethrower.artillery = true; // schiet van op afstand op muren (zoals de katapult)
 
 // Levenspunten (hp), schade per slag (dmg) en tijd tussen twee slagen (rate, ms) voor gevechten in je eigen gebied.
 // Hoe beter de eenheid, hoe meer levenspunten. ranged = schiet van op afstand.
 const HP = {
   villager: [25, 3, 1500], spear: [45, 5, 1500], sword: [60, 8, 1500], archer: [35, 6, 1800, true], scout: [45, 2, 1500],
-  rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500],
+  rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500], catapult: [110, 12, 3400, true],
   chariot: [90, 11, 1600], camel: [80, 8, 1500], hoplite: [80, 7, 1500], peltast: [40, 7, 1700, true],
   samurai: [75, 11, 1400], yabusame: [70, 8, 1700, true], lionguard: [85, 8, 1500], stonethrower: [100, 14, 3000, true],
-  elephant: [250, 18, 2000], immortal: [70, 8, 1500],
+  elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
   boar: [75, 7, 1400], barbarian: [32, 5, 1500],
 };
 for (const [k, [hp, dmg, rate, ranged]] of Object.entries(HP)) Object.assign(UNITS[k], { hp, dmg, rate, ranged: !!ranged });
 
 export const UNIQUE_UNITS = CIV_IDS.flatMap((c) => CIVS[c].units);
-export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', ...UNIQUE_UNITS];
+export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', 'catapult', ...UNIQUE_UNITS, 'priest', 'noble'];
+
+// Priesters (kathedraal): steun voor het leger. In een live slag krijgen regimenten van hun kant binnen `aura` tegels
+// van een levende priester moed: ze verliezen minder moed (`moLoss`), slaan pas onder `rout` op de vlucht (normaal 30)
+// en krijgen hun moed sneller terug (`regen`). In een automatisch uitgerekende slag: `faith` = priesters × `per` / soldaten
+// (hooguit 1) geeft tot `auto` extra aanval of verdediging en neemt evenveel van de angst (olifanten) weg.
+export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 15, auto: 0.1 };
+
+// Troepen onderweg terugroepen (turnBack in game.js): deze soorten legers kunnen omkeren zolang ze niet aankwamen of vechten.
+export const RECALL_KINDS = ['attack', 'scout', 'support', 'intercept'];
+
+// Open veldslag: een aanval op je stad onderweg tegemoet gaan. Niet meer als het leger binnen `minMs` (echte tijd) aankomt.
+// Ook een verkenning kan je tegemoet gaan (zonder slag): elke soldaat vangt één verkenner, behalve `noCatch` (catchScouts in battle.js).
+export const INTERCEPT = { minMs: 60000, seed: 80000, noCatch: ['noble', 'priest'] };
+
+// Katapult (live slag): brandende projectielen (onderzoek 'firestones') doen `fire`× zoveel schade aan muren, poorten en torens;
+// bij een treffer op soldaten krijgt wie binnen `splash` tegels van de inslag staat `splashK` van die schade (vlammen).
+// range = zo ver schiet hij op muren, poorten en torens: verder dan schutters (4,4, met taxusboog 5,4; op de muur even ver) en
+// dan de hoogste toren (8, met torenkruisbogen 9). Hij komt tot op 0,9 × range van zijn doel en wijkt terug als hij dichter dan
+// `keep` bij het dichtste muurstuk staat, zodat niets op de muur of erachter hem raakt. Op soldaten schiet hij `men` ver.
+// Elke katapult is in een live slag een eigen regiment (je stuurt ze los van elkaar).
+// Automatische slag: wint de aanvaller, dan verliest de katapult maar `safe` van wat de rest verliest (hij stond buiten bereik).
+// wall = schade aan muren en poorten per schot (× de gewone schade; de stenenwerper 1,6).
+export const CATAPULT = { fire: 1.5, splash: 1, splashK: 0.35, range: 10, keep: 8.4, safe: 0.4, wall: 2, men: 6 };
+export function faith(units) {
+  const p = (units && units.priest) || 0;
+  if (p <= 0) return 0;
+  let n = 0;
+  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout) n += units[k] || 0;
+  return n > 0 ? Math.min(1, (p * PRIEST.per) / n) : 0;
+}
 
 // Eenheden die je zelf door je gebied stuurt (echte tijd: dit is je eigen terrein, er zijn geen andere spelers).
 export const FIELD = {
   speed: {
-    villager: 1.1, spear: 1.1, sword: 1.0, archer: 1.1, scout: 2.4, rider: 2.0, knight: 1.6, ram: 0.6,
+    villager: 1.1, spear: 1.1, sword: 1.0, archer: 1.1, scout: 2.4, rider: 2.0, knight: 1.6, ram: 0.6, catapult: 0.5,
     chariot: 2.2, camel: 1.8, hoplite: 1.0, peltast: 1.3, samurai: 1.1, yabusame: 2.1, lionguard: 1.0, stonethrower: 0.6, elephant: 0.9, immortal: 1.1,
+    noble: 0.8, priest: 1.0,
   }, // tegels per seconde
   vision: { villager: 2.6, scout: 5, rider: 3.6, knight: 3.4, chariot: 3.6, camel: 3.6, yabusame: 4, elephant: 3.8 }, // tegels; anders 3
   maxGroups: 8,
   chopMs: 12000, // bos kappen duurt 12 echte seconden per boom
   chopWood: 25,
   clearReach: 3, // tot zoveel ringen voorbij het bouwvierkant kan je bos kappen
+  homeSight: 3.2, // zo ver (tegels) rond je bouwgrond en je muren zie je altijd; daarbuiten begint de oorlogsmist
   gatherEff: 0.8, // wilde bronnen: 80% van een gewone werkplek (de weg is langer)
   aggro: 3.4, // wie zo dicht bij het barbarenkamp komt, wordt meteen aangevallen (tegels)
   armorK: 40, // schade x armorK / (armorK + verdediging)
@@ -294,8 +417,14 @@ export const FIELD = {
 // De wildernis: everzwijnen, een barbarenkamp en wilde bronnen.
 export const WILD = {
   boar: { name: 'Everzwijn', loot: { food: 200 }, respawnHours: 10 },
-  camp: { name: 'Barbarenkamp', respawnHours: 36, loot: { food: 160, wood: 160, stone: 90, gold: 90 } },
-  raid: { firstHours: 30, minHours: 20, maxHours: 40, warnMs: 90000, carry: 25 },
+  // het kamp groeit elke dag dat je het met rust laat (growPerDay, tot growMax keer zo sterk); verwoesten = opnieuw klein
+  // (en een groter kamp geeft ook meer buit)
+  camp: { name: 'Barbarenkamp', respawnHours: 36, loot: { food: 320, wood: 320, stone: 180, gold: 180 }, growPerDay: 0.35, growMax: 3 },
+  // Overvallen op je dorp: om de checkHours een kans (chance + chancePerDay per dag dat het kamp groeit, hooguit maxChance),
+  // nooit binnen quietHours na de vorige overval of het heropbouwen van het kamp; in een nieuwe stad pas na firstHours.
+  // warnMs = zo lang (echte tijd) trekken de barbaren naar je dorp: zolang kan je kiezen om de slag zelf te spelen,
+  // daarna gaat ze automatisch. liveMs = vangnet: een zelf gespeelde slag die nooit afgerond werd, gaat daarna automatisch.
+  raid: { firstHours: 30, quietHours: 10, checkHours: 2, chance: 0.02, chancePerDay: 0.06, maxChance: 0.4, warnMs: 15 * 60000, liveMs: 30 * 60000, carry: 25, max: 60 },
   deposits: {
     gold: { name: 'Goudader', res: 'gold', amount: 500 },
     stone: { name: 'Rotswand', res: 'stone', amount: 600 },
@@ -344,11 +473,100 @@ export const TEAM_NAMES = ['Huis van de Eik', 'Wolvenclan', 'Orde van de Valk', 
   'Hertenbond', 'Rozenwacht', 'IJzeren Beer', 'Zonen van de Zee'];
 export const TEAM_COLORS = ['#d64545', '#3f7fd9', '#3fae5a', '#e0b020', '#9455d1', '#e07a2a', '#2cb5b0', '#d6589a'];
 export const MAX_TEAMS = 8;
+// kleuren voor clans die spelers zelf stichten (bij het verlaten van een clan): de meest verschillende vrije kleur
+export const CLAN_COLORS = [...TEAM_COLORS, '#8d5a2b', '#5c6bc0', '#7cb342', '#b0306a', '#00897b', '#f06292', '#6d4c41', '#546e7a', '#b8860b', '#5e2a84', '#1b5e20', '#9e9d24'];
+
+// Clans wisselen, verraad en privéberichten (functions/lib/clan.js)
+export const CLAN = {
+  maxMembers: 4, // zoveel leden mag een clan hebben (of de teamgrootte van de wereld als die groter is)
+  switchMs: 6 * 3600000, // na een wissel van clan (verlaten of toetreden) zo lang wachten voor de volgende (echte tijd)
+  inviteMs: 3 * 24 * 3600000, // uitnodigingen en verzoeken vervallen na zoveel tijd
+  traitorMs: 3 * 24 * 3600000, // zo lang na een aanval op een clanlid kan de clan de verrader buitenzetten
+  nameMin: 3,
+  nameMax: 24,
+};
+
+// Vriendschappelijke slag tussen clanleden (functions/lib/friendly.js): een uitdaging met je huidige leger, in de echte stad
+// van de verdediger, zonder gevolgen. inviteMs: zo lang kan je clanlid antwoorden (echte tijd).
+export const FRIENDLY = { inviteMs: 15 * 60000 };
 
 export const WORLD_SIZE = 56;
 export const CAMP_EXTRA = 12; // naast de 3 kampen rond elk startgebied
 
-export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merchantSpeed: 12 };
+// tradeGapMs: naar eenzelfde speler hooguit één karavaan per zoveel tijd (echte tijd, ook voor bots)
+export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merchantSpeed: 12, tradeGapMs: 8 * 3600000 };
+
+// ---------- Academie: onderzoek ----------
+// Een raster van 4 soorten x 3 rijen. Rij r vraagt Academie niveau r (= tijdperk r + 2) en het onderzoek ervoor
+// in dezelfde soort. Geen ruwe kracht (dat doet de smidse): elk onderzoek verandert hoe je troepen vechten.
+// auto = wat het betekent in een automatisch uitgerekende slag (battle.js).
+// Belegering heeft 2 rijen: de katapult (belegwerkplaats) en daarna brandende projectielen.
+export const TECH_LINES = {
+  inf: { name: 'Voetvolk' }, rng: { name: 'Schutters' }, cav: { name: 'Ruiterij' }, town: { name: 'Stad' }, siege: { name: 'Belegering' },
+};
+export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town', 'siege'];
+const T1 = { food: 800, wood: 600, gold: 900 };
+const T2 = { food: 2400, wood: 2000, gold: 3200 };
+const T3 = { food: 6000, wood: 5000, stone: 2000, gold: 8000 };
+export const TECHS = {
+  shieldwall: { line: 'inf', row: 1, name: 'Schildmuur', cost: T1, time: 2 * 3600, auto: { def: { inf: { rng: 0.3 } } },
+    desc: 'Voetvolk in blok of linie sluit de schilden: 30% minder schade van pijlen en torens.' },
+  drill: { line: 'inf', row: 2, name: 'Krijgsdrill', cost: T2, time: 5 * 3600, auto: { def: { inf: { inf: 0.08, cav: 0.08 } } },
+    desc: 'Voetvolk staat sneller in formatie en verliest een kwart minder moed.' },
+  warcry: { line: 'inf', row: 3, name: 'Strijdkreet', cost: T3, time: 10 * 3600, auto: { atk: { inf: 0.1 } },
+    desc: 'Een stormloop van je voetvolk kost de vijand moed.' },
+  firearrows: { line: 'rng', row: 1, name: 'Vuurpijlen', cost: { wood: 900, food: 600, gold: 800 }, time: 2 * 3600, auto: { atk: { rng: 0.05 }, towers: -0.25 },
+    desc: 'Brandende pijlen: 60% meer schade tegen rammen, torens, muren en poorten.' },
+  yew: { line: 'rng', row: 2, name: 'Taxusboog', cost: T2, time: 5 * 3600, auto: { atk: { rng: 0.1 } },
+    desc: 'Schutters schieten een tegel verder.' },
+  volley: { line: 'rng', row: 3, name: 'Pijlenregen', cost: T3, time: 10 * 3600, auto: { atk: { rng: 0.15 } },
+    desc: 'Schutters schieten 15% sneller.' },
+  horseshoes: { line: 'cav', row: 1, name: 'Hoefijzers', cost: { food: 1000, wood: 300, gold: 900 }, time: 2 * 3600, auto: {},
+    desc: 'Ruiterij is 10% sneller: op de wereldkaart en in de slag.' },
+  lances: { line: 'cav', row: 2, name: 'Lansen', cost: T2, time: 5 * 3600, auto: { atk: { cav: 0.1 } },
+    desc: 'De stormloop van je ruiterij is 25% sterker.' },
+  flank: { line: 'cav', row: 3, name: 'Flankrit', cost: T3, time: 10 * 3600, auto: { atk: { cav: 0.1 } },
+    desc: 'Ruiterij die in de flank of de rug aanvalt, doet 50% meer extra schade.' },
+  pitch: { line: 'town', row: 1, name: 'Kokende pek', cost: { food: 500, wood: 900, stone: 800, gold: 500 }, time: 2 * 3600, auto: { wall: 0.5 },
+    desc: 'Wie aan je poort staat, krijgt kokende pek over zich heen.' },
+  xbow: { line: 'town', row: 2, name: 'Torenkruisbogen', cost: { food: 1500, wood: 2500, stone: 3000, gold: 2500 }, time: 5 * 3600, auto: { towers: 0.2 },
+    desc: 'Wachttorens schieten een tegel verder en 20% harder.' },
+  catapult: { line: 'siege', row: 1, name: 'Katapult', cost: { wood: 1400, stone: 700, gold: 900 }, time: 3 * 3600, auto: {},
+    desc: 'Je belegwerkplaats bouwt katapulten: ze schieten van op afstand muren, poorten en torens kapot.' },
+  firestones: { line: 'siege', row: 2, name: 'Brandende projectielen', cost: { food: 1200, wood: 3000, stone: 1500, gold: 2500 }, time: 5 * 3600,
+    auto: { towers: -0.15, siegeWalls: 0.5 },
+    desc: 'Katapulten slingeren brandende keien: 50% meer schade aan muren, poorten en torens, en de vlammen raken ook wie ernaast staat.' },
+  ironbound: { line: 'town', row: 3, name: 'IJzerbeslag', cost: { food: 3000, wood: 5000, stone: 8000, gold: 6000 }, time: 10 * 3600, auto: { rams: 0.67 },
+    desc: 'Poorten houden 50% langer stand tegen rammen en soldaten.' },
+};
+export const TECH_IDS = Object.keys(TECHS);
+export const techAt = (line, row) => TECH_IDS.find((id) => TECHS[id].line === line && TECHS[id].row === row);
+// hoeveel onderzoeken van een soort klaar zijn (0-3): bepaalt ook hoe de troepen eruitzien
+export const techTier = (tech, line) => { let n = 0; for (let r = 1; r <= 3; r++) if (tech && tech[techAt(line, r)]) n = r; else break; return n; };
+export const hasTech = (tech, id) => !!(tech && tech[id]);
+
+// uitzicht van de uitrusting volgens de smidse: 0 = leer en brons, 1 = ijzer en maliën, 2 = plaatharnas
+export const gearOf = (smithy) => (smithy >= 5 ? 2 : smithy >= 3 ? 1 : 0);
+
+// ---------- edelmannen, trouw en vazallen ----------
+export const LOYALTY = {
+  max: 100, regen: 2, // trouw per uur (bij snelheid 1)
+  first: 50, // de eerste edelman op een stad met volle trouw zorgt voor extra veel onrust
+  hit: [30, 30, 35], // elke volgende edelman, volgens het niveau van het Adelshof van de aanvaller (1, 2, 3)
+  shieldMs: 24 * 3600000, // na een bevrijding: zo lang geen edelmannen tegen die stad
+  unrestMs: 12 * 3600000, // onrust: na elke edelman die de trouw verlaagt, herstelt ze zo lang niet (echte tijd, s.unrest)
+};
+// trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)
+export const nobleHit = (court) => LOYALTY.hit[Math.max(1, Math.min(LOYALTY.hit.length, court || 1)) - 1];
+// Een vazal komt vanzelf vrij na VASSAL.ms (3 dagen, echte tijd), of eerder als een clanlid hem bevrijdt door de heer te
+// verslaan. Vrijkopen kan niet.
+export const VASSAL = {
+  ms: 3 * 24 * 3600000, // zo lang blijft een stad vazal (echte tijd)
+  maxPerLord: 2,
+  tribute: 0.5, // deel van de productie
+  tributeMs: 6 * 3600000, // om de zoveel tijd vertrekt een karavaan met schatting
+  scoreShare: 0.2, // zoveel van de punten van je vazal tellen mee voor jou
+};
 
 // ---------- hulpfuncties ----------
 
@@ -373,7 +591,8 @@ export function levelTime(type, level, speed = 1) {
 export function levelAge(type, level) {
   const b = BUILDINGS[type];
   if (type === 'tc') return level - 1;
-  return Math.max(b.age, Math.min(4, level));
+  if (b.levelAges) return b.levelAges[Math.min(b.levelAges.length, level) - 1];
+  return Math.max(b.age, Math.min(MAX_AGE, level));
 }
 
 export function unitTime(unit, buildingLevel, speed = 1) {
@@ -386,6 +605,32 @@ export function costValue(cost) {
   let v = 0;
   for (const r of RES) v += cost[r] || 0;
   return v;
+}
+
+// ---------- oorlog moet lonen ----------
+// Een dorpeling brengt ±16-30 per uur op. Een soldaat die plundert, moet per plaats in je bevolking minstens even veel
+// opleveren, anders loont aanvallen niet. Daarom:
+//   carry   troepen dragen meer naarmate je tijdperk stijgt (karren en lastdieren): draagvermogen x dit, per tijdperk
+//           van de aanvaller (1 = Vuursteen ... 5 = Kroon)
+//   bounty  krijgsbuit: wie de slag wint, raapt wapens en uitrusting op = dit deel van wat de gesneuvelde vijanden kostten
+//           (aanvaller: gaat mee naar huis, bovenop wat hij draagt; verdediger: meteen in zijn opslag)
+//   killPts gevechtspunten: 1 punt per zoveel (kostprijs) gedode vijanden; campKillPts idem bij roverskampen
+//   lootPts 1 punt per zoveel grondstoffen die je bij een speler buitmaakt
+export const WAR = { carry: [1, 2, 2.5, 3, 3.5, 4], bounty: 0.3, killPts: 25, campKillPts: 50, lootPts: 250 };
+// Replay van een automatisch uitgerekende slag (achteraf bekijken, zonder zelf te besturen): zo lang na de slag te zien
+export const REPLAY = { ms: 24 * 3600000 };
+export const carryMult = (age) => WAR.carry[Math.max(1, Math.min(WAR.carry.length - 1, Math.floor(age) || 1))];
+
+// krijgsbuit: frac van de kosten van deze (gesneuvelde) troepen, per grondstof
+export function bountyOf(units, frac = WAR.bounty) {
+  const out = { food: 0, wood: 0, stone: 0, gold: 0 };
+  for (const k of Object.keys(units || {})) {
+    const c = UNITS[k] && UNITS[k].cost;
+    if (!c || !(units[k] > 0)) continue;
+    for (const r of RES) if (c[r]) out[r] += c[r] * units[k] * frac;
+  }
+  for (const r of RES) out[r] = Math.floor(out[r]);
+  return out;
 }
 
 export function unitValue(units) {
@@ -405,7 +650,7 @@ export function campUnits(level) {
 }
 
 export function campLoot(level) {
-  const v = Math.round(350 * Math.pow(level, 1.6));
+  const v = Math.round(500 * Math.pow(level, 1.6));
   return { food: v, wood: v, stone: v, gold: v };
 }
 
@@ -425,3 +670,30 @@ export function fmtDuration(ms) {
   if (h > 0) return `${h}u ${p2(m)}m`;
   return `${m}:${p2(sec)}`;
 }
+
+// ---------- Koning van de Heuvel ----------
+// Op een willekeurige plek verschijnt een volledig uitgebouwde stad (de heuvelstad), bezet door de Wachters (een bot).
+// Wie het laatste leger daar verslaat, neemt ze over; zijn clan verdient tijd. Een clan die er in totaal 24 echte uren zat
+// (in die ronde), verdient een relikwie voor een monument. Een clan met 4 relikwieën wint het spel.
+// Zie functions/lib/hill.js (server) en context.md.
+export const HILL = {
+  kickoff: Date.parse('2026-12-03T17:00:00+01:00'), // de eerste heuvelstad in de lopende wereld
+  firstMs: 10 * 86400000, // een nieuwe wereld: de eerste heuvelstad na 10 dagen
+  gapMs: 3600000, // 1 uur tussen het einde van een ronde (of een verloren relikwie) en de volgende heuvelstad
+  holdMs: 24 * 3600000, // zo lang moet een clan de stad in totaal houden (echte tijd)
+  attackGapMs: 15 * 60000, // hooguit één aanval per 15 minuten (de rest schuift op in de wachtrij)
+  regrow: 0.01, // de Wachters groeien terug: per uur 1% van hun begingarnizoen (nooit meer dan het begin)
+  minDist: 6, // minstens zo ver van elke stad
+  relics: 4, // zoveel relikwieën bestaan er hooguit; een clan met 4 wint
+  relicPrepMs: 2 * 3600000, // een verplaatsing vertrekt pas na 2 uur (aangekondigd aan iedereen)
+  relicSpeed: 6, // tegels per uur (een relikwie onderweg naar een monument)
+  chooseMs: 3600000, // zo lang kiest de koning (zonder eigen monument) het clanlid dat de relikwie krijgt
+  // het garnizoen van de Wachters: 400 bevolking aan soldaten (350 troepen; ridders en ruiters tellen dubbel), zoveel als een
+  // volle stad met stadscentrum niveau 5. Tot 4/12 was het 800 bevolking (700 troepen). Elke heuvelstad bewaart haar begin
+  // (hills.bot_start, migraties 0019/0020: ook de heuvelstad die er op 4/12 al was, kreeg dit garnizoen).
+  garrison: { spear: 95, sword: 80, archer: 120, knight: 30, rider: 20, priest: 5 },
+  level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
+  names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
+};
+// heuvelstad: alles op het hoogste niveau en al het onderzoek af
+export const HILL_TECH = Object.fromEntries(Object.keys(TECHS).map((k) => [k, 1]));
