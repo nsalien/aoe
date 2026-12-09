@@ -13,6 +13,37 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 38,
+    at: '2026-12-09T16:30:00+01:00',
+    tag: 'Grafisch',
+    icon: 'castle',
+    title: 'Mooi van alle kanten',
+    intro: 'Sinds je gebouwen kan draaien, zie je ook hun achterkant. Die was soms kaal. Nu is elk gebouw van alle vier de kanten '
+      + 'afgewerkt, en vooral de wereldwonderen zijn er rondom op vooruitgegaan.',
+    body: [
+      {
+        h: 'Geen kale muren meer', icon: 'castle',
+        p: 'Huizen, werkplaatsen, je stadscentrum en de andere gebouwen hebben nu ook <b>ramen en versiering op hun achterkant</b>. '
+          + 'Draai je een gebouw, dan ziet het er even verzorgd uit als voordien.',
+      },
+      {
+        h: 'Wereldwonderen rondom af', icon: 'crown',
+        ul: [
+          '<b>Griekse tempel</b>: zuilen en een deur aan beide uiteinden. Vanaf niveau 2 staat de <b>zuilengang helemaal rond</b>. '
+            + 'Daarna komen de beschilderde fries en een blauw fronton aan beide kanten, en op niveau 4 beelden in beide frontons.',
+          '<b>Babylonische ziggurat</b>: steunberen, blauwe tegelbanden, gouden rozetten en de hangende tuinen op alle vier de kanten.',
+          '<b>Perzisch paleis</b>: ramen rondom en bloemperken ook achter het paleis.',
+          '<b>Pagode</b> van Yamato: rode hoekpalen en gouden dakhoeken op alle vier de hoeken.',
+          'Het plein rond elk wonder heeft nu rondom een rand, met een beeld op elke hoek.',
+        ],
+      },
+      {
+        h: 'Ook de wachttoren', icon: 'check',
+        p: 'De houten wachttoren heeft schoren op elke kant, en de stenen torens hebben ook achteraan schietgaten.',
+      },
+    ],
+  },
+  {
     id: 37,
     at: '2026-12-09T16:00:00+01:00',
     tag: 'Grafisch',
