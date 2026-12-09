@@ -131,6 +131,58 @@ export class Scene {
   }
 }
 
+// Een hele scène een kwartslag (q = 1..3) draaien rond de verticale as door (0, 0): zo kan een gebouw in vier richtingen
+// staan. Alle vormen zijn langs de assen gericht of vrij in de ruimte, dus een kwartslag houdt ze exact (een liggende
+// cilinder langs x komt langs y te liggen, enz.). Op het scherm draait q = 1 met de klok mee: de rechtervoorkant (+x)
+// komt links vooraan (+y). Ook lichtpunten, ankers en materialen met een eigen middelpunt (glazuur, schietschijf) draaien mee.
+export function rotateScene(scene, q) {
+  q = ((q % 4) + 4) % 4;
+  if (!q) return scene;
+  const R = q === 1 ? (x, y) => [-y, x] : q === 2 ? (x, y) => [-x, -y] : (x, y) => [y, -x];
+  const odd = q % 2 === 1;
+  const P3 = (a) => { const [x, y] = R(a[0], a[1]); return [x, y, a[2]]; };
+  const mats = new Map(); // gedeelde materialen maar één keer draaien
+  const rotMat = (m) => {
+    if (!m || (m.k !== 'glaze' && m.k !== 'target')) return m;
+    if (mats.has(m)) return mats.get(m);
+    const o = { ...m };
+    if (m.k === 'glaze') [o.cx, o.cy] = R(m.cx || 0, m.cy || 0);
+    else { // schietschijf: ringen rond (cx, cy, cz), vlak loodrecht op ax
+      const ax = m.ax || 'x';
+      const [nx, ny] = R(ax === 'x' ? 1 : 0, ax === 'x' ? 0 : 1);
+      [o.cx, o.cy] = R(m.cx || 0, m.cy || 0); o.ax = Math.abs(nx) > Math.abs(ny) ? 'x' : 'y';
+    }
+    if (m.side) o.side = rotMat(m.side);
+    mats.set(m, o);
+    return o;
+  };
+  for (const p of scene.prims) {
+    const b = p.bb;
+    const c0 = R(b[0], b[1]); const c1 = R(b[3], b[4]);
+    p.bb = [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), b[2], Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1]), b[5]];
+    if (p.sc) { if (odd) p.sc = [p.sc[1], p.sc[0], p.sc[2]]; p.so = P3(p.so); }
+    switch (p.t) {
+      case 0: for (let i = 0; i < p.P.length; i += 4) { const [a, c] = R(p.P[i], p.P[i + 1]); p.P[i] = a; p.P[i + 1] = c; } break;
+      case 1: case 2: case 8: [p.cx, p.cy] = R(p.cx, p.cy); break;
+      case 3: [p.cx, p.cy] = R(p.cx, p.cy); if (odd) [p.rx, p.ry] = [p.ry, p.rx]; break;
+      case 4: {
+        const e0 = R(p.ax === 'x' ? p.a0 : p.c1, p.ax === 'x' ? p.c1 : p.a0);
+        const e1 = R(p.ax === 'x' ? p.a1 : p.c1, p.ax === 'x' ? p.c1 : p.a1);
+        if (Math.abs(e0[0] - e1[0]) >= Math.abs(e0[1] - e1[1])) { p.ax = 'x'; p.c1 = e0[1]; p.a0 = Math.min(e0[0], e1[0]); p.a1 = Math.max(e0[0], e1[0]); }
+        else { p.ax = 'y'; p.c1 = e0[0]; p.a0 = Math.min(e0[1], e1[1]); p.a1 = Math.max(e0[1], e1[1]); }
+        break;
+      }
+      case 5: case 7: p.a = P3(p.a); p.b = P3(p.b); break;
+      case 6: p.c = P3(p.c); p.U = p.U.map(P3); break;
+      default:
+    }
+    p.mat = rotMat(p.mat);
+  }
+  scene.lights = scene.lights.map(P3);
+  if (scene.anchors) for (const k of Object.keys(scene.anchors)) if (Array.isArray(scene.anchors[k])) scene.anchors[k] = P3(scene.anchors[k]);
+  return scene;
+}
+
 const THIN = 0.0045;
 // een vorm geschaald rond so (sc = [sx, sy, sz]): de straal wordt in de ongeschaalde vorm gerekend (zie hitPrim)
 function scaled(p, bb, sc, so) {
@@ -873,11 +925,12 @@ const MAT = {
     bmp[0] = Math.sin(u * 500 + sn * 8) * 0.3;
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 1;
   },
-  target(m, p, n) { // schietschijf: ringen
-    const d = Math.hypot(p[1] - (m.cy || 0), p[2] - (m.cz || 0)) / (m.r || 0.1);
+  target(m, p, n) { // schietschijf: ringen (vlak loodrecht op x, of op y als de schijf gedraaid staat)
+    const ay = m.ax === 'y';
+    const d = Math.hypot(ay ? p[0] - (m.cx || 0) : p[1] - (m.cy || 0), p[2] - (m.cz || 0)) / (m.r || 0.1);
     const ring = Math.floor(d * 5);
     const c = ring >= 4 ? [0.85, 0.8, 0.65] : ring % 2 ? [0.95, 0.93, 0.85] : [0.78, 0.15, 0.12];
-    if (Math.abs(n[0]) < 0.5) { alb[0] = 0.75; alb[1] = 0.6; alb[2] = 0.35; return 1; }
+    if (Math.abs(ay ? n[1] : n[0]) < 0.5) { alb[0] = 0.75; alb[1] = 0.6; alb[2] = 0.35; return 1; }
     alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return 1;
   },
   metal(m, p, n, u, v) { const c = m.c || [0.55, 0.57, 0.6]; const k = 0.85 + 0.2 * vnoise(u * 30, v * 30, 23); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 3; },

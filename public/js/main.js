@@ -7,7 +7,7 @@ import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, askHtml, raidReplay } from './battleview.js';
-import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
+import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
 import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
@@ -1289,24 +1289,28 @@ async function harvestNode(nodeId, job) {
   if (!r) town.pendingFrom = null;
 }
 
-async function placeBuilding(type, x, y, keep) {
-  const r = await act('/build', { type, x, y }, `${BUILDINGS[type].name} wordt gebouwd`);
+async function placeBuilding(type, x, y, keep, rot = 0) {
+  const body = { type, x, y };
+  if (rot) body.r = rot;
+  const r = await act('/build', body, `${BUILDINGS[type].name} wordt gebouwd`);
   if (!r || !keep) cancelPlace();
 }
 
 // Gebouw verplaatsen: meteen in de browser (zelfde regels als de server), dan de server. Weigert die, dan terug.
-async function moveBuilding(id, x, y) {
+async function moveBuilding(id, x, y, rot) {
   if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
   const base = app.serverState || app.data.town.state;
+  const old = base.buildings.find((b) => b.id === id);
+  const turnOnly = old && old.x === x && old.y === y && !old.rp;
   try {
     const c = structuredClone(base);
-    doMove(c, id, x, y);
+    doMove(c, id, x, y, rot);
     setBaseState(c);
     computeLive(true);
     renderAll();
   } catch (e) { toast(e.message, 'err'); return; }
   const was = (base.buildings.find((b) => b.id === id) || {}).rp;
-  const r = await act('/move', { id, x, y }, was ? 'Gebouw geplaatst' : 'Gebouw verplaatst');
+  const r = await act('/move', { id, x, y, r: rot || 0 }, was ? 'Gebouw geplaatst' : turnOnly ? 'Gebouw gedraaid' : 'Gebouw verplaatst');
   if (!r && app.serverState) { setBaseState(app.serverState); computeLive(true); renderAll(); }
   // nog meer gebouwen te plaatsen: meteen het volgende
   if (r && was && toPlace(app.live).length) setTimeout(() => { if (!town.moveB) placeNext(); }, 600);
@@ -1326,7 +1330,7 @@ function renderMoveHint(m) {
   hint.hidden = false;
   renderPlacePill();
   setHTML(hint, `<span><b>${UI.esc(name)} ${m.rp ? `opnieuw plaatsen (${BUILDINGS[b.type].size}x${BUILDINGS[b.type].size}, gratis)` : 'verplaatsen'}</b> <span class="muted">${how}</span></span>
-    <button class="btn small primary" data-action="moveHere" ${m.ok ? '' : 'disabled'}>Zet hier</button><button class="btn small" data-action="moveStop">Stoppen</button>`);
+    ${!walls && m.rot ? rotBtn() : ''}<button class="btn small primary" data-action="moveHere" ${m.ok ? '' : 'disabled'}>Zet hier</button><button class="btn small" data-action="moveStop">Stoppen</button>`);
 }
 
 // muurstukken of een poort verplaatsen: meteen in de browser, dan de server (weigert die, dan terug)
@@ -1343,6 +1347,27 @@ async function moveWalls(tiles, dx, dy) {
   } catch (e) { toast(e.message, 'err'); return; }
   const r = await act('/walls/move', { tiles, dx, dy }, 'Muur verplaatst');
   if (!r && app.serverState) { setBaseState(app.serverState); computeLive(true); renderAll(); }
+}
+
+// knop om het gebouw dat je neerzet of verplaatst een kwartslag te draaien (op pc ook de toets R)
+const rotBtn = () => `<button class="btn small" data-action="rotateGhost" title="Een kwartslag draaien (toets R)">${UI.icon('rotate')} Draaien</button>`;
+
+// gebouw op zijn plek draaien: meteen in de browser, dan de server (weigert die, dan terug)
+async function rotateBuilding(id) {
+  if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
+  const base = app.serverState || app.data.town.state;
+  const b = base.buildings.find((q) => q.id === id);
+  if (!b) return;
+  const r = ((b.r || 0) + 1) & 3;
+  try {
+    const c = structuredClone(base);
+    doRotate(c, id, r);
+    setBaseState(c);
+    computeLive(true);
+    renderAll();
+  } catch (e) { toast(e.message, 'err'); return; }
+  const ok = await act('/rotate', { id, r });
+  if (!ok && app.serverState) { setBaseState(app.serverState); computeLive(true); renderAll(); }
 }
 
 function cancelPlace() {
@@ -1832,6 +1857,7 @@ const actions = {
     if (app.mode) setMode(null);
     town.clearSel();
     town.placing = type;
+    town.placeRot = 0;
     town.selected = null;
     app.selBuilding = null;
     const hint = $('#placeHint');
@@ -1841,12 +1867,14 @@ const actions = {
     const anyShore = shore ? town.showShore() : true;
     hint.innerHTML = shore
       ? (anyShore ? `Kies een <b>blauwe plek aan het water</b> voor het ${BUILDINGS[type].name.toLowerCase()}.` : 'Er is geen vrij land aan het water dicht genoeg bij je stad.') + '<button class="btn small" data-action="cancelPlace">Annuleren</button>'
-      : `Kies een plek voor: <b>${BUILDINGS[type].name}</b> <span class="muted">(shift = meerdere)</span><button class="btn small" data-action="cancelPlace">Annuleren</button>`;
+      : `Kies een plek voor: <b>${BUILDINGS[type].name}</b> <span class="muted">(shift = meerdere${canRotate(type) ? ', R = draaien' : ''})</span>${canRotate(type) ? rotBtn() : ''}<button class="btn small" data-action="cancelPlace">Annuleren</button>`;
     openPanelMobile(false);
     renderBuildBar();
     renderPanel();
   },
   cancelPlace,
+  rotateGhost() { if (town) town.rotateGhost(); },
+  rotateBuilding(el) { rotateBuilding(Number(el.dataset.id)); },
   wallMode(el) { if (el && el.classList.contains('locked')) { toast(el.title, 'err'); return; } setMode(app.mode === 'wall' ? null : 'wall'); },
   wallRemove() { setMode('wallremove'); },
   gateMode() { setMode(app.mode === 'gate' ? null : 'gate'); },
@@ -2238,6 +2266,10 @@ document.addEventListener('keydown', (e) => {
     else if (app.mode) setMode(null);
     else if (town && town.sel) actions.cancelVillager();
     else if (app.selBuilding) actions.deselect();
+  }
+  // R: het gebouw dat je neerzet of verplaatst draaien (niet tijdens het typen)
+  if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') && town && (town.moveB || app.placing)) {
+    if (town.rotateGhost()) e.preventDefault();
   }
 });
 

@@ -264,9 +264,17 @@ PROPS.fencey = (c) => fenceSprite(c, 'y', 0.7);
 
 const DS = 1.25; // resolutie van de grondafbeelding
 
+// kant van de deur: de modellen hebben hun deur aan de linkervoorkant (+y); een gedraaid gebouw (b.r kwartslagen met de
+// klok mee) heeft ze op -x, -y of +x. Geeft de richting [dx, dy] en het punt op de rand van de voet.
+export function doorOf(b, size) {
+  const d = [[0, 1], [-1, 0], [0, -1], [1, 0]][(b.r || 0) & 3];
+  const cx = b.x + size / 2; const cy = b.y + size / 2;
+  return { d, x: cx + d[0] * (size / 2 - 0.02), y: cy + d[1] * (size / 2 - 0.02) };
+}
+
 export function dressKey(s, extra) {
   const parts = [];
-  for (const b of s.buildings) if (b.type !== 'wall' && !b.rp) parts.push(`${b.type}${b.x},${b.y},${b.level}`);
+  for (const b of s.buildings) if (b.type !== 'wall' && !b.rp) parts.push(`${b.type}${b.x},${b.y},${b.level}${b.r ? 'r' + b.r : ''}`);
   return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${extra}`;
 }
 
@@ -323,7 +331,9 @@ export function buildDress(o) {
   for (const b of placed) {
     if (['tc', 'farm', 'monument', 'tower'].includes(b.type)) continue;
     const size = BUILDINGS[b.type].size || 1;
-    const start = [b.x + Math.floor(size / 2), b.y + size];
+    const door = doorOf(b, size);
+    const mid = Math.floor(size / 2);
+    const start = door.d[1] ? [b.x + mid, door.d[1] > 0 ? b.y + size : b.y - 1] : [door.d[0] > 0 ? b.x + size : b.x - 1, b.y + mid];
     if (!free(...start) && !goal(...start)) continue;
     const prev = new Map(); const q = [start]; prev.set(start.join(','), null);
     let end = null;
@@ -342,7 +352,7 @@ export function buildDress(o) {
     const pts = [];
     for (let c = end; c; c = prev.get(c.join(','))) pts.push([c[0] + 0.5, c[1] + 0.5]);
     pts.reverse();
-    pts.unshift([b.x + size / 2, b.y + size - 0.02]);
+    pts.unshift([door.x, door.y]);
     // laatste punt op de straat zelf
     const [ex, ey] = pts[pts.length - 1];
     if (Math.abs(ex - MID) < 0.62) pts[pts.length - 1] = [MID, ey]; else if (Math.abs(ey - MID) < 0.62) pts[pts.length - 1] = [ex, MID];
@@ -461,7 +471,8 @@ export function buildDress(o) {
       if (b.type !== 'farm') {
         const yard = ['barracks', 'range', 'stable'].includes(b.type) ? 0.75 : b.type === 'tc' || b.type === 'monument' ? 0 : 0.5;
         if (yard) {
-          const yx = cx; const yy = b.y + size + 0.15;
+          const dr = doorOf(b, size).d;
+          const yx = cx + dr[0] * (size / 2 + 0.15); const yy = cy + dr[1] * (size / 2 + 0.15);
           const gr = g.createRadialGradient(yx, yy, 0, yx, yy, yard);
           gr.addColorStop(0, 'rgba(160,128,84,0.6)'); gr.addColorStop(0.7, 'rgba(160,128,84,0.35)'); gr.addColorStop(1, 'rgba(160,128,84,0)');
           g.fillStyle = gr; g.beginPath(); g.ellipse(yx, yy, yard, yard * 0.75, 0, 0, Math.PI * 2); g.fill();
