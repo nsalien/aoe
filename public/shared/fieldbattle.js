@@ -23,7 +23,9 @@ export const FB = {
   chooseMs: 45000, // zo lang heb je om te kiezen: zelf besturen of automatisch
   deployMs: 75000, // opstelling: hooguit zo lang, of tot beide kanten klaar zijn
   maxMs: 10 * 60000, // na 10 minuten slag trekt de aanvaller zich terug
-  staleMs: 30000, // niemand kijkt nog mee: de server rekent de rest automatisch uit
+  // niemand kijkt nog mee: de server rekent de rest automatisch uit. Niet te kort: wie op zijn gsm even een bericht
+  // beantwoordt of het scherm op slot laat gaan, moet nog terug in zijn slag kunnen (was 30 s)
+  staleMs: 90000,
   maxTicksPerCall: 30, // hooguit 3 s slag per verzoek (CPU-limiet van de server; een gewone peiling heeft er ±6 nodig)
   delay: 700, // de server rekent zo ver achter op de klok: bevelen komen zo op tijd aan
   lead: 2, // een bevel gaat zoveel tikken na de tik in (de tegenstander hoort het zo meestal vóór het gebeurt)
