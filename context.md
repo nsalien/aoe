@@ -128,6 +128,7 @@ registratie; oude spelers kregen een vast willekeurig volk.
   extra bouwgrond + hout; wilde bronnen ontginnen; everzwijnen jagen.
 - **Wilde bronnen** (9 per gebied, vast uit de seed, eenmalig: leeg = weg): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
   zo snel als in de stad (zelfde tijdperk-, molen- en gildehuisbonus; `gatherPerHour`). Zie §7 punt 104.
+  Voorraad altijd zichtbaar: label boven elke ontdekte bron en een lijst in 'Op pad in je gebied' (§7 punt 105).
 - **Mist rond je stad** (gevraagd: "geen mist binnen je eigen muren"): je ziet altijd je bouwgrond (vierkant, gekochte
   loten, gekapt bos), je muren en alles erbinnen, plus een rand van ±3 tegels (`homeSight` in `sim.js`, `FIELD.homeSight`).
   Daarbuiten begint de mist; meestal dus net voorbij je muur.
@@ -1245,6 +1246,18 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     (geëxporteerd) rekent `boost()` mee. De hoeveelheden (`WILD.deposits`) bleven gelijk en een bron komt niet terug: het blijft een
     eenmalige meevaller. Het groepje in 'Op pad in je gebied' toont nu ook '+X/u'. Hulptekst en nieuwsartikel nr. 35.
     Test: 'een wilde bron levert per dorpeling duidelijk meer op dan een werkplek in de stad'.
+
+105. **Voorraad van wilde bronnen tonen** (gevraagd 9/12: "Toon ook de progress van die aders. Bv hoeveel resources er
+    beschikbaar zijn in die ader en hoeveel er over schieten. Ook voor hout, steen, ...").
+    - `depositInfo(s, d, speed, now)` (sim.js): `total` (`depTotal` = `WILD.deposits[kind].amount`), `left` op tijdstip `now`
+      (loopt tussen twee berekeningen in verder af), `n` dorpelingen aan het werk, `rate` per uur (allemaal samen), `end` = leeg.
+    - Kaart (`drawDepositLabels` in `town.js`, na licht en mist, dus ook 's nachts leesbaar): boven elke ontdekte bron een label
+      met icoon, 'nog / totaal' en een balk in de kleur van de grondstof; werkt er iemand: '+X/u · leeg over …' en een groene rand.
+      Hoogte per soort `DEP_TOP`; uitgezoomd groter (`depScale`, tot 1,5×). De hovertekst toont enkel nog de naam, erboven.
+      `town.speed` zet `computeLive` (main.js).
+    - Paneel: `depositsHtml` onderaan 'Op pad in je gebied' (ontdekt x van 9, leeg; per bron balk, wie werkt of onderweg is,
+      'leeg over' met `data-end`; actief eerst), knop `depPick` = kaart erheen. Status van een groep: '+X/u', 'nog A van B',
+      'leeg over …'. Hulptekst en nieuwsartikel nr. 36. Test: 'voorraad van een wilde bron: …'. Getest op pc, gsm en liggend.
 
 ## 8. Bekende beperkingen en ideeën
 

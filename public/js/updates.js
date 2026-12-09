@@ -13,6 +13,29 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 36,
+    at: '2026-12-09T15:00:00+01:00',
+    tag: 'Economie',
+    icon: 'map',
+    title: 'Zie hoeveel er nog in een bron zit',
+    intro: 'Boven elke goudader, rotswand, oud eikenbos en bessenstruik die je ontdekte, staat nu hoeveel er nog in zit en hoeveel '
+      + 'er in het begin in zat, met een balk die leegloopt.',
+    body: [
+      {
+        h: 'Op de kaart', icon: 'map',
+        ul: [
+          'Bijvoorbeeld <b>320 / 500</b>: er zit nog 320 goud in van de 500.',
+          'Werken er dorpelingen, dan zie je ook hoeveel ze samen per uur verzamelen en <b>hoe lang het nog duurt</b> tot de bron leeg is.',
+        ],
+      },
+      {
+        h: 'In het paneel', icon: 'target',
+        p: 'Onder <b>Op pad in je gebied</b> staan alle bronnen die je al ontdekte op een rij: hoeveel er nog in zit, wie er werkt en '
+          + 'wanneer ze leeg is. Tik op het doelwit-knopje om er meteen naartoe te kijken.',
+      },
+    ],
+  },
+  {
     id: 35,
     at: '2026-12-09T12:00:00+01:00',
     tag: 'Economie',
