@@ -480,10 +480,12 @@ function handleBattles(data, first) {
     const mine = b.role === 'att' ? b.attMode : b.defMode;
     if (b.kind === 'friendly') { friendlyNews(b, prev, mine, first); continue; }
     if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
-    if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
-    else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
     // ook boven een oefenslag of vriendschappelijke slag: een echte aanval gaat voor
-    if (b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inRealBattle()) { askedBattles.add(b.id); showAsk(b); }
+    const ask = b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inRealBattle();
+    // het keuzevenster zegt het al (de melding lag er anders bovenop)
+    if (ask) { askedBattles.add(b.id); showAsk(b); }
+    else if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
+    else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
     // de tegenpartij koos om zelf te besturen: bekijk of neem alsnog het bevel over
     if (b.status === 'live' && prev && prev !== 'live' && mine !== 'manual' && !inLiveBattle()) {
       toast(`De slag bij ${b.title} is begonnen. Klik bovenaan om mee te kijken.`, '', 'swords');
