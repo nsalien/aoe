@@ -27,7 +27,7 @@ import {
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
-  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL,
+  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -335,14 +335,15 @@ route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
       peaceEnd: peaceEnd(world, r.created_at), ...publicSummary(s),
     };
   });
-  const camps = (await db.prepare('SELECT id, x, y, level, state FROM camps').all()).results.map((c) => {
+  // roverskampen: de browser rekent zelf de groei uit (campNow met born); hurt = sinds een afgeslagen aanval nog niet hersteld
+  // (wanneer weer op volle sterkte; hoeveel rovers er nog zijn, ziet enkel wie verkent). Verslagen kampen zijn weg.
+  const camps = [];
+  for (const c of (await db.prepare('SELECT id, x, y, level, state FROM camps').all()).results) {
     const s = JSON.parse(c.state);
-    const fresh = !s.refresh_at || now >= s.refresh_at;
-    return {
-      id: c.id, x: c.x, y: c.y, level: c.level,
-      plundered: !fresh && countUnits(s.units) === 0, refreshAt: fresh ? 0 : s.refresh_at,
-    };
-  });
+    if (s.dead) continue;
+    const cn = campNow(c.level, s, now, world.speed);
+    camps.push({ id: c.id, x: c.x, y: c.y, level: c.level, born: cn.born, ...(cn.healAt ? { healAt: cn.healAt } : {}), ...(s.extra ? { extra: s.extra } : {}) });
+  }
   const teams = (await db.prepare('SELECT id, name, color, slot FROM teams').all()).results;
   const hill = await hillPublic(db, world, player, now);
   return json({ now, towns, camps, teams, hill });
@@ -611,7 +612,8 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   if (tkind === 'hill') return marchToHill(ctx, body, kind, home, homeTech);
   if (tkind === 'camp') {
     if (kind !== 'attack' && kind !== 'scout') throw new GameError('Rovers kan je enkel aanvallen of verkennen.');
-    target = await db.prepare('SELECT id, x, y FROM camps WHERE id = ?').bind(int(body.targetId)).first();
+    target = await db.prepare('SELECT id, x, y, state FROM camps WHERE id = ?').bind(int(body.targetId)).first();
+    if (!target || JSON.parse(target.state).dead) throw new GameError('Dit roverskamp is er niet meer: iemand versloeg het al. Kijk op de kaart waar nieuwe rovers opdoken.');
   } else {
     target = await db.prepare('SELECT t.id, t.x, t.y, t.player_id, p.team_id, p.created_at, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
       .bind(int(body.targetId)).first();
@@ -1071,7 +1073,7 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
     .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level, w.start_at + HILL.firstMs));
   for (const c of camps) {
     stmts.push(db.prepare('INSERT INTO camps (x, y, level, state) VALUES (?, ?, ?, ?)')
-      .bind(c.x, c.y, c.level, JSON.stringify(freshCampState(c.level))));
+      .bind(c.x, c.y, c.level, JSON.stringify(freshCampState(Math.max(now, w.start_at)))));
   }
   await db.batch(stmts);
   // de computerspelers meteen aanmaken (ze halen de tijd sinds de start zelf in)

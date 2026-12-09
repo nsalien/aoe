@@ -8,7 +8,7 @@
 //   - roverskampen plunderen
 //   - Koning van de Heuvel: de heuvelstad aanvallen (alleen of met de clan in golven), versterken als de clan ze houdt,
 //     relikwieën stelen (enkel met een eigen monument). Zie botHill.
-import { RES, UNITS, ARMY_UNITS, MARKET, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campUnits } from '../../public/shared/rules.js';
+import { RES, UNITS, ARMY_UNITS, MARKET, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campNow } from '../../public/shared/rules.js';
 import {
   newTownState, advance, ensureTerritory, bLevel, capacity, protectAmount, effectiveWall, towerDefense, townBaseDef, age, townScore, loyalty,
   tradeWait, noteTrade, isVassal,
@@ -28,7 +28,8 @@ export const BOT_MAX = 12;
 // samen met de clan (in golven) tot waveMax x; vanaf waveFrom x valt de clan altijd samen aan. De golven komen
 // telkens 'step' speluren na elkaar aan (10 minuten bij snelheid 1); wie later dan 'late' uur na de eerste golf zou
 // aankomen, doet niet meer mee. De andere bots van de clan krijgen 'gather' uur om aan de beurt te komen.
-export const BOT_WAR = { minRatio: 0.45, soloMax: 1.5, waveMax: 1.9, waveFrom: 0.8, step: 1 / 6, late: 3, gather: 0.25 };
+// campRange: bots plunderen enkel roverskampen binnen zoveel tegels van hun stad
+export const BOT_WAR = { minRatio: 0.45, soloMax: 1.5, waveMax: 1.9, waveFrom: 0.8, step: 1 / 6, late: 3, gather: 0.25, campRange: 12 };
 // namen van computerspelers en hun steden
 const BOT_NAMES = [
   ['Graaf Boudewijn', 'Ravenstein'], ['Vrouwe Machteld', 'Lindenhof'], ['Heer Gijsbrecht', 'Amstelburcht'],
@@ -498,12 +499,16 @@ async function military(db, world, bot, town, now, ctx) {
     let best = null;
     for (const c of camps) {
       const cs = JSON.parse(c.state);
-      const units = cs.refresh_at && now >= cs.refresh_at ? campUnits(c.level) : cs.units;
-      if (!countUnits(units)) continue;
-      const r = resolveBattle({ attUnits: send, attSmithy: smithy, groups: [{ key: 'camp', units: scale(units, L.edge * tier.edge) }], baseDef: 20 * c.level });
-      if (!r.attWins) continue;
+      if (cs.dead) continue;
+      // enkel kampen in de buurt (zoals een speler): verre kampen laten ze groeien voor wie er dichtbij woont
+      if (Math.hypot(c.x - home.x, c.y - home.y) > BOT_WAR.campRange) continue;
       const dur = travelMs(world, home, c, slowestSpeed(send, s.tech));
-      const score = c.level / (1 + dur / H);
+      // zoals het kamp zal zijn bij aankomst
+      const cn = campNow(c.level, cs, now + dur, world.speed);
+      if (!countUnits(cn.units)) continue;
+      const r = resolveBattle({ attUnits: send, attSmithy: smithy, groups: [{ key: 'camp', units: scale(cn.units, L.edge * tier.edge) }], baseDef: cn.def });
+      if (!r.attWins) continue;
+      const score = RES.reduce((a, k) => a + cn.res[k], 0) / (1 + dur / H);
       if (!best || score > best.score) best = { c, dur, score };
     }
     if (best) {
