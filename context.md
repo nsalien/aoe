@@ -1259,6 +1259,27 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       'leeg over' met `data-end`; actief eerst), knop `depPick` = kaart erheen. Status van een groep: '+X/u', 'nog A van B',
       'leeg over …'. Hulptekst en nieuwsartikel nr. 36. Test: 'voorraad van een wilde bron: …'. Getest op pc, gsm en liggend.
 
+106. **Gebouwen draaien, echte schaal, mooiere vlaggen, figuren per volk** (gevraagd 9/12: "Zorg dat je gebouwen kan roteren en dus
+    op 4 verschillende manieren van oriëntatie plaatsen. ... De kathedraal zou een zeer groot gebouw moeten zijn, maar vergeleken met
+    de molen, zijn beiden praktisch even groot. ... 2 mannetjes aan de kathedraal die ongeveer de helft van de grootte van de
+    kathedraal zijn ... Zorg dat alle groottes kloppen tegenover elkaar. ... het leger en dorpelingen van alle type volkeren nog wat
+    meer gedetailleerd ... nog iets te ovaal of cirkel achtig ... vlaggen ... Gewoon een vlakke kleur zonder details").
+    - Draaien: `b.r` (0-3), `canRotate`/`rotOf`/`checkRotate`/`doRotate` (sim.js), route `/rotate`, `r` bij `/build` en `/move`.
+      Niet de muur en niet het havenhuis. 3D: `rotateScene` (exact, kwartslagen) en een eigen beeld per richting; de 2D-terugval
+      wordt gespiegeld. Deur, paadjes en erf volgen (`doorOf` in towndress.js). Knop Draaien in het paneel, en bij plaatsen of
+      verplaatsen knop Draaien in de balk of toets R (spookbeeld = het 3D-gebouw in die richting + pijltje aan de deur).
+    - Schaal: figuren op een erf waren 1,15× (`FK`) en lopende figuren ook (`FIG_K`): nu 1. Grote gebouwen hoger (`TALL`: kathedraal
+      1,4, wonder 1,75, Adelshof 1,2, stadscentrum 1,15; enkel de hoogte), torens van de kathedraal hoger. Figuren op een
+      geschaald erf blijven even groot (`figXf`). Een mens ±0,46, een huis 0,8-1,4, de kathedraal tot ±6.
+    - Vlaggen: 3D-vaandels (materiaal `banner`: plooien, boord, franje, embleem per volk) met een punt (`bannerPlate`) aan een paal
+      met dwarslat en gouden knop; 2D-wapperende vlag als zwaluwstaart met schaduw, boord en embleem (gecachet per fase).
+    - Figuren: per volk eigen kledij, hoofddeksels, schilden en pantser (`CIV_P`), elite-looks (`LOOK_C`), vlakke schilden in plaats
+      van eitjes (`roundShield`, `planeShield`), schubben/lamellen, sandalen, scheenplaten, rokken met franje, sjerpen, kraag;
+      paarden met een gestreept kleed. In de slag krijgt elke kant het uitzicht van zijn volk (`st.cv`). `VERSION` 17.
+    - Getest: `tests/rotate.test.js`, `tests/figures.test.js` (schild boven het hoofd = zelfde vorm voor elk volk), modelbladen
+      (alle richtingen, volken, figuren) en in het spel op pc, gsm rechtop en liggend (draaien via knop en R, neerzetten,
+      verplaatsen, oefenslag). Nieuwsartikel nr. 37.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).

@@ -221,6 +221,17 @@ Daarom:
   (`cam.onGrab` → `grabMove`, daarna `cam.onHoldDrag` → `holdDrag`; de kaart schuift mee aan de rand). Met een muis zet een klik
   het meteen neer; op een aanraakscherm bevestig je met 'Zet hier' in de balk (`renderMoveHint`, `dropMove` → `onMove`).
   `main.js` (`moveBuilding`) voert de verplaatsing meteen uit en zet ze terug als de server weigert.
+  **Gebouwen draaien** (4 richtingen): `b.r` = kwartslagen met de klok mee (0-3, 0 wordt niet bewaard; de voet blijft
+  dezelfde, enkel het uitzicht en de deur draaien). `canRotate(type)` (niet de muur en niet het havenhuis: dat kijkt naar het
+  water), `rotOf(b)`, `checkRotate`/`doRotate` (route `/rotate` {id, r}, gratis, ook het stadscentrum en een gebouw in aanbouw);
+  `/build` en `/move` nemen een optionele `r` mee (`doBuild(..., r)`, `doMove(..., r)`: op dezelfde plek enkel draaien mag).
+  3D: `build(type, level, civ, variant, rot)` → `rotateScene` (`render3d.js`: exact, alle vormen staan langs de assen; ook het
+  materiaal `target`), `S3.get(..., need, rot)` = een eigen beeld per richting (sleutel `…|r`). De getekende terugval wordt bij een
+  oneven `r` gespiegeld (`flip`). Deur: `doorOf(b, size)` in `towndress.js` (paadjes, erf) en `tcDoor()` in `town.js` (dorpelingen);
+  `tcDoor()` in `sim.js` (startpunt van groepen) draait niet mee. Browser: knop **Draaien** in het gebouwpaneel (`rotateBuilding`
+  in `main.js`, meteen en terug als de server weigert), en tijdens plaatsen/verplaatsen knop Draaien in de balk of toets **R**
+  (`town.rotateGhost()`; `town.placeRot` bij nieuw, `moveB.r` bij verplaatsen; het spookbeeld is het echte 3D-gebouw in die richting
+  met een pijltje aan de deur). Tijdens plaatsen is de stadsnaam (`.view-title`) verborgen. Tests: `tests/rotate.test.js`.
   Muren en poorten verplaatsen gaat op dezelfde manier: in het muurpaneel (tik op een muurstuk) 'Dit muurstuk', 'Rechte muur'
   (`wallRun`: het rechte stuk door die tegel, met de poorten erin) of 'Poort verplaatsen'. Regels in `planWallMove`/`doMoveWalls`
   (route `/walls/move`, tegels + verschuiving dx, dy): enkel op vrije bouwgrond, poorten in hun geheel en daarna nog in een
@@ -401,6 +412,17 @@ Daarom:
   leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
   een replay), `asRams` = stenenwerper tegen muren). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`.
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
+  **Figuren per volk** (`figmodels.js`): figuuroptie `civ` (in `FIG_KEYS`) kiest uit `CIV_P` kledij en uitrusting: hoofddeksel voor
+  dorpelingen (`head`), schutters (`arch`) en soldaten (`helm`: neushelm, khat, Korinthische helm, jingasa/kabuto, kegelhelm, tiara),
+  schildvorm (`shield`: heater, `arch`, `aspis`, `tate`, `round`, `spara`), schoeisel (`foot`: laars, sandaal, zori, schoen), blote
+  borst/armen, schenen, rok/kleed met franje, sjerp, kraag, baard, embleem. Pantser per volk: schubben (Babylon, Perzië, Egypte),
+  lamellen (Yamato), anders maliën. Elite-looks in `LOOK_C` (hopliet, peltast, samoerai, leeuwenwacht, onsterfelijke). Schilden zijn
+  echte vlakke vormen: `roundShield` (schijf + knop), `planeShield`/`shieldOutline` (heater, boog, tate, spara), met het materiaal
+  `shield` (rand, embleem `emb`, `face: 'metal'` = brons); het schild boven het hoofd (Schilddak) heeft dezelfde vorm en maat.
+  Ruiters met pantser: een gestreept kleed (`caparison`) tot aan de knieën met kwastjes. Wie: `soldierOpts(kind, look, civ)`
+  (`troops.js`), dorpelingen in `town.js` met `civ: this.state.civ`. In een slag: `st.cv = [civA, civD]` (`createBattle` met
+  `civA`/`civD`, ook in replay-recepten en de oefenslag; `participants` in `game.js` geeft `civ`), `sideCiv(side)` in `siegeview.js`.
+  Enkel uitzicht: het volk verandert niets aan de slag zelf.
 - **Clans wisselen, verraad, privéberichten** (`functions/lib/clan.js`, regels in `CLAN` in `rules.js`, migratie `0013`): een speler
   zit altijd in precies één clan (`players.team_id`). `/clan/leave` = een eigen clan stichten (`teams.founder`, kleur via `pickColor`);
   `/clan/invite`, `/clan/request` en `/clan/answer` (tabel `clan_invites`, vervalt na 3 dagen; vroeg de andere kant het al, dan meteen
@@ -454,7 +476,7 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 15) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 17) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
@@ -515,6 +537,14 @@ Daarom:
   (gewone eerst), hooguit `MAX_HI` scherpe beelden in het geheugen. Figuren krijgen anti-aliasing (`aa`) in `render()`.
   `render3d.js` versnelt exact met rasters (`buildAccel`: schermvakken, zonrichting, 3D-raster voor omgevingsschaduw).
   Materialen voor figuren: `cloth`, `leather`, `mail` (maliën), `plain`/`metal`/`gold`, `fur` (vacht van paard en kameel).
+  **Schaal** (mensen ±0,46 hoog, `FIG_K` = 1 in `figures.js`, `FK` = 1 in `models3d.js`): grote gebouwen torenen boven de stad uit
+  via `TALL` in `models3d.js` (enkel de hoogte, `xf(s, k, dx, dy, kz)`; kathedraal 1,4, wereldwonder 1,75, Adelshof 1,2,
+  stadscentrum 1,15). Figuren op een (geschaald) erf gaan via `figXf` en zijn dus altijd even groot als in het spel. `SPRITE_H` in
+  `town.js` (hoogte voor voortgangsbalk en vastpakken) volgt mee.
+  **Vlaggen**: 3D-vaandels met `mat.banner` (materiaal `banner` in `render3d.js`: stof met plooien, gouden boord, franje, embleem per
+  volk `EMB`/`curEmb`; `flat` = beschilderd) op een spitse plaat (`bannerPlate`, `bannerCloth`, `wallBanner`). De wapperende 2D-vlag
+  `A.flag(ctx, x, y, h, kleur, t, s, emb)` (`art.js`): zwaluwstaart met schaduw, boord en embleem (`A.civEmb(civ)`), bewaard per kleur,
+  embleem, fase (24) en resolutie (`flagCloth`, `FLAGS`): goedkoop per beeld.
   **Lichaamsbouw** (geen bollen of eitjes): mensen hebben verlopende ledematen (`limb`: bovenarm, onderarm, manchet, vuist; benen
   met dij, kuit, laars en voet), een borstkas die breder is dan diep (`torso`, schaal `TS`), schouders, hals, kaak en jukbeenderen;
   rokken en kleden zijn `frustum`s. Paarden: lijf, borst, achterhand en schoft apart, poten met knie/hak, pijp, koot en hoef, een
