@@ -13,6 +13,48 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 37,
+    at: '2026-12-09T16:00:00+01:00',
+    tag: 'Grafisch',
+    icon: 'rotate',
+    title: 'Draai je gebouwen, en een kathedraal die echt groot is',
+    intro: 'Je kan elk gebouw nu in vier richtingen zetten. Grote gebouwen zoals de kathedraal torenen boven je stad uit, '
+      + 'vlaggen zijn echte vaandels geworden en soldaten en dorpelingen zien er per volk anders en gedetailleerder uit.',
+    body: [
+      {
+        h: 'Gebouwen draaien', icon: 'rotate',
+        ul: [
+          'Tik op een gebouw en kies <b>Draaien</b>: het draait een kwartslag, meteen en gratis. Zo kies je zelf naar welke kant de deur kijkt.',
+          'Ook bij het <b>neerzetten</b> en <b>verplaatsen</b> staat er een knop Draaien in de balk. Op een pc kan het ook met de toets <b>R</b>.',
+          'Een pijltje toont waar de deur komt. Enkel de muur en het havenhuis draai je niet: dat kijkt altijd naar het water.',
+        ],
+      },
+      {
+        h: 'Alles op de juiste grootte', icon: 'castle',
+        p: 'De mannetjes waren te groot naast de gebouwen. Ze zijn nu kleiner, en de grote gebouwen zijn hoger: de <b>kathedraal</b> '
+          + 'is veruit het hoogste gebouw van je stad, het <b>wereldwonder</b>, het <b>Adelshof</b> en je <b>stadscentrum</b> steken boven '
+          + 'de huizen en de molen uit. De priesters op het voorplein zijn even groot als de mensen op straat.',
+      },
+      {
+        h: 'Vlaggen en vaandels', icon: 'flag',
+        p: 'Geen vlakke lapjes meer: de vaandels aan je gebouwen hebben plooien, een gouden boord met franje, een punt en het '
+          + '<b>teken van je volk</b> (bv. de ster van Vergina voor de Grieken, een mon voor Yamato). De wapperende vlaggen hebben een zwaluwstaart en hetzelfde teken.',
+      },
+      {
+        h: 'Soldaten en dorpelingen per volk', icon: 'people',
+        ul: [
+          '<b>Grieken</b>: bronzen Korinthische helmen met kam, ronde schilden, sandalen en scheenplaten. Dorpelingen met een reishoed.',
+          '<b>Egypte</b>: blote borst, gestreepte hoofddoek, brede halskraag, rokjes en schilden met een ronde top.',
+          '<b>Yamato</b>: lamellen-pantser, helmen met hoorntjes, rechthoekige schilden, strohoeden, sjerpen en sandalen.',
+          '<b>Babylon</b>: schubbenpantser, kegelhelmen, lange kleden met franje en baarden.',
+          '<b>Perzië</b>: tiara’s, broeken, gevlochten schilden en gouden versiering.',
+          'Schilden zijn nu echte platte schilden met een rand en een teken, en ruiters met pantser hebben een gestreept kleed over hun paard. '
+            + 'In een slag ziet elke kant eruit als zijn eigen volk.',
+        ],
+      },
+    ],
+  },
+  {
     id: 36,
     at: '2026-12-09T15:00:00+01:00',
     tag: 'Economie',
