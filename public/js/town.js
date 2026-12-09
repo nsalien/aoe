@@ -36,7 +36,7 @@ const depScale = (zoom) => Math.min(1.5, Math.max(1, 1.2 / (zoom || 1)));
 const nlNum = (n) => Math.ceil(n).toLocaleString('nl-BE');
 
 const NIGHT_WIN = 6; // 's nachts: hooguit zoveel ramen gloed per tegel grondvlak (drawNightLights)
-const SPRITE_H = { tc: 120, tower: 115, monument: 130, barracks: 70, house: 60, workshop: 60, smithy: 70 };
+const SPRITE_H = { tc: 120, tower: 115, monument: 130, cathedral: 165, court: 95, barracks: 70, house: 60, workshop: 60, smithy: 70 };
 // gereedschap per soort werk
 const TOOL = { food: 'hoe', wood: 'axe', stone: 'pick', gold: 'pick' };
 

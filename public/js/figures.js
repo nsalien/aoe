@@ -41,7 +41,7 @@ function resFor(ctx, s) {
 }
 
 // figuren zijn in de stad en op het slagveld iets groter dan op de kaartjes in het menu
-const FIG_K = 1.15;
+const FIG_K = 1.0;
 const sz = (o) => (o.s || 1) * (o.thumb ? 1 : FIG_K);
 
 function sprite(key, R, box, draw, light = null) {
