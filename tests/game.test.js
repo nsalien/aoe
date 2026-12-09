@@ -225,7 +225,7 @@ test('oude steden zonder vondsten worden netjes bijgewerkt', () => {
 
 // ---------- eigen gebied ----------
 import {
-  ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, campSize, raidSize,
+  ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, campSize, raidSize, depositInfo,
 } from '../public/shared/sim.js';
 import { territory, exHas, exDecode, T_MIN, tileIndex, TILE } from '../public/shared/territory.js';
 import { WILD, FIELD } from '../public/shared/rules.js';
@@ -333,6 +333,27 @@ test('een wilde bron levert per dorpeling duidelijk meer op dan een werkplek in 
   const perVillager = (s.res.gold - gold - town) / 3;
   assert.ok(perVillager >= 2 * GATHER_RATE.gold, `aan de bron ${perVillager.toFixed(1)}/u, in de stad ${GATHER_RATE.gold}/u`);
   assert.ok(Math.abs(perVillager - GATHER_RATE.gold * FIELD.gatherEff) < 0.5);
+});
+
+test('voorraad van een wilde bron: totaal, wat er nog in zit en wanneer ze leeg is', () => {
+  const s = terrTown();
+  const d = territory(s.terr.seed).deposits.find((x) => x.kind === 'stone');
+  let info = depositInfo(s, d, 1);
+  assert.deepEqual([info.total, info.left, info.n, info.rate, info.end], [WILD.deposits.stone.amount, WILD.deposits.stone.amount, 0, 0, null]);
+  const g = doFieldSend(s, { villager: 'wood', n: 2 }, null, { x: d.x, y: d.y }, null, s.t);
+  arrive(s, g);
+  doFieldOrder(s, g.id, null, { type: 'dep', id: d.id }, s.t);
+  arrive(s, g);
+  info = depositInfo(s, d, 1);
+  assert.equal(info.n, 2);
+  assert.ok(Math.abs(info.rate - 2 * GATHER_RATE.stone * FIELD.gatherEff) < 1e-9);
+  // tussen twee berekeningen in loopt de voorraad gewoon verder af (zoals de browser ze tekent)
+  const later = depositInfo(s, d, 1, s.t + 1800000);
+  assert.ok(Math.abs(info.left - later.left - info.rate / 2) < 1e-6);
+  // en ze is leeg op het voorspelde tijdstip
+  advance(s, info.end + 1, 1);
+  assert.equal(depLeft(s, d), 0);
+  assert.equal(depositInfo(s, d, 1).end, null);
 });
 
 test('everzwijn verslaan levert voedsel op', () => {

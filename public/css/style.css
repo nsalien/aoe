@@ -706,6 +706,17 @@ body.in-battle .chat-pill { display: none; }
 .field-send input.num { width: 64px; }
 .field-log { margin-top: 8px; border-top: 1px dashed #b9cc98; padding-top: 6px; display: grid; gap: 3px; }
 .log-row.bad { color: #9a2a1e; }
+/* wilde bronnen: voorraad per ontdekte bron */
+.field-deps { margin-top: 8px; border-top: 1px dashed #b9cc98; padding-top: 6px; display: grid; gap: 5px; }
+.dep-row { gap: 6px; align-items: center; }
+.dep-row .ico { width: 20px; height: 20px; flex: none; }
+.dep-row .grow { line-height: 1.35; min-width: 0; }
+.dep-row .good { color: #2f6e1f; font-weight: 600; }
+.dep-bar { height: 6px; margin: 3px 0 2px; background: rgba(60, 40, 10, 0.15); }
+.dep-gold > i { background: linear-gradient(90deg, #d9a43a, #f2c95a); }
+.dep-stone > i { background: linear-gradient(90deg, #8f949c, #c7cbd2); }
+.dep-wood > i { background: linear-gradient(90deg, #8a5a2b, #c98b4a); }
+.dep-food > i { background: linear-gradient(90deg, #b8402f, #e8705a); }
 
 /* volkeren */
 .civ-emblem { vertical-align: -3px; flex: none; }
