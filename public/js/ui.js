@@ -11,7 +11,7 @@ import {
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, maxBuilds, checkHarvest, homeVillagers,
-  depositById, depLeft, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
+  depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
@@ -592,11 +592,42 @@ export function groupStatus(live, g, now, speed = 0) {
     const d = depositById(live, g.work.id);
     if (d) {
       const res = WILD.deposits[d.kind].res;
-      const rate = speed ? ` · +${fmt(gatherPerHour(live, speed)(res) * (g.units.villager || 0))}/u` : '';
-      return `verzamelt ${RES_NAMES[res].toLowerCase()}${rate} · nog ${fmt(depLeft(live, d))}`;
+      if (!speed) return `verzamelt ${RES_NAMES[res].toLowerCase()} · nog ${fmt(depLeft(live, d))}`;
+      // opbrengst van deze groep; 'leeg over' rekent met iedereen die aan deze bron werkt
+      const info = depositInfo(live, d, speed);
+      return `verzamelt ${RES_NAMES[res].toLowerCase()} · +${fmt(gatherPerHour(live, speed)(res) * (g.units.villager || 0))}/u<br>`
+        + `nog ${fmt(Math.ceil(info.left))} van ${fmt(info.total)}${info.end ? ` · leeg over <span data-end="${info.end}">${fmtDuration(info.end - live.t)}</span>` : ''}`;
     }
   }
   return 'wacht op een opdracht';
+}
+
+// De wilde bronnen die je al ontdekte: hoeveel er nog in zit (balk), wie er verzamelt en wanneer ze leeg is.
+function depositsHtml(app, live, now) {
+  const deps = territory(live.terr.seed).deposits;
+  const ex = exploredNow(live, now);
+  const found = deps.filter((d) => exHas(ex, Math.floor(d.x), Math.floor(d.y)));
+  const empty = found.filter((d) => depLeft(live, d) <= 0).length;
+  let html = `<div class="field-deps"><div class="small muted">Bronnen in je gebied · ${found.length} van ${deps.length} ontdekt${empty ? `, ${empty} leeg` : ''}</div>`;
+  if (!found.length) return `${html}<p class="small muted" style="margin:2px 0 0">Verken je gebied: in de mist liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken.</p></div>`;
+  const coming = (d) => (live.field || []).filter((g) => g.pending && g.order && g.order.type === 'gather' && g.order.id === d.id)
+    .reduce((n, g) => n + (g.units.villager || 0), 0);
+  // eerst waar gewerkt wordt, dan waar dorpelingen naartoe lopen, dan de rest (zoals ontdekt)
+  const rows = found.map((d) => ({ d, info: depositInfo(live, d, app.data.world.speed), coming: coming(d) }))
+    .filter((r) => r.info.left > 0)
+    .sort((a, b) => (b.info.n > 0) - (a.info.n > 0) || (b.coming > 0) - (a.coming > 0) || a.d.id - b.d.id);
+  for (const { d, info, coming: n } of rows) {
+    const res = WILD.deposits[d.kind].res;
+    const pct = Math.max(2, Math.round((info.left / info.total) * 100));
+    const coming = n;
+    const who = info.n
+      ? `<span class="good">${info.n} dorpeling${info.n === 1 ? '' : 'en'} · +${fmt(info.rate)}/u · leeg over <span data-end="${info.end}">${fmtDuration(info.end - live.t)}</span></span>`
+      : coming ? `${coming} dorpeling${coming === 1 ? '' : 'en'} onderweg` : 'niemand aan het werk';
+    html += `<div class="row small dep-row">${resImg(res)}<span class="grow"><b>${WILD.deposits[d.kind].name}</b> · nog ${fmt(Math.ceil(info.left))} van ${fmt(info.total)}
+      <div class="bar dep-bar dep-${d.kind}"><i style="width:${pct}%"></i></div><span class="muted">${who}</span></span>
+      <button class="btn small" data-action="depPick" data-id="${d.id}" title="Toon op de kaart">${icon('target')}</button></div>`;
+  }
+  return `${html}</div>`;
 }
 
 // groepen die in je eigen gebied rondtrekken, en nieuwe groepen op pad sturen
@@ -630,6 +661,7 @@ function fieldCardHtml(app, live) {
     html += home.length ? `<div class="actions"><button class="btn primary small" data-action="fieldSend">Soldaten op pad</button></div>` : '<p class="small muted">Geen soldaten thuis.</p>';
     html += '</div></details>';
   }
+  html += depositsHtml(app, live, now);
   const log = (live.terr.log || []).slice(-5).reverse();
   if (log.length) {
     html += `<div class="field-log"><div class="small muted">Laatste gebeurtenissen</div>`;
@@ -2296,7 +2328,8 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Dubbelklik</b>: alle troepen van die soort, thuis en in het veld.</li>
     <li><b>Ingedrukt houden</b>: je hele leger, om samen te verplaatsen. Thuis vertrekken ze samen, aan het tempo van de traagste.</li></ul>
     <ul><li><b>Bomen kappen</b>: stuur een dorpeling naar een boom aan de rand van je bouwgrond. Gekapte grond wordt bouwgrond en levert hout op.</li>
-    <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.</li>
+    <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.
+      Boven elke ontdekte bron staat hoeveel er nog in zit (en hoe lang het nog duurt als er iemand werkt); onder <b>Op pad in je gebied</b> staan ze allemaal op een rij.</li>
     <li><b>Everzwijnen</b>: stuur een paar soldaten (twee à drie speerdragers volstaan) en tik op het beest voor extra voedsel.</li>
     <li><b>Barbarenkamp</b>: ergens in je gebied woont een bende barbaren die af en toe je stad overvalt en grondstoffen steelt.
     Vind hun kamp en val het aan met een paar soldaten (ongeveer evenveel als er barbaren zijn): dat levert buit op en de overvallen stoppen een tijd.

@@ -1102,6 +1102,17 @@ export function gatherPerHour(s, speed) {
   const bo = boost(s);
   return (r) => GATHER_RATE[r] * mult * (1 + bo[r]);
 }
+// hoeveel er in een wilde bron zat vóór iemand eraan begon
+export const depTotal = (d) => WILD.deposits[d.kind].amount;
+// Een bron op tijdstip now (de browser tekent tussen twee berekeningen in): voorraad, totaal, dorpelingen aan het werk,
+// opbrengst per uur en wanneer ze leeg is (null als niemand verzamelt).
+export function depositInfo(s, d, speed, now = s.t) {
+  const n = gatherers(s).get(d.id) || 0;
+  const rate = n ? gatherPerHour(s, speed)(WILD.deposits[d.kind].res) * n : 0;
+  const left0 = depLeft(s, d);
+  const left = Math.max(0, left0 - (rate * Math.max(0, now - s.t)) / 3600000);
+  return { total: depTotal(d), left, n, rate, end: rate > 0 ? s.t + Math.ceil((left0 / rate) * 3600000) : null };
+}
 function gatherers(s) {
   const out = new Map();
   for (const g of s.field || []) {

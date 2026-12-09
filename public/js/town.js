@@ -3,11 +3,11 @@
 import * as A from './art.js';
 import * as FX from './fx.js';
 import { Camera, isoFns, hashInt } from './iso.js';
-import { BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, ARMY_UNITS, landCost, WALL_TILE, techTier, FISH } from '../shared/rules.js';
+import { BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, ARMY_UNITS, landCost, WALL_TILE, techTier, FISH, fmtDuration } from '../shared/rules.js';
 import { soldierOpts, lookOf } from './troops.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, homeSight, depLeft, boarAlive, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
+  exploredNow, homeSight, depLeft, depositInfo, boarAlive, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
   gateAxis, checkPlaceGate, routeTo, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
@@ -26,6 +26,14 @@ const { toWorld, toGrid } = isoFns(A.TW, A.TH);
 const BAKE = FX.LOW_POWER ? 0.9 : 1.25;
 // aanraakscherm (gsm, tablet): daar remt vaak de GPU, niet het rekenwerk (adaptQuality)
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+// wilde bronnen: hoe hoog (wereldpixels boven de voet) het label met de voorraad staat, en de kleur van de balk
+const DEP_TOP = { wood: 70, gold: 30, stone: 38, food: 30 };
+const DEP_BAR = { wood: '#d39556', gold: '#f2c230', stone: '#cfd3da', food: '#e8705a' };
+const DEP_PILL = (info) => (info.n ? 30 : 19);
+// uitgezoomd (vooral op een gsm) wordt het label wat groter, zodat de cijfers leesbaar blijven
+const depScale = (zoom) => Math.min(1.5, Math.max(1, 1.2 / (zoom || 1)));
+const nlNum = (n) => Math.ceil(n).toLocaleString('nl-BE');
 
 const NIGHT_WIN = 6; // 's nachts: hooguit zoveel ramen gloed per tegel grondvlak (drawNightLights)
 const SPRITE_H = { tc: 120, tower: 115, monument: 130, barracks: 70, house: 60, workshop: 60, smithy: 70 };
@@ -247,6 +255,7 @@ export class TownView {
     this.harvestFrom = new Map();
     this.prevHarvests = null;
     this.nodeSheep = new Map();
+    this.speed = 1; // spelsnelheid (main.js zet ze): voor de opbrengst van wilde bronnen
     this.resImg = {};
     for (const r of RES) { const img = new Image(); img.src = ICON[r]; this.resImg[r] = img; }
     // oorlogsmist: één pixel per tegel, zacht uitvergroot
@@ -2684,6 +2693,7 @@ export class TownView {
     }
     if (wall && jobs.has(wall.id)) this.drawWallProgress(ctx, jobs.get(wall.id), now);
     this.drawWorkProgress(ctx, now);
+    this.drawDepositLabels(ctx, now);
     if (this.fighting && this.fighting.length) this.drawProjectiles(ctx, this.fighting, now);
     if (this.battleMode) this.overlay(ctx, t, now);
     this.drawHover(ctx);
@@ -3173,21 +3183,73 @@ export class TownView {
     }
   }
 
+  // Voorraad van elke ontdekte wilde bron, altijd zichtbaar (ook op een gsm, zonder muis): icoon, 'nog / totaal' en een
+  // balk die leegloopt. Verzamelen er dorpelingen, dan ook de opbrengst per uur en hoe lang het nog duurt tot ze leeg is.
+  drawDepositLabels(ctx, now) {
+    const s = this.state;
+    if (!s.terr || this.battleMode || this.placing) return;
+    const k = depScale(this.cam.zoom);
+    ctx.save();
+    ctx.textBaseline = 'alphabetic';
+    for (const d of this.terr.deposits) {
+      if (depLeft(s, d) <= 0 || !this.isExplored(d.x, d.y)) continue;
+      const info = depositInfo(s, d, this.speed, now);
+      if (info.left <= 0) continue;
+      const q = toWorld(d.x, d.y);
+      const res = WILD.deposits[d.kind].res;
+      const main = `${nlNum(info.left)} / ${nlNum(info.total)}`;
+      ctx.font = '700 9px Inter, sans-serif';
+      let w = ctx.measureText(main).width + 14 + 14;
+      let sub = null;
+      if (info.n) {
+        sub = `+${nlNum(info.rate)}/u · leeg over ${fmtDuration(info.end - now)}`;
+        ctx.font = '600 7.5px Inter, sans-serif';
+        w = Math.max(w, ctx.measureText(sub).width + 14);
+      }
+      w = Math.round(w);
+      const h = DEP_PILL(info);
+      // getekend rond het ankerpunt boven de bron (onderkant van het label), geschaald met k
+      ctx.save(); ctx.translate(q.x, q.y - DEP_TOP[d.kind]); ctx.scale(k, k);
+      const p = { x: 0 };
+      const x0 = -w / 2; const y0 = -h;
+      ctx.fillStyle = 'rgba(28,20,12,0.86)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 7); ctx.fill();
+      ctx.strokeStyle = info.n ? 'rgba(160,230,120,0.7)' : 'rgba(240,200,130,0.45)'; ctx.lineWidth = 0.8; ctx.stroke();
+      const img = this.resImg[res];
+      if (img && img.complete) ctx.drawImage(img, x0 + 6, y0 + 3, 11, 11);
+      ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff3d6'; ctx.fillText(main, x0 + 20, y0 + 11.5);
+      // balk: wat er nog in zit
+      const bw = w - 12; const frac = Math.min(1, info.left / info.total);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.roundRect(x0 + 6, y0 + 14.5, bw, 2.5, 1.25); ctx.fill();
+      ctx.fillStyle = DEP_BAR[d.kind]; ctx.beginPath(); ctx.roundRect(x0 + 6, y0 + 14.5, Math.max(2, bw * frac), 2.5, 1.25); ctx.fill();
+      if (sub) {
+        ctx.font = '600 7.5px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#bfe8a4'; ctx.fillText(sub, p.x, y0 + 26);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   // naam en voorraad tonen als je over iets in de wildernis beweegt
   drawHover(ctx) {
     const w = this.hoverW;
     const s = this.state;
     if (!w || !s.terr || this.placing || this.battleMode) return;
-    let label = null; let at = null;
+    let label = null; let at = null; let y = null;
     for (const d of this.terr.deposits) {
       if (depLeft(s, d) <= 0 || !this.isExplored(d.x, d.y)) continue;
       const p = toWorld(d.x, d.y);
-      if (Math.abs(w.x - p.x) < 30 && w.y < p.y + 12 && w.y > p.y - 40) { label = `${WILD.deposits[d.kind].name} · nog ${Math.floor(depLeft(s, d))}`; at = p; }
+      if (Math.abs(w.x - p.x) < 30 && w.y < p.y + 12 && w.y > p.y - 40) {
+        // de voorraad staat al in het label erboven (drawDepositLabels): hier enkel de naam, net daarboven
+        label = WILD.deposits[d.kind].name; at = p;
+        y = p.y - DEP_TOP[d.kind] - DEP_PILL(depositInfo(s, d, this.speed, this.now)) * depScale(this.cam.zoom) - 5;
+      }
     }
     for (const b of this.terr.boars) {
       if (!boarAlive(s, b.id, this.now) || !this.isVisible(b.x, b.y)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
-      if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) { label = `${WILD.boar.name} · +${WILD.boar.loot.food} voedsel`; at = p; }
+      if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) { label = `${WILD.boar.name} · +${WILD.boar.loot.food} voedsel`; at = p; y = null; }
     }
     const c = this.terr.camp;
     if (c && this.isExplored(c.x, c.y)) {
@@ -3195,13 +3257,13 @@ export class TownView {
       if (Math.abs(w.x - p.x) < 68 && w.y < p.y + 30 && w.y > p.y - 52) {
         const grow = campGrowth(s, this.now);
         label = campAlive(s, this.now) ? `${WILD.camp.name} · ${Math.max(1, campSize(s))} barbaren${grow > 1.04 ? ` · ${Math.round((grow - 1) * 100)}% sterker` : ''}` : `${WILD.camp.name} (verwoest)`;
-        at = p;
+        at = p; y = null;
       }
     }
     if (!label) return;
     ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'center';
     const tw = ctx.measureText(label).width + 14;
-    const y = at.y - 52;
+    if (y == null) y = at.y - 52;
     ctx.fillStyle = 'rgba(28,20,12,0.85)'; ctx.beginPath(); ctx.roundRect(at.x - tw / 2, y - 14, tw, 18, 7); ctx.fill();
     ctx.fillStyle = '#fff3d6'; ctx.fillText(label, at.x, y - 1);
   }

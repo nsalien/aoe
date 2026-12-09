@@ -632,6 +632,7 @@ function computeLive(force) {
     s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}` : '',
   ].join('|');
   if (s.terr) announceLog(s.terr);
+  town.speed = d.world.speed;
   const changed = sig !== app.sig;
   app.sig = sig;
   if (changed || force) {
@@ -1917,6 +1918,13 @@ const actions = {
     town.setSel({ type: 'group', id: g.id });
     const p = groupPos(g, app.now());
     town.centerOnPos(p.x, p.y);
+    openPanelMobile(false);
+  },
+  // een wilde bron uit de lijst in het paneel: de kaart erheen
+  depPick(el) {
+    const d = town.terr && town.terr.deposits.find((x) => x.id === Number(el.dataset.id));
+    if (!d) return;
+    town.centerOnPos(d.x, d.y);
     openPanelMobile(false);
   },
   fieldHome(el) { fieldOrder({ action: 'order', id: Number(el.dataset.id), target: { type: 'home' } }); },
