@@ -285,7 +285,10 @@ Daarom:
   klok zodat ze op dezelfde tik uitgevoerd worden als in de browser. De browser (`battleview.js` + `siegeview.js`, een `TownView`
   met `battleMode`) peilt `/battle?id=&have=t0` elke `FB.pollMs` (0,6 s; met `have` laat de server de vaste delen `grid`/`ins`/`meta`
   weg), rekent zelf verder en laat verschillen bijglijden (max. 2,5 tegels/s). Kiezen gebeurt per regiment (kaartje, vaandel of soldaat),
-  rechts slepen (of de knop Lijn op een gsm) trekt een lijn (`cam.onRightDrag` / `cam.lineMode` in `iso.js`). Verhoog `FB.v` als de
+  rechts slepen (of de knop Lijn op een gsm) trekt een lijn (`cam.onRightDrag` / `cam.lineMode` in `iso.js`; een tweede vinger
+  = knijpen). Zoomen: knoppen `.bt-zoom` (in, uit, `fitAll` = hele slagveld, `focus` = je troepen; toetsen + - 0 C), `fitLimits`
+  (min. zoom volgt slagveld en scherm), `pageZoomLock` (de pagina zelf zoomt niet mee tijdens een slag). Nog te kiezen:
+  rode balk 'kies nu' (`pendingChoice` in `main.js`). Verhoog `FB.v` als de
   toestand van een slag verandert: lopende slagen van een oudere versie worden dan automatisch afgerond.
   Een bevel gaat `FB.lead` tikken na de tik in, zodat de tegenstander het meestal al kent. Kiezen zoals in de stad: 1 tik op een
   soldaat = enkel die troep, 2 tikken = die soort, ingedrukt = heel leger, kaartje/vaandel = heel regiment, knop Klaar = keuze weg.
