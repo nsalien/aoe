@@ -1435,7 +1435,7 @@ export class TownView {
       if (!this.gatePre) this.gatePre = new Set();
       if (!this.gatePre.has(pk)) { this.gatePre.add(pk); for (let k = 0; k <= S3.GATE_STATES; k++) S3.getGate(level, seg.ax, k); }
       const a = g3.anchors && g3.anchors.flag;
-      if (a) A.flag(ctx, w.x + a[0], w.y + a[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7);
+      if (a) A.flag(ctx, w.x + a[0], w.y + a[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7, A.civEmb(this.state.civ));
       return;
     }
     const stone = level >= 3;
@@ -1503,7 +1503,7 @@ export class TownView {
     }
     // vlag bovenop
     const top = A.P(cx, cy, hDoor + 8);
-    A.flag(ctx, top[0], top[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7);
+    A.flag(ctx, top[0], top[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7, A.civEmb(this.state.civ));
   }
 
   // vaste stukken van een poort (torens, boog) één keer tekenen en daarna als afbeelding hergebruiken
@@ -3854,7 +3854,7 @@ export class TownView {
       ctx.fillStyle = '#4d4f54'; ctx.beginPath(); ctx.arc(0, 0, 1.4, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
-    if (a.flag) A.flag(ctx, c.x + a.flag[0], c.y + a.flag[1], b.type === 'tower' ? 14 : 17, this.team, this.calm ? 0 : t + b.id * 300);
+    if (a.flag) A.flag(ctx, c.x + a.flag[0], c.y + a.flag[1], b.type === 'tower' ? 14 : 17, this.team, this.calm ? 0 : t + b.id * 300, 1, A.civEmb(this.state.civ));
     if (a.smoke && !this.calm && (b.type !== 'house' || b.level >= 2 || b.id % 2 === 0)) A.smoke(ctx, c.x + a.smoke[0], c.y + a.smoke[1], t, b.id);
     if (a.glow) {
       if (b.type === 'smithy' || b.type === 'tower') { // vuur van de smidse of het vuurbaken op de toren
@@ -3879,12 +3879,12 @@ export class TownView {
         // de kastelen van de volkeren hebben hun eigen vlaggen; anders een vlag op het hoogste punt
         const z = st ? [0, 50, { flat: 70, crenel: 74, pagoda: 76, greek: 72, dome: 82 }[st.roof], null, null][L] : [0, 50, 78, 92, 96][L];
         const [x, y] = L === 1 ? at(0.7, 0, 46) : at(0, 0, z || 0);
-        if (L === 1 || z) A.flag(ctx, x, y, 18, this.team, ft);
+        if (L === 1 || z) A.flag(ctx, x, y, 18, this.team, ft, 1, A.civEmb(this.state.civ));
         if (L === 1 && !calm) A.smoke(ctx, ...at(-0.3, 0, 46), t, b.id);
         break;
       }
-      case 'barracks': { const h = 22 + L * 5; A.flag(ctx, ...at(0, 0, h), 16, this.team, ft); break; }
-      case 'tower': { const h = 44 + L * 14 + 5 + (L >= 3 ? 16 : 0); A.flag(ctx, ...at(0, 0, h), 14, this.team, ft); break; }
+      case 'barracks': { const h = 22 + L * 5; A.flag(ctx, ...at(0, 0, h), 16, this.team, ft, 1, A.civEmb(this.state.civ)); break; }
+      case 'tower': { const h = 44 + L * 14 + 5 + (L >= 3 ? 16 : 0); A.flag(ctx, ...at(0, 0, h), 14, this.team, ft, 1, A.civEmb(this.state.civ)); break; }
       case 'house':
         if (calm) break;
         if (L === 2) A.smoke(ctx, ...at(0.17, -0.11, 37), t, b.id);

@@ -653,6 +653,107 @@ const MAT = {
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
+  // vaandel: geweven stof met plooien, een gouden boord (met franje onderaan), een donker biesje en een embleem in het midden
+  // (m.emb: 1 kruis, 2 zon met stralen, 3 ster met 8 stralen, 4 ring met schijf (mon), 5 ster in een ring, 6 zon in een
+  // ring; 0 = enkel boord). m.pt = hoe diep de punt onderaan is (deel van de hoogte; de vorm zelf maakt bannerShape).
+  banner(m, p, n, u, v, prim) {
+    const bb = prim.bb;
+    const c = m.c || [0.6, 0.16, 0.13]; const t = m.c2 || [0.88, 0.7, 0.26];
+    const ay = Math.abs(n[1]) >= Math.abs(n[0]); // vlak loodrecht op y: de breedte loopt langs x
+    if (Math.abs(n[2]) > 0.5 || (ay ? Math.abs(n[1]) : Math.abs(n[0])) < 0.5) { alb[0] = t[0] * 0.8; alb[1] = t[1] * 0.8; alb[2] = t[2] * 0.8; return 1; }
+    const W = ay ? bb[3] - bb[0] : bb[4] - bb[1]; const H = bb[5] - bb[2];
+    let fu = ay ? (p[0] - bb[0]) / W : (p[1] - bb[1]) / W;
+    if (!ay) fu = 1 - fu; // op de rechtervoorkant loopt y naar links op het scherm
+    const fz = (p[2] - bb[2]) / H;
+    const folds = m.folds || Math.max(2, Math.round(W / 0.045));
+    const fa = fu * Math.PI * 2 * folds;
+    // plooien: licht en donker in verticale banen, en de normaal kantelt mee (niet op een geschilderd schild: m.flat)
+    let k;
+    if (m.flat) k = 0.92 + 0.1 * fbm(u * 40, v * 40, 18, 2) + 0.06 * fz;
+    else {
+      bmp[0] = Math.cos(fa) * 0.6;
+      k = (0.9 + 0.12 * fbm(u * 26, v * 26, 18, 2)) * (0.96 + 0.07 * vnoise(u * 320, v * 320, 40)) * (0.9 + 0.1 * Math.sin(fa));
+    }
+    // boord: afstand tot de rand (in tegels)
+    const ptf = m.pt || 0;
+    const side = Math.min(fu, 1 - fu) * W;
+    const top = (1 - fz) * H;
+    const bot = (fz - ptf * Math.abs(2 * fu - 1)) * H; // onderrand (met de punt)
+    let e = Math.min(side, top, bot);
+    if (m.flat && prim.t === 0) { // schild (convexe veelhoek): de afstand tot de dichtste rand, welke vorm het ook heeft
+      e = 1e9; const P = prim.P;
+      for (let i = 0; i < P.length; i += 4) {
+        if (Math.abs(P[i] * n[0] + P[i + 1] * n[1] + P[i + 2] * n[2]) > 0.5) continue; // voor- of achterkant
+        e = Math.min(e, P[i + 3] - (P[i] * p[0] + P[i + 1] * p[1] + P[i + 2] * p[2]));
+      }
+    }
+    const B = Math.max(0.008, Math.min(W, H) * 0.075);
+    let col = c; let kind = 1;
+    if (e < B && m.flat) { col = t; kind = m.rm ? 3 : 2; k = 0.8 + 0.3 * (e / B); } // rand van het schild
+    else if (e < B) {
+      col = t; kind = 4; k *= 0.95 + 0.1 * Math.sin((fu * W + fz * H) * 900); // geborduurd
+      if (bot < B && bot <= side) { const tk = Math.floor((fu * W) / (B * 0.7)) % 2; k *= tk ? 1.05 : 0.72; bmp[1] = tk ? 0.4 : -0.4; } // franje
+    } else if (e < B * 1.45 && !m.flat) { col = [c[0] * 0.45, c[1] * 0.45, c[2] * 0.45]; } // donker biesje binnen de boord
+    else if (m.emb) {
+      // embleem in het midden, iets boven de helft
+      const R = Math.min(W * 0.32, H * 0.26);
+      const dx = (fu - 0.5) * W; const dz = fz * H - (bb[5] - bb[2]) * (m.ec || (ptf ? 0.6 : 0.55));
+      const d = Math.hypot(dx, dz) / R; const th = Math.atan2(dz, dx);
+      let on = false; let edge = false;
+      const em = m.emb;
+      if (em === 1) { // kruis met verbrede armen
+        const ax = Math.abs(dx) / R; const az = Math.abs(dz) / R; const w = 0.16 + 0.14 * Math.max(ax, az);
+        on = (ax < w && az < 1) || (az < w && ax < 1); edge = on && ((ax < w && az > 0.9) || (az < w && ax > 0.9) || Math.abs(Math.min(ax, az) - w) < 0.06);
+      } else if (em === 2 || em === 6) { // zon: schijf met stralen
+        const ray = 0.62 + 0.38 * Math.pow(Math.abs(Math.cos(th * 6)), 3);
+        on = d < 0.45 || (d < ray && d > 0.52);
+        edge = Math.abs(d - 0.45) < 0.06;
+        if (em === 6 && Math.abs(d - 1.12) < 0.09) on = true;
+      } else if (em === 3 || em === 5) { // ster met 8 (of 16) stralen
+        const n8 = em === 3 ? 8 : 16;
+        const ray = 0.3 + 0.7 * Math.pow(Math.abs(Math.cos((th * n8) / 2)), 5);
+        on = d < ray * (em === 5 ? 0.85 : 1);
+        if (em === 5 && Math.abs(d - 1.05) < 0.08) on = true;
+        edge = on && d > ray * 0.9;
+      } else if (em === 4) { // mon: ring met een schijf
+        on = Math.abs(d - 0.9) < 0.13 || d < 0.45;
+        edge = Math.abs(d - 0.45) < 0.05;
+      }
+      if (on) { col = m.c3 || t; kind = m.flat ? 2 : 4; k *= edge ? 0.75 : 1.02; bmp[0] *= 0.4; }
+      else if (d < 1.2 && em !== 1) k *= 0.97;
+    }
+    alb[0] = col[0] * k; alb[1] = col[1] * k; alb[2] = col[2] * k;
+    return kind;
+  },
+  // rond schild (een schijf: hcyl), alles uit de bb van de vorm (dus ook na draaien of schalen): de zijkant en een rand in
+  // m.c2 (m.rm = metaal), het vlak in m.c (m.face = 'metal' voor brons), een embleem (m.emb zoals bij 'banner', 7 = lambda)
+  // in m.c3, licht geschilderd (glans) met wat slijtage
+  shield(m, p, n, u, v, prim) {
+    const bb = prim.bb;
+    const ax = bb[3] - bb[0] < bb[4] - bb[1] ? 0 : 1; // de as van de schijf: de dunne kant
+    const rim = m.c2 || [0.45, 0.32, 0.2];
+    if (Math.abs(n[ax]) < 0.5) { alb[0] = rim[0] * 0.85; alb[1] = rim[1] * 0.85; alb[2] = rim[2] * 0.85; return m.rm ? 3 : 1; }
+    const R = (bb[5] - bb[2]) / 2;
+    const o = ax === 0 ? 1 : 0;
+    let dx = (p[o] - (bb[o] + bb[o + 3]) / 2) / R; const dz = (p[2] - (bb[2] + bb[5]) / 2) / R;
+    if ((ax === 0) !== (n[ax] < 0)) dx = -dx; // het embleem niet gespiegeld, van welke kant je ook kijkt
+    const d = Math.hypot(dx, dz); const th = Math.atan2(dz, dx);
+    let col = m.c || [0.7, 0.2, 0.15]; let kind = m.face === 'metal' ? 3 : 2;
+    let k = 0.9 + 0.12 * fbm(u * 50, v * 50, 47, 2) - 0.06 * d;
+    if (d > 0.86) { col = rim; kind = m.rm ? 3 : 1; k = 0.85 + 0.3 * (1 - d) * 5; bmp[0] = dx * 0.4; bmp[1] = dz * 0.4; }
+    else if (m.emb) {
+      const em = m.emb; let on = false;
+      if (em === 1) { const a = Math.abs(dx); const b = Math.abs(dz); on = (a < 0.13 && b < 0.8) || (b < 0.13 && a < 0.8); }
+      else if (em === 2 || em === 6) { on = d < 0.24 || (d < 0.3 + 0.3 * Math.pow(Math.abs(Math.cos(th * 6)), 3) && d > 0.28); if (em === 6 && Math.abs(d - 0.7) < 0.05) on = true; }
+      else if (em === 3 || em === 5) { const n8 = em === 3 ? 8 : 16; on = d < (0.18 + 0.45 * Math.pow(Math.abs(Math.cos((th * n8) / 2)), 5)) * (em === 5 ? 0.85 : 1); if (em === 5 && Math.abs(d - 0.68) < 0.05) on = true; }
+      else if (em === 4) on = Math.abs(d - 0.52) < 0.08 || d < 0.24;
+      else if (em === 7) { const lx = dx; const lz = dz + 0.05; on = lz < 0.55 && lz > -0.6 && Math.abs(Math.abs(lx) - (0.55 - lz) * 0.5) < 0.09; } // lambda
+      else if (em === 8) on = Math.abs(d - 0.62) < 0.07 || Math.abs(d - 0.36) < 0.06; // ringen
+      if (on) { col = m.c3 || [0.93, 0.78, 0.36]; kind = m.c3 ? 2 : 3; }
+    }
+    alb[0] = col[0] * k; alb[1] = col[1] * k; alb[2] = col[2] * k;
+    return kind;
+  },
   rock(m, p, n, u, v) {
     const base = m.c || [0.55, 0.53, 0.5];
     // ruw oppervlak: de normaal kantelen volgens ruis (facetten en barsten)
