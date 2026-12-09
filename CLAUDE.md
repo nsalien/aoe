@@ -407,6 +407,10 @@ Daarom:
   Vazal: `hillPlayerGone(…, 'vassal')`; clan wisselen met een relikwie kan niet (`relicBlock`). Bots: `botHill` in `bots.js`.
   Browser: `hillPanelHtml`/`hillCardHtml`/`relicCardHtml`/`hillBoardHtml`/`hillBarHtml` (ui.js), `drawHill`/`drawRelicGlow`/
   `drawRelicMove` (world.js), acties `hillGo`, `hillRecall`, `relicMove/Cancel/Choose` (main.js). Tests: `tests/hill.test.js`.
+- Roverskampen (wereldkaart, tabel `camps`): `state` = `{ born, hurt?, extra? }` (of `{ dead }` heel even bij het verslaan). Troepen,
+  buit en verdediging volgen uit de tijd (`campNow` in `rules.js`, groei per `CAMP`). Verslagen = de hele schat mee, het kamp weg en
+  meteen elders een nieuw (`spawnCamp` in `game.js`, plek uit `campSpot` in `worldgen.js`; eerst invoegen, dan het oude wissen zodat
+  ids nooit hergebruikt worden). `/map` stuurt `born`/`healAt`/`extra`; de browser rekent de groei zelf (`roverCamp` in `ui.js`).
 - Volkeren: `CIVS` en de elite-eenheden staan in `rules.js` (eigenschappen zoals `bonus`, `tough`, `defMult`, `walls`, `fear`
   worden in `battle.js` verrekend, en in de live slag `fieldbattle.js` met de sterkte uit `ELITE`: `eliteArm` = pantser (bonus,
   leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
