@@ -13,6 +13,31 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 35,
+    at: '2026-12-09T12:00:00+01:00',
+    tag: 'Economie',
+    icon: 'map',
+    title: 'Wilde bronnen lonen nu echt',
+    intro: 'Goudaders, rotswanden, oude eikenbossen en bessenstruiken in je gebied brachten minder op dan een gewone werkplek in je stad. '
+      + 'Dat is omgedraaid: een dorpeling aan een wilde bron verzamelt nu <b>3 keer zo snel</b> als in de stad.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'map',
+        ul: [
+          'Aan een bron haalt een dorpeling <b>3 keer zoveel</b> per uur als aan een boerderij, houthakkerskamp, steengroeve of goudmijn. '
+            + 'Vroeger was dat maar 80%.',
+          'Je molen en je gildehuis tellen nu ook mee aan de bronnen, net als in de stad.',
+          'Bij een groep aan een bron zie je hoeveel ze per uur verzamelen en hoeveel er nog over is.',
+        ],
+      },
+      {
+        h: 'Een bron raakt op', icon: 'clock',
+        p: 'Elke bron is eenmalig: als ze leeg is, is ze weg. Vind je er een in de mist, stuur er dan een flinke groep dorpelingen '
+          + 'heen. Hoe meer dorpelingen, hoe sneller ze leeg is en hoe sneller ze weer aan het werk gaan in je stad.',
+      },
+    ],
+  },
+  {
     id: 34,
     at: '2026-12-08T12:00:00+01:00',
     tag: 'Gebouwen',
