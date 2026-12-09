@@ -1279,6 +1279,18 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Getest: `tests/rotate.test.js`, `tests/figures.test.js` (schild boven het hoofd = zelfde vorm voor elk volk), modelbladen
       (alle richtingen, volken, figuren) en in het spel op pc, gsm rechtop en liggend (draaien via knop en R, neerzetten,
       verplaatsen, oefenslag). Nieuwsartikel nr. 37.
+107. **Elke kant van een gebouw afgewerkt** (gevraagd 9/12: "Doe kwaliteitscontrole voor alle gebouwen langs hun 4 verschillende
+    kanten. Voor mijn monument lijkt er wat niet te kloppen"; op de foto: het Griekse monument gedraaid, een kale muur met enkel
+    zuilen op de hoeken). Alle modellen waren gemaakt voor twee zichtbare kanten (+x, +y).
+    - Algemeen: `facade`/`finishFacades` (ramen met vensterbank op elke kale gevel van `walls()`, ook de stenen voet van een huis),
+      `wallDetails` op alle vier de kanten (lisenen, rozetten, hoeklijsten).
+    - Griekse tempel: niveau 1 zuilen en een deur aan beide uiteinden, wandpilasters langs de cella; vanaf 2 een zuilengang rondom;
+      3 metopen rondom en een blauw fronton aan beide kanten; 4 beelden in beide frontons, acroteria op vier hoeken, vier drievoeten.
+      Babylon: lisenen, tegelband, rozetten, hangende tuinen en kantelen op alle kanten. Perzië: ramen rondom, bloemperken achteraan.
+      Yamato: rode hoekpaal en gouden dakhoek op de vierde hoek. Plein van de wonderen: rand rondom, beeld op de vierde hoek.
+      Wachttoren: schoren, schietgaten en ramen ook achteraan.
+    - Gecontroleerd met bladen van elk gebouw (alle niveaus x 4 richtingen) voor elk volk. `VERSION` 18. Rendertijd van een
+      wonder iets hoger (Babylon niveau 5 ±0,3 → ±0,5 s, één keer per versie). Nieuwsartikel nr. 38.
 
 ## 8. Bekende beperkingen en ideeën
 
