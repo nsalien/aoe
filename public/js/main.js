@@ -393,6 +393,11 @@ function applyState(data, first = false) {
   const hk = data.hill ? `${data.hill.id || 0}|${data.hill.teamId || 0}|${data.hill.bot ? 1 : 0}|${data.hill.next || 0}` : '';
   if (app.hillKey != null && app.hillKey !== hk) setTimeout(() => loadMap(true), 0);
   app.hillKey = hk;
+  // een eigen leger bij een roverskamp aangekomen (of omgekeerd omdat het kamp weg is): kaart opnieuw (het kamp kan verdwenen
+  // zijn en elders kunnen nieuwe rovers opduiken)
+  const ck = (data.marches || []).filter((m) => m.own && m.to && m.to.kind === 'camp' && m.status === 'out').map((m) => m.id).join(',');
+  if (app.campKey != null && app.campKey !== ck && app.map) setTimeout(() => loadMap(true), 0);
+  app.campKey = ck;
   if (data.world.ended && !app.endShown) { app.endShown = true; setTimeout(() => openModal('end'), first ? 1500 : 0); }
   town.setTown(data.town.id, data.team.color);
   computeLive(true);
@@ -678,6 +683,7 @@ async function loadMap(quiet = false) {
     app.map = map;
     app.mapAt = Date.now();
     world.setWorld(app.data.world.seed, app.data.world.size);
+    world.speed = app.data.world.speed || 1;
     world.setData(map, app.data.town.id, app.data.me.teamId, quiet && app.view !== 'world');
     if (app.view === 'world') renderPanel();
   } catch (e) { if (!quiet) toast(e.message, 'err'); }
@@ -2054,7 +2060,7 @@ const actions = {
     if (!sel) return;
     const o = sel.obj;
     const target = sel.kind === 'hill' ? { kind: 'hill', id: o.id, name: o.name, x: o.x, y: o.y } : sel.kind === 'camp'
-      ? { kind: 'camp', id: o.id, name: `Roverskamp (niveau ${o.level})`, x: o.x, y: o.y }
+      ? { kind: 'camp', id: o.id, name: `Roverskamp (niveau ${o.level})`, x: o.x, y: o.y, camp: o }
       : { kind: 'town', id: o.id, name: o.name, x: o.x, y: o.y, peaceEnd: o.peaceEnd, player: o.player, playerId: o.playerId, betray: el.dataset.betray === '1' };
     openSend(target, el.dataset.kind);
   },
@@ -2112,6 +2118,8 @@ const actions = {
     } catch (e) {
       toast(e.message, 'err');
       el.disabled = false;
+      // het roverskamp is er niet meer: venster dicht en de kaart opnieuw (het kamp verdwijnt, nieuwe rovers verschijnen)
+      if (t.kind === 'camp' && /er niet meer/.test(e.message)) { closeModal(); world.selected = null; await loadMap(true); renderPanel(); }
     }
   },
   openReport(el) { showReport(Number(el.dataset.id)); },

@@ -1606,6 +1606,41 @@ export function fire(ctx, x, y, s, t) {
   ctx.restore();
 }
 
+// Buit van een roverskamp: zakken graan, een stapel hout en een open kist met goud. n = 1..3 (hoe rijk), t = tijd (glinstering).
+export function lootPile(ctx, x, y, s, n, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 1, 9 + n * 2, 3, 0, 0, Math.PI * 2); ctx.fill();
+  // zakken
+  for (let i = 0; i < Math.min(3, n + 1); i++) {
+    const sx = -8 + i * 3.2; const sy = 0.5 - (i % 2);
+    ctx.fillStyle = i % 2 ? '#c9a46a' : '#b48e57';
+    ctx.beginPath(); ctx.ellipse(sx, sy - 2.5, 2.4, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7a5a30'; ctx.fillRect(sx - 0.9, sy - 6, 1.8, 1.2);
+  }
+  // hout
+  if (n >= 2) {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i === 1 ? '#8a5a2e' : '#7a4c24';
+      ctx.beginPath(); ctx.ellipse(6 + i * 1.2, -1 - i * 1.6, 4, 1.1, -0.15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d9b07a'; ctx.beginPath(); ctx.arc(9.6 + i * 1.2, -1.5 - i * 1.6, 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // kist met goud
+  ctx.fillStyle = '#5b3518'; ctx.fillRect(-2.5, -4.5, 7, 4.5);
+  ctx.fillStyle = '#6e4220'; ctx.fillRect(-2.5, -4.5, 7, 1.2);
+  ctx.fillStyle = '#c9a227'; ctx.fillRect(0.5, -3.3, 1, 3.3);
+  ctx.fillStyle = '#f2c94c';
+  ctx.beginPath(); ctx.ellipse(1, -4.6, 3.3, 1.4 + n * 0.3, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#4a2b12'; ctx.beginPath(); ctx.moveTo(-2.5, -4.5); ctx.lineTo(-1.5, -8.5); ctx.lineTo(5.5, -8.5); ctx.lineTo(4.5, -4.5); ctx.closePath(); ctx.fill();
+  // glinstering
+  const g = (Math.sin(t * 0.004 + x) + 1) / 2;
+  if (g > 0.6) {
+    ctx.fillStyle = `rgba(255,250,210,${(g - 0.6) * 2.2})`;
+    ctx.beginPath(); ctx.moveTo(1, -8); ctx.lineTo(1.6, -5.6); ctx.lineTo(4, -5); ctx.lineTo(1.6, -4.4); ctx.lineTo(1, -2); ctx.lineTo(0.4, -4.4); ctx.lineTo(-2, -5); ctx.lineTo(0.4, -5.6); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
 // Wapperende vlag aan een paal: een zwaluwstaart in de kleur van het team, met plooien (licht en schaduw volgen de golf),
 // een donkere zoom aan de paal, een gouden boord en het embleem van het volk (emb, zoals de 3D-vaandels: 1 kruis, 2 zon,
 // 3 ster, 4 mon, 5 ster in een ring, 6 zon in een ring; 0 = enkel boord). De stof wordt per golfstand (FLAG_PH) en
