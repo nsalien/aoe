@@ -619,7 +619,11 @@ body.in-battle .chat-pill { display: none; }
 @keyframes bump { 30% { color: #ffe28a; transform: scale(1.12); } }
 .res .amt { display: inline-block; }
 .phase { display: inline-flex; align-items: center; gap: 4px; }
-.alert { display: inline-flex; align-items: center; gap: 5px; }
+.alert { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; }
+/* lange stadsnamen: de naam wordt afgekort, de actie ('bekijken', 'kies nu') blijft altijd zichtbaar */
+.alert .at { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.alert .ago { flex: none; text-decoration: underline; text-underline-offset: 2px; }
+.alert .ic { flex: none; }
 .view-title { border: 1px solid rgba(255, 220, 160, 0.18); }
 
 /* knoppen */

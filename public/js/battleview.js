@@ -108,6 +108,12 @@ export class BattleView {
       </div></div>
       <div class="bt-bottom"></div><div class="bt-result" hidden></div>`;
     blockPageGestures();
+    // terug in het spel (gsm uit je zak, ander venster dicht): meteen de stand ophalen en het scherm weer aanhouden
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || !this.open || this.rp) return;
+      this.wake(true);
+      this.poll();
+    });
     document.body.appendChild(this.root);
     this.cv = this.root.querySelector('canvas');
     this.top = this.root.querySelector('.bt-top');
@@ -149,6 +155,7 @@ export class BattleView {
     this.root.hidden = false;
     document.body.classList.add('in-battle');
     pageZoomLock(true);
+    this.wake(true);
     if (battle) this.apply(battle);
     this.poll();
     clearInterval(this.pollTimer);
@@ -213,11 +220,30 @@ export class BattleView {
     this.root.hidden = true;
     document.body.classList.remove('in-battle');
     pageZoomLock(false);
+    this.wake(false);
     clearInterval(this.pollTimer); this.pollTimer = null;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = null;
     this.setLine(false);
     if (this.o.onClose) this.o.onClose(this.b);
+  }
+
+  // Het scherm van de gsm blijft aan zolang je in een slag zit (Wake Lock). Gaat het op slot, dan peilt de browser niet
+  // meer, en een slag zonder kijkers rekent de server na FB.staleMs automatisch uit.
+  async wake(on) {
+    try {
+      if (on && !this.wl && !this.wlBusy && navigator.wakeLock && document.visibilityState === 'visible') {
+        this.wlBusy = true;
+        const wl = await navigator.wakeLock.request('screen');
+        this.wlBusy = false;
+        if (!this.open) { wl.release().catch(() => {}); return; }
+        this.wl = wl;
+        wl.addEventListener('release', () => { if (this.wl === wl) this.wl = null; });
+      } else if (!on && this.wl) {
+        const wl = this.wl; this.wl = null;
+        await wl.release();
+      }
+    } catch { this.wlBusy = false; } // niet ondersteund of geweigerd (bv. batterijbesparing): geen probleem
   }
 
   // t0 van de slag waarvan we de vaste delen al hebben (dan stuurt de server ze niet opnieuw)
@@ -256,6 +282,13 @@ export class BattleView {
       const before = new Map();
       const now = this.o.now();
       const old = this.state;
+      // De server haalt nog een achterstand in (een tijd keek niemand; hij rekent hooguit FB.maxTicksPerCall tikken per
+      // verzoek). Onze eigen berekening is al verder: die blijven we tonen, anders springt alles bij elke peiling terug
+      // en weer vooruit. Bevelen van de tegenstander komen er bij, zodra de server is bijgebeend.
+      if (ns.over == null && old && old.t0 === ns.t0 && now - ns.t > 120 * FB.tick && old.t > ns.t + 120 * FB.tick) {
+        this.renderBars(true);
+        return;
+      }
       if (old && old.t0 === ns.t0) {
         // de oude toestand eerst ook tot nu verder rekenen: zo vergelijken we posities op hetzelfde moment
         // (anders krijgt elke lopende soldaat bij elke peiling een schokje terug, zeker op een trage gsm)
@@ -414,7 +447,13 @@ export class BattleView {
     if (!el || !this.root.contains(el)) return;
     const a = el.dataset.bact;
     if (a.startsWith('rp')) { this.replayAct(a, el); this.renderBars(true); return; }
-    if (a === 'close') this.close();
+    if (a === 'close') {
+      // de slag loopt verder: zeg hoe je terugkomt (en dat de computer het na een tijd zonder kijkers afmaakt)
+      if (!this.rp && this.b && this.b.status === 'live' && this.state && this.state.over == null) {
+        this.o.toast(`De slag gaat verder. Terug via de rode balk bovenaan${this.manual ? `; kijkt niemand meer, dan rekent de computer na ${Math.round(FB.staleMs / 1000)} s de rest uit` : ''}.`, '', 'swords');
+      }
+      this.close();
+    }
     else if (a === 'all') this.selectAll();
     else if (a === 'none' || a === 'done') { this.clearSel(); this.setLine(false); } // Klaar: ze blijven staan waar ze staan
     else if (a === 'sq') this.cardClick(Number(el.dataset.sq), e);
@@ -466,7 +505,14 @@ export class BattleView {
       e.preventDefault();
       return;
     }
-    if (e.key === 'Escape') { if (this.drag) this.drag = null; else if (this.sel.size) this.clearSel(); else this.close(); }
+    // Esc wist de keuze; een lopende slag sluit niet per ongeluk (daarvoor is de knop Sluiten), een voorbije wel
+    if (e.key === 'Escape') {
+      if (this.drag) this.drag = null;
+      else if (this.lineOn) this.setLine(false);
+      else if (this.sel.size) this.clearSel();
+      else if (!this.b || this.b.status === 'done') this.close();
+      else this.flashHint('De slag loopt nog. Sluiten kan met de knop Sluiten rechtsonder (de slag gaat dan verder).');
+    }
     else if (e.key === 'a' || e.key === 'A') this.selectAll();
     else if (e.key === 's' || e.key === 'S') this.order({ stop: true });
     else if (forms[e.key] && this.sel.size) this.setForm(forms[e.key]);

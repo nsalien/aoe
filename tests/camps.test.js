@@ -7,6 +7,7 @@ import { handle } from '../functions/lib/routes.js';
 import { resolveBattle, slowestSpeed } from '../public/shared/battle.js';
 import { CAMP, RES, UNITS, GATHER_RATE, campNow, campUnits, campLoot, campBaseDef, roverGrowth, bountyOf, unitValue } from '../public/shared/rules.js';
 import { generateTerrain, campSpot, isBuildable } from '../public/shared/worldgen.js';
+import { FB } from '../public/shared/fieldbattle.js';
 
 const DAY = 86400000;
 const sum = (r) => RES.reduce((a, k) => a + (r[k] || 0), 0);
@@ -279,7 +280,7 @@ test('roverskamp: een live slag tegen rovers (zelf besturen) gebruikt het gegroe
   const grown = campNow(1, { born: now - 2 * DAY }, Date.now(), 1);
   assert.deepEqual(live.meta.defInit.camp, grown.units, 'het slagveld heeft het gegroeide kamp');
   // niemand kijkt nog: de server rekent de rest uit
-  sql('UPDATE battles SET updated_at = ?', Date.now() - 60000);
+  sql('UPDATE battles SET updated_at = ?', Date.now() - FB.staleMs - 1000);
   sql('UPDATE players SET last_seen = 0');
   await call('GET', '/state', null, c.cookie);
   assert.equal(one('SELECT status FROM battles WHERE id = ?', bt.id).status, 'done');

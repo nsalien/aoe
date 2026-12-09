@@ -698,8 +698,14 @@ export function freshCampState(now) {
 
 // ---------- veldslagen die je zelf kan besturen ----------
 
-const ONLINE_MS = 90000;
+// 'online' = een verzoek in de laatste 150 s. players.last_seen wordt hooguit elke minuut bijgewerkt en de browser peilt
+// om de 20 s: zo kan de bewaarde tijd tot ±80 s oud zijn bij iemand die gewoon kijkt. Met 90 s (vroeger) volstond één
+// trage of mislukte peiling om iemand die het spel open had als afwezig te zien: zijn slag werd dan zonder vragen
+// automatisch uitgerekend.
+const ONLINE_MS = 150000;
 export const isOnline = (row, now) => !!row && row.last_seen > now - ONLINE_MS;
+// een leger dat al langer dan dit aankwam (pas laat verwerkt), vecht meteen automatisch: geen keuze meer
+const LATE_MS = 90000;
 
 // Aanval komt aan: als de aanvaller of verdediger online is, krijgen ze even de keuze.
 async function maybeOfferBattle(db, world, m, now) {
@@ -724,7 +730,7 @@ async function maybeOfferBattle(db, world, m, now) {
   }
   const attOn = isOnline(att, now);
   if (!attOn && !defOn) return false;
-  if (now - m.arrive_at > ONLINE_MS) return false; // al lang aangekomen: gewoon automatisch
+  if (now - m.arrive_at > LATE_MS) return false; // al lang aangekomen: gewoon automatisch
   // vooraf gekozen (tijdens de aftelling): automatisch en de verdediger is er niet → meteen uitrekenen
   const pref = attOn && (m.pref_mode === 'manual' || m.pref_mode === 'auto') ? m.pref_mode : null;
   if (pref === 'auto' && !defOn) return false;
@@ -791,7 +797,7 @@ async function scoutClash(db, A, I, t) {
 
 // iemand is online: eerst kiezen tussen zelf besturen of automatisch (zoals bij een aanval op een stad)
 async function maybeOfferField(db, world, A, I, now) {
-  if (now - I.arrive_at > ONLINE_MS) return false; // al lang voorbij: gewoon automatisch
+  if (now - I.arrive_at > LATE_MS) return false; // al lang voorbij: gewoon automatisch
   const att = await db.prepare('SELECT last_seen FROM players WHERE id = ?').bind(A.player_id).first();
   const def = await db.prepare('SELECT t.name, p.last_seen FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?').bind(I.from_town).first();
   if (!def || (!isOnline(att, now) && !isOnline(def, now))) return false;

@@ -198,8 +198,8 @@ test('vriendschappelijk: weigeren, intrekken, verlopen; de computer verdedigt; e
   assert.equal(r.data.battle.defMode, 'manual', 'Anna daagde uit: ook offline blijft het haar slag');
   assert.deepEqual(r.data.battle.state.ai, [true, false]);
   assert.deepEqual(r.data.battle.state.wait, [false, true]);
-  // niemand kijkt (Bert liet de computer spelen): zolang de slag op Anna wacht, wordt ze niet na 30 s al afgerond
-  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - 60000, bid);
+  // niemand kijkt (Bert liet de computer spelen): zolang de slag op Anna wacht, wordt ze niet na FB.staleMs al afgerond
+  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - FB.staleMs - 1000, bid);
   await call('GET', '/state', null, P.Cas);
   assert.equal(one('SELECT status FROM battles WHERE id = ?', bid).status, 'live');
   // Bert kijkt na de wachttijd: de computer neemt de troepen van Anna over
@@ -216,7 +216,7 @@ test('vriendschappelijk: weigeren, intrekken, verlopen; de computer verdedigt; e
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.battle.defMode, 'manual');
   // niemand kijkt nog: de server rekent de rest automatisch uit
-  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - 60000, bid);
+  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - FB.staleMs - 1000, bid);
   await call('GET', '/state', null, P.Cas);
   const done = one('SELECT status, result FROM battles WHERE id = ?', bid);
   assert.equal(done.status, 'done');
@@ -272,11 +272,11 @@ test('vriendschappelijk: de slag wacht op de uitdager; niet wachten; wie nog nie
   // Anna komt toch nog: ze neemt het over
   r = await call('POST', '/battle/mode', { id: bid, mode: 'manual' }, P.Anna);
   assert.equal(r.data.battle.attMode, 'manual');
-  // een slag die niet (meer) wacht: na 30 s zonder kijkers automatisch afgerond
+  // een slag die niet (meer) wacht: na FB.staleMs zonder kijkers automatisch afgerond
   const row = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bid).state);
   stepTo(row, row.t + 5 * FB.tick);
   assert.equal(row.wait, undefined);
-  sql('UPDATE battles SET state = ?, updated_at = ? WHERE id = ?', JSON.stringify(row), Date.now() - 60000, bid);
+  sql('UPDATE battles SET state = ?, updated_at = ? WHERE id = ?', JSON.stringify(row), Date.now() - FB.staleMs - 1000, bid);
   await call('GET', '/state', null, P.Cas);
   assert.equal(one('SELECT status FROM battles WHERE id = ?', bid).status, 'done');
 

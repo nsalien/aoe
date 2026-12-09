@@ -424,6 +424,8 @@ function applyState(data, first = false) {
 const knownBattles = new Map();
 // zit je in een echte slag? (een replay bekijken telt niet: een aanval die binnenkomt, verschijnt er gewoon boven)
 const inLiveBattle = () => !!(battle && battle.open && !battle.rp);
+// zit je in een slag die echt telt? (een oefenslag of vriendschappelijke slag mag een echte keuze niet tegenhouden)
+const inRealBattle = () => inLiveBattle() && !(battle.b && (battle.b.kind === 'practice' || battle.b.kind === 'friendly'));
 const askedBattles = new Set();
 
 function battleView() {
@@ -480,7 +482,8 @@ function handleBattles(data, first) {
     if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
     if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
     else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
-    if (b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inLiveBattle()) { askedBattles.add(b.id); showAsk(b); }
+    // ook boven een oefenslag of vriendschappelijke slag: een echte aanval gaat voor
+    if (b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inRealBattle()) { askedBattles.add(b.id); showAsk(b); }
     // de tegenpartij koos om zelf te besturen: bekijk of neem alsnog het bevel over
     if (b.status === 'live' && prev && prev !== 'live' && mine !== 'manual' && !inLiveBattle()) {
       toast(`De slag bij ${b.title} is begonnen. Klik bovenaan om mee te kijken.`, '', 'swords');
@@ -606,7 +609,13 @@ async function chooseBattle(id, mode) {
     else if (r.battle.status === 'done') { toast(r.battle.result && r.battle.result.attWins === (r.battle.role === 'att') ? 'Gewonnen! Bekijk het rapport.' : 'De slag is uitgevochten. Bekijk het rapport.', '', 'scroll'); refresh(); }
     else toast('Je troepen vechten de slag zelf uit.', '', 'hourglass');
     poll();
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) {
+    toast(e.message, 'err');
+    // het keuzevenster terug (anders zit je zonder keuze tot de tijd om is); daarna blijft de balk bovenaan
+    const b = (app.data.battles || []).find((x) => x.id === id && x.status === 'choose');
+    if (b && b.chooseUntil > app.now() + 2000) showAsk(b);
+    refresh();
+  }
 }
 
 document.addEventListener('click', (e) => {
@@ -618,6 +627,11 @@ document.addEventListener('click', (e) => {
     else { hideAsk(); toast('Je soldaten, muur en torens vechten de overval automatisch uit.', '', 'hourglass'); }
   }
 });
+
+// een echte slag (geen vriendschappelijke uitdaging) waarin jij nog moet kiezen: zelf besturen of automatisch
+function pendingChoice() {
+  return (app.data.battles || []).find((b) => b.status === 'choose' && b.kind !== 'friendly' && !(b.role === 'att' ? b.attMode : b.defMode) && b.chooseUntil > app.now());
+}
 
 function activeBattle() {
   return (app.data.battles || []).find((b) => b.status === 'live' || (b.status === 'choose' && (b.role === 'att' ? b.attMode : b.defMode)));
@@ -841,12 +855,21 @@ function renderPhase() {
 
 function renderAlert() {
   const el = $('#alert');
+  // een slag wacht op jouw keuze (zelf besturen of automatisch): via de balk komt het venster altijd terug
+  const pc = pendingChoice();
+  if (pc) {
+    el.hidden = false;
+    el.dataset.action = 'battleAsk';
+    el.dataset.id = pc.id;
+    setHTML(el, `${UI.icon('swords')}<span class="at">Veldslag bij ${UI.esc(pc.title)}</span><b class="ago">kies nu · <span data-end="${pc.chooseUntil}">${fmtDuration(pc.chooseUntil - app.now())}</span></b>`);
+    return;
+  }
   const lb = activeBattle();
   if (lb) {
     el.hidden = false;
     el.dataset.action = 'battleGo';
     el.dataset.id = lb.id;
-    setHTML(el, `${UI.icon('swords')} ${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''} — bekijken`);
+    setHTML(el, `${UI.icon('swords')}<span class="at">${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''}</span><b class="ago">bekijken</b>`);
     return;
   }
   const hostile = app.data.marches.filter((m) => !m.ally && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
@@ -855,7 +878,7 @@ function renderAlert() {
   if (raid) {
     el.hidden = false;
     el.dataset.action = 'raidAsk';
-    setHTML(el, `${UI.icon('swords')} ${raid.n} barbaren vallen aan! Kies binnen <span data-end="${raid.at}">${fmtDuration(raid.at - app.now())}</span>`);
+    setHTML(el, `${UI.icon('swords')}<span class="at">${raid.n} barbaren vallen aan!</span><b class="ago">kies · <span data-end="${raid.at}">${fmtDuration(raid.at - app.now())}</span></b>`);
     return;
   }
   // een clanlid daagt je uit (een echte aanval gaat voor)
@@ -864,7 +887,7 @@ function renderAlert() {
     el.hidden = false;
     el.dataset.action = 'friendlyShow';
     el.dataset.id = fr.id;
-    setHTML(el, `${UI.icon('swords')} Uitdaging van ${UI.esc(fr.role === 'att' ? fr.defName : fr.attName)} — antwoorden · <span data-end="${fr.chooseUntil}">${fmtDuration(fr.chooseUntil - app.now())}</span>`);
+    setHTML(el, `${UI.icon('swords')}<span class="at">Uitdaging van ${UI.esc(fr.role === 'att' ? fr.defName : fr.attName)}</span><b class="ago">antwoorden · <span data-end="${fr.chooseUntil}">${fmtDuration(fr.chooseUntil - app.now())}</span></b>`);
     return;
   }
   if (!hostile.length) { el.hidden = true; return; }
@@ -872,7 +895,7 @@ function renderAlert() {
   el.hidden = false;
   el.dataset.action = 'alertGo';
   el.dataset.x = m.to.x; el.dataset.y = m.to.y;
-  setHTML(el, `${UI.icon('bell')} ${m.betray ? `Verraad door ${UI.esc(m.player)}! ` : ''}${m.kind === 'scout' ? 'Verkenners' : 'Aanval'} op ${UI.esc(m.to.name)} over <span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span>${hostile.length > 1 ? ` (+${hostile.length - 1})` : ''}`);
+  setHTML(el, `${UI.icon('bell')}<span class="at">${m.betray ? `Verraad door ${UI.esc(m.player)}! ` : ''}${m.kind === 'scout' ? 'Verkenners' : 'Aanval'} op ${UI.esc(m.to.name)}</span><b class="ago">over <span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span>${hostile.length > 1 ? ` (+${hostile.length - 1})` : ''}</b>`);
 }
 
 // trekken de barbaren naar je dorp (en heb je nog niet gekozen om zelf te verdedigen)? { start, at, n } of null
@@ -2183,6 +2206,10 @@ const actions = {
     if (t) { world.selected = { kind: 'town', obj: t }; renderPanel(); }
   },
   battleGo(el) { openBattle(Number(el.dataset.id)); },
+  battleAsk(el) {
+    const b = (app.data.battles || []).find((x) => x.id === Number(el.dataset.id) && x.status === 'choose');
+    if (b) { askedBattles.add(b.id); showAsk(b); } else refresh();
+  },
   friendlyChallenge(el) { challengeFriendly(Number(el.dataset.id), el.dataset.role, el); },
   friendlyAnswer(el) { answerFriendly(Number(el.dataset.id), !!el.dataset.accept, el.dataset.mode || null); },
   friendlyLater() { hideAsk(); toast('Antwoorden kan later via de balk bovenaan of in het Team-venster.', '', 'swords'); },
