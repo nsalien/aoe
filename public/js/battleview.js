@@ -4,7 +4,7 @@
 // Je bestuurt regimenten (zoals in Rome: Total War). Kiezen gaat zoals in je stad: 1 tik op een soldaat = enkel die troep
 // (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
-import { UNITS } from '../shared/rules.js';
+import { UNITS, FRIENDLY } from '../shared/rules.js';
 import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
@@ -103,6 +103,13 @@ export class BattleView {
 
   get open() { return !this.root.hidden; }
   get side() { return this.b && this.b.role === 'def' ? 1 : 0; }
+  // vriendschappelijke slag: de naam van je clanlid als de slag nog op hem wacht (anders null)
+  get away() {
+    const st = this.state;
+    if (!st || !st.wait || !st.wait[1 - this.side] || st.phase !== 'deploy' || !this.b || this.b.status !== 'live') return null;
+    const info = st.meta && (this.side ? st.meta.att : st.meta.def);
+    return (info && info.name) || 'je clanlid';
+  }
   get manual() { return !!this.b && (this.b.role === 'att' ? this.b.attMode : this.b.defMode) === 'manual'; }
 
   show(id, battle = null) {
@@ -340,6 +347,16 @@ export class BattleView {
       .catch((e) => this.o.toast(e.message, 'err'));
   }
 
+  // vriendschappelijke slag: niet langer wachten op je clanlid, de computer leidt zijn troepen
+  async noWait() {
+    const who = this.away;
+    if (!who || !confirm(`Niet langer wachten? De computer leidt dan de troepen van ${who}. ${who} kan het in de slag nog overnemen.`)) return;
+    try {
+      const r = await this.o.post('/friendly/nowait', { id: this.id });
+      this.apply(r.battle);
+    } catch (e) { this.o.toast(e.message, 'err'); }
+  }
+
   async setMode(mode) {
     try {
       const r = await this.o.post('/battle/mode', { id: this.id, mode, have: this.have });
@@ -382,7 +399,8 @@ export class BattleView {
         ? 'Wil je je troepen terugtrekken? De overlevenden keren naar huis, maar het vijandelijke leger trekt verder naar je stad. Je troepen zagen het vijandelijke leger maar vluchtig.'
         : 'Wil je je troepen terugtrekken? De overlevenden keren naar huis terug.';
       if (confirm(msg)) this.order({ retreat: true });
-    } else if (a === 'manual') this.setMode('manual');
+    } else if (a === 'nowait') this.noWait();
+    else if (a === 'manual') this.setMode('manual');
     else if (a === 'auto') this.setMode('auto');
     else if (a === 'focus') { if (this.state) this.view.focus(this.state); }
     else if (a === 'reports') { this.close(); this.o.openReports(); }
@@ -612,7 +630,12 @@ export class BattleView {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${mmss(battleTime(st))}${st.over != null ? ' · voorbij' : ''}</span>
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
     } else if (b.status === 'choose' || !st) mid = `<b>${T}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
-    else if (st.phase === 'deploy' && b.status !== 'done') {
+    else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {
+      // vriendschappelijk: je clanlid zit nog niet in de slag; daarna leidt de computer zijn troepen
+      const who = esc(this.away);
+      mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Wachten op ${who}… ${mmss(FRIENDLY.waitMs - (this.o.now() - st.t0))}</span>
+        <span class="bt-mode">De opstelling begint zodra ${who} er is</span>`;
+    } else if (st.phase === 'deploy' && b.status !== 'done') {
       const waiting = st.ready[this.side] && !st.ready[1 - this.side];
       mid = `<b>${T}</b><span class="bt-clock">${icon('flag')} Opstelling ${mmss(deployLeft(st))}</span>
         <span class="bt-mode">${waiting ? 'Wachten op de tegenstander' : this.manual ? 'Zet je regimenten klaar' : 'Automatisch'}</span>`;
@@ -666,6 +689,7 @@ export class BattleView {
             ${this.sel.size ? `<button class="btn small" data-bact="done" title="Ze blijven staan waar ze staan">${icon('check')} Klaar</button>` : ''}
             <button class="btn small primary" data-bact="ready" ${st.ready[this.side] ? 'disabled' : ''}>${icon('flag')} ${st.ready[this.side] ? 'Startklaar' : 'Start de slag'}</button>
             <button class="btn small" data-bact="all">${icon('people')} Alles</button>
+            ${this.away ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
             <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
         } else {
@@ -682,6 +706,7 @@ export class BattleView {
       } else {
         html += `<div class="bt-cmds"><span class="small">De computer leidt je troepen.</span>
           <button class="btn small primary" data-bact="manual">${icon('flag')} Zelf besturen</button>
+          ${this.away ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
           <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
       }
     } else html += `<div class="bt-cmds"><button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
@@ -690,7 +715,9 @@ export class BattleView {
     let hint = '';
     if (this.hintMsg && this.hintMsg.until > now) hint = this.hintMsg.t;
     else if (st && b.status === 'live' && this.manual && this.lineOn) hint = 'Trek met je vinger een lijn waar ze moeten staan.';
-    else if (st && b.status === 'live' && this.manual && st.phase === 'deploy' && !st.ready[this.side]) {
+    else if (st && this.away && !this.sel.size) {
+      hint = `${this.away} zit nog niet in de slag (en kreeg een melding als die aanstaan). Stel intussen je troepen op: de opstelling begint zodra ${this.away} er is.`;
+    } else if (st && b.status === 'live' && this.manual && st.phase === 'deploy' && !st.ready[this.side]) {
       hint = this.sel.size ? (coarse() ? 'Tik in het gekleurde gebied waar ze moeten staan, of kies een formatie.' : 'Klik in het gekleurde gebied (of sleep met de rechtermuisknop een lijn) en kies een formatie.')
         : 'Opstelling: kies troepen (tik op een soldaat, een vaandel of een kaartje), zet ze in het gekleurde gebied en druk op Start.';
     } else if (st && b.status === 'live' && this.manual && st.phase === 'battle' && !this.sel.size && battleTime(st) < 25000) {

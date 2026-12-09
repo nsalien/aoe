@@ -510,8 +510,13 @@ function friendlyNews(b, prev, mine, first) {
     return;
   }
   if (b.status === 'live' && prev !== 'live') {
+    // zelf besturen: de slag opent (ze wacht op jou tot je er bent); leidt de computer je troepen (je koos dat, of je was er
+    // te lang niet), dan een seintje: overnemen kan in de slag
     if (mine === 'manual' && !inLiveBattle()) { closeModal(); openBattle(b.id); }
-    else if (prev === 'invite' && !first) toast(`${other} aanvaardde de uitdaging: de slag bij ${b.title} is bezig. Klik bovenaan om mee te ${mine === 'manual' ? 'doen' : 'kijken'}.`, '', 'swords');
+    else if (!prev || prev === 'invite') {
+      toast(mine === 'manual' ? `${other} aanvaardde de uitdaging: de slag bij ${b.title} wacht op jou. Klik bovenaan om mee te doen.`
+        : `De vriendschappelijke slag bij ${b.title} is bezig: de computer leidt je troepen. Klik bovenaan om mee te kijken of het over te nemen.`, '', 'swords');
+    }
     return;
   }
   if (b.status !== 'done' || !prev || prev === 'done' || !b.result || first) return;

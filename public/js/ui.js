@@ -6,7 +6,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
-  HILL,
+  HILL, FRIENDLY,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -2116,7 +2116,8 @@ function friendlyMemberHtml(team, m) {
   const myN = me ? troopCount(me.units) : 0; const hisN = troopCount(m.units);
   return `<details class="friendly"><summary>${icon('swords')} Vriendschappelijke slag…</summary>
     <p class="small muted" style="margin:4px 0 6px">Oefen een belegering met jullie legers van nu, in de echte stad van wie verdedigt (muren, poorten en torens).
-      Zonder gevolgen: niemand verliest troepen, grondstoffen of punten. ${esc(m.player)} moet eerst aanvaarden.</p>
+      Zonder gevolgen: niemand verliest troepen, grondstoffen of punten. ${esc(m.player)} moet eerst aanvaarden; jij bestuurt zelf
+      (ben je even weg, dan wacht de slag op jou).</p>
     <div class="actions wrapbtns">
       <button class="btn small" data-action="friendlyChallenge" data-id="${m.playerId}" data-role="att" ${myN ? '' : 'disabled title="Je hebt geen soldaten thuis"'}>${icon('swords')} Ik val ${esc(m.town)} aan</button>
       <button class="btn small" data-action="friendlyChallenge" data-id="${m.playerId}" data-role="def" ${hisN ? '' : `disabled title="${esc(m.player)} heeft geen soldaten thuis"`}>${icon('shield')} ${esc(m.player)} valt mij aan</button>
@@ -2395,6 +2396,8 @@ export function helpHtml(w, peaceEnd) {
     hoe groter en vaker de overvallen op je dorp. Een groot kamp verwoesten levert wel meer buit op.</p>
     <p><b>Oefenen:</b> op de wereldkaart start je een <b>oefenslag</b> van 30 tegen 30 tegen de computer. Met een clanlid speel je een
     <b>vriendschappelijke slag</b> (Team-venster, bij zijn naam): jullie echte legers, in de echte stad van wie verdedigt, zonder gevolgen.
+    Wie uitdaagt, bestuurt zelf; wie aanvaardt, kiest zelf besturen of de computer. De slag wacht tot jullie er allebei zijn
+    (wie uitdaagde, krijgt een melding; na ${Math.round(FRIENDLY.waitMs / 60000)} minuten of met <b>Niet wachten</b> leidt de computer zijn troepen, overnemen kan nog).
     Op het eindscherm zie je ook wat de automatische berekening had gezegd.</p>
     <h3>Overvallen op je dorp</h3>
     <p>Komen de barbaren je dorp overvallen, dan krijg je een melding (ook op je gsm, bij 'aanval op je stad'). Je hebt dan
