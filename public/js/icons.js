@@ -68,6 +68,8 @@ const P = {
   home: `<path d="M3.5 11.5L12 4l8.5 7.5" fill="none" ${S}/><path d="M5.5 10v10.5h13V10" fill="#ead9b3" ${S}/><path d="M10 20.5v-5h4v5z" fill="#8b5a2b" ${S}/>`,
   plus: `<path d="M12 5v14M5 12h14" stroke="${O}" stroke-width="2.4" stroke-linecap="round"/>`,
   minus: `<path d="M5 12h14" stroke="${O}" stroke-width="2.4" stroke-linecap="round"/>`,
+  // overzicht: vier hoekjes naar buiten (alles in beeld)
+  expand: `<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="${O}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 4.5l5 5M19.5 4.5l-5 5M4.5 19.5l5-5M19.5 19.5l-5-5" stroke="${O}" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>`,
   close: `<path d="M6 6l12 12M18 6L6 18" stroke="${O}" stroke-width="2.2" stroke-linecap="round"/>`,
   // vinkje (in orde) en kruisje (ontbreekt) voor lijstjes met voorwaarden
   check: `<circle cx="12" cy="12" r="9" fill="#4c9f45" ${S}/><path d="M7.5 12.3l3 3 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,

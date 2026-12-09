@@ -79,15 +79,42 @@ export class SiegeView extends TownView {
     this.stumps = [];
   }
 
-  // camera op je eigen troepen (en een beetje richting de stad)
-  focus(st) {
+  // camera op je eigen troepen (en een beetje richting de stad). keepZoom = enkel verschuiven (knop 'Naar je troepen').
+  // Begin-zoom volgens het scherm: een gsm liggend heeft maar ±250 px hoogte, daar start je verder uitgezoomd.
+  focus(st, keepZoom = false) {
     const mine = st.units.filter((u) => u.s === this.bv.side && u.hp > 0 && mobile(u));
     const c = mine.length ? { x: mine.reduce((a, u) => a + u.x, 0) / mine.length, y: mine.reduce((a, u) => a + u.y, 0) / mine.length } : st.plaza;
     const f = this.bv.side === 0 ? 0.35 : 0;
     const p = toWorld(c.x + (st.plaza.x - c.x) * f, c.y + (st.plaza.y - c.y) * f);
     this.cam.resize();
-    this.cam.zoom = this.cam.w < 700 ? 0.8 : 1.05;
+    this.fitLimits(st);
+    if (!keepZoom) this.cam.zoom = Math.max(this.cam.minZoom, this.cam.h < 420 ? 0.6 : this.cam.w < 700 ? 0.8 : 1.05);
     this.cam.x = p.x; this.cam.y = p.y - 20;
+    this.cam.clamp();
+  }
+
+  // zo ver mag je uitzoomen: tot het hele slagveld in beeld past (op een klein scherm verder dan in de stad)
+  fitZoom(st) {
+    const b = st.box;
+    const w = (b.w + b.h) * (A.TW / 2); const h = (b.w + b.h) * (A.TH / 2) + 60;
+    return Math.min(this.cam.w / w, this.cam.h / h);
+  }
+
+  fitLimits(st) {
+    if (!st || !st.box || !this.cam.w) return;
+    this.cam.minZoom = Math.max(0.2, Math.min(0.38, this.fitZoom(st)));
+    if (this.cam.zoom < this.cam.minZoom) this.cam.zoom = this.cam.minZoom;
+  }
+
+  // overzicht: het hele slagveld in beeld
+  fitAll(st) {
+    const b = st.box;
+    this.cam.resize();
+    this.fitLimits(st);
+    const c = toWorld(b.x0 + b.w / 2, b.y0 + b.h / 2);
+    this.cam.movedAt = performance.now();
+    this.cam.zoom = Math.max(this.cam.minZoom, Math.min(this.cam.maxZoom, this.fitZoom(st)));
+    this.cam.x = c.x; this.cam.y = c.y - 20;
     this.cam.clamp();
   }
 

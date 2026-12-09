@@ -115,6 +115,12 @@ export class Camera {
       c.setPointerCapture(e.pointerId);
       const p = this._pos(e);
       this.lastType = e.pointerType;
+      // een tweede vinger terwijl er een lijn getrokken wordt (lijnstand op een gsm): dat is knijpen, geen lijn
+      if (this.rdrag && !this.rdrag.right && e.pointerType !== 'mouse' && this.rdrag.id !== e.pointerId) {
+        const r = this.rdrag; this.rdrag = null;
+        this.onRightDrag('cancel', r.sx, r.sy, r.x ?? r.sx, r.y ?? r.sy);
+        this.pointers.set(r.id, { x: r.x ?? r.sx, y: r.y ?? r.sy, sx: r.sx, sy: r.sy, touch: true });
+      }
       // lijn trekken: rechtermuisknop, of één vinger/linkerknop in de lijnstand
       if (this.onRightDrag && !this.rdrag && this.pointers.size === 0 && (e.button === 2 || (this.lineMode && e.button === 0))) {
         this.rdrag = { id: e.pointerId, sx: p.x, sy: p.y, moved: false, right: e.button === 2 };
@@ -148,6 +154,7 @@ export class Camera {
       const p = this._pos(e);
       if (this.rdrag && this.rdrag.id === e.pointerId) {
         const r = this.rdrag;
+        r.x = p.x; r.y = p.y;
         if (!r.moved && Math.hypot(p.x - r.sx, p.y - r.sy) > 8) r.moved = true;
         if (r.moved) this.onRightDrag('move', r.sx, r.sy, p.x, p.y);
         return;
