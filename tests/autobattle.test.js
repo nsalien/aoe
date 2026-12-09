@@ -7,7 +7,7 @@ import { handle } from '../functions/lib/routes.js';
 import { restCtx } from '../functions/lib/game.js';
 import { resolveBattle, fateOf } from '../public/shared/battle.js';
 import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
-import { campBaseDef } from '../public/shared/rules.js';
+import { campBaseDef, campNow } from '../public/shared/rules.js';
 import { tileIndex } from '../public/shared/territory.js';
 import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
 
@@ -140,10 +140,14 @@ test('automatisch: wie een live slag verlaat, krijgt de rest uitgerekend mét to
   await call('GET', '/state', null, c.cookie);
   const crep = JSON.parse(one("SELECT data FROM reports WHERE kind = 'attack' ORDER BY id DESC LIMIT 1").data);
   assert.equal(crep.camp, true);
-  const cu = JSON.parse(camp.state).units;
-  const want = resolveBattle({ attUnits: { sword: 30 }, attTech: { warcry: 1 }, baseDef: campBaseDef(camp.level), groups: [{ key: 'camp', units: cu }] });
+  // het kamp zoals het was bij aankomst (het groeit met de tijd)
+  const cn = campNow(camp.level, JSON.parse(camp.state), Date.now() - 1000, 1);
+  const cu = cn.units;
+  assert.deepEqual(crep.defUnits, cu);
+  const want = resolveBattle({ attUnits: { sword: 30 }, attTech: { warcry: 1 }, baseDef: cn.def, groups: [{ key: 'camp', units: cu }] });
   assert.equal(crep.A, want.A, 'aanvalskracht met onderzoek');
-  assert.ok(crep.A > resolveBattle({ attUnits: { sword: 30 }, baseDef: campBaseDef(camp.level), groups: [{ key: 'camp', units: cu }] }).A);
+  assert.equal(crep.D, want.D);
+  assert.ok(crep.A > resolveBattle({ attUnits: { sword: 30 }, baseDef: cn.def, groups: [{ key: 'camp', units: cu }] }).A);
 });
 
 test('computer: na een bres rijden rammen niet tussen de verdedigers door naar het plein (geen lokaas)', () => {

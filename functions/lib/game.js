@@ -1,7 +1,7 @@
 // Server-side spelmotor: laden/bewaren van steden, legers verwerken, gevechten.
 import {
   advance, addResources, addUnits, bLevel, totalVillagers, protectAmount, GameError, ensureTerritory,
-  towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense,
+  towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense, townScore,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import { finishFriendly, expireFriendly } from './friendly.js';
@@ -14,8 +14,9 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, CAMP, campUnits, campLoot, campBaseDef, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH,
 } from '../../public/shared/rules.js';
+import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
 export class ConflictError extends Error {}
 
@@ -502,41 +503,103 @@ async function attackTown(db, world, m, t, override = null) {
   return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost, loot, bounty, replay: data.replay || null };
 }
 
-function freshCamp(level) {
-  return { units: campUnits(level), res: campLoot(level), refresh_at: 0 };
-}
+// ---------- roverskampen ----------
+// Een kamp groeit met de tijd (campNow in rules.js). Wie het verslaat, neemt de hele schat mee; het kamp verdwijnt en
+// elders verschijnt meteen een nieuw kamp van hetzelfde niveau (spawnCamp). Een afgeslagen aanval: de rovers vullen hun
+// rangen weer aan (state.hurt) en houden de uitrusting van de gesneuvelde aanvallers (state.extra, bij de buit).
 
-async function loadCamp(db, id, t) {
+const campName = (c) => `Roverskamp (niveau ${c.level})`;
+// voor rapporten: hoe oud (speldagen) en hoe gegroeid het kamp was
+const roverInfo = (g) => ({ days: Math.round(g.days * 10) / 10, troops: Math.round(g.troops * 100) / 100, loot: Math.round(g.loot * 100) / 100 });
+
+// het kamp zoals het nu is (c.now = troepen, buit, verdediging en groei), of null als het er niet (meer) is
+async function loadCamp(db, world, id, t) {
   const c = await db.prepare('SELECT * FROM camps WHERE id = ?').bind(id).first();
   if (!c) return null;
   c.state = JSON.parse(c.state);
-  if (c.state.refresh_at && t >= c.state.refresh_at) c.state = freshCamp(c.level);
+  if (c.state.dead) return null;
+  c.now = campNow(c.level, c.state, t, world.speed);
   return c;
 }
 
+// Nieuwe rovers slaan hun tenten op: een willekeurige plek (campSpot), zelfde niveau. Eerst het nieuwe kamp, dan pas het oude
+// weg: zo krijgt het nieuwe altijd een hoger id en verwijst een oud id (in een mars of rapport) nooit naar een ander kamp.
+export async function spawnCamp(db, world, level, t, oldId = 0) {
+  const towns = (await db.prepare('SELECT x, y, state FROM towns').all()).results.map((r) => {
+    let score = 0;
+    try { score = townScore(JSON.parse(r.state)); } catch { /* lege of kapotte staat: telt als zwak */ }
+    return { x: r.x, y: r.y, score };
+  });
+  // andere kampen (k = 0) en de heuvelstad (k = 1) in één query
+  const near = (await db.prepare("SELECT x, y, 0 AS k FROM camps WHERE id != ? UNION ALL SELECT x, y, 1 AS k FROM hills WHERE status = 'active'")
+    .bind(oldId).all()).results;
+  const terrain = generateTerrain(world.seed, world.size);
+  const spot = campSpot({ terrain, size: world.size, level, towns, camps: near.filter((p) => !p.k), hills: near.filter((p) => p.k) });
+  if (!spot) return null;
+  // in deze volgorde (een batch telt als één query)
+  const ins = db.prepare('INSERT INTO camps (x, y, level, state) VALUES (?, ?, ?, ?)').bind(spot.x, spot.y, level, JSON.stringify({ born: t }));
+  await db.batch(oldId ? [ins, db.prepare('DELETE FROM camps WHERE id = ?').bind(oldId)] : [ins]);
+  return { x: spot.x, y: spot.y, level };
+}
+
+// legers die nog naar een verslagen kamp onderweg zijn, keren meteen om (met een rapport)
+async function campGoneTurnBack(db, c, t, winner) {
+  const rows = (await db.prepare("SELECT id, player_id, kind, depart_at, arrive_at FROM marches WHERE target_kind = 'camp' AND target_id = ? AND status = 'out' AND arrive_at > ?")
+    .bind(c.id, t).all()).results;
+  for (const A of rows) {
+    const total = Math.max(1, A.arrive_at - A.depart_at);
+    const f = Math.min(1, Math.max(0, (t - A.depart_at) / total));
+    const r = await db.prepare("UPDATE marches SET status = 'back', depart_at = ?, arrive_at = ?, lock_until = 0 WHERE id = ? AND status = 'out'")
+      .bind(t - Math.round((1 - f) * total), t + Math.max(1000, Math.round(f * total)), A.id).run();
+    if (r.meta.changes) await campGoneReport(db, A.player_id, t, c, A.kind, winner, true);
+  }
+}
+
+async function campGoneReport(db, playerId, t, c, kind, winner, early) {
+  await addReport(db, playerId, t, kind === 'scout' ? 'scout' : 'attack', `${c ? campName(c) : 'Roverskamp'} verdwenen`, {
+    type: 'campgone', winner: winner || null, early: !!early, scout: kind === 'scout',
+  });
+}
+
 async function attackCamp(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, age: attAge, civ: civA } = await participants(db, m);
+  const { attacker, smithy, tech, civ: civA } = await participants(db, m);
   for (let i = 0; i < 4; i++) {
-    const c = await loadCamp(db, m.target_id, t);
-    if (!c) { await sendBack(db, m, m.units, {}, t); return; }
-    const groups = [{ key: 'camp', units: { ...c.state.units } }];
+    const c = await loadCamp(db, world, m.target_id, t);
+    if (!c) {
+      // iemand anders was je voor: je leger keert ongedeerd terug
+      await sendBack(db, m, m.units, {}, t);
+      await campGoneReport(db, m.player_id, t, null, m.kind, null, false);
+      return null;
+    }
+    const cn = c.now;
+    const groups = [{ key: 'camp', units: { ...cn.units } }];
     // het onderzoek van de aanvaller telt ook tegen rovers (zoals in de live slag)
-    const ctx = { attSmithy: smithy, baseDef: campBaseDef(c.level), attTech: tech };
+    const ctx = { attSmithy: smithy, baseDef: cn.def, attTech: tech };
     const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
     let loot = { food: 0, wood: 0, stone: 0, gold: 0 };
-    c.state.units = b.groupsLeft[0].units;
-    const bounty = b.attWins ? bountyOf(b.groupsLost[0].units) : null;
+    let bounty = null;
     if (b.attWins) {
-      loot = computeLoot(c.state.res, carryCapacity(b.attLeft, attAge));
-      for (const r of RES) c.state.res[r] -= loot[r];
+      // de hele schat gaat mee, op de karren van de rovers; het kamp verdwijnt
+      loot = { ...cn.res };
+      bounty = bountyOf(b.groupsLost[0].units);
+      const r = await db.prepare('UPDATE camps SET state = ?, version = version + 1 WHERE id = ? AND version = ?')
+        .bind(JSON.stringify({ dead: t, by: m.player_id }), c.id, c.version).run();
+      if (!r.meta.changes) continue;
+    } else {
+      // de rovers houden stand: wie overbleef, vult de rangen weer aan; de uitrusting van de gesneuvelde aanvallers is voor hen
+      const st = { ...c.state, hurt: { at: t, units: b.groupsLeft[0].units }, extra: plusRes(c.state.extra || {}, bountyOf(b.attLost)) };
+      const r = await db.prepare('UPDATE camps SET state = ?, version = version + 1 WHERE id = ? AND version = ?')
+        .bind(JSON.stringify(st), c.id, c.version).run();
+      if (!r.meta.changes) continue;
     }
-    if (!c.state.refresh_at) c.state.refresh_at = t + Math.round(CAMP.respawnHours * 3600000 / world.speed);
-    const r = await db.prepare('UPDATE camps SET state = ?, version = version + 1 WHERE id = ? AND version = ?')
-      .bind(JSON.stringify(c.state), c.id, c.version).run();
-    if (!r.meta.changes) continue;
     await sendBack(db, m, b.attLeft, bounty ? plusRes(loot, bounty) : loot, t);
     await addKillPts(db, m.player_id, unitValue(b.groupsLost[0].units) / WAR.campKillPts);
-    const name = `Roverskamp (niveau ${c.level})`;
+    let spawn = null;
+    if (b.attWins) {
+      spawn = await spawnCamp(db, world, c.level, t, c.id);
+      await campGoneTurnBack(db, c, t, attacker ? attacker.name : null);
+    }
+    const name = campName(c);
     const replay = !override && attacker && !attacker.bot ? await saveReplay(db, {
       v: 1, kind: 'camp', title: name, attP: m.player_id, level: c.level, campSeed: 50000 + c.id,
       att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })), smithyA: smithy, techA: tech || null, dir: marchDir(m), civA,
@@ -550,6 +613,8 @@ async function attackCamp(db, world, m, t, override = null) {
       defender: { name: 'Rovers', town: name },
       attUnits: m.units, attLost: b.attLost, defUnits: groups[0].units, defLost: b.groupsLost[0].units, loot, bounty,
       wallDamage: 0, monumentDamage: 0, supporters: [], live: !!(override && override.live), replay,
+      // hoe oud en hoe gegroeid het kamp was, en waar de volgende rovers opdoken
+      rovers: { ...roverInfo(cn.grow), spawn },
     });
     return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty, replay };
   }
@@ -557,14 +622,19 @@ async function attackCamp(db, world, m, t, override = null) {
 }
 
 async function scoutCamp(db, world, m, t) {
-  const c = await loadCamp(db, m.target_id, t);
-  if (!c) { await sendBack(db, m, m.units, {}, t); return; }
-  const r = resolveScouting(m.units.scout || 0, c.state.units.scout || 0);
-  const name = `Roverskamp (niveau ${c.level})`;
+  const c = await loadCamp(db, world, m.target_id, t);
+  if (!c) {
+    await sendBack(db, m, m.units, {}, t);
+    await campGoneReport(db, m.player_id, t, null, 'scout', null, false);
+    return;
+  }
+  const r = resolveScouting(m.units.scout || 0, c.now.units.scout || 0);
+  const name = campName(c);
   await sendBack(db, m, { scout: r.left }, {}, t);
   await addReport(db, m.player_id, t, 'scout', r.success ? `Verkenning van ${name}` : `Verkenners gevangen bij ${name}`, {
     type: 'scout', success: r.success, target: name, sent: m.units.scout || 0, left: r.left,
-    units: r.success ? c.state.units : null, res: r.success ? floorRes(c.state.res) : null,
+    units: r.success ? c.now.units : null, res: r.success ? floorRes(c.now.res) : null,
+    rovers: r.success ? { ...roverInfo(c.now.grow), healAt: c.now.healAt } : null,
   });
 }
 
@@ -620,8 +690,9 @@ export async function awayPop(db, playerId) {
   return (await awayInfo(db, playerId)).pop;
 }
 
-export function freshCampState(level) {
-  return freshCamp(level);
+// een nieuw roverskamp (bij het maken van een wereld)
+export function freshCampState(now) {
+  return { born: now };
 }
 
 
@@ -647,8 +718,9 @@ async function maybeOfferBattle(db, world, m, now) {
       if (d) { defPlayer = d.id; defOn = isOnline(d, now); }
     }
   } else {
-    const c = await db.prepare('SELECT level FROM camps WHERE id = ?').bind(m.target_id).first();
-    title = `Roverskamp (niveau ${c ? c.level : '?'})`;
+    const c = await loadCamp(db, world, m.target_id, now);
+    if (!c) return false; // het kamp is er niet meer: meteen afhandelen (het leger keert terug)
+    title = campName(c);
   }
   const attOn = isOnline(att, now);
   if (!attOn && !defOn) return false;
@@ -925,9 +997,9 @@ async function startBattle(db, world, b, now) {
       techA, techD: (ds && ds.tech) || null, campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
     };
   } else {
-    const c = await loadCamp(db, b.target_id, now);
+    const c = await loadCamp(db, world, b.target_id, now);
     if (!c) return autoBattle(db, world, b, now);
-    setup = { kind: 'camp', att: m.units, defGroups: [{ key: 'camp', units: { ...c.state.units } }], smithyA, techA, civA, level: c.level, campSeed: 50000 + c.id, view: { seed: 50000 + c.id, camp: true } };
+    setup = { kind: 'camp', att: m.units, defGroups: [{ key: 'camp', units: { ...c.now.units } }], smithyA, techA, civA, level: c.level, campSeed: 50000 + c.id, view: { seed: 50000 + c.id, camp: true } };
   }
   // de aanvaller komt uit de richting van zijn eigen stad
   const dir = { x: (m.from_x ?? m.to_x) - m.to_x, y: (m.from_y ?? m.to_y) - m.to_y };

@@ -473,8 +473,28 @@ export const COMBAT = {
   maxWallDamage: 2,
 };
 
+// Roverskampen op de wereldkaart (functions/lib/game.js: attackCamp, spawnCamp). Een verslagen kamp verdwijnt van de kaart en
+// meteen slaan elders nieuwe rovers (van hetzelfde niveau) hun tenten op. Hoe langer niemand het kamp verslaat, hoe groter
+// (troepen) en vooral hoe rijker (buit) het wordt: de buit groeit sneller dan de troepen, dus wachten loont, maar een ander
+// kan je voor zijn. Wie wint, neemt de hele schat mee (op de karren van de rovers), niet enkel wat zijn troepen dragen.
+// Alle tijden in speltijd (x de snelheid van de wereld).
+//   grow/growMax   troepen: +20% per dag sinds het ontstaan, hooguit x2,5 (na 7,5 dagen)
+//   loot/lootMax   buit: +50% per dag, hooguit x5 (na 8 dagen)
+//   healHours      wie een aanval afslaat, vult zijn gesneuvelde rovers in zoveel uur weer aan (en houdt de uitrusting
+//                  van de gesneuvelde aanvallers: die komt bij de buit)
+//   newHours       zo lang staat 'nieuw' bij een kamp
+//   minTown/minCamp/minHill  een nieuw kamp: zo ver van steden, andere kampen en de heuvelstad
+//   near           niveau 1-2: [min, max] tegels van een van de zwakste steden (rovers zoeken zwakke prooien)
+//   farTown        niveau 3-5: minstens zo ver van elke stad; center = hoe dicht bij het midden (deel van de halve kaart)
 export const CAMP = {
-  respawnHours: 8,
+  grow: 0.2, growMax: 2.5,
+  loot: 0.5, lootMax: 5,
+  healHours: 6,
+  newHours: 3,
+  minTown: 4, minCamp: 3.5, minHill: 3,
+  near: { 1: [5, 9], 2: [6.5, 12] },
+  farTown: 8,
+  center: { 3: 1, 4: 0.45, 5: 0.25 },
   levels: [1, 2, 3, 4, 5],
 };
 
@@ -658,13 +678,53 @@ export function campUnits(level) {
   return u;
 }
 
+// buit van een vers kamp, per grondstof: 300 / 1400 / 3350 / 6350 / 10300 (groeit met de tijd tot x5, zie CAMP)
 export function campLoot(level) {
-  const v = Math.round(500 * Math.pow(level, 1.6));
+  const v = Math.round(300 * Math.pow(level, 2.2) / 50) * 50;
   return { food: v, wood: v, stone: v, gold: v };
 }
 
 export function campBaseDef(level) {
   return 20 * level;
+}
+
+// groei van een roverskamp na zoveel speldagen: { days, troops, loot } (vermenigvuldigers)
+export function roverGrowth(days) {
+  const d = Math.max(0, days || 0);
+  return { days: d, troops: Math.min(CAMP.growMax, 1 + CAMP.grow * d), loot: Math.min(CAMP.lootMax, 1 + CAMP.loot * d) };
+}
+
+// Een roverskamp op tijdstip t (echte ms; speed = snelheid van de wereld). st = de opgeslagen staat:
+//   born   wanneer het kamp ontstond
+//   hurt   { at, units }: na een afgeslagen aanval bleven deze rovers over; ze vullen aan tot het volle kamp in CAMP.healHours
+//   extra  buit die erbij kwam (uitrusting van gesneuvelde aanvallers)
+// Geeft { units, res, def, grow, full, healAt }: troepen nu, buit nu, vaste verdediging, groei, het volle kamp en wanneer het
+// weer op volle sterkte is (0 = nu al).
+export function campNow(level, st, t, speed = 1) {
+  const s = st || {};
+  const born = s.born == null ? t : s.born;
+  const grow = roverGrowth(((t - born) * speed) / 86400000);
+  const base = campUnits(level);
+  const full = {};
+  for (const k of Object.keys(base)) full[k] = Math.round(base[k] * grow.troops);
+  let units = full;
+  let healAt = 0;
+  if (s.hurt && s.hurt.units) {
+    const span = (CAMP.healHours * 3600000) / speed;
+    const f = Math.min(1, Math.max(0, (t - s.hurt.at) / span));
+    if (f < 1) {
+      healAt = s.hurt.at + span;
+      units = {};
+      for (const k of Object.keys(full)) {
+        const left = Math.min(full[k], s.hurt.units[k] || 0);
+        units[k] = Math.round(left + (full[k] - left) * f);
+      }
+    }
+  }
+  const lb = campLoot(level);
+  const res = {};
+  for (const r of RES) res[r] = Math.floor(lb[r] * grow.loot + ((s.extra && s.extra[r]) || 0));
+  return { units, res, def: Math.round(campBaseDef(level) * grow.troops), grow, full, healAt, born };
 }
 
 export function fmtDuration(ms) {
