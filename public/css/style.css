@@ -775,6 +775,8 @@ body.in-battle .chat-pill { display: none; }
 .bt-mid > b { color: var(--gold2); font-size: 16px; }
 .bt-clock { font-size: 13px; display: inline-flex; gap: 4px; align-items: center; font-family: Inter, sans-serif; }
 .bt-mode { font-size: 11px; color: #cdb98f; font-family: Inter, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; }
+.bt-mode.bt-lost { color: #ffb38a; display: inline-flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; }
+.bt-lost .ic { width: 12px; height: 12px; }
 .bt-side { display: grid; gap: 3px; min-width: 0; }
 .bt-side.def { text-align: right; justify-items: end; }
 .bt-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: inline-flex; align-items: center; gap: 5px; }
@@ -962,7 +964,7 @@ body.in-battle #toasts { top: 74px; }
   /* slagveld */
   .bt-top { padding: 3px 10px; gap: 8px; }
   .bt-mid > b { font-size: 13px; }
-  .bt-mode { display: none; }
+  .bt-mode:not(.bt-lost) { display: none; }
   .bt-bar { height: 6px; }
   .bt-bottom { padding: 3px 8px; gap: 6px; }
   .bt-kind { width: 36px; height: 36px; }
