@@ -14,8 +14,12 @@ const INF_KIT = ['', 'S', 'SP', 'SPG'];
 const RNG_KIT = ['', 'F', 'FL', 'FLQ'];
 const CAV_KIT = ['', 'B', 'BN', 'BNH'];
 
-// opties voor A.person / A.horseman, of null als het geen gewone soldaat is
-export function soldierOpts(kind, look) {
+// opties voor A.person / A.horseman, of null als het geen gewone soldaat is; civ = volk (helm, schild en kledij, zie figmodels.js)
+export function soldierOpts(kind, look, civ = null) {
+  const o = baseOpts(kind, look);
+  return o && civ ? { ...o, civ } : o;
+}
+function baseOpts(kind, look) {
   const L = look || { gear: 0, inf: 0, rng: 0, cav: 0 };
   const g = L.gear;
   const plate = g >= 2 ? 1 : undefined;

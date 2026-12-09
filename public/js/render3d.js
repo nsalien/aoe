@@ -841,6 +841,54 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 3;
   },
+  // schubbenpantser: rijen schubben met een ronde onderrand, verspringend; m.c = brons of ijzer
+  scale(m, p, n, u, v) {
+    const c = m.c || [0.72, 0.55, 0.28];
+    const rv = v * 95; const row = Math.floor(rv); const fv = rv - row;
+    const ru = u * 75 + (row % 2) * 0.5; const fu = ru - Math.floor(ru);
+    const e = Math.hypot((fu - 0.5) * 2, fv * 1.5); // 0 = onderaan in het midden, 1 = de ronde rand
+    let k = 0.62 + 0.5 * Math.max(0, 1 - e) + 0.18 * fv;
+    if (e > 0.86 && e < 1.08) k *= 0.55; // donkere rand onder de schub erboven
+    bmp[0] = (fu - 0.5) * 0.7; bmp[1] = (0.5 - fv) * 0.5;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 3;
+  },
+  // lamellenpantser (samoerai): gelakte stroken, dichtgeregen met gekleurd koord (m.c2)
+  lamellar(m, p, n, u, v) {
+    const c = m.c || [0.16, 0.15, 0.17]; const l = m.c2 || [0.75, 0.16, 0.14];
+    const rv = v * 70; const fv = rv - Math.floor(rv);
+    const cu = u * 55; const fu = cu - Math.floor(cu);
+    let col = c; let k = 0.95 + 0.12 * fv;
+    if (fv < 0.2) { k = 0.55; bmp[1] = 0.5; } // naad tussen de stroken
+    else if (fu < 0.28 && Math.floor(cu) % 2 === 0) { col = l; k = 0.8 + 0.3 * Math.sin(fv * 14) ** 2; } // koord
+    alb[0] = col[0] * k; alb[1] = col[1] * k; alb[2] = col[2] * k;
+    return col === c ? 2 : 1;
+  },
+  // paardenkleed: banen in de teamkleur en een lichtere tint (m.c2), gouden stipjes en een gouden zoom onderaan (zmin)
+  caparison(m, p, n, u, v, prim) {
+    const c = m.c || [0.7, 0.2, 0.15]; const c2 = m.c2 || [0.9, 0.8, 0.6];
+    const bu = u / 0.042; const b = Math.floor(bu); const fu = bu - b;
+    let col = b % 2 ? c2 : c; let k = 0.92 + 0.1 * vnoise(u * 200, p[2] * 200, 46);
+    bmp[0] = Math.sin(fu * Math.PI * 2) * 0.25; // plooien
+    const zz = p[2] - (prim && prim.t === 8 ? prim.z0 : prim && prim.zmin > -1e8 ? prim.zmin : -9); // onderkant (frustum, of rcone met zmin)
+    if (zz < 0.011) { col = [0.92, 0.72, 0.28]; k *= zz < 0.003 ? 0.7 : 1; } // gouden zoom
+    else if (!(b % 2)) { const dv = ((p[2] * 34) % 1 + 1) % 1; if (Math.hypot(fu - 0.5, (dv - 0.5) * 0.9) < 0.17) col = [0.95, 0.76, 0.3]; }
+    if (fu < 0.05 || fu > 0.95) k *= 0.8;
+    alb[0] = col[0] * k; alb[1] = col[1] * k; alb[2] = col[2] * k;
+    return col === c || col === c2 ? 4 : 3;
+  },
+  // vlechtwerk (rieten schild): over en onder, met donkere kieren
+  wicker(m, p, n, u, v) {
+    const c = m.c || [0.72, 0.58, 0.32];
+    const a = u * 110; const b = v * 110; const iu = Math.floor(a); const iv = Math.floor(b);
+    const fu = a - iu; const fv = b - iv;
+    const over = (iu + iv) % 2 === 0;
+    let k = over ? 0.85 + 0.3 * Math.sin(fu * Math.PI) : 0.75 + 0.3 * Math.sin(fv * Math.PI);
+    if ((over ? fv : fu) < 0.12) k *= 0.55;
+    bmp[0] = over ? (fu - 0.5) * 0.6 : 0; bmp[1] = over ? 0 : (fv - 0.5) * 0.6;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 1;
+  },
   // bladeren: kleine vlekjes licht en donker (struiken, fruitbomen)
   leaf(m, p, n, u, v) {
     const c = m.c || [0.3, 0.55, 0.2];

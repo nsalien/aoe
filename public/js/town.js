@@ -1258,7 +1258,7 @@ export class TownView {
     if (s.kind === 'ram') { A.ram(ctx, x, y, 0.9, { team, walking: o.walking, phase: o.phase, attack: o.attack }); return; }
     if (s.kind === 'catapult') { A.catapult(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, fire: !!(this.state.tech || {}).firestones }); return; }
     // uitrusting volgens de smidse en het onderzoek van de Academie
-    const look = soldierOpts(s.kind, this.troopLook());
+    const look = soldierOpts(s.kind, this.troopLook(), this.state.civ);
     if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: o.walking, phase: o.phase, attack: o.attack });
     else if (look) A.person(ctx, x, y + bob, { ...o, ...look });
     else A.person(ctx, x, y, o);
@@ -1285,7 +1285,7 @@ export class TownView {
     const p = toWorld(pos.gx, pos.gy);
     const work = pos.phase === 'work';
     facing(ctx, p.x, pos.dir, () => A.person(ctx, p.x, p.y, {
-      s: 0.95, walking: !work, working: work, phase: work ? t * 0.009 : t * 0.012, body: '#8b6a43', hat: '#d8ae52',
+      s: 0.95, walking: !work, working: work, phase: work ? t * 0.009 : t * 0.012, body: '#8b6a43', hat: '#d8ae52', civ: this.state.civ,
       weapon: pos.phase === 'back' ? null : 'tool', tool: TOOL[pos.node.res], carry: pos.phase === 'back' ? pos.node.res : null,
     }));
     if (work && emit) {
@@ -3049,7 +3049,7 @@ export class TownView {
     facing(ctx, x, dir, () => {
       if (u.k === 'barbarian') A.person(ctx, x, y, { s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3), walking: swinging, phase: sp * Math.PI, attack: atk });
       else if (u.k === 'boar') FIG.boar(ctx, x, y, { s: 1.15, walking: swinging, phase: sp * 6 });
-      else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk });
+      else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk, civ: this.state.civ });
       else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, walking: swinging, attack: atk }, x, y, t);
     });
   }
@@ -3167,7 +3167,7 @@ export class TownView {
 
   drawFigure(ctx, kind, x, y, t, moving, working, toolKind) {
     if (kind === 'villager') {
-      A.person(ctx, x, y, { s: 0.95, walking: moving, working: working && !moving, phase: working && !moving ? t * 0.009 + x : t * 0.012, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: toolKind });
+      A.person(ctx, x, y, { s: 0.95, walking: moving, working: working && !moving, phase: working && !moving ? t * 0.009 + x : t * 0.012, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: toolKind, civ: this.state.civ });
       return;
     }
     this.drawSoldier(ctx, { kind, gx: x * 0.01, gy: y * 0.01, walking: moving }, x, y, t);
@@ -3799,7 +3799,7 @@ export class TownView {
     const working = w.phase === 'work' && w.wait > 0 && w.job !== 'idle';
     const idle = w.job === 'idle';
     facing(ctx, p.x, w.dir || 1, () => A.person(ctx, p.x, p.y, {
-      s: 0.9, walking, working, phase: working ? w.t * 0.009 + w.gx : w.t * 0.012, skin: w.skin,
+      s: 0.9, walking, working, phase: working ? w.t * 0.009 + w.gx : w.t * 0.012, skin: w.skin, civ: this.state.civ,
       body: idle ? '#a08560' : ['#8b6a43', '#7a5a3a', '#6f7f4a', '#8a5a4a'][w.skin % 4], hat: idle ? null : '#d8ae52',
       weapon: idle || w.phase === 'back' ? null : 'tool', tool: TOOL[w.job], carry: w.phase === 'back' && !idle ? w.job : null,
     }));

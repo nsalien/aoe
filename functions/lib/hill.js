@@ -142,7 +142,7 @@ export function hillView(h) {
   const s = hillTown(h);
   return {
     seed: hillSeed(h), civ: s.civ || null,
-    buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })), // ook de muur (niveau)
+    buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level, ...(x.r ? { r: x.r } : {}) })), // ook de muur (niveau)
     walls: s.walls, gates: s.gates, cl: [], lots: [],
   };
 }
@@ -683,7 +683,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
         v: 1, kind: 'town', title: h.name, attP: m.player_id,
         att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })),
         smithyA: smithy, smithyD: HILL_DEF.smithy, techA: tech || null, techD: HILL_TECH, dir: { x: (m.from_x ?? h.x) - h.x, y: (m.from_y ?? h.y) - h.y },
-        view: hillView(h), style: { civ: h.civ, age: 5 }, side: ctx.sides,
+        view: hillView(h), style: { civ: h.civ, age: 5 }, side: ctx.sides, civA: ctx.civ || null,
         fate: fateOf(b, groups.map((g) => ({ key: g.key, units: g.units }))),
         res: { attWins: win, attLost: b.attLost, defLost, loot: {}, bounty: null, wallDamage: 0, monumentDamage: 0 },
       }, t, humans);
