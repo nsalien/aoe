@@ -72,6 +72,25 @@ function calSave(key, c) {
   } catch { /* geen opslag: dan volgende keer opnieuw voorbereiden */ }
 }
 
+// Op een gsm mag de pagina zelf niet mee inzoomen (knijpen op de balken boven en onder, of twee keer tikken op een
+// kaartje): dan staat alles uitvergroot, vallen knoppen buiten beeld en kan je op het slagveld niet meer terug uitzoomen
+// (daar zoomt het spel, niet de browser). Tijdens een slag is de pagina daarom niet schaalbaar (Android zet een al
+// ingezoomde pagina dan ook terug op ware grootte); iOS negeert dat, daar houden touch-action (style.css) en
+// gesturestart het tegen.
+function pageZoomLock(on) {
+  const m = document.querySelector('meta[name="viewport"]');
+  if (!m) return;
+  if (m.dataset.base == null) m.dataset.base = m.getAttribute('content') || '';
+  m.setAttribute('content', on ? `${m.dataset.base}, maximum-scale=1, user-scalable=no` : m.dataset.base);
+}
+let gestureBound = false;
+function blockPageGestures() {
+  if (gestureBound) return;
+  gestureBound = true;
+  const stop = (e) => { if (document.body.classList.contains('in-battle')) e.preventDefault(); };
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, stop, { passive: false });
+}
+
 export class BattleView {
   // opts: { now(), get(path), post(path, body), toast(msg, type, icon), onClose(), unitThumb(k, color), openReports() }
   constructor(opts) {
@@ -79,8 +98,16 @@ export class BattleView {
     this.root = document.createElement('div');
     this.root.className = 'battle';
     this.root.hidden = true;
-    this.root.innerHTML = `<div class="bt-top"></div><div class="bt-stage"><canvas class="bt-canvas"></canvas><div class="bt-hint"></div></div>
+    // zoomknoppen op het slagveld (ook zonder muiswiel of als knijpen niet lukt): in, uit, het hele slagveld, je troepen
+    this.root.innerHTML = `<div class="bt-top"></div><div class="bt-stage"><canvas class="bt-canvas"></canvas><div class="bt-hint"></div>
+      <div class="bt-zoom" role="group" aria-label="Zoomen">
+        <button class="hudbtn" data-bact="zin" title="Inzoomen (+)" aria-label="Inzoomen">${icon('plus')}</button>
+        <button class="hudbtn" data-bact="zout" title="Uitzoomen (−)" aria-label="Uitzoomen">${icon('minus')}</button>
+        <button class="hudbtn" data-bact="fit" title="Overzicht: het hele slagveld (0)" aria-label="Overzicht">${icon('expand')}</button>
+        <button class="hudbtn" data-bact="focus" title="Naar je troepen (C)" aria-label="Naar je troepen">${icon('target')}</button>
+      </div></div>
       <div class="bt-bottom"></div><div class="bt-result" hidden></div>`;
+    blockPageGestures();
     document.body.appendChild(this.root);
     this.cv = this.root.querySelector('canvas');
     this.top = this.root.querySelector('.bt-top');
@@ -121,6 +148,7 @@ export class BattleView {
     }
     this.root.hidden = false;
     document.body.classList.add('in-battle');
+    pageZoomLock(true);
     if (battle) this.apply(battle);
     this.poll();
     clearInterval(this.pollTimer);
@@ -143,6 +171,7 @@ export class BattleView {
     this.root.classList.add('replay');
     this.root.hidden = false;
     document.body.classList.add('in-battle');
+    pageZoomLock(true);
     this.view.setBattle(this.state);
     if (!this.rp.prep) this.flashHint(RP_HINT);
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -183,6 +212,7 @@ export class BattleView {
     if (this.rp) { this.rp.paused = true; this.root.classList.remove('replay'); }
     this.root.hidden = true;
     document.body.classList.remove('in-battle');
+    pageZoomLock(false);
     clearInterval(this.pollTimer); this.pollTimer = null;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = null;
@@ -402,7 +432,9 @@ export class BattleView {
     } else if (a === 'nowait') this.noWait();
     else if (a === 'manual') this.setMode('manual');
     else if (a === 'auto') this.setMode('auto');
-    else if (a === 'focus') { if (this.state) this.view.focus(this.state); }
+    else if (a === 'focus') { if (this.state) this.view.focus(this.state, true); }
+    else if (a === 'zin' || a === 'zout') this.zoomBy(a === 'zin' ? 1.25 : 0.8);
+    else if (a === 'fit') { if (this.state) this.view.fitAll(this.state); }
     else if (a === 'reports') { this.close(); this.o.openReports(); }
     else if (a === 'replay') { if (this.o.openReplay) this.o.openReplay(Number(el.dataset.id)); }
     else if (a === 'again') { const role = this.b.role; this.close(); if (this.o.practice) this.o.practice(role); }
@@ -419,6 +451,13 @@ export class BattleView {
   onKey(e) {
     if (!this.open || e.target.closest('input, textarea')) return;
     const forms = { 1: 'line', 2: 'block', 3: 'wedge', 4: 'loose', 5: 'ring', 6: 'roof' };
+    // zoomen met het toetsenbord (ook in een replay): + en -, 0 = overzicht, C = naar je troepen
+    if (this.state && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const z = e.key === '+' || e.key === '=' ? 1.25 : e.key === '-' || e.key === '_' ? 0.8 : 0;
+      if (z) { this.zoomBy(z); e.preventDefault(); return; }
+      if (e.key === '0') { this.view.fitAll(this.state); e.preventDefault(); return; }
+      if (e.key === 'c' || e.key === 'C') { this.view.focus(this.state, true); e.preventDefault(); return; }
+    }
     if (this.rp) {
       if (e.key === 'Escape') this.close();
       else if (e.key === ' ') this.replayAct('rpPause');
@@ -602,6 +641,13 @@ export class BattleView {
   }
 
   flashHint(t) { this.hintMsg = { t, until: performance.now() + 4000 }; }
+
+  // zoomen rond het midden van het slagveld (knoppen en toetsen)
+  zoomBy(f) {
+    const cam = this.view.cam;
+    if (!cam.w) return;
+    cam.zoomAt(cam.w / 2, cam.h / 2, f);
+  }
 
   // ---------- balken boven en onder ----------
   renderBars(force = false) {
@@ -886,6 +932,7 @@ export class BattleView {
     this.hoverWall = hov && this.manual && this.sel.size && !coarse() && this.side === 0 && st.phase === 'battle' && !this.hoverU ? this.pickWall(hov.x, hov.y) : null;
     if (this.hoverWall === -1) this.hoverWall = null;
     this.view.setBattle(st);
+    this.view.fitLimits(st); // na het draaien van de gsm: hoe ver je mag uitzoomen
     this.view.draw(t, dt, now);
     this.renderBars();
     for (const el of this.root.querySelectorAll('[data-askend]')) el.textContent = mmss(Number(el.dataset.askend) - now);

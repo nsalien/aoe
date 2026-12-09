@@ -751,7 +751,12 @@ body.in-battle .chat-pill { display: none; }
 .elite-tag svg { width: 11px; height: 11px; }
 
 /* ---------- veldslag ---------- */
-.battle { position: fixed; inset: 0; z-index: 55; display: grid; grid-template-rows: auto 1fr auto; background: #1f170e; color: var(--parch); }
+.battle { position: fixed; inset: 0; z-index: 55; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); background: #1f170e; color: var(--parch); }
+/* knijpen of twee keer tikken op de balken mag de pagina niet vergroten (zie pageZoomLock in battleview.js); schuiven mag wel */
+.battle, .bt-ask, .bt-result { touch-action: pan-x pan-y; }
+.bt-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; z-index: 2; }
+.bt-zoom .hudbtn { width: 36px; height: 36px; cursor: pointer; }
+.bt-zoom .hudbtn .ic { width: 20px; height: 20px; }
 .bt-top { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; padding: 8px 12px;
   background: linear-gradient(#3a2c1c, #2a2015); border-bottom: 2px solid #8b6a3a; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
 .bt-mid { display: grid; justify-items: center; gap: 1px; text-align: center; font-family: 'Cinzel', Georgia, serif; }
@@ -956,6 +961,9 @@ body.in-battle #toasts { top: 74px; }
   .bt-fbtn { padding: 3px 5px; }
   .bt-fbtn span { display: none; }
   .bt-fbtn .ic { width: 16px; height: 16px; }
+  .bt-zoom { right: 6px; top: 6px; gap: 4px; }
+  .bt-zoom .hudbtn { width: 30px; height: 30px; }
+  .bt-zoom .hudbtn .ic { width: 17px; height: 17px; }
 }
 
 /* aftelbalk: je leger komt binnen 2 minuten aan */
