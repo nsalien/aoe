@@ -2008,45 +2008,58 @@ export function gateScene(p) {
 // 4x4, -2..2, en de kathedraal op -1..1; FIT schaalt ze naar 3x3).
 
 // dezelfde scène, geschaald (k) en verschoven (dx, dy), ook de materialen die een plaats kennen
-function xf(s, k, dx = 0, dy = 0) {
+// Dezelfde scène, geschaald (k in het grondvlak, kz in de hoogte) en verschoven. kz != k maakt een gebouw hoger zonder
+// zijn voet te veranderen (zie TALL). Ronde dingen die liggen (hcyl) of vrij in de ruimte staan (cap, rcone) blijven
+// rond: enkel hun plaats volgt kz. kk/kzz = de schaal tot nu toe (voor figuren op een geschaald erf, zie figXf).
+function xf(s, k, dx = 0, dy = 0, kz = k) {
   const M = (m) => {
     if (!m || typeof m !== 'object') return m;
-    if (m.k === 'plaster' && (m.z0 !== undefined || m.z1 !== undefined)) return { ...m, z0: (m.z0 || 0) * k, z1: (m.z1 ?? 1) * k };
+    if (m.k === 'plaster' && (m.z0 !== undefined || m.z1 !== undefined)) return { ...m, z0: (m.z0 || 0) * kz, z1: (m.z1 ?? 1) * kz };
     if (m.k === 'glaze') return { ...m, cx: (m.cx || 0) * k + dx, cy: (m.cy || 0) * k + dy };
-    if (m.k === 'target') return { ...m, cy: (m.cy || 0) * k + dy, cz: (m.cz || 0) * k, r: (m.r || 0.1) * k };
+    if (m.k === 'target') return { ...m, cx: (m.cx || 0) * k + dx, cy: (m.cy || 0) * k + dy, cz: (m.cz || 0) * kz, r: (m.r || 0.1) * k };
     return m;
   };
-  const P = (a) => [a[0] * k + dx, a[1] * k + dy, a[2] * k];
+  const P = (a) => [a[0] * k + dx, a[1] * k + dy, a[2] * kz];
+  const Z = (z) => (z <= -1e8 ? z : z * kz);
   return {
+    kk: (s.kk || 1) * k, kzz: (s.kzz || 1) * kz,
     lights: s.lights,
     get prims() { return s.prims; },
-    box: (x0, y0, z0, x1, y1, z1, m) => s.box(x0 * k + dx, y0 * k + dy, z0 * k, x1 * k + dx, y1 * k + dy, z1 * k, M(m)),
-    poly: (planes, bb, m) => s.poly(planes.map(([a, b, c, d]) => [a, b, c, k * d + a * dx + b * dy]),
-      [bb[0] * k + dx, bb[1] * k + dy, bb[2] * k, bb[3] * k + dx, bb[4] * k + dy, bb[5] * k], M(m)),
-    gable: (x0, y0, x1, y1, z0, h, along, m, oh = 0.05) => s.gable(x0 * k + dx, y0 * k + dy, x1 * k + dx, y1 * k + dy, z0 * k, h * k, along, M(m), oh * k),
-    hip: (x0, y0, x1, y1, z0, h, m, oh = 0.05) => s.hip(x0 * k + dx, y0 * k + dy, x1 * k + dx, y1 * k + dy, z0 * k, h * k, M(m), oh * k),
-    hcyl: (ax, c1, cz, r, a0, a1, m) => (ax === 'x' ? s.hcyl('x', c1 * k + dy, cz * k, r * k, a0 * k + dx, a1 * k + dx, M(m)) : s.hcyl('y', c1 * k + dx, cz * k, r * k, a0 * k + dy, a1 * k + dy, M(m))),
+    box: (x0, y0, z0, x1, y1, z1, m) => s.box(x0 * k + dx, y0 * k + dy, z0 * kz, x1 * k + dx, y1 * k + dy, z1 * kz, M(m)),
+    poly: (planes, bb, m) => s.poly(planes.map(([a, b, c, d]) => [a * kz, b * kz, c * k, kz * (k * d + a * dx + b * dy)]),
+      [bb[0] * k + dx, bb[1] * k + dy, bb[2] * kz, bb[3] * k + dx, bb[4] * k + dy, bb[5] * kz], M(m)),
+    gable: (x0, y0, x1, y1, z0, h, along, m, oh = 0.05) => s.gable(x0 * k + dx, y0 * k + dy, x1 * k + dx, y1 * k + dy, z0 * kz, h * kz, along, M(m), oh * k),
+    hip: (x0, y0, x1, y1, z0, h, m, oh = 0.05) => s.hip(x0 * k + dx, y0 * k + dy, x1 * k + dx, y1 * k + dy, z0 * kz, h * kz, M(m), oh * k),
+    hcyl: (ax, c1, cz, r, a0, a1, m) => (ax === 'x' ? s.hcyl('x', c1 * k + dy, cz * kz, r * k, a0 * k + dx, a1 * k + dx, M(m)) : s.hcyl('y', c1 * k + dx, cz * kz, r * k, a0 * k + dy, a1 * k + dy, M(m))),
     cap: (a, b, r, m) => s.cap(P(a), P(b), r * k, M(m)),
-    rcone: (a, b, ra, rb, m, sc) => s.rcone(P(a), P(b), ra * k, rb * k, M(m), sc),
-    frustum: (cx, cy, r0, r1, z0, z1, m, sc, top) => s.frustum(cx * k + dx, cy * k + dy, r0 * k, r1 * k, z0 * k, z1 * k, M(m), sc, top),
-    oell: (c, ax, r, m) => s.oell(P(c), ax, r.map((v) => v * k), M(m)),
-    cyl: (cx, cy, r, z0, z1, m) => s.cyl(cx * k + dx, cy * k + dy, r * k, z0 * k, z1 * k, M(m)),
-    cone: (cx, cy, r, z0, z1, m) => s.cone(cx * k + dx, cy * k + dy, r * k, z0 * k, z1 * k, M(m)),
-    ell: (cx, cy, cz, rx, ry, rz, m, zmin = -1e9) => s.ell(cx * k + dx, cy * k + dy, cz * k, rx * k, ry * k, rz * k, M(m), zmin * k),
+    rcone: (a, b, ra, rb, m, sc, zmin) => s.rcone(P(a), P(b), ra * k, rb * k, M(m), sc, zmin == null ? zmin : Z(zmin)),
+    frustum: (cx, cy, r0, r1, z0, z1, m, sc, top) => s.frustum(cx * k + dx, cy * k + dy, r0 * k, r1 * k, z0 * kz, z1 * kz, M(m), sc, top),
+    oell: (c, ax, r, m) => {
+      if (kz === k) return s.oell(P(c), ax, r.map((v) => v * k), M(m));
+      // niet gelijk geschaald: de assen mee uitrekken (benadering, enkel voor kleine schuine dingen)
+      const A = ax.map((a) => [a[0] * k, a[1] * k, a[2] * kz]);
+      return s.oell(P(c), A, r.map((v, i) => v * Math.hypot(...A[i]) / (Math.hypot(...ax[i]) || 1)), M(m));
+    },
+    cyl: (cx, cy, r, z0, z1, m) => s.cyl(cx * k + dx, cy * k + dy, r * k, z0 * kz, z1 * kz, M(m)),
+    cone: (cx, cy, r, z0, z1, m) => s.cone(cx * k + dx, cy * k + dy, r * k, z0 * kz, z1 * kz, M(m)),
+    ell: (cx, cy, cz, rx, ry, rz, m, zmin = -1e9) => s.ell(cx * k + dx, cy * k + dy, cz * kz, rx * k, ry * k, rz * kz, M(m), Z(zmin)),
     win: (face, c, a0, a1, z0, z1, m = 'win', d = 0.012) => (face === 'y'
-      ? s.win('y', c * k + dy, a0 * k + dx, a1 * k + dx, z0 * k, z1 * k, M(m), d * k)
-      : s.win('x', c * k + dx, a0 * k + dy, a1 * k + dy, z0 * k, z1 * k, M(m), d * k)),
+      ? s.win('y', c * k + dy, a0 * k + dx, a1 * k + dx, z0 * kz, z1 * kz, M(m), d * k)
+      : s.win('x', c * k + dx, a0 * k + dy, a1 * k + dy, z0 * kz, z1 * kz, M(m), d * k)),
   };
 }
-const xfPoint = (a, B) => (Array.isArray(a) ? [a[0] * B.k + B.dx, a[1] * B.k + B.dy, a[2] * B.k] : a);
+const xfPoint = (a, B) => (Array.isArray(a) ? [a[0] * B.k + B.dx, a[1] * B.k + B.dy, a[2] * (B.kz ?? B.k)] : a);
+// een figuur (mens, paard, ram) op (x, y) in een geschaalde scène: altijd even groot als in het spel (k = FK), hoe het
+// gebouw zelf ook geschaald is (anders werden de priesters op het voorplein van de kathedraal 1,5x te groot)
+const figXf = (s, x, y, k = FK) => xf(s, k / (s.kk || 1), x, y, k / (s.kzz || 1));
 
 // grond: aangestampt zand, kasseien of een plein van platen
 const groundM = (c) => ({ k: 'dirt', c: rgb(c) });
 function ground(s, x0, y0, x1, y1, c = '#c2a271') { s.box(x0, y0, 0, x1, y1, 0.01, groundM(c)); }
 function paving(s, x0, y0, x1, y1, c = '#bdb4a2', z = 0.016) { s.box(x0, y0, 0, x1, y1, z, { k: 'stone', c: rgb(c), row: 0.07, bw: 0.1 }); }
 // een figuur op het erf (zelfde 3D-mensen als in het spel, iets groter zodat ze even groot lijken als de lopende figuren)
-const FK = 1.15;
-function fig(s, x, y, L, mode = 'idle', f = 0) { figPerson(xf(s, FK, x, y), L, mode, f); }
+const FK = 1.0;
+function fig(s, x, y, L, mode = 'idle', f = 0) { figPerson(figXf(s, x, y), curCiv && !L.civ ? { civ: curCiv, ...L } : L, mode, f); }
 function trainingDummy(s, x, y) {
   s.cyl(x, y, 0.012, 0, 0.36, mat.wood('#6b4523'));
   s.ell(x, y, 0.3, 0.05, 0.05, 0.08, mat.hay());
@@ -2175,12 +2188,12 @@ function stableYard(s, st, L) {
   fenceLine(s, fx0, fy1, 0.92, fy1, 0.2); fenceLine(s, fx1, -0.9, fx1, fy1, 0.2); fenceLine(s, fx0, fy0, fx0, fy1, 0.2);
   const coats = ['#7b4f2c', '#3d3530', '#c9b48a', '#8a5a3a'];
   const horses = [[-0.35, 0.62, 'idle', 0], [0.35, 0.7, 'walk', 3], [0.55, -0.35, 'idle', 0], [-0.2, 0.42, 'walk', 6]].slice(0, Math.min(4, L));
-  horses.forEach(([x, y, m, f], i) => figHorse(xf(s, FK, x, y), { horse: coats[i % coats.length], noRider: true }, m, f));
+  horses.forEach(([x, y, m, f], i) => figHorse(figXf(s, x, y), { horse: coats[i % coats.length], noRider: true }, m, f));
   trough(s, 0.7, 0.85, 'x', L >= 3);
   s.box(-0.85, 0.82, 0, -0.65, 0.92, 0.1, mat.hay()); s.box(-0.84, 0.83, 0.1, -0.68, 0.91, 0.17, mat.hay());
   if (L >= 2) s.box(0.78, -0.85, 0, 0.92, -0.65, 0.12, mat.hay());
   if (L >= 3) fig(s, 0.1, 0.9, { body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hoe' }, 'idle', 0);
-  if (L >= 5) figHorse(xf(s, FK, -0.05, 0.6), { horse: '#efe6d6', team: st.trim || '#7a2b2b', body: '#9aa1ab', helmet: '#c9ced6', armor: true, plate: true, weapon: 'lance' }, 'idle', 0);
+  if (L >= 5) figHorse(figXf(s, -0.05, 0.6), { horse: '#efe6d6', team: st.trim || '#7a2b2b', body: '#9aa1ab', helmet: '#c9ced6', armor: true, plate: true, weapon: 'lance', civ: curCiv || undefined }, 'idle', 0);
   yardBanners(s, st, L, [[0.95, -0.95, 'x'], [-0.95, 0.96, 'y']]);
   return {};
 }
@@ -2204,7 +2217,7 @@ function marketYard(s, st, L) {
 // Belegwerkplaats: een bouwplaats met een ram, hout en steen, en een hijskraan (2); op 3 nog een werker.
 function workshopYard(s, st, L) {
   ground(s, -0.98, 0.24, 0.98, 0.98, '#a88e62'); ground(s, 0.3, -0.96, 0.98, 0.3, '#a88e62');
-  figRam(xf(s, 1.05, 0.25, 0.62), { team: st.trim || '#7a2b2b' }, 'idle', 0);
+  figRam(figXf(s, 0.25, 0.62, 1.05), { team: st.trim || '#7a2b2b' }, 'idle', 0);
   logPile(s, -0.55, 0.75, 3);
   planks(s, 0.7, -0.55, 4);
   if (L >= 2) { blocks(s, 0.62, -0.1, 5); hoist(s, 0.9, -0.82, 0.9, 'crate', -1); }
@@ -2318,12 +2331,12 @@ function courtYard(s, st, L) {
   const guard = { body: trim2, weapon: 'spear', helmet: '#b8bec6', team: trim2 };
   fig(s, px0 + 0.06, 0.86, guard); fig(s, px1 - 0.06, 0.86, guard);
   if (L === 2) { // een edelman met zijn paard
-    figHorse(xf(s, FK, 0.15, 0.72), { horse: '#efe6d6', noRider: true }, 'idle', 0);
+    figHorse(figXf(s, 0.15, 0.72), { horse: '#efe6d6', noRider: true }, 'idle', 0);
     fig(s, -0.04, 0.6, { body: '#5b2a7a', look: 'noble' });
   }
   if (L >= 3) { // de koets van de edelman, gouden beelden en lantaarns langs het pad
     coach(s, 0.03, 0.7, trim2);
-    figHorse(xf(s, FK, 0.36, 0.7), { horse: '#efe6d6', noRider: true }, 'idle', 0);
+    figHorse(figXf(s, 0.36, 0.7), { horse: '#efe6d6', noRider: true }, 'idle', 0);
     fig(s, -0.39, 0.56, { body: '#5b2a7a', look: 'noble' }, 'walk', 2);
     for (const y of [0.52, 0.86]) { lampPost(s, px0 - 0.035, y, 0.3); lampPost(s, px1 + 0.035, y, 0.3); }
     statue(s, 0.7, 0.18, true, 0.3); statue(s, 0.7, -0.78, true, 0.3);
@@ -2440,7 +2453,7 @@ function greatCathedral(s, st, L) {
   const rx = spire ? XF + 0.085 : XF; const rz = spire ? h + 0.13 : h - 0.06; // roosvenster (in de stenen top van de gevel)
   s.hcyl('x', yc, rz, 0.095, rx - 0.005, rx + 0.012, mat.glaze('#3d6fb5', rx, yc));
   s.hcyl('x', yc, rz, 0.028, rx + 0.01, rx + 0.016, mat.gold());
-  const tw = 0.24; const th = h + 0.26 + L * 0.13;
+  const tw = 0.24; const th = h + 0.36 + L * 0.11;
   const towers = [[Y0 - 0.06, Y0 - 0.06 + tw], [Y1 + 0.06 - tw, Y1 + 0.06]];
   const tx0 = XF - 0.2; const tx1 = XF + 0.06;
   towers.forEach(([ty0, ty1], i) => {
@@ -2838,6 +2851,11 @@ const SIZE = { tc: 2, monument: 3, barracks: 2, range: 2, stable: 2, market: 2, 
 // ontworpen op een ander grondvlak dan het gebouw nu heeft: het monument op 4x4 (-2..2), de kathedraal op -1..1; zo
 // geschaald dat ze 3x3 vullen (alles mee, ook de hoogte)
 const FIT = { monument: 0.75, cathedral: 1.5 };
+// Hoogte t.o.v. de mensen: de grote gebouwen (kathedraal, wereldwonder, paleis, kasteel) moeten echt boven de stad
+// uittorenen. Enkel de hoogte (de voet blijft gelijk); figuren op het erf blijven even groot (figXf).
+// Een mens is ±0,46 hoog (figmodels.js); een huis 0,8-1,4, de kathedraal tot ±6.
+// (het monument zonder volk is een hoge obelisk: die hoeft minder)
+const TALL = { cathedral: 1.4, monument: 1.75, monumentNone: 1.3, court: 1.2, tc: 1.15 };
 
 // stijl + kleine variatie per huis (muur- en dakkleur), zodat een straat niet eentonig is
 export function build(type, level, civ = null, variant = 0) {
@@ -2850,7 +2868,8 @@ export function build(type, level, civ = null, variant = 0) {
   const L = Math.max(1, level);
   const B = BIG[type];
   const fit = FIT[type] || 1;
-  const s = fit === 1 ? s0 : xf(s0, fit);
+  const kz = fit * ((type === 'monument' && !WONDER[st.civ] ? TALL.monumentNone : TALL[type]) || 1);
+  const s = fit === 1 && kz === 1 ? s0 : xf(s0, fit, 0, 0, kz);
   let anchors;
   if (type === 'monument' && WONDER[st.civ]) {
     anchors = WONDER[st.civ](s, st, L) || {}; // het wereldwonder van het volk (ontworpen op 4x4)
@@ -2867,6 +2886,7 @@ export function build(type, level, civ = null, variant = 0) {
     dressHigh(s, st, L, type);
   }
   if (fit !== 1) for (const k of Object.keys(anchors)) anchors[k] = xfPoint(anchors[k], { k: fit, dx: 0, dy: 0 });
+  if (fit !== 1 || kz !== 1) for (const k of Object.keys(anchors)) anchors[k] = xfPoint(anchors[k], { k: fit, kz, dx: 0, dy: 0 });
   s0.anchors = anchors;
   const z = SIZE[type] || 1;
   s0.apron = z > 1 ? z / 2 + 0.05 : type === 'quarry' || type === 'goldmine' ? 0.55 : 0.52;
