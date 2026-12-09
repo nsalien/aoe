@@ -13,6 +13,30 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 40,
+    at: '2026-12-09T17:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Vriendschappelijke slag: zelf uitvechten',
+    intro: 'Daag je een clanlid uit, dan bestuur jij je troepen zelf, ook als je even weg was terwijl je clanlid antwoordde. '
+      + 'De slag wacht tot jullie er allebei zijn.',
+    body: [
+      {
+        h: 'De slag wacht op jou', icon: 'hourglass',
+        p: ['Tot nu toe nam de computer je troepen over als je niet in het spel zat op het moment dat je clanlid aanvaardde. '
+          + 'Dan verliep de slag vanzelf. Nu blijft het <b>jouw slag</b>: je krijgt een melding en zodra je het spel opent, '
+          + 'opent de slag vanzelf.',
+        'Je clanlid ziet intussen <b>Wachten op …</b> en kan zijn troepen al opstellen. De opsteltijd begint pas als jullie er '
+          + 'allebei zijn. Wie aanvaardt, kiest zoals vroeger: <b>Zelf besturen</b> of <b>Computer</b>.'],
+      },
+      {
+        h: 'Niet wachten', icon: 'flag',
+        p: 'Kom je na 3 minuten nog niet, of drukt je clanlid op <b>Niet wachten</b>, dan leidt de computer je troepen. '
+          + 'Kom je daarna toch nog, dan neem je het bevel over met <b>Zelf besturen</b> in de slag.',
+      },
+    ],
+  },
+  {
     id: 39,
     at: '2026-12-09T17:00:00+01:00',
     tag: 'Rovers',

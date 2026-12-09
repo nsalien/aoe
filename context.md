@@ -1325,6 +1325,26 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Bots plunderen enkel kampen binnen 12 tegels (`BOT_WAR.campRange`) en kiezen op buit per reisuur (kamp bij aankomst).
     - Migratie `0021`: alle bestaande kampen beginnen opnieuw als vers kamp (`born` = moment van de migratie). Nieuwsartikel nr. 39.
 
+109. **Vriendschappelijke slag zelf uitvechten** (gevraagd 9/12: "Je kan spelers in je clan vragen voor een vriendschappelijke test
+    vechtslag. Echter verloopt deze veldslag automatisch. We willen net de optie krijgen om dit zelf manueel uit te vechten, ook om
+    te kunnen oefenen.").
+    - Oorzaak (nagespeeld met twee spelers in Playwright): de knop 'Zelf besturen' werkte enkel voor wie aanvaardde. De uitdager
+      kreeg de computer als hij bij het aanvaarden niet 'online' was (`isOnline`: laatste verzoek < 90 s; `last_seen` wordt hooguit
+      elke minuut bijgewerkt en een verborgen tabblad of gsm op zak peilt niet). Typisch: uitdagen, dan via een andere app je
+      clanlid roepen → de computer vocht voor jou. Daarbij liep de opsteltijd (75 s) meteen, ook als de uitdager er nog niet was.
+    - Nu: de uitdager bestuurt altijd zelf. De slag wacht op wie er nog niet is (`state.wait`, opstelling staat stil, `st.dw`);
+      `GET /battle` van die speler = aanwezig (`friendlyPresence`, bevel `{join}` op de tik, deterministisch zoals elk bevel).
+      Melding op de gsm van de uitdager bij het aanvaarden (`notifyAccepted`, soort 'chat'); zijn slag opent vanzelf zodra hij het
+      spel opent (dat deed `friendlyNews` al bij modus manual). Wie al in de slag zit, ziet 'Wachten op X… 2:56' (aftellen naar
+      `FRIENDLY.waitMs` = 3 min), kan intussen opstellen en heeft een knop **Niet wachten** (`/friendly/nowait`). Daarna, of na
+      de wachttijd, leidt de computer de troepen van de afwezige (modus auto); die kan in de slag nog 'Zelf besturen'. Komt hij
+      terug terwijl de computer zijn troepen leidt: een seintje ('klik bovenaan om het over te nemen').
+    - Een wachtende slag wordt pas na `FRIENDLY.staleMs` (3 min) zonder kijkers afgerond, niet na 30 s (wie wacht, mag even naar
+      een andere app). `stepTo` telt opstellingstikken zonder bevelen niet mee voor `FB.maxTicksPerCall`.
+    - Tests in `tests/friendly.test.js` (wachten, aanwezig, opstelling begint pas als iedereen er is, niet wachten, wachttijd
+      voorbij, afronden na 3 min). Nagekeken in Playwright: pc, gsm rechtop en liggend (Bert wacht, Anna komt terug, beiden
+      besturen; Niet wachten en overnemen). Nieuwsartikel nr. 40, Hulp (Gevechten) en de uitleg bij 'Vriendschappelijke slag…'.
+
 ## 8. Bekende beperkingen en ideeën
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
