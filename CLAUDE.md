@@ -476,7 +476,7 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 17) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 18) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
@@ -493,6 +493,12 @@ Daarom:
   met houten wachtkamer → steen, traptorentje, wachthuisje → mezekouwen, hoektorentjes → open bovenverdieping met vuurbaken,
   anker `glow`). Verhoog `VERSION` in `sprite3d.js`. Ankers die een model teruggeeft moeten altijd `[x, y, z]` zijn (geen
   `undefined`): mislukt een model in de werker, dan valt het spel stil terug op de 2D-tekening (test in `tests/game.test.js`).
+  **Elke kant afwerken**: gebouwen draaien (`b.r`), dus de achterkanten (-x, -y) zijn even goed te zien als de voorkanten.
+  `walls()` markeert zijn blok als gevel (`facade`, `p.fc`; `o.blank` = niet); `finishFacades(s0)` (aan het einde van `build()`)
+  zet ramen met een vensterbank op elke kale gevel waar nog geen raam of deur zit en waar niets voor staat. `wallDetails()`
+  versiert alle vier de kanten. Zet versiering die je met `s.win` (steekt altijd naar + uit) op een voorkant zet, ook op de
+  achterkant: daar met een eigen blokje dat naar - uitsteekt (zie `back` in `persiaWonder`). Controleer met een blad per gebouw:
+  rijen = niveaus, kolommen = de 4 richtingen (rot 0: links +y, rechts +x; 1: +x, -y; 2: -y, -x; 3: -x, +y).
   **Adelshof** (`court`, 1x1): paleis met portiek, rode loper, vaandels (`wallBanner`) en wachters; 2 hoektorens, balkon,
   wapenschild (`crest`) met kroontje, tuintje met fontein; 3 uitkijktoren met een grote gouden kroon (`crown()`, anker `glow`).
   **Gildehuis** (`guild`, 2x2): uitzondering op 'niveau 1 = hout en riet' (het is een gebouw van het Gildentijdperk): al op
