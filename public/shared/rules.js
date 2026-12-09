@@ -414,7 +414,9 @@ export const FIELD = {
   chopWood: 25,
   clearReach: 3, // tot zoveel ringen voorbij het bouwvierkant kan je bos kappen
   homeSight: 3.2, // zo ver (tegels) rond je bouwgrond en je muren zie je altijd; daarbuiten begint de oorlogsmist
-  gatherEff: 0.8, // wilde bronnen: 80% van een gewone werkplek (de weg is langer)
+  // wilde bronnen: zoveel keer zo snel als een dorpeling in de stad (molen en gildehuis tellen mee). Ze raken op, je moet
+  // ze eerst vinden en de dorpelingen laten hun werk in de stad liggen, dus moet het duidelijk lonen.
+  gatherEff: 3,
   aggro: 3.4, // wie zo dicht bij het barbarenkamp komt, wordt meteen aangevallen (tegels)
   armorK: 40, // schade x armorK / (armorK + verdediging)
   engageMs: 1500, // eerst op elkaar af stormen, dan pas de eerste slag

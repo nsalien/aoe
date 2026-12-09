@@ -1096,8 +1096,11 @@ export function depLeft(s, d) {
   const v = s.terr.dep[d.id];
   return v === undefined ? WILD.deposits[d.kind].amount : v;
 }
-function gatherPerHour(s, speed) {
-  return (r) => GATHER_RATE[r] * (1 + 0.1 * (age(s) - 1)) * speed * FIELD.gatherEff;
+// opbrengst per dorpeling per uur aan een wilde bron: FIELD.gatherEff keer de stad (zelfde tijdperk- en gebouwbonus)
+export function gatherPerHour(s, speed) {
+  const mult = (1 + 0.1 * (age(s) - 1)) * speed * FIELD.gatherEff;
+  const bo = boost(s);
+  return (r) => GATHER_RATE[r] * mult * (1 + bo[r]);
 }
 function gatherers(s) {
   const out = new Map();
