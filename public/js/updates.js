@@ -13,6 +13,45 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 39,
+    at: '2026-12-09T17:00:00+01:00',
+    tag: 'Rovers',
+    icon: 'tent',
+    title: 'Roverskampen groeien, verhuizen en lonen',
+    intro: 'Een roverskamp dat niemand aanvalt, wordt groter en vooral rijker. Wie het verslaat, neemt de hele schat mee; '
+      + 'daarna verdwijnt het kamp en duiken elders op de kaart nieuwe rovers op.',
+    body: [
+      {
+        h: 'Hoe langer je wacht, hoe rijker', icon: 'star',
+        p: ['Elke dag dat niemand een kamp verslaat, komen er rovers bij (<b>+20% per dag</b>, tot ×2,5) en groeit hun buit nog sneller '
+          + '(<b>+50% per dag</b>, tot ×5 na een week). Een oud kamp kost dus meer troepen, maar levert veel meer op.',
+        'Wacht je te lang, dan is een ander je misschien voor. Op de kaart zie je hoe groot een kamp al is (bv. <b>×1,6</b>): '
+          + 'er staan meer tenten en een rijk kamp heeft een hoop buit naast het vuur.'],
+      },
+      {
+        h: 'De hele schat gaat mee', icon: 'cart',
+        p: 'Win je, dan neem je <b>alles</b> mee op de karren van de rovers, niet enkel wat je troepen kunnen dragen. Plus de krijgsbuit '
+          + 'van de verslagen rovers. Hou wel plaats vrij in je opslag: wat er niet in past, gaat verloren.',
+      },
+      {
+        h: 'Verslagen = verdwenen', icon: 'map',
+        p: 'Een verslagen kamp verdwijnt van de kaart en meteen slaan elders <b>nieuwe rovers van hetzelfde niveau</b> hun tenten op. '
+          + 'Zwakke kampen verschijnen bij de zwakste steden, sterke kampen ver van de steden, richting het midden. Legers die nog '
+          + 'onderweg waren naar een verslagen kamp, keren meteen om.',
+      },
+      {
+        h: 'Loont het?', icon: 'scales',
+        ul: [
+          'Kies je troepen om een kamp aan te vallen, dan zie je meteen of je <b>wint</b>, <b>hoeveel troepen je verliest</b> en wat je '
+            + '<b>netto</b> overhoudt: het kamp zoals het zal zijn bij aankomst.',
+          'Een vers kamp levert ruim drie keer op wat je aan troepen verliest, een kamp van een paar dagen nog veel meer.',
+          'Sloegen de rovers een aanval af? Dan vullen ze hun rangen in 6 uur weer aan, en houden ze de uitrusting van de gesneuvelde '
+            + 'aanvallers: die komt bij hun buit. Op de kaart staat dat het kamp nog herstelt; verken het om te zien hoeveel er nog zijn.',
+        ],
+      },
+    ],
+  },
+  {
     id: 38,
     at: '2026-12-09T16:30:00+01:00',
     tag: 'Grafisch',

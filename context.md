@@ -110,8 +110,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 `rules.js`): troepen dragen meer naarmate het tijdperk van de aanvaller stijgt (`carryMult`: ×2 Vuursteen … ×4 Kroon), wie
 de slag wint krijgt **krijgsbuit** = 30% van de kosten van de gesneuvelde vijanden (`bountyOf`; aanvaller: mee naar huis
 bovenop de buit; verdediger die standhoudt: meteen in zijn opslag; ook bij roverskampen), gevechtspunten ×2 (1 per 25
-waarde, kampen 1 per 50) + 1 punt per 250 geplunderde grondstoffen. Roverskampen (wereldkaart) ×1,4 en het barbarenkamp
-×2 buit. Regel: per plaats in de bevolking brengt een plunderende soldaat (4 u heen en terug) minstens zoveel op als een
+waarde, kampen 1 per 50) + 1 punt per 250 geplunderde grondstoffen. Roverskampen (wereldkaart): de hele schat gaat mee, zie
+'Roverskampen groeien en verhuizen' hieronder; het barbarenkamp ×2 buit. Regel: per plaats in de bevolking brengt een plunderende soldaat (4 u heen en terug) minstens zoveel op als een
 dorpeling (test). De verborgen voorraad (opslagplaats) blijft het tegengif.
 
 **Troepen** (hp tussen haakjes): dorpeling (25), speerdrager (45), zwaardvechter (60), boogschutter (35), verkenner (45),
@@ -164,6 +164,14 @@ registratie; oude spelers kregen een vast willekeurig volk.
 **Wereldkaart en aanvallen**
 - Roverskampen (niveau 1–5; altijd aan te vallen, ook tijdens je vrede) en steden. Legers marcheren in echte tijd
   (`marches`), komen aan, vechten, keren terug met buit. Verkenners verkennen.
+- **Roverskampen groeien en verhuizen** (sinds 9/12, zie §7 punt 108; `CAMP`, `campNow`, `campLoot` in `rules.js`):
+  troepen +20%/speldag tot ×2,5, buit +50%/speldag tot ×5 (8 dagen), gerekend vanaf `state.born`. Wie wint, neemt de
+  **hele schat** mee (niet beperkt door draagvermogen) + krijgsbuit; het kamp verdwijnt en meteen verschijnt elders een nieuw
+  kamp van hetzelfde niveau (`spawnCamp`/`campSpot`: niveau 1–2 bij een van de zwakste steden, 3–5 ver van steden, hoe sterker
+  hoe dichter bij het midden). Legers die nog onderweg waren, keren om (rapport `campgone`). Een afgeslagen aanval:
+  `state.hurt` (overlevenden vullen aan in 6 speluren) en `state.extra` (krijgsbuit van de gesneuvelde aanvallers bij de buit).
+  Buit van een vers kamp per grondstof: 300 / 1400 / 3350 / 6350 / 10300. Test `camps.test.js`: een vers kamp levert met een
+  1,5× zo groot leger als nodig minstens 3× de verliezen op en meer per plaats per uur onderweg dan een dorpeling; ouder = meer.
 - **Vrede** (`peaceEnd`/`peaceBlock` in `functions/lib/game.js`): een aanval of verkenning op een speler mag pas
   **aankomen** als de vrede van beide spelers voorbij is (vertrekken mag al eerder). `/state` geeft `me.peaceEnd`,
   `/map` per stad `peaceEnd`; de balk bovenaan toont "Vrede · nog …", op de kaart staat "· vrede" bij de stad.
@@ -1291,6 +1299,31 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       Wachttoren: schoren, schietgaten en ramen ook achteraan.
     - Gecontroleerd met bladen van elk gebouw (alle niveaus x 4 richtingen) voor elk volk. `VERSION` 18. Rendertijd van een
       wonder iets hoger (Babylon niveau 5 ±0,3 → ±0,5 s, één keer per versie). Nieuwsartikel nr. 38.
+
+108. **Roverskampen groeien, verhuizen en lonen** (gevraagd 9/12: "Maak de roversdorpen interessanter. Wanneer een dorp verslagen is,
+    verdwijnt het van de map. En er verschijnt dan op random plekken op de kaart een nieuw roversdorp. Hoe langer het duurt dat iemand
+    dat dorp aanvalt, hoe sterker het wordt, maar ook hoe meer resources het heeft om te veroveren. Zorg dat het roven het waard is
+    rekening houdende met de resources en tijd die je er zelf in moet steken.").
+    - Gemeten vóór de wijziging: met een leger 1,5× zo groot als nodig verloor je ±54% (verliesexponent 1,5) en kon je maar een deel
+      van de buit dragen: netto ±10–40 per plaats per tocht van 2–5 uur, minder dan een dorpeling.
+    - Nu (`CAMP` in `rules.js`): groei vanaf `state.born` (troepen +20%/dag tot ×2,5, buit +50%/dag tot ×5; speltijd), vaste verdediging
+      groeit mee. Buit: 300·niveau^2,2 per grondstof (steiler dan vroeger: sterke kampen loonden het minst). Winnen = de hele schat
+      (op de karren van de rovers) + krijgsbuit. Met 1,5× het nodige leger, vers kamp: buit ≈ 3,3–3,9× de verliezen, netto ±1,5–3×
+      wat dezelfde bevolking als dorpelingen verzamelt in de tijd onderweg; kamp van 4 dagen ≈ 5–6×, 8 dagen ≈ 6–7×.
+    - Verslagen: rij gemarkeerd (`state.dead`), nieuw kamp ingevoegd, dan oude rij weg (nieuw id altijd hoger: een oud id in een mars
+      of rapport wijst nooit naar een ander kamp). `campSpot` (`worldgen.js`): niveau 1–2 op 5–9 / 6,5–12 tegels van een stad uit de
+      zwakste helft (op `townScore`), 3–5 minstens 8 van elke stad en binnen 100% / 45% / 25% van de halve kaart rond het midden; ≥ 4
+      van steden, ≥ 3,5 van kampen, ≥ 3 van de heuvelstad; anders eender waar het mag. Legers onderweg naar een verslagen kamp keren
+      meteen om (`campGoneTurnBack`), wie toch aankomt krijgt zijn troepen terug; beide met een rapport `campgone`.
+    - Afgeslagen aanval: `state.hurt = { at, units }` (aanvullen in `CAMP.healHours` = 6 speluren) en `state.extra` = krijgsbuit van de
+      gesneuvelde aanvallers (bij de buit). `/map` geeft per kamp `born`, `healAt` (zolang het herstelt) en `extra`; de browser rekent de
+      groei zelf uit (`roverCamp` in `ui.js`, `campGrow` in `world.js`).
+    - Kaart: meer tenten per halve keer groter (tot 3 extra), een hoop buit (`A.lootPile`: zakken, hout, kist met goud) vanaf ×1,5 buit,
+      rook zolang het herstelt; label 'Nieuw · Rovers · niv. 1' (groen, eerste 3 speluren), '· ×1,6' bij groei, goudkleurig vanaf ×3,5 buit.
+      Paneel: sinds wanneer, groei nu en over een dag, bezetting en buit nu, waarschuwing als je opslag te klein is. Aanvalsvenster:
+      verwachte uitslag tegen het volle kamp bij aankomst (winst/verlies, verliezen, buit + krijgsbuit, netto).
+    - Bots plunderen enkel kampen binnen 12 tegels (`BOT_WAR.campRange`) en kiezen op buit per reisuur (kamp bij aankomst).
+    - Migratie `0021`: alle bestaande kampen beginnen opnieuw als vers kamp (`born` = moment van de migratie). Nieuwsartikel nr. 39.
 
 ## 8. Bekende beperkingen en ideeën
 
