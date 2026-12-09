@@ -179,8 +179,9 @@ registratie; oude spelers kregen een vast willekeurig volk.
 - **Wat er gebeurt als een aanval aankomt** (`resolveMarch` → `maybeOfferBattle` in `functions/lib/game.js`):
   1. Er draait geen server op de achtergrond: een aankomst wordt verwerkt bij het eerstvolgende verzoek van **eender
      welke speler** (iemand die de site open heeft peilt elke 20 s; wie de aanvaller is peilt ook net na aankomst).
-  2. Is de **aanvaller of de verdediger online** (laatste activiteit < 90 s) **en** is de aankomst minder dan 90 s
-     geleden, dan krijgen zij 45 s om te kiezen: **zelf besturen** of **automatisch**. Zonder keuze → automatisch.
+  2. Is de **aanvaller of de verdediger online** (laatste activiteit < 150 s, `ONLINE_MS`; `last_seen` wordt hooguit elke minuut
+     bijgewerkt) **en** is de aankomst minder dan 90 s geleden (`LATE_MS`), dan krijgen zij 45 s om te kiezen: **zelf besturen**
+     of **automatisch**. Zonder keuze → automatisch. Venster weggeklikt of gemist: rode balk 'Veldslag bij … kies nu' (`pendingChoice`).
   3. Is niemand van beiden online (of werd de aankomst pas later verwerkt), dan wordt de slag **meteen automatisch**
      uitgerekend (`resolveBattle`). Er wordt dus **niet gewacht** tot de aanvaller online komt.
   3b. Daarom: **melding op je gsm** ±2 minuten voor aankomst (aanvaller en verdediger; cron-worker elke minuut), ±1 min
@@ -208,7 +209,7 @@ registratie; oude spelers kregen een vast willekeurig volk.
      Tik op de grond = in formatie erheen (meerdere regimenten in slagorde: voetvolk vooraan, schutters erachter, ruiters op
      de flanken); **lijn trekken** (rechts slepen, gsm: knop Lijn) = richting en breedte. Flank/rug en stormloop doen meer
      schade. **Moed**: wie zwaar verliest of omsingeld wordt, vlucht (witte vlag) en hergroepeert na rust; vlucht een heel
-     leger, dan is de slag verloren. Kijkt niemand meer (30 s), dan rekent de server de rest automatisch uit.
+     leger, dan is de slag verloren. Kijkt niemand meer (90 s, `FB.staleMs`), dan rekent de server de rest automatisch uit.
      **Sinds 6/12** (gevraagd: "als aanvaller bijna onmogelijk te winnen tegen 100+ boogschutters"): schutters op de muur schieten
      even ver als op de grond (4,4) en doen ×0,7 schade (`FB.wallShot`); hooguit 4 soldaten per muurtegel (`FB.wallCap`), de rest
      staat als eigen regiment achter de muur. Formatie **Schilddak** voor wie te voet gaat met een schild (¼ van de schade van
@@ -1345,7 +1346,33 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       voorbij, afronden na 3 min). Nagekeken in Playwright: pc, gsm rechtop en liggend (Bert wacht, Anna komt terug, beiden
       besturen; Niet wachten en overnemen). Nieuwsartikel nr. 40, Hulp (Gevechten) en de uitleg bij 'Vriendschappelijke slag…'.
 
+110. **Gevechten: uitzoomen en in de slag geraken** (gevraagd 9/12: "Sommige spelers ervaren problemen bij gevechten. Uitzoomen
+    tijdens gevechten niet mogelijk. Of dat je niet in het gevecht kan geraken. Doe ook een volledige analyse van het spel.").
+    - Zoomen (nagespeeld in Playwright, pc/gsm/liggend, aanraakgebaren via CDP): knijpen en het muiswiel werkten, maar er waren geen
+      knoppen, knijpen met de knop Lijn aan trok een lijn, liggend begon de slag ingezoomd en mocht je niet ver genoeg uitzoomen, en
+      knijpen/dubbeltikken op de balken vergrootte de **pagina** (dan zat alles uitvergroot en kon je niet terug). Nu: `.bt-zoom` met
+      in/uit/overzicht/naar je troepen (+ toetsen + - 0 C), `fitLimits` (min. zoom volgt het slagveld en het scherm, ook na draaien),
+      `fitAll`, `focus(st, keepZoom)`, tweede vinger tijdens het lijntrekken = knijpen (`iso.js`), `pageZoomLock` (viewport
+      `maximum-scale=1` tijdens een slag) + `touch-action: pan-x pan-y` op de balken + `gesturestart` geblokkeerd (iOS).
+    - In de slag geraken: `isOnline` = 150 s (was 90 s; met peilen om de 20 s en `last_seen` om de minuut viel een actieve speler soms
+      buiten de 90 s → automatisch), `LATE_MS` 90 s apart; `FB.staleMs` 90 s (was 30 s: gsm even op slot = slag afgerond).
+      `pendingChoice` → rode balk 'kies nu · 0:43' (actie `battleAsk` toont het venster opnieuw); mislukt `/battle/mode`, dan komt het
+      venster terug; het keuzevenster opent ook boven een oefen-/vriendschappelijke slag (`inRealBattle`) en zonder dubbele melding
+      erbovenop. Slag open: Wake Lock (scherm blijft aan), meteen peilen bij `visibilitychange`, Esc sluit een lopende slag niet,
+      Sluiten zegt hoe je terugkomt, `apply` springt niet terug als de server nog inhaalt, 'Geen verbinding met de slag…' na 3
+      mislukte peilingen (`this.fails`). Tests aangepast (`FB.staleMs` i.p.v. vaste 60 s).
+    - Analyse (alle schermen op pc, gsm rechtop en liggend, oefenslag tot het einde, twee spelers): geen JS-fouten. Verbeterd:
+      ranglijst op de gsm (donkere balk, kolom Burcht valt weg onder 520 px), leeg rapportenvenster. Gemeten: een slag-tik kost
+      warm tot ±1,5 ms (Node), een inhaalbeurt van 30 tikken (`FB.maxTicksPerCall`) tot ±45-50 ms CPU, `createBattle` koud ±30 ms:
+      ruim boven de 10 ms van het gratis plan (zie §8). Nieuwsartikel nr. 41.
+
 ## 8. Bekende beperkingen en ideeën
+
+- **Rekentijd van live slagen**: een peiling (6 tikken) kost in een grote slag 6-10 ms CPU, een inhaalbeurt (30 tikken) tot ±50 ms
+  en het begin van een slag (`createBattle`) koud ±30 ms. Cloudflare laat korte uitschieters meestal toe; gebeurt het vaak, dan
+  faalt een peiling (fout 1102) en ziet de speler 'Geen verbinding met de slag'. Nakijken in het Cloudflare-dashboard (Workers ›
+  fouten 'exceeded resources'); oplossing: Workers Paid (30 s CPU) of minder tikken per verzoek.
+- De verdediger kan (nog) niet vooraf 'zelf verdedigen' kiezen tijdens de aftelling (enkel de aanvaller, `marches.pref_mode`).
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
 - Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
