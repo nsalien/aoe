@@ -1900,35 +1900,66 @@ export function checkBuild(s, type) {
   return null;
 }
 
-export function doBuild(s, type, x, y, now, speed) {
+// Richting van een gebouw: b.r = aantal kwartslagen met de klok mee (0-3; 0 = niet bewaard). De voet blijft dezelfde
+// (vierkant), enkel het uitzicht draait. Muren niet, en het havenhuis ook niet: dat kijkt altijd naar het water.
+export const canRotate = (type) => !!BUILDINGS[type] && type !== 'wall' && !BUILDINGS[type].shore;
+export const rotOf = (b) => (b && b.r ? b.r & 3 : 0);
+const validRot = (r) => Number.isInteger(r) && r >= 0 && r <= 3;
+
+export function doBuild(s, type, x, y, now, speed, r = 0) {
   const err = checkBuild(s, type);
   if (err) throw new GameError(err);
   if (!canPlaceAt(s, type, x, y)) throw new GameError(BUILDINGS[type].shore ? 'Het havenhuis moet op vrij land naast het water staan (de vijver bij je dorp).' : 'Daar kan je niet bouwen.');
+  if (!validRot(r)) throw new GameError('Ongeldige richting.');
   pay(s.res, levelCost(type, 1));
   const b = { id: s.nextId++, type, x, y, level: 0 };
+  if (r && canRotate(type)) b.r = r;
   s.buildings.push(b);
   s.builds.push({ bid: b.id, to: 1, start: now, end: now + buildTime(s, type, 1, speed) });
   return b;
 }
 
 // Gebouw verplaatsen (gratis): enkel naar vrije bouwgrond. Het stadscentrum staat vast in het midden (plein en straten).
-export function checkMove(s, bid, x, y) {
+// r = nieuwe richting (weglaten = zoals het stond). Op dezelfde plek enkel draaien mag ook.
+export function checkMove(s, bid, x, y, r) {
   const b = s.buildings.find((q) => q.id === bid);
   if (!b) return 'Gebouw niet gevonden.';
   if (b.type === 'tc') return 'Je stadscentrum blijft in het midden van je stad.';
   if (b.type === 'wall') return 'Muren verplaats je niet: breek ze af en zet ze opnieuw.';
   if (!Number.isInteger(x) || !Number.isInteger(y)) return 'Ongeldige plaats.';
-  if (!b.rp && b.x === x && b.y === y) return 'Het gebouw staat daar al.';
+  if (r !== undefined && !validRot(r)) return 'Ongeldige richting.';
+  const turn = r !== undefined && canRotate(b.type) && r !== rotOf(b);
+  if (!b.rp && b.x === x && b.y === y && !turn) return 'Het gebouw staat daar al.';
   if (!canPlaceAt(s, b.type, x, y, b.id)) return 'Daar kan het gebouw niet staan.';
   return null;
 }
 
-export function doMove(s, bid, x, y) {
-  const err = checkMove(s, bid, x, y);
+export function doMove(s, bid, x, y, r) {
+  const err = checkMove(s, bid, x, y, r);
   if (err) throw new GameError(err);
   const b = s.buildings.find((q) => q.id === bid);
   b.x = x; b.y = y;
+  if (r !== undefined && canRotate(b.type)) { if (r) b.r = r; else delete b.r; }
   delete b.rp; // opnieuw geplaatst (gratis)
+  return b;
+}
+
+// Gebouw op zijn plek draaien (gratis, meteen; ook het stadscentrum en een gebouw in aanbouw)
+export function checkRotate(s, bid, r) {
+  const b = s.buildings.find((q) => q.id === bid);
+  if (!b) return 'Gebouw niet gevonden.';
+  if (!canRotate(b.type)) return b.type === 'wall' ? 'Muren draai je niet.' : 'Dit gebouw kijkt altijd naar het water.';
+  if (!validRot(r)) return 'Ongeldige richting.';
+  if (b.rp) return 'Plaats het gebouw eerst opnieuw (het werd groter).';
+  if (rotOf(b) === r) return 'Het gebouw staat al in die richting.';
+  return null;
+}
+
+export function doRotate(s, bid, r) {
+  const err = checkRotate(s, bid, r);
+  if (err) throw new GameError(err);
+  const b = s.buildings.find((q) => q.id === bid);
+  if (r) b.r = r; else delete b.r;
   return b;
 }
 

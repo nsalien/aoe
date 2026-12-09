@@ -190,6 +190,10 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .place-hint > span { white-space: normal; line-height: 1.3; }
 .place-hint .muted { color: #e8d6ae; font-weight: 500; }
 .place-hint button { flex: none; }
+.place-hint button svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 2px; }
+/* tijdens het plaatsen/verplaatsen is de stadsnaam niet nodig: zo valt de (bredere) balk er nooit over */
+#stage:has(#placeHint:not([hidden])) .view-title { visibility: hidden; }
+.move-row { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 900px) {
   .place-hint { border-radius: 14px; font-size: 12px; padding: 7px 10px; top: 64px; left: 8px; right: 62px; transform: none; max-width: none; }
 }

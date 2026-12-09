@@ -21,7 +21,7 @@ import {
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
   townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit,
-  doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
+  doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
@@ -437,13 +437,19 @@ async function townAction(ctx, fn) {
 
 route('POST', '/build', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  return townAction(ctx, (s) => doBuild(s, String(body.type), int(body.x, -1), int(body.y, -1), ctx.now, ctx.world.speed));
+  return townAction(ctx, (s) => doBuild(s, String(body.type), int(body.x, -1), int(body.y, -1), ctx.now, ctx.world.speed, body.r === undefined ? 0 : int(body.r, -1)));
 });
 
 // gebouw verplaatsen (gratis, naar vrije bouwgrond)
 route('POST', '/move', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  return townAction(ctx, (s) => doMove(s, int(body.id), int(body.x, -9999), int(body.y, -9999)));
+  return townAction(ctx, (s) => doMove(s, int(body.id), int(body.x, -9999), int(body.y, -9999), body.r === undefined ? undefined : int(body.r, -1)));
+});
+
+// gebouw op zijn plek draaien (r = 0-3 kwartslagen met de klok mee)
+route('POST', '/rotate', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  return townAction(ctx, (s) => doRotate(s, int(body.id), int(body.r, -1)));
 });
 
 // muurstukken of een poort verplaatsen (gratis)

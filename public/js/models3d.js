@@ -2,7 +2,7 @@
 // Het midden van de voet ligt op (0, 0); de deur zit aan de linkervoorkant (+y), de rechtervoorkant is +x.
 // Elk volk heeft een eigen stijl (muren, daken, kleuren); `build()` geeft een Scene met ankerpunten
 // (rook, vlag, gloed) die het spel gebruikt voor bewegende stukjes.
-import { Scene, rgb } from './render3d.js';
+import { Scene, rgb, rotateScene } from './render3d.js';
 import { rockShape } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
 
@@ -2858,7 +2858,7 @@ const FIT = { monument: 0.75, cathedral: 1.5 };
 const TALL = { cathedral: 1.4, monument: 1.75, monumentNone: 1.3, court: 1.2, tc: 1.15 };
 
 // stijl + kleine variatie per huis (muur- en dakkleur), zodat een straat niet eentonig is
-export function build(type, level, civ = null, variant = 0) {
+export function build(type, level, civ = null, variant = 0, rot = 0) {
   const base = STYLES[civ] || STYLES.none;
   const L0 = Math.max(1, level);
   const st = { ...base, civ: STYLES[civ] ? civ : 'none', L: L0 }; // L: muren en daken kiezen er materiaal en versiering mee
@@ -2885,12 +2885,12 @@ export function build(type, level, civ = null, variant = 0) {
     anchors = (BUILD[type] || house)(s, st, L, civ, variant) || {};
     dressHigh(s, st, L, type);
   }
-  if (fit !== 1) for (const k of Object.keys(anchors)) anchors[k] = xfPoint(anchors[k], { k: fit, dx: 0, dy: 0 });
   if (fit !== 1 || kz !== 1) for (const k of Object.keys(anchors)) anchors[k] = xfPoint(anchors[k], { k: fit, kz, dx: 0, dy: 0 });
   s0.anchors = anchors;
   const z = SIZE[type] || 1;
   s0.apron = z > 1 ? z / 2 + 0.05 : type === 'quarry' || type === 'goldmine' ? 0.55 : 0.52;
-  return s0;
+  // in een van de vier richtingen (rot = aantal kwartslagen met de klok mee, zie rotateScene)
+  return rot ? rotateScene(s0, rot) : s0;
 }
 
 export const GALLERY = [

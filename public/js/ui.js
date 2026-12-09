@@ -15,7 +15,7 @@ import {
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
-  unitsPop,
+  unitsPop, canRotate,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
@@ -1064,8 +1064,11 @@ export function buildingPanelHtml(app, live, b) {
   html += alsoHereHtml(app, live, b);
   html += `<p class="desc">${def.desc}</p>`;
   // verplaatsen: meteen bovenaan, zodat je de knop ook op een gsm direct ziet
-  if (b.type !== 'tc' && b.type !== 'wall') {
-    html += `<div class="actions move-row"><button class="btn" data-action="moveBuilding" data-id="${b.id}" ${canAct ? '' : 'disabled'}>${icon('move')} Verplaatsen</button></div>`;
+  // draaien: een kwartslag met de klok mee, meteen en gratis (ook het stadscentrum; niet het havenhuis, dat kijkt naar het water)
+  const mv = b.type !== 'tc' && b.type !== 'wall';
+  const rot = canRotate(b.type) && !b.rp;
+  if (mv || rot) {
+    html += `<div class="actions move-row">${mv ? `<button class="btn" data-action="moveBuilding" data-id="${b.id}" ${canAct ? '' : 'disabled'}>${icon('move')} Verplaatsen</button>` : ''}${rot ? `<button class="btn" data-action="rotateBuilding" data-id="${b.id}" title="Een kwartslag draaien" ${canAct ? '' : 'disabled'}>${icon('rotate')} Draaien</button>` : ''}</div>`;
   }
   if (job) {
     html += `<div class="card"><h3>${icon('hammer')} ${lvl ? (b.type === 'tc' ? `Naar het ${AGES[job.to].name}` : `Verbeteren naar niveau ${job.to}`) : 'In aanbouw'}</h3>${bar(job.start, job.end)}
@@ -2270,6 +2273,8 @@ export function helpHtml(w, peaceEnd) {
     <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
     en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
+    <p><b>Draaien:</b> tik op een gebouw en kies <b>Draaien</b> (een kwartslag, gratis), of draai het al bij het neerzetten of verplaatsen
+    met de knop Draaien in de balk (op een pc ook met de toets <b>R</b>). Een pijltje toont waar de deur komt. De muur en het havenhuis draai je niet.</p>
     <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
     <h3 id="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</h3>
     <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>

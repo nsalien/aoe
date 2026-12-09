@@ -8,7 +8,7 @@ import { soldierOpts, lookOf } from './troops.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
   exploredNow, homeSight, depLeft, depositInfo, boarAlive, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
-  gateAxis, checkPlaceGate, routeTo, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear,
+  gateAxis, checkPlaceGate, routeTo, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
 import { ICON } from './ui.js';
@@ -1085,9 +1085,11 @@ export class TownView {
     return { img: [cv, x0, y0, TWd, THd], field: fcv, box: [x0, y0, x1, y1] };
   }
 
+  // deur van het stadscentrum (draait mee met het gebouw)
   tcDoor() {
     const tc = this.state.buildings.find((b) => b.type === 'tc');
-    return { gx: tc.x + 1, gy: tc.y + 2.35 };
+    const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][(tc.r || 0) & 3];
+    return { gx: tc.x + 1 + dx * 1.35, gy: tc.y + 1 + dy * 1.35 };
   }
 
   jobTargets(job) {
@@ -1627,9 +1629,9 @@ export class TownView {
   // het beeld dat drawBuilding voor dit gebouw tekent, met de schaal (null voor steigers)
   buildingImage(b) {
     if (b.level === 0) return null;
-    const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), this.treeNeed);
+    const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), this.treeNeed, b.r);
     if (s3) return { spr: s3, sc: 1 };
-    return { spr: A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id, S3.has(b.type) ? 0 : this.treeNeed * bScale(b)), sc: bScale(b) };
+    return { spr: A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id, S3.has(b.type) ? 0 : this.treeNeed * bScale(b)), sc: bScale(b), flip: (b.r || 0) % 2 === 1 };
   }
 
   // raakt het punt (wereldpixels) het getekende gebouw? Kijkt naar de doorzichtigheid van het beeld rond dat punt.
@@ -1639,6 +1641,7 @@ export class TownView {
     const im = this.buildingImage(b);
     if (!im) return Math.abs(w.x - c.x) < size * 22 && w.y < c.y + 6 && w.y > c.y - 30;
     const { spr, sc } = im;
+    if (im.flip) w = { x: 2 * c.x - w.x, y: w.y }; // gespiegelde getekende versie
     const x0 = c.x - spr.ax * sc; const y0 = c.y - spr.ay * sc;
     const R = 2.5; // marge in wereldpixels: dunne torens en palen blijven raak te tikken
     if (w.x < x0 - R || w.y < y0 - R || w.x > x0 + spr.w * sc + R || w.y > y0 + spr.h * sc + R) return false;
@@ -1750,7 +1753,7 @@ export class TownView {
       const g = toGrid(w.x, w.y);
       const size = BUILDINGS[this.placing].size;
       const x = Math.floor(g.gx - (size - 1) / 2); const y = Math.floor(g.gy - (size - 1) / 2);
-      if (canPlaceAt(this.state, this.placing, x, y) && this.onPlace) this.onPlace(this.placing, x, y, e && e.shiftKey);
+      if (canPlaceAt(this.state, this.placing, x, y) && this.onPlace) this.onPlace(this.placing, x, y, e && e.shiftKey, canRotate(this.placing) ? this.placeRot || 0 : 0);
       return;
     }
     // een groep in het veld kiezen
@@ -1878,8 +1881,30 @@ export class TownView {
     const size = BUILDINGS[b.type].size;
     let x = b.x; let y = b.y;
     if (b.rp) { const p = placeNear(this.state, b.type, b.x, b.y, b.id); if (p) { x = p.x; y = p.y; } this.centerOnPos(x + size / 2, y + size / 2); }
-    this.moveB = { id: b.id, size, x, y, ok: !!b.rp && !checkMove(this.state, b.id, x, y), same: !b.rp, rp: !!b.rp, gdx: 0, gdy: 0, sx: null, sy: null, dragging: false };
+    const r = b.r || 0;
+    this.moveB = { id: b.id, size, x, y, r, rot: canRotate(b.type), ok: !!b.rp && !checkMove(this.state, b.id, x, y, r), same: !b.rp, rp: !!b.rp, gdx: 0, gdy: 0, sx: null, sy: null, dragging: false };
     if (this.onMoveChange) this.onMoveChange(this.moveB);
+  }
+
+  // het gebouw dat je verplaatst of neerzet een kwartslag draaien (knop Draaien of de toets R)
+  rotateGhost() {
+    const m = this.moveB;
+    if (m && m.kind !== 'walls') {
+      if (!m.rot) return false;
+      m.r = (m.r + 1) & 3;
+      this.checkMoveSpot(m);
+      if (this.onMoveChange) this.onMoveChange(m);
+      return true;
+    }
+    if (this.placing && canRotate(this.placing)) { this.placeRot = ((this.placeRot || 0) + 1) & 3; return true; }
+    return false;
+  }
+
+  checkMoveSpot(m) {
+    const b = this.state.buildings.find((q) => q.id === m.id);
+    if (!b) { this.cancelMove(); return; }
+    m.same = !b.rp && b.x === m.x && b.y === m.y && (m.r || 0) === (b.r || 0);
+    m.ok = !m.same && !checkMove(this.state, m.id, m.x, m.y, m.r || 0);
   }
 
   // muurstukken (of een poort) verplaatsen: tiles = de tegels, (ai, aj) = het stuk waarop je tikte (ankerpunt)
@@ -1910,10 +1935,8 @@ export class TownView {
       m.same = x === m.ai && y === m.aj;
       m.ok = !m.same && !checkMoveWalls(this.state, m.tiles, x - m.ai, y - m.aj);
     } else {
-      const b = this.state.buildings.find((q) => q.id === m.id);
-      if (!b) { this.cancelMove(); return; }
-      m.same = !b.rp && b.x === x && b.y === y;
-      m.ok = !m.same && !checkMove(this.state, m.id, x, y);
+      this.checkMoveSpot(m);
+      if (!this.moveB) return;
     }
     if (before !== `${m.x},${m.y},${m.ok}` && this.onMoveChange) this.onMoveChange(m);
   }
@@ -1970,7 +1993,7 @@ export class TownView {
     }
     if (!m.ok) { if (this.onNotice) this.onNotice(m.same ? 'Kies eerst een nieuwe plek voor het gebouw.' : 'Daar kan het gebouw niet staan: kies vrije bouwgrond.'); return; }
     this.moveB = null;
-    if (this.onMove) this.onMove(m.id, m.x, m.y);
+    if (this.onMove) this.onMove(m.id, m.x, m.y, m.r || 0);
     if (this.onMoveEnd) this.onMoveEnd();
   }
 
@@ -2002,7 +2025,7 @@ export class TownView {
     ctx.save();
     ctx.globalAlpha = ok ? 0.82 : 0.5;
     const sel = this.selected; this.selected = null;
-    this.drawBuilding(ctx, { ...b, x: m.x, y: m.y }, null, t, now, false);
+    this.drawBuilding(ctx, { ...b, x: m.x, y: m.y, r: m.r || 0 }, null, t, now, false);
     this.selected = sel;
     ctx.restore();
   }
@@ -3503,9 +3526,10 @@ export class TownView {
     for (const b of s.buildings) {
       if (!isPlaced(b) || b.level === 0) continue;
       const c = this.footprintCenter(b);
-      const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b));
+      const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), 0, b.r);
       const spr = s3 || A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id);
       const k = s3 ? 1 : bScale(b);
+      const kx = !s3 && (b.r || 0) % 2 ? -k : k; // getekende versie: gespiegeld voor een kwartslag
       const lights = spr.lights || [];
       // de gloed van de ramen telt op ('lighter'): een gebouw met veel ramen op weinig grond (Adelshof: 19-23 ramen op 1 tegel)
       // werd één gele vlek. Samen hooguit zoveel gloed als NIGHT_WIN ramen per tegel.
@@ -3513,7 +3537,7 @@ export class TownView {
       const dens = Math.min(1, (NIGHT_WIN * tiles) / Math.max(1, lights.length));
       for (const [lx, ly, r] of lights) {
         const fl = 0.85 + Math.sin(t * 0.003 + lx * 3.1 + b.id) * 0.08;
-        FX.drawGlow(ctx, c.x + lx * k, c.y + ly * k, 9 * r, FX.WARM, night * fl * 0.85 * dens);
+        FX.drawGlow(ctx, c.x + lx * kx, c.y + ly * k, 9 * r, FX.WARM, night * fl * 0.85 * dens);
       }
       if (b.type === 'smithy') FX.drawGlow(ctx, c.x + 4, c.y - 2, 26, FX.FIRE, night * (0.7 + Math.sin(t * 0.02) * 0.15));
       if (b.type === 'tc') FX.drawGlow(ctx, c.x + 6, c.y + 24, 40, FX.WARM, night * 0.45);
@@ -3715,7 +3739,30 @@ export class TownView {
     const ok = canPlaceAt(this.state, type, x, y);
     const c = toWorld(x + size / 2, y + size / 2);
     A.diamond(ctx, c.x, c.y, size * A.TW, size * A.TH, ok ? 'rgba(80,220,90,0.35)' : 'rgba(230,60,50,0.4)', ok ? '#5fe06a' : '#e64a3c');
-    A.drawSprite(ctx, A.buildingSprite(type, 1, this.team, this.state.civ), c.x, c.y, 1, ok ? 0.7 : 0.35);
+    // het echte gebouw (3D, in de gekozen richting) zodra het klaar is; anders de tekening (gespiegeld bij een kwartslag)
+    const r = canRotate(type) ? this.placeRot || 0 : 0;
+    const s3 = S3.get(type, 1, this.state.civ, 0, null, 0, r);
+    if (s3) { A.drawSprite(ctx, s3, c.x, c.y, 1, ok ? 0.75 : 0.4); this.drawDoorArrow(ctx, type, x, y, r); return; }
+    ctx.save();
+    if (r % 2) { ctx.translate(c.x, 0); ctx.scale(-1, 1); ctx.translate(-c.x, 0); }
+    A.drawSprite(ctx, A.buildingSprite(type, 1, this.team, this.state.civ), c.x, c.y, bScale({ type }), ok ? 0.7 : 0.35);
+    ctx.restore();
+    this.drawDoorArrow(ctx, type, x, y, r);
+  }
+
+  // pijltje op de grond aan de kant van de deur (bij het neerzetten en verplaatsen): zo zie je waar de voorkant komt
+  drawDoorArrow(ctx, type, x, y, r) {
+    if (!canRotate(type)) return;
+    const size = BUILDINGS[type].size;
+    const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][r & 3];
+    const cx = x + size / 2; const cy = y + size / 2;
+    const tip = toWorld(cx + dx * (size / 2 + 0.42), cy + dy * (size / 2 + 0.42));
+    const a = toWorld(cx + dx * (size / 2 + 0.1) - dy * 0.22, cy + dy * (size / 2 + 0.1) + dx * 0.22);
+    const b = toWorld(cx + dx * (size / 2 + 0.1) + dy * 0.22, cy + dy * (size / 2 + 0.1) - dx * 0.22);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,226,120,0.95)'; ctx.strokeStyle = 'rgba(60,40,10,0.85)'; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 
   drawDecor(ctx, d, t) {
@@ -3813,13 +3860,19 @@ export class TownView {
       const p = job ? Math.min(1, Math.max(0, (now - job.start) / (job.end - job.start))) : 0;
       A.scaffold(ctx, c.x, c.y, size, p);
       if (!this.calm) {
-        facing(ctx, c.x + 14, -1, () => A.person(ctx, c.x + 14, c.y + 6, { s: 0.9, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer', working: true, phase: t * 0.01 }));
+        facing(ctx, c.x + 14, -1, () => A.person(ctx, c.x + 14, c.y + 6, { s: 0.9, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer', working: true, phase: t * 0.01, civ: this.state.civ }));
         if (emit) { this.particles.dust(c.x, c.y + 4, 2); if (Math.random() < 0.5) this.particles.sparks(c.x + 18, c.y - 6, 3); }
       }
     } else {
-      const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), this.treeNeed);
+      const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), this.treeNeed, b.r);
       if (s3) A.drawSprite(ctx, s3, c.x, c.y, 1);
-      else A.drawSprite(ctx, A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id, S3.has(b.type) ? 0 : this.treeNeed * bScale(b)), c.x, c.y, bScale(b));
+      else {
+        // zolang het 3D-beeld niet klaar is: de getekende versie (bij een kwartslag gespiegeld, dat lijkt er het meest op)
+        const flip = (b.r || 0) % 2 === 1;
+        if (flip) { ctx.save(); ctx.translate(c.x, 0); ctx.scale(-1, 1); ctx.translate(-c.x, 0); }
+        A.drawSprite(ctx, A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id, S3.has(b.type) ? 0 : this.treeNeed * bScale(b)), c.x, c.y, bScale(b));
+        if (flip) ctx.restore();
+      }
       if (s3) this.drawOverlay3d(ctx, b, c, t, s3); else this.drawOverlay(ctx, b, c, t);
       if (sel) {
         // voorste randen van de voet in goud, over het gebouw heen: zo zie je duidelijk wat gekozen is

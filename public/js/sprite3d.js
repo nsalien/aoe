@@ -198,10 +198,12 @@ export const busy = () => basePending > 0 && enabled();
 
 // v: variant voor gebouwen die er anders uitzien volgens de stad (Academie: welke soorten onderzoek klaar zijn)
 // need = schermpixels per wereldpixel: bij inzoomen een scherpere versie (zoals bij de figuren)
-export function get(type, level, civ, id = 0, v = null, need = 0) {
+// rot = richting (0-3 kwartslagen met de klok mee, b.r): elk een eigen beeld
+export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   if (!has(type) || level < 1) return null;
   const variant = type === 'house' ? Math.abs(id) % 3 : v || 0;
-  return tiered(`${type}|${level}|${civ || ''}|${variant}`, { type, level, civ, variant }, need);
+  const r = rot & 3;
+  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}`, { type, level, civ, variant, rot: r }, need);
 }
 
 // Wachtrij: gebouwen en gewone figuren eerst (pri 0), scherpe figuren daarna (pri 1). Hooguit 2 opdrachten per werker
