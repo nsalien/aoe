@@ -3,6 +3,7 @@ import * as A from './art.js';
 import * as FX from './fx.js';
 import { Camera, isoFns, hashInt, lastInput } from './iso.js';
 import { generateTerrain } from '../shared/worldgen.js';
+import { roverGrowth, CAMP } from '../shared/rules.js';
 import { bakeWorldGen, WTW, WTH } from './worldmap.js';
 
 export { WTW, WTH };
@@ -15,6 +16,7 @@ export class WorldView {
     this.cam = new Camera(canvas, { zoom: 1.2, minZoom: 0.35, maxZoom: 3 });
     this.towns = [];
     this.camps = [];
+    this.speed = 1; // snelheid van de wereld (voor de groei van de roverskampen)
     this.teams = new Map();
     this.marches = [];
     this.myTownId = null;
@@ -305,7 +307,6 @@ export class WorldView {
       }
     }
     for (const c of this.camps) {
-      if (c.plundered) continue;
       const p = this.townPos(c);
       FX.drawGlow(ctx, p.x + 1, p.y - 2, 30, FX.FIRE, night * (0.8 + Math.sin(t * 0.013 + c.id) * 0.15));
     }
@@ -426,27 +427,42 @@ export class WorldView {
     return parts;
   }
 
+  // groei van een roverskamp nu (zie campNow in rules.js): { days, troops, loot }
+  campGrow(c, now) {
+    return roverGrowth(((now - (c.born || now)) * this.speed) / 86400000);
+  }
+
+  // Een roverskamp: meer tenten naarmate het groeit, een hoop buit naarmate het rijker wordt; rook als het een aanval
+  // afsloeg en nog herstelt.
   drawCamp(ctx, c, t, now) {
     const p = this.townPos(c);
+    const g = this.campGrow(c, now);
     const sel = this.selected && this.selected.kind === 'camp' && this.selected.obj.id === c.id;
     if (sel) {
       ctx.save(); ctx.translate(p.x, p.y);
       ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
-      ctx.beginPath(); ctx.arc(0, 0, 0.9, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(0, 0, 0.9 + (g.troops - 1) * 0.2, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(255,230,120,0.8)'; ctx.lineWidth = 0.08; ctx.stroke();
       ctx.restore();
     }
-    const dead = c.plundered;
-    const col = dead ? '#8a8378' : ['#8a3324', '#8a3324', '#7a2d4f', '#5b3a6e', '#3d3d3d', '#2a2a2a'][c.level];
+    const col = ['#8a3324', '#8a3324', '#7a2d4f', '#5b3a6e', '#3d3d3d', '#2a2a2a'][c.level];
+    const dark = A.mix(col, '#000000', 0.15);
+    // extra tenten: één per halve keer groter (hooguit 3), achteraan en opzij
+    const extra = Math.min(3, Math.floor((g.troops - 1) / 0.5 + 1e-6));
+    const spots = [[-15, -8, 0.5], [14, -10, 0.5], [-2, -12, 0.55]];
+    for (let i = 0; i < extra; i++) A.tent(ctx, p.x + spots[i][0], p.y + spots[i][1], spots[i][2], dark);
     A.tent(ctx, p.x - 8, p.y - 3, 0.62, col);
     A.tent(ctx, p.x + 7, p.y - 4, 0.55, col);
-    if (c.level >= 3) A.tent(ctx, p.x, p.y + 4, 0.7, A.mix(col, '#000000', 0.15));
-    if (dead) A.smoke(ctx, p.x, p.y, t, c.id, 0.6);
-    else A.fire(ctx, p.x + 1, p.y + 1, 0.6, t + c.id * 300);
+    if (c.level >= 3) A.tent(ctx, p.x, p.y + 4, 0.7, dark);
+    // de buit: groter naarmate het kamp rijker wordt (x2, x3,5)
+    const rich = g.loot >= 3.5 ? 3 : g.loot >= 2 ? 2 : g.loot >= 1.5 ? 1 : 0;
+    if (rich) A.lootPile(ctx, p.x + 12, p.y + 3, 0.7 + rich * 0.1, rich, t + c.id * 500);
+    A.fire(ctx, p.x + 1, p.y + 1, 0.6 + (g.troops - 1) * 0.12, t + c.id * 300);
+    if (c.healAt && c.healAt > now) A.smoke(ctx, p.x - 4, p.y - 2, t, c.id, 0.6);
     // schedelvlag
     ctx.strokeStyle = '#3b2a18'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(p.x - 12, p.y - 2); ctx.lineTo(p.x - 12, p.y - 22); ctx.stroke();
-    ctx.fillStyle = dead ? '#777' : '#1c1c1c'; ctx.fillRect(p.x - 12, p.y - 22, 9, 6);
+    ctx.fillStyle = '#1c1c1c'; ctx.fillRect(p.x - 12, p.y - 22, 9, 6);
     ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.arc(p.x - 7.5, p.y - 19.5, 1.5, 0, 7); ctx.fill();
   }
 
@@ -592,10 +608,14 @@ export class WorldView {
   drawCampLabel(ctx, c, now) {
     const p = this.townPos(c);
     const s = this.cam.worldToScreen(p.x, p.y - 26);
-    const txt = c.plundered ? `Verlaten kamp` : `Rovers · niv. ${c.level}`;
+    const g = this.campGrow(c, now);
+    const young = g.days * 24 < CAMP.newHours;
+    const grow = g.troops > 1.05 ? ` · ×${(Math.round(g.troops * 10) / 10).toString().replace('.', ',')}` : '';
+    const txt = `${young ? 'Nieuw · ' : ''}Rovers · niv. ${c.level}${grow}`;
     ctx.font = '600 10.5px "Inter", system-ui, sans-serif';
     const w = ctx.measureText(txt).width + 10;
-    ctx.fillStyle = c.plundered ? 'rgba(60,60,60,0.65)' : 'rgba(70,20,15,0.72)';
+    // hoe rijker, hoe meer goud in het label
+    ctx.fillStyle = young ? 'rgba(40,90,40,0.78)' : g.loot >= 3.5 ? 'rgba(120,80,10,0.82)' : 'rgba(70,20,15,0.72)';
     ctx.beginPath(); ctx.roundRect(s.x - w / 2, s.y - 14, w, 15, 5); ctx.fill();
     ctx.fillStyle = '#f6e7d0'; ctx.textAlign = 'center'; ctx.fillText(txt, s.x, s.y - 3);
   }
