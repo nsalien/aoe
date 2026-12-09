@@ -318,6 +318,23 @@ test('een wilde bron ontginnen nadat je ze ontdekt hebt', () => {
   assert.ok(!s.field.some((g) => g.work), 'de dorpeling stopt');
 });
 
+test('een wilde bron levert per dorpeling duidelijk meer op dan een werkplek in de stad', () => {
+  const s = terrTown();
+  const d = territory(s.terr.seed).deposits.find((x) => x.kind === 'gold');
+  const g = doFieldSend(s, { villager: 'wood', n: 3 }, null, { x: d.x, y: d.y }, null, s.t);
+  assert.equal(g.units.villager, 3);
+  arrive(s, g);
+  doFieldOrder(s, g.id, null, { type: 'dep', id: d.id }, s.t);
+  arrive(s, g);
+  assert.equal(g.work.type, 'gather');
+  const gold = s.res.gold;
+  const town = rates(s, 1).gold;
+  advance(s, s.t + 3600000, 1);
+  const perVillager = (s.res.gold - gold - town) / 3;
+  assert.ok(perVillager >= 2 * GATHER_RATE.gold, `aan de bron ${perVillager.toFixed(1)}/u, in de stad ${GATHER_RATE.gold}/u`);
+  assert.ok(Math.abs(perVillager - GATHER_RATE.gold * FIELD.gatherEff) < 0.5);
+});
+
 test('everzwijn verslaan levert voedsel op', () => {
   const s = terrTown();
   s.units = { spear: 12 };

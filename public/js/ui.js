@@ -11,7 +11,7 @@ import {
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, maxBuilds, checkHarvest, homeVillagers,
-  depositById, depLeft, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
+  depositById, depLeft, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
@@ -576,7 +576,7 @@ export function raidAskHtml(live, raid, now) {
 }
 
 // waar is een groep in het veld mee bezig?
-export function groupStatus(live, g, now) {
+export function groupStatus(live, g, now, speed = 0) {
   const o = g.order ? g.order.type : null;
   if (g.pending && now < g.t1) {
     const eta = ` <span class="muted">(<span data-end="${g.t1}"></span>)</span>`;
@@ -590,7 +590,11 @@ export function groupStatus(live, g, now) {
   if (g.work && g.work.type === 'chop') return `kapt een boom <span class="muted">(<span data-end="${g.work.end}"></span>)</span>`;
   if (g.work && g.work.type === 'gather') {
     const d = depositById(live, g.work.id);
-    if (d) return `verzamelt ${RES_NAMES[WILD.deposits[d.kind].res].toLowerCase()} · nog ${fmt(depLeft(live, d))}`;
+    if (d) {
+      const res = WILD.deposits[d.kind].res;
+      const rate = speed ? ` · +${fmt(gatherPerHour(live, speed)(res) * (g.units.villager || 0))}/u` : '';
+      return `verzamelt ${RES_NAMES[res].toLowerCase()}${rate} · nog ${fmt(depLeft(live, d))}`;
+    }
   }
   return 'wacht op een opdracht';
 }
@@ -611,7 +615,7 @@ function fieldCardHtml(app, live) {
   }
   for (const g of groups) {
     const sel = app.selGroup === g.id;
-    html += `<div class="row field-row${sel ? ' sel' : ''}"><span class="grow"><b>${esc(unitsText(g.units))}</b><br><span class="small">${groupStatus(live, g, now)}</span></span>
+    html += `<div class="row field-row${sel ? ' sel' : ''}"><span class="grow"><b>${esc(unitsText(g.units))}</b><br><span class="small">${groupStatus(live, g, now, app.data.world.speed)}</span></span>
       <button class="btn small" data-action="fieldPick" data-id="${g.id}" title="Kies en toon op de kaart">${icon('target')}</button>
       ${g.order && g.order.type === 'home' && g.pending ? '' : `<button class="btn small" data-action="fieldHome" data-id="${g.id}" ${canAct ? '' : 'disabled'}>${icon('home')} Naar huis</button>`}</div>`;
   }
@@ -2292,7 +2296,7 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Dubbelklik</b>: alle troepen van die soort, thuis en in het veld.</li>
     <li><b>Ingedrukt houden</b>: je hele leger, om samen te verplaatsen. Thuis vertrekken ze samen, aan het tempo van de traagste.</li></ul>
     <ul><li><b>Bomen kappen</b>: stuur een dorpeling naar een boom aan de rand van je bouwgrond. Gekapte grond wordt bouwgrond en levert hout op.</li>
-    <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er een dorpeling heen om ze leeg te halen.</li>
+    <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.</li>
     <li><b>Everzwijnen</b>: stuur een paar soldaten (twee à drie speerdragers volstaan) en tik op het beest voor extra voedsel.</li>
     <li><b>Barbarenkamp</b>: ergens in je gebied woont een bende barbaren die af en toe je stad overvalt en grondstoffen steelt.
     Vind hun kamp en val het aan met een paar soldaten (ongeveer evenveel als er barbaren zijn): dat levert buit op en de overvallen stoppen een tijd.
