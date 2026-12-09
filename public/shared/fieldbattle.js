@@ -728,6 +728,7 @@ export function replayBattle(rec, cal = null) {
   const st = createBattle({
     kind: rec.kind === 'field' ? 'field' : camp ? 'camp' : 'town', att: rec.att, defGroups: rec.defGroups, town, townId: v.seed, campSeed: rec.campSeed,
     dir: rec.dir, aiAtt: true, aiDef: true, now: 0, techA: rec.techA, techD: rec.techD, smithyA: rec.smithyA, smithyD: rec.smithyD,
+    civA: rec.civA, civD: rec.civD,
   });
   // het stadscentrum schiet mee (de bezetting en de dorpelingen: in het automatische gevecht een deel van de verdediging)
   const tc = camp ? null : (v.buildings || []).find((b) => b.type === 'tc');
@@ -878,13 +879,15 @@ const fateMayRout = (st, r) => !st.fate.tr && r.s !== st.fate.win && !!st.fate.d
 
 // ---------- een nieuw slagveld ----------
 // o: { kind: 'town'|'camp', att, defGroups: [{key, units}], town (staat van de stad), townId, campSeed, level,
-//      dir: {x, y} (vanuit het doel naar waar de aanvaller vandaan komt), smithyA, smithyD, aiAtt, aiDef, now }
+//      dir: {x, y} (vanuit het doel naar waar de aanvaller vandaan komt), smithyA, smithyD, aiAtt, aiDef, now,
+//      civA, civD (volk van elke kant: kledij van de soldaten; civD valt terug op het volk van de stad) }
 export function createBattle(o) {
   const st = {
     v: FB.v, kind: o.kind, t0: o.now, t: o.now, n: 0, phase: 'deploy', ph1: null, nv: 0,
     ma: 1 + 0.05 * (o.smithyA || 0), md: 1 + 0.05 * (o.smithyD || 0),
     units: [], regs: [], walls: [], q: [], ack: [], ai: [!!o.aiAtt, !!o.aiDef], ready: [!!o.aiAtt, !!o.aiDef],
     cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
+    cv: [o.civA || null, o.civD || (o.town && o.town.civ) || null], // volk van elke kant (enkel voor het uitzicht van de soldaten)
   };
   if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
   else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);

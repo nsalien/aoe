@@ -151,7 +151,7 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   b.def_mode = role === 'def' ? mode : chMode;
   const state = createBattle({
     kind: 'town', att, defGroups, town: D.s, townId: D.id, dir: { x: A.x - D.x, y: A.y - D.y },
-    smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech,
+    smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, civA: A.s.civ || null,
     aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
   });
   const sd = sides(A.pname, A.color, D.pname, D.color); // zelfde clan: de aanvaller krijgt een andere kleur

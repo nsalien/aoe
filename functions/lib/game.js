@@ -325,7 +325,7 @@ async function participants(db, m) {
     'SELECT p.id, p.name, p.team_id, p.bot, tm.color, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
   ).bind(m.from_town, m.player_id).first();
   const as = attacker ? JSON.parse(attacker.state) : null;
-  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0 };
+  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0, civ: (as && as.civ) || null };
 }
 
 const sumRes = (o) => RES.reduce((a, r) => a + (o[r] || 0), 0);
@@ -361,7 +361,7 @@ export async function loadReplay(db, id, playerId, now) {
 }
 
 async function attackTown(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, age: attAge, court } = await participants(db, m);
+  const { attacker, smithy, tech, age: attAge, court, civ: civA } = await participants(db, m);
   const lc = m.units.noble ? await lordCount(db, m.player_id) : 0;
   const def = await db.prepare(
     'SELECT t.id, t.name, t.player_id, p.name AS pname, p.bot, p.team_id, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
@@ -477,7 +477,7 @@ async function attackTown(db, world, m, t, override = null) {
     data.replay = await saveReplay(db, {
       v: 1, kind: 'town', title: def.name, attP: m.player_id,
       att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })),
-      smithyA: smithy, smithyD: look.smithyD, techA: tech || null, techD: look.techD, dir: marchDir(m), view: look.view, style: look.style,
+      smithyA: smithy, smithyD: look.smithyD, techA: tech || null, techD: look.techD, dir: marchDir(m), view: look.view, style: look.style, civA,
       side: sides(data.attacker.name, attacker && attacker.color, def.pname, def.color),
       fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost, loot, bounty: bounty || null, wallDamage, monumentDamage },
     }, t, humans);
@@ -515,7 +515,7 @@ async function loadCamp(db, id, t) {
 }
 
 async function attackCamp(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, age: attAge } = await participants(db, m);
+  const { attacker, smithy, tech, age: attAge, civ: civA } = await participants(db, m);
   for (let i = 0; i < 4; i++) {
     const c = await loadCamp(db, m.target_id, t);
     if (!c) { await sendBack(db, m, m.units, {}, t); return; }
@@ -539,7 +539,7 @@ async function attackCamp(db, world, m, t, override = null) {
     const name = `Roverskamp (niveau ${c.level})`;
     const replay = !override && attacker && !attacker.bot ? await saveReplay(db, {
       v: 1, kind: 'camp', title: name, attP: m.player_id, level: c.level, campSeed: 50000 + c.id,
-      att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })), smithyA: smithy, techA: tech || null, dir: marchDir(m),
+      att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })), smithyA: smithy, techA: tech || null, dir: marchDir(m), civA,
       view: { seed: 50000 + c.id, camp: true },
       side: { att: { name: attacker.name, color: attacker.color || '#2e6fb5' }, def: { name: 'Rovers', color: '#7a1b12' } },
       fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty: bounty || null },
@@ -760,7 +760,7 @@ export function glimpse(units) {
 
 // De slag in open veld uitrekenen (of de uitslag van een live slag verwerken: override) en beide legers verder sturen.
 async function fieldClash(db, world, A, I, t, override = null) {
-  const { attacker, smithy, tech } = await participants(db, A);
+  const { attacker, smithy, tech, civ: civA } = await participants(db, A);
   const dt = await db.prepare(
     'SELECT t.id, t.name, t.state, p.id AS pid, p.name AS pname, p.bot, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
   ).bind(I.from_town).first();
@@ -806,7 +806,7 @@ async function fieldClash(db, world, A, I, t, override = null) {
     const seed = fieldSeed(I.id);
     data.replay = await saveReplay(db, {
       v: 1, kind: 'field', title: `Open veld bij ${town}`, attP: A.player_id, att: A.units, defGroups: groups,
-      smithyA: smithy, smithyD, techA: tech || null, techD, dir: marchDir(A), campSeed: seed, view: { seed, camp: true, field: true },
+      smithyA: smithy, smithyD, techA: tech || null, techD, dir: marchDir(A), campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
       side: sides(attName, attacker && attacker.color, dt ? dt.pname : '?', dt && dt.color),
       fate: fateOf(b, groups), res: { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty },
     }, t, humans);
@@ -885,6 +885,7 @@ async function startBattle(db, world, b, now) {
   const attS = att ? JSON.parse(att.state) : null;
   const smithyA = attS ? bLevel(attS, 'smithy') : 0;
   const techA = (attS && attS.tech) || null;
+  const civA = (attS && attS.civ) || null;
   let setup;
   if (b.target_kind === 'town') {
     const town = await loadTown(db, b.target_id);
@@ -895,12 +896,12 @@ async function startBattle(db, world, b, now) {
     const sup = (await db.prepare('SELECT id, units FROM support WHERE host_town = ? AND player_id != ?').bind(b.target_id, m.player_id).all()).results;
     const defGroups = [{ key: 'home', units: { ...s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
     setup = {
-      kind: 'town', att: m.units, defGroups, smithyA, smithyD: bLevel(s, 'smithy'), town: s, townId: town.id, techA, techD: s.tech || null,
+      kind: 'town', att: m.units, defGroups, smithyA, smithyD: bLevel(s, 'smithy'), town: s, townId: town.id, techA, techD: s.tech || null, civA,
       style: { civ: s.civ, age: bLevel(s, 'tc') },
       // de stad zoals ze getekend wordt (enkel wat de browser nodig heeft)
       view: {
         seed: town.id, civ: s.civ || null,
-        buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })),
+        buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level, ...(x.r ? { r: x.r } : {}) })),
         walls: s.walls || [], gates: s.gates || [], cl: (s.terr && s.terr.cl) || [], lots: (s.terr && s.terr.lots) || [],
       },
     };
@@ -910,7 +911,7 @@ async function startBattle(db, world, b, now) {
     const s = hillTown(h);
     const defGroups = (await hillGroups(db, h, now)).map((g) => ({ key: g.key, units: { ...g.units } }));
     setup = {
-      kind: 'town', att: m.units, defGroups, smithyA, smithyD: 5, town: s, townId: hillSeed(h), techA, techD: HILL_TECH,
+      kind: 'town', att: m.units, defGroups, smithyA, smithyD: 5, town: s, townId: hillSeed(h), techA, techD: HILL_TECH, civA, civD: h.civ || null,
       style: { civ: h.civ, age: 5 }, view: hillView(h),
     };
   } else if (b.target_kind === 'field') {
@@ -921,12 +922,12 @@ async function startBattle(db, world, b, now) {
     const seed = fieldSeed(I.id);
     setup = {
       kind: 'field', att: m.units, defGroups: [{ key: 'field', units: { ...I.units } }], smithyA, smithyD: ds ? bLevel(ds, 'smithy') : 0,
-      techA, techD: (ds && ds.tech) || null, campSeed: seed, view: { seed, camp: true, field: true },
+      techA, techD: (ds && ds.tech) || null, campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
     };
   } else {
     const c = await loadCamp(db, b.target_id, now);
     if (!c) return autoBattle(db, world, b, now);
-    setup = { kind: 'camp', att: m.units, defGroups: [{ key: 'camp', units: { ...c.state.units } }], smithyA, techA, level: c.level, campSeed: 50000 + c.id, view: { seed: 50000 + c.id, camp: true } };
+    setup = { kind: 'camp', att: m.units, defGroups: [{ key: 'camp', units: { ...c.state.units } }], smithyA, techA, civA, level: c.level, campSeed: 50000 + c.id, view: { seed: 50000 + c.id, camp: true } };
   }
   // de aanvaller komt uit de richting van zijn eigen stad
   const dir = { x: (m.from_x ?? m.to_x) - m.to_x, y: (m.from_y ?? m.to_y) - m.to_y };
@@ -996,6 +997,7 @@ export async function startPractice(db, world, player, role, now) {
   ensureTerritory(t.state, t.id);
   advance(t.state, now, world.speed);
   const myTech = t.state.tech || null; const mySmithy = bLevel(t.state, 'smithy');
+  const myCiv = t.state.civ || null;
   if (role === 'att') {
     const civ = CIV_IDS[(player.id + Math.floor(now / 60000)) % CIV_IDS.length];
     town = practiceTown(now, civ); seed = 70000 + player.id; title = 'Oefendorp';
@@ -1008,6 +1010,7 @@ export async function startPractice(db, world, player, role, now) {
     aiAtt: role !== 'att', aiDef: role !== 'def', now,
     techA: role === 'att' ? myTech : null, techD: role === 'def' ? myTech : null,
     smithyA: role === 'att' ? mySmithy : 0, smithyD: role === 'def' ? mySmithy : 0,
+    civA: role === 'att' ? myCiv : null, civD: role === 'def' ? myCiv : town.civ,
   });
   // de computer krijgt een kleur die duidelijk verschilt van de jouwe
   const foe = { name: 'Computer', color: contrastColor(myColor) }; const mine = { name: player.name, color: myColor };
@@ -1015,7 +1018,7 @@ export async function startPractice(db, world, player, role, now) {
     practice: true, attInit: PRACTICE.att, defInit: { home: PRACTICE.def }, style: { civ: town.civ, age: bLevel(town, 'tc') }, level: 0,
     view: {
       seed, civ: town.civ || null,
-      buildings: town.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })),
+      buildings: town.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level, ...(x.r ? { r: x.r } : {}) })),
       walls: town.walls || [], gates: town.gates || [], cl: (town.terr && town.terr.cl) || [], lots: (town.terr && town.terr.lots) || [],
     },
     att: role === 'att' ? mine : foe, def: role === 'def' ? mine : foe,
@@ -1032,7 +1035,7 @@ export async function startPractice(db, world, player, role, now) {
 // ---------- overval van de barbaren: de slag zelf spelen (binnen de 15 minuten dat ze naar je dorp trekken) ----------
 export const townView = (s, seed) => ({
   seed, civ: s.civ || null,
-  buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level })),
+  buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level, ...(x.r ? { r: x.r } : {}) })),
   walls: s.walls || [], gates: s.gates || [], cl: (s.terr && s.terr.cl) || [], lots: (s.terr && s.terr.lots) || [],
 });
 

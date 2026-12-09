@@ -50,28 +50,40 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
     { weapon: 'spear', helmet: '#9aa3ad', team: T }, { weapon: 'sword', helmet: '#9aa3ad', armor: true, team: T, kit: 'SPG' },
     { look: 'hoplite', team: T }, { look: 'lionguard', team: T }, { look: 'immortal', team: T }, { look: 'peltast', team: T },
   ];
-  const side = (sc) => sc.prims.filter((p) => p.t === 3 && p.cy >= 0.087 && p.cy <= 0.104); // schild opzij (links, +y)
-  const over = (sc) => sc.prims.filter((p) => p.t === 6);
-  for (const L of kinds) {
-    for (const [mode, fs] of [['idle', [0]], ['walk', [0, 3, 6]], ['atk', [0, 2, 4, 6]]]) {
-      for (const f of fs) {
-        const name = `${L.look || L.weapon} ${mode} ${f}`;
-        const plainSc = figureScene('p', L, mode, f);
-        assert.ok(side(plainSc).length >= 3, `${name}: schild opzij`);
-        assert.equal(over(plainSc).length, 0, `${name}: geen schild boven het hoofd`);
-        const sc = figureScene('p', { ...L, roof: 1 }, mode, f);
-        for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `${name}: geldige vorm`);
-        assert.equal(side(sc).length, 0, `${name}: schilddak: geen schild meer opzij`);
-        const sh = over(sc);
-        assert.ok(sh.length >= 3, `${name}: schilddak: schild boven het hoofd`);
-        // boven de schouders, en de grootste vorm (rand) even groot als het schild opzij
-        const rimO = sh[0]; const rimS = side(plainSc)[0];
-        assert.ok(rimO.c[2] > 0.44, `${name}: boven het hoofd (${rimO.c[2]})`);
-        assert.deepEqual([...rimO.r.slice(0, 2)].sort(), [rimS.rx, rimS.rz].sort(), `${name}: zelfde maat als opzij`);
-        assert.deepEqual(rimO.mat.k, rimS.mat.k, `${name}: zelfde rand`);
-        // de linkerhand (een kleine huidkleurige vuist links van het lijf) zit net onder het schild
-        const hands = sc.prims.filter((p) => p.t === 3 && p.mat.k === 'plain' && p.rx > 0.009 && p.rx < 0.016 && p.cy > 0.01);
-        assert.ok(hands.some((h) => h.cz > rimO.c[2] - 0.05 && h.cz < rimO.c[2]), `${name}: hand onder het schild`);
+  // schild opzij (links, +y): een schijf (hcyl) of een plat schild (veelvlak) in het vlak y = 0,08 .. 0,11
+  const span = (p, i, j) => Math.max(p.bb[i + 3] - p.bb[i], p.bb[j + 3] - p.bb[j]);
+  const side = (sc) => sc.prims.filter((p) => (p.t === 0 || p.t === 4) && p.bb[1] >= 0.075 && p.bb[4] <= 0.11 && span(p, 0, 2) > 0.09);
+  // schild boven het hoofd: een schuine schijf (oell) of plaat (veelvlak), even groot
+  const over = (sc) => sc.prims.filter((p) => (p.t === 6 || p.t === 0) && p.bb[2] > 0.42 && p.bb[4] - p.bb[1] > 0.08 && span(p, 0, 1) > 0.09);
+  const civs = [undefined, 'egypt', 'greek', 'yamato', 'babylon', 'persia'];
+  for (const L0 of kinds) {
+    for (const civ of L0.look ? [undefined] : civs) {
+      const L = civ ? { ...L0, civ } : L0;
+      for (const [mode, fs] of [['idle', [0]], ['walk', [0, 3, 6]], ['atk', [0, 2, 4, 6]]]) {
+        for (const f of fs) {
+          const name = `${L.look || L.weapon} ${civ || ''} ${mode} ${f}`;
+          const plainSc = figureScene('p', L, mode, f);
+          const sd = side(plainSc);
+          assert.ok(sd.length >= 1, `${name}: schild opzij`);
+          assert.equal(over(plainSc).length, 0, `${name}: geen schild boven het hoofd`);
+          const sc = figureScene('p', { ...L, roof: 1 }, mode, f);
+          for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `${name}: geldige vorm`);
+          assert.equal(side(sc).length, 0, `${name}: schilddak: geen schild meer opzij`);
+          const sh = over(sc);
+          assert.ok(sh.length >= 2, `${name}: schilddak: schild boven het hoofd (rand en vlak)`);
+          // zelfde vorm (schijf of plaat met evenveel randen) en zelfde maat als opzij
+          const big = (list, i, j) => list.reduce((a, p) => (span(p, i, j) > span(a, i, j) ? p : a));
+          const ps = big(sd, 0, 2); const po = big(sh, 0, 1);
+          if (ps.t === 0) assert.ok(sh.some((p) => p.t === 0 && p.P.length === ps.P.length), `${name}: zelfde vorm boven het hoofd`);
+          else assert.ok(sh.every((p) => p.t === 6), `${name}: rond schild blijft rond`);
+          const ratio = span(po, 0, 1) / span(ps, 0, 2);
+          assert.ok(ratio > 0.85 && ratio < 1.2, `${name}: zelfde maat als opzij (${ratio.toFixed(2)})`);
+          const cz = (po.bb[2] + po.bb[5]) / 2;
+          assert.ok(cz > 0.44, `${name}: boven het hoofd (${cz})`);
+          // de linkerhand (een kleine huidkleurige vuist links van het lijf) zit net onder het schild
+          const hands = sc.prims.filter((p) => p.t === 3 && p.mat.k === 'plain' && p.rx > 0.009 && p.rx < 0.016 && p.cy > 0.01);
+          assert.ok(hands.some((h) => h.cz > cz - 0.05 && h.cz < cz), `${name}: hand onder het schild`);
+        }
       }
     }
   }

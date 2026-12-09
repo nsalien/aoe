@@ -461,6 +461,12 @@ export class SiegeView extends TownView {
     return this._looks[side];
   }
 
+  // volk van een kant (kledij van de soldaten); oudere slagen kennen het enkel voor de verdediger (het volk van de stad)
+  sideCiv(side) {
+    const cv = this.bv.state && this.bv.state.cv;
+    return (cv && cv[side]) || (side === 1 ? this.state && this.state.civ : null) || undefined;
+  }
+
   figure(ctx, u, x, y, t, moving, dir, team, atk = null, roof = false) {
     const k = u.k;
     const o = { s: 1.05, team, phase: t * 0.012 + u.id, walking: moving, attack: atk, roof: roof || undefined };
@@ -469,9 +475,9 @@ export class SiegeView extends TownView {
     if (k === 'stonethrower') A.stoneThrower(ctx, x, y, 0.8, t);
     else if (k === 'catapult') A.catapult(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk, fire: !!(this.bv.state.tk && this.bv.state.tk[u.s] && this.bv.state.tk[u.s].firestones) });
     else if (k === 'barbarian') A.person(ctx, x, y, { ...o, body: u.id % 2 ? '#4f3a2a' : '#5b4636', weapon: u.id % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.id % 3), team: null });
-    else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' });
+    else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', civ: this.sideCiv(u.s) });
     else if (!FIG.uniqueUnit(ctx, k, x, y, o)) {
-      const look = soldierOpts(k, this.sideLook(u.s));
+      const look = soldierOpts(k, this.sideLook(u.s), this.sideCiv(u.s));
       if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: moving, phase: o.phase, attack: atk });
       else if (look) A.person(ctx, x, y, { ...o, ...look });
       else switch (k) {
