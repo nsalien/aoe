@@ -1,0 +1,215 @@
+// De automatische slag: alles wat de verdediging (en de aanval) heeft, telt mee, ook als een live slag verlaten wordt;
+// en de computer leidt zijn leger verstandig (geen lokaas, niet stilstaan onder vuur, een uitval opvangen).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { handle } from '../functions/lib/routes.js';
+import { restCtx } from '../functions/lib/game.js';
+import { resolveBattle, fateOf } from '../public/shared/battle.js';
+import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
+import { campBaseDef } from '../public/shared/rules.js';
+import { tileIndex } from '../public/shared/territory.js';
+import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
+
+async function memoryD1() {
+  const { DatabaseSync } = await import('node:sqlite');
+  const raw = new DatabaseSync(':memory:');
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) raw.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => raw.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: raw.prepare(sql).all(...args) }),
+    run: async () => {
+      const r = raw.prepare(sql).run(...args);
+      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+  });
+  return { raw, prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const st of list) out.push(await st.run()); return out; } };
+}
+
+// een stad met een ring van muren (een poort per kant) en torens; walls = niveau van de stadsmuur (0 = geen muur)
+function town({ walls = 3, towers = 2, tc = 3 } = {}) {
+  const s = newTownState(0, 'greece');
+  s.buildings[0].level = tc;
+  s.buildings.find((b) => b.type === 'wall').level = walls;
+  let id = 10;
+  const list = [['house', 1, 1, 2], ['barracks', 3, 8, 2]];
+  if (towers >= 1) list.push(['tower', 0, 10, 2]);
+  if (towers >= 2) list.push(['tower', 11, 0, 2]);
+  for (const [type, x, y, level] of list) s.buildings.push({ id: id++, type, x, y, level });
+  s.walls = []; s.gates = [];
+  if (walls) {
+    for (let i = -2; i <= 13; i++) for (const j of [-2, 13]) (i === 6 ? s.gates : s.walls).push(tileIndex(i, j));
+    for (let j = -1; j <= 12; j++) for (const i of [-2, 13]) (j === 6 ? s.gates : s.walls).push(tileIndex(i, j));
+  }
+  return s;
+}
+const siege = (att, def, opt = {}, extra = {}) => createBattle({
+  kind: 'town', att, defGroups: [{ key: 'home', units: def }], town: town(opt), townId: 7, dir: { x: -1, y: 0.1 }, aiAtt: true, aiDef: true, now: 0, ...extra,
+});
+const center = (list) => ({ x: list.reduce((a, u) => a + u.x, 0) / list.length, y: list.reduce((a, u) => a + u.y, 0) / list.length });
+
+test('automatisch: de rest van een verlaten slag telt de muur (met bres: open) en enkel de torens die nog staan', () => {
+  const s = town({ walls: 4, towers: 2 });
+  const ctx = { wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s), defSmithy: 2, defTech: { drill: 1 }, attSmithy: 1, attTech: { warcry: 1 } };
+  const st = createBattle({ kind: 'town', att: { sword: 20, ram: 2 }, defGroups: [{ key: 'home', units: { spear: 10 } }], town: s, townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
+  // niets gebeurd: alles telt zoals in een gewone automatische slag
+  assert.deepEqual(restCtx(ctx, st), ctx);
+  // een bres: de muur is open (30%, zoals een muur die niet rondom staat); één van de twee torens gesloopt
+  st.walls.find((w) => !w.g).hp = 0;
+  st.units.find((u) => u.k === 'tower').hp = 0;
+  const r = restCtx(ctx, st);
+  assert.equal(r.wall, Math.round(4 * 3) / 10);
+  assert.equal(r.towerDef, Math.round(ctx.towerDef / 2));
+  assert.equal(r.baseDef, ctx.baseDef); assert.deepEqual(r.defTech, ctx.defTech); assert.equal(r.attSmithy, 1);
+  // een roverskamp of open veld: geen muur of torens
+  assert.deepEqual(restCtx({ baseDef: campBaseDef(3), attTech: { warcry: 1 } }, st), { baseDef: campBaseDef(3), attTech: { warcry: 1 } });
+});
+
+test('automatisch: een overval van de barbaren telt ook het onderzoek van de stad (kokende pek, torenkruisbogen, ...)', () => {
+  const s = town({ walls: 3, towers: 2 });
+  s.tech = { pitch: 1, xbow: 1, shieldwall: 1 };
+  const d = raidDefense(s);
+  assert.deepEqual(d.defTech, s.tech);
+  assert.equal(d.wall, effectiveWall(s)); assert.equal(d.towerDef, towerDefense(s)); assert.equal(d.baseDef, townBaseDef(s)); assert.equal(d.defSmithy, bLevel(s, 'smithy'));
+  const groups = [{ key: 'home', units: { spear: 6, archer: 4 } }];
+  const plain = resolveBattle({ ...d, defTech: null, attUnits: { barbarian: 40 }, groups });
+  const tech = resolveBattle({ ...d, attUnits: { barbarian: 40 }, groups });
+  assert.ok(tech.D > plain.D, 'het onderzoek maakt de verdediging sterker');
+});
+
+test('automatisch: wie een live slag verlaat, krijgt de rest uitgerekend mét torens, dorpelingen en onderzoek; tegen rovers telt je onderzoek', async () => {
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const call = async (method, path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+    if (cookie) headers.cookie = cookie;
+    const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+    return { status: res.status, data: await res.json() };
+  };
+  const reg = async (name, civ) => {
+    const res = await handle({ request: new Request('http://x/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password: 'geheim123', civ }) }), env });
+    return { cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7, bots: 0 })).status, 200);
+  const a = await reg('Anna', 'egypt'); await reg('Bert', 'greece'); const c = await reg('Cees', 'persia');
+  const now = Date.now();
+  const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+  const one = (q, ...v) => db.raw.prepare(q).get(...v);
+  sql('UPDATE world SET start_at = ?', now - 3 * 86400000);
+  sql('UPDATE players SET created_at = ?', now - 2 * 86400000);
+  const bert = one("SELECT t.id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Bert'").id;
+  const anna = one("SELECT t.id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Anna'").id;
+  sql("UPDATE towns SET state = json_set(state, '$.units.sword', 30, '$.tech', json('{\"warcry\":1}')) WHERE id = ?", anna);
+  // Bert: 25 speerdragers, twee torens (niveau 3) en krijgsdrill
+  sql(`UPDATE towns SET state = json_set(state, '$.units.spear', 25, '$.tech', json('{"drill":1}'),
+    '$.buildings[#]', json('{"id":901,"type":"tower","x":0,"y":10,"level":3}'), '$.buildings[#]', json('{"id":902,"type":"tower","x":11,"y":0,"level":3}')) WHERE id = ?`, bert);
+  const bs = JSON.parse(one('SELECT state FROM towns WHERE id = ?', bert).state);
+  const ctx = { attSmithy: 0, defSmithy: bLevel(bs, 'smithy'), wall: effectiveWall(bs), towerDef: towerDefense(bs), baseDef: townBaseDef(bs), attTech: { warcry: 1 }, defTech: bs.tech };
+  const expect = resolveBattle({ ...ctx, attUnits: { sword: 30 }, groups: [{ key: 'home', units: { spear: 25 } }] });
+  const stripped = resolveBattle({ attUnits: { sword: 30 }, groups: [{ key: 'home', units: { spear: 25 } }] });
+  assert.equal(stripped.attWins, true, 'zonder torens, dorpelingen en onderzoek zou Anna winnen');
+  assert.equal(expect.attWins, false, 'met alles erbij houdt Bert stand');
+  // Anna valt aan en bestuurt zelf; Bert is offline (de computer verdedigt); daarna kijkt niemand meer
+  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { sword: 30 } }, a.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", Date.now() - 600000, Date.now() - 1000);
+  await call('GET', '/state', null, a.cookie);
+  const bt = one("SELECT * FROM battles WHERE target_kind = 'town'");
+  assert.ok(bt, 'Anna mag kiezen');
+  r = await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
+  assert.equal(one('SELECT status FROM battles WHERE id = ?', bt.id).status, 'live');
+  sql('UPDATE battles SET updated_at = ?', Date.now() - FB.staleMs - 1000);
+  sql("UPDATE players SET last_seen = 0 WHERE name = 'Anna'");
+  await call('GET', '/state', null, c.cookie);
+  assert.equal(one('SELECT status FROM battles WHERE id = ?', bt.id).status, 'done');
+  const rep = JSON.parse(one("SELECT data FROM reports WHERE kind = 'defense' ORDER BY id DESC LIMIT 1").data);
+  assert.equal(rep.live, true);
+  assert.equal(rep.attWins, expect.attWins, 'verlaten = de rest automatisch, met de hele verdediging');
+  assert.deepEqual(rep.defLost, expect.groupsLost[0].units);
+  // een roverskamp, automatisch: Anna's strijdkreet telt mee (zoals in de live slag)
+  sql('DELETE FROM marches'); sql('DELETE FROM battles');
+  sql("UPDATE towns SET state = json_set(state, '$.units.sword', 30) WHERE id = ?", anna);
+  const camp = one('SELECT id, level, state FROM camps ORDER BY id LIMIT 1');
+  r = await call('POST', '/march', { kind: 'attack', targetKind: 'camp', targetId: camp.id, units: { sword: 30 } }, a.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  sql('UPDATE players SET last_seen = 0');
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", Date.now() - 600000, Date.now() - 1000);
+  await call('GET', '/state', null, c.cookie);
+  const crep = JSON.parse(one("SELECT data FROM reports WHERE kind = 'attack' ORDER BY id DESC LIMIT 1").data);
+  assert.equal(crep.camp, true);
+  const cu = JSON.parse(camp.state).units;
+  const want = resolveBattle({ attUnits: { sword: 30 }, attTech: { warcry: 1 }, baseDef: campBaseDef(camp.level), groups: [{ key: 'camp', units: cu }] });
+  assert.equal(crep.A, want.A, 'aanvalskracht met onderzoek');
+  assert.ok(crep.A > resolveBattle({ attUnits: { sword: 30 }, baseDef: campBaseDef(camp.level), groups: [{ key: 'camp', units: cu }] }).A);
+});
+
+test('computer: na een bres rijden rammen niet tussen de verdedigers door naar het plein (geen lokaas)', () => {
+  const st = siege({ sword: 8, archer: 2, rider: 2, ram: 2 }, { spear: 20 }, { walls: 1, towers: 0 });
+  let breach = null; let far = -Infinity;
+  for (let t = 1000; t <= 200000 && st.over == null; t += 1000) {
+    stepTo(st, t);
+    if (breach == null && st.walls.some((w) => w.hp <= 0)) breach = t;
+    if (breach == null) continue;
+    const defenders = st.units.some((u) => u.s === 1 && u.hp > 0 && u.k !== 'tower' && st.regs[u.sq - 1].st !== 'rout');
+    for (const u of st.units) if (u.k === 'ram' && u.hp > 0 && defenders) far = Math.max(far, -((u.x - st.plaza.x) * st.dir.x + (u.y - st.plaza.y) * st.dir.y));
+  }
+  assert.ok(breach != null, 'de rammen sloegen een bres');
+  assert.ok(far < -4, `rammen blijven bij de muur zolang er verdedigers zijn (${far.toFixed(1)})`);
+  assert.equal(battleOutcome(st).attWins, false, '20 speerdragers achter een muur houden 8 zwaardvechters, 2 ruiters en 2 boogschutters tegen');
+});
+
+test('computer: wie op de bres wacht, staat buiten bereik van de schutters op de muur en de torens', () => {
+  const st = siege({ sword: 36, ram: 2 }, { hoplite: 17, peltast: 12 }, { walls: 3, towers: 1 });
+  const swords0 = 36;
+  let waited = 0;
+  for (let t = 1000; t <= 120000 && st.over == null; t += 500) {
+    stepTo(st, t);
+    if (st.walls.some((w) => w.hp <= 0)) break;
+    if (st.phase === 'battle') waited = t;
+  }
+  assert.ok(waited > 15000, 'er was een tijd te wachten');
+  const left = st.units.filter((u) => u.s === 0 && u.k === 'sword' && u.hp > 0).reduce((a, u) => a + aliveN(u), 0);
+  assert.ok(left >= swords0 - 1, `voor de bres sneuvelde (bijna) niemand die stond te wachten (${swords0 - left})`);
+});
+
+test('computer: een uitval van de verdediger wordt opgevangen door wie op de bres wacht', () => {
+  const st = siege({ sword: 24, ram: 3 }, { spear: 12, archer: 4 }, { walls: 3, towers: 0 }, { aiDef: false });
+  giveOrder(st, 1, null, { ready: true });
+  stepTo(st, 15000);
+  // de verdediger stuurt zijn speerdragers door de poort naar de rammen
+  const M = membersMap(st);
+  const rams = st.units.filter((u) => u.k === 'ram' && u.hp > 0);
+  const ids = st.units.filter((u) => u.s === 1 && u.k === 'spear').map((u) => u.id);
+  const rc = center(rams);
+  giveOrder(st, 1, ids, { x: rc.x + st.dir.x * 0.5, y: rc.y + st.dir.y * 0.5 });
+  const waiting = st.regs.filter((r) => r.s === 0 && r.k === 'sword' && r.st === 'hold');
+  assert.ok(M.size > 0 && waiting.length, 'de zwaardvechters wachten op de bres');
+  let met = false;
+  for (let t = 15500; t <= 70000 && st.over == null; t += 500) {
+    stepTo(st, t);
+    if (st.walls.some((w) => w.hp <= 0)) break;
+    if (st.regs.some((r) => r.s === 0 && r.k === 'sword' && r.st === 'attack')) met = true;
+  }
+  assert.ok(met, 'de zwaardvechters vallen de uitval aan');
+  const spears = st.units.filter((u) => u.s === 1 && u.k === 'spear' && u.hp > 0).reduce((a, u) => a + aliveN(u), 0);
+  assert.ok(spears < 12, 'en de uitval kost de verdediger soldaten');
+});
+
+test('replay: rammen die moeten sneuvelen, worden vernietigd zonder het laatste vangnet', () => {
+  const s = town({ walls: 5, towers: 0, tc: 5 });
+  const att = { hoplite: 27, camel: 27, ram: 3 }; const def = { lionguard: 16, priest: 16 };
+  const groups = [{ key: 'home', units: def }];
+  const rb = resolveBattle({ attUnits: att, groups, wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s) });
+  assert.equal(rb.attWins, false); assert.equal(rb.attLeft.ram, 0);
+  const view = { seed: 7, civ: s.civ, buildings: s.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, level: b.level })), walls: s.walls, gates: s.gates, cl: [], lots: [] };
+  const rec = { kind: 'town', att, defGroups: groups, view, dir: { x: -1, y: 0.1006 }, side: { att: {}, def: {} }, fate: fateOf(rb, groups) };
+  const st = replayBattle(rec, calibrate(rec));
+  stepTo(st, FATE.end + 60000);
+  assert.equal(battleOutcome(st).attWins, false);
+  assert.ok((st.n - st.ph1) * FB.tick < FATE.end, 'zonder het laatste vangnet');
+  assert.ok(!st.fate.settled, 'niemand bezweek "aan zijn wonden"');
+  assert.equal(st.units.filter((u) => u.k === 'ram' && u.hp > 0).length, 0);
+});

@@ -1,13 +1,14 @@
 // Hoofdprogramma: aanmelden, spelstatus, tekenlus en alle knoppen.
-import { get, post } from './api.js';
+import { get, post, early } from './api.js';
+import * as S3 from './sprite3d.js';
 import { TownView } from './town.js';
 import { WorldView } from './world.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
-import { BattleView, askHtml } from './battleview.js';
-import { advance, groupPos, isVillagerGroup, campAlive, tcDoor, doFieldSend, doFieldOrder, doFieldSplit } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, WILD, fmtDuration } from '../shared/rules.js';
+import { BattleView, askHtml, raidReplay } from './battleview.js';
+import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -33,6 +34,8 @@ const app = {
   knownHostile: new Set(),
   chat: { chan: 'team', seen: store.get('rvs-chat-seen') || {}, last: {} },
   bbMin: !!store.get('rvs-buildbar-min'),
+  bbTab: ['build', 'army', 'advice'].includes(store.get('rvs-buildbar-tab')) ? store.get('rvs-buildbar-tab') : 'build',
+  adviceIdx: {}, // per soort + niveau: welk gebouw de vorige tik toonde (volgende tik = het volgende)
   now() { return Date.now() + this.offset; },
 };
 window.__app = app; // handig bij het debuggen in de console
@@ -61,8 +64,10 @@ async function initPush() {
     const reg = await navigator.serviceWorker.register('/sw.js');
     const sub = await reg.pushManager.getSubscription();
     if (sub && Notification.permission === 'granted') {
-      await post('/push/subscribe', sub.toJSON());
+      const r = await post('/push/subscribe', sub.toJSON());
       app.pushOn = true;
+      app.pushEndpoint = sub.endpoint;
+      app.pushPrefs = r.prefs || null;
       renderPanel(true);
     }
   } catch (e) { console.warn('meldingen', e); }
@@ -103,8 +108,10 @@ async function enablePush() {
       sub = await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(key) }), 20000,
         'De meldingendienst van je gsm antwoordde niet. Controleer je internet en probeer opnieuw.');
     }
-    await post('/push/subscribe', sub.toJSON());
+    const sr = await post('/push/subscribe', sub.toJSON());
     app.pushOn = true;
+    app.pushEndpoint = sub.endpoint;
+    app.pushPrefs = sr.prefs || null;
     const r = await post('/push/test', {});
     app.pushNote = r.sent ? 'Gelukt! Je kreeg net een proefmelding.' : 'Aangezet, maar de proefmelding kon niet verstuurd worden. Probeer "Proefmelding".';
     toast(r.sent ? 'Meldingen staan aan. Je kreeg net een proefmelding.' : 'Meldingen staan aan.', 'ok', 'bell');
@@ -122,6 +129,22 @@ async function enablePush() {
     renderPanel(true);
     refreshPushCards();
   }
+}
+
+// één soort melding aan of uit op dit toestel (aanval op je stad of een clanlid, bouwer vrij, je leger komt aan)
+async function setPushPref(k) {
+  if (!app.pushPrefs || !app.pushEndpoint || !(k in app.pushPrefs)) return;
+  const before = { ...app.pushPrefs };
+  app.pushPrefs = { ...before, [k]: !before[k] }; // meteen tonen; de server bevestigt
+  refreshPushCards();
+  try {
+    const r = await post('/push/prefs', { endpoint: app.pushEndpoint, [k]: app.pushPrefs[k] });
+    if (r.prefs) app.pushPrefs = r.prefs;
+  } catch (e) {
+    app.pushPrefs = before;
+    toast(e.message, 'err', 'bell');
+  }
+  refreshPushCards();
 }
 
 async function disablePush() {
@@ -142,9 +165,10 @@ let authWorld = null;
 let battle = null;
 
 // ---------- meldingen ----------
-function toast(msg, type = '', ic = null) {
+function toast(msg, type = '', ic = null, action = null) {
   const el = document.createElement('div');
   el.className = `toast ${type}`;
+  if (action) { const [a, arg] = action.split(':'); el.dataset.action = a; if (arg) { el.dataset.chan = arg; el.dataset.id = arg; } el.classList.add('tap'); }
   const name = ic || (type === 'err' ? 'bell' : type === 'ok' ? 'star' : 'scroll');
   el.innerHTML = `${UI.icon(name)}<span>${UI.esc(msg)}</span>`;
   const box = $('#toasts');
@@ -155,10 +179,14 @@ function toast(msg, type = '', ic = null) {
 
 // ---------- opstarten ----------
 async function boot() {
+  // /state loopt al (index.html); de 3D-beelden van vorige keer worden ondertussen uit de cache gehaald
+  const stateP = early('state', '/state');
+  stateP.catch(() => {});
   try {
-    app.info = await get('/info');
+    app.info = await early('info', '/info');
   } catch (e) {
-    showAuth(`Kan de server niet bereiken: ${e.message}`);
+    showAuth(e.maintenance ? e.message : `Kan de server niet bereiken: ${e.message}`);
+    if (e.maintenance) setTimeout(() => location.reload(), 20000);
     return;
   }
   if (!app.info.world) {
@@ -166,11 +194,13 @@ async function boot() {
     return;
   }
   try {
-    const data = await get('/state');
+    // kort wachten op de 3D-beelden: zo start de stad meteen in 3D (anders eerst alles in 2D, dat kost extra werk)
+    const [data] = await Promise.all([stateP, Promise.race([S3.preloaded, new Promise((r) => setTimeout(r, 2500))])]);
     startGame(data);
   } catch (e) {
     if (e.status === 401) showAuth();
     else showAuth(e.message);
+    if (e.maintenance) setTimeout(() => location.reload(), 20000);
   }
 }
 
@@ -187,7 +217,8 @@ function showAuth(msg) {
   const f = (t) => new Date(t).toLocaleString('nl-BE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   let html = msg || '';
   if (w && !msg) {
-    const phase = { lobby: `Het seizoen start op <b>${f(w.startAt)}</b>.`, prep: `${UI.icon('dove')} Vredestijd tot <b>${f(w.prepEnd)}</b>.`, war: `${UI.icon('swords')} Oorlog tot <b>${f(w.warEnd)}</b>!`, ended: `${UI.icon('flag')} Het seizoen is afgelopen.` }[w.phase];
+    const peace = `${UI.icon('dove')} Nieuwe spelers krijgen ${UI.peaceText(w.peaceMs)} vrede.`;
+    const phase = { lobby: `Het seizoen start op <b>${f(w.startAt)}</b>. ${peace}`, war: `${UI.icon('swords')} Het seizoen is bezig. ${peace}` }[w.phase];
     html = `${phase}<br>${app.info.players} heerser(s) in de vallei · teams van ${w.teamSize}`;
     $('#joinCodeRow').hidden = !w.needsCode;
   }
@@ -227,10 +258,15 @@ function startGame(data) {
   if (!town) {
     town = new TownView($('#townCanvas'));
     world = new WorldView($('#worldCanvas'));
-    town.onSelect = (b) => { app.selBuilding = b ? b.id : null; app.selWall = b && b.type === 'wall' ? town.selWall : null; renderPanel(); openPanelMobile(!!b); };
+    town.onSelect = (b) => { app.pickStack = town.pickStack; app.selBuilding = b ? b.id : null; app.selWall = b && b.type === 'wall' ? town.selWall : null; renderPanel(); openPanelMobile(!!b); };
     town.onGate = async (i, j) => { const r = await act('/gate', { i, j }, 'Poort gebouwd'); if (r) setMode(null); };
     town.onPlace = placeBuilding;
     town.onCancelPlace = cancelPlace;
+    town.onMove = moveBuilding;
+    town.onMoveWalls = moveWalls;
+    town.onNotice = (msg, ic) => toast(msg, '', ic || 'move');
+    town.onMoveChange = renderMoveHint;
+    town.onMoveEnd = () => { if (!app.placing && !app.mode) $('#placeHint').hidden = true; renderPlacePill(); };
     town.onHarvest = (node, walker) => harvestNode(node.id, walker ? walker.job : null);
     town.onSelChange = (sel) => {
       const g = sel && (sel.type === 'group' || sel.type === 'unit') ? sel.id : null;
@@ -252,7 +288,9 @@ function startGame(data) {
       clearTimeout(celebrateTimer);
       celebrateTimer = setTimeout(flushCelebrate, 250);
     };
+    town.calm = !!store.get('rvs-calm');
     renderLightBtn();
+    renderCalmBtn();
     world.onSelect = () => { renderPanel(); openPanelMobile(!!world.selected); };
     app.views = { town, world };
   }
@@ -262,11 +300,68 @@ function startGame(data) {
   town.centerOn(tc);
   setInterval(tick, 1000);
   setInterval(poll, 20000);
+  // de wereldkaart alvast op de achtergrond voorbereiden (anders hapert het even als je ze voor het eerst opent)
+  setTimeout(() => { if (!app.map) loadMap(true); }, 6000);
   initPush();
-  // geopend vanuit een melding: het adres opruimen (de aftelbalk toont de rest)
+  // geopend vanuit een melding: een chatmelding opent dat gesprek; daarna het adres opruimen (de aftelbalk toont de rest)
+  const opened = location.href;
   if (location.search) history.replaceState(null, '', location.pathname);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  // het spel stond al open en je tikte op een melding (sw.js): ook dan naar dat gesprek
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openChatLink(e.data.url); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } });
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { activeAt = Date.now(); }, { capture: true, passive: true });
+  checkBuild();
+  setInterval(checkBuild, 5 * 60000);
+  clearChatNotes();
+  setTimeout(() => openChatLink(opened), 600);
   maybeShowIntro();
+  setTimeout(checkNews, 4000);
+}
+
+// ---------- nieuwe versie van het spel ----------
+// Wie het spel lang open laat (een tabblad op de pc, de app op de gsm), draait anders nog de oude code en mist wat er
+// intussen bij kwam (zoals de heuvelstad). scripts/deploy.sh schrijft bij elke publicatie /version.txt. Verandert die,
+// dan laadt het spel zichzelf opnieuw: als je terugkomt naar het spel, of zodra je even niets doet. Nooit tijdens een
+// slag of replay, en niet terwijl je een gebouw of muur plaatst.
+let buildId = null;
+let newBuild = false;
+let activeAt = Date.now();
+let buildRetry = 0;
+async function checkBuild() {
+  clearTimeout(buildRetry);
+  if (!newBuild) {
+    try {
+      const r = await fetch('/version.txt', { cache: 'no-store' });
+      const v = r.ok ? (await r.text()).trim() : '';
+      if (v && v.length <= 80 && !/[<\s]/.test(v)) { if (buildId == null) buildId = v; else if (v !== buildId) newBuild = true; }
+    } catch { /* offline: later opnieuw */ }
+  }
+  if (!newBuild || (battle && battle.open) || app.placing || app.mode) return;
+  if (document.hidden || Date.now() - activeAt > 90000) location.reload();
+  else buildRetry = setTimeout(checkBuild, 30000); // je bent nog bezig: straks opnieuw proberen
+}
+
+// ---------- nieuws (updates.js wordt pas na het opstarten geladen) ----------
+const newsSeen = () => Number(store.get('rvs-news-seen')) || 0;
+// wanneer deze speler begon (artikels van daarvoor zijn voor hem geen nieuws)
+const joinedAt = () => (app.data ? app.data.me.peaceEnd - app.data.world.peaceMs : 0);
+function markNewsSeen(id) {
+  if (id > newsSeen()) store.set('rvs-news-seen', id);
+  const b = $('#badgeNews'); if (b) b.hidden = true;
+}
+async function checkNews() {
+  try {
+    const N = await import('./updates.js');
+    const fresh = N.unreadUpdates(newsSeen(), joinedAt());
+    const b = $('#badgeNews');
+    if (b) { b.hidden = !fresh.length; b.textContent = fresh.length; b.classList.toggle('pulse', fresh.length > 0); }
+    // één keer per artikel een melding (tik = lezen)
+    const top = fresh[0];
+    if (top && top.id > (Number(store.get('rvs-news-told')) || 0)) {
+      store.set('rvs-news-told', top.id);
+      toast(`Nieuw in het spel: ${top.title}`, 'chatmsg', 'news', 'news');
+    }
+  } catch { /* geen nieuws: niet erg */ }
 }
 
 function maybeShowIntro() {
@@ -274,43 +369,47 @@ function maybeShowIntro() {
   if (!store.get(key)) {
     store.set(key, 1);
     openModal('help');
-  } else if (app.data.world.phase === 'ended' && !store.get(`${key}-end`)) {
-    store.set(`${key}-end`, 1);
-    openModal('leaderboard');
   }
 }
 
 // ---------- spelstatus ----------
 function applyState(data, first = false) {
-  const prevPhase = app.data && app.data.world.phase;
+  const prevTeam = app.data && app.data.me.teamId;
   app.data = data;
+  // van clan gewisseld (ook als de andere kant je verzoek aanvaardde of je clan je buitenzette): bondgenoten en kaart opnieuw
+  if (prevTeam != null && prevTeam !== data.me.teamId) {
+    app.team = null;
+    if (!app.chat.resetTeam) { app.chat.resetTeam = true; app.chat.last.team = null; toast(`Je zit nu in ${data.team.name}.`, 'ok', 'flag'); }
+    setTimeout(() => loadMap(true), 0);
+  }
   app.serverState = data.town.state;
   UI.setCiv(data.town.state.civ);
   if (fieldQueue.length) setBaseState(data.town.state);
   const off = data.now - Date.now();
   if (first || Math.abs(off - app.offset) > 1500) app.offset = off;
-  app.canAct = data.world.phase === 'prep' || data.world.phase === 'war';
+  app.canAct = data.world.phase === 'war' && !data.world.ended;
+  app.inPeace = app.now() < data.me.peaceEnd;
+  // Koning van de Heuvel: een nieuwe heuvelstad of een andere koning → kaart opnieuw; het spel is gedaan → eindscherm (één keer)
+  const hk = data.hill ? `${data.hill.id || 0}|${data.hill.teamId || 0}|${data.hill.bot ? 1 : 0}|${data.hill.next || 0}` : '';
+  if (app.hillKey != null && app.hillKey !== hk) setTimeout(() => loadMap(true), 0);
+  app.hillKey = hk;
+  if (data.world.ended && !app.endShown) { app.endShown = true; setTimeout(() => openModal('end'), first ? 1500 : 0); }
   town.setTown(data.town.id, data.team.color);
   computeLive(true);
   world.setMarches(data.marches);
-  if (prevPhase && prevPhase !== data.world.phase) {
-    if (data.world.phase === 'war') toast('De oorlog is begonnen! Je kan nu vijandelijke steden aanvallen.', 'err', 'swords');
-    if (data.world.phase === 'ended') { toast('Het seizoen is voorbij!', '', 'flag'); openModal('leaderboard'); }
-  }
   // nieuwe rapporten
   if (data.unseenReports > app.seenReports) toast(`${data.unseenReports - app.seenReports} nieuw(e) rapport(en)`, '', 'scroll');
   app.seenReports = data.unseenReports;
   const br = $('#badgeReports');
   br.hidden = !data.unseenReports; br.textContent = data.unseenReports;
-  // chat
-  const chatNew = ['team', 'world'].some((c) => (data.chat[c] || 0) > (app.chat.seen[c] || 0));
-  $('#badgeChat').hidden = !chatNew;
+  // chat: ongelezen berichten (team en iedereen) duidelijk tonen, met een melding bij een nieuw bericht
+  chatState(data.chat, first);
   handleBattles(data, first);
   // inkomende aanvallen
   for (const m of data.marches) {
-    if (!m.ally && m.status === 'out' && !app.knownHostile.has(m.id)) {
+    if (!m.ally && m.status === 'out' && (m.kind === 'attack' || m.kind === 'scout') && !app.knownHostile.has(m.id)) {
       app.knownHostile.add(m.id);
-      if (!first) toast(`${m.player} stuurt een ${m.kind === 'scout' ? 'verkenning' : 'aanval'} naar ${m.to.name}!`, 'err', 'swords');
+      if (!first) toast(`${m.betray ? `Verraad! Je bondgenoot ${m.player}` : m.player} stuurt een ${m.kind === 'scout' ? 'verkenning' : 'aanval'} naar ${m.to.name}!`, 'err', 'swords');
     }
   }
   renderAll();
@@ -318,13 +417,16 @@ function applyState(data, first = false) {
 
 // ---------- veldslagen ----------
 const knownBattles = new Map();
+// zit je in een echte slag? (een replay bekijken telt niet: een aanval die binnenkomt, verschijnt er gewoon boven)
+const inLiveBattle = () => !!(battle && battle.open && !battle.rp);
 const askedBattles = new Set();
 
 function battleView() {
   if (!battle) {
     battle = new BattleView({
       now: () => app.now(), get, post, toast, unitThumb: UI.unitThumb, practice: (role) => startPractice(role),
-      openReports: () => openModal('reports'),
+      friendly: (to, role) => challengeFriendly(to, role),
+      openReports: () => openModal('reports'), openReplay: (id) => openReplay(id),
       onClose: () => { renderAlert(); setTimeout(refresh, 400); },
     });
     window.__battle = battle; // handig bij het debuggen in de console
@@ -341,6 +443,24 @@ async function startPractice(role) {
   } catch (e) { toast(e.message, 'err', 'swords'); }
 }
 
+// replay van een automatisch verlopen slag (24 uur): het recept van de server, de browser speelt de slag na
+async function openReplay(id) {
+  try {
+    const { replay } = await get(`/replay?id=${id}`);
+    closeModal(); hideAsk();
+    battleView().showReplay(replay);
+  } catch (e) { toast(e.message, 'err', 'swords'); }
+}
+
+// replay van een overval van de barbaren (het recept staat in het logboek van je stad)
+function openRaidReplay(lid) {
+  const s = app.live;
+  const e = s && s.terr && (s.terr.log || []).find((x) => x.id === lid);
+  if (!e || !e.rp) { toast('Deze replay is niet meer beschikbaar.', 'err', 'swords'); return; }
+  closeModal(); hideAsk();
+  battleView().showReplay(raidReplay(s, e, { town: app.data.town.name, name: app.data.me.name, color: app.data.team.color }));
+}
+
 function openBattle(id, b = null) {
   hideAsk();
   battleView().show(id, b);
@@ -351,19 +471,102 @@ function handleBattles(data, first) {
     const prev = knownBattles.get(b.id);
     knownBattles.set(b.id, b.status);
     const mine = b.role === 'att' ? b.attMode : b.defMode;
-    if (b.kind === 'practice') continue; // oefenslag: geen meldingen, die open je zelf
-    if (!prev && b.status !== 'done' && b.role === 'def') toast(`${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
-    if (b.status === 'choose' && !mine && !askedBattles.has(b.id) && !(battle && battle.open)) { askedBattles.add(b.id); showAsk(b); }
+    if (b.kind === 'friendly') { friendlyNews(b, prev, mine, first); continue; }
+    if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
+    if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
+    else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
+    if (b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inLiveBattle()) { askedBattles.add(b.id); showAsk(b); }
     // de tegenpartij koos om zelf te besturen: bekijk of neem alsnog het bevel over
-    if (b.status === 'live' && prev && prev !== 'live' && mine !== 'manual' && !(battle && battle.open)) {
+    if (b.status === 'live' && prev && prev !== 'live' && mine !== 'manual' && !inLiveBattle()) {
       toast(`De slag bij ${b.title} is begonnen. Klik bovenaan om mee te kijken.`, '', 'swords');
     }
-    if (b.status === 'live' && mine === 'manual' && !(battle && battle.open) && prev !== 'live') openBattle(b.id);
+    if (b.status === 'live' && mine === 'manual' && !inLiveBattle() && prev !== 'live') openBattle(b.id);
   }
   const ask = $('#battleAsk');
-  if (ask && !ask.hidden) {
+  if (ask && !ask.hidden && ask.dataset.id !== 'raid') {
     const b = (data.battles || []).find((x) => x.id === Number(ask.dataset.id));
-    if (!b || b.status !== 'choose') hideAsk();
+    if (!b || b.status !== (b.kind === 'friendly' ? 'invite' : 'choose')) hideAsk();
+  }
+  // Team-venster open: de openstaande uitdagingen bijwerken
+  const fa = $('#friendlyAsk');
+  if (fa) setHTML(fa, UI.friendlyAskHtml(app));
+}
+
+// ---------- vriendschappelijke slag (clanleden dagen elkaar uit; zonder gevolgen) ----------
+const askedFriendly = new Set();
+function friendlyNews(b, prev, mine, first) {
+  const other = b.role === 'att' ? b.defName : b.attName;
+  if (b.status === 'invite') {
+    // je wordt uitgedaagd (je hebt nog geen keuze): één keer het venster, daarna via de balk bovenaan of het Team-venster
+    if (mine || b.chooseUntil <= app.now()) return;
+    const shown = !askedFriendly.has(b.id) && offerFriendly(b);
+    if (shown) askedFriendly.add(b.id);
+    else if (!prev && !first) toast(`${other} daagt je uit voor een vriendschappelijke slag!`, '', 'swords');
+    return;
+  }
+  if (b.status === 'live' && prev !== 'live') {
+    if (mine === 'manual' && !inLiveBattle()) { closeModal(); openBattle(b.id); }
+    else if (prev === 'invite' && !first) toast(`${other} aanvaardde de uitdaging: de slag bij ${b.title} is bezig. Klik bovenaan om mee te ${mine === 'manual' ? 'doen' : 'kijken'}.`, '', 'swords');
+    return;
+  }
+  if (b.status !== 'done' || !prev || prev === 'done' || !b.result || first) return;
+  const r = b.result;
+  if (r.declined && mine) toast(`${other} weigerde je uitdaging.`, '', 'swords');
+  else if (r.withdrawn && !mine) toast(`${other} trok de uitdaging in.`, '', 'swords');
+  else if (r.expired) toast(mine ? `${other} antwoordde niet op je uitdaging.` : `De uitdaging van ${other} is verlopen.`, '', 'hourglass');
+  else if (prev === 'live' && r.att && !(battle && battle.id === b.id && battle.resultShown)) { // (de uitslag niet al gezien)
+    toast(`Vriendschappelijke slag bij ${b.title}: ${r.attWins ? `${r.att} won` : `${r.def} hield stand`}.`, '', 'trophy');
+  }
+}
+
+// het venster 'X daagt je uit' (niet tijdens een slag en niet over een andere keuze heen); true = getoond
+function offerFriendly(b) {
+  if (inLiveBattle()) return false;
+  let el = $('#battleAsk');
+  if (el && !el.hidden && el.dataset.kind !== 'friendly') return false;
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'battleAsk'; el.className = 'bt-ask';
+    document.body.appendChild(el);
+  }
+  el.dataset.id = b.id; el.dataset.kind = 'friendly'; el.dataset.until = b.chooseUntil;
+  el.innerHTML = UI.friendlyInviteHtml(b, app.now());
+  el.hidden = false;
+  return true;
+}
+
+// een uitdaging die op jouw antwoord wacht
+const friendlyInvite = () => (app.data.battles || []).find((b) => b.kind === 'friendly' && b.status === 'invite' && !(b.role === 'att' ? b.attMode : b.defMode) && b.chooseUntil > app.now());
+
+async function challengeFriendly(to, role, el = null) {
+  if (el) el.disabled = true;
+  try {
+    const r = await post('/friendly/challenge', { to, role });
+    knownBattles.set(r.battle.id, 'invite');
+    toast(r.msg, 'ok', 'swords');
+    const d = el && el.closest('details'); if (d) d.open = false;
+    await refresh();
+  } catch (e) { toast(e.message, 'err', 'swords'); }
+  if (el) el.disabled = false;
+}
+
+async function answerFriendly(id, accept, mode) {
+  const btns = [...document.querySelectorAll(`[data-action="friendlyAnswer"][data-id="${id}"]`)];
+  for (const x of btns) x.disabled = true;
+  try {
+    const r = await post('/friendly/answer', { id, accept, mode });
+    const ask = $('#battleAsk');
+    if (ask && ask.dataset.kind === 'friendly' && Number(ask.dataset.id) === id) hideAsk();
+    knownBattles.set(id, r.battle.status);
+    if (r.battle.status === 'live') {
+      const mine = r.battle.role === 'att' ? r.battle.attMode : r.battle.defMode;
+      if (mine === 'manual') { closeModal(); openBattle(id, r.battle); }
+      else toast('De computer leidt je troepen. Klik bovenaan om mee te kijken of het over te nemen.', '', 'hourglass');
+    } else if (r.msg) toast(r.msg, 'ok', 'swords');
+    await refresh();
+  } catch (e) {
+    toast(e.message, 'err', 'swords');
+    for (const x of btns) x.disabled = false;
   }
 }
 
@@ -374,7 +577,7 @@ function showAsk(b) {
     el.id = 'battleAsk'; el.className = 'bt-ask';
     document.body.appendChild(el);
   }
-  el.dataset.id = b.id;
+  el.dataset.id = b.id; el.dataset.kind = b.kind;
   el.dataset.until = b.chooseUntil;
   el.innerHTML = askHtml(b, app.now());
   el.hidden = false;
@@ -399,6 +602,11 @@ async function chooseBattle(id, mode) {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('#battleAsk [data-bact="choose"]');
   if (el) chooseBattle(Number(el.dataset.id), el.dataset.mode);
+  const rd = e.target.closest('#battleAsk [data-bact="raid"]');
+  if (rd && !rd.disabled) {
+    if (rd.dataset.mode === 'manual') defendRaid();
+    else { hideAsk(); toast('Je soldaten, muur en torens vechten de overval automatisch uit.', '', 'hourglass'); }
+  }
 });
 
 function activeBattle() {
@@ -409,20 +617,22 @@ function computeLive(force) {
   const d = app.data;
   if (!d) return;
   const s = structuredClone(d.town.state);
-  advance(s, Math.min(app.now(), d.world.warEnd), d.world.speed);
+  advance(s, app.now(), d.world.speed);
   s._away = d.awayPop;
   app.live = s;
   const sig = [
     s.builds.map((j) => `${j.bid}:${j.to}`).join(','),
     Object.entries(s.queues).map(([k, q]) => `${k}${q.length}:${q[0].done}`).join(','),
-    s.buildings.map((b) => b.level).join(''),
+    s.buildings.map((b) => `${b.level}@${b.x},${b.y}`).join(''),
     JSON.stringify(s.units), JSON.stringify(s.villagers), s.rally,
+    s.research ? s.research.id : '', Object.keys(s.tech || {}).join(','), Math.floor(s.loy ?? 100), s.vas ? s.vas.until : '',
     (s.nodes || []).map((n) => `${n.id}${n.claimed ? 'c' : ''}`).join(','),
     (s.harvests || []).map((h) => h.id).join(','),
     (s.field || []).map((g) => `${g.id}${g.pending ? 'p' : ''}${g.work ? g.work.type : ''}${g.order ? g.order.type : ''}`).join(','),
     s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}` : '',
   ].join('|');
   if (s.terr) announceLog(s.terr);
+  town.speed = d.world.speed;
   const changed = sig !== app.sig;
   app.sig = sig;
   if (changed || force) {
@@ -434,38 +644,43 @@ function computeLive(force) {
 }
 
 // nieuwe gebeurtenissen in je gebied (everzwijn gevangen, overval, ...) als melding tonen
-const LOG_ICON = { boar: 'target', 'boar-lost': 'target', camp: 'swords', 'camp-lost': 'swords', 'raid-lost': 'bell', 'raid-won': 'shield', dep: 'star' };
+const LOG_ICON = { boar: 'target', 'boar-lost': 'target', camp: 'swords', 'camp-lost': 'swords', 'raid-warn': 'swords', 'raid-lost': 'bell', 'raid-won': 'shield', dep: 'star' };
 function announceLog(terr) {
   if (app.lastLid == null || terr.lid < app.lastLid) { app.lastLid = terr.lid; return; }
   if (terr.lid === app.lastLid) return;
-  for (const e of terr.log) if (e.id > app.lastLid) toast(e.text, /lost/.test(e.kind) ? 'err' : 'ok', LOG_ICON[e.kind] || 'star');
+  // 'raid-warn': daarvoor verschijnt het keuzevenster (offerRaid)
+  for (const e of terr.log) if (e.id > app.lastLid && e.kind !== 'raid-warn') toast(e.text, /lost/.test(e.kind) ? 'err' : 'ok', LOG_ICON[e.kind] || 'star');
   app.lastLid = terr.lid;
 }
 
 async function poll() {
   if (document.hidden || !app.data || fieldQueue.length) return;
   try {
-    const data = await get('/state');
+    const data = await get(statePath());
+    app.maintNoted = false;
     applyState(data);
     if (app.view === 'world' && Date.now() - app.mapAt > 40000) loadMap();
   } catch (e) {
     if (e.status === 401) location.reload();
+    // even onderhoud: één keer zeggen waarom er niets verandert (de peiling loopt gewoon verder)
+    else if (e.maintenance && !app.maintNoted) { app.maintNoted = true; toast(e.message, '', 'hammer'); }
   }
 }
 
 async function refresh() {
-  try { applyState(await get('/state')); } catch (e) { toast(e.message, 'err'); }
+  try { applyState(await get(statePath())); } catch (e) { toast(e.message, 'err'); }
 }
 
-async function loadMap() {
+// quiet: op de achtergrond (na het opstarten), zodat de wereldkaart klaar is als je ze opent
+async function loadMap(quiet = false) {
   try {
     const map = await get('/map');
     app.map = map;
     app.mapAt = Date.now();
     world.setWorld(app.data.world.seed, app.data.world.size);
-    world.setData(map, app.data.town.id, app.data.me.teamId);
+    world.setData(map, app.data.town.id, app.data.me.teamId, quiet && app.view !== 'world');
     if (app.view === 'world') renderPanel();
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { if (!quiet) toast(e.message, 'err'); }
 }
 
 let tickN = 0;
@@ -477,24 +692,36 @@ function tick() {
   if (changed || tickN % 5 === 0) {
     if (app.view === 'town') renderPanel();
     renderBuildBar();
+    renderPhase(); // de balk van de heuvelstad (koning, aftellen) volgt de peiling
   }
   renderArrival();
   updateTimers();
   renderAlert();
   const w = app.data.world;
   const now = app.now();
-  if ((w.phase === 'prep' && now >= w.prepEnd) || (w.phase === 'war' && now >= w.warEnd) || (w.phase === 'lobby' && now >= w.startAt)) {
+  if (app.inPeace && now >= app.data.me.peaceEnd) {
+    app.inPeace = false;
+    toast('Je vrede is voorbij! Je kan nu vijandelijke steden aanvallen, en zij jou.', 'err', 'swords');
+    renderAll();
+  }
+  if (w.phase === 'lobby' && now >= w.startAt) {
     w.phase = 'x';
     refresh();
   }
+  // de barbaren trekken naar je dorp: één keer vanzelf het keuzevenster (daarna via de balk bovenaan)
+  const rd = raidIncoming();
+  if (rd && app.raidAsked !== rd.start) offerRaid(rd);
   const ask = $('#battleAsk');
+  if (ask && !ask.hidden && ask.dataset.id === 'raid' && !rd) hideAsk();
   if (ask && !ask.hidden) {
     const until = Number(ask.dataset.until);
     const sec = Math.max(0, Math.ceil((until - now) / 1000));
     for (const el of ask.querySelectorAll('[data-askend]')) el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     if (now > until + 1500) { hideAsk(); refresh(); }
   }
-  if (tickN % 5 === 0 && (app.data.battles || []).some((b) => b.status !== 'done') && !(battle && battle.open)) poll();
+  // een slag op komst: vaker peilen (ook als je wacht op het antwoord op je uitdaging; niet als je zelf nog moet antwoorden)
+  const waiting = (b) => b.status !== 'done' && !(b.status === 'invite' && !(b.role === 'att' ? b.attMode : b.defMode));
+  if (tickN % 5 === 0 && (app.data.battles || []).some(waiting) && !inLiveBattle()) poll();
   // legers die net aankwamen: even later opnieuw ophalen
   if (app.data.marches.some((m) => m.arriveAt <= now && m.arriveAt > now - 1000)) setTimeout(refresh, 1500);
 }
@@ -535,7 +762,47 @@ function renderAll() {
   renderPanel();
   renderViewTitle();
   renderAlert();
+  renderPlacePill();
   updateTimers();
+}
+
+// ---------- gebouwen die groter werden en opnieuw geplaatst moeten worden (gratis) ----------
+// knop bovenaan de stad zolang er nog zijn; de eerste keer (per stad en toestel) ook een venster met uitleg
+function renderPlacePill() {
+  const pill = $('#rpPill');
+  if (!pill || !app.live) return;
+  const list = toPlace(app.live);
+  const show = list.length > 0 && app.view === 'town' && !(town && town.moveB);
+  pill.hidden = !show;
+  if (show) setHTML(pill, `${UI.icon('move')}<span>${list.length === 1 ? `${BUILDINGS[list[0].type].name} opnieuw plaatsen` : `${list.length} gebouwen opnieuw plaatsen`}<span class="where"> (gratis)</span></span>`);
+  const key = `rvs-grew${SIZE_V > 2 ? SIZE_V : ''}-${app.data.town.id}`; // per versie van de groottes (SIZE_V) één keer
+  if (list.length && app.live.szm && !app.grewAsked && !app.modal && (!store.get(key) || app.grewAgain)) {
+    app.grewAsked = true;
+    app.grewAgain = store.get(key) ? 0 : 1; // de eerste keer kan het welkomstvenster ervoor komen: dan nog één keer
+    store.set(key, 1);
+    openModal('grew');
+  }
+  // muren van vroeger die ingekort werden (één ring, geen lagen): één keer per stad en toestel, de eerste week
+  const cut = app.live.wcut;
+  const ck = `rvs-wcut-${app.data.town.id}`;
+  if (cut && cut.n && !app.modal && !store.get(ck) && Date.now() - cut.t < 7 * 86400000) {
+    store.set(ck, 1);
+    openModal('wallcut');
+  }
+}
+
+// het volgende gebouw (of het gekozen) opnieuw plaatsen: in de stad, doorschijnend op de dichtstbijzijnde vrije plek
+function placeNext(id = null) {
+  const list = toPlace(app.live);
+  const b = (id && list.find((x) => x.id === id)) || list[0];
+  if (!b || !town) return;
+  if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
+  closeModal();
+  if (app.view !== 'town') switchView('town');
+  cancelPlace();
+  if (app.mode) setMode(null);
+  openPanelMobile(false);
+  town.startMove(b);
 }
 
 function renderResBar() {
@@ -551,9 +818,13 @@ function renderResBar() {
 }
 
 function renderPhase() {
-  const p = UI.phaseHtml(app.data.world, app.now());
+  // vrede (of de start) gaat voor; daarna de heuvelstad: countdown, wie ze houdt en hoe lang nog, of de winnaar
+  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || UI.hillBarHtml(app);
   const el = $('#phase');
+  el.hidden = !p;
+  if (!p) return;
   el.className = `phase ${p.cls}`;
+  if (p.action) el.dataset.action = p.action; else delete el.dataset.action;
   setHTML(el, p.html);
 }
 
@@ -564,15 +835,25 @@ function renderAlert() {
     el.hidden = false;
     el.dataset.action = 'battleGo';
     el.dataset.id = lb.id;
-    setHTML(el, `${UI.icon('swords')} Veldslag bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''} — bekijken`);
+    setHTML(el, `${UI.icon('swords')} ${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''} — bekijken`);
     return;
   }
   const hostile = app.data.marches.filter((m) => !m.ally && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
+  // overval van de barbaren: eerst kiezen (zelf verdedigen of automatisch), dat kan maar 15 minuten
   const raid = raidIncoming();
-  if (!hostile.length && raid) {
+  if (raid) {
     el.hidden = false;
-    el.dataset.action = 'raidGo';
-    setHTML(el, `${UI.icon('bell')} Barbaren op weg naar je dorp! Aankomst over <span data-end="${raid}">${fmtDuration(raid - app.now())}</span>`);
+    el.dataset.action = 'raidAsk';
+    setHTML(el, `${UI.icon('swords')} ${raid.n} barbaren vallen aan! Kies binnen <span data-end="${raid.at}">${fmtDuration(raid.at - app.now())}</span>`);
+    return;
+  }
+  // een clanlid daagt je uit (een echte aanval gaat voor)
+  const fr = !hostile.length && friendlyInvite();
+  if (fr) {
+    el.hidden = false;
+    el.dataset.action = 'friendlyShow';
+    el.dataset.id = fr.id;
+    setHTML(el, `${UI.icon('swords')} Uitdaging van ${UI.esc(fr.role === 'att' ? fr.defName : fr.attName)} — antwoorden · <span data-end="${fr.chooseUntil}">${fmtDuration(fr.chooseUntil - app.now())}</span>`);
     return;
   }
   if (!hostile.length) { el.hidden = true; return; }
@@ -580,16 +861,39 @@ function renderAlert() {
   el.hidden = false;
   el.dataset.action = 'alertGo';
   el.dataset.x = m.to.x; el.dataset.y = m.to.y;
-  setHTML(el, `${UI.icon('bell')} ${m.kind === 'scout' ? 'Verkenners' : 'Aanval'} op ${UI.esc(m.to.name)} over <span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span>${hostile.length > 1 ? ` (+${hostile.length - 1})` : ''}`);
+  setHTML(el, `${UI.icon('bell')} ${m.betray ? `Verraad door ${UI.esc(m.player)}! ` : ''}${m.kind === 'scout' ? 'Verkenners' : 'Aanval'} op ${UI.esc(m.to.name)} over <span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span>${hostile.length > 1 ? ` (+${hostile.length - 1})` : ''}`);
 }
 
-// komt er een overval van het barbarenkamp aan? (tijdstip van aankomst of null)
+// trekken de barbaren naar je dorp (en heb je nog niet gekozen om zelf te verdedigen)? { start, at, n } of null
 function raidIncoming() {
-  const s = app.live;
-  if (!s || !s.terr || s.terr.camp.next == null) return null;
-  const now = app.now();
-  const at = s.terr.camp.next;
-  return campAlive(s, now) && now >= at - WILD.raid.warnMs && now < at ? at : null;
+  const r = raidNow(app.live);
+  return r && !r.battle && app.now() < r.at ? r : null;
+}
+
+// keuzevenster bij een overval: zelf verdedigen (een slag in je eigen stad) of automatisch
+function offerRaid(raid) {
+  if (inLiveBattle()) return;
+  let el = $('#battleAsk');
+  if (el && !el.hidden && el.dataset.id !== 'raid' && el.dataset.kind !== 'friendly') return; // eerst de andere keuze
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'battleAsk'; el.className = 'bt-ask';
+    document.body.appendChild(el);
+  }
+  app.raidAsked = raid.start;
+  el.dataset.id = 'raid'; el.dataset.kind = 'raid';
+  el.dataset.until = raid.at;
+  el.innerHTML = UI.raidAskHtml(app.live, raid, app.now());
+  el.hidden = false;
+}
+
+async function defendRaid() {
+  try {
+    const r = await post('/raid/defend', {});
+    knownBattles.set(r.battle.id, 'live');
+    openBattle(r.battle.id, r.battle);
+    refresh();
+  } catch (e) { toast(e.message, 'err', 'swords'); }
 }
 
 // uitleg bovenaan als je een dorpeling, soldaat of groep gekozen hebt
@@ -598,7 +902,9 @@ function renderSelHint() {
   const box = $('#selActions');
   const sel = town.sel;
   const g = sel && (sel.type === 'group' || sel.type === 'unit') ? town.selGroup() : null;
-  if (!sel || app.placing || ((sel.type === 'group' || sel.type === 'unit') && !g)) { box.hidden = true; return; }
+  const wrap = $('#buildwrap');
+  if (!sel || app.placing || ((sel.type === 'group' || sel.type === 'unit') && !g)) { box.hidden = true; wrap.classList.remove('has-sel'); return; }
+  wrap.classList.add('has-sel'); // op een smalle gsm: tabbladen enkel als icoon (de knoppen moeten ernaast passen)
   const out = (sel.type === 'group' && !(g.order && g.order.type === 'home' && g.pending)) || sel.type === 'unit'
     || ((sel.type === 'kind' || sel.type === 'army' || sel.type === 'groups') && sel.ids.length);
   box.hidden = false;
@@ -623,7 +929,8 @@ function setMode(mode) {
     setHTML(hint, `<span><b>Poort maken</b> <span class="muted">Tik op een muurstuk of een gat van één tegel in een recht stuk muur.</span></span><button class="btn small" data-action="modeDone">Klaar</button>`);
   } else {
     const rm = mode === 'wallremove';
-    setHTML(hint, `<span><b>${rm ? 'Muur afbreken' : 'Muur bouwen'}</b> <span class="muted">Tik op een begintegel en daarna op een eindtegel.</span></span>
+    const wc = rm ? '' : ` <span class="muted">(${UI.wallCountText(app.live)})</span>`;
+    setHTML(hint, `<span><b>${rm ? 'Muur afbreken' : 'Muur bouwen'}</b>${wc} <span class="muted">Tik op een begintegel en daarna op een eindtegel.</span></span>
       <button class="btn small" data-action="${rm ? 'wallMode' : 'wallRemove'}">${rm ? 'Bouwen' : 'Afbreken'}</button><button class="btn small" data-action="modeDone">Klaar</button>`);
   }
   openPanelMobile(false);
@@ -639,7 +946,7 @@ const fieldQueue = [];
 let fieldBusy = false;
 
 function applyFieldOp(s, op) {
-  advance(s, Math.min(op.at, app.data.world.warEnd), app.data.world.speed);
+  advance(s, op.at, app.data.world.speed);
   if (op.action === 'send') return doFieldSend(s, op.spec || {}, op.from, op.to, op.target, op.at, op.pace);
   if (op.action === 'split') return doFieldSplit(s, op.id, op.units, op.to, op.target, op.at, op.pace);
   return doFieldOrder(s, op.id, op.to, op.target, op.at, op.pace);
@@ -765,8 +1072,60 @@ function renderBuildBar(force = false) {
   renderBuildToggle();
   if (!force && isBusy('buildbar')) { pending.buildbar = true; return; }
   pending.buildbar = false;
-  setHTML(bb, UI.buildBarHtml(app.live, app.placing || (app.mode === 'wallremove' ? 'wall' : app.mode), app.data.team.color));
+  const tab = bbTabNow();
+  bb.dataset.tab = tab;
+  if (tab === 'army') setHTML(bb, UI.armyBarHtml(app, app.live));
+  else if (tab === 'advice') setHTML(bb, UI.adviceBarHtml(app, app.live));
+  else setHTML(bb, UI.buildBarHtml(app.live, app.placing || (app.mode === 'wallremove' ? 'wall' : app.mode), app.data.team.color));
 }
+
+// welk tabblad onderaan: tijdens het bouwen of muren plaatsen altijd 'Bouwen'
+const bbTabNow = () => (app.placing || app.mode ? 'build' : app.bbTab);
+
+// naar een gebouw gaan (camera erheen) en het kiezen: het paneel toont dan wat het kost en de knop Verbeteren
+function focusBuilding(b) {
+  if (b.rp) { placeNext(b.id); return; } // staat nog nergens: eerst opnieuw plaatsen
+  if (app.view !== 'town') switchView('town');
+  town.clearSel();
+  if (b.type === 'wall') town.centerOnWalls(); else town.centerOn(b);
+  app.selBuilding = b.id; town.selected = b.id;
+  app.selWall = null; town.selWall = null; app.pickStack = null; town.lastPick = null;
+  renderPanel();
+  openPanelMobile(true);
+}
+
+// Sluitknop bovenaan het schuifpaneel (gsm): een breed pijltje naar beneden (liggend: naar rechts, het paneel komt dan van
+// rechts). Hoort bij de inhoud zelf, zodat hij bij elke verversing blijft staan; op pc verborgen (CSS).
+const SHEET_CLOSE = '<button class="sheet-close" data-action="closeSheet" aria-label="Sluiten" title="Sluiten">'
+  + '<svg class="sc-down" viewBox="0 0 72 20" aria-hidden="true"><path d="M6 5L36 15L66 5"/></svg>'
+  + '<svg class="sc-right" viewBox="0 0 16 30" aria-hidden="true"><path d="M4 4L12 15L4 26"/></svg></button>';
+
+// paneel wegschuiven; daarna het gekozen gebouw (of de gekozen stad) loslaten, anders blijft het gemarkeerd zonder uitleg
+function closeSheet() {
+  const panel = $('#panel');
+  panel.classList.remove('open');
+  clearTimeout(app.sheetTimer);
+  app.sheetTimer = setTimeout(() => {
+    if (panel.classList.contains('open')) return;
+    if (app.selBuilding == null && !app.selWall && !(world && world.selected)) return;
+    app.selBuilding = null; town.selected = null; app.selWall = null; town.selWall = null; app.pickStack = null;
+    if (world) world.selected = null;
+    renderPanel();
+  }, 280);
+}
+
+// over de sluitknop naar beneden vegen (liggend: naar rechts) sluit ook
+let sheetDrag = null;
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest && e.target.closest('.sheet-close');
+  sheetDrag = b ? { x: e.clientX, y: e.clientY } : null;
+});
+document.addEventListener('pointermove', (e) => {
+  if (!sheetDrag) return;
+  const side = matchMedia('(orientation: landscape) and (max-height: 540px)').matches;
+  if ((side ? e.clientX - sheetDrag.x : e.clientY - sheetDrag.y) > 28) { sheetDrag = null; closeSheet(); }
+});
+document.addEventListener('pointerup', () => { sheetDrag = null; });
 
 function renderPanel(force = false) {
   const panel = $('#panel');
@@ -783,6 +1142,7 @@ function renderPanel(force = false) {
   } else {
     html = UI.worldPanelHtml(app, world.selected);
   }
+  html = SHEET_CLOSE + html;
   if (newContext) {
     // ander gebouw of andere weergave: alles vervangen en zacht laten inschuiven
     app.panelKey = key;
@@ -808,7 +1168,11 @@ async function fillAllyList() {
   const cur = $('#allyList');
   if (!cur) return;
   cur.innerHTML = allies.length
-    ? allies.map((m) => `<div class="row"><span class="grow">${UI.esc(m.player)} — ${UI.esc(m.town)}</span><button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button></div>`).join('')
+    ? allies.map((m) => {
+      // naar eenzelfde speler hooguit één karavaan per 8 uur
+      const wait = app.live ? tradeWait(app.live, m.playerId, app.now()) : 0;
+      return `<div class="row"><span class="grow">${UI.esc(m.player)} — ${UI.esc(m.town)}${wait > 0 ? `<br><span class="muted">volgende karavaan over ${fmtDuration(wait)}</span>` : ''}</span><button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button></div>`;
+    }).join('')
     : 'Je hebt (nog) geen bondgenoot.';
   cur._filled = true;
 }
@@ -821,19 +1185,46 @@ function renderLightBtn() {
   b.title = { auto: 'Dag en nacht volgen je klok', day: 'Altijd dag', night: 'Altijd nacht' }[m];
 }
 
+// rustige stad: geen sfeerbeweging (dorpelingen, soldaten, dieren, rook, vlaggen...), onthouden per toestel
+function renderCalmBtn() {
+  const b = $('#calmBtn');
+  if (!b) return;
+  const on = !!(town && town.calm);
+  b.innerHTML = UI.icon(on ? 'motionoff' : 'motion');
+  b.classList.toggle('on', on);
+  b.title = on ? 'Rustige stad: beweging staat uit (tik om weer aan te zetten)' : 'Beweging in de stad uitzetten (het spel loopt soepeler)';
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
 // is het zijpaneel een schuifpaneel? (gsm rechtop of liggend; zie de CSS)
 const sheetPanel = () => window.innerWidth <= 900 || matchMedia('(orientation: landscape) and (max-height: 540px)').matches;
 
-// bouwmenu in- of uitklappen (onthouden per toestel)
+// tabbladen onderaan (Bouwen, Mijn leger, Bouwadvies) en in- of uitklappen (onthouden per toestel)
 function renderBuildToggle() {
   const min = !!app.bbMin && !app.placing && !app.mode;
   const wrap = $('#buildwrap');
   wrap.classList.toggle('min', min);
-  const btn = $('#bbToggle');
-  btn.setAttribute('aria-expanded', String(!min));
-  btn.title = min ? 'Bouwmenu tonen' : 'Bouwmenu inklappen';
-  const html = `${UI.icon('hammer')} Bouwen <i class="chev"></i>`;
-  if (btn.innerHTML !== html) btn.innerHTML = html;
+  const tab = bbTabNow();
+  const live = app.live;
+  const soldiers = live ? UI.armySummary(live, app.data).reduce((a, r) => a + r.total, 0) : 0;
+  const ready = live ? UI.adviceReady(live) : 0;
+  // [id, tabblad, icoon, naam, korte naam (smalle gsm), getal, uitleg]
+  const tabs = [
+    ['bbToggle', 'build', 'hammer', 'Bouwen', 'Bouwen', '', 'Bouwmenu'],
+    ['bbArmy', 'army', 'swords', 'Mijn leger', 'Leger', soldiers ? `<b class="bdg">${UI.fmt(soldiers)}</b>` : '', 'Mijn leger: hoeveel soldaten je hebt en waar ze zijn'],
+    ['bbAdvice', 'advice', 'up', 'Bouwadvies', 'Advies', ready ? `<b class="bdg go">${ready}</b>` : '', 'Bouwadvies: wat je nog kan verbeteren en waar je bouwers mee bezig zijn'],
+  ];
+  for (const [id, t, ic, label, short, badge, title] of tabs) {
+    const btn = $(`#${id}`);
+    if (!btn) continue;
+    const on = t === tab;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-selected', String(on));
+    btn.setAttribute('aria-expanded', String(on && !min));
+    btn.title = on && !min ? `${title} (tik om in te klappen)` : title;
+    const html = `${UI.icon(ic)}<span class="lb long">${label}</span><span class="lb short">${short}</span>${badge}${on ? '<i class="chev"></i>' : ''}`;
+    if (btn.innerHTML !== html) btn.innerHTML = html;
+  }
 }
 
 function openPanelMobile(open) {
@@ -843,8 +1234,17 @@ function openPanelMobile(open) {
 
 // ---------- tekenlus ----------
 let lastT = performance.now();
+let modalEl = null;
+const pacer = new FX.Pacer();
 function frame(t) {
+  // hooguit ±60 beelden per seconde, ook op een scherm van 90/120 Hz (zie FX.Pacer)
+  if (!pacer.ok(t)) { requestAnimationFrame(frame); return; }
+  // achter een open venster (vervaagd) is 60 beelden per seconde verspilling: 5 per seconde volstaat
+  if (!modalEl) modalEl = $('#modal');
+  const behind = !!(modalEl && !modalEl.hidden);
+  if (behind && t - lastT < 200) { requestAnimationFrame(frame); return; }
   const dt = t - lastT; lastT = t;
+  if (town) town.throttled = behind; // dan zegt de beeldsnelheid niets over het toestel
   if (battle && battle.open) {
     // het slagveld tekent zichzelf; de stad hoeft dan niet mee te tekenen
   } else if (!$('#game').hidden && app.data) {
@@ -894,7 +1294,59 @@ async function placeBuilding(type, x, y, keep) {
   if (!r || !keep) cancelPlace();
 }
 
+// Gebouw verplaatsen: meteen in de browser (zelfde regels als de server), dan de server. Weigert die, dan terug.
+async function moveBuilding(id, x, y) {
+  if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
+  const base = app.serverState || app.data.town.state;
+  try {
+    const c = structuredClone(base);
+    doMove(c, id, x, y);
+    setBaseState(c);
+    computeLive(true);
+    renderAll();
+  } catch (e) { toast(e.message, 'err'); return; }
+  const was = (base.buildings.find((b) => b.id === id) || {}).rp;
+  const r = await act('/move', { id, x, y }, was ? 'Gebouw geplaatst' : 'Gebouw verplaatst');
+  if (!r && app.serverState) { setBaseState(app.serverState); computeLive(true); renderAll(); }
+  // nog meer gebouwen te plaatsen: meteen het volgende
+  if (r && was && toPlace(app.live).length) setTimeout(() => { if (!town.moveB) placeNext(); }, 600);
+}
+
+// balk bovenaan tijdens het verplaatsen: wat je moet doen, 'Zet hier' (enkel als de plek mag) en 'Stoppen'
+function renderMoveHint(m) {
+  const hint = $('#placeHint');
+  if (!m) { hint.hidden = true; return; }
+  const walls = m.kind === 'walls';
+  const b = !walls && app.live && app.live.buildings.find((x) => x.id === m.id);
+  const name = walls ? m.label : b ? BUILDINGS[b.type].name : 'Gebouw';
+  const mouse = town.cam.lastType === 'mouse';
+  const what = walls ? 'de muur' : 'het gebouw';
+  const how = m.ok ? (m.rp ? (mouse ? 'Mag hier staan: klik om het neer te zetten, of kies een andere plek.' : 'Mag hier staan. Of tik op een andere plek.') : 'Mag hier staan.')
+    : m.same ? (mouse ? 'Klik op de nieuwe plek.' : `Tik op de nieuwe plek of sleep ${what}.`) : 'Daar kan het niet staan.';
+  hint.hidden = false;
+  renderPlacePill();
+  setHTML(hint, `<span><b>${UI.esc(name)} ${m.rp ? `opnieuw plaatsen (${BUILDINGS[b.type].size}x${BUILDINGS[b.type].size}, gratis)` : 'verplaatsen'}</b> <span class="muted">${how}</span></span>
+    <button class="btn small primary" data-action="moveHere" ${m.ok ? '' : 'disabled'}>Zet hier</button><button class="btn small" data-action="moveStop">Stoppen</button>`);
+}
+
+// muurstukken of een poort verplaatsen: meteen in de browser, dan de server (weigert die, dan terug)
+async function moveWalls(tiles, dx, dy) {
+  if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
+  const base = app.serverState || app.data.town.state;
+  try {
+    const c = structuredClone(base);
+    doMoveWalls(c, tiles, dx, dy);
+    setBaseState(c);
+    app.selWall = null; town.selWall = null; app.selBuilding = null; town.selected = null;
+    computeLive(true);
+    renderAll();
+  } catch (e) { toast(e.message, 'err'); return; }
+  const r = await act('/walls/move', { tiles, dx, dy }, 'Muur verplaatst');
+  if (!r && app.serverState) { setBaseState(app.serverState); computeLive(true); renderAll(); }
+}
+
 function cancelPlace() {
+  if (town && town.moveB) town.cancelMove();
   app.placing = null;
   town.placing = null;
   $('#placeHint').hidden = true;
@@ -905,11 +1357,13 @@ let allocTimer = null;
 function changeVillagers(res, d) {
   const live = app.live;
   const alloc = { ...(app.pendingAlloc || live.villagers) };
-  const total = RES.reduce((a, k) => a + live.villagers[k], live.villagers.idle);
-  const slotsNow = slotsOf(live);
-  let used = RES.reduce((a, k) => a + alloc[k], 0);
+  const total = JOBS.reduce((a, k) => a + (live.villagers[k] || 0), live.villagers.idle);
+  // dezelfde plaatsen als de server (ook de vissers: 2 per bootje)
+  const slotsNow = townSlots(live);
+  if (alloc[res] == null) alloc[res] = 0;
+  let used = JOBS.reduce((a, k) => a + (alloc[k] || 0), 0);
   let step = d;
-  if (step > 0) step = Math.min(step, total - used, slotsNow[res] - alloc[res]);
+  if (step > 0) step = Math.min(step, total - used, (slotsNow[res] || 0) - alloc[res]);
   else step = Math.max(step, -alloc[res]);
   if (!step) return;
   alloc[res] += step;
@@ -932,30 +1386,30 @@ async function sendAlloc() {
   if (!a) return;
   const seq = allocSeq;
   allocBusy = true;
-  const r = await act('/villagers', { food: a.food, wood: a.wood, stone: a.stone, gold: a.gold });
+  const r = await act('/villagers', { food: a.food, wood: a.wood, stone: a.stone, gold: a.gold, fish: a.fish || 0 });
   allocBusy = false;
   if (seq === allocSeq || !r) app.pendingAlloc = null;
   renderPanel(true);
 }
 
-function slotsOf(live) {
-  const out = { food: 5, wood: 5, stone: 2, gold: 2 };
-  for (const b of live.buildings) {
-    const s = BUILDINGS[b.type].slots;
-    if (s && b.level > 0) for (const k of Object.keys(s)) out[k] += s[k] * b.level;
-  }
-  return out;
-}
-
 function switchView(v) {
   app.view = v;
+  setTimeout(renderPlacePill, 0);
   for (const b of document.querySelectorAll('.navbtn[data-view]')) b.classList.toggle('active', b.dataset.view === v);
   $('#townCanvas').hidden = v !== 'town';
   $('#worldCanvas').hidden = v !== 'world';
+  const calmBtn = $('#calmBtn');
+  if (calmBtn) calmBtn.hidden = v !== 'town'; // enkel voor de stad
   if (v === 'world') {
     cancelPlace();
+    // de eerste keer: op je eigen stad (ook als de kaart al op de achtergrond geladen werd)
+    const first = !app.worldSeen;
+    app.worldSeen = true;
     if (!app.map) loadMap().then(() => world.centerOnTile(app.data.town.x, app.data.town.y));
-    else if (Date.now() - app.mapAt > 20000) loadMap();
+    else {
+      if (first) world.centerOnTile(app.data.town.x, app.data.town.y);
+      if (Date.now() - app.mapAt > 20000) loadMap();
+    }
   }
   renderAll();
 }
@@ -964,7 +1418,7 @@ const sendCtx = { target: null, kind: null };
 
 function townTarget(id) {
   const t = app.map && app.map.towns.find((x) => x.id === id);
-  return t && { kind: 'town', id: t.id, name: t.name, x: t.x, y: t.y };
+  return t && { kind: 'town', id: t.id, name: t.name, x: t.x, y: t.y, peaceEnd: t.peaceEnd, playerId: t.playerId, player: t.player };
 }
 
 function openSend(target, kind) {
@@ -987,6 +1441,24 @@ function readSend() {
   return { units, res };
 }
 
+let dismissNeed = null;
+function readDismiss() {
+  const units = {};
+  const villagers = {};
+  for (const el of document.querySelectorAll('[data-dismiss-unit], [data-dismiss-vill]')) {
+    const v = Math.max(0, Math.min(Number(el.max), Math.floor(Number(el.value) || 0)));
+    if (!v) continue;
+    if (el.dataset.dismissUnit) units[el.dataset.dismissUnit] = v; else villagers[el.dataset.dismissVill] = v;
+  }
+  return { units, villagers };
+}
+function updateDismissSummary() {
+  const el = $('#dismissSummary');
+  if (!el) return;
+  const { units, villagers } = readDismiss();
+  el.innerHTML = UI.dismissSummaryHtml(app, app.live, units, dismissNeed, villagers);
+}
+
 function updateSendSummary() {
   const el = $('#sendSummary');
   if (!el) return;
@@ -997,14 +1469,31 @@ function updateSendSummary() {
 // ---------- vensters ----------
 let chatTimer = null;
 async function openModal(type, arg) {
+  if (app.modal === 'grew' && type !== 'grew') app.grewAsked = false; // de uitleg werd weggedrukt: na dit venster opnieuw
   app.modal = type;
   const body = $('#modalBody');
   $('#modal').hidden = false;
   clearInterval(chatTimer);
-  if (type === 'help') body.innerHTML = UI.helpHtml(app.data.world);
+  if (type === 'help') body.innerHTML = UI.helpHtml(app.data.world, app.data.me.peaceEnd);
+  if (type === 'updates') {
+    body.innerHTML = `<h2>${UI.icon('news')} Nieuws uit de vallei</h2><p class="empty">Laden…</p>`;
+    try {
+      const N = await import('./updates.js');
+      body.innerHTML = N.updatesHtml({ seen: newsSeen(), joinedAt: joinedAt() });
+      const top = N.latestUpdate();
+      if (top) markNewsSeen(top.id);
+    } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
+  }
+  if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
+  if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
+  if (type === 'wallcut') body.innerHTML = UI.wallCutHtml(app.live);
   if (type === 'send') {
     body.innerHTML = UI.sendHtml(app, app.live, sendCtx.target, sendCtx.kind);
     updateSendSummary();
+  }
+  if (type === 'end') {
+    body.innerHTML = UI.endHtml(app, null);
+    try { body.innerHTML = UI.endHtml(app, await get('/leaderboard')); } catch (e) { /* de uitslag zelf staat er al */ }
   }
   if (type === 'leaderboard') {
     body.innerHTML = `<h2>${UI.icon('trophy')} Ranglijst</h2><p class="empty">Laden…</p>`;
@@ -1023,9 +1512,14 @@ async function openModal(type, arg) {
   if (type === 'team') {
     body.innerHTML = `<h2>${UI.icon('team')} Team</h2><p class="empty">Laden…</p>`;
     try {
-      app.team = (await get('/team')).members;
-      body.innerHTML = UI.teamHtml(app, app.team, app.chat.chan);
+      const r = await get('/team');
+      app.team = r.members; app.clan = r.clan;
+      body.innerHTML = UI.teamHtml(app, app.team, app.chat.chan, app.clan);
+      renderChatBadges();
       loadChat();
+      // meteen naar de chat scrollen als je via 'nieuwe berichten' of 'Bericht' kwam
+      const ch = body.querySelector('.chat');
+      if (ch && (arg === 'chat' || (app.chat.unread || {})[app.chat.chan])) ch.scrollIntoView({ block: 'start' });
       chatTimer = setInterval(loadChat, 8000);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
@@ -1035,6 +1529,7 @@ function closeModal() {
   $('#modal').hidden = true;
   app.modal = null;
   clearInterval(chatTimer);
+  if (!app.grewAsked) setTimeout(renderPlacePill, 400); // wachtte de uitleg over de grotere gebouwen op dit venster?
 }
 
 async function showReport(id) {
@@ -1054,6 +1549,9 @@ async function showReport(id) {
 
 async function loadChat() {
   const chan = app.chat.chan;
+  if (chan === 'dm') return loadDm();
+  const form = $('#chatForm');
+  if (form) { form.hidden = false; form.elements.text.placeholder = 'Schrijf een bericht…'; }
   try {
     const { messages } = await get(`/chat?channel=${chan}`);
     const el = $('#chatMsgs');
@@ -1066,9 +1564,169 @@ async function loadChat() {
       app.chat.seen[chan] = messages[messages.length - 1].id;
       store.set('rvs-chat-seen', app.chat.seen);
     }
-    const chatNew = ['team', 'world'].some((c) => (app.data.chat[c] || 0) > (app.chat.seen[c] || 0));
-    $('#badgeChat').hidden = !chatNew;
+    if (app.chat.unread) app.chat.unread[chan] = 0;
+    renderChatBadges();
   } catch { /* stil */ }
+}
+
+// privéberichten: zonder gekozen speler de lijst met gesprekken, anders het gesprek (wat aan jou gericht was, is dan gelezen)
+async function loadDm() {
+  const el = $('#chatMsgs');
+  const form = $('#chatForm');
+  const other = app.chat.dm;
+  if (form) { form.hidden = !other; form.elements.text.placeholder = 'Privébericht…'; }
+  try {
+    if (!other) {
+      const list = await get('/dm/list');
+      if (!el || app.chat.chan !== 'dm' || app.chat.dm) return;
+      setHTML(el, UI.dmListHtml(list));
+      return;
+    }
+    const conv = await get(`/dm?with=${other}`);
+    if (!el || app.chat.chan !== 'dm' || app.chat.dm !== other) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    setHTML(el, UI.dmConvHtml(conv));
+    if (atBottom || el.dataset.loaded !== `dm${other}`) el.scrollTop = el.scrollHeight;
+    el.dataset.loaded = `dm${other}`;
+    if (conv.unreadLeft != null && app.chat.unread) { app.chat.unread.dm = conv.unreadLeft; renderChatBadges(); }
+  } catch (e) { if (el && other) setHTML(el, `<p class="req">${UI.esc(e.message)}</p>`); }
+}
+
+// een privégesprek openen (vanuit de kaart, het Team-venster of een melding)
+// adres van een chatmelding (?chat=team, world of dm:<speler>): meteen naar dat gesprek
+function openChatLink(url) {
+  let v = null;
+  try { v = new URL(url, location.origin).searchParams.get('chat'); } catch { return; }
+  if (!v || !app.data) return;
+  if (v.startsWith('dm:')) { openDm(Number(v.slice(3)) || null); return; }
+  app.chat.chan = v === 'team' ? 'team' : 'world';
+  openModal('team', 'chat');
+}
+
+// het spel staat in beeld: een chatmelding op dit toestel is dan overbodig (je ziet de berichten hier)
+function clearChatNotes() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistration().then((r) => r && r.getNotifications({ tag: 'chat' })).then((ns) => { for (const n of ns || []) n.close(); }).catch(() => {});
+}
+
+function openDm(id) {
+  app.chat.chan = 'dm';
+  app.chat.dm = id || null;
+  if (app.modal === 'team') {
+    for (const t of document.querySelectorAll('.chat .tab')) t.classList.toggle('active', t.dataset.chan === 'dm');
+    const m = $('#chatMsgs');
+    if (m) { resetHTML(m); m.innerHTML = '<p class="empty">Laden…</p>'; delete m.dataset.loaded; }
+    loadChat();
+    const ch = document.querySelector('#modalBody .chat'); if (ch) ch.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (id) setTimeout(() => { const i = $('#chatForm') && $('#chatForm').elements.text; if (i && matchMedia('(pointer: fine)').matches) i.focus(); }, 300);
+  } else openModal('team', 'chat');
+}
+
+// na een wissel van clan: alles opnieuw (kleur, bondgenoten, kaart) en het Team-venster bijwerken
+async function afterClanChange(msg) {
+  if (msg) toast(msg, 'ok', 'flag');
+  app.chat.resetTeam = true; app.chat.last.team = null; // nieuwe clanchat: de oude berichten daar tellen niet als nieuw
+  await refresh();
+  await loadMap(true).catch(() => {});
+  if (app.view === 'world') renderPanel();
+  if (app.modal === 'team') openModal('team');
+}
+
+// Team-venster bijwerken zonder het te sluiten (na een uitnodiging, verzoek, ...)
+async function reloadClan() {
+  try {
+    const r = await get('/team');
+    app.team = r.members; app.clan = r.clan;
+    const a = $('#clanAsk'); const l = $('#clanList');
+    if (a) setHTML(a, UI.clanAskHtml(app.clan));
+    if (l) setHTML(l, UI.clanListHtml(app, app.clan));
+  } catch { /* stil */ }
+}
+
+async function clanCall(path, body, el) {
+  if (el) el.disabled = true;
+  try {
+    const r = await post(path, body);
+    if (r.joined || r.team) await afterClanChange(r.msg);
+    else { toast(r.msg || 'Gedaan.', 'ok', 'flag'); await reloadClan(); }
+    return r;
+  } catch (e) { toast(e.message, 'err'); if (el) el.disabled = false; return null; }
+}
+
+// /state vraagt meteen hoeveel chatberichten nieuwer zijn dan wat deze browser al zag
+function statePath() {
+  const s = app.chat.seen || {};
+  return `/state?cw=${s.world || 0}&ct=${s.team || 0}`;
+}
+
+// Ongelezen chat. chat = { world, team: laatste id per kanaal, newWorld/newTeam: zoveel nieuwer van anderen (max. 9),
+// lastWorld/lastTeam: laatste bericht { name, text, me } }.
+function chatState(chat, first) {
+  if (!chat) return;
+  const seen = app.chat.seen;
+  // eerste keer op dit toestel: oude berichten tellen niet als nieuw
+  if (seen.world == null && seen.team == null) { seen.world = chat.world || 0; seen.team = chat.team || 0; store.set('rvs-chat-seen', seen); }
+  if (app.chat.resetTeam) { app.chat.resetTeam = false; seen.team = chat.team || 0; store.set('rvs-chat-seen', seen); }
+  const open = app.modal === 'team';
+  const prev = app.chat.last || {};
+  const unread = { world: 0, team: 0 };
+  for (const [c, n, last] of [['world', chat.newWorld, chat.lastWorld], ['team', chat.newTeam, chat.lastTeam]]) {
+    const id = chat[c] || 0;
+    if (id <= (seen[c] || 0)) continue;
+    if (!n || (open && app.chat.chan === c)) { seen[c] = id; store.set('rvs-chat-seen', seen); continue; } // enkel eigen berichten, of je leest mee
+    unread[c] = n;
+    // een nieuw bericht sinds de vorige peiling: kort tonen wie wat schreef (tik = naar de chat)
+    if (!first && prev[c] != null && id > prev[c] && last && !last.me) {
+      toast(`${c === 'team' ? 'Teamchat' : 'Iedereen'} · ${last.name}: ${last.text}`, 'chatmsg', 'chat', `openChat:${c}`);
+    }
+  }
+  // privéberichten: de server weet wat gelezen is (ook op een ander toestel)
+  unread.dm = chat.newDm || 0;
+  const ld = chat.lastDm;
+  const reading = open && app.chat.chan === 'dm' && ld && app.chat.dm === ld.from;
+  if (reading) unread.dm = 0;
+  if (!first && ld && ld.id > (prev.dm || 0) && !reading) toast(`Privé · ${ld.name}: ${ld.text}`, 'chatmsg', 'chat', `dmOpen:${ld.from}`);
+  // uitnodigingen voor jou en verzoeken om bij je clan te komen
+  const cl = app.data && app.data.clan ? app.data.clan : { invites: 0, requests: 0 };
+  const pc = app.chat.clan || { invites: 0, requests: 0 };
+  if (!first && cl.invites > pc.invites) toast('Een clan nodigt je uit! Antwoord in het Team-venster.', 'chatmsg', 'flag', 'openChat:team');
+  if (!first && cl.requests > pc.requests) toast('Iemand vraagt om bij jullie clan te komen. Antwoord in het Team-venster.', 'chatmsg', 'flag', 'openChat:team');
+  if (open && (cl.invites !== pc.invites || cl.requests !== pc.requests)) reloadClan();
+  app.chat.clan = { invites: cl.invites, requests: cl.requests };
+  unread.clan = cl.invites + cl.requests;
+  app.chat.last = { world: chat.world || 0, team: chat.team || 0, dm: ld ? Math.max(ld.id, prev.dm || 0) : prev.dm || 0 };
+  app.chat.unread = unread;
+  renderChatBadges();
+}
+
+function renderChatBadges() {
+  const u = app.chat.unread || { world: 0, team: 0 };
+  const total = (u.world || 0) + (u.team || 0) + (u.dm || 0) + (u.clan || 0);
+  const txt = total >= 9 ? '9+' : String(total);
+  const b = $('#badgeChat');
+  b.hidden = !total; b.textContent = txt;
+  b.classList.toggle('pulse', total > 0);
+  const pill = $('#chatPill');
+  if (pill) {
+    pill.hidden = !total;
+    if (total) {
+      const kinds = ['team', 'world', 'dm', 'clan'].filter((k) => u[k]);
+      const where = kinds.length > 1 ? '' : { team: ' in de clanchat', world: ' van iedereen', dm: ' (privé)', clan: '' }[kinds[0]] || '';
+      const what = kinds.length === 1 && kinds[0] === 'clan' ? (u.clan === 1 ? 'uitnodiging of verzoek' : 'uitnodigingen of verzoeken') : total === 1 ? 'nieuw bericht' : 'nieuwe berichten';
+      setHTML(pill, `${UI.icon(kinds.length === 1 && kinds[0] === 'clan' ? 'flag' : 'chat')}<span>${txt} ${what}<span class="where">${where}</span></span>`);
+      pill.dataset.chan = u.clan ? 'team' : u.dm ? 'dm' : u.team ? 'team' : 'world';
+    }
+  }
+  // ook in de titel van het tabblad (zie je in een ander tabblad of op de taakbalk)
+  const base = document.title.replace(/^\(\d\+?\) /, '');
+  document.title = total ? `(${txt}) ${base}` : base;
+  // aantallen op de tabbladen in de chat
+  for (const t of document.querySelectorAll('.chat .tab[data-chan]')) {
+    const n = u[t.dataset.chan] || 0;
+    let bd = t.querySelector('.bdg');
+    if (n && !bd) { bd = document.createElement('b'); bd.className = 'bdg'; t.appendChild(bd); }
+    if (bd) { if (n) bd.textContent = n >= 9 ? '9+' : String(n); else bd.remove(); }
+  }
 }
 
 // ---------- gebeurtenissen ----------
@@ -1084,12 +1742,67 @@ const actions = {
   reports() { openModal('reports'); },
   team() { openModal('team'); },
   leaderboard() { openModal('leaderboard'); },
+  lbOpen() { openModal('leaderboard'); },
+  // Koning van de Heuvel: naar de heuvelstad op de kaart (of het kaartje met de countdown)
+  async hillGo() {
+    closeModal();
+    if (app.view !== 'world') switchView('world');
+    await loadMap(true);
+    const hs = app.map && app.map.hill;
+    if (hs && hs.hill) {
+      world.centerOnTile(hs.hill.x, hs.hill.y);
+      world.selected = { kind: 'hill', obj: hs.hill };
+    } else world.selected = null;
+    renderPanel();
+    openPanelMobile(true);
+  },
+  hillEnd() { openModal('end'); },
+  async hillRecall(el) {
+    if (!confirm('Al je troepen uit de heuvelstad naar huis halen?')) return;
+    el.disabled = true;
+    try {
+      await post('/hill/recall');
+      toast('Je troepen keren naar huis.', 'ok');
+      await refresh(); await loadMap(true);
+      if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
+    } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
+  async relicMove(el) {
+    const sel = $('#relicTo');
+    if (!sel || !sel.value) return;
+    const name = sel.options[sel.selectedIndex].text;
+    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over 2 uur, en iedereen krijgt er nu een melding van.`)) return;
+    el.disabled = true;
+    try { await post('/relic/move', { to: Number(sel.value) }); toast('Over 2 uur vertrekt de relikwie.', 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
+  async relicCancel(el) {
+    el.disabled = true;
+    try { await post('/relic/cancel', { id: Number(el.dataset.id) }); toast('De relikwie blijft in je monument.', 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
+  async relicChoose(el) {
+    el.disabled = true;
+    try { await post('/relic/choose', { id: Number(el.dataset.id), to: Number(el.dataset.to) }); toast('De relikwie is onderweg.', 'ok'); await refresh(); await loadMap(true); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  },
   help() { openModal('help'); },
+  // in de hulp: naar een stuk springen (bv. de wiki met alle gebouwen)
+  helpJump(el) { const t = document.getElementById(el.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  news() { openModal('updates'); },
   closeModal,
   async logout() {
     if (!confirm('Wil je afmelden?')) return;
     await post('/logout').catch(() => {});
     location.reload();
+  },
+  calmMode() {
+    if (!town) return;
+    town.calm = !town.calm;
+    store.set('rvs-calm', town.calm);
+    // wie je net koos (een dorpeling of één soldaat) is niet meer te zien: loslaten
+    if (town.calm && town.sel && ['walker', 'villagers', 'soldier'].includes(town.sel.type)) town.setSel(null);
+    renderCalmBtn();
+    renderPanel(true);
+    toast(town.calm ? 'Rustige stad: geen dorpelingen, troepen, dieren, rook of wapperende vlaggen meer. Vondsten en gevechten blijven.'
+      : 'Beweging in de stad staat weer aan', 'ok', town.calm ? 'motionoff' : 'motion');
   },
   lightMode() {
     const order = ['auto', 'day', 'night'];
@@ -1108,11 +1821,13 @@ const actions = {
     else world.centerOnTile(app.data.town.x, app.data.town.y);
   },
   togglePanel() { $('#panel').classList.toggle('open'); },
+  closeSheet() { closeSheet(); },
   place(el) {
     const type = el.dataset.type;
     if (app.placing === type) { cancelPlace(); return; }
     const err = el.classList.contains('locked') || el.classList.contains('poor') ? el.title.split(': ').slice(1).join(': ') : null;
     if (err) { toast(err, 'err'); return; }
+    if (town.moveB) town.cancelMove();
     app.placing = type;
     if (app.mode) setMode(null);
     town.clearSel();
@@ -1121,7 +1836,12 @@ const actions = {
     app.selBuilding = null;
     const hint = $('#placeHint');
     hint.hidden = false;
-    hint.innerHTML = `Kies een plek voor: <b>${BUILDINGS[type].name}</b> <span class="muted">(shift = meerdere)</span><button class="btn small" data-action="cancelPlace">Annuleren</button>`;
+    // het havenhuis: enkel aan het water (blauwe tegels); kijk meteen naar de dichtste plek
+    const shore = BUILDINGS[type].shore;
+    const anyShore = shore ? town.showShore() : true;
+    hint.innerHTML = shore
+      ? (anyShore ? `Kies een <b>blauwe plek aan het water</b> voor het ${BUILDINGS[type].name.toLowerCase()}.` : 'Er is geen vrij land aan het water dicht genoeg bij je stad.') + '<button class="btn small" data-action="cancelPlace">Annuleren</button>'
+      : `Kies een plek voor: <b>${BUILDINGS[type].name}</b> <span class="muted">(shift = meerdere)</span><button class="btn small" data-action="cancelPlace">Annuleren</button>`;
     openPanelMobile(false);
     renderBuildBar();
     renderPanel();
@@ -1138,6 +1858,33 @@ const actions = {
     const r = await act('/walls', { tiles: [[Number(el.dataset.i), Number(el.dataset.j)]], remove: true }, app.selWall && app.selWall.gate ? 'Poort afgebroken' : 'Muurstuk afgebroken');
     if (r) { town.selWall = null; app.selWall = null; renderPanel(true); }
   },
+  moveBuilding(el) {
+    const b = app.live && app.live.buildings.find((x) => x.id === Number(el.dataset.id));
+    if (!b || !town) return;
+    if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
+    cancelPlace();
+    if (app.mode) setMode(null);
+    openPanelMobile(false);
+    town.startMove(b);
+  },
+  moveWall(el) {
+    const live = app.live;
+    if (!live || !town) return;
+    if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
+    const i = Number(el.dataset.i); const j = Number(el.dataset.j); const what = el.dataset.what;
+    const gate = gateList(live).find((g) => g.tiles.some(([a, b]) => a === i && b === j));
+    let tiles; let label;
+    if (what === 'run') { tiles = wallRun(live, i, j); label = `Muur (${tiles.length} stukken)`; }
+    else if (gate && (what === 'gate' || what === 'one')) { tiles = gate.tiles.map(([a, b]) => [a, b]); label = 'Poort'; }
+    else { tiles = [[i, j]]; label = 'Muurstuk'; }
+    cancelPlace();
+    if (app.mode) setMode(null);
+    openPanelMobile(false);
+    town.startWallMove(tiles, i, j, label);
+  },
+  moveHere() { if (town) town.dropMove(); },
+  placeNext(el) { placeNext(el && el.dataset.id ? Number(el.dataset.id) : null); },
+  moveStop() { if (town) town.cancelMove(); },
   async demolish(el) {
     const stop = el.dataset.stop === '1';
     if (!confirm(stop ? `De bouw van ${el.dataset.name} stoppen? Je krijgt de helft van de grondstoffen terug.` : `${el.dataset.name} afbreken? Je krijgt een deel van de grondstoffen terug.`)) return;
@@ -1173,6 +1920,13 @@ const actions = {
     town.centerOnPos(p.x, p.y);
     openPanelMobile(false);
   },
+  // een wilde bron uit de lijst in het paneel: de kaart erheen
+  depPick(el) {
+    const d = town.terr && town.terr.deposits.find((x) => x.id === Number(el.dataset.id));
+    if (!d) return;
+    town.centerOnPos(d.x, d.y);
+    openPanelMobile(false);
+  },
   fieldHome(el) { fieldOrder({ action: 'order', id: Number(el.dataset.id), target: { type: 'home' } }); },
   fieldVillager() {
     const d = tcDoor();
@@ -1184,17 +1938,37 @@ const actions = {
     const d = tcDoor();
     fieldOrder({ action: 'send', spec: { units }, to: { x: d.gx + 0.8, y: d.gy + 1.8 } }).then((r) => { if (r) openPanelMobile(false); });
   },
-  raidGo() {
-    if (app.view !== 'town') switchView('town');
-    const c = app.live.terr && app.live.terr.camp;
-    town.centerOn(app.live.buildings.find((b) => b.type === 'tc'));
-    if (c) toast('Hoe sterker je muur, torens en leger thuis, hoe beter je de barbaren afslaat.', '', 'shield');
+  raidAsk() {
+    const raid = raidIncoming();
+    if (raid) offerRaid(raid);
   },
   harvest(el) { harvestNode(Number(el.dataset.id), null); },
   vill(el) { changeVillagers(el.dataset.res, Number(el.dataset.d)); },
   upgrade(el) {
     const b = app.live.buildings.find((x) => x.id === Number(el.dataset.id));
     act('/upgrade', { id: Number(el.dataset.id) }, b && b.type === 'tc' ? 'Je volk maakt zich klaar voor een nieuw tijdperk!' : 'Verbetering gestart');
+  },
+  // troepen en dorpelingen ontslaan (plaats maken in de bevolking, bv. voor een ram)
+  async dismissOpen(el) {
+    dismissNeed = (el && el.dataset.need) || null;
+    // een verdeling van de dorpelingen die nog moet vertrekken, eerst versturen (anders kloppen de aantallen niet)
+    if (app.pendingAlloc) { clearTimeout(allocTimer); await sendAlloc(); }
+    openModal('dismiss', { need: dismissNeed, first: el && el.dataset.first });
+  },
+  dismissAll(el) {
+    const i = document.querySelector(el.dataset.vill ? `[data-dismiss-vill="${el.dataset.vill}"]` : `[data-dismiss-unit="${el.dataset.unit}"]`);
+    if (i) { i.value = el.dataset.n; updateDismissSummary(); }
+  },
+  async dodismiss(el) {
+    const { units, villagers } = readDismiss();
+    const n = Object.values(units).reduce((a, b) => a + b, 0);
+    const v = Object.values(villagers).reduce((a, b) => a + b, 0);
+    if (!n && !v) { toast('Kies wie je wil ontslaan.', 'err'); return; }
+    const words = [n && `${n} ${n > 1 ? 'soldaten' : 'soldaat'}`, v && `${v} ${v > 1 ? 'dorpelingen' : 'dorpeling'}`].filter(Boolean).join(' en ');
+    if (!confirm(`${words} ontslaan? Dat kan je niet ongedaan maken.`)) return;
+    el.disabled = true;
+    const r = await act('/dismiss', { units, villagers }, `${words} ontslagen: er is weer plaats in je bevolking.`);
+    if (r) closeModal(); else el.disabled = false;
   },
   setmax(el) { const i = document.getElementById(`tn-${el.dataset.unit}`); if (i) i.value = Math.max(1, Number(el.dataset.max)); },
   train(el) {
@@ -1203,6 +1977,25 @@ const actions = {
     if (n < 1) { toast('Kies een aantal.', 'err'); return; }
     act('/train', { unit: el.dataset.unit, count: n }, 'Training gestart');
   },
+  // een training annuleren (de hele opdracht, of met data-n zoveel troepen minder): alles komt terug
+  async trainCancel(el) {
+    const d = el.dataset;
+    const body = { key: d.key, id: Number(d.id), i: Number(d.i), unit: d.unit };
+    if (d.n) body.n = Number(d.n);
+    el.disabled = true;
+    const r = await act('/train/cancel', body);
+    if (r && r.cancel) {
+      const c = r.cancel;
+      const back = RES.filter((k) => c.refund[k] > 0).map((k) => `${UI.fmt(c.refund[k])} ${RES_NAMES[k].toLowerCase()}`).join(', ');
+      toast(`${c.n}× ${UNITS[c.unit].name} geannuleerd${back ? `: ${back} terug` : ''}.`, 'ok');
+    } else el.disabled = false;
+  },
+  research(el) {
+    act('/research', { id: el.dataset.id }, 'Onderzoek gestart');
+  },
+  buildBoat() {
+    act('/boat', {}, 'Het bootje wordt gebouwd: vrije dorpelingen gaan meteen aan boord.');
+  },
   trade() {
     act('/trade', { give: $('#tr-give').value, get: $('#tr-get').value, amount: Math.floor(Number($('#tr-amount').value) || 0) }, 'Ruil voltooid');
   },
@@ -1210,8 +2003,16 @@ const actions = {
     const r = await act('/recall', { id: Number(el.dataset.id) }, 'Troepen keren terug');
     if (r) refresh();
   },
+  // een ander gebouw op de plek waar je tikte (rij 'Ook op deze plek' in het paneel)
+  pickBuilding(el) {
+    const id = Number(el.dataset.id);
+    if (!app.live.buildings.some((x) => x.id === id)) return;
+    app.selBuilding = id; town.selected = id; app.selWall = null; town.selWall = null;
+    town.lastPick = null;
+    renderPanel();
+  },
   deselect() {
-    app.selBuilding = null; town.selected = null; app.selWall = null; town.selWall = null;
+    app.selBuilding = null; town.selected = null; app.selWall = null; town.selWall = null; app.pickStack = null;
     if (world) world.selected = null;
     renderPanel();
   },
@@ -1224,9 +2025,9 @@ const actions = {
     const sel = world.selected;
     if (!sel) return;
     const o = sel.obj;
-    const target = sel.kind === 'camp'
+    const target = sel.kind === 'hill' ? { kind: 'hill', id: o.id, name: o.name, x: o.x, y: o.y } : sel.kind === 'camp'
       ? { kind: 'camp', id: o.id, name: `Roverskamp (niveau ${o.level})`, x: o.x, y: o.y }
-      : { kind: 'town', id: o.id, name: o.name, x: o.x, y: o.y };
+      : { kind: 'town', id: o.id, name: o.name, x: o.x, y: o.y, peaceEnd: o.peaceEnd, player: o.player, playerId: o.playerId, betray: el.dataset.betray === '1' };
     openSend(target, el.dataset.kind);
   },
   async sendTo(el) {
@@ -1238,14 +2039,45 @@ const actions = {
     const i = document.querySelector(`[data-send-unit="${el.dataset.unit}"]`);
     if (i) { i.value = el.dataset.n; updateSendSummary(); }
   },
+  // open veldslag: een aanval op je stad tegemoet gaan (venster met troepen kiezen, zoals bij een aanval)
+  intercept(el) {
+    const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
+    if (!m) return;
+    openSend({ kind: 'march', id: m.id, name: `${m.kind === 'scout' ? 'de verkenners' : 'het leger'} van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
+  },
+  async turnback(el) {
+    const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
+    const ask = m && m.fought ? 'Je leger keert terug naar huis in plaats van verder te trekken naar de stad. Zeker?'
+      : 'Je troepen keren om en lopen terug naar huis (even lang als ze al onderweg waren). Zeker?';
+    if (!confirm(ask)) return;
+    const r = await act('/march/turnback', { id: Number(el.dataset.id) }, 'Je troepen keren terug naar huis');
+    if (r) { await refresh(); if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); } }
+  },
   async dosend(el) {
     const { units, res } = readSend();
     const kind = el.dataset.kind;
     const t = sendCtx.target;
+    if (kind === 'intercept') {
+      el.disabled = true;
+      try {
+        await post('/intercept', { march: t.id, units });
+        toast(t.march && t.march.kind === 'scout' ? 'Je troepen gaan de verkenners tegemoet!' : 'Je troepen gaan het leger tegemoet!', 'ok');
+        closeModal();
+        await refresh();
+        if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
+      } catch (e) {
+        toast(e.message, 'err');
+        el.disabled = false;
+      }
+      return;
+    }
+    if (t.betray && !confirm(`${t.player || 'Deze speler'} is je bondgenoot. Wil je hem echt verraden en ${kind === 'scout' ? 'verkennen' : 'aanvallen'}?`)) return;
     el.disabled = true;
     try {
-      await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res });
-      toast(kind === 'trade' ? 'De karavaan vertrekt!' : 'Je troepen zijn vertrokken!', 'ok');
+      const r = await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res, betray: !!t.betray });
+      const at = r && r.arriveAt ? new Date(r.arriveAt - (app.offset || 0)).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : null;
+      toast(kind === 'trade' ? 'De karavaan vertrekt!' : r && r.queued ? `Je troepen zijn vertrokken. Wachtrij: ze komen aan om ${at}.` : 'Je troepen zijn vertrokken!', 'ok');
+      if (t.kind === 'hill') loadMap(true);
       closeModal();
       await refresh();
       if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
@@ -1255,17 +2087,50 @@ const actions = {
     }
   },
   openReport(el) { showReport(Number(el.dataset.id)); },
+  replay(el) { openReplay(Number(el.dataset.id)); },
+  raidReplay(el) { openRaidReplay(Number(el.dataset.id)); },
   async readAll() {
     await post('/reports/read-all').catch(() => {});
     app.data.unseenReports = 0; app.seenReports = 0;
     $('#badgeReports').hidden = true;
     openModal('reports');
   },
+  // naar de chat (knop 'nieuwe berichten' of een melding): het kanaal met ongelezen berichten
+  openChat(el) {
+    const u = app.chat.unread || {};
+    app.chat.chan = (el && el.dataset.chan) || (u.team ? 'team' : u.world ? 'world' : u.dm ? 'dm' : app.chat.chan);
+    if (app.chat.chan === 'dm') app.chat.dm = null;
+    openModal('team', u.clan ? null : 'chat');
+  },
+  // privébericht aan een speler (of de lijst met gesprekken)
+  dmOpen(el) { openDm(Number(el.dataset.id) || null); },
+  dmBack() { openDm(null); },
+  clanAnswer(el) {
+    const accept = el.dataset.accept === '1';
+    const r = app.clan && [...app.clan.invites, ...app.clan.requests].find((x) => x.id === Number(el.dataset.id));
+    if (accept && r && r.kind === 'invite' && !confirm(`Bij ${r.team ? r.team.name : 'deze clan'} gaan? Je verlaat dan ${app.data.team.name}. Troepen bij je bondgenoten komen naar huis.`)) return;
+    clanCall('/clan/answer', { id: Number(el.dataset.id), accept }, el);
+  },
+  clanInvite(el) { clanCall('/clan/invite', { player: Number(el.dataset.id) }, el); },
+  clanRequest(el) {
+    if (!confirm(`Vragen om bij ${el.dataset.name} te komen? Aanvaarden ze, dan verlaat je meteen ${app.data.team.name}.`)) return;
+    clanCall('/clan/request', { team: Number(el.dataset.id) }, el);
+  },
+  clanLeave(el) {
+    const name = ($('#clanNewName') && $('#clanNewName').value.trim()) || '';
+    if (!confirm(`Wil je ${app.data.team.name} echt verlaten? Je troepen bij je bondgenoten komen naar huis, en die van hen bij jou.`)) return;
+    clanCall('/clan/leave', { name }, el);
+  },
+  clanKick(el) {
+    if (!confirm(`${el.dataset.name} uit de clan zetten? Hij viel een clanlid aan.`)) return;
+    clanCall('/clan/kick', { player: Number(el.dataset.id) }, el);
+  },
   chatTab(el) {
+    if (el.dataset.chan === 'dm') { openDm(app.chat.chan === 'dm' ? null : app.chat.dm); return; }
     app.chat.chan = el.dataset.chan;
     for (const t of document.querySelectorAll('.chat .tab')) t.classList.toggle('active', t === el);
     const m = $('#chatMsgs');
-    if (m) { m.innerHTML = '<p class="empty">Laden…</p>'; delete m.dataset.loaded; }
+    if (m) { resetHTML(m); m.innerHTML = '<p class="empty">Laden…</p>'; delete m.dataset.loaded; }
     loadChat();
   },
   async mapTo(el) {
@@ -1277,9 +2142,17 @@ const actions = {
     if (t) { world.selected = { kind: 'town', obj: t }; renderPanel(); }
   },
   battleGo(el) { openBattle(Number(el.dataset.id)); },
+  friendlyChallenge(el) { challengeFriendly(Number(el.dataset.id), el.dataset.role, el); },
+  friendlyAnswer(el) { answerFriendly(Number(el.dataset.id), !!el.dataset.accept, el.dataset.mode || null); },
+  friendlyLater() { hideAsk(); toast('Antwoorden kan later via de balk bovenaan of in het Team-venster.', '', 'swords'); },
+  friendlyShow(el) {
+    const b = (app.data.battles || []).find((x) => x.id === Number(el.dataset.id) && x.status === 'invite');
+    if (b && !offerFriendly(b)) openModal('team');
+  },
   practice(el) { startPractice(el.dataset.role); },
   pushOn() { enablePush(); },
   pushOff() { disablePush(); },
+  pushPref(el) { setPushPref(el.dataset.k); },
   async pushTest() {
     try {
       const r = await post('/push/test', {});
@@ -1300,10 +2173,31 @@ const actions = {
       renderArrival();
     } catch (e) { toast(e.message, 'err'); }
   },
-  toggleBuildbar() {
-    app.bbMin = !app.bbMin;
+  // tabblad onderaan: een ander tabblad opent dat; hetzelfde (open) tabblad klapt het menu in
+  bbTab(el) {
+    const t = el.dataset.tab;
+    if (t !== 'build' && (app.placing || app.mode)) setMode(null);
+    if (t === bbTabNow() && !app.bbMin) app.bbMin = true;
+    else { app.bbTab = t; app.bbMin = false; }
     store.set('rvs-buildbar-min', app.bbMin);
-    renderBuildToggle();
+    store.set('rvs-buildbar-tab', app.bbTab);
+    renderBuildBar(true);
+    updateTimers();
+  },
+  // bouwadvies: naar het gebouw (een gebundelde kaart toont bij elke tik het volgende gebouw van die soort)
+  adviceGo(el) {
+    const live = app.live;
+    let b = null;
+    if (el.dataset.id) b = live.buildings.find((x) => x.id === Number(el.dataset.id));
+    else {
+      const key = `${el.dataset.type}|${el.dataset.level}`;
+      const list = live.buildings.filter((x) => x.type === el.dataset.type && x.level === Number(el.dataset.level) && !live.builds.some((j) => j.bid === x.id));
+      if (!list.length) return;
+      const i = ((app.adviceIdx[key] ?? -1) + 1) % list.length;
+      app.adviceIdx[key] = i;
+      b = list[i];
+    }
+    if (b) focusBuilding(b);
   },
   async alertGo(el) {
     switchView('world');
@@ -1332,12 +2226,14 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
   if (e.target.matches('[data-send-unit], [data-send-res]')) updateSendSummary();
+  if (e.target.matches('[data-dismiss-unit], [data-dismiss-vill]')) updateDismissSummary();
 });
 
 document.addEventListener('keydown', (e) => {
   if (battle && battle.open) return; // het slagveld heeft zijn eigen toetsen
   if (e.key === 'Escape') {
     if (!$('#modal').hidden) closeModal();
+    else if (town && town.moveB) town.cancelMove();
     else if (app.placing) cancelPlace();
     else if (app.mode) setMode(null);
     else if (town && town.sel) actions.cancelVillager();
@@ -1374,7 +2270,13 @@ document.addEventListener('submit', async (e) => {
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
-  try { await post('/chat', { channel: app.chat.chan, text }); loadChat(); } catch (err) { toast(err.message, 'err'); }
+  try {
+    if (app.chat.chan === 'dm') {
+      if (!app.chat.dm) { input.value = text; return; }
+      await post('/dm', { to: app.chat.dm, text });
+    } else await post('/chat', { channel: app.chat.chan, text });
+    loadChat();
+  } catch (err) { input.value = text; toast(err.message, 'err'); }
 });
 
 // Op een iPhone/iPad: uitleg om het spel als app op het beginscherm te zetten (in plaats van de Android-app).
