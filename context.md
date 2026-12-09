@@ -11,10 +11,18 @@ zodat een nieuwe sessie meteen verder kan. Werk het bij als je iets belangrijks 
 **Rijken van de Vallei** is een isometrisch browser-strategiespel in de stijl van Age of Empires, voor een kleine
 vriendengroep. Live op https://rijken-van-de-vallei.pages.dev (Cloudflare Pages + Pages Functions + D1, gratis plan).
 
-- Een **seizoen** = vredestijd (standaard 21 dagen) + oorlogsweek (7 dagen). In de vredestijd bouw je je economie op
-  en versla je rovers en barbaren; spelers aanvallen kan pas in de oorlogsweek. Daarna een eindstand.
+- Een **seizoen** heeft **geen einde** (sinds 2/12, gevraagd: "verwijder de balk 'Oorlog! nog …' en de functie dat het spel
+  eindigt na die tijd; het spel gaat gewoon door, het einde wordt later bepaald"): `phaseOf` = enkel `lobby`/`war`,
+  `worldTimes` zonder `warEnd`, geen bevriezing van de tijd meer (`gameTime` is weg), geen 'Eindstand' of 'seizoen afgelopen',
+  `world.war_ms` wordt niet meer gebruikt (kolom blijft, NOT NULL; nieuwe werelden krijgen 0). Bovenaan staat enkel nog
+  'Start over …' (lobby) of 'Vrede · nog …' (je eigen vrede); daarna geen balk. **Vrede is per speler**: de eerste
+  24 uur na zijn start (`world.prep_ms`; wie zich vóór de start inschreef: vanaf de start) kan niemand hem aanvallen en
+  kan hij zelf geen spelers aanvallen. Daarna kan iedereen eender wanneer aanvallen. Rovers en barbaren altijd.
+  (Vroeger: 3 weken vrede voor iedereen + 1 oorlogsweek; migratie `0004` zette het lopende seizoen om, zelfde einddatum.)
 - Spelers worden automatisch in **teams** gekoppeld (standaard 2 per team, tot 8 teams). Bondgenoten starten naast
   elkaar, kunnen elkaar troepen (versterking) en grondstoffen (karavanen via de markt) sturen en chatten.
+  Daarna kan je **van clan wisselen** (verlaten, toetreding vragen, uitgenodigd worden; max. 4 leden), **privéberichten** sturen
+  en een bondgenoot **verraden** (aanvallen terwijl hij nog in je clan zit). Zie §7 punt 61.
 - Twee weergaven: **je stad** (met je eigen gebied eromheen) en de **wereldkaart** (56×56, steden + roverskampen).
 - Een wereld wordt beheerd via `/admin.html` (sleutel `ADMIN_KEY`): starten, snelheid (`speed`), duur, teamgrootte.
 
@@ -34,15 +42,77 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 
 **Economie**
 - Grondstoffen: voedsel, hout, steen, goud. Start: 300/300/150/100, 6 dorpelingen (3 voedsel, 3 hout).
-- Dorpelingen werken op **werkplekken** (stadscentrum + boerderij/houthakkerskamp/steengroeve/goudmijn per niveau).
+- Dorpelingen werken op **werkplekken** (stadscentrum + boerderij/houthakkerskamp/steengroeve/goudmijn per niveau), of als
+  **vissers** op de bootjes van het havenhuis (vanaf het Brons, aan de vijver; sneller voedsel dan de boerderij).
   Opslag (stadscentrum + opslagplaats) begrenst je voorraad; een deel is verborgen voor plunderaars.
-- **4 tijdperken**: Vuursteen → Brons → IJzer → Kroon (stadscentrum verbeteren; IJzer = kasteel).
-- **Bouwers**: 2 tegelijk, 3 vanaf het IJzertijdperk (`maxBuilds`).
+- **5 tijdperken** (gevraagd: "5 tijdperken met namen, upgrades per tijdperk en een paar nieuwe gebouwen"):
+  Vuursteen → Brons → IJzer → **Gilden** → **Kroon** (stadscentrum verbeteren; IJzer = kasteel). Vroeger was Kroon het 4e;
+  wie in tijdperk 4 zat, ziet nu "Gilden". Een actieve speler haalt de Kroon rond dag 11–16 van 28.
+- **Niveau N vraagt tijdperk N** (`levelAge`): bijna alle gebouwen gaan tot niveau 5 (vroeger 3). Uitzondering: de Academie
+  (`levelAges` [3, 4, 5]). Niveaus 4–5 zijn zichtbaar (vaandels, gouden piek en voetband; huizen een aanbouw en een torentje).
+- **Bouwers**: 2 tegelijk, 3 vanaf het IJzertijdperk, +1 met een bouwloods (`maxBuilds`); de bouwloods bouwt ook 5%/niveau sneller (`buildTime`).
+- **Groottes**: stadscentrum, kazerne, schietbaan, stal, markt, belegwerkplaats, Academie, gildehuis, bouwloods en Adelshof 2x2;
+  kathedraal en monument 3x3; de rest 1x1 (zie 66 en 103).
 - **Gebouwen**: stadscentrum, huis, boerderij, houthakkerskamp, steengroeve, goudmijn, opslagplaats, kazerne, stadsmuur
-  (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren (2); belegwerkplaats (3); monument (4, punten).
+  (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.) (2); belegwerkplaats, **Academie** (3);
+  monument (+0,5 trouw/u per niveau), **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof** (edelmannen), **kathedraal**
+  (trouw +1/u per niveau, 600 punten/niv., traint **priesters**) (5). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
+  de bonus geldt voor dorpelingen in de stad en vissers, niet voor oogsten in je gebied).
+- **Wat het Kroontijdperk (5) brengt** t.o.v. Gilden (4): Adelshof + edelman, kathedraal, niveau 5 voor bijna alle gebouwen,
+  Academie niveau 3 (derde rij onderzoek), productie ×1,3 → ×1,4, +10 bevolking en +3000 opslag (stadscentrum), buit ×3,5 → ×4,
+  vondsten groter, +50 basisverdediging, +2520 punten. **Geen** extra bouwgrond (`MAX_RING` = 3 is al bereikt in tijdperk 4).
+  Nadeel: barbarenkamp (2 + 2×tijdperk) en overvallen (3 + 2,5×tijdperk) groeien mee.
+- **Smidse**: +5% aanval/verdediging per niveau én het uitzicht van alle soldaten (`gearOf`: leer en brons, ijzer en maliën
+  vanaf niveau 3, plaatharnas op 5).
+- **Academie** (gevraagd: "onderzoek naar betere wapens, zichtbaar per upgrade"): `TECHS` in `rules.js`, 4 soorten
+  (voetvolk, schutters, ruiterij, stad) × 3 rijen. Geen ruwe kracht maar vaardigheden: schildmuur, krijgsdrill, strijdkreet,
+  vuurpijlen, taxusboog, pijlenregen, hoefijzers, lansen, flankrit, kokende pek, torenkruisbogen, ijzerbeslag. Eén onderzoek
+  tegelijk (`s.research`, klaar in `advance()`), voorgoed (`s.tech`). Werkt in de live slag (`st.tk`, `TK()` in
+  `fieldbattle.js`) en als kleine bonus in de automatische slag (`auto` → `techMods` in `battle.js`). Zichtbaar: `troops.js`
+  (groot schild, gouden pluim, vuurpijlen, lange boog, kleed, lans, ...) en de Academie zelf (variant = afgewerkte soorten).
+- **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
+  edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u +
+  kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
+  schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3). Een vazal is na **3 dagen**
+  vanzelf vrij (punt 86). Sinds 6/12 (punt 96): na elke edelman die de trouw verlaagt **12 uur onrust** (geen herstel; `s.unrest`).
+- **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
+  320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
+  en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
+  verder dan schutters (4,4, taxusboog 5,4; sinds 6/12 ook op de muur) en torens (6/6,5/7/7,5/8 per niveau, +1 met torenkruisbogen).
+  Hij houdt zelf afstand (nooit dichter dan 8,4 tegels bij het dichtste muurstuk); op soldaten schiet hij `CATAPULT.men` (6) ver.
+  Sinds 6/12 is elke katapult (en ram, stenenwerper) in een live slag een eigen regiment. Vuur: ×1,5 schade aan muren/torens + vlammen rond de inslag (35%). Verdedigers houden hem enkel tegen met een uitval.
+  Gemeten (3 katapulten + 20 zwaard + 6 boog tegen een stenen muur, torens, taxusboog en torenkruisbogen, 3 richtingen): eerste bres
+  na ±20-24 s (met vuur ±13-17 s; 6 katapulten alleen ±9-13 s), geen enkele katapult geraakt vóór de bres (vroeger ±26 s mét
+  verliezen; 3 rammen ±31 s). Automatische slag: telt als 2 rammen tegen muren, en wie wint, verliest maar 40% zoveel katapulten.
+- **Priester** (kathedraal, Kroontijd, 100 voedsel + 180 goud, 1 bevolking, hp 45, vecht amper): live slag = regimenten binnen 5 tegels
+  van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
+  priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
+  tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
+  Een gewonnen aanval met levende edelmannen (`applyNobles` in `functions/lib/vassal.js`): de eerste op een stad met volle trouw
+  −50, elke volgende −30/−35. Wie de trouw op 0 brengt (ook als anderen het meeste deden), maakt de stad zijn **vazal** (tabel
+  `vassals` + `s.vas`, **3 dagen**, `VASSAL.ms`, punt 86): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
+  zijn heer en diens clanleden niet aan (de heer hem ook niet; helpen mag), de heer krijgt 20% van de punten van de vazal, een
+  bot-vazal stuurt zijn heer versterking. Vrij na 3 dagen, of eerder als een clanlid van de vazal de heer verslaat (of iemand stopt);
+  geen losgeld meer. Daarna 24 u beschermd. Max. 2 vazallen; sinds 7/12 (§7 nr. 100) tegen elke stad, hoe klein ook. Sterke bots gebruiken
+  edelmannen (vanaf ± week 3).
+  Niemand verliest zijn stad (één stad per speler blijft).
 - **Afbreken**: elk gebouw behalve het stadscentrum; een kwart van de kosten terug (de helft van een lopende bouw).
   Niet als er nog getraind wordt. Werkers boven de nieuwe plaatsen worden vrij.
+- **Ontslaan**: soldaten en dorpelingen die thuis zijn; plaats in de bevolking vrij, een kwart van de kosten terug; minstens
+  5 dorpelingen blijven over (zie §7 punt 63 en 67).
+- **Training annuleren**: troepen en dorpelingen in de wachtrij; alle kosten terug (`TRAIN_CANCEL.refund` = 1, wat niet in de
+  opslag past gaat verloren). Per opdracht −1 of alles (zie §7 punt 90).
 - **Vondsten**: af en toe een schaap/eik/rotsblokken/goud rond je stad; een dorpeling oogst ze (`BONUS`).
+- **Karavanen** (markt, naar bondgenoten): max. 1000 per marktniveau, en naar eenzelfde speler **één karavaan per 8 uur**
+  (echte tijd, ook voor bots; zie §7 punt 69).
+
+**Oorlog moet lonen** (gevraagd: "aanvallen loont niet: 120 dorpelingen brengen veel meer op dan plunderen"; `WAR` in
+`rules.js`): troepen dragen meer naarmate het tijdperk van de aanvaller stijgt (`carryMult`: ×2 Vuursteen … ×4 Kroon), wie
+de slag wint krijgt **krijgsbuit** = 30% van de kosten van de gesneuvelde vijanden (`bountyOf`; aanvaller: mee naar huis
+bovenop de buit; verdediger die standhoudt: meteen in zijn opslag; ook bij roverskampen), gevechtspunten ×2 (1 per 25
+waarde, kampen 1 per 50) + 1 punt per 250 geplunderde grondstoffen. Roverskampen (wereldkaart) ×1,4 en het barbarenkamp
+×2 buit. Regel: per plaats in de bevolking brengt een plunderende soldaat (4 u heen en terug) minstens zoveel op als een
+dorpeling (test). De verborgen voorraad (opslagplaats) blijft het tegengif.
 
 **Troepen** (hp tussen haakjes): dorpeling (25), speerdrager (45), zwaardvechter (60), boogschutter (35), verkenner (45),
 ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kasteel, IJzertijdperk):
@@ -56,17 +126,35 @@ registratie; oude spelers kregen een vast willekeurig volk.
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
   extra bouwgrond + hout; wilde bronnen ontginnen; everzwijnen jagen.
+- **Wilde bronnen** (9 per gebied, vast uit de seed, eenmalig: leeg = weg): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
+  zo snel als in de stad (zelfde tijdperk-, molen- en gildehuisbonus; `gatherPerHour`). Zie §7 punt 104.
+  Voorraad altijd zichtbaar: label boven elke ontdekte bron en een lijst in 'Op pad in je gebied' (§7 punt 105).
+- **Mist rond je stad** (gevraagd: "geen mist binnen je eigen muren"): je ziet altijd je bouwgrond (vierkant, gekochte
+  loten, gekapt bos), je muren en alles erbinnen, plus een rand van ±3 tegels (`homeSight` in `sim.js`, `FIELD.homeSight`).
+  Daarbuiten begint de mist; meestal dus net voorbij je muur.
 - **Bouwgrond**: een vierkant van 12×12 dat met elk tijdperk een ring groeit, plus **gekochte loten** van 4×4
   (max. 12, steeds duurder) en gekapte tegels. Een stippellijn toont de rand van al je bouwgrond.
-- **Barbarenkamp**: 4 barbaren in tijdperk 1, 6/8/10 later, hooguit +3 na veel overvallen. Barbaren vallen meteen
-  aan wie binnen 3,4 tegels komt. Ongeveer evenveel soldaten als barbaren winnen. Het kamp overvalt je stad
-  af en toe (afgehandeld met `resolveBattle`). Na verwoesten: buit en een pauze. Het aantal staat boven het kamp.
+- **Barbarenkamp**: 4 barbaren in tijdperk 1, 6/8/10 later, en het **groeit elke speldag** dat je het met rust laat
+  (+35% per dag, tot 3×). Barbaren vallen meteen aan wie binnen 3,4 tegels komt. Ongeveer evenveel soldaten als
+  barbaren winnen. Na verwoesten: buit (× de groei) en 36 u geen kamp; daarna begint het weer klein. Het aantal staat
+  boven het kamp, de groei en de kans op een overval in het stadsoverzicht.
+- **Overvallen op je dorp**: om de 2 u een kans (2% + 6% per dag dat het kamp groeit, hooguit 40%), nooit binnen 10 u
+  na de vorige; in een nieuwe stad pas na 30 u. Grootte 3 + 2,5 per tijdperk, × de groei (max. 60). Bij het begin een
+  melding (gsm: 'aanval op je stad') en **15 minuten** (echte tijd) om te kiezen: zelf verdedigen (live slag in je stad,
+  enkel met soldaten thuis) of automatisch (`resolveBattle` met muur, torens en dorpelingen). Niets kiezen = automatisch.
+  Gemeten (tijdperk 3, kamp nooit aangevallen): 1e overval rond dag 1,8 met ±17 barbaren, daarna om de ±19 u, na een
+  week om de ±13 u met 32 barbaren.
 - Gevechten in je gebied mannetje per mannetje (`skirmish.js`): eerst 1,5 s stormloop, tempo ×1,5, telkens met
   minstens twee op dezelfde vijand.
 
 **Muren en poorten**
 - Stadsmuur-gebouw (niveau 1–5) bepaalt de sterkte; muren plaats je zelf tegel per tegel (`s.walls`).
   Niveau 1–2 houten palissade, vanaf 3 steen.
+- **Eén muurring** (sinds 30/11, gevraagd: "spelers zetten 5 lagen muur; geen oneindig veel muren, wel genoeg om je dorp goed te
+  omringen, per stadhuisniveau; geen verschillende lagen"): hooguit zoveel muurstukken (poorten tellen mee) als één ring langs de
+  rand van je bouwgrond nodig heeft, hoeken inbegrepen: **44 / 52 / 60 / 68 / 68** per niveau van het stadscentrum (het Kroontijdperk
+  geeft geen extra bouwgrond); gekochte loten maken de rand en dus de limiet langer (gekapt bos telt niet). Elk muurstuk moet (ook
+  schuin) aan de buitenkant grenzen: een tweede muur binnen of tegen een andere kan niet. Oude steden: zie §7 punt 77.
 - **Poorten** (`s.gates`, max. 4, 80 hout + 40 steen), **2 tegels breed**, in een recht stuk muur. Een stad helemaal dichtmaken zonder poort
   mag niet. In een volledig ommuurde stad gaan troepen en dorpelingen **enkel via een poort** naar binnen/buiten;
   de deuren gaan open als er iemand door wil. Een gesloten ring verdedigt volledig, een open muur maar 30%.
@@ -74,8 +162,11 @@ registratie; oude spelers kregen een vast willekeurig volk.
   meer schade/levens per niveau; gesloopt = een niveau minder.
 
 **Wereldkaart en aanvallen**
-- Roverskampen (niveau 1–5; altijd aan te vallen, ook in vredestijd) en steden. Legers marcheren in echte tijd
+- Roverskampen (niveau 1–5; altijd aan te vallen, ook tijdens je vrede) en steden. Legers marcheren in echte tijd
   (`marches`), komen aan, vechten, keren terug met buit. Verkenners verkennen.
+- **Vrede** (`peaceEnd`/`peaceBlock` in `functions/lib/game.js`): een aanval of verkenning op een speler mag pas
+  **aankomen** als de vrede van beide spelers voorbij is (vertrekken mag al eerder). `/state` geeft `me.peaceEnd`,
+  `/map` per stad `peaceEnd`; de balk bovenaan toont "Vrede · nog …", op de kaart staat "· vrede" bij de stad.
 - Tik je een stad of kamp aan, dan zie je **"Onderweg hierheen"**: elke mars ernaartoe met klokuur en aftelling.
 - **Wat er gebeurt als een aanval aankomt** (`resolveMarch` → `maybeOfferBattle` in `functions/lib/game.js`):
   1. Er draait geen server op de achtergrond: een aankomst wordt verwerkt bij het eerstvolgende verzoek van **eender
@@ -86,27 +177,91 @@ registratie; oude spelers kregen een vast willekeurig volk.
      uitgerekend (`resolveBattle`). Er wordt dus **niet gewacht** tot de aanvaller online komt.
   3b. Daarom: **melding op je gsm** ±2 minuten voor aankomst (aanvaller en verdediger; cron-worker elke minuut), ±1 min
      vooraf stil bijgewerkt met de resterende tijd. De gebruiker wil de melding echt op de gsm (meldingenbalk/vergrendelscherm,
-     ook met het spel dicht), niet enkel in het spel. Zonder het tokenrecht 'Workers Scripts · Edit' draait de cron-worker
-     niet en gaan meldingen enkel uit als iemand het spel open heeft. Daarnaast in het
+     ook met het spel dicht), niet enkel in het spel. De cron-worker draait sinds 25/11 (het token heeft nu 'Workers Scripts ·
+     Edit'); zonder dat recht gaan meldingen enkel uit als iemand het spel open heeft. Daarnaast in het
      spel een **aftelbalk** vanaf 120 s waar je al kiest. Vooraf 'zelf besturen' + verdediger offline → de slag begint meteen;
      vooraf 'automatisch' + verdediger offline → meteen uitgerekend.
   4. Live slag = **belegering in de echte stad** van de verdediger (of een open plek met tenten bij een roverskamp):
      eerst een **opstelling** (max. 75 s, tot beide op Start drukken), dan de slag (max. 10 minuten). De aanvaller staat
      aan de kant van zijn eigen stad; de verdediger zet schutters op de muur en voetvolk achter de poort aan die kant.
-     Aanvallers kunnen niet door poorten of over muren: rammen (of voetvolk) slaan een bres. Winnen: alle verdedigers
-     verslaan of het plein voor het stadscentrum 30 s houden. Gevechten bewust traag (`FB.pace`): een slag duurt minuten.
-     Kaartjes per eenheid onderaan (1 tik = die eenheid, 2 tikken = alle van die soort), ingedrukt houden = heel leger.
-     Kijkt niemand meer (30 s), dan rekent de server de rest automatisch uit.
+     Aanvallers kunnen niet door poorten of over muren: rammen (of voetvolk) slaan een bres. **Op de muur** (sinds 2/12):
+     zonder bres geraakt het voetvolk van de aanvaller niet aan de verdedigers op de muur; na een bres klimt het via de
+     binnenkant naar boven (enkel `climbs()`: geen ruiters, olifanten, wagens, `mount` zoals yabusame, of belegeringstuig).
+     **Man tegen man enkel op dezelfde hoogte** (gevraagd 3/12): voetvolk op de muur (speer, zwaard, …) slaat niemand beneden;
+     van de muur naar beneden vechten enkel schutters (bogen, werpsperen, …). Op hun plek blijven ze op de muur; op bevel
+     dalen ze af en vechten ze beneden (`offLevel` in `fieldbattle.js`).
+     Winnen: zodra alle verdedigers verslagen of op de vlucht zijn (torens slopen hoeft niet; had de verdediger geen leger
+     (`st.d0 === 0`), dan tot op het plein), of het plein voor het stadscentrum 30 s houden. Een slag duurt ±1–3 minuten.
+     **Zoals Rome: Total War** (gevraagd door de gebruiker): troepen vechten in **regimenten** (hooguit 12 figuren per kaartje)
+     met een **vaandel** (soort, aantal, levens, moed). Ze lopen als één blok in **formatie** (Linie, Blok, Wig, Los, Kring),
+     houden hun richting aan en vechten samen. Kiezen zoals in de stad (sinds 2/12): 1 tik op een soldaat = enkel die troep
+     (bij een bevel gaat hij apart als eigen regiment, `splitRegs`), 2 tikken = alle van die soort, ingedrukt = heel leger,
+     kaartje/vaandel = heel regiment, knop **Klaar** = keuze wissen (ze blijven staan).
+     Tik op de grond = in formatie erheen (meerdere regimenten in slagorde: voetvolk vooraan, schutters erachter, ruiters op
+     de flanken); **lijn trekken** (rechts slepen, gsm: knop Lijn) = richting en breedte. Flank/rug en stormloop doen meer
+     schade. **Moed**: wie zwaar verliest of omsingeld wordt, vlucht (witte vlag) en hergroepeert na rust; vlucht een heel
+     leger, dan is de slag verloren. Kijkt niemand meer (30 s), dan rekent de server de rest automatisch uit.
+     **Sinds 6/12** (gevraagd: "als aanvaller bijna onmogelijk te winnen tegen 100+ boogschutters"): schutters op de muur schieten
+     even ver als op de grond (4,4) en doen ×0,7 schade (`FB.wallShot`); hooguit 4 soldaten per muurtegel (`FB.wallCap`), de rest
+     staat als eigen regiment achter de muur. Formatie **Schilddak** voor wie te voet gaat met een schild (¼ van de schade van
+     pijlen, traag). **Niet stilstaan onder vuur** (enkel wie zelf bestuurt): na 5 s beschoten zonder iemand te raken valt een
+     regiment de schutter aan (als het erbij kan), anders slaat het voetvolk van de aanvaller een bres in de dichtste muur of poort,
+     anders wijkt het buiten bereik. Elke ram, katapult en stenenwerper is een eigen figuur en regiment (tot 16 per kant).
+  5. **Replay** (gevraagd: "als een gevecht automatisch verliep, achteraf een replay van hoe de oorlog ging, zonder zelf te
+     besturen; 24 uur beschikbaar"): elke automatisch uitgerekende slag (stad, roverskamp, overval van de barbaren) kan je 24 uur
+     lang naspelen via 'Bekijk de replay' in het rapport (of 'Replay' in het logboek bij een overval). De computer leidt beide
+     legers in de echte stad; de slag wordt bijgestuurd zodat de winnaar en de verliezen kloppen met het rapport. Eerst zoekt de
+     browser met een paar onzichtbare proefrondes de sterkte waarbij de slag vanzelf zo verloopt ('Replay voorbereiden…'), zodat
+     er weinig bijgestuurd moet worden (gevraagd: "dat de replay er echt uitziet zoals het behind the scenes gebeurde"; keuze:
+     de formule blijft de waarheid, de replay is een zo natuurlijk mogelijke naspeling, zie §7 nr. 99).
 
-**Punten**: opbouwpunten (gebouwen, dorpelingen, troepen; monument +1500/niveau) + gevechtspunten.
+**Computerspelers (bots)** (gevraagd: "bots die als echte spelers hun stad uitbouwen en je na je 24 uur vrede aanvallen,
+in eigen clans die samenwerken"): standaard 4 bots in clans van 2 (beheer: aantal 0–12 en niveau makkelijk/normaal/sterk).
+Ze bouwen hun stad uit zoals een actieve speler (± tijdperk 2 na 1 dag, 3 na 2,5 dagen), zetten een muur met 4 poorten en
+torens, trainen een leger, plunderen roverskampen en vallen spelers aan zodra hun vrede voorbij is en ze denken te winnen
+(normaal: per bot hooguit om de ±6 uur, en elke stad krijgt ±9 speluren rust na een aanval van een bot; een clan valt soms
+samen aan). Clanleden sturen elkaar versterking bij een aanval en grondstoffen als iemand spaart voor een nieuw tijdperk.
+Op de kaart, bij een stad en in de ranglijst staat "computer" met hun sterkte. **Balans** (gevraagd: "bots te sterk; zorg voor een
+goede balans t.o.v. de echte spelers, wat mindere en wat sterkere bots"): elke bot is zwak, gemiddeld of sterk en groeit enkel
+tot een doelscore t.o.v. de actieve echte spelers (sinds 3/12, "bots lopen ver achter": zwak ±85% van de mediaan, gemiddeld
+±110%, sterk ±130% en minstens 5% boven de beste; zie §7 punt 88). Wie ver onder zijn doel zit, haalt in (tot dubbel zo veel
+opbrengst). Vanaf het vierde tijdperk bouwen ze een monument (en kopen daarvoor grond bij).
+Bots vallen geen veel zwakkere speler aan (< 45% van hun score), tenzij uit wraak. Een speler die stopt, laten ze met rust.
+**Doelwit en clanaanvallen** (gevraagd: "bots vallen echte spelers aan na hun 24 u; niet wie dubbel zo sterk is, eerder wie
+gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten verschil"): alleen tegen 0,45–1,5× hun score
+(liefst rond 1), samen tot 1,9×. Tegen wie minstens 0,8× zo sterk is (of als het alleen niet lukt maar samen wel) valt de
+clan in golven aan: elke bot één leger, telkens 10 speelminuten na elkaar. Sinds de cron-worker draait, komt er ook elke
+minuut een bot aan de beurt als niemand online is.
+
+**Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u,
+daarna telkens 1 uur na het einde van een ronde, elk kwart van de kaart om beurten, ≥ 6 tegels van elke stad), bezet door de **Wachters**
+(**400 bevolking** aan soldaten = 350 troepen = een volle stad met stadscentrum 5, sinds 4/12 ook in de heuvelstad die er al was,
+zie §7 punt 91; tot dan 800 bevolking = 700 troepen; muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug tot het begin
+van die heuvelstad; hoeveel er nog
+zitten, toont het spel nergens: zie §7 punt 89). Wie het **laatste
+leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
+Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
+verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
+monument = verloren + extra heuvelstad). Max. 4 relikwieën in het spel; **4 in de monumenten van één clan = gewonnen**, het spel stopt.
+Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een clanlid met monument na 2 u aankondiging (melding aan
+iedereen); stelen = alle troepen in een stad verslaan mét een eigen monument (alles in één keer). Een vazal doet niet mee; wordt de
+koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
+
+**Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
++ 20% van de punten van je vazallen + gevechtspunten.
 
 ## 4. Werkwijze en omgeving
 
-- Branch van deze sessies: `ccr-944648cc-j8tmpw` (zie de systeemprompt van je sessie). Push → GitHub-actie test,
+- Branch: die van je eigen sessie (zie de systeemprompt, bv. `ccr-0d5eaa85-zrgdzp`). Push → GitHub-actie test,
   cherry-pickt naar `main` en zet alles online (±1–2 min). Controleer met `curl` dat een nieuw stukje code op de site staat.
 - `git merge --no-edit origin/main` geeft vaak conflicten omdat main uit cherry-picks bestaat. Is de inhoud gelijk
   (`git diff HEAD origin/main` leeg), gebruik dan `git merge -s ours --no-edit origin/main`.
+- **Bij elke volwaardige update een nieuwsartikel** in `public/js/updates.js` (gevraagd: "per volwaardige update of verandering
+  een artikel, zodat spelers op de hoogte blijven"). Zie CLAUDE.md › "Zo komt een wijziging online".
 - Geen toegang tot de echte database of Cloudflare vanuit de sessie: bugs reconstrueren met lokale tests.
+  Wel: de deploylog lezen (`gh api repos/nsalien/aoe/actions/jobs/<id>/logs`) en een deploy van main starten
+  (`gh api -X POST repos/nsalien/aoe/actions/workflows/deploy.yml/dispatches -f ref=main`).
+- De database (`rijken-db-eu`) staat sinds december 2026 in West-Europa; zie CLAUDE.md › Database.
 - Android SDK (voor de APK) zit niet standaard in de container: zie `CLAUDE.md` › Android-app
   (`commandlinetools` van dl.google.com, `sdkmanager "platforms;android-35" "build-tools;35.0.0"`).
 
@@ -115,12 +270,33 @@ registratie; oude spelers kregen een vast willekeurig volk.
 - `npm test` (Node test runner, `tests/game.test.js`, ±60 tests): simulatie, gevechten, gebied, muren/poorten,
   afbreken, belegeringen (determinisme na JSON heen en terug, opstelling, AI, bres), meldingen (met `node:sqlite`).
 - Belegering zonder browser: maak een stad met `newTownState` + muren/poorten en speel `createBattle` + `stepTo` af
-  (beide kanten AI) om duur en verloop te controleren.
+  (beide kanten AI) om duur en verloop te controleren. Handig: snapshots (`units`, `regs`, `walls`) bewaren en ze in Chromium
+  als bovenaanzicht tekenen (raster + stippen per soldaat + vaandel met toestand en moed): zo zie je meteen wie vastloopt.
+  Determinisme: dezelfde slag in het geheugen én telkens via JSON afspelen, met bevelen, en vergelijken.
+- Twee spelers met vertraging: geef beide steden troepen (`json_set` op `$.units`), stuur een aanval via `/api/march`, zet
+  `marches.arrive_at` vlak in de toekomst, laat beide pagina's peilen (`visibilitychange`) en kies 'Zelf besturen'. Meet per beeld
+  de verplaatsing (sprongen) en vergelijk beide schermen. Wereldsnelheid hoog zetten werkt niet: dan overvallen barbaren alles.
+- Een oefenslag blijft 30 s lopen nadat je ze verlaat: gebruik voor elke test een nieuwe speler.
+- Bots testen: zet `world.start_at` (en `players.created_at`/`towns.state.t` van de bots) in het verleden en roep `botTick` vaak op
+  (of laat een speler `/api/state` peilen); `players.bot_next = 0` maakt een bot meteen weer aan de beurt.
 - Lokaal spel: `npm run db:init:local` en `npx wrangler pages dev --port 8788`.
+- **Rekentijd op de server meten**: een proefwereld in `node:sqlite` (alle migraties) met echte spelers (`/register` +
+  `botEconomy` om steden uit te bouwen) en bots (`ensureBots` + vaak `botTick`), dan `handle({ request, env, waitUntil })` per
+  route; CPU = `process.cpuUsage()` min de tijd in SQLite. Koud = één verzoek in een vers Node-proces. Reken op ±25 ms voor
+  het eerste verzoek in een koude isolate (JIT); warm moet elk verzoek ruim onder 10 ms blijven.
+- **Snelheid meten** (scripts in je scratchpad, zoals bij punt 45 in §7): een uitgebouwde stad maak je in Node met
+  `newTownState` + `advance` + `botEconomy` (8 dagen) en zet je met `wrangler d1 execute --file` in de lokale database.
+  Meet koud (nieuw profiel) en warm (herladen), daarna stilstaan/pannen/zoomen via `requestAnimationFrame`-tijden;
+  gsm = `Emulation.setCPUThrottlingRate` 4 + `Network.emulateNetworkConditions` (150 ms). Kost per onderdeel: omwikkel
+  de `draw…`-methodes van `__app.views.town` met een `getImageData(0,0,1,1)` ervoor en erna (dwingt het tekenen af).
+  `town.workMs` = JS-tijd van het laatste beeld. Let op: het hulpvenster opent bij elk nieuw profiel en vertekent de
+  meting (zet `rvs-intro-…` in localStorage); de container heeft 4 kernen (`LOW_POWER` aan) en geen GPU: het vullen
+  van pixels weegt hier veel zwaarder dan op een echte gsm. Vergelijk beelden pixel voor pixel (bv. `ground.cv`,
+  `bakeInfo.cv` als PNG) om zeker te zijn dat een versnelling niets aan het uitzicht verandert.
 - Browsertests met Playwright (scripts in je scratchpad, niet in de repo):
   - `const { chromium } = createRequire(import.meta.url)('playwright')` (ESM-import vindt het niet).
   - Wereld resetten: `POST /api/admin/reset` met header `x-admin-key: verander-mij`; spelers via `/api/register`.
-  - Toestand aanpassen: `npx wrangler d1 execute rijken-db --local --command "UPDATE towns SET state = json_set(...)"`.
+  - Toestand aanpassen: `npx wrangler d1 execute DB --local --command "UPDATE towns SET state = json_set(...)"`.
     Let op: `json_set` op `$.terr.…` werkt pas als `terr` al bewaard is (doe eerst een actie, bv. `POST /api/villagers`),
     anders maakt SQLite een half `terr`-object en loopt de stad vast.
   - Alles verkennen: `terr.ex` = `exEncode(new Uint8Array(Math.ceil(T_W*T_W/8)).fill(255))`.
@@ -138,6 +314,10 @@ registratie; oude spelers kregen een vast willekeurig volk.
 - **D1**: één rij per stad (`towns.state` JSON). Schrijf enkel bij acties.
 - Panelen die periodiek verversen: altijd `setHTML()` (anders flitsen ze en gaan klikken verloren).
 - Iconen uit `icons.js`, geen emoji.
+- **Oude code in een open spel**: wie het spel lang open laat (tabblad op de pc, app op de gsm), draait de code van toen.
+  `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
+  als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
+  met `?v=1` (`api.js`, `index.html`); een browser zonder `v` (code van vóór 3/12) krijgt 401 en laadt zichzelf opnieuw.
 
 ## 7. Wat er al gebouwd is (geschiedenis, nieuwste onderaan)
 
@@ -201,9 +381,935 @@ registratie; oude spelers kregen een vast willekeurig volk.
     `sprite3d.js`, `render-worker.js`). Eigen ontwerpen, geen kopie van AoE. Ruwweg 15–150 ms per gebouw en ±20 ms per
     figuurbeeld in een worker; daarna bewaard in de browser. Lichtrichting = die van de schaduwen in de stad.
 
+25. **Vrede per speler** (gevraagd: "vrede maar 24 uur nadat iemand begint, geen 3 weken; daarna eender wanneer
+    aanvallen"). Geen gezamenlijke vredestijd meer (fase is enkel nog `lobby`/`war`). Beheer: "Vrede per speler
+    (uren)" (de "Lengte seizoen" is weg sinds 2/12: het seizoen heeft geen einde).
+
+26. **Veldslagen zoals Rome: Total War** (gevraagd: "manueel gevecht doorlopen tot alles vlekkeloos is, formaties instellen").
+    Nieuwe kern in `fieldbattle.js`: regimenten met formaties, vaandel en één route per regiment (voorheen liep elke soldaat los en
+    zocht elk zijn eigen route: chaotisch, gemengde groepen kropen aan rammentempo, soms vastgelopen), slagorde voor groepen,
+    lijn trekken, flank/rug/stormloop, moed en vluchten, formaties blijven aan de juiste kant van de muur. De computer stuurt
+    ook regimenten (rammen op de poort, voetvolk in slagorde ervoor, ruiters wachten op een bres). Browser: vaandels, plaatsen
+    waar een regiment komt te staan, formatieknoppen, minder schokjes bij elke peiling (oude en nieuwe stand op hetzelfde moment
+    vergeleken), kleinere antwoorden (`have`). Getest: computer tegen computer (open, ommuurd, kamp, groot leger), pc en gsm
+    (rechtop/liggend, aanraakscherm, trage processor), twee spelers met 300–450 ms vertraging (verschil < 0,3 tegel, geen sprongen).
+
+27. **Computerspelers (bots)**: `botbrain.js` (economie) en `bots.js` (beurten, leger, clan). Getest met een hele wereld in Node
+    (4 dagen met een nepklok via de echte routes: groei, aanvallen op een speler, versterking, karavanen, kampen) en het
+    inhalen van 3,2 dagen in een lopende wereld (±90 beurten, ±30 min met één speler online; beurt ≤ 4,4 ms en ≤ 14 query's).
+    Tip: `node:sqlite` in het geheugen + alle migraties + `handle()` met een eigen `Date.now` = een snelle proefwereld.
+
+28. **Balans van de bots** (zie §3): `BOT_TIERS`/`botTarget` in `botbrain.js`, `humanRef` in `bots.js`, migratie `0006`.
+    Simulatie (5 dagen: een actieve, een gewone en een gestopte speler + 4 bots): sterk ±880 tegen de beste speler 843,
+    gemiddeld ±760 tegen de mediaan 732, zwak ±430; de gestopte speler werd nooit aangevallen, de gewone 5 keer.
+
+29. **Vijf tijdperken, nieuwe gebouwen, Academie, edelmannen en vazallen** (zie §3). Regels in `rules.js`/`sim.js`,
+    vazallen in `functions/lib/vassal.js` + migratie `0007`, 3D-modellen in `models3d.js` (molen, Academie met varianten,
+    gildehuis met trapgevel, bouwloods met kraan, Adelshof, kathedraal; paleizen per volk op stadscentrum niveau 5),
+    getekende versies in `art.js`, troepen in `troops.js` + `figures.js`/`figmodels.js`, vuurpijlen en kokende pek in
+    `siegeview.js`. Tests: tijdperken, productie, bouwloods, onderzoek, automatische en live slag, edelman en een hele
+    vazalcyclus via de echte routes (onderwerpen, schatting, geen aanvallen, ranglijst, bevrijding, bescherming, losgeld, na 3 dagen vrij).
+    Tempo (botbrein, zeer actief): IJzer dag 2,6, Gilden dag 6,3, Kroon dag 11,2.
+
+30. **Mist en pijlen** (feedback van de gebruiker met een screenshot op de gsm): de mist begon in een vast vierkant
+    (bouwring + 3), waardoor gekochte loten en gekapt bos binnen je muren in de mist lagen. Nu volgt ze je echte bouwgrond
+    en muren (`homeSight`, gedeeld: `exploredNow` en `updateFog` gebruiken ze). Pijlen waren op een iPhone niet te zien
+    (1 dun donker streepje, bij uitzoomen en lagere resolutie < 1 pixel): nu `A.shot` in `art.js` met lichte rand, spoor
+    en een schaal `1 / zoom` bij uitzoomen, in de belegering (`siegeview.js`) en in gevechten in je gebied (`town.js`).
+
+31. **Troepen scherp en gedetailleerd, routes rond water en muren** (gevraagd: "troepen veel gedetailleerder, ingezoomd
+    wazig; niet over water of door muren, naar buiten via de poort"). Figuren in meerdere resoluties (tot 6 px per
+    wereldpixel bij inzoomen) met anti-aliasing; modellen met gezicht, kledij, maliën, harnas, schild met embleem, echte
+    wapens, schede, pijlkoker en een paard met tuig. Renderer 2–4× sneller (exact hetzelfde beeld voor gebouwen).
+    Routes in je gebied met A* (`routeTo`), ±0,05 ms per route; ook de dorpelingen in de stad.
+
+32. **Idee: haven, boten en eilanden** — uitgewerkt in `docs/idee-haven.md`, **nog niet gebouwd** (wacht op de keuzes
+    van de gebruiker, zie de open vragen onderaan dat bestand).
+
+33. **Omgeving even mooi als de gebouwen** (feedback met screenshot: "mooie houthakkershut, maar de stronken ernaast
+    zijn alles behalve mooi; ook de kar en tonnen naast de mijn"): alle aankleding, rotsen, goud, stronken, bomen, schapen,
+    everzwijnen en het barbarenkamp zijn nu 3D-modellen in dezelfde stijl (`propmodels.js`), met slagschaduw, gladde randen
+    en scherpe versies bij inzoomen. Renderer: anti-aliasing met grondschaduw, materialen `leaf`, `bark`, `water`.
+    Nog getekend: de akker, het water/de vijver, kameel/strijdwagen/olifant en rammen.
+
+34. **Wat een verbetering oplevert** (gevraagd: "er staat enkel 'verbeteren' en de prijs; toon wat het verbetert, zodat
+    de speler weet of het de moeite waard is"): het verbeterpaneel (en de lopende bouw) toont "Wat levert het op?" met
+    nu → straks (`gainsHtml` in `ui.js`). Het rekent de stad uit met het gebouw één niveau hoger, met dezelfde functies als
+    de simulatie (`popCap`, `capacity`, `slots`, `rates`, `maxBuilds`, `townBaseDef`, `towerDefense`, `townScore`, …), en
+    toont per soort: werkplekken en productie als ze bezet zijn, trainingstijden en nieuwe eenheden, smidse, markt,
+    torens, muren (`wallHp`), molen/gildehuis, bouwloods, academie (nieuwe rij), punten. Plus een tip of het nu zin heeft
+    (vrije werkplekken, bevolking in gebruik, voorraad t.o.v. opslag, muur nog open).
+
+35. **Scherp en gedetailleerd terrein in de stad** (feedback met screenshot op de gsm: "gebouwen en figuren zijn goed,
+    maar het terrein loopt achterop; veel mooier, scherper, gedetailleerder"). De grond was één afbeelding op 1,25 px per
+    wereldpixel (op een gsm ingezoomd 6–8× uitvergroot). Nu tekent de stad ingezoomd het zichtbare deel opnieuw in stukken
+    op schermresolutie (tot 6 px per wereldpixel, ook op gsm; `groundhd.js`). Nieuw: plein met kasseien in kringen (bolle
+    stenen met schaduwkant en glans, sierringen, mos in de voegen), straten met kinderkopjes in verband en een stoeprand,
+    stapstenen op de paadjes, moestuintjes met ruggen en plantjes (kool, sla, bonen, pompoen), grind op de aardewegen,
+    fijne grasprietjes/bosbodem/aarde-texturen per resolutie en een fijne korrel over alles. Tijd per stuk in headless
+    Chromium (zonder GPU) 15–50 ms; op een toestel met GPU sneller.
+
+36. **Alles scherp, terrein nog mooier** (gevraagd: "alles moet scherp zijn, maak het terrein nog veel mooier").
+    Gebouwen, muren en torens krijgen scherpe versies bij inzoomen (zoals de figuren; 6x van een stadscentrum duurt in een
+    werker enkele seconden, daarna bewaard in de browser), poortbogen en 2D-stukken volgen de zoom. De boerderij is nu een
+    3D-model. Meren scherp in de HD-stukken. Terrein: zacht reliëf met warm licht en koele schaduw, sappige plekken, veel
+    meer wilde bloemen in groepjes, grasplukjes met echte sprieten, extra fijn gras van dichtbij, stenen met mos, kiezels
+    op de vijveroever, struiken en varens met echte blaadjes.
+
+37. **Aanvalsbewegingen** (gevraagd: "bij gevechten zie je ze hun wapens niet gebruiken; speren moeten steken, zwaarden
+    slaan, bogen aanspannen en schieten"). Nieuwe modus `atk` voor de 3D-figuren (en een eenvoudige 2D-terugval), in de
+    maat van de echte slagen: zwaard omhoog achter het hoofd en neer, speer terugtrekken en stoten (schild omhoog), boog:
+    pijl uit de koker, op de pees, spannen en loslaten op het moment van het schot, lans neer en stoten, werpspeer, bijl;
+    wijde stand in het gevecht. Getest in een oefenslag op pc en gsm (ook schutters op de muur).
+
+38. **Gebouwen verplaatsen** (gevraagd: "door een gebouw ingeduwd te houden kan je het verplaatsen"). Ingedrukt houden op
+    een gebouw pakt het op; slepen toont het doorschijnend met een groene (mag) of rode (mag niet) voet, de kaart schuift mee
+    aan de rand; loslaten zet het neer. Gratis, enkel op vrije bouwgrond; het stadscentrum blijft in het midden. Ingedrukt
+    houden naast een gebouw kiest nog altijd je hele leger. Op pc ook via de knop Verplaatsen. Getest met muis en echte
+    aanraking (gsm), ook na herladen (de server bewaart het).
+    **Aangepast** (feedback: "inhouden lukt niet op mobiel, selecteert mijn leger"): geen lang indrukken meer. Knop
+    **Verplaatsen** bovenaan in het gebouwpaneel; dan tikken op de nieuwe plek of het gebouw verslepen, en 'Zet hier'
+    (met een muis: klikken zet het neer). Balk bovenaan met 'Zet hier' / 'Stoppen'. Lang indrukken = enkel het leger.
+
+39. **Elk gebouwniveau ziet er anders en beter uit** (gevraagd: "nooit hetzelfde, bv. houthakker 2 → 3; elk tijdperk aparte
+    visuals"). Alle niveaus gerenderd en per stap gemeten: goudmijn en werkplaats waren op elk niveau identiek, markt na 2,
+    steengroeve, boerderij 3-5, smidse, houthakker, opslag, stal, kazerne amper. Nieuwe modellen met één opbouw (riet → pannen
+    → leien + extra bouwsel → aanbouw + vaandels → toren/goud) en zichtbare extra's per niveau; ook de daken van de volkeren
+    volgen het niveau, en de eigen stadscentra van de volkeren hebben extra's op niveau 4 en 5. Nu minstens ±15% verschil per
+    stap bij alle gebouwen en volkeren (meestal 25-70%). `VERSION` 7: de browser rendert de gebouwen één keer opnieuw.
+
+40. **Muren en poorten verplaatsen** (gevraagd: "op dezelfde manier als gebouwen"). Tik op een muurstuk: bovenaan het paneel
+    'Dit muurstuk' of 'Rechte muur (N)' (het hele rechte stuk, poorten gaan mee); op een poort: 'Poort verplaatsen' (de oude
+    opening wordt muur). Dan tikken of slepen en 'Zet hier' (muis: klikken). Gratis; vrije bouwgrond; poorten blijven in een
+    recht stuk muur; nooit dicht zonder poort. Getest op gsm (aanraking) en pc, ook na herladen.
+
+41. **Wachttoren en andere gebouwen: nieuwe onderdelen per niveau, niet enkel groter** (gemeld: "Griekse wachttoren 2 → 3
+    geen verschil"; de %-meting zag 'hoger' als verschil, het Griekse dak ontbrak). Wachttoren, molen, adelshof en kathedraal
+    opnieuw gemaakt met per niveau iets nieuws (zie CLAUDE.md), Grieks stadscentrum 5 met verguld dak en beelden, gildehuis 1
+    in vakwerk en riet. Alle volkeren nagekeken in overzichten. `VERSION` 8.
+
+42. **Kleine gebouwen achter een groot gebouw kiezen** (gemeld: "achter het stadscentrum kan je ze niet selecteren, en dat
+    kan ik niet verplaatsen"). Kiezen gaat nu op de pixels van het beeld; nog eens tikken op dezelfde plek = het gebouw
+    erachter; het paneel toont 'Ook op deze plek' met knoppen (handig op een gsm); het gekozen gebouw wordt doorschijnend met
+    een gestippelde gouden voet bovenop getekend als er iets voor staat. Een tip verschijnt hooguit 3 keer per toestel.
+
+43. **Per volk: elk niveau ander materiaal en andere details, niet enkel groter** (gevraagd: "ander materiaal, evt. andere
+    structuur, herwerk voor elk volk"). Muren volgen per volk een eigen reeks materialen (`CIV_WALL`: leem/riet → … → marmer,
+    geglazuurde steen, goud) met eigen versiering (pilasters, hoekstenen, ronde hoeklijsten, lisenen, tegelbanden, rozetten,
+    donkere balken); daken krijgen vanaf niveau 4 nokversiering per volk en op 5 goud. Open loodsen van Egypte, Babylon en
+    Perzië kregen een plat dak in plaats van een leien zadeldak. Alle 6 volkeren nagekeken. `VERSION` 9.
+
+44. **Fout: wachttoren 3 en 4 toonden de oude 2D-tekening** (gemeld met een schermafbeelding: "niveau 3 ziet er bij mij
+    anders uit"). Het model gaf een leeg anker `glow` mee; de werker liep daarop vast en het spel viel terug op 2D. Opgelost
+    in het model en in `render-worker.js` (lege ankers overslaan), plus een test die elk model van elk volk en niveau bouwt
+    en de ankers nakijkt. Nagekeken in de browser: alle torens 1-5 in 3D.
+
+45. **Snelheid: sneller laden en vlotter bewegen** (gemeld: "door alle visuele aanpassingen werkt het spel slomer, laadt
+    en beweegt het trager; zorg dat het zeer efficiënt en vlot blijft"). Gemeten met een uitgebouwde stad (tijdperk 4,
+    51 gebouwen, 71 soldaten, 90 dorpelingen), pc en gsm (CPU 4x trager, 4G):
+    - Modules laadden in 9 rondreizen na elkaar → nu allemaal tegelijk (`modulepreload`), `/info` + `/state` al vanuit
+      `index.html`.
+    - 3D-beelden: de werker maakt ze af en bewaart ze; bij de start alles van vorige keer in één keer uit de cache.
+      Warm starten: alle 3D klaar na ±4,7 s i.p.v. ±18,6 s op pc; stad zichtbaar na 0,96 s i.p.v. 1,4 s (gsm 4,5 i.p.v. 6,3 s).
+    - De resolutie zakte door het trage laden blijvend naar 55-75% (ook op pc: wazig) → nu enkel bij echte traagheid,
+      en ze gaat terug omhoog.
+    - Bouwbalk en titel zonder `backdrop-filter`; achter een venster 5 beelden/s; grondstukken niet tijdens het slepen.
+    - Miniaturen, 2D-bomen en scherpe grond niet meer bij het opstarten; korrels in één pad.
+    - Wereldkaart wordt op de achtergrond gebakken: openen 0,4 s i.p.v. 1,3 s op pc.
+    Gsm stilstaan 8 → 14 beelden/s, pannen 12 → 17,5 (4x vertraagd, zonder GPU). Alles pixel voor pixel nagekeken.
+
+46. **Tabbladen Mijn leger en Bouwadvies** naast 'Bouwen' (gevraagd: "knop 'mijn leger' die toont hoeveel troepen je hebt en
+    van welke types, en 'bouwadvies' met de gebouwen die nog geüpgraded kunnen worden; erop klikken brengt je naar dat gebouw;
+    daar zie je ook of je bouwers bezig zijn en waaraan"). Zelfde strook als het bouwmenu: Mijn leger = totaal + een kaart per
+    soort (thuis, in je gebied, onderweg/elders, +n in opleiding); Bouwadvies = bouwers (bezig/vrij, elke lopende bouw met
+    aftelling) en de gebouwen die je in dit tijdperk nog kan verbeteren (groen omrand = kan nu; ×n = zoveel gelijke gebouwen,
+    elke tik toont het volgende). Getest op pc, gsm (390 en 360 breed, ook met troepen gekozen) en liggend.
+    Later (gevraagd: "waarom verschijnt [het havenhuis] nog niet in mijn advies"): het advies toonde enkel verbeteringen van
+    gebouwen die je al had. Nu staan daarna ook de gebouwen die je in dit tijdperk mag zetten maar nog niet hebt (label
+    'nieuw', 'nog te bouwen'); tik = meteen plaatsen (bij het havenhuis verschijnen dan de plekken aan het water).
+
+47. **Paneel sluiten op de gsm** (gevraagd met een screenshot: "zorg dat deze menu's gesloten kunnen worden; bovenaan een breed
+    pijltje naar beneden als knop, ter vervanging van de horizontale balk"). Het balkje was enkel versiering. Nu een brede knop
+    met pijltje (liggend naar rechts) die bovenaan blijft staan bij het scrollen; tikken of naar beneden vegen sluit het paneel
+    en laat het gekozen gebouw/stad/kamp los. Getest op gsm, liggend (915 en 844 breed), tablet, wereldkaart; pc ongewijzigd.
+
+48. **Meldingen: bouwer vrij en aanval op je stad, apart aan/uit** (gevraagd: "notifications voor wanneer er een bouwer vrij
+    is gekomen, en voor een binnenkomende aanval; beiden apart aan/uit"). Per toestel drie (sinds punt 59 vijf) schakelaars in 'Meldingen op je gsm'
+    (stadsoverzicht en wereldkaart): aanval op je stad (meteen bij vertrek + ±2 min vooraf), een bouwer is vrij, je leger komt
+    bijna aan. Getest met de echte routes (twee toestellen, één met aanval uit) en in de browser (pc en gsm).
+    De gebruiker gaf het Cloudflare-token daarna het recht 'Account · Workers Scripts · Edit': sinds 25/11 staat de cron-worker
+    `rijken-van-de-vallei-meldingen` online (elke minuut; deploylog: "✔ meldingen worden elke minuut verstuurd"). Zonder dat
+    recht zouden 'bouwer vrij' en de ±2 min-melding pas uitgaan bij het eerstvolgende verzoek van eender wie.
+
+49. **Oorlog loont, bots in golven** (zie §3): meer buit per tijdperk, krijgsbuit voor de winnaar, meer gevechtspunten;
+    bots enkel tegen ongeveer even sterke spelers en clanaanvallen in golven van 10 minuten (cron-worker laat ook bots spelen).
+
+50. **Android vlotter** (gemeld: "nog behoorlijk laggy, vooral op mijn Android-gsm; op iPhone vrij vlot"). Oorzaak die we
+    zonder toestel konden vinden: Chrome op Android tekent op schermen van 90/120 Hz tot 2x zoveel beelden als Safari op een
+    iPhone (die begrenst op 60), en Android-gsm's melden 8 kernen waardoor ze liggend de zware pc-instellingen kregen.
+    Nu: hooguit ±60 beelden/s (`FX.Pacer`), Android altijd licht, ondoorzichtige canvassen, resolutie sneller omlaag op
+    een aanraakscherm. Nog niet getest op een echt Android-toestel: vraag de gebruiker of het beter is.
+
+51. **Ontdekkingen in de mist: gebouwd en weer weggehaald** (25/11). Op de vraag "niet genoeg te beleven in de fog of war"
+    kwamen er 9 plekken per stad (schatten, ruïnes met relikwieën, uitkijkheuvels, reizigers, rovershol). De gebruiker vond dat
+    "niet oké" en liet alles terug weghalen. Niet opnieuw toevoegen zonder het eerst te vragen. `ensureTerritory` ruimt de restjes
+    op (`s.relics`, `s.terr.sites`, gevechten tegen 'den', tochten met opdracht 'site').
+
+52. **Rozenwacht verplaatst** (gevraagd: "verplaats de 2 spelers van de Rozenwacht naar een andere random plek; nu zitten 5
+    spelers veel te dicht bijeen"). Eenmalige opdracht `move-rozenwacht-1` in `ONE_OFF` (`relocate.js`, tot 27/11), uitgevoerd door
+    de cron-worker binnen de minuut na de publicatie. Daarnaast een knop 'Clan verplaatsen' in `/admin.html`.
+
+53. **Lag en "Ongeldig antwoord van de server" bij het aanmelden** (gemeld 25/11). Onderzoek met een proefwereld (16 steden,
+    8 bots, 6 dagen bezig) in `node:sqlite` via de echte `handle()`, CPU zonder SQLite-tijd, warm en in een vers proces:
+    - `/map` 13–18 ms CPU warm (koud ±49 ms), `/leaderboard` ±5 ms: ze rekenden elke stad volledig bij (`advance`), en dat
+      bouwt telkens het gebied rond de stad op (`territory()`: 2–3,7 ms per stad, koud 13 ms). Nu `settleBuilds`: 2,8 en 1,4 ms.
+    - `territory()` 2,4x sneller (vooraf-test in plaats van `Math.hypot` per tegel; 600 steden nagekeken: identiek).
+    - Sinds de bots elke minuut spelen, stapelden aangekomen legers zich op tot iemand het spel opende: dat verzoek moest ze
+      allemaal verwerken (tot 45 D1-vragen, ±40 ms koud) → Cloudflare gaf een foutpagina ("Ongeldig antwoord"). Nu verwerkt de
+      cron-worker ze elke minuut; gewone verzoeken enkel hun eigen legers (hooguit 2) en geen bots/meldingen meer (`world.cron_at`,
+      migratie `0009`, ook indexen op `sessions(player_id)` en `players(team_id)`).
+    - `/state` 22 → 12 vragen, 3,9 → 0,7 ms. De browser probeert bij een foutpagina zelf opnieuw.
+    Gratis limieten (geschat voor ±8 spelers): ruim onder 100k verzoeken/dag, 5M gelezen en 100k geschreven rijen per dag.
+
+54. **Ongelezen chat duidelijk zichtbaar** (gevraagd: "als er een ongelezen chatbericht is, team of globaal, zorg dat het
+    duidelijk zichtbaar is"). Rood getal op de Team-knop dat pulseert, een rode knop 'n nieuwe berichten' bovenaan op de kaart
+    (opent meteen de chat op het juiste kanaal), '(n)' in de titel van het tabblad, een getal per kanaal en een melding met
+    wie wat schreef (tik = naar de chat). Geen extra verzoeken: zit in de gewone peiling van 20 s. Getest op pc, gsm en liggend.
+
+55. **Mooiere poorten** (gemeld: "de poorten van de muur vind ik niet zo mooi vergeleken met de rest"). Vroeger: twee gewone
+    muurtorens met een vlakke getekende balk en platte bruine deuren. Nu een 3D-poortgebouw dat per muurniveau beter wordt
+    (houten torens met loopbrug → stenen voet en dakjes → stenen poortgebouw met boog en valhek → vaandels en wapenschild →
+    torenspitsen en goud), met deuren en valhek die echt opengaan (4 standen) en fakkels die 's nachts gloeien.
+
+56. **Havenhuis en vissersbootjes** (gevraagd: "vanaf de tweede tijd een Havenhuis aan een meertje of rivier in het dorp;
+    vissersbootjes bemand met dorpelingen, max. 4; vissen gaat sneller dan de boerderij; heel mooi en upgradebaar"). Vanaf het
+    Bronstijdperk op een vrije tegel naast water (blauwe plekken bij het plaatsen; de vijver ligt net buiten het dorp, dus het mag
+    tot 4 ringen voorbij je bouwgrond). Eén bootje per niveau (max. 4, 120 hout + 40 voedsel, 15 min), 2 vissers per bootje,
+    24 voedsel/u per visser (boer 16) en +8% per niveau. Nieuwe taak 'Vissers' bij de dorpelingen en 'Vissen' als bestemming
+    voor nieuwe dorpelingen. 3D: steiger naar het water; 1 vissershut met netten, 2 stenen voet en pannen, 3 kraan en lantaarn,
+    4 visafslag met luifel, 5 vuurtoren; per volk eigen muren en daken. Bootjes (roeiboot → zeil → kajuit en lantaarn) varen
+    rondes op de vijver en vissen (kringen, kielzog, springende vis); lege bootjes liggen aan de steiger.
+    Later gevraagd: "als een speler een haven heeft gebouwd, zorg dat de fog of war met 3x3 daarrond weg gaat": nu nooit mist
+    in een vierkant van 3 tegels rond het havenhuis (7×7 tegels, `FISH.sight`), ook al ligt het aan de rand van je gebied.
+
+57. **Barbaren worden sterker en vallen je dorp aan** (gevraagd: "hoe langer de speler wacht op het dorp te raiden, hoe
+    sterker ze worden en hoe groter de kans dat ze je dorp eens aanvallen. Als dat het geval is, krijgt de speler een
+    melding dat hij 15 minuten de tijd heeft om het gevecht zelf te spelen. Indien niet, gebeurt het automatisch.").
+    Er bestonden al overvallen (om de 20–40 u, automatisch, 90 s waarschuwing). Nu: het kamp groeit per dag (tot 3×),
+    de kans op een overval groeit mee, en een overval kondigt zich 15 minuten aan: keuzevenster 'Zelf verdedigen' /
+    'Automatisch', rode balk bovenaan met aftelling, pushmelding. Zelf verdedigen = een live belegering in je eigen stad
+    tegen de barbaren (de computer leidt hen, ze komen uit de richting van hun kamp). Een groot kamp verwoesten geeft
+    meer buit. Getest op pc en gsm (venster en balk passen op 390 breed).
+
+58. **Replay van automatische slagen** (gevraagd: "als er een gevecht 'automatisch' verliep, achteraf een replay van hoe de oorlog
+    is gegaan zonder zelf te besturen; tot 24 uur na de aanval of verdediging"). De server bewaart per automatische slag een klein
+    recept (±1,5–5 kB, tabel `replays`, enkel als er een echte speler bij is); de browser speelt de slag na met de bestaande
+    slagmotor (computer tegen computer, `replayBattle`) en stuurt ze bij (`setFate`), want het automatische gevecht (`resolveBattle`)
+    en de live slag zijn verschillende modellen: zonder bijsturing won in de proef soms de andere kant. Nu: winnaar altijd juist,
+    verliezen van de verliezer exact (wie vlucht wordt neergehaald), van de winnaar ±80% (sinds punt 60 exact); een slag duurt ±0:30–2:40. Knoppen:
+    pauze, 1×/2×/4×/8×, Einde, Opnieuw; eindscherm met de cijfers van het rapport. Ook voor roverskampen, voor 'Automatisch' gekozen
+    slagen (uitslagkaartje) en voor overvallen van de barbaren (logboek). Getest: Node (determinisme na JSON, winnaar en verliezen,
+    routes, 24 u-grens, rechten) en in Chromium op pc, gsm rechtop en liggend.
+    Onderweg gevonden: rook boven puin van een muur op tegels met negatieve coördinaten gaf een negatieve straal (`A.smoke`), waardoor
+    de rest van het beeld niet getekend werd (ook in gewone belegeringen). Opgelost.
+
+60. **Replay exact** (gemeld: "rapport zegt dat ik 2 van de 5 troepen kwijt ben, in de replay ben ik niets verloren; het moet
+    juist zijn"). De bijsturing werkte op levenspunten per soort: de winnaar verloor in de replay ±80% van zijn verliezen en
+    gewonde soldaten bleven op het scherm 'leven'. Nu telt ze gesneuvelde soldaten per soort (zoals de teller bovenaan), voor
+    beide kanten exact: de verliezer blijft overeind tot de winnaar zijn verliezen heeft en mikt dan op de soorten die nog moeten
+    vallen; vastgelopen? Dan trekken die regimenten naar de vijand, en als laatste redmiddel een gerichte klap van de dichtste
+    vijand. Het stadscentrum schiet mee (de verdediging door dorpelingen/bezetting uit het automatische gevecht). Gemeten op 350
+    willekeurige slagen: 0 fouten. Oude replays (al bewaard) spelen nu ook exact.
+
+59. **Meldingen: aanval op je stad en op een clanlid, meteen bij vertrek** (gevraagd: "extra opties om meldingen aan te zetten:
+    als je aangevallen wordt, direct als de aanval geïnitieerd wordt; als je teamlid aangevallen wordt, ook direct; standaard aan").
+    'Meteen bij vertrek' bestond al, maar zat met de ±2 min-melding en de barbaren onder één schakelaar. Nu vijf schakelaars per
+    toestel: Aanval op je stad (meteen), Aanval op een clanlid (meteen, "stuur versterking"), Aanval komt bijna aan (±2 min +
+    barbaren), Een bouwer is vrij, Je leger komt bijna aan. Nieuwe soorten staan standaard aan; wie vroeger 'aanval op je stad'
+    uitzette, houdt 'meteen bij vertrek' uit (migratie `0012`). Getest met de echte routes (twee spelers in een clan, elk twee
+    toestellen, één met de schakelaar uit; een speler van een andere clan krijgt niets) en het kaartje in de browser.
+
+61. **Clans wisselen, verraad en privéberichten** (gevraagd: "je bondgenoten clan kan verlaten als je wil; toetreding vragen bij
+    een andere clan of uitgenodigd worden; rechtstreeks chatten om te onderhandelen; je bondgenoot aanvallen als die nog je
+    bondgenoot is = verraden"). `functions/lib/clan.js` + migratie `0013` (`clan_invites`, `dms`, `teams.founder`,
+    `players.clan_at`/`traitor_at`).
+    - Team-venster: uitnodigingen en verzoeken bovenaan (aanvaarden/weigeren), lidkaarten met 'Bericht' (en 'Uit de clan zetten' bij
+      een verrader), chat met tabbladen Clanchat / Iedereen / **Privé** (gesprekken + nieuw gesprek met eender welke echte speler),
+      'Clans in de vallei' (toetreding vragen, uitnodigen, bericht), 'Wacht op antwoord' (intrekken) en 'Clan verlaten' (naam kiezen).
+    - Wereldkaart, stad van een andere speler: Bericht, In je clan uitnodigen, Vraag om bij zijn clan te komen. Stad van een
+      bondgenoot: Bericht en een uitklapper 'Verraad…' met Bondgenoot aanvallen / Verkennen (bevestigen).
+    - Regels (`CLAN`): hooguit 4 leden (of de teamgrootte als die groter is); na een wissel 6 uur wachten (buitengezet: niet);
+      uitnodigingen vervallen na 3 dagen; vroeg de andere kant het al, dan is de wissel meteen rond. Bij een wissel komen troepen bij
+      de oude clan naar huis (en die van hen bij jou), keert versterking onderweg om en keren aanvallen tussen jou en je nieuwe clan
+      om. Een lege clan verdwijnt. Computerclans nemen niemand op; bots wisselen nooit en lezen geen privéberichten.
+    - Verraad: het slachtoffer en de clan zien een rood leger ("Verraad door …"), krijgen een gsm-melding met "Verraad", de
+      rapporten beginnen met "Verraad:" en de clanchat meldt het. Troepen van de verrader die in de stad gestationeerd staan, vechten
+      niet mee. In een live slag krijgt de verrader een andere kleur. De clan kan de verrader 3 dagen lang buitenzetten.
+    - Nieuwe spelers worden niet automatisch in een zelf gestichte clan gezet, en komen bij de steden van hun clan terecht.
+    - Getest: `tests/clan.test.js` (echte routes, `node:sqlite`) en in Chromium op pc, gsm rechtop (390) en liggend (915).
+    - Gsm-melding bij een nieuw privébericht (en clan/iedereen): sinds 30/11, zie punt 78. Bij een uitnodiging nog niet (enkel in het spel).
+
+62. **Nieuws: een updates-pagina** (gevraagd: "een 'updates' pagina waar per volwaardige update of verandering aan het spel een
+    artikel wordt geschreven over wat er veranderd is, zodat spelers op de hoogte blijven"). Knop **Nieuws** (bazuin van een heraut)
+    in het menu, tussen Ranglijst en Hulp, met een rood getal en één melding per nieuw artikel; het venster toont de artikels
+    (nieuwste open, ongelezen met een gouden rand en 'nieuw'). Ook los op `/updates` (link op het aanmeldscherm en in de hulp).
+    Eerste artikel: clans wisselen, privéberichten en verraad (punt 61). Getest op pc, gsm 390 en 360 breed (8 knoppen passen) en
+    liggend; een nieuwe speler krijgt oudere artikels niet als 'nieuw'.
+
+63. **Troepen ontslaan** (gevraagd: "mogelijkheid om je leger wat in te krimpen: ik wil een ram maken, maar mijn stad zit met
+    volle populatie"). Soldaten die thuis zijn ontslaan: hun plaats in de bevolking komt meteen vrij en ze geven 25% van hun kosten
+    terug (zoals afbreken). Knop **Troepen ontslaan** bij Leger thuis, kaartje **Ontslaan** in Mijn leger, en bij een eenheid die
+    niet meer past (bv. de ram) een knop "Troepen ontslaan om plaats te maken": het venster rekent uit of er genoeg plaats
+    vrijkomt. Niet tijdens een slag in je eigen stad. Nieuwsartikel nr. 2. Getest op pc, gsm en liggend.
+
+64. **Idee: belegering (een stad uithongeren)**: uitgewerkt in `docs/idee-belegering.md`, **nog niet gebouwd** (gevraagd:
+    "werk het idee uit, maar nog niet implementeren"). Wacht op de keuzes van de gebruiker (open vragen onderaan dat bestand).
+
+65. **Olifant en stormram in 3D** (gemeld: "de olifanten zien er grafisch echt niet oké uit, de ram ook niet; werk ze bij zodat
+    ze veel beter zijn vergeleken met de rest"). Ze waren nog oude 2D-tekeningen tussen 3D-troepen. Nu eigen 3D-modellen in dezelfde
+    stijl: oorlogsolifant met gerimpelde huid, kleed en kopkleed in teamkleur met goud, slagtanden met gouden punten, torentje met
+    boogschutter, mahout op de nek; loopt poot per poot, slurf zwaait; aanval = kop omlaag (stoot), dan kop en slurf omhoog.
+    Stormram: overdekt onderstel met spaakwielen die draaien, dak van huiden met touwen, schilden en vaandel in teamkleur, stam aan
+    kettingen met een ijzeren ramskop die naar achter zwaait en toeslaat. In de stad, in de veldslag (ook de oefenslag) en als
+    teken op de wereldkaart. Bekeken in modelbladen (alle 8 beelden) en in het spel. Kameel en strijdwagen zijn nog 2D.
+
+66. **Grotere gebouwen** (gevraagd: "sommige gebouwen 2x2 of zelfs 4x4 i.p.v. alles 1x1: belegwerkplaats, stal, academie,
+    gildehuis, kazerne, schietbaan, markt, bouwloods 2x2, monument 4x4; correct herontworpen; wie het gebouw al had, krijgt een
+    melding om het te herplaatsen, zonder bouwtijd of kosten"). `size` in `BUILDINGS`; `SIZE_V`/`GREW` in `rules.js`.
+    - Oude steden: `growBuildings` (in `ensureTerritory`, dus op server én browser) zet `s.szv`; elk vergroot gebouw dat op zijn
+      plek niet meer past, krijgt `b.rp` (= opnieuw plaatsen) en de stad `s.szm` (melding). Zo'n gebouw blijft werken (training,
+      bonus, punten), staat niet op de kaart (`isPlaced`, ook niet in `occupied`, slag, replay, aankleding) en kan niet verbeterd
+      worden tot het staat. Plaatsen = de gewone `/move` (`doMove` wist `rp`): gratis en meteen. Bots plaatsen zelf (`placeNear`).
+    - Browser: venster 'Gebouwen zijn groter geworden' (één keer per stad en toestel, `rvs-grew-<stad>`; komt terug na het
+      welkomstvenster), gouden knop `#rpPill` bovenaan de stad, kaart in het stadsoverzicht. Tik = `placeNext` → `startMove`
+      op de dichtste vrije plek; na 'Zet hier' meteen het volgende.
+    - 3D: hetzelfde gebouw (`xf`: geschaald en naar achter geschoven) op een erf (`BIG` in `models3d.js`: kazerne strobaarden
+      en wapenrekken, schietbaan doelen met schutters, stal paarden en drinkbak, markt kraampjes, belegwerkplaats een ram,
+      academie fontein en beelden, gildehuis binnenplaats met hijskraan, bouwloods muur in de steigers; monument een getrapt
+      plein met zuilen, beelden en vuurschalen), per niveau meer. `VERSION` 11. 2D-terugval opgeschaald (`bScale`, `artSize`).
+    - Nieuwsartikel nr. 4. Getest: `tests/sizes.test.js`, bots 14 speldagen (geen overlap), browser op pc, gsm en liggend.
+
+67. **Dorpelingen ontslaan** (gevraagd: "zorg dat je ook dorpelingen kan ontslaan om plek vrij te maken voor leger"). Het venster
+    **Ontslaan** (punt 63) toont nu soldaten én dorpelingen, per taak (zonder werk, voedsel, hout, steen, goud, vissers): `doDismiss(s,
+    units, vill)` in `sim.js`, `/dismiss` met `villagers`. Een kwart van de kosten terug, je houdt er altijd `DISMISS.minVillagers` (5)
+    over (alle dorpelingen, ook in je gebied), enkel wie thuis is. Het venster toont hoeveel je dorp per uur minder opbrengt. Knoppen:
+    **Dorpelingen ontslaan** in de kaart Dorpelingen (dorpelingen bovenaan), het kaartje Ontslaan in Mijn leger, en bij een
+    soldaat die niet meer past "Troepen of dorpelingen ontslaan om plaats te maken". Nieuwsartikel nr. 5. Getest: `tests/dismiss.test.js`
+    en in Chromium op pc, gsm en liggend.
+
+68. **Rustige stad** (gevraagd: "een knop om beweging in je stad uit te zetten om het spel soepeler te laten werken: geen
+    dorpelingen die rondlopen, geen troepen, molens bewegen niet, geen vlinders, eendjes, rook of wapperende vlaggen; wel de random
+    events houden; je moet het weer kunnen uitzetten"). Knop met een lopend mannetje rechts in de stad (onder dag/nacht), doorstreept
+    als het aan staat; per toestel onthouden. Ook stil: schapen, vogels, wolkenschaduwen, water, bomen, bootjes (aan de steiger),
+    vonken, stof en de bouwvakker. Blijven: vondsten, groepen in je gebied, gevechten, kamp en overvallen; je soldaten zie je als je
+    je leger kiest (lang indrukken). Gemeten (kleine stad, 14 dorpelingen, 20 soldaten): JS-tijd per beeld pc 1,3 → 0,9 ms, gsm
+    1,1 → 0,5 ms; in een grote stad meer. Nieuwsartikel nr. 6, uitleg in de hulp ('Loopt het spel traag?'). Getest op pc, gsm en liggend.
+
+69. **Karavanen: één per 8 uur naar dezelfde speler** (gevraagd: "stel een limiet in dat een speler maar 1 karavaan naar eenzelfde
+    speler kan sturen om de 8 uur"). `MARKET.tradeGapMs`; per ontvanger (speler-id) in `s.tradeAt` van de verzender, want marsen
+    worden bij aankomst gewist. Server weigert met klokuur van de volgende; een geweigerde karavaan kost niets. Het venster
+    Grondstoffen sturen, de wereldkaart en de markt tonen wanneer het weer kan. Bots volgen de regel: in een proef van 2 dagen
+    stuurde een gulle bot 24 karavanen (om de 2 u) zonder limiet en 6 (om de 8,00 u) met. Echte tijd, zoals `CLAN.switchMs`.
+    Nieuwsartikel nr. 7. Getest: `tests/trade.test.js` (echte routes, nepklok) en in Chromium op pc en gsm.
+
+70. **Haperen bij schuiven en zoomen op gsm** (gemeld met een video: "behoorlijk laggy, ook met alle beweging uit; inzoomen,
+    uitzoomen en bewegen voelt niet vlot"). Video (Android, 60 Hz opname): tijdens het bewegen ±40 bps, maar 24 haperingen > 40 ms
+    in 11 s, tot 270 ms. Oorzaken (gemeten met een uitgebouwde stad, Pixel 7-emulatie, CPU 4x, echte aanraakgebaren via CDP):
+    nieuwe scherpe grondstukken (200-360 ms per stuk van 512 px), scherpere 3D-versies die bij elke zoomstap aangevraagd werden
+    (werkers bezetten de snelle kernen), en het bakken van de wereldkaart in de eerste minuut (stappen tot 187 ms). Aangepakt:
+    kleinere stukken op aanraakschermen, geen nieuwe stukken tijdens een gebaar (daarna één per beeld), resolutie vast tijdens het
+    knijpen, terugval op de vorige resolutie, geen scherpe 3D-aanvragen tijdens een gebaar, wereldkaart pauzeert bij aanraken en
+    heeft kleinere stappen (max ±100 ms). Langste hapering tijdens het gebaar: schuiven 696 → 157 ms, inzoomen 417 → 123 ms,
+    uitzoomen 275 → 90 ms (proef-gsm 4x vertraagd, zonder GPU). Nieuwsartikel nr. 8. Nog niet op een echt Android-toestel
+    nagemeten: vraag de gebruiker om een nieuwe video. Zie CLAUDE.md › Snelheid.
+
+71. **Adelshof: waarom geen edelman? En Adelshof en monument mooier** (gevraagd: "waarom kan je in het edelhuis geen edelmannen
+    maken? Maak dit gebouw mooier, momenteel niet speciaal genoeg; hetzelfde voor het monument"). De code werkte (nagebootst in een
+    stad in het Kroontijdperk); de reden stond enkel als klein rood zinnetje. Nu een lijstje met vinkjes in het Adelshof
+    (`nobleNeeds`/`nobleNeedsHtml` in `ui.js`, iconen `check`/`cross`): Kroontijdperk, Adelshof af, geen edelman in opleiding,
+    plaats (1 per niveau, ook onderweg), 5 plaatsen in de bevolking (knop ontslaan) en grondstoffen (wat ontbreekt + hoe lang nog).
+    Adelshof opnieuw ontworpen als paleis met een gouden kroon; monument per volk een wereldwonder (zie CLAUDE.md › 3D).
+    `VERSION` 12. Nieuwsartikel nr. 9. Nagekeken met modelbladen (alle volkeren en niveaus) en in het spel op pc en gsm.
+
+72. **Gildehuis: hoe werkt het, en wat brengt de Kroontijd?** (gevraagd: "ik kan er niets maken in de 4e tijd en zie niet waarom;
+    het gebouw lijkt niet op de mocks; er zijn geen nieuwe gebouwen in het 5e tijdperk, wat zijn de voordelen?"). Het gildehuis was
+    altijd al passief (+3% van alles per niveau); het paneel zei dat niet. Nu een kaart **Werkt vanzelf** (`boostHtml`, ook voor de
+    molen) met de opbrengst per uur (stad met en zonder het gebouw), alle bonussen samen en wanneer het volgende niveau kan;
+    beschrijving en hulp aangepast. 'De mocks' = het getekende kaartje in het bouwmenu (stenen huis met trapgevel); het 3D-model was
+    op niveau 1 vakwerk met riet. Nu trapgevel + pannen vanaf niveau 1 (verschil per niveau nog 21-43%), `VERSION` 13.
+    De Kroontijd had wel nieuwe gebouwen (Adelshof, kathedraal), maar dat stond enkel in een klein zinnetje bij het stadscentrum en
+    als 'grijs' kaartje. Nu 'Nieuw in het …' (`unlocksHtml`: gebouwen/eenheden met plaatje + lijstje) en een label 'Kroontijd' op
+    gebouwen van een later tijdperk in het bouwmenu. Hulp: bouwgrond groeit tot en met het Gildentijdperk (niet in de Kroon).
+    Nieuwsartikel nr. 10. Nagekeken in het spel op pc, gsm en liggend, en met een modelblad (alle volkeren en niveaus).
+    Idee (nog niet gebouwd, de gebruiker beslist): het gildehuis een actieve functie geven.
+
+73. **Trouw, monument en priesters** (gevraagd: "hoe snel komt trouw terug? kan het monument helpen? wat doet een kathedraal? laat
+    die priesters maken die het leger moed geven, zodat het minder snel vlucht"). Monument +0,5 trouw/u per niveau (`loyalty` op
+    het gebouw, `loyaltyRegen` telt alle gebouwen). Nieuwe eenheid **priester** (zie §3 en CLAUDE.md): automatische slag (`faith`),
+    live slag (`blessTick`, `r.bl`, `aiFollow`), 3D/2D-figuur, kathedraalpaneel met uitleg (`priestHelpHtml`), oefenslag met 2
+    priesters per kant. Bots trainen (nog) geen priesters. Tests: geloof in de automatische slag, trainen, live slag (zegen, volgen,
+    nooit in de aanval, deterministisch), replay met priesters. Nieuwsartikel nr. 11. Nagekeken in het spel (kathedraal, oefenslag).
+
+74. **Katapult** (gevraagd: "naast een ram ook een katapult die van op afstand de muur kapotschiet, heel traag; eerst onderzoek in
+    de Academie, daarna nog een upgrade met brandende projectielen; de afstand is ook die van boogschutters op de muur en van torens
+    vlak achter de muur, afhankelijk van hun niveau"). Zie §3 en CLAUDE.md. Nieuwe onderzoekssoort Belegering (2 rijen), torenbereik per
+    niveau, 3D-model met schietbeweging, oefenslag met een katapult. Bots bouwen (nog) geen katapulten. Tests: onderzoek nodig,
+    automatische slag, live slag (van op afstand, terug geraakt, bres, vlammen, deterministisch), replay. Nieuwsartikel nr. 12.
+    Nagekeken in het spel (Academie, belegwerkplaats, oefenslag op pc en gsm).
+
+75. **Open veldslag** (gevraagd: "als je aangevallen wordt, kan je de aanvallers tegemoet gaan voor een open veldslag om je
+    grondstoffen te beschermen; win je, dan keren de overlevers per team naar huis; verlies je, dan kan de aanvaller beslissen verder te
+    gaan naar de stad met wat overblijft; troepen tegemoet sturen door op de troepen onderweg te klikken op de kaart"). Zie CLAUDE.md.
+    Keuzes: enkel je eigen troepen van thuis (geen edelman), enkel tegen een aanval op je eigen stad, één onderschepping per aanval;
+    de aanvaller stoot standaard door en kan daarna nog terugkeren (knop Terugkeren); bij beide offline automatisch. Gemeten in
+    proefslagen op het open veld: legers starten ±8-10 tegels uit elkaar, een slag duurt ±15-50 s. Bots gaan (nog) niemand tegemoet.
+    Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
+    replay. Nieuwsartikel nr. 13. Nagekeken in het spel (wereldkaart gsm en pc, venster, keuze, live slag, rapport, replay).
+    **Verkenningen tegemoet gaan** (gevraagd 5/12: "je kan verkenners tegemoet gaan met gewoon leger ook"; uitdrukkelijk **geen
+    nieuwsartikel**): dezelfde knop 'Tegemoet gaan' bij een vijandelijke verkenning op je eigen stad. Geen slag: `catchScouts` in
+    `battle.js` = elke soldaat vangt één verkenner (niet: edelman, priester, belegeringstuig; `INTERCEPT.noCatch`, `canCatch`).
+    Minstens evenveel vangers = allemaal gevangen; anders een deel (zoals `resolveScouting`) en de rest trekt verder (`fought = 1`),
+    waar verkenners in de stad ze nog kunnen vangen. De vangers keren ongedeerd terug; geen punten of buit. Rapport `scoutfield`
+    voor beide (de verkenner ziet niet welke troepen hem opwachtten). `scoutClash` in `game.js`.
+    Vangnet (ook voor aanvallen): komt een aanval/verkenning aan terwijl een onderschepping die eerder moest ontmoeten nog niet
+    verwerkt werd (bv. enkel de aanvaller peilde, `mine`-filter), dan eerst die ontmoeting (`resolveMarch`).
+    Het venster toont 'onbekend aantal verkenners' i.p.v. 'onbekende troepen'. Tests: `tests/marches.test.js`.
+
+76. **Spelers verwijderen** (gevraagd 29/11: "verwijder de spelers 'Johannes Paulus  II' en 'burcht van Matthyyy', ze spelen niet
+    meer; verwijder ook de clan waar ze in zaten"). `functions/lib/remove.js` (`removePlayers`): zoekt op naam van de speler of
+    van zijn stad (hoofdletters/spaties tellen niet; enkel echte spelers; meer dan één treffer = overslaan) en haalt de speler, zijn
+    stad, legers, gestationeerde troepen, rapporten, sessies, meldingen, uitnodigingen, privéberichten en slagen weg. Legers van
+    anderen naar zijn stad (of hem tegemoet) keren om met hun lading, troepen van anderen in zijn stad gaan naar huis (elk met een
+    rapport), zijn vazallen zijn vrij (`freeVassal` 'gone'), uit replays verdwijnt enkel zijn toegang. Een clan die zo leeg wordt,
+    verdwijnt (met chat en uitnodigingen); zitten er nog anderen in, dan blijft ze. Uitgevoerd als eenmalige opdracht
+    `remove-gestopt-1` in `ONE_OFF` (relocate.js, tot 6/12; `remove: [...]` naast `team`) door de cron-worker. Ook in `/admin.html`:
+    'Speler verwijderen' (`/admin/remove`). Controle zonder database: `/api/info` telt de spelers (14 vóór de opdracht).
+    Tests: `tests/remove.test.js`.
+
+77. **Eén muurring per stad, katapult van ver** (gevraagd 30/11: "spelers zetten 5 lagen muur om hun stad ondoordringbaar te maken;
+    zorg dat ze niet oneindig veel muren kunnen zetten, wel genoeg om hun dorp goed te omringen, scalend per stadhuisniveau; doe
+    simulaties per niveau; geen verschillende lagen; wie dit had, wordt vlot overgezet naar minder muren, hun muurniveau blijft;
+    en katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"). Zie §3 en CLAUDE.md.
+    - Simulatie (script in de scratchpad, 40 steden per niveau uitgebouwd door het botbrein en ook vrij verspreid): ring langs de rand
+      van de bouwgrond met hoeken = 44/52/60/68/68 (zonder hoeken 40/48/56/64/64); de kleinste ring rond alle gebouwen is altijd
+      korter (hooguit 25/46/54/62/64); met 12 loten 110-139 (±3-11 extra per lot). De bot-ring (ring 1 met hoeken, 52) past.
+    - Oude steden (`WALLS.v`, `trimWalls` in `ensureTerritory`): enkel de buitenste ring blijft (lagen weg; te lang = eerst de overbodige
+      hoeken, anders de volgende ring), poorten in die ring blijven, het muurniveau blijft, de rest wordt terugbetaald (muurstuk aan de
+      prijs van het huidige niveau, poort volledig). Een venster 'Je muren zijn aangepast' (één keer per stad en toestel, de eerste week)
+      en een regel in het muurpaneel. Proef: 5 lagen (215 stukken) → 68, +538 hout en +1610 steen.
+    - Katapult: zie §3. Replays met katapulten (40 willekeurige slagen): 0 fouten, geen eindvangnet (de verliezer laat zijn katapulten
+      vluchten in een replay, anders vallen ze nooit). Nieuwsartikel nr. 14. Tests: `tests/walls.test.js`, katapulttests in
+      `tests/game.test.js`. Nagekeken in de browser op pc, gsm en liggend (venster, teller op het muurkaartje, balk, paneel).
+
+78. **Meldingen bij een nieuw chatbericht** (gevraagd 30/11: "extra optie om meldingen te krijgen als er een chatbericht binnenkomt,
+    privé, openbaar en clan; standaard aan; uit te zetten zoals alle andere meldingen"). Zesde schakelaar 'Nieuw chatbericht' (één voor
+    de drie kanalen, zoals gevraagd), migratie `0015`. Versleutelen kost ±1,5 ms CPU per toestel (gemeten in Node) en een bericht aan
+    iedereen kan naar tientallen toestellen gaan: daarom markeert een bericht enkel de toestellen (`markChat`) en gaan de meldingen in
+    porties uit (`notifyChats`): 2 meteen na het bericht, 2 bij elke peiling en 3 per minuut in de cron. Gemeten (12 spelers, 24
+    toestellen): bericht ±3,5 ms, cronbeurt ±5 ms, peiling met 2 meldingen ±5,6 ms CPU. Wie meer berichten kreeg voor zijn melding
+    uitging, krijgt er één ('+2 andere nieuwe berichten'); wie sinds het bericht het spel open had (`last_seen`), krijgt er geen; de gsm
+    toont niets als het spel in beeld is en het spel ruimt een chatmelding op zodra je het opent. Tik = dat gesprek openen. Bij een
+    bericht aan iedereen in een grote groep kan de laatste melding een paar minuten later komen. Nieuwsartikel nr. 15.
+    Tests: `meldingen: chatberichten …` en `inhoud van een chatmelding` in `tests/game.test.js`. Nagekeken in de browser (pc en gsm).
+
+79. **Terugroepen, verborgen legers en wat je troepen na een open veldslag kunnen vertellen** (gevraagd 30/11: "als niemand van het leger
+    dat tegemoet gaat het overleeft en het verliep automatisch, geen rapport over welk leger er onderweg is; manueel zie je het leger, vlucht je
+    (terugtrekken), dan een rapport met wat vraagtekens; volledig vernietigd = geen rapport over dat leger. De verdediger ziet enkel 'troepen'
+    onderweg, niet welke (nu is een ram zichtbaar op het pad); enkel bij aanvallen van bondgenoten zie je wat er gestuurd wordt. Opgestuurde
+    troepen kunnen cancellen en terug naar huis brengen"). Zie CLAUDE.md (open veldslag, terugroepen).
+    - De samenstelling van een vijandelijk leger werd al sinds 21/11 niet naar de verdediger (of zijn clan) gestuurd: nagekeken met de echte
+      routes en in de browser (de verdediger ziet twee soldaten met een vlag en 'onbekende troepen', de aanvaller en zijn clan zien de ram).
+      Waarschijnlijk zag de gebruiker zijn eigen aanval. Nu vastgelegd in een test.
+    - Rapport van wie tegemoet ging: gewonnen = alles; verloren maar overlevenden (gevlucht, teruggetrokken of taaie hoplieten) = vluchtige
+      blik; niemand terug = niets (ook geen replay). Nieuw: in een zelf bestuurde open veldslag kan ook de verdediger zich terugtrekken.
+    - Terugroepen: aanval, verkenning, versterking en tegemoet; karavanen niet (die tellen voor de limiet van 8 uur).
+    - Tests: `tests/marches.test.js`. Nagekeken in de browser (wereldkaart vanuit aanvaller, verdediger en clanlid; beide rapporten).
+      Nieuwsartikel nr. 16.
+80. **Database naar West-Europa** (gevraagd 1/12: "de database staat in Oost-Amerika (ENAM), we spelen allemaal vanuit België:
+    heeft dat impact?" en daarna "kan je ze zonder impact verhuizen naar West-Europa?").
+    - Waarom: Pages Functions draaien in het datacenter bij de speler (Brussel/Amsterdam), elke D1-vraag ging over de oceaan
+      (±80–100 ms). `/state` doet ±12 vragen na elkaar (±1 s), `/battle` 4–5 (±0,45 s, terwijl de server maar 0,7 s marge
+      heeft voor bevelen in een live slag). In West-Europa: enkele ms per vraag.
+    - Een D1-database kan niet van regio veranderen: `scripts/d1-move.sh` (gebruikt door `deploy.sh`) maakt `rijken-db-eu` in
+      `weur`, zet de oude in onderhoud (`world.maintenance`, migratie 0016: server 503, cron doet niets), exporteert, importeert,
+      telt elke tabel na, publiceert met de nieuwe en laat de oude als reservekopie (`config.verhuisd_naar`). Enkel als er geen
+      slag loopt; anders uitgesteld tot een volgende deploy. Eerst wachtte het ook tot
+      niemand speelde en er geen aanval op komst was; de gebruiker vroeg daarna "start nu, ook als er gespeeld wordt" en "laat
+      aanvallen je niet tegenhouden: pauzeer ze tijdelijk, timers gaan kort op pauze". Daarom `reopen`: bij het heropenen (van
+      de nieuwe na het publiceren, of van de oude in het vangnet) schuiven vertrek en aankomst van alle legers onderweg
+      (`status` out/back, nog niet aangekomen bij het begin) op met de duur van het onderhoud (begin in `config.verhuis_pauze`,
+      reist mee in de kopie; één vraag met EXISTS, dus opnieuw proberen schuift niet dubbel). Daarna (2 x uitgesteld door een
+      overval) ook "laat de overvallen pauzeren": een lopende overval (`terr.camp.raid.start/at`, niet als de speler ze zelf
+      uitvecht = een slag), anders de volgende (`terr.camp.next`), en `towns.raid_at` schuiven mee (json_set, version + 1).
+      Bouwen, trainen en grondstoffen lopen gewoon door. Mislukt er iets vóór het publiceren, dan gaat de oude weer open (getest met een nagebootste
+      wrangler: verhuis, uitstel, mislukte export/import/publicatie en een nieuwe installatie).
+    - Tests: `tests/maintenance.test.js`. In de browser nagekeken: opstarten tijdens onderhoud = melding op het aanmeldscherm,
+      na 20 s herladen; in het spel één melding.
+    - Eerste echte poging (1/12 12:45) mislukte: wrangler zocht 'rijken-db-eu' eerst in wrangler.toml, waar tijdens de deploy
+      nog de nul-id staat, en importeerde dus naar database 00000000-…. Het vangnet zette de oude na ±28 s weer open. Nu
+      gebruikt d1-move.sh een lege configuratie (`--config`), zodat elke naam bij Cloudflare opgezocht wordt. Les: de
+      nagebootste wrangler moet namen zoeken zoals de echte (eerst in de configuratie, met een vers wrangler.toml per deploy).
+    - Tweede poging (12:57): import gelukt, daarna mislukte het natellen zonder zichtbare fout (d1q slokte de JSON-fout van
+      wrangler op). Nu toont d1q de fout en herhaalt het een vraag tot 4 keer (5 s pauze). Derde poging (13:23) toonde de
+      oorzaak: "too many terms in compound SELECT" (de telvraag had 19 x UNION ALL; D1 laat er maar een paar toe, gewone
+      SQLite 500). Nu één SELECT met een subvraag per tabel. Les: test SQL voor D1 met `wrangler d1 execute DB --local`
+      (zelfde runtime en limieten), niet enkel met node:sqlite. Valkuil: een kale `return` in een functie die in een trap
+      loopt, geeft de status van vóór de trap terug (daarom `return $?` in d1q).
+    - **Gelukt op 1/12 om 15:11** (vijfde echte poging): `rijken-db-eu` in regio WEUR, 18 tabellen / 1551 rijen nageteld,
+      45 s onderhoud, 13 legers + 1 lopende en 13 geplande overvallen opgeschoven, 5 spelers online. De meldingen-worker hangt
+      aan `rijken-db-eu`. `rijken-db` (Oost-Amerika) blijft als reservekopie in onderhoud (`config.verhuisd_naar`) en mag weg
+      in het Cloudflare-dashboard. Nieuwsartikel nr. 17.
+81. **Veiligheidscontrole van de app en de code** (gevraagd 1/12: een speler had na de APK "Chrome surft niet meer, rare
+    downloads, batterij leeg"). Bevindingen: de APK op de site = die in git, en een nieuwe build uit de broncode geeft
+    byte voor byte dezelfde inhoud (enkel de handtekening verschilt); enige toestemming = meldingen (zelfs geen internet),
+    enkel Google-bibliotheken (androidbrowserhelper/androidx) + `DelegationService`; geen native code. Live site = git (alle
+    bestanden). Geen eval, externe scripts of downloads in de code; `sw.js` heeft geen fetch-handler. XSS-proef met
+    kwaadaardige stads-/clannamen en chatberichten: alles als gewone tekst. Toegevoegd: `public/_headers` (CSP e.d.),
+    `tests/apk.test.js` (handtekening + vingerafdruk), `tests/headers.test.js`, stadsnaam zonder `<>`, geen vast
+    sleutelwachtwoord meer in `android/`, hulptekst "zet onbekende apps installeren daarna weer uit".
+
+82. **Vechten op de muur, winnen, kiezen zoals in de stad, wiki met gebouwen** (gevraagd 2/12: "duidelijker wanneer troepen
+    op een muur staan; zonder bres kan de aanvaller niet aan de troepen op de muur, na een bres kan voetvolk (enkel wat 2 benen
+    heeft) op de muur; gewonnen zodra het leger dood is, torens slopen niet nodig, voor elke aanval; troepen kiezen zoals in
+    de stad met een Klaar-knop; wiki met alle gebouwen").
+    - Tekenen (`siegeview.js`): de muur is maar 0,18 tegel breed, maar soldaten stonden 0,18 naast het midden en zweefden
+      dus vóór of achter de muur. Nu: `drawPos` tekent wie op de muur staat midden op de weergang (`wallSpot`, langs de
+      richting van de muur), `clipMerlons` laat de voorste kantelen van het muurbeeld vóór zijn voeten (gaten in het
+      knipgebied, maten van `wallScene`), een smalle streep in teamkleur op de weergang, diepte +0,8 i.p.v. +1,9; op een
+      palissade (niveau 1-2) `PAL_DROP` lager en enkel boven de lijn van de palen. `zSmooth`: zichtbaar op- en afklimmen.
+      Tikken (`pick`) gebruikt dezelfde plek.
+    - Regels (`fieldbattle.js`): muurtegels zijn ook voor de aanvaller `p0 = 3`; `canStep` geldt voor beide kanten (op de
+      muur enkel van binnenuit, nooit naar buiten springen); A* telt de muur ×3 voor de aanvaller (enkel als het doel erop
+      staat). `canHit`: wie op de muur staat, haal je enkel als je `climbs` en in hetzelfde gebied (label) zit; `fightUnit`
+      klimt eerst naar boven (vroeger sloeg de aanvaller van onderaan de muur, `wallFoot` is weg). `onWall`, `cover`,
+      `shove` en het vallen bij een gesloopt muurstuk gelden voor beide kanten. Yabusame kreeg `mount: true`.
+      Simulatie oefendorp (8 richtingen, computer tegen computer): 1 van 8 gewonnen (oud 0 van 8, waarvan 2 tot de 10
+      minuten vastliepen met schutters op de muur die niemand bereikte).
+    - Winnen: `judge`/`judgeFate` zonder de torenvoorwaarde zodra de verdediger een leger had (`st.d0`).
+    - Kiezen (`battleview.js`): de keuze is nu een set soldaten (`selU`), de regimenten (`sel`) volgen daaruit (`syncSel`,
+      ook na een splitsing). `giveOrder` splitst wie apart van zijn regiment gekozen werd (`splitRegs`, niet bij een
+      formatie). Met troepen gekozen moet je preciezer op een eigen soldaat tikken (14 px gsm, 10 px muis), anders is het
+      een bevel. Waarschuwing bij een bevel op muurtroepen met enkel ruiters/belegeringstuig, of zonder bres.
+    - Wiki: in de Hulp een kaartje per gebouw (`buildingWiki` in `ui.js`, getallen uit `rules.js`), knop bovenaan (`helpJump`).
+    - Tests in `tests/game.test.js` (muur, winst, splitsen + determinisme); twee oude tests kozen één soldaat om het hele
+      regiment te bewegen en kiezen nu het hele regiment. Nagekeken in de browser op pc, gsm en liggend. Nieuwsartikel nr. 18.
+
+83. **Bevelen worden gevolgd** (gemeld 2/12: "ruiters die ik naar troepen achteraan stuur, vallen onderweg andere troepen aan;
+    blijf ik op de troepen achteraan klikken, dan blijven ze doen wat ze doen"). Oorzaak: onderweg sloeg elke soldaat wie binnen
+    `FB.melee` kwam (tak C in `actUnit`), `pickFoe` verkoos wie vlak naast hem stond, schutters schoten zonder doelwit binnen bereik
+    op eender wie, een lopend regiment bleef 'vastgepind' staan, en een nieuw bevel liet het oude doelwit (`u.tg`) niet los.
+    Nu: een bevel van de speler (`giveOrder`: lopen, vijand, muur; niet Stormloop of Halt) zet `r.po = 1` en wist `u.tg` van zijn
+    soldaten. Zolang `po` (en niet `hold`): geen tak C, aan een muur geen verweer, `pickFoe`/`shoot` enkel het doelregiment, niet
+    vastgepind. `resetReg` wist `po`; aangekomen of doelwit verslagen = bevel klaar (weer vrij vechten). Achter een muur: eerst
+    een bres, daarna terug naar het doelwit (`r.atr`). De computer (en replays) geven geen `giveOrder`: computer tegen computer
+    blijft exact gelijk (oefendorp, 8 richtingen, zelfde uitkomst). Proef: 8 ruiters op schutters achter 12 speerdragers: vroeger
+    96 slagen op speerdragers en 0 op schutters, nu 0 en 100 (schutters na 29 s verslagen). Test in `tests/game.test.js`.
+84. **Vazallen haalbaar en lonend** (gevraagd 3/12: "hoe moeilijk is het in de praktijk om iemand vazal te maken? … laten we hier
+    wat aan aanpassen"). Berekend: met 4 treffers van −25 nodig en max. 3 edelmannen (ook onderweg) moesten ze heen en terug
+    (snelheid 6 tegels/u); tegen 7,5 trouw/u (monument 5 + kathedraal 3) lukte het vanaf ±27 tegels **nooit** (clans liggen ±13/25/35
+    tegels uit elkaar), en het leverde weinig op (3 dagen × 20%, vrijkopen voor 5000 per grondstof). Gevraagde regels: vazal geeft
+    **50%** van de productie, **geen losgeld en geen einde** (enkel bevrijd als een clanlid van de vazal de heer verslaat), een vazal
+    valt ook de **clan van zijn heer** niet aan, de **eerste edelman op volle trouw −50**, daarna **−30** (Adelshof 1–2) of **−35**
+    (Adelshof 3), Adelshof 1 = **2** edelmannen, 2+ = **3**, en **wie de trouw op 0 brengt** wordt heer. Gevolg: met Adelshof 2 en
+    3 levende edelmannen is een stad in **één** gewonnen aanval vazal, op elke afstand (in de automatische slag overleven alle 3
+    als aanval ≥ 3,3× verdediging, 2 van de 3 vanaf ±1,6×; of eerst een 'schoonveeg' en vlak erna de edelmannen). Kost: Adelshof 1+2
+    95.000 en 21 u bouwen + 3 edelmannen 57.000 = ±152.000; opbrengst ±25.000 per dag per vazal (een stad in de Kroon produceert
+    ±2.000–2.250/u, gemeten met het botbrein), dus terugverdiend in ±6 dagen (2 vazallen: ±3). Monument en kathedraal helpen
+    daardoor nog amper tegen een goed voorbereide aanval (enkel tegen losse edelmannen). Oude vazallen houden hun einddatum
+    (`until` > 0). Code: `LOYALTY.first`/`hit`, `nobleHit`, `BUILDINGS.court.nobles`, `applyNobles`, `vassalTies`, `isVassal`;
+    `/vassal/ransom` is weg. Tests in `tests/game.test.js` (trouw per edelman, wie als laatste komt wint, 50% schatting, geen einde,
+    geen aanval op de clan van de heer, bevrijding, in één aanval vazal).
+
+85. **Koning van de Heuvel** (gevraagd 3/12, met de keuzes van de gebruiker: Wachters groeien zeer traag terug, eerste heuvelstad
+    3/12 om 17u, daarna telkens 1 uur ertussen met een aftelling, goede spreiding over de kaart, overlevers blijven in de stad, 24 echte
+    uren, zonder monument gaat de relikwie verloren en komt er een extra heuvelstad, stelen = alles meenemen maar enkel met een eigen
+    monument, verplaatsen enkel naar een clanlid met monument met 2 u vooraf de melding 'speler x bereidt zich voor…', bots doen mee,
+    één aanval per 15 minuten zonder conflicten bij gelijktijdige verzoeken, verdediging volledig maximaal). Zie §3 en CLAUDE.md.
+    - Server `functions/lib/hill.js` + migratie `0017`; browser: kaart (burcht met kroon, gouden glinstering bij steden met een
+      relikwie, reizende relikwie), paneel, balk bovenaan (aftelling / koning en resterende tijd), relikwieën in het stadsoverzicht en
+      het monument, ranglijst 'Koning van de Heuvel', eindscherm, schakelaar 'Koning van de Heuvel' bij de meldingen.
+    - Bots (`botHill`): vallen aan als ze alleen of met de clan (in golven) winnen, nemen een lege stad in, versterken de stad van hun clan;
+      steden met een relikwie zijn een geliefd doelwit voor een bot met een monument.
+    - Nieuwsartikel nr. 22 met een **uitlegfilmpje** (`public/media/koning-van-de-heuvel.mp4`, ±2,5 min, ook de nieuwe vazalregels).
+      Gemaakt met de echte wereldkaart (`WorldView`) en Nederlandse kaartjes in een tijdelijke pagina (`_film.html`/`_film.js`, niet in git),
+      beeld per beeld met Playwright (24 bps, `toDataURL`) en `ffmpeg -c:v libx264 -crf … -movflags +faststart`.
+    - Tests: `tests/hill.test.js` (heuvelstad, spreiding, wachtrij ook bij gelijktijdige verzoeken, veroveren, versterken, 24 uur,
+      relikwie, vazal, verplaatsen, stelen, winnen, herstel, bots). Nagekeken in de browser op pc, gsm en liggend.
+
+86. **Vazal weer vrij na 3 dagen** (gevraagd 3/12, kort na punt 84: "een vazal komt vanzelf vrij na 3 dagen"). `VASSAL.ms` (echte tijd)
+    is terug: `applyNobles` zet `until = t + VASSAL.ms`, `processVassals` zet de vazal op die tijd vrij (`freeVassal` 'time', met de
+    gewone bescherming van 24 u). Bevrijden door een clanlid blijft, vrijkopen niet. Migratie `0018` gaf wie sinds punt 84 vazal werd
+    (until = 0) een einddatum: `since` + 3 dagen. Het uitlegfilmpje (punt 85) zegt het nu ook zo (twee ondertitels opnieuw gerenderd).
+    Nieuwsartikel nr. 23. Tests in `tests/game.test.js` (na 2 dagen nog vazal, bevrijding door een clanlid, na 3 dagen vanzelf vrij).
+
+87. **Kroonheuvel voor iedereen zichtbaar, voetvolk op de muur** (gevraagd 3/12, kort na de eerste heuvelstad: "een speler ziet de
+    Kroonheuvel niet (stadhuis 3, geen monument); voetvolk mag vanop een muur niet vechten met wie beneden staat, enkel schutters";
+    uitdrukkelijk **geen nieuwsartikel**).
+    - Nagekeken: de heuvelstad hangt niet af van tijdperk of monument (API, balk bovenaan, kaart, paneel: pc, gsm, liggend).
+      Wel: wie het spel openliet van vóór de update van 3/12 (±11u40) draaide nog code zonder heuvelstad, en het spel laadde
+      nooit vanzelf opnieuw. Nu: `version.txt` + `checkBuild` (latere updates) en 401 op `/state` zonder `?v=` (de oude peiling
+      herlaadt daarop meteen). Zie §6. Test in `tests/hill.test.js`.
+    - Muur: `offLevel(u, e)` (voetvolk op de muur, vijand beneden): `canHit` enkel als hij bereikbaar is, `fightUnit` laat hem
+      eerst afdalen (zoals `up` voor wie naar boven moet), op hun plek (`pickEnemy` met `keepLevel`) kiezen ze enkel vijanden
+      op de muur. Test in `tests/game.test.js`.
+    - Een nieuwe wereld (`/admin/reset`) krijgt meteen `hill_next` = start + 10 dagen: twee tests (meldingen, chat) faalden sinds
+      17u omdat een teruggezette wereld (`start_at` < `HILL.kickoff`) meteen een heuvelstad kreeg.
+88. **Sterkere bots** (gevraagd 3/12: "maak de bots terug wat sterker want ze lopen nu wel ver achter"). Simulatie van het
+    botbrein (zonder doelscore, 14 speldagen, scripts in de scratchpad): ze zaten dagen stil tijdens het sparen, hadden altijd
+    hout tekort terwijl voedsel zich opstapelde (tot 52.000) en bouwden nooit een monument (geen 4x4-plek: de stad is vol en
+    bots kochten nooit grond). Score na 14 dagen ±7.000 (tijdperk 5 op dag 11,5).
+    - `botbrain.js`: dorpelingen ook naar de voorraad verdelen (wat zich opstapelt minder, wat op is meer; `weights`), zonder doel
+      het overschot op de markt ruilen (`dump`), tijdens het sparen enkel uitgeven wat boven het doel ligt met één bouwer vrij
+      (`spare`, `HOLD`), bouwloods meteen in tijdperk 4, meer dorpelingen (`VILL_GOAL` 70/100/130 in tijdperk 3/4/5).
+    - Monument als doel (`monGoal`): in tijdperk 4 eerst niveau 1, dan het tijdperk, in tijdperk 5 telkens het volgende niveau.
+      Geen plaats → `buyLand`: een lot (of twee: het tweede volgt later) waarna het past, dichtst bij het centrum, met één raster
+      van tegels (geen `checkBuyLot`/`canPlaceAt` per plek; ±2-5 ms, één of twee keer per bot). Past het nergens: 12 speluren
+      niet opnieuw (`s.bot.land`). `spotFor` werkt nu ook met loten en rekent eerst één raster vrije tegels (mediaan ±0,3 ms per
+      beslissing in een volle stad).
+    - Doelen (`BOT_TIERS`): zwak 0,85, gemiddeld 1,1, sterk max(1,3 x mediaan, 1,05 x de beste). Inhalen (`catchUpBoost`/`catchUp`
+      in `bots.js`): onder 85% van zijn doel verzamelt een bot tot (1 + f) keer zoveel, f = 0,85 x doel / score - 1, hooguit 1.
+    - Resultaat (zonder doelscore): score dag 14 ±11.900, dag 16 ±15.100 (monument niveau 3), tijdperk 5 op dag 12,5.
+      Test in `tests/game.test.js` (monument met grond, inhalen, doelen). Nieuwsartikel nr. 24.
+89. **Niemand ziet hoeveel troepen er in de heuvelstad zitten** (gevraagd 3/12: "boven het Kroondorp staat hoeveel troepen er in
+    zitten (700). Haal dit weg. Niemand mag de actuele status weten van wat er nog in het dorp zit"). `hillInfo` stuurt geen `guards`
+    meer (ook niet in de API); kaartlabel, kaartje en paneel zeggen enkel 'De Wachters'. Blijft: de clan van de koning ziet zijn eigen
+    garnizoen (`garrison`, `mine`), verkennen geeft een momentopname zoals bij elke stad, en een slag toont de legers. Geen
+    nieuwsartikel (kleine wijziging). Test in `tests/hill.test.js`.
+90. **Training annuleren** (gevraagd 4/12: "zorg dat je troepen die bezig zijn met aan te maken, ook nog kunt cancellen").
+    In de kaart Training (stadsoverzicht en gebouwpaneel) heeft elke opdracht een knop **−1** (bij meer dan één) en een rood kruisje
+    (alles wat nog moet komen). `doCancelTrain` in `sim.js`, route `/train/cancel` (`key`, `id`, `n`). Elke opdracht krijgt bij
+    `doTrain` een nummer (`it.id`, teller `s.qid`), zodat de juiste geannuleerd wordt ook als de rij intussen opschoof; oudere
+    opdrachten zonder nummer gaan via plaats in de rij + soort. −1 haalt de laatste uit de opdracht (wie nu getraind wordt, loopt
+    door); alles annuleren van de opdracht vooraan laat de volgende meteen beginnen. Wie al klaar is, blijft. Alle kosten terug
+    (`TRAIN_CANCEL` in `rules.js`). Let op: zo kan je grondstoffen even 'parkeren' voor plunderaars (enkel zoveel als er plaats is
+    in je bevolking); verlaag `refund` als dat misbruikt wordt. Geen nieuwsartikel. Test in `tests/traincancel.test.js`.
+91. **Heuvelstad met 400 bevolking aan Wachters** (gevraagd 4/12: "pas de bezetting van Kroonheuvel aan vanaf nu voor nieuwe
+    Kroonheuvel, het is te moeilijk nu. Vanaf nu 400 troepen. Dit is een vol leger met stadhuis level 5. Deel de update met
+    iedereen"; meteen daarna verduidelijkt: "ik bedoel 400 capaciteit, niet per se 400 units. Dit is voor nieuwe heuvelsteden,
+    maar ook diegene die nu reeds bestaat wordt hier naar verzwakt").
+    - `HILL.garrison` = **400 bevolking** (de helft van vroeger: 95 speer, 80 zwaard, 120 boog, 30 ridder, 20 ruiter, 5 priester
+      = 350 troepen; ridders en ruiters tellen 2). Een volle stad (tijdperk 5, 14 huizen niveau 5) heeft 400 bevolking.
+    - Elke heuvelstad bewaart haar begin in `hills.bot_start` (migratie `0019`). Migratie `0020` gaf de actieve heuvelstad het
+      nieuwe garnizoen als begin: `botUnitsAt` houdt elke soort op hooguit dat begin, dus de Wachters vallen meteen terug
+      (wie al sneuvelde, blijft weg en groeit traag terug). Afgelopen rondes blijven ongewijzigd.
+    - `hillInfo` stuurt `start` = de bevolking bij het begin (`unitsPop`, niet hoeveel er nog zijn); paneel en hulp tonen dat.
+    - Nieuwsartikel nr. 26 (vervangt nr. 25, dat ±10 minuten online stond met '400 troepen, enkel nieuwe heuvelsteden'; het
+      nieuwe nummer zorgt dat wie 25 al las, het opnieuw als nieuw ziet). Tests in `tests/hill.test.js`.
+
+92. **Adelshof 's nachts geen gele vlek meer** (gemeld 4/12 met een schermafbeelding: "Adelshof trekt op niets?"). Elk raam van een
+    3D-gebouw krijgt 's nachts een gloed (`drawNightLights` in `town.js`, `'lighter'`: ze tellen op). Het Adelshof heeft 19-23 ramen op
+    één tegel (een huis hooguit 8), dus de hele gevel werd fel geel. Nu samen hooguit `NIGHT_WIN` (6) ramen gloed per tegel grondvlak;
+    overdag verandert niets. Nagekeken op gsm (Pixel 7) bij nacht, niveau 1-3. Geen nieuwsartikel (kleine bugfix).
+93. **Automatische slag nagekeken** (gevraagd 5/12: "ga na of de automatische veldslag correct en eerlijk verloopt, kwestie dat het
+    leger doet wat het moet doen voor een logische en eerlijke uitkomst"). Gevonden en opgelost:
+    - **Verlaten live slag** (niemand kijkt 30 s): de rest werd uitgerekend zonder muur, torens, dorpelingen, smidse of onderzoek, dus
+      in het voordeel van de aanvaller (een verdediger die zijn browser sloot, kon zo verliezen wat hij automatisch won). Nu met
+      dezelfde verdediging als de automatische slag (`override.build(groups, ctx)`, `restCtx`: bres = muur open 30%, gesloopte torens
+      tellen niet). Ook bij de heuvelstad, een open veldslag en een overval (`restCtx(raidDefense(s), state)`, binnen `mutateTown`).
+    - **Overval automatisch** (`raidAuto`): het onderzoek van de stad telde niet (in de live slag wel). Nu `raidDefense(s)`.
+    - **Roverskamp automatisch**: het onderzoek van de aanvaller telde niet (in de live slag wel). Nu `attTech`.
+    - **Computer als aanvaller** (`aiAttack`, ook in replays): (1) na een bres reden rammen tussen de verdedigers door naar het plein,
+      lokten zo de verdedigers weg en lieten de aanvaller winnen met een lokaas; nu blijven ze bij de muur zolang er verdedigers zijn.
+      (2) Wie op de bres wacht, stond op 3 tegels van de muur, binnen bereik van schutters en torens, en werd stilstaand
+      neergeschoten; nu zo dicht mogelijk maar buiten bereik (`standoff`), ruiters mee op de flanken. (3) Een uitval van de
+      verdediger bij de rammen werd genegeerd; nu valt wie wacht hen aan (`sallyReg`, het midden van het regiment buiten de muur).
+      (4) Replay: na de verliezen van de winnaar mikt hij op wie nog moet sneuvelen (`fateSkip` andersom), anders bleven rammen
+      die moesten vallen soms tot het laatste vangnet staan.
+    - Gemeten (scratch-scripts, 120 willekeurige slagen, computer tegen computer vs `resolveBattle`): zelfde winnaar in 85%
+      (kamp 85%, open veld 100%, lege stad 100%, houten muur 82%, stenen muur 74%). Waar ze verschillen, is de automatische slag
+      bijna altijd **strenger voor de aanvaller** van een ommuurde stad: bij muur 5 + 2 torens is ±1,6-2× de verdediging nodig,
+      live ±0,7-1,2×. Niet aangepast (balans = keuze van de gebruiker; raakt ook hoe vaak bots plunderen), wel gemeld.
+    - Replays (2 × 250 willekeurige): 0 fouten, 0 keer het laatste vangnet.
+    - Nieuwsartikel nr. 27. Tests in `tests/autobattle.test.js`.
+
+94. **Eigenschappen van de elite ook in de live slag** (gevraagd 5/12: "waarom zijn de speciale eigenschappen enkel toegepast bij
+    automatische gevechten? Moet ook bij manuele werken"). Sterkte in `ELITE` (rules.js), alles in `fieldbattle.js`, dus ook voor
+    de computer, open veldslagen, overvallen en replays (die blijven exact: `st.fate`):
+    - `bonus`: de aanval zat al in `hitDamage`; nu ook het verdedigende deel: pantser × (1 + `ELITE.def` × bonus) tegen die soort
+      (`eliteArm`; `hitDamage(ka, kb, mult, arm)`).
+    - `tough` (hopliet, onsterfelijke): in `battleOutcome` blijkt `tough` × de gesneuvelden enkel gewond (zoals `survivors` in
+      battle.js: de winnaar verandert niet, de verliezen wel); niet in een replay.
+    - `defMult` (leeuwenwacht) als verdediger (kant 1): pantser, schade en moed × 1,5.
+    - `fear` (olifant): `fearTick` zet `r.fear` (0,3) op vijandelijke regimenten binnen `ELITE.aura` (4) tegels van een levende
+      olifant, niet als ze gezegend zijn (`r.bl`): pantser × (1 − fear), moedverlies × `ELITE.mo`. Rood bolletje bij het vaandel
+      (`siegeview.js`), 'bang voor een olifant' op het kaartje. Let op: `r.fr` bestond al (replay: begin van de vlucht).
+    - `walls` (stenenwerper): muurschade per seconde = 2 × die van een ram (`asRams`; de katapult houdt `CATAPULT.wall`).
+    - Gemeten (kritieke legergrootte, computer tegen computer): leeuwenwacht open veld live +31% (automatisch +43%), in een stad
+      met muur 2 live 1,0 → 1,8 (automatisch 1,4 → 1,9); kameel tegen ruiters live 1,2 → 1,6 (automatisch 1,2 → 1,7); olifanten
+      ±+15% (automatisch ±+20%); hopliet verliest live en automatisch ±40% minder. Replays 2 × 250: 0 fouten, 0 vangnet.
+      Overeenkomst automatisch/live 86%. `FB.v` = 4. Nieuwsartikel nr. 28. Tests in `tests/elite.test.js`.
+95. **Belegering: kansen voor de aanvaller** (gevraagd 6/12: "als aanvaller bijna onmogelijk te winnen; 100+ boogschutters houden
+    je leger weg van de muur; 300 verloren, 20 gedood"). Eerst geanalyseerd (scratch-scripts, computer tegen computer en
+    'zelf besturen'): de computer won wel met een stormloop, maar een speler die zijn voetvolk op de schutters op de muur afstuurde
+    of een bres liet slaan, bleef onder de muur staan en werd 10 minuten lang neergeschoten (300 → 10). Gebouwd:
+    - **Schutters op de muur** (eender welk type): geen extra bereik meer (`reachOf`: 4,4, taxusboog 5,4) en schade × `FB.wallShot`
+      (0,7; was ×1,15). Ze blijven gedekt (`FB.wallCover` 0,5). De katapult schiet op soldaten `CATAPULT.men` (6) ver.
+    - **Plaats op de muur**: `FB.wallCap` = 4 soldaten per muurtegel en 2 figuren (twee plekjes). Een figuur die voor meer soldaten
+      staat (groot leger), neemt ook de muurtegels ernaast in (`spill`, langs `wallRun`). `wallRoom` telt wie er al staat,
+      `wallSpot` zoekt een plek, `putOnWall` zet een regiment erop en splitst wie niet past af (`splitRegs`) om achter de muur te
+      staan. Bij de opstelling (`deployDefense`) enkel de voorste 60% van de muur; de rest van de schutters ±2,6 tegels achter
+      de muur. `setHome` zet een formatie nooit op de weergang (enkel `putOnWall` doet dat). Gekozen op 4: bij 186 schutters
+      (7 per figuur) staan er ±130 op de voorste 60% van een ring van 60 tegels, maar rond één aanvalspunt hooguit ±35 (vroeger ±120).
+    - **Niet stilstaan onder vuur** (`underFire`, enkel als `!st.ai[side]`, nooit in een replay): `hit` onthoudt per regiment de
+      laatste treffer van een schutter (`r.uf`, `r.ush`); wie stilstaat (`hold`, of `attack` op een vijand waar het niet bij kan),
+      geen man-tegen-man heeft (3 s) en `FB.fireMs` (5 s) beschoten wordt (`r.uq` = begin), valt de schutter aan als het erbij
+      kan (de verdediger enkel binnen zijn muren), anders (voetvolk van de aanvaller) `breachWall` naar de dichtste muur/poort met
+      `chg` 1 (daarna stormloop, of terug naar het doelwit `atr`), anders `retreatFrom`: weg van alle schutters in de buurt tot
+      buiten hun bereik, aan dezelfde kant van de muur. Voetvolk en ruiters (ruiters slaan geen bres); niet wie op de muur staat.
+    - **Schilddak** (`FORMS.roof`, `UNITS[k].shield` voor speerdrager, zwaardvechter, hopliet, leeuwenwacht, onsterfelijke,
+      peltast): pijlen/stenen/torens × 0,25, tempo × 0,55, schade × 0,6 (ook de werpsperen van de peltast), flank × 0,5, dicht
+      blok. Toets 6, icoon `froof`. De figuur houdt zijn eigen schild boven het hoofd (zie nr. 97).
+    - **Belegeringstuig los**: in `createBattle` krijgt elke ram/katapult/stenenwerper een eigen figuur (n = 1) en regiment, tot
+      `FB.siegeSolo` (16) per kant; de rest van het leger wordt geschaald over de overige figuren. De oefenslag heeft nu 2 rammen
+      en 2 katapulten (`PRACTICE`).
+    - Gemeten (computer tegen computer, stad met muur 5 + 2 torens): 300 tegen 120 boog + 40 speer: aanvaller wint (236 → 277 over);
+      200 tegen 150 boog + 50 speer met volledig onderzoek: vroeger verdediger (22 over), nu aanvaller (129 over); 150 tegen 250:
+      nog steeds verdediger; het rapport van de gebruiker (231 tegen 541): nog steeds kansloos. 'Zelf besturen' met
+      300 tegen 160 (bevel op de schutters, of een bres): vroeger verloren (83 / 10 over), nu gewonnen (±250 over).
+      `FB.v` niet verhoogd (lopende slagen rekenen gewoon verder). Nieuwsartikel nr. 29. Tests in `tests/siege.test.js`.
+96. **Edelman won, maar de trouw zakte niet** (gemeld 6/12 met een rapport: MyHeroic won met een edelman die overleefde tegen de
+    bot Hertog Jan, "trouw werd niet verlaagd?"). Nagekeken met het echte leger uit het rapport via de echte routes: de automatische
+    slag, de keuze en de live slag verlagen de trouw wel (100 → 50). Wat tegenhoudt, staat onderaan het rapport (Trouw van …):
+    al vazal, net bevrijd (24 u), al 2 vazallen, of de stad heeft < 45% van jouw punten. Gevonden en opgelost:
+    - De server mat de punten van de verdediger **na** de slag, zonder zijn net gesneuvelde troepen, terwijl de kaart (en dus de
+      speler) die van vóór de slag toont. Een stad net boven de 45% viel zo na een gewonnen slag eronder en de edelman deed niets.
+      Nu `defScore` (vóór de slag) in `attackTown` → `applyNobles(…, defScore)` → `nobleBlock`. De aanvaller telt zoals voorheen
+      zonder de troepen die meegaan (die zijn niet thuis). Let op: een edelman telt 190 punten mee in je stad.
+    - Het venster **Vertrekken** toont met edelmannen meteen of ze er iets kunnen doen (rode uitleg met de punten) of hoeveel trouw
+      het kost ("Trouw van X: 100 → 20", "= je vazal"): `nobleWhy`/`loyaltyAfter` in `ui.js`, ook gebruikt door de hint in het
+      stadspaneel (die rekent met je hele leger mee; het venster precies met wat je kiest). De reden in het rapport noemt de punten.
+    - Tests in `tests/game.test.js` (verdediger telt van vóór de slag; venster met uitleg en trouw). Geen nieuwsartikel.
+    - Daarna gevraagd: "fix de trouw op die bot". Eenmalige opdracht `noble-fix-brabantse-wacht-1` in `ONE_OFF` (relocate.js,
+      soort `nobleFix`, tot 10/12) → `fixBlockedNoble` (vassal.js): het laatste rapport van MyHeroic tegen Brabantse Wacht met een
+      gewonnen slag en een levende edelman; enkel als die tegengehouden werd door de puntenregel ('kleiner'). Trouw alsof het toen
+      gebeurde (−50 vanaf `noble.before`, `nobleHit` voor de volgende) plus het herstel sindsdien (`loyaltyRegen` × uren × snelheid);
+      wat nu nog geldt (al vazal, beschermd, al 2 vazallen) blokkeert wel; bij 0 een gewone vazal (`addVassal`). De aanvaller krijgt
+      altijd een bericht ('Rechtgezet: …' of 'Nagekeken: …' met de reden), een echte verdediger ook. Test in `tests/game.test.js`.
+    - Daarna: "zet het op 50" (de gebruiker dacht dat de trouw na een edelman even niet herstelt; dat klopt niet: ze herstelt meteen,
+      enkel een vazal niet). Tweede opdracht `noble-fix-brabantse-wacht-2` (soort `setLoyalty`, `setLoyalty` in vassal.js: enkel omlaag,
+      niet bij een vazal, bericht aan MyHeroic), tot 8/12.
+    - Daarna: "ik dacht dat er altijd een pauze van 12 uur onrust was … zet het op; geen update (nieuwsartikel), wel de wiki enz.".
+      Nieuwe regel **onrust**: `LOYALTY.unrestMs` (12 u, echte tijd zoals het schild); `applyNobles` zet `s.unrest` (niet bij onderwerpen;
+      een nieuwe edelman begint opnieuw), `accrue` herstelt pas vanaf `s.unrest` en wist het daarna, `freeVassal` wist het ook.
+      Getoond: eigen stad (kaart Trouw: 'Onrust: herstelt pas weer over …'), stadspaneel op de kaart ('onrust nog …', via
+      `publicSummary.unrest`), rapport (vanaf wanneer ze weer herstelt), venster Vertrekken ('daarna 12 uur geen herstel'),
+      Adelshof, hulp (Edelmannen en vazallen), wiki (Adelshof; daar stond ook nog 'één edelman per niveau' → 2/3/3), uitleg van de
+      edelman (`UNITS.noble.desc`). Derde opdracht `noble-fix-brabantse-wacht-3` (`setLoyalty` met `unrestOf`): weer op 50 en onrust
+      tot 12 u na de aanval (zoals de regel er altijd was), bericht aan MyHeroic. Bewust **geen nieuwsartikel**. Tests in `tests/game.test.js`.
+97. **Schilddak: hun eigen schild boven het hoofd** (gevraagd 6/12: "momenteel hebben ze plots 2 schilden, en het schild boven hun
+    hoofd is niet mooi ontworpen; je moet echt zien dat ze hun huidig (enig) schild gebruiken"). Vroeger tekende `siegeview` een los
+    ovaal boven de gewone figuur (die zijn schild opzij hield). Nu is het een houding van de figuur zelf (optie `roof`, ook in
+    `FIG_KEYS` en de 2D-sleutels; `siegeview.figure(…, roof)`, `uniqueUnit` geeft het door):
+    - 3D (`figmodels.js`): geen schild opzij; de linkerarm (IK `armTo`, elleboog naar buiten) houdt **hetzelfde** schild (zelfde
+      maat, rand, embleem, gouden knop, 'S'/'G' van het onderzoek) vlak op de helm, lange kant naar voren en de voorrand iets lager
+      (`tau` 0,14). Nieuwe vorm `oell` (gedraaide ellipsoïde) in `render3d.js`. Kleuren op de bovenkant × 0,8, want die vangt veel
+      meer zon dan de zijkant (zo blijft het schild dezelfde kleur). Geen kam/pluim onder het schild; de leeuwenwacht houdt het boven
+      zijn hoge muts. Aanval: zwaard = steek naar voren (geen zwaai door het schild), hopliet steekt laag.
+    - 2D (`figures.js`): `overheadShield` tekent de gewone schildtekening (vlieger, rond, aspis, rieten schild, pelta) gedraaid en
+      platgedrukt boven het hoofd, met onderkant en schaduw; `raisedArm` = de arm omhoog; achterste arm en pluim/kam vallen weg.
+    - Figuren zonder schilddak blijven pixel voor pixel gelijk (vergeleken), dus `VERSION` in `sprite3d.js` blijft 13.
+    - Getest: `tests/figures.test.js` (gedraaide ellipsoïde = gewone; elke schilddrager in elke beweging: geen schild opzij, één
+      schild boven het hoofd met dezelfde maat, hand eronder), oefenslag op pc en gsm in 3D en 2D. Geen nieuwsartikel (kleine correctie).
+98. **Versterking in de heuvelstad zichtbaar en terug te roepen** (gemeld 6/12: "als spelers versterking sturen naar Kroonheuvel
+    kunnen ze niet zien in hun spel dat ze die versterking gestuurd hebben en kunnen ze die ook niet terugtrekken; bij de dorpen
+    van echte spelers wel"). De server stuurde `myHill` al in `/state` en `/hill/recall` bestond, maar de browser gebruikte `myHill`
+    nergens: enkel het paneel van de heuvelstad op de wereldkaart toonde de troepen (uit `/map`, tot 40 s oud). Nu:
+    - Stadsoverzicht, kaart **Versterkingen**: rij "In De Kroonheuvel: …" met **Terugroepen** (`hillRecall`), net als bij een bondgenoot.
+    - Tabblad **Mijn leger** (`armySummary`) telt ze als 'onderweg of elders'; `awayNobles` telt ze mee.
+    - Paneel van de heuvelstad: neemt `myHill` uit de peiling (verser dan de kaart) en toont de knop ook als de kaart nog een
+      andere koning toont. Tests in `tests/hill.test.js` (zien in `/state` en `/map`, terughalen, thuis) en `tests/game.test.js`.
+      Nagekeken op pc, gsm en liggend. Geen nieuwsartikel (kleine bugfix).
+
+99. **Replay natuurlijker: kalibratie vooraf** (gevraagd 6/12: "kunnen we ervoor zorgen dat de getoonde replay bij een automatisch
+    gevecht er ook echt uitziet zoals het werkelijk behind the scenes is gebeurd?"). Uitgelegd: achter de schermen is een
+    automatische slag een formule (`resolveBattle`, geen tijdlijn), de replay een naspeling met de slagmotor. Keuze van de
+    gebruiker: **formule houden** (een echte slag per automatisch gevecht kost 150–300 ms CPU, de server heeft 10 ms), maar de
+    naspeling zo natuurlijk mogelijk, zonder zichtbare trucjes, en exact per soort. Gemeten vooraf (30 slagen): de winnaar sloeg
+    tot ×9 harder, de verliezer tot ×10, ±10 000 dodelijke klappen werden 'enkel gewond', 200 verliezers stierven onzichtbaar.
+    Nu (`fieldbattle.js`, zie de uitleg boven `FATE`):
+    - **Kalibratie** (`calibrateSteps`/`calibrate`, `CAL`): de browser speelt de slag tot 6 keer onzichtbaar na (proefronde =
+      `replayBattle(rec, { trial: true, m })`: dezelfde AI en bewegingen, geen bijsturing van de schade, niemand vlucht) en zoekt
+      de sterkteverhouding x (rooster 2^(i/4), enkel `Math.sqrt` → overal hetzelfde getal; `calM`: onder 2^-3 wordt de winnaar
+      sterker in plaats van de verliezer zwakker) waarbij de winnaar zoveel verliest als in het rapport. `c` = wanneer de winnaar in
+      de proefronde begon te verliezen (vanaf dan telt `FATE.pace`). Uitkomst `{ m, x, g, T, c, n }` → `replayBattle(rec, cal)`.
+    - **Lichte bijsturing** (`fateTick`): sterkte van de verliezer schuift hooguit 6%/s binnen [½, 2]× de kalibratie, per soort
+      van de winnaar hooguit 3×, en **enkel omhoog als de verliezer hen ook echt raakt** (`f.hl`, `f.hk`; anders stapelde het zich
+      op tot het eerste contact en stortte de winnaar in). Voorlopen mag de winnaar (`FATE.lead`).
+    - **Verslagen** (`f.dn`, `fateBeaten`): de winnaar heeft zijn verliezen, of de verliezer heeft enkel nog belegeringstuig, of
+      van de winnaar moet enkel nog zijn laatste strijder vallen. Dan **vlucht de verliezer** (`regRout`, verzamelplaats aan de
+      rand van zijn opstelling), de winnaar **achtervolgt** (`FATE.mop`) en slaat ×`FATE.chase`; vluchters die 12 s niemand meer
+      verliezen (ingesloten), **draaien zich om** (`r.cn`). De winnaar houdt altijd één strijder over zolang er van de verliezer
+      nog moeten vallen (`fateRoom`).
+    - **Wonden**: een klein restje van de winnaar (`FATE.wounds`) houdt de laatste vijanden niet meer overeind; wie dan nog moest
+      vallen, bezwijkt na de slag (`fateSettle`, per kant in `f.wn`); het eindscherm zegt het ("Na de slag bezweken nog …").
+    - Stuck/stall tellen pas vanaf de jacht (`f.hs`), niet vanaf het begin (dat doodde in sommige belegeringen de verdedigers
+      met gerichte klappen terwijl de rammen nog aan de poort stonden).
+    - **Opstelplaats zonder eilandjes** (`inZone`, `zoneLab0`): de aanvaller enkel op de grootste samenhangende strook, de
+      verdediger (open stad, kamp, veld) enkel wat hij vanaf het plein bereikt. Barbaren stonden soms op 2 tegels land tussen water
+      en de rand van het slagveld; niemand kon erbij (ook in echte slagen).
+    - Browser (`battleview.js`): `showReplay` start met `calibrateSteps` in stukjes van ±12 ms per beeld (`prepTick`), balk
+      'Replay voorbereiden…' terwijl de legers in hun beginopstelling staan; bewaard in localStorage `rvs-rpcal` (per recept,
+      hash, `CAL.v`; 20 stuks, 2 dagen) zodat opnieuw bekijken meteen start.
+    Gemeten (90 willekeurige slagen, 2 reeksen): 0 fouten, 0 keer het eindvangnet (vroeger 2), duur mediaan 71–89 s, max 3:45;
+    winnaar hooguit ±3× (vroeger ±9×), 'enkel gewond' 2 000–3 200 (vroeger ±10 000), ±3 soldaten per slag bezwijken na de slag aan
+    hun wonden. Kalibratie: mediaan ±0,3 s, p90 ±1 s op de pc (gsm ±4× trager; een echte slag lokaal: 0,6 s pc, ±3 s gsm-proef).
+    Tests: replay-tests kalibreren eerst (ook in stukjes en na JSON). Nieuwsartikel nr. 30. Nagekeken op pc, gsm en liggend.
+100. **Geen puntengrens meer voor vazallen** (gevraagd 7/12, met een schermafbeelding van "Edelmannen kunnen hier niets doen: deze
+    stad is veel kleiner dan de jouwe (… minder dan 45% van jouw …)": "haal de limiet voor maken van vazal weg"). `LOYALTY.minScore`
+    is weg; `nobleBlock(s, t, lordCount)` (server, ook voor de bots) en `nobleWhy(app, t)` (browser) kijken niet meer naar de punten.
+    Wat blijft: al vazal, net bevrijd (24 u schild), max. 2 vazallen (`VASSAL.maxPerLord`). Uitleg in de hulp en op het Adelshof
+    aangepast. `fixBlockedNoble` (eenmalige correctie van 6/12) herkent oude rapporten nog aan 'kleiner'. Nieuwsartikel nr. 31.
+    Tests: edelman tegen een veel kleinere stad, verzendvenster zonder puntengrens.
+    Daarna gevraagd: Brabantse Wacht (bot Hertog Jan) alsnog vazal van MyHeroic, zonder nieuwsartikel: eenmalige opdracht
+    `vassal-brabantse-wacht-1` (`makeVassal` in `vassal.js`: zoals na een geslaagde edelman, 3 dagen, rij in `vassals`, heuvelstad;
+    niet als de stad al vazal is; bericht aan de heer).
+101. **Vriendschappelijke slag tussen clanleden** (gevraagd 7/12: "vriendelijke oefen battles met clanleden; elkaar uitdagen met je
+    huidige legers (verdediger/aanvaller), om tactieken uit te proberen en in de gaten te houden of het realistisch is om als aanvaller
+    toch eens te winnen"). Nieuw bestand `functions/lib/friendly.js`, `FRIENDLY.inviteMs` (15 min) in `rules.js`, geen migratie:
+    - **Uitdagen**: Team-venster › kaart van een clanlid › 'Vriendschappelijke slag…' › 'Ik val … aan' of '… valt mij aan'
+      (`/friendly/challenge` {to, role}). Enkel clanleden, geen bots, één openstaande uitdaging per uitdager, niet als je al in een
+      slag zit; de aanvaller moet soldaten thuis hebben (verdedigen zonder leger mag: muren/torens/dorpelingen). Rij in `battles`
+      met `target_kind = 'friendly'`, `status = 'invite'`, `target_id` = stad van de verdediger, `title` = haar naam,
+      `choose_until` = termijn. Wie uitdaagde = de kant met een modus (de andere `NULL`); geen extra kolom nodig. Melding op de gsm
+      van het clanlid (`notifyChallenge`, soort 'chat', opent het Team-venster).
+    - **Antwoorden** (`/friendly/answer` {id, accept, mode}): venster 'X daagt je uit!' (`friendlyInviteHtml`, in `#battleAsk` met
+      `data-kind="friendly"`), de balk bovenaan ('Uitdaging van X — antwoorden', na echte aanvallen) en een kaart bovenaan het
+      Team-venster (`friendlyAskHtml`, `#friendlyAsk`, ververst bij elke peiling). Zelf besturen / Computer / Weigeren; de uitdager
+      kan intrekken. Verlopen: `processBattles` (`status IN ('choose','invite')`) → `expireFriendly`. De uitdager krijgt een
+      melding bij weigeren/verlopen; bij aanvaarden opent zijn slag vanzelf (of de computer speelt tot hij overneemt als hij
+      offline was).
+    - **De slag**: `createBattle` met het hele leger dat de aanvaller thuis heeft en de verdediging zoals bij een echte aanval
+      (thuis + versterking van anderen, muur, poorten, torens, smidse en onderzoek van beide kanten), richting = vanuit de stad van de
+      aanvaller. Zelfde clan → `sides()` geeft de aanvaller een andere kleur. `meta.auto` = `resolveBattle` met dezelfde `ctx` als
+      `attackTown` (wat een echte, niet bestuurde aanval had opgeleverd); `meta.ctx` voor een verlaten slag (`restCtx`).
+    - **Einde** (`finishFriendly`): niets verandert in de steden (geen verliezen, buit, punten of rapporten). Eindscherm
+      (`showFriendlyResult`): winnaar, gesneuveld per kant, 'Automatisch berekend had … gewonnen' (zelfde of andere winnaar),
+      **Nog eens** / **Wissel van kant** (nieuwe uitdaging). Verslag in de clanchat van beide spelers.
+    - Een openstaande uitdaging telt nergens als 'in een slag': `startPractice`, `startRaid` en `/dismiss` kijken nu naar
+      `status IN ('choose','live')` (`/dismiss` slaat ook vriendschappelijke slagen over). `/battle/mode` op een uitdaging → fout.
+    - Gemeten lokaal (twee nieuwe steden zonder muur, 60 tegen 60, beide door de computer geleid): live won de aanvaller 1 van 3
+      keer (telkens ±55 van 60 gesneuveld aan beide kanten); de automatische berekening gaf telkens de verdediger
+      (aanvaller −60, verdediger −51).
+    - Tests: `tests/friendly.test.js` (uitdagen, regels, aanvaarden, slag uitspelen, steden ongewijzigd, clanchat; weigeren,
+      intrekken, verlopen, computer + overnemen, verlaten slag). Nagekeken met twee spelers in Playwright op pc, gsm en liggend.
+      Nieuwsartikel nr. 32, uitleg in de Hulp (Gevechten).
+
+102. **Graphics mooier, realistischer en scherp bij inzoomen** (gevraagd 7/12: "verhoog de graphics: gebouwen, leger, dorpelingen,
+    omgeving; hoe mooier en realistischer hoe beter, gezellige en realistische verlichting; ingezoomd is alles flou en wazig;
+    laadtijden niet te hoog, vlot blijven werken. **Maak hiervan geen update op de website**" → niet gepusht, geen nieuwsartikel;
+    eerst vragen of het online mag). Eerst gevraagd of mooiere graphics meer Cloudflare-verbruik geven: nee, alles wordt in de
+    browser getekend (statische bestanden zijn gratis); enkel wijzigingen in `public/shared/` of in `towns.state` kosten iets.
+    Oorzaken van het wazige beeld (gemeten met een uitgebouwde stad, iPhone/Pixel nagebootst, zoom 2,8):
+    - de renderer was traag (kazerne niveau 3 in 6x: 35 s; stadscentrum 6x: 5,7 s), dus scherpe versies kwamen laat;
+    - `HI_BUDGET` op gsm (12 Mpx) was te klein voor wat ingezoomd in beeld staat: scherpe beelden werden voortdurend weggegooid
+      en opnieuw geladen (1782 keer 'klaar' voor 450 beelden in 40 s) en ondertussen toonde het spel de wazige;
+    - gebouwen op gewone resolutie zonder anti-aliasing (kartelranden, uitvergroot);
+    - het canvas tekende hooguit 2 px per punt (iPhone/Pixel: ±3) en zakte op een gsm snel naar 1,1-1,4.
+    Gedaan:
+    - `render3d.js`: rasters voor kijk-, schaduw- en omgevingsstralen (exact hetzelfde beeld, pixel voor pixel nagekeken):
+      9-21x sneller voor gebouwen (kazerne 6x 35 → 1,7 s, stadscentrum 6x 5,7 → 0,66 s);
+    - `sprite3d.js`: beelden in gebruik blijven staan, groter budget (gsm 26, pc 56 Mpx), alles met anti-aliasing, `VERSION` 14;
+    - `iso.js`/`town.js`: resolutie apart voor bewegen en stilstaan, tot de echte pixeldichtheid (zie CLAUDE.md);
+    - licht en materialen: reliëf per materiaal, metaal weerspiegelt hemel en grond, glans op pannen/leer/leien, zachte
+      schaduwranden, verwering (vuil onderaan, regenstrepen, korstmos), warmere zon die lager en meer van links komt (linkergevels
+      warm in de zon, rechts koele schaduw); schaduwen van muren en bomen en het reliëf van de grond draaien mee.
+    Gemeten (container zonder GPU): pc alle 3D klaar 6,9 → 4,6 s bij een koude start; gsm (4x trager) 13,4-14,7 → 12,9-13,9 s;
+    beeldsnelheid gelijk (verschillen binnen de ruis), geen haperingen meer door het wisselen van scherpe beelden.
+    Nagekeken: pc, gsm rechtop (iPhone, Pixel) en liggend, wereldkaart, oefenslag, avond en nacht (vensters op hun plaats).
+    Daarna gevraagd: "Kameel en strijdwagen moet ook mooi zijn. Daarna pushen" → beide als 3D-figuur (zie CLAUDE.md), met
+    aanvalsbeweging (speerstoot, boogschot). Gepusht zonder nieuwsartikel (de gebruiker vroeg eerst 'geen update op de website').
+    Daarna (met een beeld van de ingezoomde strijdwagen): "Ga intussen nog verder met de characters hun vormen beter te maken.
+    Figuur is niet realistisch en iets te bol-achtig of ovaal achtig. Maak het ook realistischer voor alle mannetjes. Dan pushen.
+    Je mag achteraf toch update online zetten van dit alles" → nieuwe vormen in de renderer (`rcone`, `frustum`, ovale doorsnede,
+    `zmin`), alle mensen, paarden, de kameel en de olifant opnieuw opgebouwd met echte lichaamsvormen (zie CLAUDE.md
+    › Lichaamsbouw), paarden met vacht, de strijdwagenpaarden met een kort dekkleed i.p.v. een kleed rond het hele lijf.
+    Rendertijd van figuren ±20-28% hoger (omgevingsschaduw bleef 3 stralen; 5 gaf geen zichtbare winst). `VERSION` 15.
+    Nu wel een nieuwsartikel over alle graphics samen.
+
+103. **Adelshof 2x2, kathedraal en monument 3x3** (gevraagd 8/12: "Maak adelshof grootte van 2x2, kathedraal 3x3. Monument 3x3").
+    - Regels: `size` in `BUILDINGS`; `SIZE_V` 3. `GREW_AT` (per versie wat groter werd) vervangt de vaste lijst: `grewSince(v)`
+      geeft wat een stad op versie v moet nakijken (`growBuildings`), zodat een stad van versie 2 enkel Adelshof en kathedraal
+      nakijkt. Het monument werd kleiner (4x4 → 3x3): past altijd op zijn oude plek (zelfde hoek `x, y`).
+    - Browser: het venster 'Gebouwen zijn groter geworden' heeft een sleutel per versie (`rvs-grew3-<stad>`), anders zag wie het
+      in november al kreeg het niet meer. Tekst noemt Adelshof, kathedraal en monument.
+    - 3D (`models3d.js`): Adelshof = het paleis (`BIG`, k 1.4) met een erehof (`courtYard`: parterres, wachters, fontein, edelman
+      met paard, koets `coach`, smeedijzeren hek). Kathedraal = nieuw ontwerp `greatCathedral` op -1..1, door `FIT` (×1,5) naar
+      3x3 geschaald: schip met apsis, dwarsschip met roosvenster, twee torens, vieringstoren, zijbeuk/steunberen (2), luchtbogen
+      en pinakels (3), voorplein met priesters, kerkhof met kapel (3); werkt voor alle volken (spitsen of koepels/torentjes).
+      Monument: de ontwerpen voor 4x4 met `FIT` ×0,75. `s.apron` volgt de grootte. `VERSION` 16. Steigers voor 3x3 (`art.js`).
+    - Nieuwsartikel nr. 34. Getest: `tests/sizes.test.js` (v3: herplaatsen, monument blijft), modelbladen (alle niveaus en
+      volken) en in het spel op pc, gsm rechtop en liggend (melding, herplaatsen, gebouwen die op hun plek meegroeien).
+
+104. **Wilde bronnen lonen** (gevraagd 9/12: "het tempo waarop deze hout, goud en steen veins worden verzameld is veel te traag
+    ... los het op, zodat dit wel voordeliger is dan de farms in de stad. Maar dit zijn random events, dus niet constant mogelijk
+    op te farmen"). Vroeger 80% van een werkplek in de stad, zonder molen/gildehuis. Nu `FIELD.gatherEff` 3 en `gatherPerHour`
+    (geëxporteerd) rekent `boost()` mee. De hoeveelheden (`WILD.deposits`) bleven gelijk en een bron komt niet terug: het blijft een
+    eenmalige meevaller. Het groepje in 'Op pad in je gebied' toont nu ook '+X/u'. Hulptekst en nieuwsartikel nr. 35.
+    Test: 'een wilde bron levert per dorpeling duidelijk meer op dan een werkplek in de stad'.
+
+105. **Voorraad van wilde bronnen tonen** (gevraagd 9/12: "Toon ook de progress van die aders. Bv hoeveel resources er
+    beschikbaar zijn in die ader en hoeveel er over schieten. Ook voor hout, steen, ...").
+    - `depositInfo(s, d, speed, now)` (sim.js): `total` (`depTotal` = `WILD.deposits[kind].amount`), `left` op tijdstip `now`
+      (loopt tussen twee berekeningen in verder af), `n` dorpelingen aan het werk, `rate` per uur (allemaal samen), `end` = leeg.
+    - Kaart (`drawDepositLabels` in `town.js`, na licht en mist, dus ook 's nachts leesbaar): boven elke ontdekte bron een label
+      met icoon, 'nog / totaal' en een balk in de kleur van de grondstof; werkt er iemand: '+X/u · leeg over …' en een groene rand.
+      Hoogte per soort `DEP_TOP`; uitgezoomd groter (`depScale`, tot 1,5×). De hovertekst toont enkel nog de naam, erboven.
+      `town.speed` zet `computeLive` (main.js).
+    - Paneel: `depositsHtml` onderaan 'Op pad in je gebied' (ontdekt x van 9, leeg; per bron balk, wie werkt of onderweg is,
+      'leeg over' met `data-end`; actief eerst), knop `depPick` = kaart erheen. Status van een groep: '+X/u', 'nog A van B',
+      'leeg over …'. Hulptekst en nieuwsartikel nr. 36. Test: 'voorraad van een wilde bron: …'. Getest op pc, gsm en liggend.
+
+106. **Gebouwen draaien, echte schaal, mooiere vlaggen, figuren per volk** (gevraagd 9/12: "Zorg dat je gebouwen kan roteren en dus
+    op 4 verschillende manieren van oriëntatie plaatsen. ... De kathedraal zou een zeer groot gebouw moeten zijn, maar vergeleken met
+    de molen, zijn beiden praktisch even groot. ... 2 mannetjes aan de kathedraal die ongeveer de helft van de grootte van de
+    kathedraal zijn ... Zorg dat alle groottes kloppen tegenover elkaar. ... het leger en dorpelingen van alle type volkeren nog wat
+    meer gedetailleerd ... nog iets te ovaal of cirkel achtig ... vlaggen ... Gewoon een vlakke kleur zonder details").
+    - Draaien: `b.r` (0-3), `canRotate`/`rotOf`/`checkRotate`/`doRotate` (sim.js), route `/rotate`, `r` bij `/build` en `/move`.
+      Niet de muur en niet het havenhuis. 3D: `rotateScene` (exact, kwartslagen) en een eigen beeld per richting; de 2D-terugval
+      wordt gespiegeld. Deur, paadjes en erf volgen (`doorOf` in towndress.js). Knop Draaien in het paneel, en bij plaatsen of
+      verplaatsen knop Draaien in de balk of toets R (spookbeeld = het 3D-gebouw in die richting + pijltje aan de deur).
+    - Schaal: figuren op een erf waren 1,15× (`FK`) en lopende figuren ook (`FIG_K`): nu 1. Grote gebouwen hoger (`TALL`: kathedraal
+      1,4, wonder 1,75, Adelshof 1,2, stadscentrum 1,15; enkel de hoogte), torens van de kathedraal hoger. Figuren op een
+      geschaald erf blijven even groot (`figXf`). Een mens ±0,46, een huis 0,8-1,4, de kathedraal tot ±6.
+    - Vlaggen: 3D-vaandels (materiaal `banner`: plooien, boord, franje, embleem per volk) met een punt (`bannerPlate`) aan een paal
+      met dwarslat en gouden knop; 2D-wapperende vlag als zwaluwstaart met schaduw, boord en embleem (gecachet per fase).
+    - Figuren: per volk eigen kledij, hoofddeksels, schilden en pantser (`CIV_P`), elite-looks (`LOOK_C`), vlakke schilden in plaats
+      van eitjes (`roundShield`, `planeShield`), schubben/lamellen, sandalen, scheenplaten, rokken met franje, sjerpen, kraag;
+      paarden met een gestreept kleed. In de slag krijgt elke kant het uitzicht van zijn volk (`st.cv`). `VERSION` 17.
+    - Getest: `tests/rotate.test.js`, `tests/figures.test.js` (schild boven het hoofd = zelfde vorm voor elk volk), modelbladen
+      (alle richtingen, volken, figuren) en in het spel op pc, gsm rechtop en liggend (draaien via knop en R, neerzetten,
+      verplaatsen, oefenslag). Nieuwsartikel nr. 37.
+107. **Elke kant van een gebouw afgewerkt** (gevraagd 9/12: "Doe kwaliteitscontrole voor alle gebouwen langs hun 4 verschillende
+    kanten. Voor mijn monument lijkt er wat niet te kloppen"; op de foto: het Griekse monument gedraaid, een kale muur met enkel
+    zuilen op de hoeken). Alle modellen waren gemaakt voor twee zichtbare kanten (+x, +y).
+    - Algemeen: `facade`/`finishFacades` (ramen met vensterbank op elke kale gevel van `walls()`, ook de stenen voet van een huis),
+      `wallDetails` op alle vier de kanten (lisenen, rozetten, hoeklijsten).
+    - Griekse tempel: niveau 1 zuilen en een deur aan beide uiteinden, wandpilasters langs de cella; vanaf 2 een zuilengang rondom;
+      3 metopen rondom en een blauw fronton aan beide kanten; 4 beelden in beide frontons, acroteria op vier hoeken, vier drievoeten.
+      Babylon: lisenen, tegelband, rozetten, hangende tuinen en kantelen op alle kanten. Perzië: ramen rondom, bloemperken achteraan.
+      Yamato: rode hoekpaal en gouden dakhoek op de vierde hoek. Plein van de wonderen: rand rondom, beeld op de vierde hoek.
+      Wachttoren: schoren, schietgaten en ramen ook achteraan.
+    - Gecontroleerd met bladen van elk gebouw (alle niveaus x 4 richtingen) voor elk volk. `VERSION` 18. Rendertijd van een
+      wonder iets hoger (Babylon niveau 5 ±0,3 → ±0,5 s, één keer per versie). Nieuwsartikel nr. 38.
+
 ## 8. Bekende beperkingen en ideeën
 
-- Belegering: aanvallers hebben geen ladders of belegeringstorens; kapotte muren blijven na de slag gewoon heel in de stad.
+- Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
+- Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
+  clanleden; een uitdaging aan iemand van een andere clan of een computerspeler kan (nog) niet.
+- Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart lopen legers nog
+  in een rechte lijn, ook over water.
+
+- Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres); kapotte muren blijven na de
+  slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
+- Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93);
+  sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
+- Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
+- Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
+  de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%
+  van zijn verliezen) bezwijkt na de slag aan zijn wonden (op het eindscherm vermeld). Bijna gelijke slagen (het rapport zegt dat
+  de winnaar ±90–100% verliest) duren het langst (tot ±3:45). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals
+  tijdens de overval).
 - Aanvallen wachten niet tot de aanvaller online komt (zie §3); er is nu wel een melding + aftelling. Mogelijke
   uitbreiding: een wachttijd voor de stad tot de aanvaller online komt.
 - Headless Chromium meldt meldingen altijd als 'geblokkeerd': de echte inschrijving is niet in de container te testen
@@ -211,4 +1317,5 @@ registratie; oude spelers kregen een vast willekeurig volk.
 - Dubbele muurringen: de route via poorten kijkt enkel naar de binnenste gesloten ring.
 - Een echte iPhone-app (App Store/TestFlight) vraagt een betaald Apple-ontwikkelaarsaccount en een Mac.
 - De APK-sleutel (`android/keystore/rijken.jks`) staat niet in git; zonder die sleutel kan een nieuwe APK enkel na
-  het verwijderen van de oude app (en een nieuwe vingerafdruk in `public/.well-known/assetlinks.json`).
+  het verwijderen van de oude app (en een nieuwe vingerafdruk in `public/.well-known/assetlinks.json`). De sleutel van
+  versie 1.1 werd in een (tijdelijke) cloudsessie gemaakt en is waarschijnlijk niet meer beschikbaar.

@@ -3,17 +3,23 @@ import * as A from './art.js';
 import * as FIG from './figures.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
-  LAND, landCost, WALL_TILE, TOWER, GATE,
-  fmtDuration, campUnits, campLoot,
+  JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
+  LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
+  fmtDuration, campUnits, campLoot, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
+  HILL,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, maxBuilds, checkHarvest, homeVillagers,
-  depositById, depLeft, campAlive, campSize, exploredNow, wallEnclosed,
-  checkDemolish, demolishRefund, checkPlaceGate,
+  depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
+  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
+  isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
+  maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
+  unitsPop, canRotate,
 } from '../shared/sim.js';
-import { territory, exHas } from '../shared/territory.js';
-import { attackPower, carryCapacity, slowestSpeed } from '../shared/battle.js';
+import { wallHp, FB } from '../shared/fieldbattle.js';
+import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
+import { attackPower, carryCapacity, slowestSpeed, interceptPlan, unitDefense, canCatch, catchers } from '../shared/battle.js';
 import { icon } from './icons.js';
 
 export { icon };
@@ -21,6 +27,10 @@ export const AGES_NAME = (a) => AGES[a].name;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fmt = (n) => Math.floor(n || 0).toLocaleString('nl-BE');
+// getal met hooguit één decimaal, op zijn Belgisch (2,5)
+const dec = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+// wie helpt de trouw herstellen (kathedraal, monument)
+const loyaltyHelpers = (s) => { const n = ['cathedral', 'monument'].filter((t) => bLevel(s, t) > 0).map((t) => (t === 'cathedral' ? 'je kathedraal' : 'je monument')); return n.length ? ` (dankzij ${n.join(' en ')})` : ''; };
 
 // ---------- iconen ----------
 const svg = (body) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`)}`;
@@ -28,6 +38,7 @@ export const ICON = {
   food: svg('<path d="M12 22V9" stroke="#8a6a1c" stroke-width="1.6"/><g fill="#e9b93a" stroke="#a8781c" stroke-width=".6"><ellipse cx="12" cy="5" rx="2" ry="3.2"/><ellipse cx="9" cy="9" rx="1.8" ry="3" transform="rotate(-30 9 9)"/><ellipse cx="15" cy="9" rx="1.8" ry="3" transform="rotate(30 15 9)"/><ellipse cx="8.6" cy="13.5" rx="1.8" ry="3" transform="rotate(-35 8.6 13.5)"/><ellipse cx="15.4" cy="13.5" rx="1.8" ry="3" transform="rotate(35 15.4 13.5)"/></g><circle cx="17.5" cy="18" r="3.6" fill="#d9483b"/><path d="M17.5 14.6c.4-1 1.2-1.5 2-1.6" stroke="#4a7a2a" stroke-width="1" fill="none"/>'),
   wood: svg('<rect x="2.5" y="8" width="15" height="9" rx="2" fill="#8b5a2b"/><path d="M4 10.5h12M4 14.5h11" stroke="#6b4220" stroke-width=".8"/><ellipse cx="17.5" cy="12.5" rx="3.6" ry="4.5" fill="#e0b47a" stroke="#8b5a2b" stroke-width="1"/><ellipse cx="17.5" cy="12.5" rx="1.9" ry="2.5" fill="none" stroke="#b5864f" stroke-width=".8"/>'),
   stone: svg('<path d="M3 18l2.5-7 5-4 6 1.5 4.5 5-1 5.5z" fill="#9e998e" stroke="#6d685e" stroke-width=".8"/><path d="M5.5 11l5-4 6 1.5-3 4-6 .5z" fill="#c4c0b6"/><path d="M13 19l1.5-5 6 0" stroke="#6d685e" stroke-width=".7" fill="none"/>'),
+  fish: svg('<path d="M3 12c3-5 9-6.5 13-3l4-3v12l-4-3c-4 3.5-10 2-13-3z" fill="#6fa3c8" stroke="#2f5f86" stroke-width="1"/><path d="M8 9.5c1.5 1.5 1.5 3.5 0 5" stroke="#2f5f86" stroke-width=".9" fill="none"/><circle cx="6" cy="11" r="1" fill="#1d2f3f"/><path d="M11 9l1.5-2.5M13 9.3l1.2-2" stroke="#cfe3f2" stroke-width=".8"/>'),
   gold: svg('<circle cx="12" cy="12" r="8.5" fill="#f2c230" stroke="#b5861a" stroke-width="1.2"/><circle cx="12" cy="12" r="5.8" fill="none" stroke="#d9a523" stroke-width="1"/><path d="M10.2 9.2h3.2l-1.6 5.6" stroke="#b5861a" stroke-width="1.3" fill="none"/><path d="M7.5 8.5a6 6 0 0 1 3-2.6" stroke="#fff6c8" stroke-width="1.2" fill="none"/>'),
   pop: svg('<circle cx="12" cy="7" r="3.6" fill="#f1c9a0" stroke="#8b6a43" stroke-width=".8"/><path d="M5 21c0-5 3.2-8 7-8s7 3 7 8z" fill="#8b6a43"/>'),
   atk: svg('<path d="M5 19L18 6l1-3-3 1L3 17z" fill="#c9ced6" stroke="#6b717c" stroke-width=".8"/><path d="M4 15l5 5M3 21l3-3" stroke="#6b4a2b" stroke-width="2"/>'),
@@ -39,7 +50,37 @@ export const ICON = {
 export const resImg = (r, cls = 'ico') => `<img class="${cls}" src="${ICON[r]}" alt="${RES_NAMES[r] || r}">`;
 
 // ---------- miniatuurafbeeldingen (één keer gerenderd) ----------
+// Niet meer meteen getekend: bij het opstarten kostte dat ±0,2 s op pc en ±1 s op een gsm (elk gebouw in 2D tekenen).
+// De eerste keer komt er een leeg plaatje met een eigen adres; de tekening volgt kort daarna op de achtergrond (een paar
+// per 6 ms) en dan krijgen alle <img> met dat adres de echte afbeelding, waar ze ook staan (paneel, venster, rapport).
 const thumbs = new Map();
+const thumbsTodo = new Map(); // sleutel -> { make, ph }
+let thumbTimer = null;
+function lazyThumb(key, make) {
+  const u = thumbs.get(key);
+  if (u) return u;
+  let p = thumbsTodo.get(key);
+  if (!p) {
+    p = { make, ph: `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1' data-k='${encodeURIComponent(key).replace(/'/g, '%27')}'/%3E` };
+    thumbsTodo.set(key, p);
+    if (!thumbTimer) thumbTimer = setTimeout(makeThumbs, 0);
+  }
+  return p.ph;
+}
+function makeThumbs() {
+  thumbTimer = null;
+  const t0 = performance.now();
+  for (const [key, p] of thumbsTodo) {
+    if (performance.now() - t0 > 6) break;
+    thumbsTodo.delete(key);
+    let url = '';
+    try { url = p.make().toDataURL(); } catch { /* geen canvas (bv. tests) */ }
+    if (!url) continue;
+    thumbs.set(key, url);
+    if (typeof document !== 'undefined') for (const img of document.images) if (img.getAttribute('src') === p.ph) img.setAttribute('src', url);
+  }
+  if (thumbsTodo.size) thumbTimer = setTimeout(makeThumbs, 16);
+}
 // ---------- volkeren ----------
 const EMBLEM = {
   egypt: '<circle cx="12" cy="12" r="10.5" fill="#2f5fa8" stroke="#d4a017" stroke-width="1.6"/><path d="M12 13v7M8.5 13.2h7" stroke="#f2c230" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="12" cy="8.6" rx="2.6" ry="3.4" fill="none" stroke="#f2c230" stroke-width="2"/>',
@@ -73,33 +114,31 @@ let myCiv = null;
 export function setCiv(civ) { myCiv = civ; }
 
 export function buildingThumb(type, level = 1, team = '#c0392b', civ = myCiv) {
-  const key = `${type}:${level}:${team}:${civ || ''}`;
-  if (thumbs.has(key)) return thumbs.get(key);
-  const t = type === 'wall' ? 'tower' : type;
-  const spr = A.buildingSprite(t, Math.max(1, level), team, civ);
-  const big = BUILDINGS[t]?.size === 2;
-  const sc = big ? 1.05 : t === 'tower' ? 1.15 : 1.85;
-  const cv = document.createElement('canvas');
-  cv.width = 160; cv.height = 140;
-  const ctx = cv.getContext('2d');
-  A.drawSprite(ctx, spr, 80, big ? 104 : 108, sc);
-  const url = cv.toDataURL();
-  thumbs.set(key, url);
-  return url;
+  return lazyThumb(`${type}:${level}:${team}:${civ || ''}`, () => {
+    const t = type === 'wall' ? 'tower' : type;
+    const spr = A.buildingSprite(t, Math.max(1, level), team, civ);
+    const big = A.artSize(t) === 2;
+    const sc = big ? 1.05 : t === 'tower' ? 1.15 : 1.85;
+    const cv = document.createElement('canvas');
+    cv.width = 160; cv.height = 140;
+    const ctx = cv.getContext('2d');
+    A.drawSprite(ctx, spr, 80, big ? 104 : 108, sc);
+    return cv;
+  });
 }
 
 export function unitThumb(unit, team = '#3f7fd9') {
-  const key = `u:${unit}:${team}`;
-  if (thumbs.has(key)) return thumbs.get(key);
+  return lazyThumb(`u:${unit}:${team}`, () => makeUnitThumb(unit, team));
+}
+
+function makeUnitThumb(unit, team) {
   const cv = document.createElement('canvas');
   cv.width = 88; cv.height = 88;
   const ctx = cv.getContext('2d');
   ctx.scale(2, 2);
   const o = { s: 2.1, team, thumb: true };
   const big = { elephant: 1.0, chariot: 1.4, camel: 1.12, yabusame: 1.24 };
-  if (FIG.uniqueUnit(ctx, unit, 22, 42, { s: big[unit] || 2.1, team, thumb: true })) {
-    const url = cv.toDataURL(); thumbs.set(key, url); return url;
-  }
+  if (FIG.uniqueUnit(ctx, unit, 22, 42, { s: big[unit] || 2.1, team, thumb: true })) return cv;
   switch (unit) {
     case 'villager': A.person(ctx, 22, 40, { ...o, team: null, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' }); break;
     case 'spear': A.person(ctx, 20, 40, { ...o, body: '#7b5a3a', helmet: '#8e959f', weapon: 'spear' }); break;
@@ -109,12 +148,13 @@ export function unitThumb(unit, team = '#3f7fd9') {
     case 'rider': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' }); break;
     case 'knight': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#9aa1ab', helmet: '#c9ced6', armor: true, weapon: 'spear', horse: '#3d3530' }); break;
     case 'ram': A.ram(ctx, 21, 34, 1.5); break;
+    case 'catapult': A.catapult(ctx, 23, 36, 1.45, { team, thumb: true }); break;
+    case 'noble': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#5b2a7a', look: 'noble', horse: '#efe6d6', kit: 'B' }); break;
+    case 'priest': A.person(ctx, 21, 40, { ...o, body: '#ece4d0', look: 'priest', weapon: 'staff' }); break;
     case 'stonethrower': A.stoneThrower(ctx, 22, 38, 1.5); break;
     default:
   }
-  const url = cv.toDataURL();
-  thumbs.set(key, url);
-  return url;
+  return cv;
 }
 
 // ---------- kleine bouwstenen ----------
@@ -129,7 +169,7 @@ export function costHtml(cost, res, mult = 1) {
 
 const timer = (end, start) => `<span class="timer" data-end="${end}"${start ? ` data-start="${start}"` : ''}></span>`;
 const bar = (start, end) => `<div class="bar"><i data-bstart="${start}" data-bend="${end}" style="width:0"></i></div>`;
-const ageWord = (a) => ['', 'eerste', 'tweede', 'derde', 'vierde'][a];
+const ageWord = (a) => ['', 'eerste', 'tweede', 'derde', 'vierde', 'vijfde'][a];
 
 export const capacityOf = (live) => capacity(live);
 
@@ -147,18 +187,40 @@ export function resBarHtml(live, speed, bumps = []) {
     </div>`;
 }
 
-export function phaseHtml(w, now) {
+// '24 uur', '30 min', …
+export function peaceText(ms) {
+  const m = Math.round(ms / 60000);
+  return m >= 60 && m % 60 === 0 ? `${m / 60} uur` : m >= 60 ? `${(m / 60).toFixed(1).replace('.', ',')} uur` : `${m} min`;
+}
+
+// balk bovenaan: aftellen tot de start of tot het einde van je vrede; daarna niets (het seizoen heeft geen einde)
+export function phaseHtml(w, now, peaceEnd) {
   if (w.phase === 'lobby') return { cls: 'lobby', html: `${icon('hourglass')} Start over <span class="timer" data-end="${w.startAt}"></span>` };
-  if (w.phase === 'prep') return { cls: 'prep', html: `${icon('dove')} Vredestijd · nog <span class="timer" data-end="${w.prepEnd}"></span>` };
-  if (w.phase === 'war') return { cls: 'war', html: `${icon('swords')} Oorlog! · nog <span class="timer" data-end="${w.warEnd}"></span>` };
-  return { cls: 'ended', html: `${icon('flag')} Seizoen voorbij` };
+  if (now < peaceEnd) return { cls: 'prep', html: `${icon('dove')} Vrede · nog <span class="timer" data-end="${peaceEnd}"></span>` };
+  return null;
+}
+
+// balk bovenaan na je vrede: de heuvelstad (aftellen tot ze verschijnt, of wie ze houdt en hoe lang nog), of de winnaar
+export function hillBarHtml(app) {
+  const hs = app.data && app.data.hill;
+  const w = app.data && app.data.world;
+  if (w && w.ended) return { cls: 'hill won', html: `${icon('trophy')} ${esc(w.ended.name)} won het spel met ${HILL.relics} relikwieën!`, action: 'hillEnd' };
+  if (!hs) return null;
+  if (hs.id) {
+    const who = hs.bot ? 'de Wachters' : hs.king ? `koning ${esc(hs.king)}${hs.team ? ` (${esc(hs.team)})` : ''}` : 'leeg!';
+    return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} ${esc(hs.name)}: ${who}${hs.endAt ? ` · nog <span class="timer" data-end="${hs.endAt}"></span>` : ''}` };
+  }
+  if (hs.next) return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} Nieuwe heuvelstad over <span class="timer" data-end="${hs.next}"></span>` };
+  return null;
 }
 
 // ---------- bouwbalk ----------
 // kleine tekeningen voor de muur- en grondkaart in de bouwbalk
 function specialThumb(kind, level = 1) {
-  const key = `sp:${kind}:${level}`;
-  if (thumbs.has(key)) return thumbs.get(key);
+  return lazyThumb(`sp:${kind}:${level}`, () => makeSpecialThumb(kind, level));
+}
+
+function makeSpecialThumb(kind, level) {
   const cv = document.createElement('canvas');
   cv.width = 160; cv.height = 140;
   const ctx = cv.getContext('2d');
@@ -176,9 +238,7 @@ function specialThumb(kind, level = 1) {
     ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.moveTo(4, -26); ctx.lineTo(16, -22); ctx.lineTo(4, -18); ctx.fill();
     ctx.strokeStyle = '#5a3a1e'; ctx.beginPath(); ctx.moveTo(4, -10); ctx.lineTo(4, -27); ctx.stroke();
   }
-  const url = cv.toDataURL();
-  thumbs.set(key, url);
-  return url;
+  return cv;
 }
 
 export function buildBarHtml(live, placing, team) {
@@ -187,7 +247,7 @@ export function buildBarHtml(live, placing, team) {
   const lots = ((live.terr && live.terr.lots) || []).length;
   const lc = landCost(lots);
   const special = `<button class="bcard special ${placing === 'wall' ? 'active' : ''} ${wallL ? '' : 'locked'}" data-action="wallMode" title="${esc(wallL ? 'Muren plaatsen: klik een begin- en een eindtegel' : 'Bouw eerst de stadsmuur (niveau 1) via het muurpaneel')}">
-      <span class="cnt">${(live.walls || []).length}</span>
+      <span class="cnt">${wallCount(live)}/${wallCap(live)}</span>
       <img src="${specialThumb('wall', wallL)}" alt="">
       <span class="bn">Muur</span>
       <span class="bc">${RES.filter((r) => wallCost[r]).map((r) => `<span>${resImg(r, '')}${wallCost[r]}</span>`).join('')}<span class="muted">/tegel</span></span>
@@ -202,12 +262,13 @@ export function buildBarHtml(live, placing, team) {
     const def = BUILDINGS[type];
     const have = findType(live, type).length;
     const err = checkBuild(live, type);
-    const locked = age(live) < def.age || have >= def.max;
+    const later = age(live) < def.age; // komt pas in een later tijdperk: zeg welk (ook zichtbaar op een gsm, zonder muis)
+    const locked = later || have >= def.max;
     const poor = !canAfford(live.res, levelCost(type, 1));
     const cost = levelCost(type, 1);
     const title = err ? `${def.name}: ${err}` : `${def.name} — ${def.desc}`;
-    return `<button class="bcard ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${placing === type ? 'active' : ''}" data-action="place" data-type="${type}" title="${esc(title)}">
-      <span class="cnt">${have}/${def.max}</span>
+    return `<button class="bcard ${locked ? 'locked' : ''} ${later ? 'later' : ''} ${poor ? 'poor' : ''} ${placing === type ? 'active' : ''}" data-action="place" data-type="${type}" title="${esc(title)}">
+      ${later ? `<span class="cnt agetag">${AGES[def.age].short}tijd</span>` : `<span class="cnt">${have}/${def.max}</span>`}
       <img src="${buildingThumb(type, 1, team)}" alt="">
       <span class="bn">${def.name}</span>
       <span class="bc">${RES.filter((r) => cost[r]).map((r) => `<span>${resImg(r, '')}${fmt(cost[r])}</span>`).join('')}</span>
@@ -215,7 +276,175 @@ export function buildBarHtml(live, placing, team) {
   }).join('');
 }
 
+// ---------- tabbladen onder de stad: mijn leger en bouwadvies ----------
+
+// Hoeveel soldaten van elke soort en waar: thuis, in je gebied (groepen in het veld), onderweg op de wereldkaart of
+// bij een bondgenoot (away), en in opleiding (train, telt niet mee in het totaal). Dorpelingen niet.
+export function armySummary(live, data) {
+  const rows = new Map();
+  const add = (k, where, n) => {
+    if (!(n > 0) || k === 'villager' || !UNITS[k]) return;
+    let r = rows.get(k);
+    if (!r) { r = { k, home: 0, field: 0, away: 0, train: 0, total: 0 }; rows.set(k, r); }
+    r[where] += n;
+    if (where !== 'train') r.total += n;
+  };
+  for (const [k, n] of Object.entries(live.units || {})) add(k, 'home', n);
+  for (const g of live.field || []) for (const [k, n] of Object.entries(g.units || {})) add(k, 'field', n);
+  for (const m of (data && data.marches) || []) if (m.own && m.units) for (const [k, n] of Object.entries(m.units)) add(k, 'away', n);
+  for (const sp of (data && data.mySupport) || []) for (const [k, n] of Object.entries(sp.units || {})) add(k, 'away', n);
+  if (data && data.myHill) for (const [k, n] of Object.entries(data.myHill.units || {})) add(k, 'away', n); // in de heuvelstad
+  for (const q of Object.values(live.queues || {})) for (const it of q) add(it.unit, 'train', it.n - it.done);
+  const order = (k) => { const i = ARMY_UNITS.indexOf(k); return i < 0 ? 99 : i; };
+  return [...rows.values()].sort((a, b) => order(a.k) - order(b.k));
+}
+
+const ARMY_WHERE = [['home', 'thuis'], ['field', 'in je gebied'], ['away', 'onderweg of elders'], ['train', 'in opleiding']];
+
+export function armyBarHtml(app, live) {
+  const rows = armySummary(live, app.data);
+  if (!rows.length) return `<div class="bb-note">${icon('swords')} Je hebt nog geen soldaten. Train ze in de kazerne, de schietbaan of de stal.</div>`;
+  const team = app.data.team.color;
+  const sum = (f) => rows.reduce((a, r) => a + r[f], 0);
+  const head = `<div class="bcard static wide army-sum"><span class="bn">${icon('swords')} Mijn leger</span><b class="bnum">${fmt(sum('total'))}</b>
+    <span class="where">${ARMY_WHERE.filter(([f]) => sum(f)).map(([f, l]) => `<span>${fmt(sum(f))} ${l}</span>`).join('')}</span></div>`;
+  return head + rows.map((r) => {
+    const parts = ARMY_WHERE.filter(([f]) => r[f]).map(([f, l]) => `${fmt(r[f])} ${l}`);
+    const short = [r.home && `${fmt(r.home)} thuis`, r.field && `${fmt(r.field)} veld`, r.away && `${fmt(r.away)} weg`].filter(Boolean).join(' · ');
+    return `<div class="bcard static unit" title="${esc(`${UNITS[r.k].name}: ${parts.join(', ')}`)}">
+      ${r.train ? `<span class="cnt">+${fmt(r.train)}</span>` : ''}
+      <img src="${unitThumb(r.k, team)}" alt="">
+      <span class="bn">${UNITS[r.k].name}</span>
+      <b class="bnum">${fmt(r.total)}</b>
+      <span class="where">${short || 'in opleiding'}</span>
+    </div>`;
+  }).join('') + (rows.some((r) => r.home) || villDismissable(live) ? `<button class="bcard dismiss-card" data-action="dismissOpen" title="Troepen of dorpelingen die thuis zijn ontslaan: plaats in je bevolking">
+      ${icon('minus')}<span class="bn">Ontslaan</span><span class="where">plaats maken</span></button>` : '');
+}
+
+// Welke gebouwen kan je in dit tijdperk nog verbeteren? Gelijke gebouwen (soort + niveau) samen. err = waarom het nu
+// (nog) niet kan (geen bouwer vrij, te weinig grondstoffen, ...) of null. Wat nu kan eerst, dan het stadscentrum,
+// dan wat het minst tekort komt.
+export function upgradeAdvice(live) {
+  const busyIds = new Set(live.builds.map((j) => j.bid));
+  const a = age(live);
+  const groups = new Map();
+  for (const b of live.buildings) {
+    const def = BUILDINGS[b.type];
+    if (!def || busyIds.has(b.id) || b.level >= def.maxLevel) continue;
+    if (b.level < 1 && b.type !== 'wall') continue; // (een nieuw gebouw staat altijd in de bouwlijst)
+    const to = b.level + 1;
+    if (a < levelAge(b.type, to)) continue;
+    const key = `${b.type}|${b.level}`;
+    let g = groups.get(key);
+    if (!g) {
+      const cost = levelCost(b.type, to);
+      if (!cost) continue;
+      let short = 0;
+      for (const r of RES) short += Math.max(0, (cost[r] || 0) - (live.res[r] || 0));
+      g = { type: b.type, level: b.level, to, ids: [], cost, short, err: checkUpgrade(live, b.id) };
+      groups.set(key, g);
+    }
+    g.ids.push(b.id);
+  }
+  const costSum = (c) => RES.reduce((t, r) => t + (c[r] || 0), 0);
+  return [...groups.values()].sort((x, y) => (!!x.err - !!y.err) || ((y.type === 'tc') - (x.type === 'tc')) || (x.short - y.short) || (costSum(x.cost) - costSum(y.cost)));
+}
+
+// gebouwen die je in dit tijdperk kan zetten maar nog helemaal niet hebt (bv. een nieuw gebouw van een nieuw tijdperk)
+export function newBuildAdvice(live) {
+  const a = age(live);
+  const out = [];
+  for (const type of BUILD_ORDER) {
+    const def = BUILDINGS[type];
+    if (!def || def.placeable === false || a < def.age || findType(live, type).length) continue;
+    const cost = levelCost(type, 1);
+    let short = 0;
+    for (const r of RES) short += Math.max(0, (cost[r] || 0) - (live.res[r] || 0));
+    out.push({ type, cost, short, err: checkBuild(live, type) });
+  }
+  return out.sort((x, y) => (!!x.err - !!y.err) || (x.short - y.short));
+}
+
+// hoeveel gebouwen je nu meteen kan verbeteren of nieuw zetten (voor het bolletje op het tabblad)
+export const adviceReady = (live) => upgradeAdvice(live).reduce((n, g) => n + (g.err ? 0 : g.ids.length), 0)
+  + newBuildAdvice(live).filter((g) => !g.err).length;
+
+const upName = (type, to) => (type === 'tc' ? `${AGES[to].short}tijd` : BUILDINGS[type].name);
+
+export function adviceBarHtml(app, live) {
+  const team = app.data.team.color;
+  const builds = [...live.builds].sort((x, y) => x.end - y.end);
+  const max = maxBuilds(live);
+  const free = Math.max(0, max - builds.length);
+  // eerst de bouwers: hoeveel bezig en vrij, dan elke lopende bouw als kaartje (tik = naar het gebouw)
+  let html = `<div class="bcard static wide builders ${free ? 'has-free' : ''}"><span class="bn">${icon('hammer')} Bouwers</span><b class="bnum">${builds.length}/${max}</b>
+    <span class="where"><span>${builds.length ? 'bezig' : 'niemand bezig'}</span>${free ? `<span class="free">${free === 1 ? '1 bouwer' : `${free} bouwers`} vrij</span>` : '<span>allemaal bezig</span>'}</span></div>`;
+  for (const j of builds) {
+    const b = live.buildings.find((x) => x.id === j.bid);
+    if (!b) continue;
+    const name = b.type === 'tc' ? `${AGES[j.to].short}tijd` : BUILDINGS[b.type].name;
+    html += `<button class="bcard job" data-action="adviceGo" data-id="${b.id}" title="${esc(`${name}${b.type === 'tc' ? '' : ` → niveau ${j.to}`}: naar het gebouw`)}">
+      <span class="cnt">${icon('hammer')}</span>
+      <img src="${buildingThumb(b.type, j.to, team)}" alt="">
+      <span class="bn">${name}</span>
+      <span class="lv">${b.type === 'tc' ? 'nieuw tijdperk' : `→ niveau ${j.to}`}</span>
+      <span class="t" data-end="${j.end}">${fmtDuration(j.end - app.now())}</span>${bar(j.start, j.end)}
+    </button>`;
+  }
+  html += '<span class="bb-sep" aria-hidden="true"></span>';
+  const list = upgradeAdvice(live);
+  // nieuwe gebouwen die je nog niet hebt (tik = meteen plaatsen, zoals in het bouwmenu)
+  const fresh = newBuildAdvice(live);
+  const freshHtml = fresh.length ? `<span class="bb-sep" aria-hidden="true"></span>${fresh.map((g) => {
+    const def = BUILDINGS[g.type];
+    const title = g.err ? `${def.name}: ${g.err}` : `${def.name} (nieuw): ${def.desc} Tik om het te plaatsen.`;
+    return `<button class="bcard adv new ${g.err ? 'poor' : 'ready'}" data-action="place" data-type="${g.type}" title="${esc(title)}">
+      <span class="cnt newtag">nieuw</span>
+      <img src="${buildingThumb(g.type, 1, team)}" alt="">
+      <span class="bn">${def.name}</span>
+      <span class="lv">nog te bouwen</span>
+      <span class="bc">${RES.filter((r) => g.cost[r]).map((r) => `<span class="${(live.res[r] || 0) + 1e-6 < g.cost[r] ? 'no' : ''}">${resImg(r, '')}${fmt(g.cost[r])}</span>`).join('')}</span>
+    </button>`;
+  }).join('')}` : '';
+  if (!list.length) return `${html}<div class="bb-note">${icon('star')} Alles staat op het hoogste niveau dat dit tijdperk toelaat.${age(live) < MAX_AGE ? ' Verbeter je stadscentrum voor een nieuw tijdperk.' : ''}</div>${freshHtml}`;
+  return html + list.map((g) => {
+    const n = g.ids.length;
+    const title = `${BUILDINGS[g.type].name} van niveau ${g.level} naar ${g.to}${n > 1 ? ` (${n} gebouwen)` : ''}: ${g.err || 'kan nu!'} Tik om er naartoe te gaan.`;
+    return `<button class="bcard adv ${g.err ? 'poor' : 'ready'}" data-action="adviceGo" data-type="${g.type}" data-level="${g.level}" title="${esc(title)}">
+      ${n > 1 ? `<span class="cnt">×${n}</span>` : ''}
+      <img src="${buildingThumb(g.type, g.to, team)}" alt="">
+      <span class="bn">${upName(g.type, g.to)}</span>
+      <span class="lv">${g.type === 'tc' ? 'nieuw tijdperk' : `niveau ${g.level} → ${g.to}`}</span>
+      <span class="bc">${RES.filter((r) => g.cost[r]).map((r) => `<span class="${(live.res[r] || 0) + 1e-6 < g.cost[r] ? 'no' : ''}">${resImg(r, '')}${fmt(g.cost[r])}</span>`).join('')}</span>
+    </button>`;
+  }).join('') + freshHtml;
+}
+
 // ---------- stadsoverzicht ----------
+// gebouwen die groter werden en opnieuw geplaatst moeten worden (gratis, meteen klaar)
+function placeListHtml(live, team) {
+  const list = toPlace(live);
+  return list.map((b) => {
+    const z = BUILDINGS[b.type].size;
+    return `<div class="row"><img src="${buildingThumb(b.type, Math.max(1, b.level), team, live.civ)}" alt=""><span class="grow"><b>${BUILDINGS[b.type].name}</b> (niveau ${b.level})<br>
+      <span class="small muted">nu ${z}x${z} tegels</span></span><button class="btn small primary" data-action="placeNext" data-id="${b.id}">${icon('move')} Plaatsen</button></div>`;
+  }).join('');
+}
+
+export function grewHtml(live, team) {
+  const list = toPlace(live);
+  return `<h2>${icon('move')} Gebouwen zijn groter geworden</h2>
+    <p class="desc">Het <b>Adelshof</b> neemt nu <b>2x2 tegels</b> in, de <b>kathedraal</b> en het monument <b>3x3</b>
+    (net als eerder de kazerne, schietbaan, stal, markt, belegwerkplaats, academie, het gildehuis en de bouwloods: 2x2).
+    Ze zijn ook opnieuw ontworpen.</p>
+    ${list.length ? `<p>${list.length === 1 ? 'Dit gebouw past' : 'Deze gebouwen passen'} niet meer op ${list.length === 1 ? 'zijn' : 'hun'} plek. Zet ${list.length === 1 ? 'het' : 'ze'}
+    opnieuw neer: dat is <b>gratis en meteen klaar</b>, zonder bouwtijd. Tot dan ${list.length === 1 ? 'werkt het' : 'werken ze'} gewoon verder.</p>
+    <div class="card grew-list">${placeListHtml(live, team)}</div>
+    <div class="actions"><button class="btn primary big" data-action="placeNext">${icon('move')} Nu plaatsen</button><button class="btn" data-action="closeModal">Later</button></div>`
+    : '<p>Al je gebouwen passen nog op hun plek.</p>'}`;
+}
+
 export function townOverviewHtml(app, live) {
   const d = app.data;
   const sl = slots(live);
@@ -223,7 +452,9 @@ export function townOverviewHtml(app, live) {
   const total = homeVillagers(live);
   const away = totalVillagers(live) - total;
   const alloc = app.pendingAlloc || live.villagers;
-  const assigned = RES.reduce((a, k) => a + alloc[k], 0);
+  const harbor = bLevel(live, 'harbor') > 0;
+  const jobs = harbor ? JOBS : RES; // vissers enkel met een havenhuis
+  const assigned = JOBS.reduce((a, k) => a + (alloc[k] || 0), 0);
   const idle = total - assigned;
   const canAct = app.canAct;
   const a = age(live);
@@ -233,24 +464,36 @@ export function townOverviewHtml(app, live) {
     <div><h2>${esc(d.town.name)}</h2><div class="lvl">${AGES[a].name}${live.civ ? ` · <span class="civ-tag">${civEmblem(live.civ, 14)} ${civName(live.civ)}</span>` : ''}</div>
     <div class="small muted">Positie (${d.town.x}, ${d.town.y}) · <span class="pill" style="background:${d.team.color}">${esc(d.team.name)}</span></div></div></div>`;
 
+  if (toPlace(live).length) {
+    html += `<div class="card clan-ask grew-list"><h3>${icon('move')} Opnieuw plaatsen (gratis)</h3>
+      <p class="small muted" style="margin:0 0 4px">Deze gebouwen werden groter en passen niet meer op hun plek. Ze werken gewoon verder tot je ze neerzet.</p>
+      ${placeListHtml(live, d.team.color)}</div>`;
+  }
+  html += relicCardHtml(app);
+  html += loyaltyCardHtml(app, live);
   html += bonusCardHtml(app, live);
   html += `<div class="card"><h3>${icon('people')} Dorpelingen <span class="right">${total + away} totaal · ${idle} vrij${away ? ` · ${away} op pad` : ''}</span></h3>`;
-  for (const k of RES) {
+  const fishRate = (n) => n * FISH.rate * (1 + 0.1 * (a - 1)) * d.world.speed * (1 + boost(live).food) * fishMult(live);
+  for (const k of jobs) {
+    const nm = k === 'fish' ? 'Vissers' : RES_NAMES[k];
+    const per = k === 'fish' ? `${alloc.fish || 0}/${sl.fish} op ${boatsReady(live)} bootje${boatsReady(live) === 1 ? '' : 's'} · +${fmt(fishRate(alloc.fish || 0))}/u`
+      : `${alloc[k]}/${sl[k]} plaatsen · +${fmt(k === 'food' ? r.food - fishRate(live.villagers.fish || 0) : r[k])}/u`;
     html += `<div class="vrow"><img src="${ICON[k]}" alt="">
-      <div class="nm">${RES_NAMES[k]}<small>${alloc[k]}/${sl[k]} plaatsen · +${fmt(r[k])}/u</small></div>
+      <div class="nm">${nm}<small>${per}</small></div>
       <div class="stepper">
-        <button data-action="vill" data-res="${k}" data-d="-5" ${!canAct || alloc[k] <= 0 ? 'disabled' : ''} title="-5">«</button>
-        <button data-action="vill" data-res="${k}" data-d="-1" ${!canAct || alloc[k] <= 0 ? 'disabled' : ''}>−</button>
-        <b>${alloc[k]}</b>
-        <button data-action="vill" data-res="${k}" data-d="1" ${!canAct || idle <= 0 || alloc[k] >= sl[k] ? 'disabled' : ''}>+</button>
-        <button data-action="vill" data-res="${k}" data-d="5" ${!canAct || idle <= 0 || alloc[k] >= sl[k] ? 'disabled' : ''} title="+5">»</button>
+        <button data-action="vill" data-res="${k}" data-d="-5" ${!canAct || !(alloc[k] > 0) ? 'disabled' : ''} title="-5">«</button>
+        <button data-action="vill" data-res="${k}" data-d="-1" ${!canAct || !(alloc[k] > 0) ? 'disabled' : ''}>−</button>
+        <b>${alloc[k] || 0}</b>
+        <button data-action="vill" data-res="${k}" data-d="1" ${!canAct || idle <= 0 || (alloc[k] || 0) >= sl[k] ? 'disabled' : ''}>+</button>
+        <button data-action="vill" data-res="${k}" data-d="5" ${!canAct || idle <= 0 || (alloc[k] || 0) >= sl[k] ? 'disabled' : ''} title="+5">»</button>
       </div><span></span></div>`;
   }
   html += `<div class="row small" style="margin-top:8px"><span class="grow muted">Nieuwe dorpelingen gaan naar</span>
     <select class="field" data-change="rally" ${canAct ? '' : 'disabled'} style="width:auto">
-      ${[['auto', 'Automatisch'], ...RES.map((k) => [k, RES_NAMES[k]])].map(([v, n]) => `<option value="${v}" ${live.rally === v ? 'selected' : ''}>${n}</option>`).join('')}
+      ${[['auto', 'Automatisch'], ...jobs.map((k) => [k, k === 'fish' ? 'Vissen' : RES_NAMES[k]])].map(([v, n]) => `<option value="${v}" ${live.rally === v ? 'selected' : ''}>${n}</option>`).join('')}
     </select></div>
     ${idle > 0 ? `<p class="req">${idle} dorpeling(en) doen niets! Bouw werkplaatsen (boerderij, kampen) of verdeel ze.</p>` : ''}
+    ${villDismissable(live) ? `<div class="actions"><button class="btn small" data-action="dismissOpen" data-first="vill" ${canAct ? '' : 'disabled'} title="Plaats maken in je bevolking, bv. voor soldaten">${icon('minus')} Dorpelingen ontslaan</button></div>` : ''}
   </div>`;
 
   html += fieldCardHtml(app, live);
@@ -258,11 +501,12 @@ export function townOverviewHtml(app, live) {
 
   const units = ARMY_UNITS.filter((k) => live.units[k]);
   html += `<div class="card"><h3>${icon('shield')} Leger thuis <span class="right">${units.reduce((s, k) => s + live.units[k], 0)} man</span></h3>`;
-  html += units.length ? `<div class="unitgrid">${units.map((k) => `<div class="ucell"><img src="${unitThumb(k, d.team.color)}" alt=""><b>${fmt(live.units[k])}</b>${UNITS[k].name}</div>`).join('')}</div>`
+  html += units.length ? `<div class="unitgrid">${units.map((k) => `<div class="ucell"><img src="${unitThumb(k, d.team.color)}" alt=""><b>${fmt(live.units[k])}</b>${UNITS[k].name}</div>`).join('')}</div>
+    <div class="actions"><button class="btn small" data-action="dismissOpen" ${canAct ? '' : 'disabled'} title="Plaats maken in je bevolking">${icon('minus')} Troepen ontslaan</button></div>`
     : '<p class="empty">Nog geen soldaten. Bouw een kazerne!</p>';
   html += '</div>';
 
-  if (d.supportHere.length || d.mySupport.length) {
+  if (d.supportHere.length || d.mySupport.length || d.myHill) {
     html += `<div class="card"><h3>${icon('team')} Versterkingen</h3>`;
     for (const s of d.supportHere) {
       html += `<div class="row small"><span class="grow">Van <b>${esc(s.player)}</b>: ${unitsText(s.units)}</span>
@@ -271,6 +515,11 @@ export function townOverviewHtml(app, live) {
     for (const s of d.mySupport) {
       html += `<div class="row small"><span class="grow">Bij <b>${esc(s.host)}</b>: ${unitsText(s.units)}</span>
         <button class="btn small" data-action="recall" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugroepen</button></div>`;
+    }
+    // je troepen in de heuvelstad (Koning van de Heuvel): zelfde rij, terughalen via /hill/recall
+    if (d.myHill) {
+      html += `<div class="row small"><span class="grow">${icon('crown')} In <b>${esc(d.myHill.name)}</b>: ${unitsText(d.myHill.units)}</span>
+        <button class="btn small" data-action="hillRecall" ${canAct ? '' : 'disabled'}>Terugroepen</button></div>`;
     }
     html += '</div>';
   }
@@ -281,6 +530,8 @@ export function townOverviewHtml(app, live) {
     <dt>Verborgen in opslag</dt><dd>${fmt(protectAmount(live))} per grondstof</dd>
     ${live.terr ? `<dt>Barbarenkamp</dt><dd>${campText(live, app.now())}</dd>` : ''}</dl>
     <div class="actions"><button class="btn" data-action="selectWall">Stadsmuur bekijken</button></div></div>`;
+  // meldingen op je gsm (aanval op je stad, bouwer vrij, ...): ook hier, niet enkel bij de wereldkaart
+  html += pushCardHtml(app);
   return html;
 }
 
@@ -290,11 +541,42 @@ function campText(live, now) {
   if (!c) return 'geen';
   if (!exHas(exploredNow(live, now), Math.floor(c.x), Math.floor(c.y))) return 'nog niet gevonden';
   if (!campAlive(live, now)) return `verwoest (herbouwd over <span data-end="${live.terr.camp.down}"></span>)`;
-  return `ongeveer ${Math.max(1, campSize(live))} barbaren`;
+  const raid = raidNow(live);
+  const grow = campGrowth(live, now);
+  const more = grow > 1.04 ? `, ${Math.round((grow - 1) * 100)}% sterker dan eerst` : '';
+  if (raid && !raid.battle) return `ongeveer ${Math.max(1, campSize(live))} barbaren${more}. <b>${raid.n} van hen trekken naar je dorp!</b>`;
+  return `ongeveer ${Math.max(1, campSize(live))} barbaren${more}. Kans op een overval: ${raidRisk(live, now)}`;
+}
+
+// hoe groot is de kans dat de barbaren binnenkort je dorp overvallen? (groeit zolang je hun kamp met rust laat)
+export function raidRisk(live, now) {
+  const p = raidChance(live, now);
+  return p >= 0.3 ? 'groot' : p >= 0.12 ? 'gemiddeld' : 'klein';
+}
+
+// keuzevenster: de barbaren trekken naar je dorp (15 minuten om de slag zelf te spelen)
+export function raidAskHtml(live, raid, now) {
+  const left = Math.max(0, Math.ceil((raid.at - now) / 1000));
+  const soldiers = Object.values(live.units || {}).reduce((a, b) => a + b, 0);
+  const wall = bLevel(live, 'wall'); const towers = findType(live, 'tower').length;
+  const def = [soldiers ? `${soldiers} soldaten thuis` : 'geen soldaten thuis', wall ? `muur niveau ${wall}` : 'geen muur', towers ? `${towers} ${towers === 1 ? 'toren' : 'torens'}` : ''].filter(Boolean).join(' · ');
+  return `<div class="bt-ask-card" role="dialog" aria-modal="true">
+    <div class="bt-ask-crest">${icon('swords')}</div>
+    <h2>${raid.n} barbaren vallen je dorp aan!</h2>
+    <p>Ze verzamelen bij hun kamp en trekken dan naar je stad. Verdedig je dorp zelf: zet je schutters op de muur en je soldaten
+    voor de poort. Of laat je soldaten, muur en torens het gevecht automatisch uitvechten.</p>
+    <p class="small"><b>Jouw verdediging:</b> ${def}</p>
+    <div class="bt-ask-btns">
+      <button class="btn primary big" data-bact="raid" data-mode="manual"${soldiers ? '' : ' disabled'}>${icon('flag')} Zelf verdedigen</button>
+      <button class="btn big" data-bact="raid" data-mode="auto">${icon('hourglass')} Automatisch</button>
+    </div>
+    ${soldiers ? '' : '<p class="small muted">Zelf verdedigen kan enkel met soldaten thuis.</p>'}
+    <p class="small muted">Nog <b data-askend="${raid.at}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> om te kiezen, daarna verloopt het gevecht automatisch.</p>
+  </div>`;
 }
 
 // waar is een groep in het veld mee bezig?
-export function groupStatus(live, g, now) {
+export function groupStatus(live, g, now, speed = 0) {
   const o = g.order ? g.order.type : null;
   if (g.pending && now < g.t1) {
     const eta = ` <span class="muted">(<span data-end="${g.t1}"></span>)</span>`;
@@ -308,9 +590,44 @@ export function groupStatus(live, g, now) {
   if (g.work && g.work.type === 'chop') return `kapt een boom <span class="muted">(<span data-end="${g.work.end}"></span>)</span>`;
   if (g.work && g.work.type === 'gather') {
     const d = depositById(live, g.work.id);
-    if (d) return `verzamelt ${RES_NAMES[WILD.deposits[d.kind].res].toLowerCase()} · nog ${fmt(depLeft(live, d))}`;
+    if (d) {
+      const res = WILD.deposits[d.kind].res;
+      if (!speed) return `verzamelt ${RES_NAMES[res].toLowerCase()} · nog ${fmt(depLeft(live, d))}`;
+      // opbrengst van deze groep; 'leeg over' rekent met iedereen die aan deze bron werkt
+      const info = depositInfo(live, d, speed);
+      return `verzamelt ${RES_NAMES[res].toLowerCase()} · +${fmt(gatherPerHour(live, speed)(res) * (g.units.villager || 0))}/u<br>`
+        + `nog ${fmt(Math.ceil(info.left))} van ${fmt(info.total)}${info.end ? ` · leeg over <span data-end="${info.end}">${fmtDuration(info.end - live.t)}</span>` : ''}`;
+    }
   }
   return 'wacht op een opdracht';
+}
+
+// De wilde bronnen die je al ontdekte: hoeveel er nog in zit (balk), wie er verzamelt en wanneer ze leeg is.
+function depositsHtml(app, live, now) {
+  const deps = territory(live.terr.seed).deposits;
+  const ex = exploredNow(live, now);
+  const found = deps.filter((d) => exHas(ex, Math.floor(d.x), Math.floor(d.y)));
+  const empty = found.filter((d) => depLeft(live, d) <= 0).length;
+  let html = `<div class="field-deps"><div class="small muted">Bronnen in je gebied · ${found.length} van ${deps.length} ontdekt${empty ? `, ${empty} leeg` : ''}</div>`;
+  if (!found.length) return `${html}<p class="small muted" style="margin:2px 0 0">Verken je gebied: in de mist liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken.</p></div>`;
+  const coming = (d) => (live.field || []).filter((g) => g.pending && g.order && g.order.type === 'gather' && g.order.id === d.id)
+    .reduce((n, g) => n + (g.units.villager || 0), 0);
+  // eerst waar gewerkt wordt, dan waar dorpelingen naartoe lopen, dan de rest (zoals ontdekt)
+  const rows = found.map((d) => ({ d, info: depositInfo(live, d, app.data.world.speed), coming: coming(d) }))
+    .filter((r) => r.info.left > 0)
+    .sort((a, b) => (b.info.n > 0) - (a.info.n > 0) || (b.coming > 0) - (a.coming > 0) || a.d.id - b.d.id);
+  for (const { d, info, coming: n } of rows) {
+    const res = WILD.deposits[d.kind].res;
+    const pct = Math.max(2, Math.round((info.left / info.total) * 100));
+    const coming = n;
+    const who = info.n
+      ? `<span class="good">${info.n} dorpeling${info.n === 1 ? '' : 'en'} · +${fmt(info.rate)}/u · leeg over <span data-end="${info.end}">${fmtDuration(info.end - live.t)}</span></span>`
+      : coming ? `${coming} dorpeling${coming === 1 ? '' : 'en'} onderweg` : 'niemand aan het werk';
+    html += `<div class="row small dep-row">${resImg(res)}<span class="grow"><b>${WILD.deposits[d.kind].name}</b> · nog ${fmt(Math.ceil(info.left))} van ${fmt(info.total)}
+      <div class="bar dep-bar dep-${d.kind}"><i style="width:${pct}%"></i></div><span class="muted">${who}</span></span>
+      <button class="btn small" data-action="depPick" data-id="${d.id}" title="Toon op de kaart">${icon('target')}</button></div>`;
+  }
+  return `${html}</div>`;
 }
 
 // groepen die in je eigen gebied rondtrekken, en nieuwe groepen op pad sturen
@@ -321,12 +638,15 @@ function fieldCardHtml(app, live) {
   const canAct = app.canAct;
   let html = `<div class="card field-card"><h3>${icon('map')} Op pad in je gebied <span class="right">${groups.length}/${FIELD.maxGroups} groepen</span></h3>`;
   if (!groups.length) {
-    html += `<p class="small muted" style="margin:0 0 6px">Tik op een dorpeling of soldaat in je stad en daarna op de grond om hem te verplaatsen. Waar hij komt, verdwijnt de mist.
+    const calm = app.views && app.views.town && app.views.town.calm; // rustige stad: geen figuren om aan te tikken
+    html += `<p class="small muted" style="margin:0 0 6px">${calm
+      ? 'Rustige stad: dorpelingen en soldaten zijn verborgen. Stel hieronder een groep samen, of houd de kaart ingedrukt om je hele leger te kiezen, en tik dan op de grond.'
+      : 'Tik op een dorpeling of soldaat in je stad en daarna op de grond om hem te verplaatsen.'} Waar hij komt, verdwijnt de mist.
       Dorpelingen kunnen bomen kappen en bronnen ontginnen; soldaten jagen op everzwijnen en vallen barbaren aan.</p>`;
   }
   for (const g of groups) {
     const sel = app.selGroup === g.id;
-    html += `<div class="row field-row${sel ? ' sel' : ''}"><span class="grow"><b>${esc(unitsText(g.units))}</b><br><span class="small">${groupStatus(live, g, now)}</span></span>
+    html += `<div class="row field-row${sel ? ' sel' : ''}"><span class="grow"><b>${esc(unitsText(g.units))}</b><br><span class="small">${groupStatus(live, g, now, app.data.world.speed)}</span></span>
       <button class="btn small" data-action="fieldPick" data-id="${g.id}" title="Kies en toon op de kaart">${icon('target')}</button>
       ${g.order && g.order.type === 'home' && g.pending ? '' : `<button class="btn small" data-action="fieldHome" data-id="${g.id}" ${canAct ? '' : 'disabled'}>${icon('home')} Naar huis</button>`}</div>`;
   }
@@ -341,12 +661,14 @@ function fieldCardHtml(app, live) {
     html += home.length ? `<div class="actions"><button class="btn primary small" data-action="fieldSend">Soldaten op pad</button></div>` : '<p class="small muted">Geen soldaten thuis.</p>';
     html += '</div></details>';
   }
+  html += depositsHtml(app, live, now);
   const log = (live.terr.log || []).slice(-5).reverse();
   if (log.length) {
     html += `<div class="field-log"><div class="small muted">Laatste gebeurtenissen</div>`;
     for (const e of log) {
       const bad = /lost/.test(e.kind);
-      html += `<div class="small log-row${bad ? ' bad' : ''}"><span class="muted">${new Date(e.t).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</span> ${esc(e.text)}</div>`;
+      const rp = e.rp && e.t + REPLAY.ms > Date.now() ? ` <button class="btn small log-replay" data-action="raidReplay" data-id="${e.id}" title="Bekijk hoe de overval verliep">${icon('play')} Replay</button>` : '';
+      html += `<div class="small log-row${bad ? ' bad' : ''}"><span class="muted">${new Date(e.t).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</span> ${esc(e.text)}${rp}</div>`;
     }
     html += '</div>';
   }
@@ -375,7 +697,168 @@ export function unitsText(units) {
 }
 
 function queuesHtml(app, live) {
-  return buildQueueHtml(app, live) + trainQueueHtml(app, live.queues);
+  return buildQueueHtml(app, live) + researchQueueHtml(app, live) + trainQueueHtml(app, live.queues);
+}
+
+function researchQueueHtml(app, live) {
+  const r = live.research;
+  if (!r) return '';
+  return `<div class="card"><h3>${icon('book')} Onderzoek</h3><div class="qitem"><span class="qicon">${icon(LINE_ICON[TECHS[r.id].line])}</span>
+    <div><div class="nm">${TECHS[r.id].name} <span class="muted small">(Academie)</span></div>${bar(r.start, r.end)}</div>${timer(r.end)}</div></div>`;
+}
+
+// ---------- trouw en vazallen ----------
+// is deze stad (nog) vazal? until = 0: tot ze bevrijd wordt (oude vazallen hebben nog een einddatum)
+const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
+const loyBar = (v, cls = '') => `<div class="loybar ${cls}" title="Trouw ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
+
+// Waarom kunnen edelmannen bij deze stad (t van de kaart) niets doen? null = ze kunnen er de trouw verlagen.
+// Dezelfde regels als nobleBlock op de server (geen grens op de grootte van de stad).
+export function nobleWhy(app, t) {
+  const now = app.now();
+  if (vasOn(t.vassal, now)) return 'deze stad is al vazal';
+  if (t.shield && t.shield > now) return 'deze stad is net bevrijd';
+  if ((app.data.vassals || []).length >= VASSAL.maxPerLord) return `je hebt al ${VASSAL.maxPerLord} vazallen`;
+  return null;
+}
+
+// trouw na een gewonnen aanval waarin n edelmannen overleven (zoals applyNobles)
+function loyaltyAfter(v, n, court) {
+  for (let i = 0; i < n && v > 0; i++) v -= v >= LOYALTY.max ? LOYALTY.first : nobleHit(court);
+  return Math.max(0, v);
+}
+
+function loyaltyCardHtml(app, live) {
+  const d = app.data;
+  const now = app.now();
+  const v = loyalty(live);
+  const vas = isVassal(live, now) ? live.vas : null;
+  const mine = d.vassals || [];
+  let html = '';
+  if (vas) {
+    html += `<div class="card vassal-card"><h3>${icon('crown')} Vazal van ${esc(vas.lname)}${vas.until ? ` <span class="right">nog ${timer(vas.until)}</span>` : ''}</h3>
+      <p class="small" style="margin:0 0 6px">Je stad betaalt schatting: om de ${VASSAL.tributeMs / 3600000} uur vertrekt een karavaan met ${Math.round(VASSAL.tribute * 100)}% van je productie naar ${esc(vas.ltname || vas.lname)}.
+      Je kan je heer en zijn clanleden niet aanvallen.</p>
+      <p class="small muted" style="margin:0">${vas.until ? `Over <b>${timer(vas.until)}</b> ben je vanzelf vrij. ` : ''}Sneller vrij? Een <b>clanlid van jou</b> kan je bevrijden, door een aanval op ${esc(vas.ltname || vas.lname)} te winnen. Vrijkopen kan niet.</p></div>`;
+  } else if (v < LOYALTY.max || (live.loyShield && live.loyShield > now)) {
+    html += `<div class="card"><h3>${icon('crown')} Trouw van je volk</h3>${loyBar(v, v < 50 ? 'low' : '')}
+      <p class="small muted" style="margin:6px 0 0">${v < LOYALTY.max ? `Edelmannen van een vijand hebben je volk opgestookt. ${live.unrest && live.unrest > now
+        ? `<b>Onrust</b>: de trouw herstelt pas weer over ${timer(live.unrest)}, daarna met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}.`
+        : `De trouw herstelt met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}.`} Bij 0 word je vazal.` : ''}
+      ${live.loyShield && live.loyShield > now ? `Je bent net bevrijd: nog ${timer(live.loyShield)} beschermd tegen edelmannen.` : ''}</p></div>`;
+  }
+  if (mine.length) {
+    html += `<div class="card"><h3>${icon('crown')} Je vazallen <span class="right">${mine.length}/${VASSAL.maxPerLord}</span></h3>
+      ${mine.map((m) => `<div class="row small"><span class="grow"><b>${esc(m.town)}</b> (${esc(m.player)})${m.until ? ` · vrij over ${timer(m.until)}` : ''}</span>
+        <button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button></div>`).join('')}
+      <p class="small muted" style="margin:6px 0 0">Ze sturen je om de ${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van hun productie en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van hun punten.
+      Ze blijven je vazal tot een clanlid van hen jou verslaat.</p></div>`;
+  }
+  return html;
+}
+
+// ---------- Academie ----------
+const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer' };
+// onderzoeken van één soort, rij per rij (Belegering heeft er maar 2)
+const lineTechs = (line) => TECH_IDS.filter((id) => TECHS[id].line === line).sort((a, b) => TECHS[a].row - TECHS[b].row);
+// namen van de onderzoeken in rij 'row' (enkel de soorten die zo'n rij hebben)
+const rowNames = (row) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter(Boolean).map((id) => TECHS[id].name).join(', ');
+
+function academyHtml(app, live, b) {
+  const d = app.data;
+  const L = b.level;
+  let html = `<div class="card"><h3>${icon('book')} Onderzoek <span class="right">${Object.keys(live.tech || {}).length}/${Object.keys(TECHS).length}</span></h3>
+    <p class="small muted" style="margin:0 0 8px">Eén onderzoek tegelijk. Elke rij vraagt een hoger niveau van de Academie; per soort werk je van links naar rechts.
+    Wat je onderzoekt, zie je aan je troepen (en aan de Academie).</p><div class="techgrid">`;
+  for (const line of TECH_LINE_IDS) {
+    const ids = lineTechs(line);
+    html += `<div class="techline${ids.length < 3 ? ' short' : ''}"><div class="tl-head">${icon(LINE_ICON[line] || 'book')} ${TECH_LINES[line].name}</div>`;
+    for (const id of ids) {
+      const T = TECHS[id]; const row = T.row;
+      const done = techDone(live, id);
+      const busy = live.research && live.research.id === id;
+      const err = done || busy ? null : checkResearch(live, id);
+      const locked = !done && !busy && err && !/grondstoffen|loopt al/.test(err);
+      html += `<div class="tech ${done ? 'done' : busy ? 'busy' : locked ? 'locked' : ''}">
+        <div class="tn">${done ? icon('star') : ''}${T.name} <span class="muted small">rij ${row}</span></div>
+        <div class="small">${T.desc}</div>
+        ${done ? '<div class="small ok">Onderzocht</div>' : busy ? `${bar(live.research.start, live.research.end)}<div class="small">klaar over ${timer(live.research.end)}</div>`
+        : `${costHtml(T.cost, live.res)}<div class="small muted">${icon('clock')} ${fmtDuration(researchTime(id, d.world.speed))}</div>
+          ${locked ? `<p class="req">${err}</p>` : `<button class="btn small primary" data-action="research" data-id="${id}" ${!app.canAct || err ? 'disabled' : ''}>Onderzoeken</button>`}`}
+      </div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  if (L < 3) html += `<p class="small muted" style="margin:8px 0 0">Rij ${L + 1} komt vrij met Academie niveau ${L + 1} (${AGES[L + 3].name}).</p>`;
+  return html + '</div>';
+}
+
+// ---------- Adelshof ----------
+function awayNobles(app) {
+  let n = 0;
+  for (const m of app.data.marches || []) if (m.own && m.units) n += m.units.noble || 0;
+  for (const sp of app.data.mySupport || []) n += sp.units.noble || 0;
+  if (app.data.myHill) n += app.data.myHill.units.noble || 0;
+  return n;
+}
+
+// Wat heb je nodig voor een edelman? Een lijstje met vinkjes, en bij wat ontbreekt precies hoeveel en wat je eraan doet.
+// (zelfde voorwaarden als checkTrain in sim.js)
+export function nobleNeeds(app, live) {
+  const d = app.data;
+  const u = UNITS.noble;
+  const now = app.now();
+  const out = [];
+  const add = (ok, label, why = '') => out.push({ ok, label, why });
+  add(age(live) >= u.age, `${AGES[u.age].name}`, age(live) >= u.age ? '' : `Je zit nog in het ${AGES[age(live)].name}.`);
+  const L = bLevel(live, 'court');
+  const job = live.builds.find((j) => live.buildings.some((x) => x.id === j.bid && x.type === 'court'));
+  add(L >= u.bl, 'Adelshof gebouwd', L >= u.bl ? '' : job ? `Het Adelshof wordt nog gebouwd: klaar over ${fmtDuration(job.end - now)}.` : 'Bouw eerst een Adelshof.');
+  const q = (live.queues.court || [])[0];
+  add(!q, 'Geen edelman in opleiding', q ? `Er wordt al een edelman opgeleid${q.start ? `: klaar over ${fmtDuration(q.start + q.dur - now)}` : ''}. Je leidt er één tegelijk op.` : '');
+  const have = noblesOwned(live, awayNobles(app)); const max = noblesMax(live);
+  add(have < max || !L, `Plaats voor een edelman (${have}/${max || BUILDINGS.court.nobles[0]})`, have >= max && L ? `Je Adelshof laat ${max} edelmannen toe (ook wie onderweg is of in opleiding telt mee).${max < Math.max(...BUILDINGS.court.nobles) ? ' Verbeter je Adelshof voor een extra edelman.' : ''}` : '');
+  const free = popCap(live) - homePop(live) - (d.awayPop || 0);
+  add(free >= u.pop, `${u.pop} plaatsen in je bevolking (${Math.max(0, free)} vrij)`, free >= u.pop ? '' : `Een edelman neemt ${u.pop} plaatsen in. Bouw of verbeter huizen, of ontsla troepen of dorpelingen.`);
+  const miss = {}; let wait = 0;
+  const r = rates(live, d.world.speed);
+  for (const k of RES) {
+    const m = (u.cost[k] || 0) - live.res[k];
+    if (m > 0) { miss[k] = Math.ceil(m); wait = Math.max(wait, r[k] > 0 ? (m / r[k]) * 3600000 : Infinity); }
+  }
+  const short = Object.keys(miss).length;
+  const cap = capacity(live);
+  const tooBig = RES.filter((k) => (u.cost[k] || 0) > cap);
+  add(!short, 'Grondstoffen', !short ? '' : `Nog nodig: ${costHtml(miss)}${tooBig.length ? ` Je opslag (${fmt(cap)}) is te klein: bouw een opslagplaats.` : Number.isFinite(wait) ? ` (± ${fmtDuration(wait)} bij je huidige opbrengst, of ruil op de markt)` : ''}`);
+  return out;
+}
+
+function nobleNeedsHtml(app, live) {
+  const list = nobleNeeds(app, live);
+  const ok = list.every((x) => x.ok);
+  return `<div class="card noble-needs"><h3>${icon('crown')} ${ok ? 'Je kan een edelman opleiden' : 'Wat heb je nodig voor een edelman?'}</h3>
+    ${list.map((x) => `<div class="need ${x.ok ? 'ok' : 'no'}">${icon(x.ok ? 'check' : 'cross')}<div><b>${x.label}</b>${x.why ? `<div class="small">${x.why}</div>` : ''}</div></div>`).join('')}
+    ${!ok && list.find((x) => !x.ok && x.label.includes('bevolking')) ? `<div class="actions"><button class="btn small" data-action="dismissOpen" data-need="noble" ${app.canAct ? '' : 'disabled'}>${icon('minus')} Troepen of dorpelingen ontslaan</button></div>` : ''}
+  </div>`;
+}
+
+// hoeveel trouw edelmannen wegnemen (kort, voor panelen)
+const nobleHitText = (L) => `de eerste op een stad met volle trouw −${LOYALTY.first}, elke volgende −${nobleHit(L)}`;
+
+function courtHtml(app, live, b) {
+  const have = noblesOwned(live, awayNobles(app));
+  const L = bLevel(live, 'court');
+  const top = BUILDINGS.court.maxLevel;
+  return nobleNeedsHtml(app, live) + `<div class="card"><dl class="kv"><dt>Edelmannen</dt><dd>${have}/${noblesMax(live)}</dd>
+    <dt>Trouw per edelman</dt><dd>−${LOYALTY.first} (de eerste) · −${nobleHit(L)}${L < top && nobleHit(top) > nobleHit(L) ? ` <span class="small muted">(−${nobleHit(top)} op niveau ${top})</span>` : ''}</dd>
+    <dt>Je vazallen</dt><dd>${(app.data.vassals || []).length}/${VASSAL.maxPerLord}</dd></dl>
+    <p class="small muted" style="margin:6px 0 0">Stuur edelmannen mee met een aanval op een speler. Wint je leger, dan stookt elke edelman die overleeft het volk op:
+    ${nobleHitText(L)}. Daarna is er ${LOYALTY.unrestMs / 3600000} uur <b>onrust</b>: zolang herstelt de trouw niet (elke nieuwe edelman begint opnieuw).
+    Bij 0 wordt de stad je <b>vazal</b>, ook als anderen er eerder edelmannen op stuurden: wie de trouw op 0 brengt, wint.
+    Een vazal stuurt je om de ${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van zijn productie en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten,
+    tot een clanlid van hem jou verslaat. Dat kan tegen elke stad, groot of klein, behalve een stad die net bevrijd werd.</p></div>`
+    + trainHtml(app, live, b, ['noble']);
 }
 
 function buildQueueHtml(app, live) {
@@ -402,10 +885,13 @@ function trainQueueHtml(app, queues) {
       const it = q[i];
       const startNext = i === 0 ? it.start + it.done * it.dur : t;
       const end = startNext + (it.n - it.done) * it.dur;
-      html += `<div class="qitem"><img src="${unitThumb(it.unit, app.data.team.color)}" alt="">
-        <div><div class="nm">${it.n - it.done}× ${UNITS[it.unit].name} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>
+      const left = it.n - it.done;
+      const ref = (n) => RES.filter((r) => UNITS[it.unit].cost[r]).map((r) => `${fmt(trainCancelRefund(it.unit, n)[r] || 0)} ${RES_NAMES[r].toLowerCase()}`).join(', ');
+      const qa = `data-key="${key}" data-id="${it.id || 0}" data-i="${i}" data-unit="${it.unit}" ${app.canAct ? '' : 'disabled'}`;
+      html += `<div class="qitem qcancel"><img src="${unitThumb(it.unit, app.data.team.color)}" alt="">
+        <div><div class="nm">${left}× ${UNITS[it.unit].name} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>
         ${i === 0 ? `<div class="small muted">volgende over ${timer(it.start + (it.done + 1) * it.dur)}</div>` : '<div class="small muted">wacht in de rij</div>'}</div>
-        ${timer(end)}</div>`;
+        ${timer(end)}<span class="qx">${left > 1 ? `<button class="btn small" data-action="trainCancel" data-n="1" ${qa} title="Eén minder (${ref(1)} terug)">−1</button>` : ''}<button class="btn small" data-action="trainCancel" ${qa} title="${left > 1 ? `Alle ${left} annuleren` : 'Annuleren'} (${ref(left)} terug)" aria-label="Annuleren">${icon('cross')}</button></span></div>`;
       t = end;
     }
   }
@@ -418,7 +904,155 @@ function refundHtml(res) {
   return parts.length ? parts.join(' ') : 'niets';
 }
 
+// ---------- wat een niveau erbij oplevert ----------
+// Rekent de stad uit met dit gebouw één niveau hoger (zelfde functies als de simulatie) en toont wat verandert.
+const pct = (x) => `${Math.round(x * 100)}%`;
+const per = (n) => `${fmt(n)}/u`;
+
+// trainingstijden (elk niveau 15% sneller) en eenheden die op het nieuwe niveau vrijkomen
+function trainRows(rows, notes, live, nx, units, lvlNow, lvlNext, speed) {
+  for (const k of units) {
+    const u = UNITS[k];
+    if (!u || (u.civ && u.civ !== live.civ)) continue;
+    if (u.bl > lvlNext) continue;
+    if (u.bl > lvlNow) {
+      // het stadscentrum toont nieuwe eenheden al bij 'Ontgrendelt'
+      if (u.building !== 'tc') notes.push(`<b>Nieuw:</b> ${u.name}${age(nx) < u.age ? ` (vraagt het ${AGES[u.age].name})` : ''}.`);
+      continue;
+    }
+    if (age(live) < u.age) continue;
+    const lv = (x) => (u.queue === 'castle' ? x - CASTLE_LEVEL + 1 : x);
+    rows.push([`${u.name} trainen`, fmtDuration(unitTime(k, lv(lvlNow), speed)), fmtDuration(unitTime(k, lv(lvlNext), speed))]);
+  }
+}
+
+export function gainsHtml(app, live, b, to) {
+  const d = app.data;
+  const speed = d.world.speed;
+  const L = b.level;
+  const nx = { ...live, buildings: live.buildings.map((x) => (x.id === b.id ? { ...x, level: to } : x)) };
+  const rows = [];
+  const notes = [];
+  const add = (label, a, z) => { if (a !== z) rows.push([label, a, z]); };
+
+  // productiegebouwen: werkplekken en wat ze opbrengen als ze bezet zijn
+  const sl = BUILDINGS[b.type].slots;
+  if (sl) {
+    const r = Object.keys(sl)[0];
+    const one = rates({ ...live, villagers: { food: 0, wood: 0, stone: 0, gold: 0, idle: 0, [r]: 1 } }, speed)[r];
+    const s0 = slots(live)[r];
+    const s1 = slots(nx)[r];
+    const name = RES_NAMES[r].toLowerCase();
+    add(`Werkplekken ${name}`, fmt(s0), fmt(s1));
+    add(`${RES_NAMES[r]} als alles bezet is`, per(s0 * one), per(s1 * one));
+    const free = s0 - live.villagers[r];
+    if (free > 0) notes.push(`Je hebt nu al <b>${free} vrije werkplek${free === 1 ? '' : 'ken'}</b> voor ${name}. Meer plekken helpen pas als je ook meer dorpelingen hebt.`);
+    else if (live.villagers.idle > 0) notes.push(`Je hebt ${live.villagers.idle} dorpeling${live.villagers.idle === 1 ? '' : 'en'} zonder werk: die kunnen hier meteen aan de slag (+${per(Math.min(live.villagers.idle, s1 - s0) * one)}).`);
+    else notes.push(`Alle werkplekken voor ${name} zijn bezet: met extra dorpelingen haal je hier tot +${per((s1 - s0) * one)}.`);
+  }
+
+  // algemene getallen van de stad: enkel wat verandert
+  add('Bevolking (ruimte)', fmt(popCap(live)), fmt(popCap(nx)));
+  if (b.type === 'house') {
+    const used = homePop(live) + (d.awayPop || 0);
+    notes.push(used >= popCap(live) - 2 ? `Je stad zit vol (${fmt(used)}/${fmt(popCap(live))}): zonder extra ruimte kun je niemand meer trainen.`
+      : `Je gebruikt nu ${fmt(used)} van ${fmt(popCap(live))} plaatsen.`);
+  }
+  add('Opslag per grondstof', fmt(capacity(live)), fmt(capacity(nx)));
+  add('Verborgen voor plunderaars', fmt(protectAmount(live)), fmt(protectAmount(nx)));
+  if (b.type === 'storage') {
+    const cap = capacity(live);
+    const top = RES.reduce((m, r) => (live.res[r] > live.res[m] ? r : m), RES[0]);
+    notes.push(live.res[top] >= cap * 0.9 ? `Je ${RES_NAMES[top].toLowerCase()} zit (bijna) aan de grens: wat je daarboven verdient, gaat verloren.`
+      : `Je grootste voorraad (${RES_NAMES[top].toLowerCase()}) is ${fmt(live.res[top])} van ${fmt(cap)}.`);
+  }
+  add('Bouwers tegelijk', String(maxBuilds(live)), String(maxBuilds(nx)));
+  if (b.type === 'tc') add('Muurstukken (hooguit)', String(wallCap(live)), String(wallCap(nx)));
+  if (b.type === 'harbor') {
+    add('Plaats voor bootjes', String(maxBoats(live)), String(maxBoats(nx)));
+    const one = (st) => FISH.rate * (1 + 0.1 * (age(st) - 1)) * speed * (1 + boost(st).food) * fishMult(st);
+    add('Vangst per visser', per(one(live)), per(one(nx)));
+    if (maxBoats(nx) > maxBoats(live)) notes.push('Na de verbetering kan je een bootje meer bouwen (en 2 vissers meer laten varen).');
+  }
+  if (!sl) {
+    const r0 = rates(live, speed); const r1 = rates(nx, speed);
+    for (const r of RES) if (Math.floor(r0[r]) !== Math.floor(r1[r])) add(`${RES_NAMES[r]} per uur`, per(r0[r]), per(r1[r]));
+  }
+  add('Basisverdediging van de stad', fmt(townBaseDef(live)), fmt(townBaseDef(nx)));
+  add('Verdediging van je torens', fmt(towerDefense(live)), fmt(towerDefense(nx)));
+  add('Herstel van de trouw', `${dec(loyaltyRegen(live))} per uur`, `${dec(loyaltyRegen(nx))} per uur`);
+  add('Edelmannen', String(noblesMax(live)), String(noblesMax(nx)));
+  if (bLevel(nx, 'court') && nobleHit(bLevel(nx, 'court')) !== nobleHit(bLevel(live, 'court'))) add('Trouw per edelman (na de eerste)', `−${nobleHit(bLevel(live, 'court'))}`, `−${nobleHit(bLevel(nx, 'court'))}`);
+
+  // per soort gebouw
+  switch (b.type) {
+    case 'tc':
+      trainRows(rows, notes, live, nx, ['villager', ...(CIVS[live.civ] ? CIVS[live.civ].units : [])], L, to, speed);
+      break;
+    case 'barracks': case 'range': case 'stable': case 'workshop': case 'cathedral':
+      trainRows(rows, notes, live, nx, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type), L, to, speed);
+      break;
+    case 'smithy': {
+      add('Aanval en verdediging van al je troepen', `+${5 * L}%`, `+${5 * to}%`);
+      const names = ['leer en brons', 'ijzer en maliën', 'plaatharnas'];
+      if (gearOf(to) !== gearOf(L)) notes.push(`<b>Nieuwe uitrusting:</b> je soldaten krijgen ${names[gearOf(to)]}.`);
+      break;
+    }
+    case 'market':
+      add('Koers (100 geven →)', fmt(marketRate(live) * 100), fmt(marketRate(nx) * 100));
+      add('Max. per karavaan', fmt(MARKET.shipPerLevel * L), fmt(MARKET.shipPerLevel * to));
+      break;
+    case 'tower': {
+      const n = Math.max(1, L);
+      if (L) { add('Schade per pijl', String(TOWER.dmg[n]), String(TOWER.dmg[to])); add('Levens', String(TOWER.hp[n]), String(TOWER.hp[to])); add('Bereik (tegels)', dec(towerRange(n)), dec(towerRange(to))); }
+      break;
+    }
+    case 'wall': {
+      const e0 = effectiveWall(live); const e1 = effectiveWall(nx);
+      const txt = (e) => (e ? `+${Math.round(e * COMBAT.wallBonus * 100)}% en +${fmt(e * COMBAT.wallFlat)}` : '—');
+      add('Verdedigingsbonus', txt(e0), txt(e1));
+      add('Levens per muurstuk (veldslag)', L ? fmt(wallHp(L)) : '—', fmt(wallHp(to)));
+      if (L < 3 && to >= 3) notes.push('Je houten palissade wordt een <b>stenen muur</b>.');
+      if (!(live.walls || []).length) notes.push('Je hebt nog geen muurstukken geplaatst: de bonus telt pas zodra je muren zet.');
+      else if (!wallEnclosed(live)) notes.push('Je stad is nog niet helemaal ommuurd: zolang er een gat is, krijg je maar 30% van de bonus.');
+      else notes.push('Al je muurstukken en poorten worden meteen sterker.');
+      break;
+    }
+    case 'lodge':
+      add('Sneller bouwen', `${5 * L}%`, `${5 * to}%`);
+      break;
+    case 'mill': case 'guild': {
+      const bo = BUILDINGS[b.type].boost;
+      const all = Object.keys(bo).length === RES.length;
+      const r = Object.keys(bo)[0];
+      add(`Bonus van ${b.type === 'mill' ? 'de molen' : 'het gildehuis'} (${all ? 'alle grondstoffen' : RES_NAMES[r].toLowerCase()})`, `+${pct(bo[r] * L)}`, `+${pct(bo[r] * to)}`);
+      break;
+    }
+    case 'academy':
+      notes.push(`<b>Nieuwe rij onderzoek:</b> ${rowNames(to)}.`);
+      break;
+    default: break;
+  }
+
+  const pts = townScore(nx) - townScore(live);
+  if (pts > 0) rows.push(['Punten', fmt(townScore(live)), `${fmt(townScore(nx))} <span class="muted">(+${fmt(pts)})</span>`]);
+
+  if (!rows.length && !notes.length) return '';
+  return `<div class="gains"><div class="gh">Wat levert het op?</div>
+    ${rows.length ? `<dl class="kv">${rows.map(([l, a, z]) => `<dt>${l}</dt><dd><span class="was">${a}</span> → <b class="up">${z}</b></dd>`).join('')}</dl>` : ''}
+    ${notes.map((n) => `<p class="small gnote">${n}</p>`).join('')}</div>`;
+}
+
 // ---------- gebouwpaneel ----------
+// andere gebouwen op de plek waar je tikte (bv. een klein gebouw achter het stadscentrum): één tik om ze te kiezen
+export function alsoHereHtml(app, live, b) {
+  const ids = app.pickStack || [];
+  if (ids.length < 2 || !ids.includes(b.id)) return '';
+  const others = ids.filter((id) => id !== b.id).map((id) => live.buildings.find((x) => x.id === id)).filter(Boolean);
+  if (!others.length) return '';
+  return `<div class="also-here">${icon('magnifier')}<span>Ook op deze plek:</span>${others.map((o) => `<button class="btn small" data-action="pickBuilding" data-id="${o.id}">${BUILDINGS[o.type].name}${o.level ? ` <small>niv. ${o.level}</small>` : ''}</button>`).join('')}</div>`;
+}
+
 export function buildingPanelHtml(app, live, b) {
   const d = app.data;
   const def = BUILDINGS[b.type];
@@ -426,11 +1060,19 @@ export function buildingPanelHtml(app, live, b) {
   const canAct = app.canAct;
   const lvl = b.level;
   let html = `<div class="ph"><img class="thumb" src="${buildingThumb(b.type, Math.max(1, lvl), d.team.color)}" alt="">
-    <div><h2>${def.name}</h2><div class="lvl">${lvl ? `Niveau ${lvl} van ${def.maxLevel}` : 'In aanbouw'}${b.type === 'tc' ? ` · ${AGES[lvl].short}tijd` : ''}</div></div></div>
-    <p class="desc">${def.desc}</p>`;
+    <div><h2>${def.name}</h2><div class="lvl">${lvl ? `Niveau ${lvl} van ${def.maxLevel}` : 'In aanbouw'}${b.type === 'tc' ? ` · ${AGES[lvl].short}tijd` : ''}</div></div></div>`;
+  html += alsoHereHtml(app, live, b);
+  html += `<p class="desc">${def.desc}</p>`;
+  // verplaatsen: meteen bovenaan, zodat je de knop ook op een gsm direct ziet
+  // draaien: een kwartslag met de klok mee, meteen en gratis (ook het stadscentrum; niet het havenhuis, dat kijkt naar het water)
+  const mv = b.type !== 'tc' && b.type !== 'wall';
+  const rot = canRotate(b.type) && !b.rp;
+  if (mv || rot) {
+    html += `<div class="actions move-row">${mv ? `<button class="btn" data-action="moveBuilding" data-id="${b.id}" ${canAct ? '' : 'disabled'}>${icon('move')} Verplaatsen</button>` : ''}${rot ? `<button class="btn" data-action="rotateBuilding" data-id="${b.id}" title="Een kwartslag draaien" ${canAct ? '' : 'disabled'}>${icon('rotate')} Draaien</button>` : ''}</div>`;
+  }
   if (job) {
-    html += `<div class="card"><h3>${icon('hammer')} ${lvl ? `Verbeteren naar niveau ${job.to}` : 'In aanbouw'}</h3>${bar(job.start, job.end)}
-      <div class="row small" style="margin-top:6px"><span class="grow muted">Klaar over</span>${timer(job.end)}</div></div>`;
+    html += `<div class="card"><h3>${icon('hammer')} ${lvl ? (b.type === 'tc' ? `Naar het ${AGES[job.to].name}` : `Verbeteren naar niveau ${job.to}`) : 'In aanbouw'}</h3>${bar(job.start, job.end)}
+      <div class="row small" style="margin-top:6px"><span class="grow muted">Klaar over</span>${timer(job.end)}</div>${gainsHtml(app, live, b, job.to)}${b.type === 'tc' ? unlocksHtml(app, live, job.to) : ''}</div>`;
   }
   html += buildingInfo(app, live, b);
   if (!job && lvl < def.maxLevel) {
@@ -438,9 +1080,9 @@ export function buildingPanelHtml(app, live, b) {
     const cost = levelCost(b.type, to);
     const err = checkUpgrade(live, b.id);
     const title = b.type === 'tc' ? `Naar het ${AGES[to].name}` : (lvl === 0 ? 'Bouwen' : `Verbeteren naar niveau ${to}`);
-    html += `<div class="card"><h3>${icon('up')} ${title}</h3>${costHtml(cost, live.res)}
-      <div class="small muted" style="margin-top:4px">${icon('clock')} ${fmtDuration(levelTime(b.type, to, d.world.speed))}</div>`;
-    if (b.type === 'tc') html += unlocksHtml(to, live.civ);
+    html += `<div class="card"><h3>${icon('up')} ${title}</h3>${gainsHtml(app, live, b, to)}${b.type === 'tc' ? unlocksHtml(app, live, to) : ''}
+      <div class="gcost">${costHtml(cost, live.res)}
+      <div class="small muted" style="margin-top:4px">${icon('clock')} ${fmtDuration(buildTime(live, b.type, to, d.world.speed))}</div></div>`;
     if (err && err !== 'Niet genoeg grondstoffen.') html += `<p class="req">${err}</p>`;
     html += `<div class="actions"><button class="btn primary" data-action="upgrade" data-id="${b.id}" ${!canAct || err ? 'disabled' : ''}>${b.type === 'tc' ? 'Nieuw tijdperk' : (lvl === 0 ? 'Bouwen' : 'Verbeteren')}</button></div></div>`;
   } else if (lvl >= def.maxLevel) {
@@ -474,13 +1116,57 @@ function castleHtml(app, live, b) {
   return trainHtml(app, live, b, civ.units, head, 'castle-card');
 }
 
-function unlocksHtml(a, civ) {
-  const bs = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => BUILDINGS[t].name);
-  const us = Object.keys(UNITS).filter((k) => UNITS[k].age === a && UNITS[k].building && (!UNITS[k].civ || UNITS[k].civ === civ)).map((k) => UNITS[k].name);
-  if (a === CASTLE_LEVEL && CIVS[civ]) us.push('het kasteel');
-  const more = a === 3 ? ['een derde bouwer'] : [];
-  const all = [...bs, ...us, ...more, 'hogere gebouwniveaus', '+10% productie'];
-  return `<p class="small" style="margin:6px 0 0"><b>Ontgrendelt:</b> ${all.join(', ')}.</p>`;
+// Wat een nieuw tijdperk brengt (stadscentrum verbeteren): nieuwe gebouwen en eenheden met een plaatje, en de rest als lijstje.
+// Rekent alles uit de regels, zodat het klopt als de balans verandert. (Bevolking, opslag, productie per uur en punten
+// staan al in 'Wat levert het op?'.)
+function unlocksHtml(app, live, a) {
+  const civ = live.civ;
+  const team = app.data.team.color;
+  const row = (img, name, desc) => `<div class="row small castle-preview unlock-row"><img src="${img}" alt=""><span class="grow"><b>${name}</b><br><span class="muted">${desc}</span></span></div>`;
+  const rows = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => row(buildingThumb(t, 1, team, civ), BUILDINGS[t].name, BUILDINGS[t].desc));
+  for (const k of Object.keys(UNITS)) {
+    const u = UNITS[k];
+    if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team), u.name, `${u.tech ? `Na het onderzoek ${TECHS[u.tech].name} in de Academie. ` : ''}${u.desc || ''}`));
+  }
+  if (a === CASTLE_LEVEL && CIVS[civ]) {
+    for (const k of CIVS[civ].units) rows.push(row(unitThumb(k, team), `${UNITS[k].name} <span class="elite-tag">elite</span>`, `In het kasteel. ${UNITS[k].desc}`));
+  }
+  const more = [];
+  more.push(`Gebouwen kunnen naar <b>niveau ${a}</b> (bv. huizen +${BUILDINGS.house.pop} bevolking, meer werkplekken, sterkere muren en torens)`);
+  const acad = BUILDINGS.academy.levelAges.indexOf(a);
+  if (acad >= 0) {
+    const L = acad + 1;
+    more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${rowNames(L)})`);
+  }
+  more.push('+10% opbrengst van al je dorpelingen');
+  if (a === 3) more.push('een derde bouwer');
+  if (ringForAge(a) > ringForAge(a - 1)) more.push('meer <b>bouwgrond</b> (een ring rond je stad)');
+  if (WAR.carry[a] > WAR.carry[a - 1]) more.push(`je troepen dragen meer <b>buit</b> (×${String(WAR.carry[a - 1]).replace('.', ',')} → ×${String(WAR.carry[a]).replace('.', ',')})`);
+  more.push('<b>vondsten</b> rond je stad (schapen, eiken, rotsblokken, goud) brengen meer op');
+  const warn = 'Let op: het barbarenkamp en de overvallen op je dorp worden ook groter.';
+  return `<div class="gains unlocks"><div class="gh">Nieuw in het ${AGES[a].name}</div>
+    ${rows.join('')}
+    <ul class="small unlock-list">${more.map((m) => `<li>${m}</li>`).join('')}</ul>
+    <p class="small muted gnote">${warn}</p></div>`;
+}
+
+// hoeveel muur je nog mag zetten (één ring langs de rand van je bouwgrond)
+export const wallCountText = (live) => `${wallCount(live)}/${wallCap(live)}`;
+
+// muren van vroeger die ingekort werden (trimWalls in sim.js)
+export function wallCutText(cut) {
+  const res = RES.filter((r) => cut.res && cut.res[r]).map((r) => `${fmt(cut.res[r])} ${RES_NAMES[r].toLowerCase()}`).join(' en ');
+  return `Je stad had meer muur dan één ring: ${cut.n} overbodige muurstukken werden weggehaald, de buitenste ring (${cut.k} stukken) bleef staan, op hetzelfde niveau.${res ? ` Je kreeg ${res} terug.` : ''}`;
+}
+
+export function wallCutHtml(live) {
+  const cut = live.wcut || { n: 0, k: 0 };
+  return `<h2>${icon('castle')} Je muren zijn aangepast</h2>
+    <p class="desc">Muren kunnen niet langer in lagen: elke stad krijgt genoeg muur voor <b>één ring</b> langs de rand van haar bouwgrond
+    (nu ${wallCap(live)} muurstukken, met de poorten erbij). Een hoger tijdperk of gekochte grond geeft meer.</p>
+    <p>${wallCutText(cut)}</p>
+    <p class="small muted">Het niveau van je stadsmuur blijft hetzelfde: je ring is even sterk als voordien.</p>
+    <div class="actions"><button class="btn primary" data-action="closeModal">Begrepen</button></div>`;
 }
 
 // het muurstuk of de poort die je aantikte
@@ -491,14 +1177,100 @@ function wallTileHtml(app, live) {
   if (w.gate) {
     return `<div class="card"><h3>${icon('castle')} Deze poort</h3>
       <p class="small muted" style="margin:0">2 tegels breed. Gaat vanzelf open als je troepen erdoor willen en weer dicht als ze voorbij zijn.</p>
+      <div class="actions move-row"><button class="btn" data-action="moveWall" data-what="gate" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Poort verplaatsen</button></div>
       <div class="actions"><button class="btn danger small" data-action="wallTileRemove" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>Poort afbreken</button></div></div>`;
   }
   const err = checkPlaceGate(live, w.i, w.j);
+  const run = wallRun(live, w.i, w.j).length;
   return `<div class="card"><h3>${icon('hammer')} Dit muurstuk</h3>
+    <div class="small muted" style="margin-bottom:4px">Verplaatsen (gratis):</div>
+    <div class="actions move-row" style="margin-top:0"><button class="btn" data-action="moveWall" data-what="one" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Dit muurstuk</button>
+      ${run > 1 ? `<button class="btn" data-action="moveWall" data-what="run" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Rechte muur (${run})</button>` : ''}</div>
     <div class="small muted">Poort maken (2 tegels breed, met het muurstuk ernaast): ${costHtml(GATE.cost, live.res)}</div>
     ${err && !/grondstoffen/.test(err) ? `<p class="req">${err}</p>` : ''}
     <div class="actions"><button class="btn small" data-action="gateHere" data-i="${w.i}" data-j="${w.j}" ${canAct && !err ? '' : 'disabled'}>Poort van maken</button>
       <button class="btn danger small" data-action="wallTileRemove" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>Afbreken</button></div></div>`;
+}
+
+// havenhuis: bootjes (bouwen, hoeveel bemand) en wat de vissers opbrengen
+function harborHtml(app, live, b) {
+  const d = app.data;
+  const max = maxBoats(live); const boats = live.boats || 0; const ready = boatsReady(live);
+  const fish = live.villagers.fish || 0;
+  const per = FISH.rate * (1 + 0.1 * (age(live) - 1)) * d.world.speed * (1 + boost(live).food) * fishMult(live);
+  const farm = GATHER_RATE.food * (1 + 0.1 * (age(live) - 1)) * d.world.speed * (1 + boost(live).food);
+  const job = live.boatJob;
+  const err = checkBoat(live);
+  const boatIcons = Array.from({ length: FISH.boats[FISH.boats.length - 1] }, (_, k) => `<span class="boat-slot ${k < ready ? (k < Math.ceil(fish / FISH.crew) ? 'on' : 'idle') : k < max ? 'free' : 'locked'}" title="${k < ready ? (k < Math.ceil(fish / FISH.crew) ? 'vaart uit' : 'ligt aan de steiger: geef vissers') : k < max ? 'plaats voor een bootje' : 'meer bootjes op een hoger niveau'}">${icon('fish')}</span>`).join('');
+  return `<div class="card"><h3>${icon('fish')} Vissersbootjes <span class="right">${boats}/${max}</span></h3>
+    <div class="boat-slots">${boatIcons}</div>
+    <dl class="kv"><dt>Vissers</dt><dd>${fish}/${ready * FISH.crew} (${FISH.crew} per bootje)</dd>
+      <dt>Vangst per visser</dt><dd>${fmt(per)} voedsel/u <span class="muted">(boer: ${fmt(farm)})</span></dd>
+      <dt>Vangst in totaal</dt><dd>+${fmt(per * fish)} voedsel/u</dd></dl>
+    ${job ? `<div class="job"><span>Bootje in aanbouw</span> <span data-end="${job.end}"></span><div class="bar"><i data-start="${job.start}" data-end="${job.end}"></i></div></div>`
+      : `<div class="row small" style="margin-top:6px"><span class="grow">Nieuw bootje: ${costHtml(FISH.boatCost, live.res)} <span class="muted">${fmtDuration(FISH.boatTime * 1000 / d.world.speed)}</span></span>
+      <button class="btn small primary" data-action="buildBoat" ${app.canAct && !err ? '' : 'disabled'}>${icon('hammer')} Bootje bouwen</button></div>
+      ${err && !/grondstoffen/.test(err) ? `<p class="small muted" style="margin:4px 0 0">${err}</p>` : ''}`}
+    ${ready && fish < ready * FISH.crew ? `<p class="small" style="margin:6px 0 0">Er is nog plaats aan boord: geef dorpelingen de taak <b>Vissers</b>.</p>` : ''}
+    <div class="actions"><button class="btn" data-action="deselect">Dorpelingen verdelen</button></div>
+    <p class="small muted" style="margin:6px 0 0">Elk niveau: een bootje meer (hooguit ${FISH.boats[FISH.boats.length - 1]}) en ${Math.round(FISH.levelBonus * 100)}% sneller vissen. Niveau 3: kraan en lantaarn, 4: visafslag, 5: vuurtoren.</p></div>`;
+}
+
+// Ram of katapult? (belegwerkplaats) In gewone taal, met de getallen uit de regels.
+function siegeHelpHtml(live) {
+  const R = dec(CATAPULT.range);
+  const cat = techDone(live, 'catapult'); const fire = techDone(live, 'firestones');
+  return `<div class="card"><h3>${icon('hammer')} Ram of katapult?</h3>
+    <ul class="small unlock-list">
+      <li><b>Stormram</b>: moet tot tegen de muur of de poort rijden, maar slaat er hard op.</li>
+      <li><b>Katapult</b>: heel traag, maar schiet van ${R} tegels ver op muren, poorten en torens: verder dan de schutters op de muur
+        (${dec(FB.ranged)} tegels, met taxusboog ${dec(FB.ranged + 1)}; op de muur even ver) en de hoogste toren (${dec(towerRange(5))}, met torenkruisbogen ${dec(towerRange(5, true))}).
+        Hij blijft zelf buiten hun bereik. Bescherm hem tegen een uitval van de verdediger.</li>
+      <li>${cat ? `${icon('check')} Katapult onderzocht.` : `Eerst onderzoeken in de <b>Academie</b> (soort Belegering): <b>${TECHS.catapult.name}</b>.`}
+        ${fire ? `${icon('check')} Brandende projectielen: ${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, en de vlammen raken ook wie ernaast staat.`
+    : `Daarna: <b>${TECHS.firestones.name}</b> (${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, poorten en torens; vlammen raken ook wie ernaast staat).`}</li>
+    </ul></div>`;
+}
+
+// Wat een priester doet (kathedraal): in gewone taal, met de getallen uit de regels
+function priestHelpHtml() {
+  return `<div class="card"><h3>${icon('star')} Wat doet een priester?</h3>
+    <p class="small" style="margin:0 0 4px">Stuur priesters mee met je leger (of hou ze thuis bij je verdedigers). Ze vechten zelf amper, maar hun geloof geeft je soldaten moed:</p>
+    <ul class="small unlock-list">
+      <li>In een slag die je <b>zelf bestuurt</b>: elk regiment binnen ${PRIEST.aura} tegels van een priester verliest ${Math.round((1 - PRIEST.moLoss) * 100)}% minder moed,
+        slaat pas op de vlucht onder ${PRIEST.rout}% moed (anders ${FB.rout}%) en krijgt zijn moed ${PRIEST.regen}× zo snel terug. Je ziet het aan een <b>gouden zonnetje</b> boven de vlag.
+        Laat je de computer sturen, dan volgen de priesters je grootste regiment.</li>
+      <li>In een <b>automatische</b> slag: één priester per ${PRIEST.per} soldaten geeft volle steun: +${Math.round(PRIEST.auto * 100)}% kracht, en je soldaten zijn niet bang van olifanten.</li>
+    </ul></div>`;
+}
+
+// Molen en gildehuis werken vanzelf: je maakt of traint er niets. Toon wat ze nu per uur opleveren (de stad met en
+// zonder dit gebouw uitgerekend) en wanneer het volgende niveau kan.
+function boostHtml(app, live, b) {
+  const def = BUILDINGS[b.type];
+  const bo = def.boost;
+  const L = b.level;
+  const rs = RES.filter((r) => bo[r]);
+  const all = rs.length === RES.length;
+  const speed = app.data.world.speed;
+  const now = rates(live, speed);
+  const without = rates({ ...live, buildings: live.buildings.filter((x) => x.id !== b.id) }, speed);
+  const extra = `<div class="cost" style="justify-content:flex-end">${rs.map((r) => `<span>${resImg(r, '')}+${fmt(now[r] - without[r])}/u</span>`).join('')}</div>`;
+  const tot = boost(live);
+  const what = all ? 'voedsel, hout, steen en goud' : rs.map((r) => RES_NAMES[r].toLowerCase()).join(', ');
+  const who = b.type === 'guild' ? 'Je handelaars en ambachtslieden laten' : 'De molen laat';
+  let next = '';
+  if (L < def.maxLevel) {
+    const a = levelAge(b.type, L + 1);
+    next = `Niveau ${L + 1}: +${pct(bo[rs[0]] * (L + 1))}${age(live) < a ? ` (kan pas in het ${AGES[a].name})` : ''}.`;
+  }
+  return `<div class="card"><h3>${icon('star')} Werkt vanzelf</h3>
+    <p class="small" style="margin:0 0 6px">Hier maak of train je niets. ${who} al je werkende dorpelingen in de stad (ook
+    vissers) meer opbrengen: <b>+${pct(bo[rs[0]])} ${what} per niveau</b>. Hoe meer dorpelingen aan het werk, hoe meer het oplevert.</p>
+    <dl class="kv"><dt>Bonus van dit gebouw</dt><dd>+${pct(bo[rs[0]] * L)} ${all ? 'van alles' : what}</dd>
+      <dt>Levert je nu op</dt><dd>${extra}</dd>
+      ${b.type === 'guild' ? `<dt>Alle bonussen samen</dt><dd><div class="cost" style="justify-content:flex-end">${RES.map((r) => `<span>${resImg(r, '')}+${Math.round(tot[r] * 100)}%</span>`).join('')}</div></dd>` : ''}</dl>
+    ${next ? `<p class="small muted" style="margin:6px 0 0">${next}</p>` : ''}</div>`;
 }
 
 function buildingInfo(app, live, b) {
@@ -507,7 +1279,7 @@ function buildingInfo(app, live, b) {
   switch (b.type) {
     case 'tc': return trainHtml(app, live, b, ['villager']) + castleHtml(app, live, b);
     case 'barracks': case 'range': case 'stable': case 'workshop':
-      return trainHtml(app, live, b, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type));
+      return trainHtml(app, live, b, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type)) + (b.type === 'workshop' ? siegeHelpHtml(live) : '');
     case 'house': return `<div class="card"><dl class="kv"><dt>Bevolking door dit huis</dt><dd>+${5 * L}</dd><dt>Totale ruimte</dt><dd>${popCap(live)}</dd></dl></div>`;
     case 'farm': case 'lumber': case 'quarry': case 'goldmine': {
       const r = Object.keys(BUILDINGS[b.type].slots)[0];
@@ -516,30 +1288,46 @@ function buildingInfo(app, live, b) {
         <div class="actions"><button class="btn" data-action="deselect">Dorpelingen verdelen</button></div></div>`;
     }
     case 'storage': return `<div class="card"><dl class="kv"><dt>Opslag per grondstof</dt><dd>${fmt(capacity(live))}</dd><dt>Verborgen voor plunderaars</dt><dd>${fmt(protectAmount(live))}</dd></dl></div>`;
-    case 'smithy': return `<div class="card"><dl class="kv"><dt>Bonus aanval en verdediging</dt><dd>+${5 * L}%</dd></dl></div>`;
+    case 'smithy': return `<div class="card"><dl class="kv"><dt>Bonus aanval en verdediging</dt><dd>+${5 * L}%</dd>
+      <dt>Uitrusting van je troepen</dt><dd>${['leer en brons', 'ijzer en maliën', 'plaatharnas'][gearOf(L)]}</dd></dl>
+      <p class="small muted" style="margin:6px 0 0">Op niveau 3 krijgen je soldaten ijzeren helmen en maliën, op niveau 5 een glanzend plaatharnas.</p></div>`;
+    case 'mill': case 'guild': return boostHtml(app, live, b);
+    case 'harbor': return harborHtml(app, live, b);
+    case 'lodge': return `<div class="card"><dl class="kv"><dt>Bouwers</dt><dd>${maxBuilds(live)} (+${BUILDINGS.lodge.builders})</dd><dt>Sneller bouwen</dt><dd>${L * 5}%</dd></dl></div>`;
+    case 'academy': return academyHtml(app, live, b);
+    case 'court': return courtHtml(app, live, b);
+    case 'cathedral': return trainHtml(app, live, b, ['priest']) + priestHelpHtml() + `<div class="card"><dl class="kv"><dt>Trouw van je volk</dt><dd>${Math.floor(loyalty(live))}/100</dd>
+      <dt>Herstel</dt><dd>${dec(loyaltyRegen(live))} per uur</dd><dt>Punten</dt><dd>+${fmt(600 * L)}</dd></dl></div>`;
     case 'tower': {
-      const n = Math.max(1, L); const nx = Math.min(3, n + 1);
-      const up = L && L < 3 ? ` <span class="muted">→ ${TOWER.dmg[nx]}</span>` : '';
-      const upH = L && L < 3 ? ` <span class="muted">→ ${TOWER.hp[nx]}</span>` : '';
-      return `<div class="card"><dl class="kv"><dt>Schade per pijl</dt><dd>${TOWER.dmg[n]}${up}</dd>
-        <dt>Levens</dt><dd>${TOWER.hp[n]}${upH}</dd><dt>Bereik</dt><dd>${TOWER.range} passen</dd>
+      const top = TOWER.hp.length - 1;
+      const n = Math.max(1, Math.min(top, L));
+      return `<div class="card"><dl class="kv"><dt>Schade per pijl</dt><dd>${TOWER.dmg[n]}</dd>
+        <dt>Levens</dt><dd>${TOWER.hp[n]}</dd><dt>Bereik</dt><dd>${dec(towerRange(n, techDone(live, 'xbow')))} tegels</dd>
         <dt>Schiet om de</dt><dd>${TOWER.rate / 1000} s</dd><dt>Verdediging (automatisch)</dt><dd>+${80 * L}</dd></dl>
-      <p class="small muted" style="margin:6px 0 0">Tijdens een veldslag schiet de toren op de dichtstbijzijnde vijand. Wordt hij gesloopt, dan verliest hij een niveau.</p></div>`;
+      <p class="small muted" style="margin:6px 0 0">Tijdens een veldslag schiet de toren op de dichtstbijzijnde vijand. Wordt hij gesloopt, dan verliest hij een niveau.
+      Een hogere toren schiet verder. Een katapult schiet van ${dec(CATAPULT.range)} tegels ver op je muur en torens, buiten het bereik van elke toren:
+      daartegen helpt enkel een uitval door je poort.</p></div>`;
     }
     case 'wall': {
-      const n = (live.walls || []).length;
+      const n = wallCount(live); const cap = wallCap(live);
       const closed = n && wallEnclosed(live);
-      return `<div class="card"><dl class="kv"><dt>Muurstukken</dt><dd>${n}</dd>
+      const cut = live.wcut;
+      return `${wallTileHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken (met poorten)</dt><dd>${n} / ${cap}</dd>
         <dt>Je stad is</dt><dd>${!n ? 'niet ommuurd' : closed ? '<b style="color:#3f8f3c">volledig ommuurd</b>' : '<b style="color:#b2372a">nog open</b>'}</dd>
         <dt>Verdedigingsbonus</dt><dd>${L ? `+${8 * L}% en +${30 * L}${closed ? '' : ' (30% zolang er een gat is)'}` : '—'}</dd></dl>
       <p class="small muted" style="margin:6px 0 0">Plaats muren zelf, tegel per tegel. Een gesloten ring rond je stadscentrum verdedigt volledig.
+      Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond (hoeken en poorten inbegrepen): nu ${cap} muurstukken.
+      Een hoger tijdperk of gekochte grond geeft meer. Een tweede muur binnen je muur kan niet.
       Is je stad helemaal ommuurd, dan gaan je troepen enkel via een <b>poort</b> naar binnen en buiten.
       Vanaf niveau 3 worden houten palissades stenen muren; een hoger tijdperk laat sterkere muren toe.</p>
+      ${cut && cut.n ? `<p class="small" style="margin:6px 0 0">${icon('check')} ${wallCutText(cut)}</p>` : ''}
       <div class="actions" style="flex-wrap:wrap"><button class="btn primary" data-action="wallMode" ${L && app.canAct ? '' : 'disabled'}>${icon('hammer')} Muren plaatsen</button>
-        <button class="btn" data-action="gateMode" ${L && app.canAct ? '' : 'disabled'}>Poort maken</button></div></div>${wallTileHtml(app, live)}`;
+        <button class="btn" data-action="gateMode" ${L && app.canAct ? '' : 'disabled'}>Poort maken</button></div></div>`;
     }
-    case 'monument': return `<div class="card"><dl class="kv"><dt>Punten van dit monument</dt><dd>${fmt(1500 * L)}+</dd></dl>
-      <p class="small muted" style="margin:6px 0 0">Bescherm het goed: vijandelijke rammen kunnen het afbreken.</p></div>`;
+    case 'monument': return `<div class="card"><dl class="kv"><dt>Punten van dit monument</dt><dd>${fmt(1500 * L)}+</dd>
+      <dt>Trouw herstelt sneller</dt><dd>+${dec(BUILDINGS.monument.loyalty * L)} per uur</dd><dt>Herstel in totaal</dt><dd>${dec(loyaltyRegen(live))} per uur</dd></dl>
+      <p class="small muted" style="margin:6px 0 0">Bescherm het goed: vijandelijke rammen kunnen het afbreken.</p></div>
+      ${relicCardHtml(app, true)}`;
     case 'market': return marketHtml(app, live);
     default: return '';
   }
@@ -553,15 +1341,18 @@ export function maxTrain(live, unit, away) {
   return Math.max(0, n);
 }
 
+// is de bevolking te vol voor nog één van deze eenheid?
+const popFull = (app, live, u) => homePop(live) + (app.data.awayPop || 0) + u.pop > popCap(live);
+
 function trainHtml(app, live, b, units, title = null, cls = '') {
   const d = app.data;
   const canAct = app.canAct;
   let html = `<div class="card ${cls}"><h3>${title || `${icon('target')} Trainen`}</h3>`;
   for (const k of units) {
     const u = UNITS[k];
-    const err = checkTrain(live, k, 1, d.awayPop);
+    const err = checkTrain(live, k, 1, d.awayPop, u.noble ? awayNobles(app) : 0);
     const locked = age(live) < u.age || bLevel(live, u.building) < u.bl;
-    const max = maxTrain(live, k, d.awayPop);
+    const max = u.noble ? (err ? 0 : 1) : maxTrain(live, k, d.awayPop);
     const lvl = u.queue === 'castle' ? b.level - CASTLE_LEVEL + 1 : b.level;
     const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed);
     html += `<div class="urow"><img src="${unitThumb(k, d.team.color)}" alt="">
@@ -573,7 +1364,8 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
         <input class="num" type="number" min="1" max="${Math.max(1, max)}" value="${Math.min(Math.max(1, max), k === 'villager' ? 5 : 10)}" id="tn-${k}">
         <button class="btn small" data-action="setmax" data-unit="${k}" data-max="${max}">max ${max}</button>
         <button class="btn primary small" data-action="train" data-unit="${k}" ${!canAct || max < 1 ? 'disabled' : ''}>Trainen</button>
-      </div>${max < 1 && err ? `<p class="req">${err}</p>` : ''}`}
+      </div>${max < 1 && err ? `<p class="req">${err}</p>` : ''}${max < 1 && popFull(app, live, u) && (ARMY_UNITS.some((x) => live.units[x]) || (k !== 'villager' && villDismissable(live))) ? `<p class="small">
+        <button class="btn small" data-action="dismissOpen" data-need="${k}" ${canAct ? '' : 'disabled'}>${icon('minus')} ${k === 'villager' ? 'Troepen' : 'Troepen of dorpelingen'} ontslaan om plaats te maken</button></p>` : ''}`}
       </div></div>`;
   }
   html += '</div>';
@@ -594,15 +1386,71 @@ function marketHtml(app, live) {
     <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="100">
       <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div></div>
     <div class="card"><h3>${icon('cart')} Karavaan naar bondgenoot</h3>
-    <p class="small muted" style="margin:0 0 6px">Max. ${fmt(MARKET.shipPerLevel * L)} grondstoffen per karavaan. Kies je bondgenoot op de wereldkaart of hieronder.</p>
+    <p class="small muted" style="margin:0 0 6px">Max. ${fmt(MARKET.shipPerLevel * L)} grondstoffen per karavaan, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
     <div id="allyList" class="small muted">Bondgenoten laden…</div></div>`;
 }
 
 // ---------- wereldpaneel ----------
+// een leger onderweg (aangetikt op de wereldkaart): wie, waarheen, wanneer; een aanval op je stad kan je tegemoet gaan
+function marchPanelHtml(app, m) {
+  const d = app.data;
+  const back = m.status === 'back';
+  const [ic, nm] = KIND[m.kind] || ['flag', m.kind];
+  const mineTown = m.to.kind === 'town' && m.to.id === d.town.id;
+  const foe = m.kind === 'intercept' ? interceptTarget(app, m) : null; // het leger (of de verkenners) waar dit naartoe gaat
+  const vs = foe && foe.kind === 'scout' ? 'verkenners' : 'leger';
+  const title = m.kind === 'intercept' ? (m.ally ? `Je troepen gaan ${vs === 'leger' ? 'een leger' : 'verkenners'} tegemoet` : `${esc(m.player)} gaat je ${vs} tegemoet`)
+    : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
+  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
+    <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
+  if (!m.ally && m.kind === 'scout' && mineTown && m.status !== 'back') {
+    // verkenners: tegemoet gaan (elke soldaat vangt er één) of thuis met verkenners opvangen
+    const mine = myIntercept(app, m);
+    const n = (app.live && app.live.units.scout) || 0;
+    if (mine) {
+      html += `<div class="card"><h3>${icon('shield')} Je troepen zijn onderweg</h3><p class="small" style="margin:0">Ze ontmoeten deze verkenners
+        ${clockTime(mine.arriveAt - (app.offset || 0))} (over ${timer(mine.arriveAt)}). ${marchCargo(mine)}</p></div>`;
+    } else if (canIntercept(app, m)) {
+      html += `<div class="card"><h3>${icon('magnifier')} Verkenners vangen</h3>
+        <p class="small" style="margin:0 0 6px">Ga ze tegemoet met troepen van thuis: <b>elke soldaat vangt één verkenner</b> (priesters, edelmannen
+        en belegeringstuig niet). Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal en ziet ${esc(m.player)} niets.
+        Anders vang je er een deel en trekt de rest verder naar je stad. Hoeveel het er zijn, weet je niet.</p>
+        <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
+    } else if (m.status === 'out') {
+      html += `<p class="small muted">${icon('clock')} Te laat om deze verkenners nog tegemoet te gaan: ze staan bijna aan je poort.</p>`;
+    }
+    html += `<p class="small muted">${icon('magnifier')} Ook verkenners in je stad vangen ze: zijn het er minstens evenveel, dan worden ze allemaal
+      gevangen. Je hebt er nu <b>${fmt(n)}</b> thuis.</p>`;
+  }
+  if (!m.ally && m.kind === 'attack' && mineTown && m.status !== 'back') {
+    const mine = myIntercept(app, m);
+    if (mine) {
+      html += `<div class="card"><h3>${icon('shield')} Je troepen zijn onderweg</h3><p class="small" style="margin:0">Ze ontmoeten dit leger
+        ${clockTime(mine.arriveAt - (app.offset || 0))} (over ${timer(mine.arriveAt)}) voor een open veldslag. ${marchCargo(mine)}</p></div>`;
+    } else if (canIntercept(app, m)) {
+      html += `<div class="card"><h3>${icon('shield')} Open veldslag</h3>
+        <p class="small" style="margin:0 0 6px">Ga dit leger tegemoet met troepen van thuis. Win je, dan keert het terug en blijft je voorraad
+        gespaard. Verlies je, dan kan het met wat overblijft verder naar je stad, waar je muren en torens nog wachten.</p>
+        <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
+    } else if (m.status === 'out') {
+      html += `<p class="small muted">${icon('clock')} Te laat om dit leger nog tegemoet te gaan: het staat bijna aan je poort.</p>`;
+    }
+  }
+  // vijandelijke verkenners naar een clanlid: enkel hij kan ze tegemoet gaan; verkenners als versterking vangen ze mee (resolveScouting)
+  if (!m.ally && m.kind === 'scout' && m.to.kind === 'town' && !mineTown && m.status === 'out') {
+    html += `<p class="small muted">${icon('magnifier')} Verkenners in ${esc(m.to.name)} vangen ze: zijn het er minstens evenveel, dan worden ze
+      allemaal gevangen. Stuur verkenners als versterking: daar tellen ze mee.</p>`;
+  }
+  return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
+}
+
 export function worldPanelHtml(app, sel) {
   const d = app.data;
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
+  if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
+  if (sel.kind === 'hill') return hillPanelHtml(app, sel.obj);
   const me = d.town;
   if (sel.kind === 'camp') {
     const c = sel.obj;
@@ -610,11 +1458,12 @@ export function worldPanelHtml(app, sel) {
     const u = campUnits(c.level);
     const loot = campLoot(c.level);
     return `<div class="ph"><div><h2>Roverskamp</h2><div class="lvl">Niveau ${c.level} · positie (${c.x}, ${c.y}) · ${dist.toFixed(1)} tegels</div></div></div>
-      <p class="desc">Rovers plunderen de vallei. Versla ze voor buit en punten — ook tijdens de vredestijd! Na een aanval herstelt het kamp zich na een tijdje.</p>
+      <p class="desc">Rovers plunderen de vallei. Versla ze voor buit en punten — ook tijdens je vrede! Na een aanval herstelt het kamp zich na een tijdje.</p>
       ${targetMarchesHtml(app, 'camp', c.id)}
       ${c.plundered ? `<div class="card"><b>Verlaten.</b> De rovers keren terug over ${timer(c.refreshAt)}.</div>` : ''}
       <div class="card"><h3>Geschatte bezetting (vol kamp)</h3><div class="unitgrid">${Object.keys(u).map((k) => `<div class="ucell"><img src="${unitThumb(k, '#333333')}" alt=""><b>${u[k]}</b>${UNITS[k].name}</div>`).join('')}</div>
-      <p class="small muted" style="margin:8px 0 2px">Buit (vol kamp):</p>${costHtml(loot)}</div>
+      <p class="small muted" style="margin:8px 0 2px">Buit (vol kamp):</p>${costHtml(loot)}
+      <p class="small muted" style="margin:8px 0 2px">Plus krijgsbuit als je alle rovers verslaat (${Math.round(WAR.bounty * 100)}% van hun uitrusting):</p>${costHtml(bountyOf(u))}</div>
       <div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
       <button class="btn" data-action="send" data-kind="scout" ${app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
   }
@@ -624,48 +1473,112 @@ export function worldPanelHtml(app, sel) {
   const ally = t.teamId === d.me.teamId;
   const dist = Math.hypot(t.x - me.x, t.y - me.y);
   let html = `<div class="ph"><img class="thumb" src="${buildingThumb('tc', t.age, team ? team.color : '#888', t.civ)}" alt="">
-    <div><h2>${esc(t.name)}</h2><div class="lvl">${esc(t.player)} ${t.online ? '· <span style="color:#3f8f3c">● online</span>' : ''}</div>
+    <div><h2>${esc(t.name)}</h2><div class="lvl">${esc(t.player)} ${t.bot ? `· <span class="bot-tag" title="Een computerspeler: bouwt zijn rijk uit en valt aan zoals een echte speler. Sterkte: ${t.botTier || 'gemiddeld'} (t.o.v. de echte spelers)">computer${t.botTier ? ` · ${t.botTier}` : ''}</span>` : t.online ? '· <span style="color:#3f8f3c">● online</span>' : ''}</div>
     ${t.civ ? `<div class="small">${civEmblem(t.civ, 14)} ${civName(t.civ)}</div>` : ''}
     ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</div></div>
+    ${vasOn(t.vassal, now) ? `<p class="vassal-tag">${icon('crown')} Vazal van <b>${esc(t.vassal.lname)}</b>${t.vassal.until ? ` · nog ${timer(t.vassal.until)}` : ''}</p>` : ''}
     <div class="card"><dl class="kv"><dt>Tijdperk</dt><dd>${AGES[t.age].short}</dd><dt>Punten</dt><dd>${fmt(t.score)}</dd>
+    <dt>Trouw</dt><dd>${loyBar(t.loyalty ?? 100, (t.loyalty ?? 100) < 50 ? 'low' : '')}${t.shield && t.shield > now ? `<span class="small muted">beschermd nog ${timer(t.shield)}</span>` : ''}${t.unrest && t.unrest > now && (t.loyalty ?? 100) < LOYALTY.max ? `<span class="small muted" title="Na een edelman herstelt de trouw ${LOYALTY.unrestMs / 3600000} uur lang niet">onrust nog ${timer(t.unrest)}</span>` : ''}</dd>
     <dt>Gebouwen</dt><dd>${t.buildings}</dd><dt>Muur</dt><dd>${t.wall ? `niveau ${t.wall}` : 'geen'}</dd>
     ${t.monument ? `<dt>Monument</dt><dd>niveau ${t.monument}</dd>` : ''}
     <dt>Positie</dt><dd>(${t.x}, ${t.y})</dd>${mine ? '' : `<dt>Afstand</dt><dd>${dist.toFixed(1)} tegels</dd>`}</dl></div>
     ${targetMarchesHtml(app, 'town', t.id)}`;
+  // heer en vazal: elkaar helpen mag, aanvallen niet
+  const myVassal = vasOn(t.vassal, now) && t.vassal.lord === d.me.id;
+  const myLord = app.live && vasOn(app.live.vas, now) && app.live.vas.ltown === t.id;
   if (mine) {
     html += `<div class="actions"><button class="btn primary" data-action="view" data-view="town">${icon('castle')} Naar mijn stad</button></div>`;
-  } else if (ally) {
-    html += `<p class="desc">${icon('team')} Dit is je bondgenoot. Help elkaar met troepen en grondstoffen!</p>
+  } else if (myVassal || myLord) {
+    html += `<p class="desc">${icon('crown')} ${myVassal ? 'Dit is je vazal: je valt hem niet aan, maar je kan hem helpen.' : 'Dit is je heer: je kan hem niet aanvallen. Enkel een clanlid van jou kan je bevrijden, door hem te verslaan.'}</p>
       <div class="actions"><button class="btn green" data-action="send" data-kind="support" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>
-      <button class="btn" data-action="send" data-kind="trade" ${app.canAct ? '' : 'disabled'}>${icon('cart')} Grondstoffen</button></div>`;
+      <button class="btn" data-action="send" data-kind="trade" ${app.canAct ? '' : 'disabled'}>${icon('cart')} Grondstoffen</button></div>
+      ${tradeNoteHtml(app, t)}`;
+  } else if (ally) {
+    const peace = now < d.me.peaceEnd || now < (t.peaceEnd || 0);
+    html += `<p class="desc">${icon('team')} Dit is je bondgenoot. Help elkaar met troepen en grondstoffen!</p>
+      <div class="actions wrapbtns"><button class="btn green" data-action="send" data-kind="support" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>
+      <button class="btn" data-action="send" data-kind="trade" ${app.canAct ? '' : 'disabled'}>${icon('cart')} Grondstoffen</button>
+      <button class="btn" data-action="dmOpen" data-id="${t.playerId}">${icon('chat')} Bericht</button></div>
+      ${tradeNoteHtml(app, t)}
+      <details class="betray"><summary>${icon('swords')} Verraad…</summary>
+      <p class="small muted">Je kan je bondgenoot ook aanvallen terwijl hij nog in je clan zit. Hij en je clan zien je leger aankomen, en de clan kan je daarna ${CLAN.traitorMs / 86400000} dagen lang buitenzetten.</p>
+      <div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" data-betray="1" ${!peace && app.canAct ? '' : 'disabled'}>${icon('swords')} Bondgenoot aanvallen</button>
+      <button class="btn" data-action="send" data-kind="scout" data-betray="1" ${!peace && app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>
+      ${peace ? `<p class="small req">${icon('dove')} Nog vrede: aanvallen kan pas na ${clockTime((Math.max(d.me.peaceEnd, t.peaceEnd || 0)) - (app.offset || 0))}.</p>` : ''}</details>`;
   } else {
-    const war = d.world.phase === 'war';
-    html += `${war ? '' : `<p class="req">Vredestijd: spelers aanvallen kan pas vanaf de oorlogsweek (over ${timer(d.world.prepEnd)}).</p>`}
-      <div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${war && app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
-      <button class="btn" data-action="send" data-kind="scout" ${war && app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
+    // vrede: een aanval mag pas aankomen als de vrede van beide spelers voorbij is
+    const mine = now < d.me.peaceEnd;
+    const theirs = now < (t.peaceEnd || 0);
+    if (mine) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je geen spelers aanvallen, en zij jou niet.</p>`;
+    else if (theirs) html += `<p class="req">${icon('dove')} ${esc(t.player)} is net begonnen en heeft nog vrede (nog ${timer(t.peaceEnd)}, tot ${clockTime(t.peaceEnd - (app.offset || 0))}). Je leger mag pas daarna aankomen.</p>`;
+    // als vazal val je ook de clanleden van je heer niet aan
+    const lordTown = app.live && vasOn(app.live.vas, now) && app.map ? app.map.towns.find((x) => x.id === app.live.vas.ltown) : null;
+    const lordClan = !!(lordTown && lordTown.teamId && lordTown.teamId === t.teamId);
+    if (lordClan) html += `<p class="req">${icon('crown')} ${esc(t.player)} zit in de clan van je heer: zolang je vazal bent, kan je die niet aanvallen.</p>`;
+    const nob = (app.live && app.live.units.noble) || 0;
+    if (nob && !mine) {
+      const why = nobleWhy(app, t);
+      html += `<p class="small ${why ? 'req' : 'muted'}">${icon('crown')} ${why ? `Edelmannen kunnen hier niets doen: ${why}.` : `Stuur edelmannen mee: wint je leger, dan zakt de trouw per edelman die overleeft (${nobleHitText(bLevel(app.live, 'court'))}).`}</p>`;
+    }
+    html += `<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
+      <button class="btn" data-action="send" data-kind="scout" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
+    // onderhandelen en clans: een bericht sturen, uitnodigen in je clan of vragen om bij de zijne te komen
+    if (!t.bot) {
+      html += `<div class="actions wrapbtns"><button class="btn" data-action="dmOpen" data-id="${t.playerId}">${icon('chat')} Bericht</button>
+        <button class="btn" data-action="clanInvite" data-id="${t.playerId}" data-name="${esc(t.player)}">${icon('plus')} In je clan uitnodigen</button>
+        ${team ? `<button class="btn" data-action="clanRequest" data-id="${team.id}" data-name="${esc(team.name)}">${icon('flag')} Vraag om bij ${esc(team.name)} te komen</button>` : ''}</div>`;
+    }
   }
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
-const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], return: ['home', 'Terugkeer'] };
+const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'] };
+
+// Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
+export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
+export const canIntercept = (app, m) => !m.ally && (m.kind === 'attack' || m.kind === 'scout') && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
+  && m.arriveAt - app.now() > INTERCEPT.minMs && !myIntercept(app, m);
+// het leger waartegen een onderschepping onderweg is (in de lijst van legers)
+const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && (x.kind === 'attack' || x.kind === 'scout'));
 
 export function marchesHtml(app) {
   const d = app.data;
   const ms = [...d.marches].sort((a, b) => a.arriveAt - b.arriveAt);
   if (!ms.length) return '<p class="empty">Er zijn geen legers onderweg.</p>';
-  return ms.map(marchItem).join('');
+  return ms.map((m) => marchItem(m, app)).join('');
 }
 
-function marchItem(m) {
+function marchItem(m, app = null, btns = true) {
   const [ic, nm] = KIND[m.kind] || ['•', m.kind];
   const hostile = !m.ally;
   const back = m.status === 'back';
-  const label = hostile ? `<b style="color:var(--red)">${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
+  const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
+  const sc = foe && foe.kind === 'scout';
+  const label = m.kind === 'intercept' && !back
+    ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
+      : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
+    : hostile && back ? `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`
+    : hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
+    : m.betray && !back ? `<b style="color:var(--red)">Verraad:</b> ${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`
     : back ? `${m.own ? '' : `${esc(m.player)}: `}Terug van ${esc(m.to.name)}` : `${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`;
   const fight = m.status === 'battle' ? ` <b style="color:var(--red)">· veldslag bezig</b>` : '';
+  // open veldslag: tegemoet gaan (verdediger) of na een open slag terugkeren (aanvaller)
+  let btn = '';
+  if (!btns) btn = '';
+  else if (app && canIntercept(app, m)) btn = `<button class="btn small" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button>`;
+  // je eigen troepen onderweg terugroepen (na een open veldslag: terugkeren in plaats van door te stoten)
+  else if (app && m.own && RECALL_KINDS.includes(m.kind) && m.status === 'out' && m.arriveAt > app.now()) {
+    btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} ${m.fought ? 'Terugkeren' : 'Terugroepen'}</button>`;
+  }
   return `<div class="qitem"><span class="qicon">${icon(back ? 'home' : ic)}</span>
     <div><div class="nm">${label}${fight}</div><div class="small muted">${marchCargo(m)}</div>
-    ${bar(m.departAt, m.arriveAt)}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
+    ${bar(m.departAt, m.arriveAt)}${btn ? `<div class="actions" style="margin-top:4px">${btn}</div>` : ''}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
+}
+
+// karavaan naar deze stad: nog even wachten? (één per MARKET.tradeGapMs naar eenzelfde speler)
+function tradeNoteHtml(app, t) {
+  const wait = app.live && t.playerId ? tradeWait(app.live, t.playerId, app.now()) : 0;
+  return wait > 0 ? `<p class="small muted">${icon('cart')} Volgende karavaan naar ${esc(t.player || 'deze speler')} kan ${clockTime(Date.now() + wait)} (nog ${fmtDuration(wait)}).</p>` : '';
 }
 
 // klokuur (en dag als het niet vandaag is), bv. 'om 14:05' of 'ma om 09:30'
@@ -681,17 +1594,38 @@ function targetMarchesHtml(app, kind, id) {
   if (!ms.length) return '';
   const first = ms[0];
   const head = first.status === 'battle' ? 'Veldslag bezig' : `Aankomst ${clockTime(first.arriveAt - (app.offset || 0))} · over ${timer(first.arriveAt)}`;
-  return `<div class="card march-target"><h3>${icon('flag')} Onderweg hierheen <span class="right">${head}</span></h3>${ms.map(marchItem).join('')}</div>`;
+  return `<div class="card march-target"><h3>${icon('flag')} Onderweg hierheen <span class="right">${head}</span></h3>${ms.map((m) => marchItem(m, app)).join('')}</div>`;
 }
 
 function marchCargo(m) {
   const res = m.res && RES.filter((r) => m.res[r] > 0).map((r) => `${fmt(m.res[r])} ${RES_NAMES[r].toLowerCase()}`).join(', ');
-  if (m.kind === 'trade') return `lading: ${res || '—'}`;
-  const units = m.units ? unitsText(m.units) : 'onbekende troepen';
+  if (m.kind === 'trade' || m.kind === 'tribute') return `lading: ${res || '—'}`;
+  // een verkenning bestaat enkel uit verkenners (de server weigert iets anders): enkel het aantal is onbekend
+  const units = m.units ? unitsText(m.units) : m.kind === 'scout' ? 'onbekend aantal verkenners' : 'onbekende troepen';
   return res ? `${units} · buit: ${res}` : units;
 }
 
-// meldingen op je gsm: ±2 minuten voor je leger aankomt (of je stad aangevallen wordt)
+// soorten meldingen, elk apart aan/uit op dit toestel (zelfde namen als NOTIFY_KINDS op de server)
+const PUSH_KINDS = [
+  ['now', 'shield', 'Aanval op je stad', 'meteen als iemand een leger naar je stad stuurt'],
+  ['ally', 'team', 'Aanval op een clanlid', 'meteen als iemand een leger naar de stad van een clanlid stuurt: tijd om versterking te sturen'],
+  ['attack', 'hourglass', 'Aanval komt bijna aan', '±2 minuten voor een aanval op je stad aankomt, en bij een overval van de barbaren'],
+  ['build', 'hammer', 'Een bouwer is vrij', 'als een bouwwerk klaar is (niet als je het spel open hebt)'],
+  ['march', 'swords', 'Je leger komt bijna aan', '±2 minuten vooraf, om zelf te kiezen: zelf besturen of automatisch'],
+  ['chat', 'chat', 'Nieuw chatbericht', 'een privébericht, in de clanchat of aan iedereen (niet als je het spel open hebt)'],
+  ['relic', 'relic', 'Koning van de Heuvel', 'een heuvelstad verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen'],
+];
+
+function pushPrefsHtml(app) {
+  const p = app.pushPrefs;
+  if (!p) return '';
+  return `<div class="push-prefs">${PUSH_KINDS.map(([k, ic, label, sub]) => `
+    <button class="push-pref ${p[k] ? 'on' : ''}" data-action="pushPref" data-k="${k}" role="switch" aria-checked="${!!p[k]}">
+      <span class="pp-ic">${icon(ic)}</span><span class="pp-tx"><b>${label}</b><span>${sub}</span></span><i class="tgl" aria-hidden="true"></i>
+    </button>`).join('')}</div>`;
+}
+
+// meldingen op je gsm: aanval op je stad of op een clanlid, bouwer vrij, je leger komt aan, chat (elk apart aan/uit)
 export function pushCardHtml(app) {
   const st = app.pushState;
   if (st === 'unsupported') return '';
@@ -702,8 +1636,9 @@ export function pushCardHtml(app) {
       <div class="actions"><button class="btn primary small" disabled><span class="spin"></span> Bezig…</button></div></div>`;
   }
   if (st === 'on') {
-    return `<div class="card push-card on">${head}${note(app.pushNote, 'ok')}<p class="small muted" style="margin:0">Staan aan op dit toestel: ±2 minuten voor je leger aankomt (of je stad aangevallen wordt) krijg je een melding.</p>
-      <div class="actions"><button class="btn small" data-action="pushTest">Proefmelding</button><button class="btn small ghost" data-action="pushOff">Uitzetten</button></div></div>`;
+    return `<div class="card push-card on">${head}${note(app.pushNote, 'ok')}<p class="small muted" style="margin:0">Staan aan op dit toestel. Kies welke meldingen je wil krijgen:</p>
+      ${pushPrefsHtml(app)}
+      <div class="actions"><button class="btn small" data-action="pushTest">Proefmelding</button><button class="btn small ghost" data-action="pushOff">Alles uitzetten</button></div></div>`;
   }
   if (st === 'ios-home') {
     return `<div class="card push-card">${head}<p class="small muted" style="margin:0">Op een iPhone kan dat enkel vanuit de app op je beginscherm:
@@ -718,7 +1653,7 @@ export function pushCardHtml(app) {
     return `<div class="card push-card err">${head}${note('Meldingen zijn geblokkeerd voor dit spel.', 'err')}<p class="small muted" style="margin:0">${how} Kom daarna terug en tik op <b>Opnieuw proberen</b>.</p>
       <div class="actions"><button class="btn small" data-action="pushOn">${icon('bell')} Opnieuw proberen</button></div></div>`;
   }
-  return `<div class="card push-card${app.pushErr ? ' err' : ''}">${head}${note(app.pushErr, 'err')}<p class="small muted" style="margin:0">Krijg ±2 minuten voor je leger aankomt een melding, zodat je op tijd zelf kan kiezen: zelf besturen of automatisch.</p>
+  return `<div class="card push-card${app.pushErr ? ' err' : ''}">${head}${note(app.pushErr, 'err')}<p class="small muted" style="margin:0">Krijg een melding op je gsm bij een aanval op je stad of op een clanlid, als een bouwer vrij is, als je leger bijna aankomt en bij een nieuw chatbericht. Daarna kies je zelf welke.</p>
     <div class="actions"><button class="btn primary small" data-action="pushOn">${icon('bell')} ${app.pushErr ? 'Opnieuw proberen' : 'Meldingen aanzetten'}</button></div></div>`;
 }
 
@@ -743,6 +1678,7 @@ function worldOverviewHtml(app) {
   const d = app.data;
   return `<div class="ph"><div><h2>De Vallei</h2><div class="lvl">Wereldkaart</div></div></div>
     <p class="desc">Klik op een stad of roverskamp. Bondgenoten herken je aan de kleur van hun gebied: <span class="pill" style="background:${d.team.color}">${esc(d.team.name)}</span></p>
+    ${hillCardHtml(app)}
     <div class="card"><h3>${icon('flag')} Onderweg</h3>${marchesHtml(app)}</div>
     ${pushCardHtml(app)}
     ${practiceCardHtml()}
@@ -755,18 +1691,44 @@ export function sendHtml(app, live, target, kind) {
   const d = app.data;
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
-  const titles = { attack: `${icon('swords')} Aanvallen`, scout: `${icon('magnifier')} Verkennen`, support: `${icon('shield')} Troepen sturen`, trade: `${icon('cart')} Grondstoffen sturen` };
-  let html = `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
+  const titles = { attack: `${icon('swords')} Aanvallen`, scout: `${icon('magnifier')} Verkennen`, support: `${icon('shield')} Troepen sturen`, trade: `${icon('cart')} Grondstoffen sturen`, intercept: `${icon('shield')} Tegemoet gaan` };
+  const vsScouts = kind === 'intercept' && target.march && target.march.kind === 'scout';
+  let html = vsScouts
+    ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
+      <p class="desc">Stuur troepen de verkenners tegemoet. <b>Elke soldaat vangt één verkenner</b> (priesters, edelmannen en belegeringstuig niet).
+      Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal; anders vang je er een deel en trekt de rest verder.
+      Hoeveel verkenners het zijn, weet je niet. Je troepen keren daarna ongedeerd terug.</p>`
+    : kind === 'intercept'
+    ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
+      <p class="desc">Stuur troepen het leger tegemoet voor een <b>open veldslag</b>, zonder muren of torens. Win je, dan keert het vijandelijke
+      leger terug en blijft je stad (en je voorraad) gespaard. Verlies je, dan kan de vijand met wat overblijft verder naar je stad:
+      daar staan je muren, torens en de troepen die thuis bleven nog klaar.</p>`
+    : `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
+  if (target.kind === 'hill' && kind === 'attack') {
+    html += `<p class="small muted">${icon('hourglass')} Op ${esc(target.name)} komt hooguit om de ${HILL.attackGapMs / 60000} minuten een aanval aan. Is het moment van jouw leger
+      al bezet, dan schuift het op naar het volgende vrije moment (je leger loopt dan trager). Win je en is het laatste leger verslagen, dan blijven je overlevenden in de stad en ben jij koning.</p>`;
+  }
+  if (target.kind === 'hill' && kind === 'support') html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen.</p>`;
+  if (target.betray) html += `<p class="req">${icon('swords')} <b>Verraad.</b> ${esc(target.player || 'Deze speler')} is je bondgenoot. Hij en je clan zien je leger aankomen${kind === 'attack' ? `, en de clan kan je ${CLAN.traitorMs / 86400000} dagen lang buitenzetten` : ''}.</p>`;
   if (kind === 'trade') {
     const L = bLevel(live, 'market');
     if (!L) return html + '<p class="req">Je hebt een markt nodig om karavanen te sturen.</p>';
-    html += `<p class="small muted">Je markt kan ${fmt(MARKET.shipPerLevel * L)} grondstoffen per karavaan versturen.</p>`;
+    // naar eenzelfde speler hooguit één karavaan per 8 uur (de server controleert het ook)
+    const gap = MARKET.tradeGapMs / 3600000;
+    const wait = target.playerId ? tradeWait(live, target.playerId, app.now()) : 0;
+    if (wait > 0) {
+      return html + `<p class="req">${icon('clock')} Je stuurde ${esc(target.player || 'deze speler')} al een karavaan. Naar dezelfde speler kan je
+        maar één karavaan per ${gap} uur sturen: de volgende kan <b>${clockTime(Date.now() + wait)}</b> (nog ${fmtDuration(wait)}).</p>`;
+    }
+    html += `<p class="small muted">Je markt kan ${fmt(MARKET.shipPerLevel * L)} grondstoffen per karavaan versturen.
+      Naar eenzelfde speler kan maar één karavaan per ${gap} uur.</p>`;
     for (const r of RES) {
       html += `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${fmt(live.res[r])} beschikbaar</div></div>
         <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}"><span></span></div>`;
     }
   } else {
-    const list = kind === 'scout' ? ['scout'] : ARMY_UNITS;
+    const list = kind === 'scout' ? ['scout'] : vsScouts ? ARMY_UNITS.filter(canCatch)
+      : kind === 'intercept' || target.kind === 'hill' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
     const avail = list.filter((k) => live.units[k] > 0);
     if (!avail.length) return html + `<p class="req">${kind === 'scout' ? 'Je hebt geen verkenners thuis (train ze in de stal).' : 'Je hebt geen troepen thuis.'}</p>`;
     for (const k of avail) {
@@ -777,30 +1739,143 @@ export function sendHtml(app, live, target, kind) {
   }
   html += `<div id="sendSummary" class="summary"></div>
     ${kind === 'attack' && (app.pushState !== 'on' || app.pushNote) ? pushCardHtml(app) : ''}
-    <div class="actions"><button class="btn ${kind === 'attack' ? 'danger' : 'primary'} big" data-action="dosend" data-kind="${kind}">Vertrekken</button></div>`;
+    <div class="actions"><button class="btn ${kind === 'attack' ? 'danger' : 'primary'} big" data-action="dosend" data-kind="${kind}">${kind === 'intercept' ? 'Tegemoet gaan' : 'Vertrekken'}</button></div>`;
   return html;
+}
+
+// ---------- troepen en dorpelingen ontslaan ----------
+// opt.need = de eenheid die je wilde trainen (bv. een ram): toont hoeveel plaats daarvoor nodig is
+// opt.first = 'vill': dorpelingen bovenaan (geopend vanuit de kaart Dorpelingen)
+const VILL_NAMES = { idle: 'Zonder werk', fish: 'Vissers' };
+const villName = (k) => VILL_NAMES[k] || RES_NAMES[k];
+// hoeveel dorpelingen kan je nog ontslaan (je houdt er DISMISS.minVillagers over)
+export const villDismissable = (live) => Math.max(0, Math.min(homeVillagers(live), totalVillagers(live) - DISMISS.minVillagers));
+
+export function dismissHtml(app, live, opt = {}) {
+  const d = app.data;
+  const need = opt.need || null;
+  const list = ARMY_UNITS.filter((k) => live.units[k] > 0);
+  const free = popCap(live) - homePop(live) - (d.awayPop || 0);
+  const nu = need && UNITS[need];
+  const canV = need !== 'villager' ? villDismissable(live) : 0;
+  const jobs = VILL_JOBS.filter((k) => live.villagers[k] > 0);
+  let html = `<h2>${icon('minus')} Ontslaan</h2>
+    <p class="desc">Soldaten en dorpelingen die je ontslaat, gaan naar huis: hun plaats in je bevolking komt meteen vrij en ze geven
+    ${Math.round(DISMISS.refund * 100)}% van hun kosten terug. Enkel wie thuis is.</p>
+    <p class="small">${icon('people')} Bevolking: <b class="${free < 0 ? 'lost' : ''}">${fmt(popCap(live) - free)}/${fmt(popCap(live))}</b>${nu ? ` · een ${nu.name.toLowerCase()} vraagt <b>${nu.pop}</b> plaats${nu.pop > 1 ? 'en' : ''}` : ''}</p>`;
+  let army = `<h3>${icon('shield')} Soldaten</h3>`;
+  if (!list.length) army += '<p class="small muted">Je hebt geen soldaten thuis.</p>';
+  for (const k of list) {
+    const u = UNITS[k];
+    army += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${u.name}</b><div class="small muted">${fmt(live.units[k])} thuis${u.pop > 1 ? ` · ${u.pop} plaatsen per stuk` : ''}</div></div>
+      <input class="num" type="number" min="0" max="${live.units[k]}" value="0" data-dismiss-unit="${k}">
+      <button class="btn small" data-action="dismissAll" data-unit="${k}" data-n="${live.units[k]}">alle</button></div>`;
+  }
+  let vill = '';
+  if (need !== 'villager') {
+    vill = `<h3>${icon('people')} Dorpelingen</h3><p class="small muted">Je houdt er altijd minstens ${DISMISS.minVillagers} over (ook wie in je gebied rondloopt telt mee).</p>`;
+    if (!canV) vill += `<p class="small muted">${homeVillagers(live) ? `Je hebt maar ${fmt(totalVillagers(live))} dorpelingen: die heb je nodig.` : 'Er zijn geen dorpelingen thuis.'}</p>`;
+    else {
+      for (const k of jobs) {
+        const n = Math.min(live.villagers[k], canV);
+        vill += `<div class="sendrow"><img src="${k === 'idle' ? unitThumb('villager', d.team.color) : ICON[k]}" alt=""><div><b>${villName(k)}</b><div class="small muted">${fmt(live.villagers[k])} ${k === 'idle' ? 'doen niets' : 'aan het werk'}</div></div>
+          <input class="num" type="number" min="0" max="${n}" value="0" data-dismiss-vill="${k}">
+          <button class="btn small" data-action="dismissAll" data-vill="${k}" data-n="${n}">alle</button></div>`;
+      }
+    }
+  }
+  html += opt.first === 'vill' || !list.length ? vill + army : army + vill;
+  html += `<div id="dismissSummary" class="summary">${dismissSummaryHtml(app, live, {}, need)}</div>
+    <div class="actions"><button class="btn danger big" data-action="dodismiss" ${app.canAct && (list.length || canV) ? '' : 'disabled'}>Ontslaan</button></div>`;
+  return html;
+}
+
+export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
+  const n = ARMY_UNITS.reduce((a, k) => a + (units[k] || 0), 0);
+  const v = VILL_JOBS.reduce((a, k) => a + (vill[k] || 0), 0);
+  if (!n && !v) return '<span class="muted">Kies wie je wil ontslaan.</span>';
+  const freed = ARMY_UNITS.reduce((a, k) => a + (units[k] || 0) * UNITS[k].pop, 0) + v;
+  const free = popCap(live) - homePop(live) - (app.data.awayPop || 0) + freed;
+  const nu = need && UNITS[need];
+  // wat je dorp minder opbrengt
+  let lossHtml = '';
+  if (v) {
+    const next = { ...live.villagers };
+    for (const k of VILL_JOBS) next[k] = (next[k] || 0) - (vill[k] || 0);
+    const r0 = rates(live, app.data.world.speed);
+    const r1 = rates({ ...live, villagers: next }, app.data.world.speed);
+    const lost = {};
+    for (const r of RES) if (r0[r] - r1[r] >= 0.5) lost[r] = r0[r] - r1[r];
+    if (Object.keys(lost).length) lossHtml = `<span class="refund">Per uur minder: ${costHtml(lost)}</span>`;
+  }
+  const short = v && totalVillagers(live) - v < DISMISS.minVillagers;
+  return `<span>${icon('people')} <b>${fmt(freed)}</b> plaats${freed === 1 ? '' : 'en'} vrij (dan ${fmt(Math.max(0, free))} vrij)</span>
+    <span class="refund">Terug: ${costHtml(dismissRefund(units, vill))}</span>
+    ${lossHtml}
+    ${short ? `<span class="req">Hou minstens ${DISMISS.minVillagers} dorpelingen over.</span>` : ''}
+    ${nu ? `<span class="${free >= nu.pop ? 'ok' : 'req'}">${free >= nu.pop ? `Genoeg plaats voor ${Math.floor(free / nu.pop) > 1 ? `${Math.floor(free / nu.pop)} ${nu.name.toLowerCase()}s` : `een ${nu.name.toLowerCase()}`}` : `Nog ${nu.pop - free} plaats${nu.pop - free > 1 ? 'en' : ''} te weinig voor een ${nu.name.toLowerCase()}`}</span>` : ''}`;
 }
 
 export function sendSummaryHtml(app, live, target, kind, units, res) {
   const d = app.data;
   const me = d.town;
+  if (kind === 'intercept') {
+    const m = target.march;
+    const speed = slowestSpeed(units, live.tech || null);
+    if (!speed || !m) return '<span class="muted">Kies welke troepen het leger tegemoet gaan.</span>';
+    const now = app.now();
+    const p = interceptPlan({ fx: m.from.x, fy: m.from.y, tx: m.to.x, ty: m.to.y, dep: m.departAt, arr: m.arriveAt }, me, speed, now, d.world.speed);
+    const far = Math.hypot(p.x - me.x, p.y - me.y);
+    let html = `<span>${icon('clock')} Ontmoeting <b>${clockTime(p.at - (app.offset || 0))}</b> (over ${fmtDuration(p.at - now)})</span>
+      <span>${icon('flag')} Op <b>${far.toFixed(1)}</b> tegels van je stad</span>`;
+    if (m.kind === 'scout') html += `<span>${icon('magnifier')} Vangt tot <b>${fmt(catchers(units))}</b> verkenners</span>`;
+    else {
+      const pw = attackPower(units, bLevel(live, 'smithy'), null, live.tech || null);
+      html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
+      <span>${icon('shield')} Verdediging <b>${fmt(unitDefense(units, { inf: 1 / 3, cav: 1 / 3, rng: 1 / 3 }))}</b></span>`;
+    }
+    if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: ${m.kind === 'scout' ? 'de verkenners staan' : 'het leger staat'} al bijna aan je poort.</span>`;
+    return html;
+  }
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
   const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units);
   if (!speed) return '<span class="muted">Kies wat je wil sturen.</span>';
   const ms = Math.max(10000, (dist / speed) * 3600000 / d.world.speed);
-  const arrive = new Date(app.now() + ms);
-  let html = `<span>${icon('clock')} Reistijd <b>${fmtDuration(ms)}</b></span><span>${icon('clock')} Aankomst <b>${arrive.toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>`;
+  let arrive = new Date(app.now() + ms);
+  let queued = 0;
+  if (target.kind === 'hill' && kind === 'attack') {
+    const h = hillOf(app);
+    const at = slotAfter((h && h.queue) || [], app.now() + ms);
+    queued = at - (app.now() + ms);
+    arrive = new Date(at);
+  }
+  let html = `<span>${icon('clock')} Reistijd <b>${fmtDuration(ms + queued)}</b></span><span>${icon('clock')} Aankomst <b>${arrive.toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>`;
+  if (queued > 1000) html += `<span class="req">${icon('hourglass')} Wachtrij: ${fmtDuration(queued)} later dan normaal (een andere aanval komt eerder aan)</span>`;
   if (kind === 'attack') {
     const p = attackPower(units, bLevel(live, 'smithy'));
-    html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(p.total)}</b></span><span>${icon('cart')} Draagvermogen <b>${fmt(carryCapacity(units))}</b></span>`;
+    const cm = carryMult(age(live));
+    html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(p.total)}</b></span><span title="Je troepen dragen ×${String(cm).replace('.', ',')} door je tijdperk (karren en lastdieren)">${icon('cart')} Draagvermogen <b>${fmt(carryCapacity(units, age(live)))}</b></span>`;
   }
   if (kind === 'trade') html += `<span>Totaal <b>${fmt(Object.values(res).reduce((a, b) => a + b, 0))}</b></span>`;
-  if ((kind === 'attack' || kind === 'scout') && target.kind === 'town' && app.now() + ms > d.world.warEnd) html += '<span class="req">Komt pas na het einde van het seizoen aan!</span>';
+  if ((kind === 'attack' || kind === 'scout') && target.kind === 'town') {
+    const peace = Math.max(d.me.peaceEnd, target.peaceEnd || 0);
+    if (app.now() + ms < peace) html += `<span class="req">${icon('dove')} Komt aan tijdens de vrede (die eindigt ${clockTime(peace - (app.offset || 0))}): dat mag niet.</span>`;
+  }
+  // edelmannen mee: kunnen ze hier iets doen, en hoeveel trouw kost het de stad?
+  const t = kind === 'attack' && target.kind === 'town' && units.noble && app.map ? app.map.towns.find((x) => x.id === target.id) : null;
+  if (t) {
+    const why = nobleWhy(app, t);
+    const n = units.noble;
+    const v = t.loyalty ?? LOYALTY.max;
+    const after = loyaltyAfter(v, n, bLevel(live, 'court'));
+    html += why ? `<span class="req">${icon('crown')} Je edelm${n > 1 ? 'annen kunnen' : 'an kan'} hier niets doen: ${why}.</span>`
+      : `<span>${icon('crown')} Trouw van ${esc(t.name)}: <b>${Math.floor(v)}</b> → <b>${Math.floor(after)}</b>${after < 1 ? ' = je vazal' : ''} als je wint en ${n > 1 ? `je ${n} edelmannen overleven` : 'je edelman overleeft'}${after < 1 ? '' : `; daarna ${LOYALTY.unrestMs / 3600000} uur geen herstel (onrust)`}</span>`;
+  }
   return html;
 }
 
 // ---------- rapporten ----------
-const RICON = { attack: 'swords', defense: 'shield', scout: 'magnifier', support: 'team', trade: 'cart', info: 'bell' };
+const RICON = { attack: 'swords', defense: 'shield', scout: 'magnifier', support: 'team', trade: 'cart', info: 'bell', vassal: 'crown' };
 
 export function reportsHtml(list, activeId, detail) {
   return `<h2>${icon('scroll')} Rapporten</h2>
@@ -812,8 +1887,20 @@ export function reportsHtml(list, activeId, detail) {
     </div><div>${detail ? reportDetailHtml(detail) : '<p class="empty">Kies een rapport.</p>'}</div></div>`;
 }
 
+const bountySum = (b) => (b ? RES.reduce((a, r) => a + (b[r] || 0), 0) : 0);
+
 function unitTable(rows, teamColor) {
   return `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${rows.map(([k, n, l]) => `<tr><td><img src="${unitThumb(k, teamColor)}" alt="">${UNITS[k].name}</td><td>${fmt(n)}</td><td class="${l ? 'lost' : ''}">${l ? fmt(l) : '0'}</td></tr>`).join('')}</table>`;
+}
+
+// knop 'Bekijk de replay' bij een automatisch verlopen slag (24 uur lang)
+function replayBtnHtml(id, at, attrs = `data-action="replay" data-id="${id}"`) {
+  if (!id) return '';
+  const left = at + REPLAY.ms - Date.now();
+  if (left <= 0) return '<p class="small muted">De replay van deze slag is niet meer beschikbaar (24 uur).</p>';
+  const h = Math.floor(left / 3600000); const m = Math.floor((left % 3600000) / 60000);
+  return `<div class="replay-row"><button class="btn primary small" ${attrs}>${icon('play')} Bekijk de replay</button>
+    <span class="small muted">De slag verliep automatisch. Nog ${h ? `${h} u ` : ''}${m} min te bekijken.</span></div>`;
 }
 
 export function reportDetailHtml(r) {
@@ -824,15 +1911,47 @@ export function reportDetailHtml(r) {
     const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'}</p>
-      <p class="small muted">${when}</p>
+      <p class="small muted">${when}</p>${replayBtnHtml(d.replay, r.created_at)}
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
       ${unitTable(attRows, '#d64545')}<p class="small">Aanvalskracht: <b>${fmt(d.A)}</b></p>
       <h3>Verdediger: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
       ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen aanwezig.</p>'}
       <p class="small">Verdedigingskracht: <b>${fmt(d.D)}</b>${d.supporters && d.supporters.length ? ` · met steun van ${d.supporters.map(esc).join(', ')}` : ''}</p>
       ${d.attWins ? `<h3>Buit</h3>${costHtml(d.loot)}` : ''}
+      ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en raapte de wapens en uitrusting van de gesneuvelde ${d.attWins ? 'verdedigers' : 'aanvallers'} op (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}
       ${d.wallDamage ? `<p class="req">De muur werd ${d.wallDamage} niveau(s) beschadigd.</p>` : ''}
-      ${d.monumentDamage ? `<p class="req">Het monument werd beschadigd!</p>` : ''}`;
+      ${d.monumentDamage ? `<p class="req">Het monument werd beschadigd!</p>` : ''}
+      ${d.noble ? `<h3>${icon('crown')} Trouw van ${esc(d.defender.town)}</h3>${d.noble.blocked ? `<p class="small">${esc(d.noble.blocked)}</p>`
+        : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
+        <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${d.noble.nobles > 1 ? 'annen' : 'an'} verlaagde${d.noble.nobles > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}${d.noble.first ? ` De eerste edelman zorgde voor extra veel onrust (−${LOYALTY.first}).` : ''}${d.noble.unrest ? ` ${LOYALTY.unrestMs / 3600000} uur onrust: de trouw herstelt pas weer vanaf ${new Date(d.noble.unrest).toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}</p>`}` : ''}
+      ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}
+      ${d.relics && d.relics.stolen ? `<p class="outcome ${r.kind === 'attack' ? 'win' : 'lose'}">${icon('relic')} ${r.kind === 'attack' ? `Je troepen nemen ${d.relics.stolen > 1 ? `${d.relics.stolen} relikwieën` : 'een relikwie'} mee naar je monument!` : `${esc(d.attacker.name)} versloeg al je troepen en neemt je relikwie${d.relics.stolen > 1 ? 'ën' : ''} mee.`}</p>` : ''}
+      ${d.relics && d.relics.noMonument ? `<p class="small">${icon('relic')} ${r.kind === 'attack' ? 'Er lag een relikwie, maar je hebt geen monument: je kon ze niet meenemen.' : 'De aanvaller had geen monument en kon je relikwie niet meenemen.'}</p>` : ''}
+      ${d.hill ? `<p class="small muted">${icon('crown')} ${d.attWins ? `${esc(d.attacker.name)} is nu koning van ${esc(d.defender.town)}. Zijn overlevenden blijven in de stad.` : `${esc(d.defender.town)} hield stand.`}</p>` : ''}`;
+  }
+  if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
+    const att = r.kind === 'attack';
+    const win = att === d.attWins;
+    const attRows = Object.keys(d.attUnits || {}).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
+    // wat je troepen van het vijandelijke leger zagen: alles, een vluchtige blik of niets (niemand keerde terug)
+    const attHtml = d.intel === 'none'
+      ? `<p class="empty">Niemand van je troepen keerde terug: je weet niet wat voor leger het was.</p>`
+      : d.intel === 'partial'
+        ? `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${attRows.map(([k, n]) => `<tr><td><img src="${unitThumb(k, '#d64545')}" alt="">${UNITS[k].name}</td><td>${n === '?' ? '?' : `±${fmt(n)}`}</td><td>?</td></tr>`).join('')}</table>
+          <p class="small muted">Je troepen zagen het leger maar vluchtig, in paniek: dit is een ruwe schatting en er kunnen nog meer troepen bij geweest zijn.</p>`
+        : unitTable(attRows, '#d64545');
+    const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
+    const next = d.attWins
+      ? (d.cont ? `Het leger van ${esc(d.attacker.name)} trekt met wat overbleef verder naar ${esc(d.cont.town)}${att ? '. Je kan het nog terugroepen op de wereldkaart (Terugkeren).' : `: daar wachten je muren, torens en de troepen die thuis bleven.`}` : 'Het leger keert terug.')
+      : `Het leger van ${esc(d.attacker.name)} keert terug naar huis: ${esc(d.defender.town)} blijft gespaard.`;
+    return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'} <span class="small">· open veldslag</span></p>
+      <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtnHtml(d.replay, r.created_at)}
+      <p>${next}</p>
+      <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
+      ${attHtml}
+      <h3>Tegemoet: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
+      ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen.</p>'}
+      ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en neemt de wapens en uitrusting van de gesneuvelden mee naar huis (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}`;
   }
   if (d.type === 'scout') {
     let html = `<p class="outcome ${d.success ? 'win' : 'lose'}">${d.success ? 'Verkenning geslaagd' : 'Verkenners gevangen'}</p><p class="small muted">${when} · ${esc(d.target)} · ${d.left}/${d.sent} verkenners terug</p>`;
@@ -847,79 +1966,348 @@ export function reportDetailHtml(r) {
     }
     return html;
   }
+  if (d.type === 'scoutfield') { // verkenners onderweg tegemoet gegaan (catchScouts)
+    const att = d.side === 'att';
+    const all = !d.left;
+    const head = att ? (all ? 'Verkenners gevangen' : 'Verkenners opgewacht') : (all ? 'Spionnen gevangen!' : 'Spionnen deels gevangen');
+    const txt = att
+      ? `Troepen van ${esc(d.defender)} wachtten je verkenners onderweg naar ${esc(d.town)} op. ${all ? `Ze vingen ze alle ${d.sent}.`
+        : `Ze vingen er ${d.caught} van de ${d.sent}; de ${d.left} andere trekken verder naar ${esc(d.town)}.`}`
+      : `Je troepen gingen de verkenners van ${esc(d.attacker)} tegemoet en vingen er ${d.caught} van de ${d.sent}.${all ? ` ${esc(d.attacker)} ziet niets van ${esc(d.town)}.`
+        : ` De ${d.left} andere trekken verder naar ${esc(d.town)}: verkenners in je stad kunnen ze nog vangen.`}`;
+    return `<p class="outcome ${att ? 'lose' : 'win'}">${head}</p><p class="small muted">${when}</p><p>${txt}</p>
+      ${!att && d.units ? `<p class="small">Tegemoet: ${unitsText(d.units)} (allemaal terug naar huis).</p>` : ''}`;
+  }
   if (d.type === 'scouted') return `<p class="outcome ${d.success ? 'lose' : 'win'}">${d.success ? 'Je werd bespioneerd' : 'Spionnen gevangen!'}</p><p>${esc(d.attacker)} stuurde ${d.sent} verkenners.</p>`;
   if (d.type === 'support') return `<p class="outcome win">Versterking aangekomen</p><p>${esc(d.from)} stuurde: ${unitsText(d.units)}.</p>`;
-  if (d.type === 'trade') return `<p class="outcome win">Karavaan aangekomen</p><p>${esc(d.from)} stuurde:</p>${costHtml(d.res)}`;
+  if (d.type === 'trade') return `<p class="outcome win">${d.tribute ? 'Schatting aangekomen' : 'Karavaan aangekomen'}</p><p>${esc(d.from)} stuurde${d.tribute ? ' (als vazal)' : ''}:</p>${costHtml(d.res)}`;
+  if (d.type === 'vassal') {
+    const why = { time: 'De tijd als vazal is voorbij.', ransom: 'Er werd losgeld betaald.', attack: 'Een clanlid versloeg de heer.', gone: 'De heer of de vazal speelt niet meer mee.' }[d.why] || '';
+    return `<p class="outcome win">${icon('crown')} ${esc(d.town)} is vrij</p><p>${why} Heer was: ${esc(d.lord)}.</p>
+      <p class="small muted">De stad is nu ${LOYALTY.shieldMs / 3600000} uur beschermd tegen edelmannen.</p>`;
+  }
   if (d.type === 'info') return `<p class="outcome">Bericht van de spelleider</p><p>${esc(d.text)}</p>`;
+  if (d.type === 'hill') return `<p class="outcome">${icon('crown')} Koning van de Heuvel</p><p class="small muted">${when}</p><p>${esc(d.text)}</p>`;
+  if (d.type === 'clan') return `<p class="outcome">${icon('flag')} Clan</p><p>${esc(d.text)}</p>`;
   return '<p>Onbekend rapport.</p>';
 }
 
 // ---------- team en chat ----------
-export function teamHtml(app, team, chan) {
+const agoText = (t) => {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 5) return '<span style="color:var(--green)">● online</span>';
+  if (m < 60) return `${m} min geleden`;
+  if (m < 1440) return `${Math.floor(m / 60)} u geleden`;
+  return `${Math.floor(m / 1440)} d geleden`;
+};
+const clanPill = (t) => (t ? `<span class="pill" style="background:${t.color || '#888'}">${esc(t.name)}</span>` : '');
+
+export function teamHtml(app, team, chan, clan) {
   const d = app.data;
-  const ago = (t) => {
-    const m = Math.floor((Date.now() - t) / 60000);
-    if (m < 5) return '<span style="color:var(--green)">● online</span>';
-    if (m < 60) return `${m} min geleden`;
-    if (m < 1440) return `${Math.floor(m / 60)} u geleden`;
-    return `${Math.floor(m / 1440)} d geleden`;
-  };
+  const c = clan || { clans: [], invites: [], requests: [], sent: [], max: 4, alone: (team || []).length <= 1, switchAt: 0 };
   return `<h2>${icon('team')} <span style="color:${d.team.color}">${esc(d.team.name)}</span></h2>
-    <p class="desc">Jullie zijn automatisch aan elkaar gekoppeld als bondgenoten. Bondgenoten kunnen elkaar niet aanvallen, maar wel troepen en grondstoffen sturen.</p>
-    <div class="members">${(team || []).map((m) => `<div class="card" style="margin:0">
-      <h3>${esc(m.player)}${m.me ? ' (jij)' : ''}<span class="right">${ago(m.lastSeen)}</span></h3>
+    <p class="desc">Bondgenoten helpen elkaar met troepen en grondstoffen. Je kan je clan verlaten, andere spelers uitnodigen of vragen om bij hun clan te komen, en iedereen een privébericht sturen.</p>
+    <div id="clanAsk">${clanAskHtml(c)}</div>
+    <div id="friendlyAsk">${friendlyAskHtml(app)}</div>
+    <div class="members">${(team || []).map((m) => `<div class="card${m.traitor ? ' traitor' : ''}" style="margin:0">
+      <h3>${esc(m.player)}${m.me ? ' (jij)' : ''}${m.traitor ? ` <span class="traitor-tag" title="Viel de laatste dagen een clanlid aan">${icon('swords')} verrader</span>` : ''}<span class="right">${agoText(m.lastSeen)}</span></h3>
       <div class="small">${esc(m.town)} · (${m.x}, ${m.y}) · ${AGES[m.age].short}tijd · ${fmt(m.score + m.killPts)} ptn</div>
       ${costHtml(m.res)}
       <div class="small muted" style="margin-top:4px">${m.villagers} dorpelingen · ${unitsText(m.units)}</div>
-      <div class="actions">${m.me ? '' : `<button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button>
+      <div class="actions wrapbtns">${m.me ? '' : `<button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button>
         <button class="btn small green" data-action="sendTo" data-kind="support" data-id="${m.townId}">Troepen</button>
-        <button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button>`}</div>
+        <button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button>
+        <button class="btn small" data-action="dmOpen" data-id="${m.playerId}">${icon('chat')} Bericht</button>
+        ${m.traitor ? `<button class="btn small danger" data-action="clanKick" data-id="${m.playerId}" data-name="${esc(m.player)}">Uit de clan zetten</button>` : ''}`}</div>
+      ${friendlyMemberHtml(team, m)}
     </div>`).join('')}</div>
     <div class="chat"><div class="tabs">
-      <button class="tab ${chan === 'team' ? 'active' : ''}" data-action="chatTab" data-chan="team">Teamchat</button>
-      <button class="tab ${chan === 'world' ? 'active' : ''}" data-action="chatTab" data-chan="world">Iedereen</button></div>
+      <button class="tab ${chan === 'team' ? 'active' : ''}" data-action="chatTab" data-chan="team">Clanchat</button>
+      <button class="tab ${chan === 'world' ? 'active' : ''}" data-action="chatTab" data-chan="world">Iedereen</button>
+      <button class="tab ${chan === 'dm' ? 'active' : ''}" data-action="chatTab" data-chan="dm">Privé</button></div>
       <div class="msgs" id="chatMsgs"><p class="empty">Laden…</p></div>
       <form id="chatForm"><input class="field" name="text" maxlength="300" placeholder="Schrijf een bericht…" autocomplete="off"><button class="btn primary">Stuur</button></form>
-    </div>`;
+    </div>
+    <div id="clanList">${clanListHtml(app, c)}</div>`;
+}
+
+// ---------- vriendschappelijke slag (clanleden dagen elkaar uit, zie functions/lib/friendly.js) ----------
+const troopCount = (u) => Object.entries(u || {}).reduce((a, [k, n]) => a + (UNITS[k] && n > 0 ? n : 0), 0);
+
+// in de kaart van een clanlid: uitdagen als aanvaller of als verdediger
+function friendlyMemberHtml(team, m) {
+  if (m.me || m.bot) return '';
+  const me = (team || []).find((x) => x.me);
+  const myN = me ? troopCount(me.units) : 0; const hisN = troopCount(m.units);
+  return `<details class="friendly"><summary>${icon('swords')} Vriendschappelijke slag…</summary>
+    <p class="small muted" style="margin:4px 0 6px">Oefen een belegering met jullie legers van nu, in de echte stad van wie verdedigt (muren, poorten en torens).
+      Zonder gevolgen: niemand verliest troepen, grondstoffen of punten. ${esc(m.player)} moet eerst aanvaarden.</p>
+    <div class="actions wrapbtns">
+      <button class="btn small" data-action="friendlyChallenge" data-id="${m.playerId}" data-role="att" ${myN ? '' : 'disabled title="Je hebt geen soldaten thuis"'}>${icon('swords')} Ik val ${esc(m.town)} aan</button>
+      <button class="btn small" data-action="friendlyChallenge" data-id="${m.playerId}" data-role="def" ${hisN ? '' : `disabled title="${esc(m.player)} heeft geen soldaten thuis"`}>${icon('shield')} ${esc(m.player)} valt mij aan</button>
+    </div></details>`;
+}
+
+// uitdagingen die nog openstaan (bovenaan het Team-venster): antwoorden of je eigen uitdaging intrekken
+export function friendlyAskHtml(app) {
+  const now = app.now();
+  const list = ((app.data && app.data.battles) || []).filter((b) => b.kind === 'friendly' && b.status === 'invite' && b.chooseUntil > now);
+  if (!list.length) return '';
+  const rows = list.map((b) => {
+    const mine = b.role === 'att' ? b.attMode : b.defMode;
+    const other = esc(b.role === 'att' ? b.defName : b.attName);
+    const what = b.role === 'att' ? `jij valt ${esc(b.title)} aan` : `${other} valt jouw stad aan`;
+    const left = `<span class="small muted">nog <span data-end="${b.chooseUntil}">${fmtDuration(b.chooseUntil - now)}</span></span>`;
+    if (mine) {
+      return `<div class="row"><span class="grow">Je daagde <b>${other}</b> uit: ${what} · wacht op antwoord · ${left}</span>
+        <button class="btn small" data-action="friendlyAnswer" data-id="${b.id}">Intrekken</button></div>`;
+    }
+    return `<div class="row"><span class="grow"><b>${other}</b> daagt je uit: ${what} · ${left}</span>
+      <button class="btn small green" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="manual">${icon('flag')} Zelf besturen</button>
+      <button class="btn small" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="auto">Computer</button>
+      <button class="btn small" data-action="friendlyAnswer" data-id="${b.id}">Weigeren</button></div>`;
+  }).join('');
+  return `<div class="card clan-ask friendly-ask"><h3>${icon('swords')} Vriendschappelijke slag</h3>${rows}</div>`;
+}
+
+// venstertje als een clanlid je uitdaagt (zoals de keuze bij een echte aanval)
+export function friendlyInviteHtml(b, now) {
+  const att = b.role === 'att';
+  const other = esc(att ? b.defName : b.attName);
+  const left = Math.max(0, Math.ceil((b.chooseUntil - now) / 1000));
+  return `<div class="bt-ask-card" role="dialog" aria-modal="true">
+    <div class="bt-ask-crest">${icon('swords')}</div>
+    <h2>${other} daagt je uit!</h2>
+    <p>${att ? `Een vriendschappelijke slag: jij valt <b>${esc(b.title)}</b> (${other}) aan met het leger dat nu thuis staat.`
+    : `Een vriendschappelijke slag: ${other} valt jouw stad aan met het leger dat nu thuis staat. Jij verdedigt met je troepen, muren en torens.`}
+      Zonder gevolgen: niemand verliest troepen, grondstoffen of punten.</p>
+    <div class="bt-ask-btns">
+      <button class="btn primary big" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="manual">${icon('flag')} Zelf besturen</button>
+      <button class="btn big" data-action="friendlyAnswer" data-id="${b.id}" data-accept="1" data-mode="auto" title="De computer leidt je troepen (je kan het later nog overnemen)">${icon('hourglass')} Computer</button>
+    </div>
+    <div class="bt-ask-btns"><button class="btn small" data-action="friendlyAnswer" data-id="${b.id}">Weigeren</button><button class="btn small ghost" data-action="friendlyLater">Later</button></div>
+    <p class="small muted">Nog <b data-askend="${b.chooseUntil}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> om te antwoorden (ook in het Team-venster).</p>
+  </div>`;
+}
+
+// bovenaan het Team-venster: uitnodigingen voor jou en verzoeken om bij jouw clan te komen
+export function clanAskHtml(c) {
+  const left = (r) => `<span class="small muted">nog ${fmtDuration(Math.max(0, r.until - Date.now()))}</span>`;
+  let html = '';
+  if (c.invites.length) {
+    html += `<div class="card clan-ask"><h3>${icon('flag')} Uitnodiging${c.invites.length > 1 ? 'en' : ''}</h3>
+      <p class="small muted" style="margin:0 0 6px">Aanvaarden = je verlaat je huidige clan en komt meteen bij de nieuwe.</p>
+      ${c.invites.map((r) => `<div class="row"><span class="grow">${clanPill(r.team)} nodigt je uit${r.by ? ` (door ${esc(r.by)})` : ''} · ${r.team ? r.team.count : '?'}/${c.max} leden · ${left(r)}</span>
+        <button class="btn small green" data-action="clanAnswer" data-id="${r.id}" data-accept="1">Aanvaarden</button>
+        <button class="btn small" data-action="clanAnswer" data-id="${r.id}">Weigeren</button></div>`).join('')}</div>`;
+  }
+  if (c.requests.length) {
+    html += `<div class="card clan-ask"><h3>${icon('people')} Wil${c.requests.length > 1 ? 'len' : ''} bij jullie clan komen</h3>
+      ${c.requests.map((r) => `<div class="row"><span class="grow"><b>${esc(r.player.name)}</b> vraagt om toe te treden · ${left(r)}</span>
+        <button class="btn small" data-action="dmOpen" data-id="${r.player.id}">${icon('chat')}</button>
+        <button class="btn small green" data-action="clanAnswer" data-id="${r.id}" data-accept="1">Aanvaarden</button>
+        <button class="btn small" data-action="clanAnswer" data-id="${r.id}">Weigeren</button></div>`).join('')}</div>`;
+  }
+  return html;
+}
+
+// onderaan: alle clans in de vallei (toetreding vragen, uitnodigen, bericht), wat je stuurde, en je clan verlaten
+export function clanListHtml(app, c) {
+  const d = app.data;
+  const now = Date.now();
+  const mine = c.clans.find((x) => x.id === d.me.teamId);
+  const full = mine && mine.members.length >= c.max;
+  const invited = new Set(c.sent.filter((r) => r.kind === 'invite').map((r) => r.player.id));
+  const asked = new Set(c.sent.filter((r) => r.kind === 'request').map((r) => r.team && r.team.id));
+  const wait = c.switchAt > now;
+  const others = c.clans.filter((x) => x.id !== d.me.teamId).sort((a, b) => a.bot - b.bot || a.name.localeCompare(b.name));
+  let html = `<div class="card"><h3>${icon('flag')} Clans in de vallei</h3><p class="small muted" style="margin:0 0 4px">Hooguit ${c.max} leden per clan. Vraag om toe te treden, nodig spelers uit of stuur ze een bericht om te onderhandelen.</p>`;
+  html += others.length ? others.map((t) => {
+    const tFull = t.members.length >= c.max;
+    const btn = t.bot ? '<span class="small muted">computerclan</span>'
+      : asked.has(t.id) ? '<span class="small muted">gevraagd</span>'
+        : `<button class="btn small" data-action="clanRequest" data-id="${t.id}" data-name="${esc(t.name)}" ${tFull ? 'disabled title="Deze clan is vol"' : ''}>Vraag toetreding</button>`;
+    return `<div class="clan-row"><div class="row"><span class="grow">${clanPill(t)} <span class="small muted">${t.members.length}/${c.max}</span></span>${btn}</div>
+      <div class="clan-members">${t.members.map((m) => `<span class="clan-mem">${m.online ? '<i class="on"></i>' : ''}${esc(m.name)}${m.bot ? ' <span class="bot-tag">computer</span>' : `
+        <button class="btn tiny" data-action="dmOpen" data-id="${m.id}" title="Privébericht">${icon('chat')}</button>${invited.has(m.id) ? '<span class="small muted">uitgenodigd</span>'
+          : `<button class="btn tiny" data-action="clanInvite" data-id="${m.id}" data-name="${esc(m.name)}" ${full ? 'disabled title="Je clan is vol"' : ''}>${icon('plus')} Uitnodigen</button>`}`}</span>`).join('')}</div></div>`;
+  }).join('') : '<p class="empty">Er zijn nog geen andere clans.</p>';
+  html += '</div>';
+  if (c.sent.length) {
+    html += `<div class="card"><h3>${icon('hourglass')} Wacht op antwoord</h3>${c.sent.map((r) => `<div class="row"><span class="grow">${r.kind === 'invite'
+      ? `Jullie nodigden <b>${esc(r.player.name)}</b> uit${r.by ? ` (${esc(r.by)})` : ''}` : `Je vroeg om bij ${clanPill(r.team)} te komen`}</span>
+      <button class="btn small" data-action="clanAnswer" data-id="${r.id}">Intrekken</button></div>`).join('')}</div>`;
+  }
+  html += `<div class="card"><h3>${icon('door')} Clan verlaten</h3>${c.alone
+    ? '<p class="small muted" style="margin:0">Je bent alleen in je clan. Vraag om bij een andere clan te komen, of nodig spelers uit.</p>'
+    : `<p class="small muted" style="margin:0 0 6px">Je sticht dan je eigen clan. Je troepen bij je bondgenoten komen naar huis (en die van hen bij jou). Wil je naar een andere clan, aanvaard dan gewoon een uitnodiging: dan wissel je meteen.</p>
+      <div class="row"><input class="field grow" id="clanNewName" maxlength="24" placeholder="Naam nieuwe clan (mag leeg)"><button class="btn danger small" data-action="clanLeave" ${wait ? 'disabled' : ''}>Verlaten</button></div>`}
+    ${wait ? `<p class="small req" style="margin:6px 0 0">Je wisselde net van clan: opnieuw wisselen kan over ${fmtDuration(c.switchAt - now)}.</p>` : ''}
+    <p class="small muted" style="margin:6px 0 0">Je kan ook een bondgenoot aanvallen (verraad): tik zijn stad aan op de wereldkaart. De clan kan een verrader daarna ${CLAN.traitorMs / 86400000} dagen lang buitenzetten.</p></div>`;
+  return html;
 }
 
 export function chatMsgsHtml(msgs) {
   if (!msgs.length) return '<p class="empty">Nog geen berichten. Zeg hallo!</p>';
-  return msgs.map((m) => `<div class="msg"><b>${esc(m.name)}</b><time>${new Date(m.created_at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</time><br>${esc(m.text)}</div>`).join('');
+  return msgs.map((m) => (m.player_id === 0
+    ? `<div class="msg sys"><time>${new Date(m.created_at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</time> ${m.name !== 'Clan' ? `<b>${esc(m.name)}</b>: ` : ''}${esc(m.text)}</div>`
+    : `<div class="msg${m.me ? ' me' : ''}"><b>${esc(m.name)}</b><time>${new Date(m.created_at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</time><br>${esc(m.text)}</div>`)).join('');
+}
+
+// privé: de lijst met gesprekken en alle spelers om een nieuw gesprek te beginnen
+export function dmListHtml(list) {
+  const day = (t) => { const x = new Date(t); return new Date().toDateString() === x.toDateString() ? x.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' }); };
+  const talked = new Set(list.convs.map((c) => c.with));
+  const rest = list.players.filter((p) => !talked.has(p.id));
+  return `${list.convs.length ? list.convs.map((c) => `<button class="dm-conv${c.unread ? ' unread' : ''}" data-action="dmOpen" data-id="${c.with}">
+      <span class="grow"><b>${esc(c.name)}</b> ${clanPill(c.team ? { name: c.team, color: c.color } : null)}<br><span class="small muted">${c.me ? 'Jij: ' : ''}${esc(c.text)}</span></span>
+      <span class="small muted">${day(c.at)}</span>${c.unread ? `<b class="bdg">${c.unread}</b>` : ''}</button>`).join('')
+    : '<p class="empty">Nog geen privégesprekken. Onderhandel met een speler: kies hieronder met wie.</p>'}
+    ${rest.length ? `<p class="small muted" style="margin:8px 0 2px">Nieuw gesprek met:</p><div class="dm-new">${rest.map((p) => `<button class="btn tiny" data-action="dmOpen" data-id="${p.id}"><i class="dot" style="background:${p.color || '#888'}"></i>${esc(p.name)}</button>`).join('')}</div>` : ''}`;
+}
+
+// privé: één gesprek
+export function dmConvHtml(conv) {
+  const w = conv.with;
+  return `<div class="dm-head"><button class="btn tiny" data-action="dmBack">${icon('back')} Gesprekken</button>
+    <span class="grow">met <b>${esc(w.name)}</b> ${clanPill(w.team ? { name: w.team, color: w.color } : null)}${w.ally ? ' <span class="small muted">bondgenoot</span>' : ''}</span></div>
+    ${conv.messages.length ? chatMsgsHtml(conv.messages) : `<p class="empty">Nog geen berichten met ${esc(w.name)}. Alleen jullie twee lezen dit gesprek.</p>`}`;
 }
 
 // ---------- ranglijst ----------
 export function leaderboardHtml(app, lb) {
   const d = app.data;
   const max = Math.max(1, ...lb.teams.map((t) => t.score));
-  const ended = lb.phase === 'ended';
-  return `<h2>${icon('trophy')} ${ended ? 'Eindstand' : 'Ranglijst'}</h2>
-    ${ended && lb.teams[0] ? `<p class="outcome win">${icon('crown')} ${esc(lb.teams[0].name)} wint het seizoen!</p>` : ''}
+  return `<h2>${icon('trophy')} Ranglijst</h2>
+    ${lb.hill ? hillBoardHtml(app, lb.hill) : ''}
     <h3>Teams</h3>
     ${lb.teams.map((t, i) => `<div class="teambar"><b>${i + 1}.</b><div class="tb"><i style="width:${(t.score / max) * 100}%;background:${t.color}"></i><span>${esc(t.name)} — ${t.members.map(esc).join(' & ')}</span></div><b>${fmt(t.score)}</b></div>`).join('')}
     <h3>Spelers</h3>
     <table class="lb"><tr><th>#</th><th>Speler</th><th>Burcht</th><th class="n">Opbouw</th><th class="n">Gevecht</th><th class="n">Totaal</th></tr>
-    ${lb.players.map((p, i) => `<tr class="${p.name === d.me.name ? 'me' : ''}"><td>${i + 1}</td><td><span class="pill" style="background:${(lb.teams.find((t) => t.id === p.teamId) || {}).color || '#888'}">${esc(p.name)}</span></td><td>${esc(p.town)}</td><td class="n">${fmt(p.build)}</td><td class="n">${fmt(p.kills)}</td><td class="n">${fmt(p.score)}</td></tr>`).join('')}
+    ${lb.players.map((p, i) => `<tr class="${p.name === d.me.name ? 'me' : ''}"><td>${i + 1}</td><td><span class="pill" style="background:${(lb.teams.find((t) => t.id === p.teamId) || {}).color || '#888'}">${esc(p.name)}</span>${p.bot ? ` <span class="bot-tag">computer${p.botTier ? ` · ${p.botTier}` : ''}</span>` : ''}${p.lord ? ` <span class="vassal-mini" title="Vazal van ${esc(p.lord)}">${icon('crown')} vazal van ${esc(p.lord)}</span>` : ''}${p.vassals ? ` <span class="vassal-mini lord" title="${p.vassals} vazal(len): +${fmt(p.vassalPts)} punten">${icon('crown')} ${p.vassals}</span>` : ''}</td><td>${esc(p.town)}</td><td class="n">${fmt(p.build + (p.vassalPts || 0))}</td><td class="n">${fmt(p.kills)}</td><td class="n">${fmt(p.score)}</td></tr>`).join('')}
     </table>
-    <p class="small muted">Opbouwpunten komen uit gebouwen, dorpelingen, troepen en vooral het Monument. Gevechtspunten verdien je door vijanden en rovers te verslaan.</p>`;
+    <p class="small muted">Opbouwpunten komen uit gebouwen, onderzoek, dorpelingen, troepen, het Monument en de Kathedraal, plus ${Math.round(VASSAL.scoreShare * 100)}% van de punten van je vazallen. Gevechtspunten verdien je door vijanden en rovers te verslaan.</p>`;
+}
+
+// ---------- wiki: alle gebouwen ----------
+// Per gebouw: wat het doet en waarom je het bouwt (getallen komen uit rules.js, zodat ze kloppen met het spel).
+const pctW = (x) => `${Math.round(x * 100)}%`;
+function buildingWiki() {
+  const B = BUILDINGS;
+  const slotTxt = (t) => Object.entries(B[t].slots || {}).map(([r, n]) => `${n} ${{ food: 'boeren', wood: 'houthakkers', stone: 'steenhouwers', gold: 'goudzoekers' }[r]}`).join(', ');
+  return {
+    tc: `Het hart van je rijk en het enige gebouw dat je vanaf het begin hebt. Hier train je <b>dorpelingen</b>, die alle grondstoffen verzamelen.
+      Het biedt zelf werk aan ${TC_SLOTS.food} boeren, ${TC_SLOTS.wood} houthakkers, ${TC_SLOTS.stone} steenhouwers en ${TC_SLOTS.gold} goudzoekers, plus ${TC_POP_PER_AGE} bevolking en ${fmt(TC_STORAGE_PER_AGE)} opslag per tijdperk.
+      Een niveau hoger = een <b>nieuw tijdperk</b>: nieuwe gebouwen en troepen, hogere niveaus voor al je gebouwen, meer bouwgrond (tot en met het ${AGES[MAX_RING + 1].name}), +10% productie en vanaf het IJzer een bouwer extra.
+      Vanaf het ${AGES[CASTLE_LEVEL].name} wordt het een <b>kasteel</b>, waar je de elite-eenheden van je volk traint. Wie het plein ervoor 30 seconden houdt in een belegering, verovert de stad.`,
+    house: `${B.house.pop} bevolking per niveau (hooguit ${B.house.max} huizen). Elke dorpeling en elke soldaat telt mee voor je bevolking (ruiters en belegeringstuig meer dan één).
+      Zit je bevolking vol, dan kan je niemand meer trainen: bouw er dan een huis bij of verbeter er een.`,
+    farm: `Werk voor ${slotTxt('farm')} per niveau (hooguit ${B.farm.max}). Een boer haalt ${GATHER_RATE.food} voedsel per uur. Voedsel heb je nodig voor dorpelingen, troepen en elk nieuw tijdperk.
+      Een werkplek levert pas iets op als er ook een dorpeling werkt: meer boerderijen dan boeren helpen niet.`,
+    lumber: `Werk voor ${slotTxt('lumber')} per niveau (hooguit ${B.lumber.max}), elk ${GATHER_RATE.wood} hout per uur. Hout gebruik je voor bijna elk gebouw, muren en schutters.
+      Extra hout vind je ook door bomen aan de rand van je bouwgrond te kappen (daar komt meteen bouwgrond bij).`,
+    quarry: `Werk voor ${slotTxt('quarry')} per niveau (hooguit ${B.quarry.max}), elk ${GATHER_RATE.stone} steen per uur. Steen is nodig voor stenen muren (vanaf muurniveau 3), torens, de latere tijdperken en de grote gebouwen.`,
+    goldmine: `Werk voor ${slotTxt('goldmine')} per niveau (hooguit ${B.goldmine.max}), elk ${GATHER_RATE.gold} goud per uur. Goud betaalt de betere troepen, onderzoek in de Academie en de latere tijdperken.`,
+    storage: `${fmt(B.storage.storage)} opslag per niveau (hooguit ${B.storage.max}). Is je opslag vol, dan gaat wat je dorpelingen verzamelen verloren.
+      Ze verbergt ook ${B.storage.protect} van elke grondstof per niveau voor plunderaars (bovenop de ${BASE_PROTECT} die altijd veilig is).`,
+    barracks: `Train <b>voetvolk</b>: speerdragers (sterk tegen ruiters) en vanaf niveau 2 zwaardvechters. Elk niveau traint 15% sneller.
+      Voetvolk is het enige dat in een belegering op een muur kan klimmen (na een bres) en de schutters daar aanvallen.`,
+    wall: `Bepaalt hoe sterk je muur is (niveau 1-2 een houten palissade, vanaf 3 steen); de muurstukken en <b>poorten</b> (2 tegels breed) plaats je zelf, tegel per tegel, in één ring rond je stad.
+      Een helemaal gesloten ring verdedigt volledig, een open muur maar 30%. Je eigen troepen gaan enkel via een poort naar binnen en buiten.
+      In een belegering staan je schutters en voetvolk <b>op de muur</b>: de aanvaller geraakt pas aan hen als hij een bres slaat of de poort ramt, en dan klimt enkel zijn voetvolk naar boven (geen ruiters, olifanten of rammen).`,
+    range: `Train <b>boogschutters</b>: sterk in de verdediging. Op de muur zijn ze moeilijker te raken, maar ze schieten er minder hard en er is maar plaats voor een paar per muurtegel. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
+    stable: `Train <b>verkenners</b> (bespioneren andere steden), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
+    smithy: `+5% aanval en verdediging per niveau voor al je troepen, en betere uitrusting die je ook ziet: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).`,
+    market: `Ruil grondstoffen tegen elkaar (koers ${pctW(MARKET.rate)}, +${pctW(MARKET.ratePerLevel)} per niveau) en stuur <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan).`,
+    tower: `Hooguit ${B.tower.max}. Schiet in een veldslag op de dichtstbijzijnde vijand (bereik ${dec(TOWER.range[1])} tot ${dec(TOWER.range[5])} tegels) en versterkt je verdediging in een automatische slag.
+      Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau. Om een slag te winnen hoeft de aanvaller de torens niet te slopen: zijn de verdedigers verslagen, dan is de slag gewonnen.`,
+    mill: `Werkt vanzelf (je maakt er niets): +${pctW(B.mill.boost.food)} voedsel per niveau.`,
+    harbor: `Bouw het op een blauwe plek aan de vijver bij je dorp. Maak er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]}) en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje):
+      een visser vangt ${FISH.rate} voedsel per uur, een boer ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.`,
+    workshop: `Bouw <b>stormrammen</b> (slaan bressen in muren en poorten en beschadigen monumenten) en, na onderzoek in de Academie, <b>katapulten</b> die van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens schieten.`,
+    academy: `Onderzoek in vijf soorten (voetvolk, schutters, ruiterij, stad, belegering): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer.
+      Elk niveau (in het IJzer, de Gilden en de Kroon) opent een nieuwe rij onderzoek.`,
+    guild: `Werkt vanzelf (je maakt er niets): +${pctW(B.guild.boost.food)} van alle grondstoffen per niveau.`,
+    lodge: `${B.lodge.builders === 1 ? 'Eén bouwer' : `${B.lodge.builders} bouwers`} extra (je bouwt één ding meer tegelijk) en elk niveau bouwt ${pctW(B.lodge.buildSpeed)} sneller.`,
+    monument: `Een wereldwonder: ${fmt(B.monument.score)} punten per niveau, en de trouw van je volk herstelt per niveau ${dec(B.monument.loyalty)} per uur sneller. Duur, maar wint seizoenen. Rammen kunnen het beschadigen.`,
+    court: `Train <b>edelmannen</b> (${B.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}). Stuur er een mee met een aanval: wint je leger en overleeft hij, dan daalt de trouw van die stad en herstelt ze ${LOYALTY.unrestMs / 3600000} uur lang niet (onrust). Bij 0 wordt ze je <b>vazal</b>.`,
+    cathedral: `Train <b>priesters</b>: ze vechten amper, maar wie bij hen staat, houdt langer moed (in een automatische slag tot +${Math.round(PRIEST.auto * 100)}% kracht).
+      De trouw van je volk herstelt per niveau ${dec(B.cathedral.loyalty)} per uur sneller, en elk niveau levert ${fmt(B.cathedral.score)} punten op.`,
+  };
+}
+
+function buildingWikiHtml() {
+  const W = buildingWiki();
+  const order = ['tc', ...BUILD_ORDER.filter((t) => t !== 'tower'), 'wall', 'tower'].filter((t, i, a) => BUILDINGS[t] && a.indexOf(t) === i);
+  return `<div class="wiki-b">${order.map((t) => {
+    const b = BUILDINGS[t];
+    const meta = [`vanaf ${AGES[b.age].short}`, b.max > 1 ? `hooguit ${b.max}` : 'één per stad', `${b.maxLevel} niveaus`].join(' · ');
+    return `<div class="wiki-item"><img src="${buildingThumb(t, Math.min(3, b.maxLevel))}" alt="" loading="lazy">
+      <div><b>${esc(b.name)}</b> <span class="small muted">${meta}</span><p>${W[t] || esc(b.desc || '')}</p></div></div>`;
+  }).join('')}</div>`;
 }
 
 // ---------- hulp ----------
-export function helpHtml(w) {
+export function helpHtml(w, peaceEnd) {
   const f = (t) => new Date(t).toLocaleString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const pt = peaceText(w.peaceMs);
   return `<div class="help"><h2>${icon('book')} Hoe speel je?</h2>
-    <div class="timeline"><div class="tp">${icon('dove')} Vredestijd<br><small>${f(w.startAt)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(w.prepEnd)}</small></div></div>
-    <p>Het seizoen eindigt op <b>${f(w.warEnd)}</b>. Het team met de meeste punten wint.</p>
+    <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
+    <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button></p>
+    <div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>
+    <p>Het seizoen heeft <b>geen vast einde</b>: je kan blijven bouwen en vechten. Hoe en wanneer het seizoen eindigt, wordt later bepaald.</p>
     <h3>1. Bouw je economie</h3>
     <ul><li>Je <b>dorpelingen</b> verzamelen voedsel, hout, steen en goud — ook als je offline bent.</li>
     <li>Elke grondstof heeft <b>werkplekken</b>: bouw boerderijen, houthakkerskampen, steengroeves en goudmijnen.</li>
     <li>Bouw <b>huizen</b> voor meer bevolking en een <b>opslagplaats</b> zodat je niets verspilt.</li>
     <li>Breng je stadscentrum naar een nieuw <b>tijdperk</b> om nieuwe gebouwen en troepen te ontgrendelen.
-    Elk tijdperk wordt je <b>bouwgrond</b> groter (de stippellijn rond je stad).</li></ul>
+    Tot en met het ${AGES[MAX_RING + 1].name} wordt je <b>bouwgrond</b> elk tijdperk groter (de stippellijn rond je stad).</li></ul>
     <h3>Volkeren</h3>
     <p>Elk rijk hoort bij een volk met een eigen bouwstijl. Zodra je stadscentrum een <b>kasteel</b> wordt (${AGES[CASTLE_LEVEL].name}),
     train je daar twee elite-eenheden die enkel jouw volk heeft:</p>
     <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${CIVS[c].units.map((k) => `<b>${UNITS[k].name}</b> (${UNITS[k].desc.charAt(0).toLowerCase()}${UNITS[k].desc.slice(1).replace(/\.$/, '')})`).join(' en ')}.</li>`).join('')}</ul>
+    <p>Die eigenschappen werken in elke slag: automatisch én als je zelf bestuurt. Een <b>rood bolletje</b> bij een vaandel betekent:
+    dat regiment is bang voor een olifant (minder verdediging, sneller op de vlucht). Bij taaie eenheden blijkt na de slag een deel
+    van de gevallenen enkel gewond.</p>
+    <h3>Vijf tijdperken</h3>
+    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
+    <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
+    en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
+    <p><b>Draaien:</b> tik op een gebouw en kies <b>Draaien</b> (een kwartslag, gratis), of draai het al bij het neerzetten of verplaatsen
+    met de knop Draaien in de balk (op een pc ook met de toets <b>R</b>). Een pijltje toont waar de deur komt. De muur en het havenhuis draai je niet.</p>
+    <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
+    <h3 id="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</h3>
+    <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>
+    ${buildingWikiHtml()}
+    <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.
+    <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.</p>
+    <h3>Edelmannen en vazallen</h3>
+    <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur ze mee met een aanval op een speler.
+    Wint je leger, dan daalt de <b>trouw</b> van die stad voor elke edelman die overleeft: de <b>eerste</b> edelman op een stad met volle trouw (100) zorgt voor veel onrust (−${LOYALTY.first}),
+    elke volgende doet −${nobleHit(1)} (−${nobleHit(BUILDINGS.court.maxLevel)} met een Adelshof op niveau ${BUILDINGS.court.maxLevel}). Met ${BUILDINGS.court.nobles[1]} edelmannen die een gewonnen aanval op een trouwe stad overleven, is die stad dus in één keer onderworpen.
+    Na elke edelman die de trouw verlaagt, is er ${LOYALTY.unrestMs / 3600000} uur <b>onrust</b>: zolang herstelt de trouw niet (een nieuwe edelman begint de ${LOYALTY.unrestMs / 3600000} uur opnieuw).
+    Daarna herstelt ze vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau).
+    Wie de trouw op 0 brengt, maakt de stad zijn <b>vazal</b>, ook als andere spelers er eerder edelmannen op stuurden. Niemand verliest zijn stad, maar een vazal</p>
+    <ul><li>stuurt om de ${VASSAL.tributeMs / 3600000} uur een karavaan met <b>schatting</b> (${Math.round(VASSAL.tribute * 100)}% van zijn productie);</li>
+    <li>kan zijn heer en diens clanleden niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>
+    <li>geeft zijn heer ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten.</li></ul>
+    <p>Een vazal is na <b>${VASSAL.ms / 86400000} dagen</b> vanzelf vrij, of eerder als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer). Vrijkopen kan niet.
+    Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
+    Stuur je edelmannen mee, dan zie je in het venster <b>Vertrekken</b> meteen of ze er iets kunnen doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
+    <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
+    <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
+    een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
+    Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.</p>
+    <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen.</li>
+    <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
+    <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad;
+      ${HILL.gapMs / 3600000} uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
+    <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument; heeft niemand er een, dan gaat ze verloren (en komt er een extra heuvelstad).</li>
+    <li>Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), niet hoeveel. Verplaatsen kan naar een clanlid met een monument: dat wordt
+      2 uur vooraf aan iedereen aangekondigd. Wie een relikwie heeft, wisselt niet van clan.</li>
+    <li>Versla je <b>alle troepen</b> in een stad (ook de versterking) en heb je zelf een monument, dan neem je al haar relikwieën mee.</li>
+    <li>Een vazal kan de heuvelstad niet aanvallen of versterken. Wordt de koning vazal, dan trekt alles weg en staat de stad leeg: wie er eerst aankomt, wordt koning zonder slag.</li>
+    <li>Er bestaan hooguit ${HILL.relics} relikwieën. De eerste clan met <b>${HILL.relics} relikwieën</b> in haar monumenten wint het spel. De stand zie je in de <b>Ranglijst</b>.</li></ul>
     <h3>Gevechten</h3>
     <p>Elke eenheid heeft <b>levenspunten</b> (${icon('heart')}): een dorpeling ${UNITS.villager.hp}, een speerdrager ${UNITS.spear.hp},
     een ridder ${UNITS.knight.hp}, een oorlogsolifant ${UNITS.elephant.hp}. In je eigen gebied zie je elk gevecht gebeuren: de mannetjes
@@ -927,7 +2315,17 @@ export function helpHtml(w) {
     Barbaren vallen <b>meteen aan</b> wie hun dorp nadert, ook dorpelingen. Geef een vechtende groep een andere opdracht om te vluchten.
     Gewonde eenheden genezen zodra ze terug thuis zijn.</p>
     <p>Zodra je het barbarenkamp ontdekt hebt, staat erboven hoeveel barbaren er wonen: een handvol, iets meer in een later tijdperk.
-    Ongeveer evenveel soldaten volstaan om het te verwoesten. Stuur je leger liefst samen: wie alleen aankomt, vecht alleen.</p>
+    Ongeveer evenveel soldaten volstaan om het te verwoesten. Stuur je leger liefst samen: wie alleen aankomt, vecht alleen.
+    Wacht niet te lang: <b>het kamp groeit elke dag</b> dat je het met rust laat (tot drie keer zo sterk), en hoe groter het wordt,
+    hoe groter en vaker de overvallen op je dorp. Een groot kamp verwoesten levert wel meer buit op.</p>
+    <p><b>Oefenen:</b> op de wereldkaart start je een <b>oefenslag</b> van 30 tegen 30 tegen de computer. Met een clanlid speel je een
+    <b>vriendschappelijke slag</b> (Team-venster, bij zijn naam): jullie echte legers, in de echte stad van wie verdedigt, zonder gevolgen.
+    Op het eindscherm zie je ook wat de automatische berekening had gezegd.</p>
+    <h3>Overvallen op je dorp</h3>
+    <p>Komen de barbaren je dorp overvallen, dan krijg je een melding (ook op je gsm, bij 'aanval op je stad'). Je hebt dan
+    <b>${Math.round(WILD.raid.warnMs / 60000)} minuten</b> om te kiezen: <b>zelf verdedigen</b> (een veldslag in je eigen stad, met je
+    soldaten die thuis zijn) of het gevecht <b>automatisch</b> laten verlopen. Kies je niets, dan gaat het automatisch. Winnen de
+    barbaren, dan stelen ze grondstoffen (tot wat je opslagplaats beschermt).</p>
     <h3>Je eigen gebied verkennen</h3>
     <p>Rond je stad ligt een stuk wildernis dat enkel van jou is, verborgen in de mist. Kies troepen en tik daarna op de grond:
     ze lopen er meteen naartoe en de mist verdwijnt waar ze komen. Tik op het stadscentrum of op <b>Naar huis</b> om ze terug te roepen.</p>
@@ -935,47 +2333,263 @@ export function helpHtml(w) {
     <li><b>Dubbelklik</b>: alle troepen van die soort, thuis en in het veld.</li>
     <li><b>Ingedrukt houden</b>: je hele leger, om samen te verplaatsen. Thuis vertrekken ze samen, aan het tempo van de traagste.</li></ul>
     <ul><li><b>Bomen kappen</b>: stuur een dorpeling naar een boom aan de rand van je bouwgrond. Gekapte grond wordt bouwgrond en levert hout op.</li>
-    <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er een dorpeling heen om ze leeg te halen.</li>
+    <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.
+      Boven elke ontdekte bron staat hoeveel er nog in zit (en hoe lang het nog duurt als er iemand werkt); onder <b>Op pad in je gebied</b> staan ze allemaal op een rij.</li>
     <li><b>Everzwijnen</b>: stuur een paar soldaten (twee à drie speerdragers volstaan) en tik op het beest voor extra voedsel.</li>
     <li><b>Barbarenkamp</b>: ergens in je gebied woont een bende barbaren die af en toe je stad overvalt en grondstoffen steelt.
-    Vind hun kamp en val het aan met een paar soldaten (ongeveer evenveel als er barbaren zijn): dat levert buit op en de overvallen stoppen een tijd. Muren en torens helpen ook tegen overvallen.</li></ul>
+    Vind hun kamp en val het aan met een paar soldaten (ongeveer evenveel als er barbaren zijn): dat levert buit op en de overvallen stoppen een tijd.
+    Hoe langer je wacht, hoe sterker het kamp en hoe vaker ze komen. Muren en torens helpen ook tegen overvallen.</li></ul>
     <h3>Vondsten</h3>
     <p>Af en toe duikt er rond je stad iets op: een <b>verdwaald schaap</b>, een <b>eik vol brandhout</b>, <b>losse rotsblokken</b> of een <b>goudader</b>
     (ze gloeien en hebben een icoontje). Klik op een dorpeling en daarna op de vondst — of tik gewoon op de vondst. De dorpeling legt even zijn werk neer,
     haalt de buit op en gaat daarna terug aan zijn vorige taak. Vondsten blijven liggen tot je ze ophaalt (maximaal 4 tegelijk).</p>
-    <h3>2. Vredestijd (eerste weken)</h3>
-    <p>Spelers kunnen elkaar nog niet aanvallen. Train wel al troepen en versla de <b>roverskampen</b> op de kaart: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker.</p>
-    <h3>3. Oorlogsweek</h3>
-    <p>Nu mag je vijandelijke steden aanvallen en plunderen. Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
+    <h3>2. Vrede (je eerste ${pt})</h3>
+    <p>De eerste ${pt} nadat je begint, kan niemand je aanvallen en kan jij zelf geen spelers aanvallen. Gebruik die tijd om je economie op te bouwen,
+    een muur te zetten en troepen te trainen. <b>Roverskampen</b> mag je altijd aanvallen: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker.</p>
+    <h3>3. Oorlog</h3>
+    <p>Na je vrede mag je op eender welk moment vijandelijke steden aanvallen en plunderen, en zij jou. Wie later begint, krijgt ook ${pt} vrede:
+    zo'n stad toont op de kaart hoelang nog. Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
+    <p><b>Aanvallen loont</b>: je troepen dragen meer buit naarmate je tijdperk stijgt (×${String(WAR.carry[1]).replace('.', ',')} in de Vuursteen tot ×${String(WAR.carry[MAX_AGE]).replace('.', ',')} in de Kroon: karren en lastdieren).
+    Wie de slag wint, raapt de wapens en uitrusting van de gesneuvelde vijanden op: <b>krijgsbuit</b> = ${Math.round(WAR.bounty * 100)}% van hun waarde, bovenop de gewone buit.
+    Ook een verdediger die standhoudt, krijgt die krijgsbuit. Verslagen vijanden en geplunderde grondstoffen leveren gevechtspunten op.</p>
     <h3>4. Bondgenoten</h3>
-    <p>Je wordt automatisch aan een bondgenoot gekoppeld. Stuur elkaar <b>versterking</b> (die verdedigt mee) en <b>karavanen</b> met grondstoffen via de markt. Overleg in de teamchat!</p>
+    <p>Je wordt automatisch aan een bondgenoot gekoppeld. Stuur elkaar <b>versterking</b> (die verdedigt mee) en <b>karavanen</b> met grondstoffen via de markt. Overleg in de clanchat!</p>
+    <ul><li><b>Van clan wisselen</b> (Team-venster): vraag om bij een andere clan te komen, of nodig spelers uit in de jouwe (hooguit ${CLAN.maxMembers} leden).
+    Aanvaard je een uitnodiging, dan wissel je meteen. Je kan je clan ook <b>verlaten</b>: dan sticht je je eigen clan. Na een wissel wacht je ${CLAN.switchMs / 3600000} uur voor de volgende.
+    Troepen bij je oude bondgenoten komen dan naar huis.</li>
+    <li><b>Privéberichten</b>: stuur iedere speler een bericht om te onderhandelen (tabblad Privé in de chat, of 'Bericht' bij zijn stad).</li>
+    <li><b>Verraad</b>: je kan een bondgenoot aanvallen terwijl hij nog in je clan zit. Hij en je clan zien je leger aankomen, en de clan kan je daarna ${CLAN.traitorMs / 86400000} dagen lang uit de clan zetten.</li></ul>
     <h3>Veldslagen: zelf besturen of automatisch</h3>
     <p>Komt je leger aan bij een stad of roverskamp terwijl jij (of de verdediger) online bent, dan kies je: <b>zelf besturen</b> of <b>automatisch</b>.
     Wie niets kiest of offline is, laat de slag automatisch verlopen. Is de verdediger online, dan krijgt hij een melding en mag hij zijn stad zelf verdedigen.</p>
-    <ul><li>Klik op je troepen of sleep een kader; <b>dubbelklik</b> kiest alle troepen van die soort. Op een gsm tik je, en veeg je om rond te kijken.</li>
-    <li>Klik daarna op de <b>grond</b> om te lopen (ze houden daar hun plek) of op een <b>vijand, toren of muur</b> om die aan te vallen. <b>Stormloop</b> stuurt ze op de dichtstbijzijnde vijand af.</li>
-    <li>Tactieken: stuur speerdragers op ruiters, laat schutters achter je voetvolk, sloop torens met rammen of stenenwerpers, zoek een gat in de muur.
-    Als aanvaller kan je je op elk moment <b>terugtrekken</b>; na 4 minuten trekt je leger zich vanzelf terug.</li>
+    <p>Je vecht met <b>regimenten</b>, zoals in Rome: Total War: elk kaartje onderaan en elk vaandel boven het slagveld is één eenheid die samen loopt en samen vecht.</p>
+    <ul><li><b>Kiezen</b> gaat zoals in je stad: <b>1 tik</b> op een soldaat = enkel die troep (geef je hem een bevel, dan gaat hij apart als eigen regiment),
+    <b>2 keer tikken</b> = alle troepen van die soort, <b>ingedrukt houden</b> = je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment.
+    <b>Klaar</b> laat je gekozen troepen staan waar ze staan en wist de keuze. Met Shift of Ctrl voeg je er een toe. Op een gsm veeg je om rond te kijken.</li>
+    <li><b>Bevelen</b>: tik (of klik rechts) op de <b>grond</b> om er in formatie heen te lopen, op een <b>vijand</b> om dat regiment aan te vallen, op een <b>muur of poort</b> om een bres te slaan.
+    Meerdere regimenten stellen zich op in slagorde: voetvolk vooraan, schutters erachter, ruiters op de flanken.
+    Ze <b>voeren je bevel uit tot het klaar is</b>: wie je op een vijand afstuurt, valt enkel die aan, en wie je ergens heen stuurt,
+    loopt door. Onderweg laten ze zich niet ophouden door andere vijanden (ook niet als die hen aanvallen). Is het bevel klaar
+    (aangekomen of het doelwit verslagen), dan vechten ze weer tegen wie in de buurt komt.
+    <b>Stormloop</b> = op de dichtstbijzijnde vijand af, <b>Halt</b> = blijven staan en in formatie gaan (en vechten tegen wie dichtbij komt).</li>
+    <li><b>Lijn trekken</b>: sleep met de rechtermuisknop (op een gsm: knop <b>Lijn</b>, dan met je vinger). Daar komen ze te staan, zo breed als de lijn, met het front naar de vijand.
+    De groene stippen tonen waar elke soldaat komt te staan.</li>
+    <li><b>Formaties</b> (knoppen onderaan, of de toetsen 1 tot 6): <b>Linie</b> (breed, veel soldaten tegelijk in het gevecht), <b>Blok</b> (minder schade, moeilijk te flankeren, iets trager),
+    <b>Wig</b> (harde stormloop, vooral voor ruiters), <b>Los</b> (veel minder last van pijlen en torens), <b>Kring</b> (niet te flankeren, sterk tegen ruiters, traag)
+    en <b>Schilddak</b> (enkel voor wie te voet gaat met een schild: speerdragers, zwaardvechters, hoplieten, leeuwenwacht, onsterfelijken en peltasten.
+    De schilden gaan omhoog: een kwart van de schade van pijlen, stenen en torens, maar traag en zwakker in een gevecht. Zo geraak je tot aan de muur.)</li>
+    <li><b>Flanken en stormlopen</b>: wie een regiment van opzij of in de rug aanvalt, doet meer schade en breekt zijn moed. De eerste klap na een aanloop is extra hard.</li>
+    <li><b>Moed</b>: het gouden balkje onder je vaandel. Een regiment dat zwaar verliest of omsingeld wordt, <b>slaat op de vlucht</b> (witte vlag) en luistert even niet;
+    na wat rust hergroepeert het. Slaat een heel leger op de vlucht, dan is de slag verloren.</li>
+    <li>Tactieken: stuur speerdragers op ruiters, laat schutters achter je voetvolk, val met ruiters in de flank, sloop torens met rammen of stenenwerpers, zoek een gat in de muur.
+    Een <b>katapult</b> schiet van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens: verder dan de schutters op de muur en de torens reiken. Hij houdt zelf afstand.
+    Als verdediger hou je hem enkel tegen met een <b>uitval</b>: stuur ruiters of voetvolk door je poort op hem af.
+    Als aanvaller kan je je op elk moment <b>terugtrekken</b>; na 10 minuten trekt je leger zich vanzelf terug.</li>
     <li><b>Wachttorens</b> (vanaf het Tijdperk van het Brons) schieten op de dichtstbijzijnde vijand. Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau.</li>
-    <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Een open muur heeft een poort in het midden.</li></ul>
+    <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Schutters en voetvolk van de verdediger staan <b>op de muur</b>:
+    zolang de muur heel is, geraakt het voetvolk van de aanvaller niet aan hen (schutters schieten wel, maar de muur geeft dekking). Is er een bres of een kapotte poort,
+    dan klimt het voetvolk van de aanvaller via de binnenkant op de muur als je die verdedigers aanvalt. Enkel wie op twee benen loopt, kan dat: ruiters, ridders,
+    kamelen, strijdwagens, olifanten, schutters te paard en belegeringstuig blijven beneden.
+    Schutters op de muur schieten even ver als op de grond en doen er minder schade; er is plaats voor ${FB.wallCap} soldaten per muurstuk, de rest staat erachter.</li>
+    <li><b>Onder vuur</b> (als je zelf bestuurt): worden je soldaten ${FB.fireMs / 1000} seconden beschoten terwijl ze stilstaan en zelf niemand raken, dan vallen ze de schutter aan
+    als ze erbij kunnen. Anders slaat je voetvolk een bres in de dichtste muur of poort (en stormt daarna door), of wijken ze tot buiten bereik.</li>
+    <li><b>Rammen en katapulten</b> zijn elk een eigen regiment: stuur ze los van elkaar naar verschillende muurstukken.</li>
+    <li><b>Winnen</b>: zodra alle verdedigers verslagen zijn (of op de vlucht slaan), is de slag gewonnen. Torens of gebouwen slopen hoeft niet.
+    Heeft de verdediger geen leger, dan moet je tot op het plein voor het stadscentrum geraken. Het plein ${FB.capMs / 1000} seconden houden wint ook.</li></ul>
     <h3>Gevechten</h3>
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
+    <h3>Open veldslag</h3>
+    <p>Komt er een aanval op je stad af, tik dan het leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval) en stuur
+    troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of
+    automatisch). Win je, dan keert het vijandelijke leger terug en blijft je voorraad gespaard. Verlies je, dan kan de vijand met wat
+    overblijft verder naar je stad, waar je muren, torens en de troepen die thuis bleven nog wachten; zijn rammen en katapulten zijn dan
+    misschien al kapot. Wie een open veldslag won, kan zijn leger daarna ook nog laten <b>terugkeren</b> in plaats van door te stoten.</p>
     <h3>Meldingen op je gsm</h3>
     <p>Zet op de wereldkaart (of bij een aanval) de <b>meldingen</b> aan. ±2 minuten voor je leger aankomt, krijg je een melding op je gsm,
     ook als het spel dicht is; de verdediger krijgt er ook een. Open je het spel, dan zie je een aftelling en kan je al kiezen:
     <b>zelf besturen</b> of <b>automatisch</b>. Op een iPhone werkt dit enkel vanuit de app op je beginscherm.</p>
     <h3>Muren, poorten en afbreken</h3>
-    <p>Muren plaats je tegel per tegel. Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
+    <p>Muren plaats je tegel per tegel. Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond, hoeken en poorten
+    inbegrepen: ${WALLS.base.slice(1).join(', ')} muurstukken in de vijf tijdperken (het Kroontijdperk geeft geen extra bouwgrond), en meer
+    als je grond bijkoopt. Een tweede muur binnen je muur kan niet: wil je een grotere ring, verplaats je muur dan (gratis) of breek ze af.
+    Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
     <b>Poort van maken</b> (het muurstuk ernaast wordt mee de poort), of laat een gat van twee tegels en kies <b>Poort maken</b>. Is je stad helemaal ommuurd, dan gaan je troepen enkel via een poort naar binnen
     en buiten; die gaat vanzelf open en dicht. Een gebouw of muurstuk dat je aantikt, krijgt een gouden pijl; in het paneel kan je het
     ook <b>afbreken</b> (je krijgt een deel van de grondstoffen terug).</p>
     <h3>Op je gsm als app</h3>
     <p><b>Android:</b> <a href="/rijken-van-de-vallei.apk" download>download de app</a>, open het bestand en kies <b>Installeren</b>
-    (de eerste keer vraagt je gsm om installaties uit je browser toe te staan). De app opent het spel volledig scherm;
-    updates van het spel krijg je vanzelf. <b>iPhone of iPad:</b> open de site in <b>Safari</b>, tik onderaan op <b>Delen</b> en kies
+    (de eerste keer vraagt je gsm om installaties uit je browser toe te staan: <b>zet dat daarna weer uit</b> bij
+    Instellingen › Apps › Chrome › Onbekende apps installeren). De app opent het spel volledig scherm;
+    updates van het spel krijg je vanzelf. Download de app <b>enkel via deze site</b>: de echte app vraagt alleen toestemming
+    voor meldingen, kan zelf niets downloaden en draait niet op de achtergrond. <b>iPhone of iPad:</b> open de site in <b>Safari</b>, tik onderaan op <b>Delen</b> en kies
     <b>Zet op beginscherm</b>. Het spel krijgt dan een eigen icoon en opent volledig scherm, net als een app.</p>
+    <h3>Loopt het spel traag?</h3>
+    <p>Tik rechts in je stad op de knop met het <b>lopende mannetje</b> (${icon('motion')}): dat is de <b>rustige stad</b>. Je ziet dan
+    geen dorpelingen of soldaten meer rondlopen, geen dieren, vlinders of eendjes, geen rook uit de schoorstenen, en wieken en vlaggen
+    staan stil. Vondsten, groepen in je gebied, gevechten en overvallen blijven gewoon. Kies je je leger (kaart ingedrukt houden), dan
+    zie je je soldaten wel. Nog eens tikken zet alles weer aan; je toestel onthoudt je keuze.</p>
     <h3>Punten</h3>
-    <p>Gebouwen, dorpelingen en troepen geven opbouwpunten; het <b>Monument</b> levert per niveau 1500 extra punten. Verslagen vijanden en rovers geven gevechtspunten.</p></div>`;
+    <p>Gebouwen, onderzoek, dorpelingen en troepen geven opbouwpunten; het <b>Monument</b> levert per niveau 1500 extra punten en de <b>Kathedraal</b> 600.
+    Vazallen geven je ${Math.round(VASSAL.scoreShare * 100)}% van hun punten. Verslagen vijanden en rovers geven gevechtspunten.</p></div>`;
 }
 
 export { fmtDuration };
+
+
+// ---------- Koning van de Heuvel ----------
+// de vroegste aankomst die minstens HILL.attackGapMs van elke andere aanval ligt (zoals slotAfter in functions/lib/hill.js)
+export function slotAfter(taken, natural, gap = HILL.attackGapMs) {
+  const list = (taken || []).filter((x) => x > 0).sort((a, b) => a - b);
+  let at = natural;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const x of list) if (Math.abs(at - x) < gap) { at = x + gap; moved = true; }
+  }
+  return at;
+}
+
+export const hillOf = (app) => (app.map && app.map.hill && app.map.hill.hill) || null;
+const teamOf = (app, id) => (app.map && app.map.teams.find((t) => t.id === id)) || null;
+const hrs = (ms) => {
+  const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000);
+  return `${h}u ${String(m).padStart(2, '0')}m`;
+};
+
+function hillTimesHtml(app, h) {
+  if (!h.times || !h.times.length) return '<p class="small muted">Nog geen enkele clan hield deze stad.</p>';
+  return h.times.map((t) => `<div class="hill-time"><div class="ht-row"><span class="pill" style="background:${t.color}">${esc(t.name)}</span><b>${hrs(t.ms)} <span class="muted">van ${h.holdMs / 3600000}u</span></b></div>
+    <div class="ht-bar"><i style="width:${Math.min(100, (t.ms / h.holdMs) * 100)}%;background:${t.color}"></i></div></div>`).join('');
+}
+
+// kaartje in het overzicht van de wereldkaart (en de countdown tot de volgende heuvelstad)
+export function hillCardHtml(app) {
+  const hs = app.map && app.map.hill;
+  if (!hs) return '';
+  if (hs.ended) return `<div class="card hill-card"><h3>${icon('trophy')} ${esc(hs.ended.name)} won het spel!</h3><p class="small">Deze clan verzamelde ${HILL.relics} relikwieën.</p></div>`;
+  const h = hs.hill;
+  if (!h) {
+    return `<div class="card hill-card"><h3>${icon('crown')} Koning van de Heuvel</h3>
+      ${hs.next ? `<p class="hill-count">Nieuwe heuvelstad over <b>${timer(hs.next)}</b></p>` : `<p class="small">Alle ${HILL.relics} relikwieën zijn verdeeld: steel ze van elkaar! De clan met ${HILL.relics} relikwieën wint.</p>`}
+      <p class="small muted" style="margin:0">Een volledig uitgebouwde stad verschijnt ergens op de kaart. Wie haar ${HILL.holdMs / 3600000} uur houdt, verdient een relikwie.</p>
+      <div class="actions"><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
+  }
+  const who = h.bot ? '<b>De Wachters</b> houden de stad' : h.king ? `Koning <b>${esc(h.king.name)}</b>` : '<b>Leeg</b>: wie er eerst aankomt, wordt koning';
+  return `<div class="card hill-card"><h3>${icon('crown')} ${esc(h.name)}</h3><p class="small" style="margin:0 0 6px">${who}${h.endAt ? ` · nog ${timer(h.endAt)} tot de relikwie` : ''}</p>
+    <div class="actions"><button class="btn primary" data-action="hillGo">${icon('map')} Toon op de kaart</button><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
+}
+
+export function hillPanelHtml(app, h) {
+  const d = app.data;
+  const now = app.now();
+  const me = d.town;
+  const dist = Math.hypot(h.x - me.x, h.y - me.y);
+  const mineClan = !h.bot && h.teamId === d.me.teamId;
+  const empty = !h.bot && !h.teamId;
+  const vassal = app.live && app.live.vas && (!app.live.vas.until || app.live.vas.until > now);
+  const peace = now < d.me.peaceEnd;
+  const team = h.teamId ? teamOf(app, h.teamId) : null;
+  // mijn troepen in de stad: uit de peiling (/state, elke 20 s), anders uit de kaart (die kan wat ouder zijn)
+  const mine = (d.myHill && d.myHill.id === h.id ? d.myHill.units : null) || h.mine || null;
+  let html = `<div class="ph"><img class="thumb" src="${buildingThumb('tc', 5, team ? team.color : '#5a5a5a', h.civ)}" alt="">
+    <div><h2>${icon('crown')} ${esc(h.name)}</h2><div class="lvl">Koning van de Heuvel · ronde ${h.round}</div>
+    <div class="small muted">Positie (${h.x}, ${h.y}) · ${dist.toFixed(1)} tegels</div></div></div>`;
+  if (h.bot) {
+    html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">Een groot leger (bij het begin ${h.start || unitsPop(HILL.garrison)} bevolking aan soldaten), achter een muur van niveau ${HILL.level},
+      4 torens en al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Hoeveel er nog over zijn, weet niemand.
+      Werk samen met je clan: wie het <b>laatste</b> leger verslaat, wordt koning.</p></div>`;
+  } else if (h.king) {
+    html += `<div class="card"><h3>${icon('crown')} Koning: ${esc(h.king.name)} ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</h3>
+      <p class="small" style="margin:0">${h.endAt ? `Houdt de clan de stad nog <b>${timer(h.endAt)}</b>, dan verdient ze een relikwie.` : ''}</p></div>`;
+  } else {
+    html += `<div class="card"><h3>${icon('flag')} De stad staat leeg</h3><p class="small" style="margin:0">Wie er als eerste met een leger aankomt, wordt koning, zonder slag.</p></div>`;
+  }
+  html += `<div class="card"><h3>${icon('hourglass')} Tijd per clan (deze ronde)</h3>${hillTimesHtml(app, h)}</div>`;
+  if (mineClan && h.garrison) {
+    html += `<div class="card"><h3>${icon('team')} Garnizoen van je clan</h3>${h.garrison.map((g) => `<p class="small" style="margin:2px 0"><b>${esc(g.player)}</b>: ${unitsText(g.units)}</p>`).join('') || '<p class="small muted">Niemand.</p>'}</div>`;
+  }
+  const future = (h.queue || []).filter((x) => x > now);
+  if (future.length) html += `<p class="small muted">${icon('hourglass')} ${future.length} aanval${future.length > 1 ? 'len' : ''} op komst · volgende vrije aankomst ${clockTime(slotAfter(h.queue, now) - (app.offset || 0))}</p>`;
+  html += targetMarchesHtml(app, 'hill', h.id);
+  if (vassal) html += `<p class="req">${icon('crown')} Je bent vazal: je kan de heuvelstad niet aanvallen of versterken.</p>`;
+  const can = app.canAct && !vassal;
+  if (mineClan) {
+    html += `<div class="actions wrapbtns"><button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Versterking sturen</button>
+      ${mine ? `<button class="btn" data-action="hillRecall" ${app.canAct ? '' : 'disabled'}>${icon('home')} Mijn troepen terughalen</button>` : ''}</div>
+      ${mine ? `<p class="small muted">Jouw troepen in de stad: ${unitsText(mine)}</p>` : ''}`;
+  } else {
+    // (kaart nog niet bijgewerkt na een wissel van koning) je troepen staan er nog: ook hier terug te halen
+    if (mine) html += `<p class="small muted">Jouw troepen in de stad: ${unitsText(mine)}</p><div class="actions"><button class="btn" data-action="hillRecall" ${app.canAct ? '' : 'disabled'}>${icon('home')} Mijn troepen terughalen</button></div>`;
+    if (peace) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je de heuvelstad niet aanvallen.</p>`;
+    html += `<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
+      ${empty ? `<button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>` : ''}
+      <button class="btn" data-action="send" data-kind="scout" ${app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
+  }
+  html += `<details class="hill-rules"><summary>${icon('scroll')} Hoe werkt het?</summary><ul class="small">
+    <li>Wie het <b>laatste leger</b> in de stad verslaat, wordt koning. Zijn overlevenden blijven als garnizoen; clanleden sturen versterking (de koning bestuurt alles in een live slag).</li>
+    <li>Er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan: tijd genoeg om elke slag zelf te spelen.</li>
+    <li>Elke clan spaart tijd. Hield je clan de stad in totaal <b>${HILL.holdMs / 3600000} uur</b> (ook in stukken), dan verdient ze een <b>relikwie</b> en verdwijnt de stad.
+      Een uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
+    <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument. Heeft niemand er een, dan gaat ze verloren.</li>
+    <li>Wie een stad <b>volledig verslaat</b> (alle troepen), neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het 2 uur vooraf.</li>
+    <li>Een clan met <b>${HILL.relics} relikwieën</b> wint het spel. Een vazal doet niet mee; wordt de koning vazal, dan staat de stad leeg.</li></ul></details>`;
+  return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
+}
+
+// je relikwieën (in je monument, onderweg, of wachtend op je keuze als koning zonder monument)
+export function relicCardHtml(app, inMonument = false) {
+  const d = app.data;
+  const list = d.relics || [];
+  if (!list.length) {
+    return inMonument ? `<div class="card"><h3>${icon('relic')} Relikwieën</h3><p class="small muted" style="margin:0">In een monument bewaar je relikwieën: je verdient ze door
+      ${HILL.holdMs / 3600000} uur een heuvelstad te houden, of je steelt ze door een stad volledig te verslaan. Een clan met ${HILL.relics} wint het spel.</p></div>` : '';
+  }
+  const now = app.now();
+  const mates = ((app.map && app.map.towns) || []).filter((t) => t.teamId === d.me.teamId && t.playerId !== d.me.id && t.monument > 0);
+  const here = list.filter((r) => r.here && r.status === 'stored');
+  let html = `<div class="card relic-card"><h3>${icon('relic')} ${here.length ? `${here.length} relikwie${here.length > 1 ? 'ën' : ''} in je monument` : 'Relikwieën'}</h3>`;
+  if (here.length) {
+    html += `<p class="small muted" style="margin:0 0 6px">Iedereen ziet op de kaart dát je een relikwie hebt (niet hoeveel). Wie al je troepen verslaat en zelf een monument heeft, neemt ze allemaal mee.</p>`;
+    html += mates.length
+      ? `<div class="row small"><select id="relicTo">${mates.map((t) => `<option value="${t.playerId}">${esc(t.player)} (${esc(t.name)})</option>`).join('')}</select>
+        <button class="btn small" data-action="relicMove">${icon('relic')} Verplaatsen</button></div><p class="small muted" style="margin:4px 0 0">Vertrekt pas na 2 uur, en iedereen krijgt er een melding van.</p>`
+      : '<p class="small muted" style="margin:0">Verplaatsen kan naar een clanlid met een monument (nu heeft niemand er een).</p>';
+  }
+  for (const r of list) {
+    if (r.status === 'prep' && r.here) {
+      const to = mates.find((t) => t.playerId === r.toPlayer);
+      html += `<p class="small">${icon('hourglass')} Een relikwie vertrekt over <b>${timer(r.until)}</b> naar ${to ? esc(to.player) : 'een clanlid'}. <button class="btn small" data-action="relicCancel" data-id="${r.id}">Annuleren</button></p>`;
+    } else if (r.status === 'choose') {
+      html += `<div class="clan-ask"><p class="small" style="margin:0 0 4px"><b>Je clan verdiende een relikwie!</b> Je hebt zelf geen monument: kies wie ze krijgt (nog ${timer(r.until)}, daarna gaat ze naar het grootste monument).</p>
+        <div class="actions wrapbtns">${mates.map((t) => `<button class="btn small primary" data-action="relicChoose" data-id="${r.id}" data-to="${t.playerId}">${esc(t.player)} (monument ${t.monument})</button>`).join('') || '<span class="small req">Niemand van je clan heeft een monument.</span>'}</div></div>`;
+    } else if (r.status === 'moving' && r.incoming) {
+      html += `<p class="small">${icon('relic')} Een relikwie is onderweg naar je monument: aankomst over <b>${timer(r.arriveAt)}</b>.</p>`;
+    } else if (r.status === 'moving' && !r.incoming && !r.here) {
+      html += `<p class="small">${icon('relic')} Je relikwie is onderweg naar een clanlid (aankomst ${timer(r.arriveAt)}).</p>`;
+    } else if (r.status === 'carried') {
+      html += `<p class="small">${icon('relic')} Je leger brengt een gestolen relikwie mee naar huis.</p>`;
+    }
+  }
+  return html + '</div>';
+}
+
+// ranglijst: tijd per clan en relikwieën
+export function hillBoardHtml(app, hb) {
+  const rows = hb.rows || [];
+  const star = (n) => (n ? Array.from({ length: n }, () => icon('relic')).join('') : '<span class="muted">—</span>');
+  return `<div class="card hill-board"><h3>${icon('crown')} Koning van de Heuvel</h3>
+    ${hb.ended ? `<p class="outcome win">${icon('trophy')} ${esc(hb.ended.name)} won het spel!</p>` : ''}
+    ${hb.current ? `<p class="small" style="margin:0 0 6px">Nu: <b>${esc(hb.current.name)}</b> · ${hb.current.bot ? 'de Wachters' : hb.current.king ? `koning ${esc(hb.current.king)}` : 'leeg'}</p>` : ''}
+    ${rows.length ? `<table class="lb"><tr><th>Clan</th><th>Relikwieën</th><th class="n">Deze ronde</th><th class="n">Alle rondes</th></tr>
+    ${rows.map((r) => `<tr class="${r.id === app.data.me.teamId ? 'me' : ''}"><td><span class="pill" style="background:${r.color}">${esc(r.name)}</span></td>
+      <td class="relics">${star(r.relics)}</td><td class="n">${r.round ? hrs(r.round) : '—'}</td><td class="n">${r.total ? hrs(r.total) : '—'}</td></tr>`).join('')}</table>`
+    : '<p class="small muted">Nog geen enkele clan hield een heuvelstad.</p>'}
+    <p class="small muted" style="margin:6px 0 0">${hb.holdMs / 3600000} uur in één ronde = een relikwie. De clan met ${hb.need} relikwieën wint.</p></div>`;
+}
+
+// eindscherm: een clan heeft alle relikwieën
+export function endHtml(app, lb) {
+  const w = app.data.world;
+  return `<div class="end-screen"><div class="end-crown">${icon('trophy')}</div><h2>${esc(w.ended.name)} wint!</h2>
+    <p>Deze clan verzamelde ${HILL.relics} relikwieën in haar monumenten. Het spel is gedaan: je kan nog rondkijken en chatten, maar niets meer bouwen of aanvallen.</p>
+    ${lb && lb.hill ? hillBoardHtml(app, lb.hill) : ''}</div>`;
+}

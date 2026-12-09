@@ -3,6 +3,8 @@
 plugins { id 'com.android.application' }
 
 def ks = System.getenv('RVDV_KEYSTORE') ?: "${rootDir}/keystore/rijken.jks"
+// wachtwoord van de sleutel: nooit in git (build-apk.sh zet het uit RVDV_KEYSTORE_PASS of keystore/wachtwoord.txt)
+def ksPass = System.getenv('RVDV_KEYSTORE_PASS') ?: ''
 
 android {
     namespace 'dev.pages.rijkenvandevallei'
@@ -17,9 +19,9 @@ android {
     signingConfigs {
         release {
             storeFile file(ks)
-            storePassword System.getenv('RVDV_KEYSTORE_PASS') ?: 'rijken-van-de-vallei'
+            storePassword ksPass
             keyAlias 'rijken'
-            keyPassword System.getenv('RVDV_KEYSTORE_PASS') ?: 'rijken-van-de-vallei'
+            keyPassword ksPass
         }
     }
     buildTypes {
