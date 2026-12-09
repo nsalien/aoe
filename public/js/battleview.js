@@ -149,7 +149,7 @@ export class BattleView {
     if (this.rp) { this.rp = null; this.root.classList.remove('replay'); }
     if (this.id !== id) {
       this.routs = new Map();
-      this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = [];
+      this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = []; this.fails = 0;
       this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
     }
     this.root.hidden = false;
@@ -255,9 +255,12 @@ export class BattleView {
     try {
       const h = this.have;
       const r = await this.o.get(`/battle?id=${this.id}${h != null ? `&have=${h}` : ''}`);
+      this.fails = 0;
       this.apply(r.battle);
     } catch (e) {
       if (e.status === 404 || e.status === 403) { this.o.toast(e.message, 'err'); this.close(); }
+      // geen antwoord (geen netwerk, server even overbelast): zeggen dat we het opnieuw proberen
+      else { this.fails = (this.fails || 0) + 1; this.renderBars(true); }
     } finally { this.polling = false; }
   }
 
@@ -701,7 +704,8 @@ export class BattleView {
     if (!force && now - (this.barsAt || 0) < 250) return;
     this.barsAt = now;
     const b = this.b;
-    if (!b) { setHTML(this.top, '<div class="bt-mid"><b>Slagveld laden…</b></div>'); return; }
+    const lost = (this.fails || 0) >= 3 && !this.rp ? `<span class="bt-mode bt-lost">${icon('hourglass')} Geen verbinding met de slag, we proberen opnieuw…</span>` : '';
+    if (!b) { setHTML(this.top, `<div class="bt-mid"><b>Slagveld laden…</b>${lost}</div>`); return; }
     const st = this.state;
     const meta = (st && st.meta) || {};
     const side = (s) => {
@@ -736,7 +740,7 @@ export class BattleView {
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} ${b.status === 'done' ? 'Voorbij' : mmss(FB.maxMs - battleTime(st))}${cap}</span>
         <span class="bt-mode">${this.manual ? 'Jij voert het bevel' : 'Automatisch'}</span>`;
     }
-    setHTML(this.top, `${side(0)}<div class="bt-mid">${mid}</div>${side(1)}`);
+    setHTML(this.top, `${side(0)}<div class="bt-mid">${mid}${lost}</div>${side(1)}`);
 
     // onderbalk: een kaartje per regiment, de formaties en de bevelen
     let html = '';
