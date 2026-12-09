@@ -1606,24 +1606,126 @@ export function fire(ctx, x, y, s, t) {
   ctx.restore();
 }
 
-export function flag(ctx, x, y, h, color, t, s = 1) {
-  ctx.strokeStyle = '#3b2a18'; ctx.lineWidth = 1.2 * s;
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - h * s); ctx.stroke();
+// Wapperende vlag aan een paal: een zwaluwstaart in de kleur van het team, met plooien (licht en schaduw volgen de golf),
+// een donkere zoom aan de paal, een gouden boord en het embleem van het volk (emb, zoals de 3D-vaandels: 1 kruis, 2 zon,
+// 3 ster, 4 mon, 5 ster in een ring, 6 zon in een ring; 0 = enkel boord). De stof wordt per golfstand (FLAG_PH) en
+// resolutie één keer getekend en bewaard (FLAGS), zodat veel vlaggen in beeld weinig kosten.
+// embleem per volk (zelfde nummers als EMB in models3d.js)
+export const civEmb = (civ) => ({ egypt: 2, greek: 3, yamato: 4, babylon: 5, persia: 6 })[civ] || 1;
+const FLAG_PH = 24; const FLAG_W = 14; const FLAG_H = 8; const FLAG_A = 1.6;
+const FLAGS = new Map();
+const flagWave = (ph, xi) => Math.sin(ph + (xi / FLAG_W) * 5.4) * FLAG_A * (xi / FLAG_W);
+function flagEmblem(g, emb, cx, cy, r) {
+  g.beginPath();
+  if (emb === 1) { // kruis met brede armen
+    const a = r * 0.3;
+    g.moveTo(cx - a, cy - r); g.lineTo(cx + a, cy - r); g.lineTo(cx + a * 0.6, cy - a); g.lineTo(cx + r, cy - a); g.lineTo(cx + r, cy + a);
+    g.lineTo(cx + a * 0.6, cy + a); g.lineTo(cx + a, cy + r); g.lineTo(cx - a, cy + r); g.lineTo(cx - a * 0.6, cy + a); g.lineTo(cx - r, cy + a);
+    g.lineTo(cx - r, cy - a); g.lineTo(cx - a * 0.6, cy - a); g.closePath(); g.fill();
+    return;
+  }
+  if (emb === 2 || emb === 6) { // zon met stralen
+    for (let i = 0; i < 12; i++) {
+      const a0 = (i / 12) * Math.PI * 2; const a1 = a0 + Math.PI / 12; const a2 = a0 - Math.PI / 12;
+      g.moveTo(cx + Math.cos(a0) * r * 0.95, cy + Math.sin(a0) * r * 0.95);
+      g.lineTo(cx + Math.cos(a1) * r * 0.5, cy + Math.sin(a1) * r * 0.5); g.lineTo(cx + Math.cos(a2) * r * 0.5, cy + Math.sin(a2) * r * 0.5); g.closePath();
+    }
+    g.moveTo(cx + r * 0.48, cy); g.arc(cx, cy, r * 0.48, 0, Math.PI * 2); g.fill();
+    if (emb === 6) { g.lineWidth = r * 0.16; g.beginPath(); g.arc(cx, cy, r * 1.18, 0, Math.PI * 2); g.stroke(); }
+    return;
+  }
+  if (emb === 3 || emb === 5) { // ster met 8 stralen (in een ring)
+    const n = 8; const rr = emb === 5 ? r * 0.85 : r;
+    for (let i = 0; i < n * 2; i++) {
+      const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2; const q = i % 2 ? rr * 0.42 : rr;
+      if (i) g.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); else g.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q);
+    }
+    g.closePath(); g.fill();
+    if (emb === 5) { g.lineWidth = r * 0.16; g.beginPath(); g.arc(cx, cy, r * 1.12, 0, Math.PI * 2); g.stroke(); }
+    return;
+  }
+  if (emb === 4) { // mon: ring met een schijf
+    g.arc(cx, cy, r * 0.42, 0, Math.PI * 2); g.fill();
+    g.lineWidth = r * 0.24; g.beginPath(); g.arc(cx, cy, r * 0.92, 0, Math.PI * 2); g.stroke();
+  }
+}
+function flagCloth(color, emb, ph, R) {
+  const key = `${color}|${emb}|${ph}|${R}`;
+  let cv = FLAGS.get(key);
+  if (cv) return cv;
+  if (FLAGS.size > 900) FLAGS.clear();
+  const P = 2; // marge (golf, boord)
+  cv = document.createElement('canvas');
+  cv.width = Math.ceil((FLAG_W + P * 2) * R); cv.height = Math.ceil((FLAG_H + FLAG_A * 2 + P * 2) * R);
+  const g = cv.getContext('2d');
+  g.scale(R, R); g.translate(P, P + FLAG_A);
+  const a = (ph / FLAG_PH) * Math.PI * 2;
+  const N = 14; const notch = 3.2;
+  const edge = (bottom) => {
+    const pts = [];
+    for (let i = 0; i <= N; i++) { const xi = (FLAG_W * i) / N; pts.push([xi, (bottom ? FLAG_H : 0) + flagWave(a, xi)]); }
+    return pts;
+  };
+  const top = edge(false); const bot = edge(true);
+  const shape = () => {
+    g.beginPath(); g.moveTo(top[0][0], top[0][1]);
+    for (const p of top) g.lineTo(p[0], p[1]);
+    const mid = FLAG_H / 2 + flagWave(a, FLAG_W - notch); // zwaluwstaart
+    g.lineTo(FLAG_W - notch, mid);
+    for (let i = N; i >= 0; i--) g.lineTo(bot[i][0], bot[i][1]);
+    g.closePath();
+  };
+  shape(); g.fillStyle = color; g.fill();
+  g.save(); shape(); g.clip();
+  // plooien: de helling van de golf bepaalt licht (naar de zon links) of schaduw
+  const lg = g.createLinearGradient(0, 0, FLAG_W, 0);
+  for (let i = 0; i <= 10; i++) {
+    const xi = (FLAG_W * i) / 10; const sl = Math.cos(a + (xi / FLAG_W) * 5.4) * (0.25 + 0.75 * (xi / FLAG_W));
+    lg.addColorStop(i / 10, sl > 0 ? `rgba(255,240,210,${(sl * 0.3).toFixed(3)})` : `rgba(0,0,0,${(-sl * 0.38).toFixed(3)})`);
+  }
+  g.fillStyle = lg; g.fillRect(-1, -FLAG_A - 1, FLAG_W + 2, FLAG_H + FLAG_A * 2 + 2);
+  // licht van boven, donkerder onderaan
+  const vg = g.createLinearGradient(0, -FLAG_A, 0, FLAG_H + FLAG_A);
+  vg.addColorStop(0, 'rgba(255,255,255,0.14)'); vg.addColorStop(0.55, 'rgba(255,255,255,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.22)');
+  g.fillStyle = vg; g.fillRect(-1, -FLAG_A - 1, FLAG_W + 2, FLAG_H + FLAG_A * 2 + 2);
+  // zoom aan de paal
+  g.fillStyle = 'rgba(0,0,0,0.32)'; g.fillRect(0, -FLAG_A, 1.6, FLAG_H + FLAG_A * 2);
+  g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(1.6, -FLAG_A, 0.4, FLAG_H + FLAG_A * 2);
+  // embleem (volgt de golf)
+  if (emb) {
+    const ex = FLAG_W * 0.42; const ey = FLAG_H / 2 + flagWave(a, ex);
+    g.fillStyle = '#f0c95a'; g.strokeStyle = '#f0c95a';
+    flagEmblem(g, emb, ex, ey, 2.5);
+    g.fillStyle = 'rgba(120,70,10,0.35)'; g.strokeStyle = 'rgba(120,70,10,0.35)';
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.translate(0.35, 0.35); flagEmblem(g, emb, ex, ey, 2.5); g.restore();
+  }
+  g.restore();
+  // gouden boord boven en onder
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  const trim = (pts, off) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1] + off) : g.moveTo(p[0] + 1.6, p[1] + off))); g.stroke(); };
+  g.strokeStyle = '#d9ad3c'; g.lineWidth = 0.75;
+  trim(top.slice(1), 0.45); trim(bot.slice(1), -0.45);
+  // rand
+  shape(); g.strokeStyle = 'rgba(30,15,5,0.45)'; g.lineWidth = 0.5; g.stroke();
+  cv.ox = P; cv.oy = P + FLAG_A; cv.R = R;
+  FLAGS.set(key, cv);
+  return cv;
+}
+export function flag(ctx, x, y, h, color, t, s = 1, emb = 0) {
   const top = y - h * s;
-  const w = 14 * s; const fh = 8 * s;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x, top);
-  for (let i = 0; i <= 6; i++) {
-    const px = x + (w * i) / 6;
-    ctx.lineTo(px, top + Math.sin(t * 0.006 + i * 0.9) * 1.6 * s * (i / 6));
-  }
-  for (let i = 6; i >= 0; i--) {
-    const px = x + (w * i) / 6;
-    ctx.lineTo(px, top + fh + Math.sin(t * 0.006 + i * 0.9) * 1.6 * s * (i / 6));
-  }
-  ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 0.6; ctx.stroke();
+  // paal: licht aan de zonkant (links), gouden knop bovenaan
+  ctx.strokeStyle = '#3b2a18'; ctx.lineWidth = 1.3 * s;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, top - 1.2 * s); ctx.stroke();
+  ctx.strokeStyle = 'rgba(214,170,110,0.55)'; ctx.lineWidth = 0.45 * s;
+  ctx.beginPath(); ctx.moveTo(x - 0.35 * s, y); ctx.lineTo(x - 0.35 * s, top - 1.2 * s); ctx.stroke();
+  ctx.fillStyle = '#e6bd4e'; ctx.beginPath(); ctx.arc(x, top - 1.9 * s, 1.15 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,250,215,0.85)'; ctx.beginPath(); ctx.arc(x - 0.4 * s, top - 2.3 * s, 0.42 * s, 0, Math.PI * 2); ctx.fill();
+  // stof uit de bewaarde beelden: golfstand uit de tijd, resolutie uit de schaal waarop getekend wordt
+  const m = ctx.getTransform(); const sc = Math.hypot(m.a, m.b) * s;
+  const R = sc <= 1.2 ? 1 : sc <= 2.2 ? 2 : sc <= 3.3 ? 3 : sc <= 4.5 ? 4 : 6;
+  const ph = (((Math.floor((t * 0.006 * FLAG_PH) / (Math.PI * 2)) % FLAG_PH) + FLAG_PH) % FLAG_PH);
+  const cv = flagCloth(color || '#c0392b', emb | 0, ph, R);
+  ctx.drawImage(cv, x - cv.ox * s, top - cv.oy * s, (cv.width / R) * s, (cv.height / R) * s);
 }
 
 export function smoke(ctx, x, y, t, seed = 0, s = 1) {

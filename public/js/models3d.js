@@ -23,7 +23,24 @@ const mat = {
   rock: (c = '#8f8a80') => ({ k: 'rock', c: rgb(c) }),
   hay: () => ({ k: 'hay' }),
   glaze: (c, cx = 0, cy = 0) => ({ k: 'glaze', c: rgb(c), cx, cy }),
+  // vaandel (render3d.js 'banner'): stof met plooien, gouden boord en het embleem van het volk (EMB)
+  banner: (c, c2 = '#d9ad3c', emb = curEmb) => ({ k: 'banner', c: rgb(c), c2: rgb(c2), emb }),
 };
+// embleem op de vaandels per volk: kruis, zon, ster van Vergina, mon, ster van Isjtar, zon in een ring
+const EMB = { none: 1, egypt: 2, greek: 3, yamato: 4, babylon: 5, persia: 6 };
+let curEmb = 1; // embleem van het gebouw dat nu gemaakt wordt (build zet het)
+let curCiv = null; // volk van het gebouw dat nu gemaakt wordt: kledij van de figuren op het erf
+
+// vaandel met een punt onderaan: een dun vijfhoekig plaatje (convex). face 'y' = tussen y = c en c + d, van a0 tot a1
+// (breedte langs x); face 'x' = tussen x = c en c + d (breedte langs y). pt = diepte van de punt (deel van de hoogte).
+function bannerPlate(s, face, c, a0, a1, z0, z1, d, m, pt = 0.2) {
+  const am = (a0 + a1) / 2; const P = (z1 - z0) * pt; const hw = (a1 - a0) / 2;
+  const pl = face === 'y'
+    ? [[0, -1, 0, -c], [0, 1, 0, c + d], [0, 0, 1, z1], [-1, 0, 0, -a0], [1, 0, 0, a1], [P, 0, -hw, P * am - hw * z0], [-P, 0, -hw, -P * am - hw * z0]]
+    : [[-1, 0, 0, -c], [1, 0, 0, c + d], [0, 0, 1, z1], [0, -1, 0, -a0], [0, 1, 0, a1], [0, P, -hw, P * am - hw * z0], [0, -P, -hw, -P * am - hw * z0]];
+  const bb = face === 'y' ? [a0, c, z0, a1, c + d, z1] : [c, a0, z0, c + d, a1, z1];
+  return s.poly(pl, bb, { ...m, pt });
+}
 
 // ---------- bouwstijlen per volk ----------
 const STYLES = {
@@ -851,10 +868,11 @@ function tower(s, st, L) {
       s.win('y', y + 0.058, x - 0.01, x + 0.01, h + 0.02, h + 0.1, mat.plain('#1d1a16'));
     }
     const c = st.trim || '#7a2b2b'; const c2 = st.trim2 || '#d4a017';
-    s.box(-0.07, pr + 0.002, h - 0.62, 0.07, pr + 0.01, h - 0.14, mat.cloth(c));
-    s.box(-0.07, pr + 0.006, h - 0.4, 0.07, pr + 0.014, h - 0.36, mat.plain(c2));
-    s.box(pr + 0.002, -0.07, h - 0.62, pr + 0.01, 0.07, h - 0.14, mat.cloth(c));
-    s.box(pr + 0.006, -0.07, h - 0.4, pr + 0.014, 0.07, h - 0.36, mat.plain(c2));
+    // lange vaandels aan de toren, aan een gouden stang
+    bannerPlate(s, 'y', pr + 0.002, -0.07, 0.07, h - 0.66, h - 0.14, 0.008, mat.banner(c, c2), 0.16);
+    s.box(-0.085, pr, h - 0.14, 0.085, pr + 0.016, h - 0.125, mat.gold());
+    bannerPlate(s, 'x', pr + 0.002, -0.07, 0.07, h - 0.66, h - 0.14, 0.008, mat.banner(c, c2), 0.16);
+    s.box(pr, -0.085, h - 0.14, pr + 0.016, 0.085, h - 0.125, mat.gold());
   }
   if (L <= 4) { // wachthuisje op het platform
     const q = 0.11;
@@ -1170,11 +1188,20 @@ function turretTop(s, st, x, y, r, z, h) {
   s.cone(x, y, r * 1.15, z, z + h, st.roof === 'greek' ? mat.tiles(st.roofC) : mat.slate('#4f5866'));
   return z + h;
 }
+// vaandel aan een paal: een dwarslat met een gouden knop, de stof met boord, franje en embleem, en een punt onderaan
 function bannerCloth(s, x, y, z, h, c, face = 'y') {
-  s.cyl(x, y, 0.01, 0, z + h + 0.04, mat.wood('#4a3220'));
-  if (face === 'y') s.box(x + 0.01, y - 0.004, z, x + 0.11, y + 0.004, z + h, mat.cloth(c));
-  else s.box(x - 0.004, y + 0.01, z, x + 0.004, y + 0.11, z + h, mat.cloth(c));
-  s.ell(x, y, z + h + 0.05, 0.016, 0.016, 0.016, mat.gold());
+  const pole = mat.wood('#4a3220');
+  s.cyl(x, y, 0.01, 0, z + h + 0.04, pole);
+  s.ell(x, y, z + h + 0.055, 0.017, 0.017, 0.02, mat.gold());
+  if (face === 'y') {
+    s.box(x, y - 0.005, z + h - 0.004, x + 0.126, y + 0.005, z + h + 0.008, pole);
+    s.ell(x + 0.128, y, z + h + 0.002, 0.009, 0.009, 0.009, mat.gold());
+    bannerPlate(s, 'y', y - 0.004, x + 0.012, x + 0.118, z, z + h - 0.004, 0.008, mat.banner(c));
+  } else {
+    s.box(x - 0.005, y, z + h - 0.004, x + 0.005, y + 0.126, z + h + 0.008, pole);
+    s.ell(x, y + 0.128, z + h + 0.002, 0.009, 0.009, 0.009, mat.gold());
+    bannerPlate(s, 'x', x - 0.004, y + 0.012, y + 0.118, z, z + h - 0.004, 0.008, mat.banner(c));
+  }
 }
 
 // Molen: 1 houten standerdmolen (een houten kast op een bok met schoren en een trapje); 2 ronde romp op een stenen voet
@@ -1245,7 +1272,8 @@ function mill(s, st, L) {
   if (L >= 5) {
     s.cyl(0, cy, r + 0.012, h - 0.075, h - 0.045, mat.gold());
     goldVane(s, 0, cy, top - 0.03, 0.18);
-    s.box(-0.065, cy + r + 0.11, sb - 0.26, 0.065, cy + r + 0.118, sb + 0.13, mat.cloth(st.trim || '#7a2b2b'));
+    bannerPlate(s, 'y', cy + r + 0.11, -0.065, 0.065, sb - 0.26, sb + 0.13, 0.008, mat.banner(st.trim || '#7a2b2b'));
+    s.box(-0.075, cy + r + 0.108, sb + 0.13, 0.075, cy + r + 0.124, sb + 0.145, mat.gold());
     lampPost(s, 0.08, 0.4, 0.32); lampPost(s, 0.42, -0.36, 0.32);
   }
   return {};
@@ -1307,15 +1335,16 @@ function farm(s, st, L) {
   if (L >= 3) {
     // molentje in de hoek; de wieken tekent het spel (ze draaien)
     s.box(-0.44, -0.44, 0, -0.2, -0.2, 0.05, mat.stone('#a39b8c'));
-    s.box(-0.42, -0.42, 0.05, -0.22, -0.22, 0.36, mat.plaster(st.plaster || '#e9dcbc', 0.05, 0.36, { timber: true }));
-    s.hip(-0.45, -0.45, -0.19, -0.19, 0.36, 0.2, mat.thatch(mat.wood('#7a5a34')), 0.03);
-    s.win('y', -0.22, -0.35, -0.29, 0.05, 0.2, mat.door('#6b4224'));
-    s.hcyl('x', -0.32, 0.3, 0.018, -0.23, -0.19, mat.wood('#5a3a1e'));
-    anchors.blades = [-0.19, -0.32, 0.3];
-    if (L >= 5) { s.cyl(-0.32, -0.32, 0.006, 0.56, 0.68, mat.metal('#3a3c40')); s.box(-0.36, -0.324, 0.65, -0.28, -0.316, 0.67, mat.gold()); }
+    s.box(-0.42, -0.42, 0.05, -0.22, -0.22, 0.52, mat.plaster(st.plaster || '#e9dcbc', 0.05, 0.52, { timber: true }));
+    s.hip(-0.45, -0.45, -0.19, -0.19, 0.52, 0.24, mat.thatch(mat.wood('#7a5a34')), 0.03);
+    s.win('y', -0.22, -0.35, -0.29, 0.05, 0.24, mat.door('#6b4224'));
+    window2(s, 'x', -0.22, -0.36, 0.3, 0.06, 0.09);
+    s.hcyl('x', -0.32, 0.44, 0.018, -0.23, -0.19, mat.wood('#5a3a1e'));
+    anchors.blades = [-0.19, -0.32, 0.44];
+    if (L >= 5) { s.cyl(-0.32, -0.32, 0.006, 0.74, 0.86, mat.metal('#3a3c40')); s.box(-0.36, -0.324, 0.83, -0.28, -0.316, 0.85, mat.gold()); }
   }
   if (L >= 4) { // schuur (4) of stenen graanschuur met leien en een windwijzer (5)
-    const bx0 = 0.04; const bx1 = 0.43; const by0 = -0.43; const by1 = -0.16; const bh = L >= 5 ? 0.4 : 0.32;
+    const bx0 = 0.04; const bx1 = 0.43; const by0 = -0.43; const by1 = -0.16; const bh = L >= 5 ? 0.5 : 0.42;
     if (L >= 5) walls(s, st, bx0, by0, bx1, by1, 0.012, bh, { wall: st.wall === 'timber' ? 'stone' : st.wall });
     else s.box(bx0, by0, 0.012, bx1, by1, bh, mat.wood('#8a5a30'));
     const rt = roof(s, st, bx0 - 0.02, by0 - 0.02, bx1 + 0.02, by1 + 0.02, bh, 0.2, 'x', { level: L >= 5 ? 3 : 2 });
@@ -1499,10 +1528,10 @@ function crest(s, face, c, a, z, w, col, gold) {
 function wallBanner(s, face, c, a, w, z0, z1, col, col2) {
   if (face === 'y') {
     s.box(a - 0.01, c, z1, a + w + 0.01, c + 0.02, z1 + 0.012, mat.gold());
-    s.box(a, c + 0.004, z0, a + w, c + 0.012, z1, mat.cloth(col, col2, true));
+    bannerPlate(s, 'y', c + 0.004, a, a + w, z0, z1, 0.008, mat.banner(col, col2), 0.14);
   } else {
     s.box(c, a - 0.01, z1, c + 0.02, a + w + 0.01, z1 + 0.012, mat.gold());
-    s.box(c + 0.004, a, z0, c + 0.012, a + w, z1, mat.cloth(col, col2, true));
+    bannerPlate(s, 'x', c + 0.004, a, a + w, z0, z1, 0.008, mat.banner(col, col2), 0.14);
   }
 }
 function court(s, st, L) {
@@ -1960,7 +1989,7 @@ export function gateScene(p) {
       E(0, bv + 0.01, zb + 0.15, 0.09, 0.012, 0.1, mat.cloth('#2e5fa8'));
       E(0, bv + 0.02, zb + 0.15, 0.04, 0.008, 0.045, L >= 5 ? mat.gold() : mat.plain('#e0b23a'));
       for (const sg of [-1, 1]) {
-        B(sg * 0.34 - 0.07, bv + 0.004, Hb - 0.36, sg * 0.34 + 0.07, bv + 0.016, Hb - 0.03, mat.cloth('#b8322a', '#e0b23a', true));
+        B(sg * 0.34 - 0.07, bv + 0.004, Hb - 0.36, sg * 0.34 + 0.07, bv + 0.016, Hb - 0.03, mat.banner('#b8322a', '#e0b23a', 1));
         Cap([sg * 0.34 - 0.09, bv + 0.03, Hb - 0.02], [sg * 0.34 + 0.09, bv + 0.03, Hb - 0.02], 0.008, mat.wood('#4a3220'));
       }
     }
@@ -2817,6 +2846,7 @@ export function build(type, level, civ = null, variant = 0) {
   const st = { ...base, civ: STYLES[civ] ? civ : 'none', L: L0 }; // L: muren en daken kiezen er materiaal en versiering mee
   if (variant && type === 'house') { st.plaster = tint(st.plaster, variant === 1 ? -0.06 : 0.04); if (st.roofC) st.roofC = tint(st.roofC, variant === 1 ? 0.12 : -0.12); }
   const s0 = new Scene();
+  curEmb = EMB[st.civ] || 1; curCiv = st.civ === 'none' ? null : st.civ;
   const L = Math.max(1, level);
   const B = BIG[type];
   const fit = FIT[type] || 1;
