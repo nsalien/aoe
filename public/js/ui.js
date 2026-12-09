@@ -1946,9 +1946,14 @@ function roverReportHtml(d) {
 const RICON = { attack: 'swords', defense: 'shield', scout: 'magnifier', support: 'team', trade: 'cart', info: 'bell', vassal: 'crown' };
 
 export function reportsHtml(list, activeId, detail) {
+  // nog niets: één uitleg in plaats van een lege lijst en een leeg leesvak
+  if (!list.length) {
+    return `<h2>${icon('scroll')} Rapporten</h2>
+      <p class="empty">Nog geen rapporten. Hier komen de verslagen van je aanvallen en verdedigingen, verkenningen,
+        versterkingen en karavanen, met de verliezen en de buit. Een slag die automatisch verliep, kan je 24 uur lang herbekijken.</p>`;
+  }
   return `<h2>${icon('scroll')} Rapporten</h2>
     <div class="split"><div class="rlist">
-      ${list.length ? '' : '<p class="empty">Nog geen rapporten.</p>'}
       ${list.map((r) => `<button class="ritem ${r.seen ? '' : 'unseen'} ${r.id === activeId ? 'active' : ''}" data-action="openReport" data-id="${r.id}">
         <span class="ricon">${icon(RICON[r.kind] || 'scroll')}</span>${esc(r.title)}<small>${new Date(r.created_at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></button>`).join('')}
       ${list.some((r) => !r.seen) ? '<button class="btn small" data-action="readAll">Alles gelezen</button>' : ''}
