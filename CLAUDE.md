@@ -301,7 +301,13 @@ Daarom:
   **Vriendschappelijke slag** (`functions/lib/friendly.js`, `target_kind = 'friendly'`, `FRIENDLY` in `rules.js`): een clanlid
   uitdagen met de legers van nu (`/friendly/challenge` {to, role}), in de echte stad van de verdediger. Eerst `status = 'invite'`
   (`choose_until` = antwoordtermijn; de uitdager heeft al een modus, het uitgedaagde clanlid nog `NULL`), `/friendly/answer`
-  (aanvaarden met `mode` manual/auto, weigeren, intrekken) maakt de live slag (uitdager offline = computer tot hij overneemt).
+  (aanvaarden met `mode` manual/auto, weigeren, intrekken) maakt de live slag. De uitdager bestuurt altijd zelf; zit hij nog niet in
+  de slag, dan wacht ze op hem: `state.wait` = [aanvaller, verdediger] nog niet aanwezig, de opstelling staat stil (`st.dw` = tikken
+  gewacht, `deployLeft` telt ze niet). Opent hij de slag (`GET /battle` → `friendlyPresence` zet een bevel `{join}` in de wachtrij),
+  dan is hij er; elk bevel van een kant maakt die kant aanwezig (`giveOrder`). Melding bij het aanvaarden: `notifyAccepted`.
+  Na `FRIENDLY.waitMs` of met 'Niet wachten' (`/friendly/nowait`, `skipWait`) leidt de computer zijn troepen (modus `auto`,
+  `{ai: true}`). Een wachtende slag wordt pas na `FRIENDLY.staleMs` zonder kijkers afgerond (`processBattles`). `stepTo` telt
+  opstellingstikken zonder bevelen niet mee voor `maxTicks` (goedkoop; zo loopt de server niet achter na een tijd zonder kijkers).
   `meta.auto` = wat `resolveBattle` gezegd had; `finishFriendly` verandert niets aan de steden, toont de uitslag en schrijft een
   verslag in de clanchat. Een openstaande uitdaging telt nergens als 'in een slag' (controles op `status IN ('choose', 'live')`).
 - **Replay van een automatische slag** (24 uur, `REPLAY.ms` in `rules.js`): `attackTown`/`attackCamp` zonder `override` (dus
