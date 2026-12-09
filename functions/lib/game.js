@@ -4,7 +4,7 @@ import {
   towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense, townScore,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
-import { finishFriendly, expireFriendly } from './friendly.js';
+import { finishFriendly, expireFriendly, friendlyPresence } from './friendly.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone,
 } from './hill.js';
@@ -14,7 +14,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -930,11 +930,14 @@ export async function saveBattle(db, b, now) {
   b.version++;
 }
 
-// keuzes, verlopen keuzetijd, verlaten slagvelden en opruimen
+// keuzes, verlopen keuzetijd, verlaten slagvelden en opruimen. Een vriendschappelijke slag die nog op een speler wacht
+// (state.wait), krijgt FRIENDLY.staleMs: wie wacht, mag even naar een ander venster (bv. om zijn clanlid te roepen).
 async function processBattles(db, world, now) {
   const due = (await db.prepare(
-    `SELECT id FROM battles WHERE (status IN ('choose', 'invite') AND choose_until <= ?) OR (status = 'live' AND updated_at < ?) OR (status = 'done' AND updated_at < ?) LIMIT 3`,
-  ).bind(now, now - FB.staleMs, now - 15 * 60000).all()).results;
+    `SELECT id FROM battles WHERE (status IN ('choose', 'invite') AND choose_until <= ?)
+     OR (status = 'live' AND updated_at < ? AND (target_kind != 'friendly' OR updated_at < ? OR json_extract(state, '$.wait') IS NULL))
+     OR (status = 'done' AND updated_at < ?) LIMIT 3`,
+  ).bind(now, now - FB.staleMs, now - FRIENDLY.staleMs, now - 15 * 60000).all()).results;
   for (const { id } of due) {
     if (db.ctx.count > 20) break;
     const b = await loadBattle(db, id);
@@ -1320,6 +1323,7 @@ export async function battleView(db, world, id, playerId, now, have = null) {
   const role = battleRole(b, playerId);
   if (!role) throw new GameError('Dit is niet jouw veldslag.', 403);
   try {
+    friendlyPresence(b, role, now); // vriendschappelijk: wie kijkt, is er (tickBattle bewaart)
     await tickBattle(db, world, b, now);
   } catch (e) {
     // iemand anders bewaarde net (de tegenstander peilde of gaf een bevel): toon gewoon de nieuwste stand

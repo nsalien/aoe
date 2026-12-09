@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { FRIENDLY } from '../public/shared/rules.js';
-import { stepTo } from '../public/shared/fieldbattle.js';
+import { stepTo, deployLeft, FB } from '../public/shared/fieldbattle.js';
 
 async function memoryD1() {
   const { DatabaseSync } = await import('node:sqlite');
@@ -106,8 +106,10 @@ test('vriendschappelijk: uitdagen, aanvaarden, live slag in de stad van de verde
   assert.equal(b.status, 'live');
   assert.equal(b.role, 'def');
   assert.equal(b.defMode, 'manual');
-  assert.equal(b.attMode, 'manual', 'Anna is online: zij bestuurt zelf');
+  assert.equal(b.attMode, 'manual', 'Anna daagde uit: zij bestuurt zelf');
   const st = b.state;
+  assert.deepEqual(st.wait, [true, false], 'de slag wacht op Anna (Bert zit er al)');
+  assert.deepEqual(st.ai, [false, false], 'niemand krijgt de computer');
   assert.equal(st.kind, 'town');
   assert.equal(st.meta.friendly, true);
   assert.deepEqual(st.meta.attInit, { spear: 20, sword: 10 }, 'het hele leger van Anna dat thuis staat');
@@ -119,9 +121,21 @@ test('vriendschappelijk: uitdagen, aanvaarden, live slag in de stad van de verde
   assert.equal(r.status, 400);
   assert.match(r.data.error, /al in een slag/);
 
+  // Bert kijkt: de slag wacht nog op Anna; Anna opent ze: ze is er (bevel 'join' op de huidige tik)
+  r = await call('GET', `/battle?id=${bid}`, null, P.Bert);
+  assert.deepEqual(r.data.battle.state.wait, [true, false]);
+  r = await call('GET', `/battle?id=${bid}`, null, P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const joined = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bid).state);
+  assert.deepEqual(joined.q.filter((q) => q.o.join).map((q) => q.s), [0], 'Anna doet mee');
+  r = await call('GET', `/battle?id=${bid}`, null, P.Anna);
+  assert.equal(JSON.parse(one('SELECT state FROM battles WHERE id = ?', bid).state).q.filter((q) => q.o.join).length, 1, 'niet twee keer');
+  stepTo(joined, joined.t + 2 * FB.tick);
+  assert.equal(joined.wait, undefined, 'iedereen is er: de opstelling loopt');
+  assert.equal(deployLeft(joined), FB.deployMs - 2 * FB.tick, 'de opstelling begon pas toen Anna er was');
+
   // de slag uitspelen (computer tegen computer) en de server laten afronden
-  const row = one('SELECT state FROM battles WHERE id = ?', bid);
-  const s = JSON.parse(row.state);
+  const s = joined;
   s.ai = [true, true]; s.ready = [true, true];
   stepTo(s, s.t0 + 20 * 60000);
   assert.notEqual(s.over, null, 'de slag is beslist');
@@ -173,7 +187,7 @@ test('vriendschappelijk: weigeren, intrekken, verlopen; de computer verdedigt; e
   assert.equal(one('SELECT status FROM battles WHERE id = ?', bid).status, 'done');
   assert.equal(JSON.parse(one('SELECT result FROM battles WHERE id = ?', bid).result).expired, true);
 
-  // Anna verdedigt, Bert valt aan maar laat de computer spelen; Anna is offline: dan leidt de computer ook haar kant
+  // Anna verdedigt, Bert valt aan maar laat de computer spelen; Anna is offline: haar kant blijft van haar, de slag wacht
   r = await call('POST', '/friendly/challenge', { to: id('Bert').id, role: 'def' }, P.Anna);
   bid = r.data.battle.id;
   sql("UPDATE players SET last_seen = ? WHERE name = 'Anna'", Date.now() - 10 * 60000);
@@ -181,7 +195,21 @@ test('vriendschappelijk: weigeren, intrekken, verlopen; de computer verdedigt; e
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.battle.role, 'att');
   assert.equal(r.data.battle.attMode, 'auto');
-  assert.equal(r.data.battle.defMode, 'auto', 'Anna was niet online');
+  assert.equal(r.data.battle.defMode, 'manual', 'Anna daagde uit: ook offline blijft het haar slag');
+  assert.deepEqual(r.data.battle.state.ai, [true, false]);
+  assert.deepEqual(r.data.battle.state.wait, [false, true]);
+  // niemand kijkt (Bert liet de computer spelen): zolang de slag op Anna wacht, wordt ze niet na 30 s al afgerond
+  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - 60000, bid);
+  await call('GET', '/state', null, P.Cas);
+  assert.equal(one('SELECT status FROM battles WHERE id = ?', bid).status, 'live');
+  // Bert kijkt na de wachttijd: de computer neemt de troepen van Anna over
+  let row = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bid).state);
+  row.t0 -= FRIENDLY.waitMs; row.t -= FRIENDLY.waitMs;
+  sql('UPDATE battles SET state = ? WHERE id = ?', JSON.stringify(row), bid);
+  r = await call('GET', `/battle?id=${bid}`, null, P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.battle.defMode, 'auto', 'te lang gewacht: de computer leidt Anna haar troepen');
+  assert.equal(r.data.battle.state.wait, undefined);
   assert.deepEqual(r.data.battle.state.ai, [true, true]);
   // Anna komt terug en neemt het bevel over
   r = await call('POST', '/battle/mode', { id: bid, mode: 'manual' }, P.Anna);
@@ -205,4 +233,61 @@ test('vriendschappelijk: weigeren, intrekken, verlopen; de computer verdedigt; e
   // verdedigen zonder leger mag wel (enkel muren, torens en dorpelingen)
   r = await call('POST', '/friendly/challenge', { to: id('Bert').id, role: 'def' }, P.Anna);
   assert.equal(r.status, 200, JSON.stringify(r.data));
+});
+
+test('vriendschappelijk: de slag wacht op de uitdager; niet wachten; wie nog niet kwam, wordt pas na een tijd afgerond', async () => {
+  const w = await world();
+  const { call, P, id, sql, one } = w;
+  let r = await call('POST', '/friendly/challenge', { to: id('Bert').id, role: 'att' }, P.Anna);
+  const bid = r.data.battle.id;
+  r = await call('POST', '/friendly/answer', { id: bid, accept: true, mode: 'manual' }, P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data.battle.state.wait, [true, false]);
+  // de opstelling staat stil zolang Anna er niet is, ook als Bert al klaar is en de opsteltijd voorbij zou zijn
+  const st = JSON.parse(JSON.stringify(r.data.battle.state));
+  st.ready = [false, true];
+  stepTo(st, st.t0 + FB.deployMs + 20000);
+  assert.equal(st.phase, 'deploy');
+  assert.equal(deployLeft(st), FB.deployMs);
+  // de server loopt niet achter als er een tijd niemand keek: de opstelling telt niet mee voor de grens per verzoek
+  const st2 = JSON.parse(JSON.stringify(r.data.battle.state));
+  stepTo(st2, st2.t0 + 60000, FB.maxTicksPerCall);
+  assert.equal(st2.n, 600);
+
+  // Cas (andere clan) en Anna (die er nog niet is) kunnen niet 'niet wachten'; Bert wel
+  r = await call('POST', '/friendly/nowait', { id: bid }, P.Cas);
+  assert.equal(r.status, 403);
+  r = await call('POST', '/friendly/nowait', { id: bid }, P.Anna);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.battle.attMode, 'manual', 'Bert zit er al: niets te doen');
+  // wachtende slag zonder kijkers: na 60 s nog niet afgerond, na FRIENDLY.staleMs wel
+  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - 60000, bid);
+  await call('GET', '/state', null, P.Cas);
+  assert.equal(one('SELECT status FROM battles WHERE id = ?', bid).status, 'live');
+  r = await call('POST', '/friendly/nowait', { id: bid }, P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.battle.attMode, 'auto', 'de computer leidt de troepen van Anna');
+  const q = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bid).state).q;
+  assert.ok(q.some((x) => x.s === 0 && x.o.ai), 'bevel voor de computer op de volgende tik');
+  // Anna komt toch nog: ze neemt het over
+  r = await call('POST', '/battle/mode', { id: bid, mode: 'manual' }, P.Anna);
+  assert.equal(r.data.battle.attMode, 'manual');
+  // een slag die niet (meer) wacht: na 30 s zonder kijkers automatisch afgerond
+  const row = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bid).state);
+  stepTo(row, row.t + 5 * FB.tick);
+  assert.equal(row.wait, undefined);
+  sql('UPDATE battles SET state = ?, updated_at = ? WHERE id = ?', JSON.stringify(row), Date.now() - 60000, bid);
+  await call('GET', '/state', null, P.Cas);
+  assert.equal(one('SELECT status FROM battles WHERE id = ?', bid).status, 'done');
+
+  // nog een slag die blijft wachten: na FRIENDLY.staleMs zonder kijkers wel afgerond
+  r = await call('POST', '/friendly/challenge', { to: id('Anna').id, role: 'att' }, P.Bert);
+  const bid2 = r.data.battle.id;
+  r = await call('POST', '/friendly/answer', { id: bid2, accept: true, mode: 'manual' }, P.Anna);
+  assert.deepEqual(r.data.battle.state.wait, [true, false], 'de slag wacht op Bert');
+  sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - FRIENDLY.staleMs - 1000, bid2);
+  await call('GET', '/state', null, P.Cas);
+  const done = one('SELECT status, result FROM battles WHERE id = ?', bid2);
+  assert.equal(done.status, 'done');
+  assert.equal(JSON.parse(done.result).auto, true);
 });

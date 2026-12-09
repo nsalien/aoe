@@ -880,7 +880,10 @@ const fateMayRout = (st, r) => !st.fate.tr && r.s !== st.fate.win && !!st.fate.d
 // ---------- een nieuw slagveld ----------
 // o: { kind: 'town'|'camp', att, defGroups: [{key, units}], town (staat van de stad), townId, campSeed, level,
 //      dir: {x, y} (vanuit het doel naar waar de aanvaller vandaan komt), smithyA, smithyD, aiAtt, aiDef, now,
-//      civA, civD (volk van elke kant: kledij van de soldaten; civD valt terug op het volk van de stad) }
+//      civA, civD (volk van elke kant: kledij van de soldaten; civD valt terug op het volk van de stad),
+//      wait: [aanvaller, verdediger] = die speler zit nog niet in de slag (vriendschappelijke slag: de uitdager) }
+// st.wait: zolang een kant nog niet aanwezig is, staat de opstelling stil (st.dw telt de tikken dat er gewacht werd). Een
+// bevel van die kant (ook { join: true } van de server zodra de speler de slag opent, of { ai: true }) maakt hem aanwezig.
 export function createBattle(o) {
   const st = {
     v: FB.v, kind: o.kind, t0: o.now, t: o.now, n: 0, phase: 'deploy', ph1: null, nv: 0,
@@ -889,6 +892,7 @@ export function createBattle(o) {
     cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
     cv: [o.civA || null, o.civD || (o.town && o.town.civ) || null], // volk van elke kant (enkel voor het uitzicht van de soldaten)
   };
+  if (o.wait && (o.wait[0] || o.wait[1])) { st.wait = [!!o.wait[0], !!o.wait[1]]; st.dw = 0; }
   if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
   else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);
   else campMap(st, o.campSeed || 1);
@@ -1525,6 +1529,9 @@ function splitRegs(st, side, ids, M) {
 // meteen uitvoeren (voor tests en de wachtrij). ids = soldaten; het bevel geldt voor hun hele regiment, behalve als je
 // maar een deel van een regiment koos: dan gaat dat deel apart (splitRegs). Een formatie geldt altijd voor het hele regiment.
 export function giveOrder(st, side, ids, o) {
+  // een bevel van een kant waarop de slag nog wachtte: die speler (of de computer) is er nu
+  if (st.wait && st.wait[side]) { st.wait[side] = false; if (!st.wait[0] && !st.wait[1]) delete st.wait; }
+  if (o.join) return;
   const nv = nav(st);
   if (o.ready) { st.ready[side] = true; return; }
   if (o.ai != null) { st.ai[side] = !!o.ai; if (st.ai[side]) st.ready[side] = true; return; }
@@ -2520,7 +2527,8 @@ function step(st) {
   if (st.over != null) return;
   if (st.phase === 'deploy') {
     st.n++; st.t = st.t0 + st.n * FB.tick;
-    if ((st.ready[0] && st.ready[1]) || st.n * FB.tick >= FB.deployMs) { st.phase = 'battle'; st.ph1 = st.n; }
+    if (st.wait) st.dw = (st.dw || 0) + 1; // wachten op een speler: de opstelling begint pas als iedereen er is
+    else if ((st.ready[0] && st.ready[1]) || (st.n - (st.dw || 0)) * FB.tick >= FB.deployMs) { st.phase = 'battle'; st.ph1 = st.n; }
     return;
   }
   let nv = nav(st);
@@ -2635,9 +2643,15 @@ function judgeFate(st, att, attFled, attNear, def, defFled, towers) {
 }
 
 // speel de slag af tot tijdstip t (hooguit maxTicks tikken); geeft het aantal gespeelde tikken terug
+// maxTicks telt enkel de tikken van de slag zelf: een tik van de opstelling kost bijna niets (zo loopt de server niet achter
+// als er een tijd niemand keek terwijl de slag op een speler wachtte)
 export function stepTo(st, t, maxTicks = Infinity) {
   let k = 0;
-  while (st.over == null && st.t + FB.tick <= t && k < maxTicks) { step(st); k++; }
+  while (st.over == null && st.t + FB.tick <= t && k < maxTicks) {
+    const dep = st.phase === 'deploy' && !st.q.length;
+    step(st);
+    if (!dep) k++;
+  }
   return k;
 }
 
@@ -2669,7 +2683,7 @@ export function battleOutcome(st) {
 }
 
 export const battleTime = (st) => (st.ph1 == null ? 0 : (st.n - st.ph1) * FB.tick);
-export const deployLeft = (st) => Math.max(0, FB.deployMs - st.n * FB.tick);
+export const deployLeft = (st) => Math.max(0, FB.deployMs - (st.n - (st.dw || 0)) * FB.tick);
 export { inside as cellInside, standable, onWall };
 
 // enkel voor de tests

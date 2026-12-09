@@ -5,7 +5,7 @@ import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
-import { challengeFriendly, answerFriendly, notifyChallenge } from './friendly.js';
+import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
   hillTick, activeHill, insertHillAttack, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
 } from './hill.js';
@@ -901,10 +901,18 @@ route('POST', '/friendly/challenge', { auth: true, process: false, active: true 
 
 // antwoord op een uitdaging: aanvaarden (mode 'manual' = zelf besturen, 'auto' = de computer), weigeren of intrekken
 route('POST', '/friendly/answer', { auth: true, process: false, active: true }, async (ctx) => {
-  const { db, world, player, now } = ctx;
+  const { db, world, player, now, later } = ctx;
   const body = await readJson(ctx.request);
   const r = await answerFriendly(db, world, player, int(body.id), !!body.accept, String(body.mode || ''), now);
+  if (r.battle.status === 'live') later((d) => notifyAccepted(d, r.battle.id, now)); // de slag wacht op de uitdager
   return json({ now, battle: r.battle, msg: r.msg || null });
+});
+
+// vriendschappelijke slag die nog op je clanlid wacht: niet langer wachten, de computer leidt zijn troepen
+route('POST', '/friendly/nowait', { auth: true, process: false }, async (ctx) => {
+  const { db, world, player, now } = ctx;
+  const body = await readJson(ctx.request);
+  return json({ now, battle: await skipWait(db, world, player, int(body.id), now) });
 });
 
 // overval van de barbaren: de slag zelf spelen (binnen de 15 minuten dat ze naar je dorp trekken)

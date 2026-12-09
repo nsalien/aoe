@@ -7,15 +7,19 @@
 //   status 'invite' = de uitdaging (choose_until = tot wanneer je kan antwoorden). De uitdager heeft al een modus ('manual'),
 //                     het uitgedaagde clanlid nog niet (NULL): zo weet iedereen wie wie uitdaagde, zonder extra kolom.
 //   status 'live'   = aanvaard: createBattle met de legers van dat moment (wie de computer kiest, krijgt de AI).
+//                     De uitdager bestuurt zelf: hij daagde uit om te vechten. Zit hij nog niet in de slag (gsm weg, ander
+//                     venster), dan wacht de slag op hem (st.wait, de opstelling staat stil) en krijgt hij een melding. Opent hij
+//                     de slag, dan is hij er (friendlyPresence). Na FRIENDLY.waitMs, of als zijn clanlid 'niet wachten' kiest
+//                     (skipWait), leidt de computer zijn troepen; hij kan het in de slag nog overnemen.
 //   status 'done'   = gespeeld, geweigerd, ingetrokken of verlopen (result.friendly + declined/withdrawn/expired).
 // Bij het aanvaarden rekent de server ook uit wat de automatische slag (resolveBattle, zoals bij een echte aanval die
 // niemand bestuurt) gezegd had (meta.auto): het eindscherm toont beide, zodat je ziet hoe ze verschillen.
 import { GameError } from './http.js';
-import { loadBattle, saveBattle, publicBattle, sides, townView, isOnline, restCtx } from './game.js';
+import { loadBattle, saveBattle, publicBattle, sides, townView, restCtx } from './game.js';
 import { vapidKeys, notifyPlayer } from './push.js';
 import { ensureTerritory, advance, bLevel, effectiveWall, towerDefense, townBaseDef } from '../../public/shared/sim.js';
 import { resolveBattle, countUnits, subtractUnits } from '../../public/shared/battle.js';
-import { createBattle, battleOutcome } from '../../public/shared/fieldbattle.js';
+import { createBattle, battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
 import { FRIENDLY, UNITS } from '../../public/shared/rules.js';
 
 const roleOf = (b, pid) => (b.att_player === pid ? 'att' : b.def_player === pid ? 'def' : null);
@@ -145,14 +149,14 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   };
   // wat de automatische slag gezegd had (zoals een echte aanval die niemand zelf bestuurt)
   const auto = resolveBattle({ ...ctx, attUnits: att, groups: defGroups });
-  // de uitdager bestuurt zelf als hij online is; anders leidt de computer tot hij de slag opent en het overneemt
-  const chMode = isOnline(role === 'att' ? D : A, now) ? 'manual' : 'auto';
-  b.att_mode = role === 'att' ? mode : chMode;
-  b.def_mode = role === 'def' ? mode : chMode;
+  // de uitdager bestuurt altijd zelf (hij daagde uit om te vechten); de slag wacht tot hij ze opent (zie friendlyPresence)
+  b.att_mode = role === 'att' ? mode : 'manual';
+  b.def_mode = role === 'def' ? mode : 'manual';
   const state = createBattle({
     kind: 'town', att, defGroups, town: D.s, townId: D.id, dir: { x: A.x - D.x, y: A.y - D.y },
     smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, civA: A.s.civ || null,
     aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
+    wait: [role !== 'att', role !== 'def'], // wie aanvaardde, zit er al (zijn slag opent meteen)
   });
   const sd = sides(A.pname, A.color, D.pname, D.color); // zelfde clan: de aanvaller krijgt een andere kleur
   state.meta = {
@@ -165,6 +169,68 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   b.state = state;
   await saveBattle(db, b, now);
   return { battle: publicBattle(b, role), other };
+}
+
+// melding op de gsm van de uitdager: zijn clanlid aanvaardde, de slag wacht op hem
+export async function notifyAccepted(db, battleId, now) {
+  const b = await db.prepare(
+    `SELECT b.id, b.att_player, b.def_player, b.att_mode, b.def_mode, b.title, b.state, a.name AS att_name, d.name AS def_name
+     FROM battles b JOIN players a ON a.id = b.att_player JOIN players d ON d.id = b.def_player WHERE b.id = ? AND b.status = 'live'`,
+  ).bind(battleId).first();
+  if (!b) return 0;
+  const st = b.state ? JSON.parse(b.state) : null;
+  if (!st || !st.wait) return 0; // de uitdager zit er al
+  const side = st.wait[0] ? 0 : 1;
+  const to = side ? b.def_player : b.att_player; const from = side ? b.att_name : b.def_name;
+  return notifyPlayer(db, await vapidKeys(db), to, {
+    tag: `friendly-${b.id}`, url: '/',
+    title: `${from} aanvaardde je uitdaging!`,
+    body: `De vriendschappelijke slag bij ${b.title} wacht op jou: open het spel om je troepen op te stellen. `
+      + `Na ${Math.round(FRIENDLY.waitMs / 60000)} minuten leidt de computer ze.`,
+  }, Math.round(FRIENDLY.waitMs / 1000), 'chat');
+}
+
+// Bij elke blik op de slag (GET /battle, vóór tickBattle): wie ze opent, is er; wacht ze te lang op iemand, dan neemt de
+// computer zijn troepen over. Geeft true als er iets veranderde (tickBattle bewaart dan).
+export function friendlyPresence(b, role, now) {
+  const st = b.state;
+  if (b.target_kind !== 'friendly' || b.status !== 'live' || !st || !st.wait || st.v !== FB.v) return false;
+  const side = role === 'att' ? 0 : 1;
+  let changed = false;
+  if (st.wait[side] && !st.q.some((q) => q.s === side && q.o && q.o.join)) { queueOrder(st, side, null, { join: true }); changed = true; }
+  if (now - st.t0 >= FRIENDLY.waitMs) {
+    for (const s of [0, 1]) {
+      if (!st.wait[s] || s === side || st.q.some((q) => q.s === s && q.o && q.o.ai)) continue;
+      takeOver(b, s);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// de computer leidt de troepen van kant s (de speler kan het in de slag nog overnemen: 'Zelf besturen')
+function takeOver(b, s) {
+  if (s) b.def_mode = 'auto'; else b.att_mode = 'auto';
+  queueOrder(b.state, s, null, { ai: true });
+}
+
+// 'Niet wachten': wie al in de slag zit, laat de computer de troepen leiden van wie er nog niet is
+export async function skipWait(db, world, player, id, now) {
+  for (let k = 0; ; k++) {
+    const b = await loadBattle(db, id);
+    if (!b || b.target_kind !== 'friendly') throw new GameError('Deze slag bestaat niet (meer).', 404);
+    const role = roleOf(b, player.id);
+    if (!role) throw new GameError('Dit is niet jouw slag.', 403);
+    const other = role === 'att' ? 1 : 0;
+    const st = b.state;
+    if (b.status !== 'live' || !st || st.v !== FB.v || !st.wait || !st.wait[other]) return publicBattle(b, role);
+    stepTo(st, now - FB.delay, FB.maxTicksPerCall);
+    if (st.wait && st.wait[other]) takeOver(b, other);
+    try {
+      await saveBattle(db, b, now);
+      return publicBattle(b, role);
+    } catch (e) { if (e.status !== 409 || k >= 3) throw e; } // iemand bewaarde net: opnieuw
+  }
 }
 
 // ---------- einde: enkel de uitslag (niets verandert in het spel) + een bericht in de clanchat ----------
