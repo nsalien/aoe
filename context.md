@@ -126,6 +126,8 @@ registratie; oude spelers kregen een vast willekeurig volk.
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
   extra bouwgrond + hout; wilde bronnen ontginnen; everzwijnen jagen.
+- **Wilde bronnen** (9 per gebied, vast uit de seed, eenmalig: leeg = weg): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
+  zo snel als in de stad (zelfde tijdperk-, molen- en gildehuisbonus; `gatherPerHour`). Zie §7 punt 104.
 - **Mist rond je stad** (gevraagd: "geen mist binnen je eigen muren"): je ziet altijd je bouwgrond (vierkant, gekochte
   loten, gekapt bos), je muren en alles erbinnen, plus een rand van ±3 tegels (`homeSight` in `sim.js`, `FIELD.homeSight`).
   Daarbuiten begint de mist; meestal dus net voorbij je muur.
@@ -1236,6 +1238,13 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       Monument: de ontwerpen voor 4x4 met `FIT` ×0,75. `s.apron` volgt de grootte. `VERSION` 16. Steigers voor 3x3 (`art.js`).
     - Nieuwsartikel nr. 34. Getest: `tests/sizes.test.js` (v3: herplaatsen, monument blijft), modelbladen (alle niveaus en
       volken) en in het spel op pc, gsm rechtop en liggend (melding, herplaatsen, gebouwen die op hun plek meegroeien).
+
+104. **Wilde bronnen lonen** (gevraagd 9/12: "het tempo waarop deze hout, goud en steen veins worden verzameld is veel te traag
+    ... los het op, zodat dit wel voordeliger is dan de farms in de stad. Maar dit zijn random events, dus niet constant mogelijk
+    op te farmen"). Vroeger 80% van een werkplek in de stad, zonder molen/gildehuis. Nu `FIELD.gatherEff` 3 en `gatherPerHour`
+    (geëxporteerd) rekent `boost()` mee. De hoeveelheden (`WILD.deposits`) bleven gelijk en een bron komt niet terug: het blijft een
+    eenmalige meevaller. Het groepje in 'Op pad in je gebied' toont nu ook '+X/u'. Hulptekst en nieuwsartikel nr. 35.
+    Test: 'een wilde bron levert per dorpeling duidelijk meer op dan een werkplek in de stad'.
 
 ## 8. Bekende beperkingen en ideeën
 
