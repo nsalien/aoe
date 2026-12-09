@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 41,
+    at: '2026-12-09T21:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Vlotter in de slag: uitzoomen en er altijd in geraken',
+    intro: 'Sommigen konden tijdens een slag niet uitzoomen, of geraakten niet in de slag. Dat is opgelost: '
+      + 'er zijn zoomknoppen op het slagveld en je mist het moment om te kiezen niet meer zo snel.',
+    body: [
+      {
+        h: 'Zoomen op het slagveld', icon: 'expand',
+        p: ['Rechtsboven op het slagveld staan nu vier knoppen: <b>inzoomen</b>, <b>uitzoomen</b>, <b>het hele slagveld</b> '
+          + 'in één beeld en <b>naar je troepen</b>. Op de pc gaat het ook met de toetsen + en −, 0 en C.',
+        'Op een kleine gsm kan je verder uitzoomen dan vroeger, ook liggend. Knijpen terwijl de knop <b>Lijn</b> aanstaat, zoomt nu '
+          + 'gewoon in of uit. En de pagina zelf vergroot niet meer mee als je op de balken knijpt of dubbeltikt: dan bleven '
+          + 'knoppen buiten beeld en kon je niet meer terug.'],
+      },
+      {
+        h: 'Altijd in de slag geraken', icon: 'flag',
+        p: ['Klikte je het keuzevenster weg of zag je het niet, dan was je slag kwijt. Nu staat bovenaan een rode balk '
+          + '<b>Veldslag bij … kies nu</b> met de tijd die je nog hebt: tik erop en je kiest alsnog.',
+        'Het spel ziet je langer als <b>online</b>, zodat je bij een aanval niet meer per ongeluk de computer krijgt. Verlaat je even '
+          + 'het spel, dan rekent de computer de slag pas na anderhalve minuut verder uit (was een halve). Tijdens een slag blijft '
+          + 'het scherm van je gsm aan, en kom je terug in de app, dan zie je meteen de juiste stand.'],
+      },
+      {
+        h: 'Kleine verbeteringen', icon: 'star',
+        ul: [
+          '<b>Esc</b> sluit een lopende slag niet meer per ongeluk. Met <b>Sluiten</b> loopt de slag verder: je komt terug via de rode balk.',
+          'Hapert de verbinding, dan zie je bovenaan <b>Geen verbinding met de slag, we proberen opnieuw</b>.',
+          'Zat je in een oefenslag toen er een echte aanval kwam, dan krijg je toch het keuzevenster.',
+          'Ranglijst op de gsm: leesbare clannamen en alle punten in beeld.',
+        ],
+      },
+    ],
+  },
+  {
     id: 40,
     at: '2026-12-09T17:30:00+01:00',
     tag: 'Gevechten',
