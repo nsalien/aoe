@@ -13,6 +13,38 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 42,
+    at: '2026-12-10T12:00:00+01:00',
+    tag: 'Computerspelers',
+    icon: 'swords',
+    title: 'Computerspelers vallen eerlijker aan',
+    intro: 'De computerspelers wisten tot nu toe precies wanneer jouw leger weg was, en vielen dan meteen aan. '
+      + 'Dat is voorbij: ze zien niet meer wat er in je stad staat en kiezen zelf een moment om aan te vallen.',
+    body: [
+      {
+        h: 'Wat was er mis?', icon: 'magnifier',
+        p: 'Een computerspeler rekende vooraf uit of hij jouw stad kon verslaan, met de troepen die op dat moment thuis stonden. '
+          + 'Stuurde je je leger op pad, ook al was het maar in je eigen gebied, dan zag hij dat meteen en sloeg hij binnen enkele '
+          + 'minuten toe. Stond je leger thuis, dan liet hij je met rust.',
+      },
+      {
+        h: 'Hoe gaat het nu?', icon: 'swords',
+        p: ['Een computerspeler weet niet meer of jouw leger thuis is. Hij ziet enkel wat iedereen ziet: hoe groot je stad is '
+          + '(gebouwen, onderzoek en dorpelingen), niet je soldaten en niet wat er in je opslag ligt.',
+        'Hij valt aan als <b>hij zich sterk voelt</b>: als zijn eigen leger groot genoeg is en thuis staat. Dan kiest hij een '
+          + 'willekeurig moment in de uren daarna, en een stad van ongeveer zijn eigen grootte. Dat kan dus net zo goed gebeuren '
+          + 'als jouw leger thuis staat. Dan kan hij ook <b>verliezen</b>.'],
+      },
+      {
+        ul: [
+          'Na een aanval van een computerspeler krijgt je stad nog altijd een tijd rust van alle computerspelers.',
+          'Val je zelf een computerspeler aan, dan kan hij je nog altijd terugpakken, maar op een moment dat hij zelf kiest.',
+          'Een clan van computerspelers valt nog altijd soms samen aan, in golven na elkaar.',
+        ],
+      },
+    ],
+  },
+  {
     id: 41,
     at: '2026-12-09T21:00:00+01:00',
     tag: 'Gevechten',
