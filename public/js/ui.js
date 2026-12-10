@@ -301,14 +301,89 @@ export function armySummary(live, data) {
 
 const ARMY_WHERE = [['home', 'thuis'], ['field', 'in je gebied'], ['away', 'onderweg of elders'], ['train', 'in opleiding']];
 
+// ---------- waar is je leger? ----------
+// Elk leger dat niet thuis is: onderweg op de wereldkaart (aanval, verkenning, versterking, tegemoet, op de terugweg), bij een
+// bondgenoot, in de heuvelstad, of als groep soldaten in je eigen gebied. act = de knop om het terug te halen (null: kan niet,
+// bv. al op de terugweg of midden in een veldslag); go = waar het staat (tik op het kaartje: de kaart erheen).
+const soldierCount = (u) => Object.entries(u || {}).reduce((a, [k, n]) => a + (k !== 'villager' && UNITS[k] && n > 0 ? n : 0), 0);
+
+export function awayArmies(app, live) {
+  const d = app.data;
+  const now = app.now();
+  const out = [];
+  const ms = (d.marches || []).filter((m) => m.own && m.units && soldierCount(m.units)).sort((a, b) => a.arriveAt - b.arriveAt);
+  for (const m of ms) {
+    const [ic, nm] = KIND[m.kind] || ['flag', 'Leger'];
+    const to = m.to.kind === 'march' ? 'open veld' : m.to.name;
+    const a = { key: `m${m.id}`, units: m.units, n: soldierCount(m.units), go: { what: 'march', id: m.id }, act: null, end: null };
+    if (m.status === 'back') Object.assign(a, { icon: 'home', tone: 'back', label: 'Op de terugweg', dest: `van ${to}`, note: 'thuis over', end: m.arriveAt });
+    else if (m.status === 'battle') Object.assign(a, { icon: ic, tone: 'fight', label: `${nm}: veldslag`, dest: to, note: 'veldslag bezig' });
+    else {
+      const soon = m.arriveAt > now;
+      Object.assign(a, { icon: ic, tone: m.kind, label: nm, dest: to, note: soon ? 'aankomst over' : 'komt nu aan', end: soon ? m.arriveAt : null });
+      if (soon && RECALL_KINDS.includes(m.kind)) a.act = { action: 'turnback', id: m.id, label: m.fought ? 'Terugkeren' : 'Terugroepen' };
+    }
+    out.push(a);
+  }
+  for (const sp of d.mySupport || []) {
+    out.push({ key: `s${sp.id}`, icon: 'team', tone: 'support', label: 'Bij een bondgenoot', dest: sp.host, note: 'verdedigt mee', units: sp.units, n: soldierCount(sp.units),
+      act: { action: 'recall', id: sp.id, label: 'Terugroepen' }, go: { what: 'town', x: sp.x, y: sp.y } });
+  }
+  if (d.myHill) {
+    out.push({ key: 'hill', icon: 'crown', tone: 'hill', label: 'Heuvelstad', dest: d.myHill.name, note: 'verdedigt mee', units: d.myHill.units, n: soldierCount(d.myHill.units),
+      act: { action: 'hillRecall', label: 'Terugroepen' }, go: { what: 'hill' } });
+  }
+  for (const g of live.field || []) {
+    const n = soldierCount(g.units);
+    if (!n) continue;
+    const moving = g.pending && now < g.t1;
+    const home = moving && g.order && g.order.type === 'home';
+    const f = g.fight ? ((live.terr && live.terr.fights) || []).find((x) => x.id === g.fight) : null;
+    const dest = home ? 'keert terug' : g.fight ? 'vecht' : moving ? 'onderweg' : 'wacht op een bevel';
+    out.push({ key: `g${g.id}`, icon: 'map', tone: 'field', label: 'In je gebied', dest, note: home ? 'thuis over' : moving ? 'aankomst over' : f ? 'gevecht nog' : '', units: g.units, n,
+      end: moving ? g.t1 : f ? f.end : null, act: home ? null : { action: 'fieldHome', id: g.id, label: g.fight ? 'Terugtrekken' : 'Naar huis' }, go: { what: 'field', id: g.id } });
+  }
+  return out;
+}
+
+// wanneer: 'aankomst over 12:34' (de tekst valt weg op een smalle strook, de tijd blijft)
+const awayWhen = (app, a) => (a.end ? `<span class="aw-note">${a.note} </span><span data-end="${a.end}">${fmtDuration(a.end - app.now())}</span>` : `<span class="aw-note">${a.note}</span>`);
+
+// de troepen van een leger als kleine figuurtjes met een getal (hooguit `max` soorten, de rest als +n)
+function unitChips(units, team, max = 3) {
+  const ks = ARMY_UNITS.filter((k) => units[k] > 0);
+  const rest = ks.slice(max).reduce((a, k) => a + units[k], 0);
+  return ks.slice(0, max).map((k) => `<span class="uc" title="${esc(UNITS[k].name)}"><img src="${unitThumb(k, team)}" alt="">${fmt(units[k])}</span>`).join('')
+    + (rest ? `<span class="uc more">+${fmt(rest)}</span>` : '');
+}
+
+const awayGo = (a) => Object.entries(a.go).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ');
+const awayBtn = (app, a, cls = 'small') => (a.act ? `<button class="btn ${cls}" data-action="${a.act.action}"${a.act.id != null ? ` data-id="${a.act.id}"` : ''} ${app.canAct ? '' : 'disabled'}>${icon('home')} ${a.act.label}</button>` : '');
+
+// kaartje in de strook Mijn leger: wat, waar, hoeveel, wanneer en de knop om het terug te halen
+function awayCardHtml(app, a, team) {
+  return `<div class="bcard away tone-${a.tone}" data-action="armyGo" ${awayGo(a)} title="${esc(`${a.label}: ${a.dest} · ${unitsText(a.units)}. Tik om te tonen waar.`)}">
+    <span class="aw-k">${icon(a.icon)}<span>${esc(a.label)}</span></span>
+    <span class="aw-d">${esc(a.dest)}</span>
+    <span class="aw-u"><b class="aw-n">${fmt(a.n)}</b>${unitChips(a.units, team)}</span>
+    <span class="aw-w">${awayWhen(app, a)}</span>
+    ${a.act ? awayBtn(app, a, 'tiny') : ''}
+  </div>`;
+}
+
 export function armyBarHtml(app, live) {
   const rows = armySummary(live, app.data);
   if (!rows.length) return `<div class="bb-note">${icon('swords')} Je hebt nog geen soldaten. Train ze in de kazerne, de schietbaan of de stal.</div>`;
   const team = app.data.team.color;
   const sum = (f) => rows.reduce((a, r) => a + r[f], 0);
-  const head = `<div class="bcard static wide army-sum"><span class="bn">${icon('swords')} Mijn leger</span><b class="bnum">${fmt(sum('total'))}</b>
-    <span class="where">${ARMY_WHERE.filter(([f]) => sum(f)).map(([f, l]) => `<span>${fmt(sum(f))} ${l}</span>`).join('')}</span></div>`;
-  return head + rows.map((r) => {
+  const away = awayArmies(app, live);
+  // bovenaan: thuis en weg als twee grote getallen (gebied en opleiding enkel als er iets is)
+  const stat = (cls, ic, n, l) => `<span class="as ${cls}">${icon(ic)}<b>${fmt(n)}</b>${l}</span>`;
+  const head = `<div class="bcard static wide army-sum"><span class="bn">${icon('swords')} Mijn leger <b class="as-total">${fmt(sum('total'))}</b></span>
+    <span class="as-grid">${stat('home', 'home', sum('home'), 'thuis')}${stat('away', 'flag', sum('away') + sum('field'), 'weg')}</span>
+    ${sum('field') || sum('train') ? `<span class="where">${[sum('field') && `waarvan ${fmt(sum('field'))} in je gebied`, sum('train') && `+${fmt(sum('train'))} in opleiding`].filter(Boolean).map((t) => `<span>${t}</span>`).join('')}</span>` : ''}</div>`;
+  const awayHtml = away.length ? `${away.map((a) => awayCardHtml(app, a, team)).join('')}<span class="bb-sep" aria-hidden="true"></span>` : '';
+  return head + awayHtml + rows.map((r) => {
     const parts = ARMY_WHERE.filter(([f]) => r[f]).map(([f, l]) => `${fmt(r[f])} ${l}`);
     const short = [r.home && `${fmt(r.home)} thuis`, r.field && `${fmt(r.field)} veld`, r.away && `${fmt(r.away)} weg`].filter(Boolean).join(' · ');
     return `<div class="bcard static unit" title="${esc(`${UNITS[r.k].name}: ${parts.join(', ')}`)}">
@@ -499,27 +574,31 @@ export function townOverviewHtml(app, live) {
   html += fieldCardHtml(app, live);
   html += queuesHtml(app, live);
 
+  // je leger: wie thuis is, en waar de rest zit (onderweg, bij een bondgenoot, in de heuvelstad, in je gebied) met een knop om
+  // het terug te halen (je troepen bij een bondgenoot en in de heuvelstad stonden vroeger bij 'Versterkingen')
   const units = ARMY_UNITS.filter((k) => live.units[k]);
-  html += `<div class="card"><h3>${icon('shield')} Leger thuis <span class="right">${units.reduce((s, k) => s + live.units[k], 0)} man</span></h3>`;
+  const homeN = units.reduce((s, k) => s + live.units[k], 0);
+  const gone = awayArmies(app, live);
+  const awayN = gone.reduce((s, a) => s + a.n, 0);
+  html += `<div class="card army-card"><h3>${icon('shield')} Leger <span class="right"><span class="ac-home">${fmt(homeN)} thuis</span>${awayN ? ` · <span class="ac-away">${fmt(awayN)} weg</span>` : ''}</span></h3>`;
   html += units.length ? `<div class="unitgrid">${units.map((k) => `<div class="ucell"><img src="${unitThumb(k, d.team.color)}" alt=""><b>${fmt(live.units[k])}</b>${UNITS[k].name}</div>`).join('')}</div>
     <div class="actions"><button class="btn small" data-action="dismissOpen" ${canAct ? '' : 'disabled'} title="Plaats maken in je bevolking">${icon('minus')} Troepen ontslaan</button></div>`
-    : '<p class="empty">Nog geen soldaten. Bouw een kazerne!</p>';
+    : `<p class="empty">${awayN ? 'Er zijn geen soldaten thuis.' : 'Nog geen soldaten. Bouw een kazerne!'}</p>`;
+  if (gone.length) {
+    html += `<div class="away-list"><div class="small muted">${icon('flag')} Niet thuis</div>${gone.map((a) => {
+      return `<div class="row small away-row tone-${a.tone}"><span class="aw-ic">${icon(a.icon)}</span>
+        <span class="grow"><span class="aw-h"><span><b>${esc(a.label)}</b> · ${esc(a.dest)}</span><b class="aw-n">${fmt(a.n)}</b></span>
+        <span class="muted">${unitsText(a.units)}</span>${a.note || a.end ? `<span class="aw-w">${awayWhen(app, a)}</span>` : ''}</span>
+        <span class="aw-btns"><button class="btn small" data-action="armyGo" ${awayGo(a)} title="Toon waar dit leger is">${icon('target')} Toon</button>${awayBtn(app, a)}</span></div>`;
+    }).join('')}</div>`;
+  }
   html += '</div>';
 
-  if (d.supportHere.length || d.mySupport.length || d.myHill) {
-    html += `<div class="card"><h3>${icon('team')} Versterkingen</h3>`;
+  if (d.supportHere.length) {
+    html += `<div class="card"><h3>${icon('team')} Versterking in je stad</h3>`;
     for (const s of d.supportHere) {
       html += `<div class="row small"><span class="grow">Van <b>${esc(s.player)}</b>: ${unitsText(s.units)}</span>
         <button class="btn small" data-action="recall" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugsturen</button></div>`;
-    }
-    for (const s of d.mySupport) {
-      html += `<div class="row small"><span class="grow">Bij <b>${esc(s.host)}</b>: ${unitsText(s.units)}</span>
-        <button class="btn small" data-action="recall" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugroepen</button></div>`;
-    }
-    // je troepen in de heuvelstad (Koning van de Heuvel): zelfde rij, terughalen via /hill/recall
-    if (d.myHill) {
-      html += `<div class="row small"><span class="grow">${icon('crown')} In <b>${esc(d.myHill.name)}</b>: ${unitsText(d.myHill.units)}</span>
-        <button class="btn small" data-action="hillRecall" ${canAct ? '' : 'disabled'}>Terugroepen</button></div>`;
     }
     html += '</div>';
   }
@@ -1738,7 +1817,12 @@ export function sendHtml(app, live, target, kind) {
     html += `<p class="small muted">${icon('hourglass')} Op ${esc(target.name)} komt hooguit om de ${HILL.attackGapMs / 60000} minuten een aanval aan. Is het moment van jouw leger
       al bezet, dan schuift het op naar het volgende vrije moment (je leger loopt dan trager). Win je en is het laatste leger verslagen, dan blijven je overlevenden in de stad en ben jij koning.</p>`;
   }
-  if (target.kind === 'hill' && kind === 'support') html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen.</p>`;
+  if (target.kind === 'hill' && kind === 'support') {
+    html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen.</p>`;
+    const g = hillGarrison(app);
+    html += `<p class="small hill-gar">${icon('team')} ${g.total != null ? `Nu in de stad: <b>${fmt(g.total)}</b> troepen${g.mine ? `, waarvan <b>${fmt(g.mine)}</b> van jou` : ''}.`
+      : g.mine ? `Van jou zitten er al <b>${fmt(g.mine)}</b> troepen in de stad.` : 'Je hebt nog geen troepen in de stad.'}${g.coming ? ` Nog <b>${fmt(g.coming)}</b> onderweg als versterking.` : ''}</p>`;
+  }
   if (target.betray) html += `<p class="req">${icon('swords')} <b>Verraad.</b> ${esc(target.player || 'Deze speler')} is je bondgenoot. Hij en je clan zien je leger aankomen${kind === 'attack' ? `, en de clan kan je ${CLAN.traitorMs / 86400000} dagen lang buitenzetten` : ''}.</p>`;
   if (kind === 'trade') {
     const L = bLevel(live, 'market');
@@ -1880,6 +1964,16 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     arrive = new Date(at);
   }
   let html = `<span>${icon('clock')} Reistijd <b>${fmtDuration(ms + queued)}</b></span><span>${icon('clock')} Aankomst <b>${arrive.toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>`;
+  // hoeveel troepen je stuurt (en bij versterking van de heuvelstad: hoeveel er daarna in de stad zitten)
+  if (kind !== 'trade') {
+    const n = soldierCount(units);
+    html += `<span>${icon('people')} Troepen <b>${fmt(n)}</b></span>`;
+    if (target.kind === 'hill' && kind === 'support') {
+      const g = hillGarrison(app);
+      html += g.total != null ? `<span>${icon('shield')} Daarna in de stad <b>${fmt(g.total + n)}</b>${g.mine + n ? ` (van jou ${fmt(g.mine + n)})` : ''}</span>`
+        : `<span>${icon('shield')} Daarna van jou in de stad <b>${fmt(g.mine + n)}</b></span>`;
+    }
+  }
   if (queued > 1000) html += `<span class="req">${icon('hourglass')} Wachtrij: ${fmtDuration(queued)} later dan normaal (een andere aanval komt eerder aan)</span>`;
   if (kind === 'attack') {
     const p = attackPower(units, bLevel(live, 'smithy'));
@@ -2532,6 +2626,22 @@ export function slotAfter(taken, natural, gap = HILL.attackGapMs) {
 }
 
 export const hillOf = (app) => (app.map && app.map.hill && app.map.hill.hill) || null;
+
+// hoeveel troepen er nu in de heuvelstad zitten: total = het hele garnizoen (enkel de clan van de koning ziet dat; anders null),
+// mine = die van jou (uit de peiling, verser dan de kaart)
+export function hillGarrison(app) {
+  const h = hillOf(app);
+  const d = app.data;
+  const myUnits = (d.myHill && (!h || d.myHill.id === h.id) ? d.myHill.units : null) || (h && h.mine) || null;
+  const mine = soldierCount(myUnits);
+  let total = null;
+  if (h && h.garrison) total = h.garrison.reduce((a, g) => a + (g.playerId === d.me.id ? 0 : soldierCount(g.units)), 0) + mine;
+  else if (h && !h.bot && !h.king) total = mine; // de stad staat leeg
+  // versterking van jou en je clan die er nog naartoe trekt
+  const coming = h ? (d.marches || []).filter((m) => m.kind === 'support' && m.status === 'out' && m.to.kind === 'hill' && m.to.id === h.id && m.ally && m.units)
+    .reduce((a, m) => a + soldierCount(m.units), 0) : 0;
+  return { total, mine, coming };
+}
 const teamOf = (app, id) => (app.map && app.map.teams.find((t) => t.id === id)) || null;
 const hrs = (ms) => {
   const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000);
@@ -2588,7 +2698,8 @@ export function hillPanelHtml(app, h) {
   }
   html += `<div class="card"><h3>${icon('hourglass')} Tijd per clan (deze ronde)</h3>${hillTimesHtml(app, h)}</div>`;
   if (mineClan && h.garrison) {
-    html += `<div class="card"><h3>${icon('team')} Garnizoen van je clan</h3>${h.garrison.map((g) => `<p class="small" style="margin:2px 0"><b>${esc(g.player)}</b>: ${unitsText(g.units)}</p>`).join('') || '<p class="small muted">Niemand.</p>'}</div>`;
+    const tot = h.garrison.reduce((a, g) => a + soldierCount(g.units), 0);
+    html += `<div class="card"><h3>${icon('team')} Garnizoen van je clan <span class="right">${fmt(tot)} troepen</span></h3>${h.garrison.map((g) => `<p class="small" style="margin:2px 0"><b>${esc(g.player)}</b> (${fmt(soldierCount(g.units))}): ${unitsText(g.units)}</p>`).join('') || '<p class="small muted">Niemand.</p>'}</div>`;
   }
   const future = (h.queue || []).filter((x) => x > now);
   if (future.length) html += `<p class="small muted">${icon('hourglass')} ${future.length} aanval${future.length > 1 ? 'len' : ''} op komst · volgende vrije aankomst ${clockTime(slotAfter(h.queue, now) - (app.offset || 0))}</p>`;

@@ -2109,6 +2109,34 @@ const actions = {
     if (!m) return;
     openSend({ kind: 'march', id: m.id, name: `${m.kind === 'scout' ? 'de verkenners' : 'het leger'} van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
   },
+  // een leger dat niet thuis is (tabblad Mijn leger, stadsoverzicht): de kaart erheen en het kiezen
+  async armyGo(el) {
+    const what = el.dataset.what;
+    if (what === 'field') {
+      if (app.view !== 'town') switchView('town');
+      actions.fieldPick(el);
+      return;
+    }
+    if (what === 'hill') { await actions.hillGo(el); return; }
+    closeModal();
+    if (app.view !== 'world') switchView('world');
+    if (!app.map) await loadMap();
+    if (what === 'march') {
+      const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
+      if (!m) return;
+      world.setMarches(app.data.marches);
+      const p = world.marchPos(m, app.now());
+      world.centerOnTile(Math.floor(p.gx), Math.floor(p.gy));
+      world.selected = { kind: 'march', obj: m };
+    } else {
+      const x = Number(el.dataset.x); const y = Number(el.dataset.y);
+      world.centerOnTile(x, y);
+      const t = app.map.towns.find((o) => o.x === x && o.y === y);
+      world.selected = t ? { kind: 'town', obj: t } : null;
+    }
+    renderPanel();
+    openPanelMobile(true);
+  },
   async turnback(el) {
     const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
     const ask = m && m.fought ? 'Je leger keert terug naar huis in plaats van verder te trekken naar de stad. Zeker?'
