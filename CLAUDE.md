@@ -606,8 +606,10 @@ Daarom:
   `boostHtml` = molen en gildehuis 'Werkt vanzelf' met de opbrengst per uur, de stad met en zonder het gebouw uitgerekend;
   in het bouwmenu krijgt een gebouw van een later tijdperk een label `agetag`, bv. 'Kroontijd'); `icons.js` — SVG-iconen (gebruik deze, geen emoji); `main.js` — spelverloop in de browser.
 - **Tabbladen onderaan de stad** (`#buildwrap`): Bouwen, Mijn leger, Bouwadvies (`app.bbTab`, onthouden; tijdens bouwen/muren
-  altijd Bouwen: `bbTabNow`). Zelfde strook (`#buildbar`), ander inhoud: `buildBarHtml`, `armyBarHtml` (`armySummary`: per soort
-  thuis / in je gebied / onderweg of bij een bondgenoot / in opleiding) en `adviceBarHtml` (bouwers + `upgradeAdvice`: wat in dit
+  altijd Bouwen: `bbTabNow`). Zelfde strook (`#buildbar`), ander inhoud: `buildBarHtml`, `armyBarHtml` (totaal met thuis/weg, dan
+  `awayArmies`: een kaartje per leger dat niet thuis is met de knop om het terug te halen (`turnback`, `recall`, `hillRecall`,
+  `fieldHome`) en tik = `armyGo` (tonen waar); daarna `armySummary`: per soort thuis / in je gebied / onderweg of bij een
+  bondgenoot / in opleiding; `awayArmies` vult ook de kaart Leger in het stadsoverzicht) en `adviceBarHtml` (bouwers + `upgradeAdvice`: wat in dit
   tijdperk nog verbeterd kan worden, per soort en niveau gebundeld, wat nu kan eerst; daarna `newBuildAdvice`: gebouwen die je in
   dit tijdperk mag zetten maar nog helemaal niet hebt, bv. het havenhuis, label 'nieuw', tik = `place` zoals in het bouwmenu;
   `adviceReady` = getal op het tabblad, beide samen).

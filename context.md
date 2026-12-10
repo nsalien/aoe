@@ -1125,7 +1125,8 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     kunnen ze niet zien in hun spel dat ze die versterking gestuurd hebben en kunnen ze die ook niet terugtrekken; bij de dorpen
     van echte spelers wel"). De server stuurde `myHill` al in `/state` en `/hill/recall` bestond, maar de browser gebruikte `myHill`
     nergens: enkel het paneel van de heuvelstad op de wereldkaart toonde de troepen (uit `/map`, tot 40 s oud). Nu:
-    - Stadsoverzicht, kaart **Versterkingen**: rij "In De Kroonheuvel: …" met **Terugroepen** (`hillRecall`), net als bij een bondgenoot.
+    - Stadsoverzicht, kaart **Versterkingen**: rij "In De Kroonheuvel: …" met **Terugroepen** (`hillRecall`), net als bij een bondgenoot
+      (sinds punt 112 in de kaart **Leger**, lijst 'Niet thuis', en in het tabblad Mijn leger).
     - Tabblad **Mijn leger** (`armySummary`) telt ze als 'onderweg of elders'; `awayNobles` telt ze mee.
     - Paneel van de heuvelstad: neemt `myHill` uit de peiling (verser dan de kaart) en toont de knop ook als de kaart nog een
       andere koning toont. Tests in `tests/hill.test.js` (zien in `/state` en `/map`, terughalen, thuis) en `tests/game.test.js`.
@@ -1380,6 +1381,28 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       2–3, of haar leger nu thuis is of niet (de 9 u rust na een aanval van een bot blijft de grens). Bots vallen elkaar wat vaker aan.
     - Tests: `feelsStrong`/`seenScore`, twee keer dezelfde wereld met hetzelfde toeval (leger thuis of weg) = exact dezelfde aanvallen,
       ook een aanval als ze zouden verliezen. Nieuwsartikel nr. 42.
+
+112. **Mijn leger: thuis/weg en terugroepen vanuit het overzicht** (gevraagd 10/12: "Maak het overzicht duidelijker als je troepen hebt,
+    hoeveel er thuis zijn, hoeveel er weg zijn. Idealiter kan je troepen terugtrekken via de interface van je leger. Nu is het altijd
+    zoeken om je leger terug te trekken." en "Toon als je versterking stuurt in king of the hill ook het totaal aantal troepen.").
+    De server had alles al (`/march/turnback`, `/recall`, `/hill/recall`, veldbevel `home`); de knoppen zaten verspreid (wereldkaart,
+    kaart Versterkingen, paneel van de heuvelstad, 'Op pad in je gebied').
+    - `awayArmies(app, live)` in `ui.js`: één rij per leger dat niet thuis is (eigen marsen met troepen, gesorteerd op aankomst;
+      `mySupport`; `myHill`; groepen met soldaten in `live.field`), met `label`/`dest`/`n`/`note`/`end`, `act` (de knop: `turnback`,
+      `recall`, `hillRecall`, `fieldHome`; null op de terugweg, in een veldslag of al aangekomen) en `go` (actie `armyGo` in `main.js`:
+      mars = wereldkaart op de huidige plek + paneel van de mars; bondgenoot = zijn stad; heuvelstad = `hillGo`; gebied = `fieldPick`).
+    - Tabblad **Mijn leger**: kaartje 'Mijn leger' met het totaal en twee grote getallen **thuis** (groen) en **weg** (oranje; weg = onderweg,
+      elders én in je gebied), dan een kaartje per leger (`.bcard.away`, kleur per soort: soort, bestemming, aantal, figuurtjes per soort,
+      aftelling, knop), dan de soorten zoals vroeger. Liggend: aftelling zonder tekst, knop over de volle breedte.
+    - Stadsoverzicht: kaart **Leger** (vroeger 'Leger thuis') met 'x thuis · y weg' en de lijst 'Niet thuis' (knoppen Toon en Terugroepen).
+      Je eigen troepen bij een bondgenoot en in de heuvelstad staan daar (niet meer bij 'Versterkingen'); die kaart heet nu
+      **Versterking in je stad** en toont enkel troepen van anderen bij jou.
+    - Verstuurvenster: onderaan altijd **Troepen n** (aanval, verkenning, versterking). Versterking naar de heuvelstad: 'Nu in de stad: x
+      troepen, waarvan y van jou. Nog z onderweg als versterking.' en 'Daarna in de stad …' (`hillGarrison`: garnizoen uit `/map`, je
+      eigen deel uit `myHill`; enkel de clan van de koning ziet het garnizoen, anders enkel je eigen troepen). Garnizoen van je clan in
+      het paneel van de heuvelstad: totaal en aantal per speler.
+    - Tests: `waar is je leger…` en `versterking naar de heuvelstad…` in `tests/game.test.js`. Nagekeken in de browser op pc, gsm en
+      liggend (terugroepen van aanval, versterking, heuvelstad en groep; tik op een kaartje; versturen naar de heuvelstad). Nieuwsartikel nr. 43.
 
 ## 8. Bekende beperkingen en ideeën
 
