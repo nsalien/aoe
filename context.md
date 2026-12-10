@@ -35,6 +35,8 @@ vriendengroep. Live op https://rijken-van-de-vallei.pages.dev (Cloudflare Pages 
   troepen, geen lag) en dat bediening **zoals in AoE** werkt.
 - Hij speelt met vrienden: balans moet leuk zijn, barbarenkampen rond je stad moeten **vrij makkelijk** zijn.
 - Hij verwacht dat alles meteen live staat na de wijziging (push = live, zie §4).
+- **Bots spelen eerlijk** (10/12): ze weten niet wat er in een andere stad staat (vooral niet of het leger thuis is) en vallen aan
+  op een willekeurig moment waarop ze zich zelf sterk voelen, niet enkel als ze berekenen dat ze winnen.
 
 ## 3. Spelregels en balans (huidige stand)
 
@@ -227,7 +229,8 @@ registratie; oude spelers kregen een vast willekeurig volk.
 **Computerspelers (bots)** (gevraagd: "bots die als echte spelers hun stad uitbouwen en je na je 24 uur vrede aanvallen,
 in eigen clans die samenwerken"): standaard 4 bots in clans van 2 (beheer: aantal 0–12 en niveau makkelijk/normaal/sterk).
 Ze bouwen hun stad uit zoals een actieve speler (± tijdperk 2 na 1 dag, 3 na 2,5 dagen), zetten een muur met 4 poorten en
-torens, trainen een leger, plunderen roverskampen en vallen spelers aan zodra hun vrede voorbij is en ze denken te winnen
+torens, trainen een leger, plunderen roverskampen en vallen spelers aan zodra hun vrede voorbij is, op een willekeurig moment
+als ze zelf een groot leger thuis hebben; wat er in jouw stad staat, weten ze niet (sinds 10/12, zie §7 nr. 111)
 (normaal: per bot hooguit om de ±6 uur, en elke stad krijgt ±9 speluren rust na een aanval van een bot; een clan valt soms
 samen aan). Clanleden sturen elkaar versterking bij een aanval en grondstoffen als iemand spaart voor een nieuw tijdperk.
 Op de kaart, bij een stad en in de ranglijst staat "computer" met hun sterkte. **Balans** (gevraagd: "bots te sterk; zorg voor een
@@ -238,8 +241,7 @@ opbrengst). Vanaf het vierde tijdperk bouwen ze een monument (en kopen daarvoor 
 Bots vallen geen veel zwakkere speler aan (< 45% van hun score), tenzij uit wraak. Een speler die stopt, laten ze met rust.
 **Doelwit en clanaanvallen** (gevraagd: "bots vallen echte spelers aan na hun 24 u; niet wie dubbel zo sterk is, eerder wie
 gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten verschil"): alleen tegen 0,45–1,5× hun score
-(liefst rond 1), samen tot 1,9×. Tegen wie minstens 0,8× zo sterk is (of als het alleen niet lukt maar samen wel) valt de
-clan in golven aan: elke bot één leger, telkens 10 speelminuten na elkaar. Sinds de cron-worker draait, komt er ook elke
+(liefst rond 1; de score zonder leger), samen tot 1,9×. Tegen wie minstens 0,8× zo sterk is valt de clan in golven aan: elke bot één leger, telkens 10 speelminuten na elkaar. Sinds de cron-worker draait, komt er ook elke
 minuut een bot aan de beurt als niemand online is.
 
 **Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u,
@@ -1365,6 +1367,19 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       ranglijst op de gsm (donkere balk, kolom Burcht valt weg onder 520 px), leeg rapportenvenster. Gemeten: een slag-tik kost
       warm tot ±1,5 ms (Node), een inhaalbeurt van 30 tikken (`FB.maxTicksPerCall`) tot ±45-50 ms CPU, `createBattle` koud ±30 ms:
       ruim boven de 10 ms van het gratis plan (zie §8). Nieuwsartikel nr. 41.
+
+111. **Bots weten niet of je leger thuis is** (gevraagd 10/12: "Bots horen niet te weten of ons leger er is of niet achterliggend.
+    En dus niet enkel aanvallen als ze op 'winst' berekenen. Moet random zijn op een moment dat ze zich sterk voelen met veel leger").
+    - Oorzaak: een bot speelde elk gevecht vooraf na tegen de troepen die op dat moment in de stad stonden (`simWaves` met `ts.units`)
+      en viel enkel aan als hij won. Troepen op mars of in het eigen gebied tellen niet: zodra je leger vertrok, was je stad 'te
+      winnen' en koos een wachtende bot je binnen enkele minuten. Met het leger thuis vielen ze nooit aan.
+    - Nu (`military` stap 4 in `bots.js`): `feelsStrong` (eigen leger thuis ≥ 80% van `s.bot.armyGoal`) → willekeurig moment
+      0,25–2 speluren later (`s.bot.attAt`) → doelwit bij toeval naar gewicht tussen steden van 0,45–1,5× zijn `seenScore` (score
+      zonder leger). Geen buit (`ts.res`) meer in de keuze. Een clanlid sluit aan bij een golf zonder na te rekenen.
+    - Proef (2 speldagen, 4 bots, Anna even groot, legers komen terug): vroeger 4 aanvallen op Anna zonder leger thuis en 0 met; nu
+      2–3, of haar leger nu thuis is of niet (de 9 u rust na een aanval van een bot blijft de grens). Bots vallen elkaar wat vaker aan.
+    - Tests: `feelsStrong`/`seenScore`, twee keer dezelfde wereld met hetzelfde toeval (leger thuis of weg) = exact dezelfde aanvallen,
+      ook een aanval als ze zouden verliezen. Nieuwsartikel nr. 42.
 
 ## 8. Bekende beperkingen en ideeën
 
