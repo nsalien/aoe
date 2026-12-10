@@ -13,6 +13,36 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 43,
+    at: '2026-12-10T12:30:00+01:00',
+    tag: 'Leger',
+    icon: 'flag',
+    title: 'Je leger in één oogopslag, en meteen terugroepen',
+    intro: 'Het tabblad <b>Mijn leger</b> toont nu duidelijk hoeveel troepen thuis zijn en hoeveel er weg zijn, en vooral wáár ze zitten. '
+      + 'Bij elk leger dat weg is staat een knop om het terug te halen: geen gezoek meer op de wereldkaart.',
+    body: [
+      {
+        h: 'Thuis en weg', icon: 'home',
+        p: 'Links in het tabblad Mijn leger staan twee grote getallen: in het groen wie <b>thuis</b> is, in het oranje wie <b>weg</b> is. '
+          + 'Ook het stadsoverzicht toont het meteen bij de kaart <b>Leger</b>.',
+      },
+      {
+        h: 'Waar zitten ze?', icon: 'flag',
+        p: ['Na het totaal volgt een kaartje per leger dat niet thuis is: een aanval of verkenning onderweg, versterking bij een '
+          + 'clanlid, je troepen in de heuvelstad, een groep soldaten in je eigen gebied en legers op de terugweg. Op elk kaartje zie '
+          + 'je hoeveel soldaten het zijn, welke soorten en wanneer ze aankomen of thuis zijn.',
+        'Met de knop <b>Terugroepen</b> (of <b>Naar huis</b> in je gebied) haal je dat leger meteen terug. Tik je op de rest van het '
+          + 'kaartje, dan toont het spel waar het leger nu is.'],
+      },
+      {
+        h: 'Versterking naar de heuvelstad', icon: 'crown',
+        p: 'Stuur je troepen naar de heuvelstad van je clan, dan zie je nu hoeveel troepen er al in de stad zitten (en hoeveel er van jou zijn), '
+          + 'hoeveel versterking er nog onderweg is, hoeveel troepen je zelf stuurt en hoeveel er daarna in de stad zitten. '
+          + 'Ook bij een aanval of verkenning zie je onderaan hoeveel troepen je stuurt.',
+      },
+    ],
+  },
+  {
     id: 42,
     at: '2026-12-10T12:00:00+01:00',
     tag: 'Computerspelers',
