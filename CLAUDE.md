@@ -358,12 +358,18 @@ Daarom:
   Een bot haalt gemiste tijd in stappen in (30–90 min, hooguit 3 per beurt) met telkens een beslissing van het brein
   (`functions/lib/botbrain.js`, puur, gebruikt de gewone acties uit `sim.js`: dorpelingen, huizen, werkplekken, tijdperken,
   muurring op ring 1 met 4 poorten, torens, leger). Pas als hij bij is, beslist hij over zijn leger (`military`): versterking naar
-  een clanlid dat aangevallen wordt (en terughalen), karavanen naar een clanlid dat spaart, spelers aanvallen na hun vrede als
-  `resolveBattle` voorspelt dat hij wint (wachttijd per doelwit voor alle bots `prey:<stad>`), anders roverskampen.
+  een clanlid dat aangevallen wordt (en terughalen), karavanen naar een clanlid dat spaart, spelers aanvallen na hun vrede
+  (wachttijd per doelwit voor alle bots `prey:<stad>`), anders roverskampen.
+  **Bots weten niet wat er in een andere stad staat** (gevraagd: "bots horen niet te weten of ons leger er is"): geen
+  `resolveBattle` tegen de echte troepen van een stad, geen buit uit de opslag. Ze vergelijken enkel `seenScore` (de score zonder
+  leger: gebouwen, onderzoek, dorpelingen). **Wanneer**: als hij zich sterk voelt (`feelsStrong`: `BOT_WAR.strong` × het leger dat het
+  brein wil, `s.bot.armyGoal` uit `botEconomy`, staat thuis) en zijn wachttijd (`nextAtt`) voorbij is, kiest hij een willekeurig moment
+  `BOT_WAR.wait` speluren later (`s.bot.attAt`); voelt hij zich intussen niet meer sterk, dan wacht hij opnieuw. Ondertussen geen
+  roverskampen. **Wie**: bij toeval naar gewicht (`pickWeighted`: `near`, afstand, een bot `botTarget` × minder, wraak/heer/relikwie
+  meer). Toeval = `rand` (tests: `setBotRandom`). Hij kan dus ook verliezen. Roverskampen en de heuvelstad rekent hij wel nog door.
   **Doelwit en golven** (`BOT_WAR`): enkel steden met 0,45–1,5× zijn score (`minRatio`/`soloMax`, liefst rond 1: `near`); samen met
-  de clan tot 1,9× (`waveMax`). Vanaf 0,8× (`waveFrom`), of als hij het alleen niet haalt maar de clan samen wel (`simWaves`: golven
-  na elkaar), start hij een **clanaanval**: `config` `clan:<team>` = `{ t, wave, until, waves: [{ p, at, u }] }`. De andere bots
-  sluiten bij hun volgende beurt aan (stap 4a in `military`, ook voor hun eigen wachttijd) en komen `step` (10 speelminuten) na de
+  de clan tot 1,9× (`waveMax`). Vanaf 0,8× (`waveFrom`, als er clanleden met een leger zijn) start hij een **clanaanval**: `config` `clan:<team>` = `{ t, wave, until, waves: [{ p, at, u }] }`. De andere bots
+  sluiten bij hun volgende beurt aan als ze genoeg leger hebben (stap 4a in `military`, ook voor hun eigen wachttijd) en komen `step` (10 speelminuten) na de
   vorige golf aan: ze vertrekken meteen en lopen trager (`dur = at - now`). De eerste golf wacht zo lang dat verre clanleden dat
   halen (`gather`). Aansluiten = `UPDATE config ... WHERE v = <oud>` (nooit dubbel). Een lopende clanaanval wordt niet overschreven. Zijn geheugen staat in `towns.state.bot`. `ensureBots` maakt/verwijdert bots (± om de 10 min).
   **Balans met de echte spelers**: elke bot heeft een sterkte (`bot.tier`: zwak, gemiddeld, sterk; vaste mix `TIER_ORDER`, ook binnen
