@@ -415,7 +415,9 @@ export function botEconomy(s, speed = 1, opt = {}) {
   const w = assign(s, goal);
   // boven zijn doelscore rust hij: niet verder bouwen, enkel zijn leger op peil houden
   if (opt.rest) {
-    trainArmy(s, s.t, speed, out, Math.round(vill * L.army * style.army * (opt.peace ? 0.4 : 1) * (opt.threat ? 1.3 : 1)), opt);
+    const target = Math.round(vill * L.army * style.army * (opt.peace ? 0.4 : 1) * (opt.threat ? 1.3 : 1));
+    if (s.bot) s.bot.armyGoal = target;
+    trainArmy(s, s.t, speed, out, target, opt);
     return out;
   }
 
@@ -469,6 +471,8 @@ export function botEconomy(s, speed = 1, opt = {}) {
 
   // 8. leger (tijdens het sparen een kleiner leger)
   const target = Math.round(vill * L.army * style.army * (opt.peace ? 0.4 : 1) * (opt.threat ? 1.3 : saving && a < 3 ? 0.6 : 1));
+  // onthouden (in bevolking): zo weet hij in bots.js of hij zich sterk voelt (feelsStrong)
+  if (s.bot) s.bot.armyGoal = target;
   trainArmy(s, s.t, speed, out, target, opt);
 
   // 9. de rest: nieuwe gebouwen van elk tijdperk, onderzoek en verbeteren wat er al staat. Tijdens het sparen enkel met
