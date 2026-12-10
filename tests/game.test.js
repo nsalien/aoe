@@ -2284,10 +2284,13 @@ test('tabblad Mijn leger: soldaten per soort, thuis, in het veld, onderweg, elde
   s.units = { spear: 5, archer: 2 };
   s.field = [{ id: 1, units: { spear: 3 } }, { id: 2, units: { villager: 4 } }];
   s.queues = { barracks: [{ unit: 'spear', n: 4, done: 1 }], tc: [{ unit: 'villager', n: 2, done: 0 }] };
+  const to = { kind: 'camp', id: 4, name: 'Roverskamp', x: 3, y: 3 };
   const data = {
     team: { color: '#c0392b' },
-    marches: [{ own: true, units: { archer: 6 } }, { own: false, units: { spear: 50 } }, { own: true, units: null }],
-    mySupport: [{ units: { knight: 2 } }],
+    marches: [{ id: 7, kind: 'attack', status: 'out', own: true, units: { archer: 6 }, to, departAt: 0, arriveAt: 5000 },
+      { id: 8, kind: 'attack', status: 'out', own: false, units: { spear: 50 }, to, departAt: 0, arriveAt: 5000 },
+      { id: 9, kind: 'trade', status: 'out', own: true, units: null, to, departAt: 0, arriveAt: 5000 }],
+    mySupport: [{ id: 3, host: 'Burcht Bram', x: 1, y: 1, units: { knight: 2 } }],
     myHill: { id: 1, name: 'De Kroonheuvel', units: { archer: 3 } },
   };
   const rows = armySummary(s, data);
@@ -2297,10 +2300,89 @@ test('tabblad Mijn leger: soldaten per soort, thuis, in het veld, onderweg, elde
   const archer = rows.find((r) => r.k === 'archer');
   assert.deepEqual([archer.home, archer.away, archer.total], [2, 9, 11], 'enkel eigen marsen, plus wie in de heuvelstad staat');
   assert.equal(rows.find((r) => r.k === 'knight').away, 2, 'gestationeerd bij een bondgenoot');
-  const h = armyBarHtml({ data }, s);
+  const app = { data, now: () => 1000, canAct: true };
+  const h = armyBarHtml(app, s);
   assert.match(h, />21</, 'totaal 8 + 11 + 2');
+  assert.match(h, /<b>7<\/b>thuis/, 'thuis: 5 speer + 2 boog');
+  assert.match(h, /<b>14<\/b>weg/, 'weg: 3 in het veld + 6 onderweg + 2 bij een bondgenoot + 3 in de heuvelstad');
   assert.doesNotMatch(h, /NaN|undefined/);
-  assert.match(armyBarHtml({ data: { team: {}, marches: [] } }, newTownState(0, 'greek')), /nog geen soldaten/);
+  assert.match(armyBarHtml({ data: { team: {}, marches: [] }, now: () => 0 }, newTownState(0, 'greek')), /nog geen soldaten/);
+});
+
+test('waar is je leger: elk leger dat niet thuis is, met de knop om het terug te halen', async () => {
+  const { awayArmies, armyBarHtml, townOverviewHtml } = await import('../public/js/ui.js');
+  const s = newTownState(0, 'greek');
+  s.units = { spear: 4 };
+  s.field = [{ id: 1, units: { spear: 3 } }, { id: 2, units: { villager: 4 } }, { id: 5, units: { archer: 2 }, pending: true, order: { type: 'home' }, t1: 9000 }];
+  const now = 1000;
+  const camp = { kind: 'camp', id: 4, name: 'Roverskamp', x: 3, y: 3 };
+  const m = (id, kind, status, units, extra = {}) => ({ id, kind, status, own: true, units, to: camp, departAt: 0, arriveAt: 5000, ...extra });
+  const data = {
+    team: { color: '#c0392b' },
+    marches: [
+      m(1, 'attack', 'out', { sword: 10, rider: 6 }),
+      m(2, 'attack', 'back', { sword: 4 }, { arriveAt: 3000 }),
+      m(3, 'attack', 'battle', { spear: 2 }),
+      m(4, 'scout', 'out', { scout: 2 }, { arriveAt: 500 }), // al aangekomen: niet meer terug te roepen
+      m(6, 'trade', 'out', {}), // karavaan: geen troepen
+      { ...m(7, 'attack', 'out', { spear: 50 }), own: false }, // van een clanlid
+      m(8, 'intercept', 'out', { knight: 3 }, { to: { kind: 'march', id: 99, name: 'Open veld', x: 2, y: 2 }, fought: 0 }),
+    ],
+    mySupport: [{ id: 3, host: 'Burcht Bram', x: 1, y: 1, units: { knight: 2 } }],
+    myHill: { id: 1, name: 'De Kroonheuvel', units: { archer: 3 } },
+  };
+  const app = { data, now: () => now, canAct: true };
+  const list = awayArmies(app, s);
+  const by = Object.fromEntries(list.map((a) => [a.key, a]));
+  assert.deepEqual(list.map((a) => a.key), ['m4', 'm2', 'm1', 'm3', 'm8', 's3', 'hill', 'g1', 'g5'], 'marsen op aankomst, dan bondgenoot, heuvelstad, gebied (geen karavaan, geen dorpelingen, geen leger van een ander)');
+  assert.deepEqual([by.m1.n, by.m1.act.action, by.m1.act.id, by.m1.dest], [16, 'turnback', 1, 'Roverskamp']);
+  assert.equal(by.m2.act, null, 'al op de terugweg');
+  assert.equal(by.m2.label, 'Op de terugweg');
+  assert.equal(by.m3.act, null, 'midden in een veldslag');
+  assert.equal(by.m4.act, null, 'al aangekomen');
+  assert.deepEqual([by.m8.dest, by.m8.act.action], ['open veld', 'turnback'], 'tegemoet gaan kan je terugroepen');
+  assert.deepEqual([by.s3.act.action, by.s3.act.id, by.s3.dest], ['recall', 3, 'Burcht Bram']);
+  assert.deepEqual([by.hill.act.action, by.hill.n], ['hillRecall', 3]);
+  assert.deepEqual([by.g1.act.action, by.g1.act.id, by.g1.act.label], ['fieldHome', 1, 'Naar huis']);
+  assert.equal(by.g5.act, null, 'keert al terug naar huis');
+  const bar = armyBarHtml(app, s);
+  for (const [act, id] of [['turnback', 1], ['recall', 3], ['fieldHome', 1]]) assert.match(bar, new RegExp(`data-action="${act}" data-id="${id}"`));
+  assert.match(bar, /data-action="hillRecall"/);
+  assert.match(bar, /data-action="armyGo" data-what="march" data-id="1"/, 'tik op het kaartje = tonen waar');
+  assert.doesNotMatch(bar, /NaN|undefined/);
+  // stadsoverzicht: kaart Leger met thuis en weg en dezelfde knoppen (niet meer bij 'Versterkingen')
+  const ov = townOverviewHtml({ ...app, data: { ...data, town: { name: 'Burcht', x: 0, y: 0 }, world: { speed: 1 }, supportHere: [] } }, s);
+  assert.match(ov, /4 thuis<\/span> · <span class="ac-away">37 weg/);
+  assert.match(ov, /data-action="recall" data-id="3"/);
+  assert.match(ov, /data-action="hillRecall"/);
+  assert.doesNotMatch(ov, /Versterking in je stad/, 'geen versterking van anderen: geen kaart');
+  assert.doesNotMatch(ov, /NaN|undefined/);
+});
+
+test('versterking naar de heuvelstad: hoeveel troepen je stuurt en hoeveel er dan in de stad zitten', async () => {
+  const { sendHtml, sendSummaryHtml, hillGarrison } = await import('../public/js/ui.js');
+  const live = newTownState(0, 'greek');
+  live.units = { spear: 20, archer: 10 };
+  const hill = { id: 1, name: 'De Kroonheuvel', x: 5, y: 5, bot: false, king: { id: 2 }, queue: [],
+    garrison: [{ player: 'Bram', playerId: 2, units: { spear: 30, archer: 20 } }, { player: 'Arend', playerId: 1, units: { spear: 2 } }] };
+  const data = {
+    town: { id: 1, x: 0, y: 0 }, me: { id: 1, peaceEnd: 0 }, world: { speed: 1 }, team: { color: '#c0392b' },
+    myHill: { id: 1, name: 'De Kroonheuvel', units: { spear: 4 } }, // verser dan de kaart (die zegt nog 2)
+    marches: [{ id: 5, kind: 'support', status: 'out', ally: true, own: false, units: { archer: 7 }, to: { kind: 'hill', id: 1 } }],
+  };
+  const app = { now: () => 0, live, data, map: { hill: { hill } } };
+  assert.deepEqual(hillGarrison(app), { total: 54, mine: 4, coming: 7 });
+  const target = { kind: 'hill', id: 1, name: 'De Kroonheuvel', x: 5, y: 5 };
+  const html = sendHtml(app, live, target, 'support');
+  assert.match(html, /Nu in de stad: <b>54<\/b> troepen, waarvan <b>4<\/b> van jou\. Nog <b>7<\/b> onderweg/);
+  const sum = sendSummaryHtml(app, live, target, 'support', { spear: 10, archer: 5 }, {});
+  assert.match(sum, /Troepen <b>15<\/b>/);
+  assert.match(sum, /Daarna in de stad <b>69<\/b> \(van jou 19\)/);
+  // geen clan van de koning: het garnizoen is onbekend, enkel je eigen troepen
+  hill.garrison = null;
+  assert.match(sendSummaryHtml(app, live, target, 'support', { spear: 10 }, {}), /Daarna van jou in de stad <b>14<\/b>/);
+  // ook bij een gewone aanval zie je hoeveel troepen je stuurt
+  assert.match(sendSummaryHtml(app, live, { kind: 'camp', id: 3, x: 2, y: 2 }, 'attack', { spear: 3, archer: 2 }, {}), /Troepen <b>5<\/b>/);
 });
 
 test('tabblad Bouwadvies: wat nog verbeterd kan worden, gebundeld per soort en niveau, wat nu kan eerst', async () => {

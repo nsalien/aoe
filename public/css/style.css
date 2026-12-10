@@ -283,6 +283,40 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .bcard.locked.later { filter: none; opacity: 1; background: linear-gradient(#e9e1cf, #cfc2a4); }
 .bcard.locked.later > :not(.agetag) { filter: grayscale(0.8); opacity: 0.55; }
 .bcard .cnt.agetag { z-index: 2; top: 2px; right: 3px; color: #fff3d0; background: #6b4a22; border-radius: 6px; padding: 0 5px; line-height: 14px; font-size: 9.5px; }
+/* Mijn leger: totaal met thuis en weg als twee duidelijke getallen */
+.bcard.army-sum { justify-items: start; gap: 3px; }
+.bcard.army-sum .bn { font-size: 12px; }
+.bcard.army-sum .as-total { font-size: 15px; margin-left: 2px; color: #3b2a14; font-variant-numeric: tabular-nums; }
+.bcard.army-sum .where { text-align: left; }
+.as-grid { display: grid; gap: 2px; }
+.as-grid .as { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink2); font-weight: 600; }
+.as-grid .as b { font-size: 19px; line-height: 1.05; min-width: 1.6em; font-variant-numeric: tabular-nums; }
+.as-grid .as .ic { width: 15px; height: 15px; }
+.as-grid .as.home b, .as-grid .as.home .ic { color: #2f7a2a; }
+.as-grid .as.away b, .as-grid .as.away .ic { color: #a3501c; }
+/* een leger dat niet thuis is: waar, hoeveel, wanneer en de knop om het terug te halen */
+.bcard.away {
+  --tone: #8b6a3a; width: 156px; justify-items: stretch; align-content: space-between; gap: 2px; padding: 5px 7px 6px 9px;
+  border-left: 4px solid var(--tone); cursor: pointer; text-align: left;
+}
+.bcard.away.tone-attack, .bcard.away.tone-fight { --tone: #b0322a; }
+.bcard.away.tone-scout { --tone: #3d6f99; }
+.bcard.away.tone-support, .bcard.away.tone-intercept { --tone: #3f8f3c; }
+.bcard.away.tone-hill { --tone: #c99a1c; }
+.bcard.away.tone-field { --tone: #6c8a2e; }
+.bcard.away.tone-back { --tone: #7a7060; background: var(--noise), linear-gradient(#efe6d0, #d9c9a3); }
+.bcard.away .aw-k { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 10px; font-weight: 700; line-height: 1.15; color: var(--tone); text-transform: uppercase; letter-spacing: 0.02em; }
+.bcard.away .aw-k .ic { width: 14px; height: 14px; flex: none; }
+.bcard.away .aw-k > span, .bcard.away .aw-d { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bcard.away .aw-d { font-size: 12px; font-weight: 700; line-height: 1.15; }
+.bcard.away .aw-u { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+.bcard.away .aw-n { font-size: 19px; line-height: 1.05; color: #3b2a14; font-variant-numeric: tabular-nums; }
+.bcard.away .uc { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bcard.away .uc img { width: 22px; height: 22px; margin-right: -1px; }
+.bcard.away .uc.more { font-weight: 600; }
+.bcard.away .aw-w { font-size: 10px; line-height: 1.2; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bcard.away .aw-w span { font-weight: 700; font-variant-numeric: tabular-nums; color: #3b2a14; }
+.bcard.away .btn { justify-content: center; }
 
 /* ---------- zijpaneel ---------- */
 .panel {
@@ -343,6 +377,29 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .ucell { display: grid; justify-items: center; background: rgba(139, 106, 58, 0.1); border-radius: 8px; padding: 4px; font-size: 11px; font-weight: 600; }
 .ucell img { width: 36px; height: 36px; }
 .ucell b { font-size: 14px; font-variant-numeric: tabular-nums; }
+/* kaart Leger in het stadsoverzicht: thuis en weg, en waar de rest zit */
+.army-card h3 .ac-home { color: #2f7a2a; }
+.army-card h3 .ac-away { color: #a3501c; }
+.away-list { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(139, 106, 58, 0.5); display: grid; gap: 5px; }
+.away-list > .small { display: flex; align-items: center; gap: 4px; }
+.away-list > .small .ic { width: 13px; height: 13px; }
+.away-row { --tone: #8b6a3a; gap: 6px; padding: 4px 6px; border-left: 3px solid var(--tone); background: rgba(139, 106, 58, 0.08); border-radius: 6px; }
+.away-row.tone-attack, .away-row.tone-fight { --tone: #b0322a; }
+.away-row.tone-scout { --tone: #3d6f99; }
+.away-row.tone-support, .away-row.tone-intercept { --tone: #3f8f3c; }
+.away-row.tone-hill { --tone: #c99a1c; }
+.away-row.tone-field { --tone: #6c8a2e; }
+.away-row.tone-back { --tone: #8a8070; }
+.away-row .aw-ic { display: grid; place-items: center; color: var(--tone); }
+.away-row .aw-ic .ic { width: 18px; height: 18px; }
+.away-row { flex-wrap: wrap; align-items: flex-start; }
+.away-row .aw-ic { padding-top: 1px; }
+.away-row .grow { min-width: 0; flex: 1 1 0; display: grid; gap: 1px; }
+.away-row .aw-h { display: flex; align-items: baseline; gap: 6px; }
+.away-row .aw-h > span { flex: 1; min-width: 0; }
+.away-row .aw-n { font-size: 15px; line-height: 1; font-variant-numeric: tabular-nums; color: #3b2a14; }
+.away-row [data-end] { font-weight: 700; font-variant-numeric: tabular-nums; }
+.away-row .aw-btns { flex: 1 1 100%; display: flex; justify-content: flex-end; gap: 6px; }
 .urow { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 8px 0; border-top: 1px dashed #d3bb8a; }
 .urow:first-of-type { border-top: 0; }
 .urow img { width: 44px; height: 44px; }
@@ -556,6 +613,24 @@ body.in-battle .chat-pill { display: none; }
   .bcard .where, .bcard .lv, .bcard.job .t { font-size: 8.5px; }
   .bcard.wide { min-width: 84px; padding: 3px 6px; }
   .bcard.job .bar { height: 4px; }
+  .bcard.army-sum { gap: 1px; }
+  .bcard.army-sum .bn { font-size: 10px; }
+  .bcard.army-sum .as-total { font-size: 12px; }
+  .as-grid { gap: 0; }
+  .as-grid .as { font-size: 9.5px; gap: 3px; }
+  .as-grid .as b { font-size: 15px; }
+  .as-grid .as .ic { width: 12px; height: 12px; }
+  .bcard.away { width: 118px; padding: 3px 5px 4px 6px; gap: 1px; border-left-width: 3px; }
+  .bcard.away .aw-k { font-size: 8px; gap: 2px; }
+  .bcard.away .aw-k .ic { width: 11px; height: 11px; }
+  .bcard.away .aw-d { font-size: 10px; }
+  .bcard.away .aw-n { font-size: 15px; }
+  .bcard.away .aw-u { gap: 3px; }
+  .bcard.away .uc { font-size: 9px; }
+  .bcard.away .uc img { width: 17px; height: 17px; }
+  .bcard.away .aw-w { font-size: 8.5px; }
+  .bcard.away .btn.tiny { padding: 1px 4px; font-size: 10px; }
+  .bcard.away .btn.tiny svg { width: 11px; height: 11px; }
   .bb-note { font-size: 11.5px; padding: 4px 6px; }
   .split { grid-template-columns: 1fr; }
   .rlist { max-height: 30vh; }
@@ -958,6 +1033,25 @@ body.in-battle #toasts { top: 74px; }
   .bcard .where, .bcard .lv, .bcard.job .t { font-size: 8px; line-height: 1.1; }
   .bcard.wide { min-width: 76px; padding: 2px 5px; }
   .bcard.job .bar { height: 3px; margin-top: 0; }
+  .bcard.army-sum .bn { font-size: 9px; }
+  .bcard.army-sum .as-total { font-size: 11px; }
+  .bcard.army-sum .where { display: none; }
+  .as-grid .as { font-size: 8.5px; }
+  .as-grid .as b { font-size: 13px; }
+  .as-grid .as .ic { width: 11px; height: 11px; }
+  .bcard.away { width: 128px; padding: 1px 4px 2px 5px; gap: 0; grid-template-columns: 1fr auto; align-items: center; column-gap: 3px; }
+  .bcard.away .aw-k { grid-column: 1 / -1; font-size: 7.5px; }
+  .bcard.away .aw-k .ic { width: 10px; height: 10px; }
+  .bcard.away .aw-d { grid-column: 1 / -1; font-size: 9px; }
+  .bcard.away .aw-note { display: none; }
+  .bcard.away .aw-w { text-align: right; }
+  .bcard.away .btn.tiny { grid-column: 1 / -1; }
+  .bcard.away .aw-n { font-size: 13px; }
+  .bcard.away .uc { font-size: 8.5px; }
+  .bcard.away .uc img { width: 14px; height: 14px; }
+  .bcard.away .aw-w { font-size: 8px; }
+  .bcard.away .btn.tiny { padding: 0 4px; font-size: 9px; }
+  .bcard.away .btn.tiny svg { width: 10px; height: 10px; }
   .toasts { top: 46px; }
   .modal { padding: 8px; }
   .modal-card { max-height: calc(100vh - 16px); padding: 14px 16px; }
