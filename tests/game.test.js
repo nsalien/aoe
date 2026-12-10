@@ -1408,10 +1408,10 @@ test('bevelen: wie de speler op een doelwit afstuurt, slaat onderweg niemand and
 });
 
 // ---------- computerspelers (bots) ----------
-import { ensureBots, botTick } from '../functions/lib/bots.js';
+import { ensureBots, botTick, setBotRandom } from '../functions/lib/bots.js';
 import { botEconomy, wallPlan } from '../functions/lib/botbrain.js';
 import { age, ensureTerritory as ensureTerr2, loyaltyRegen } from '../public/shared/sim.js';
-import { getWorld } from '../functions/lib/game.js';
+import { getWorld, processDue } from '../functions/lib/game.js';
 
 test('bots: het brein bouwt een stad uit (tijdperken, muur met poorten, leger) met de gewone regels', () => {
   const s = newTownState(0, 'greek'); ensureTerritory(s, 4242);
@@ -1506,7 +1506,8 @@ test('bots: eigen clans, een speler komt nooit bij de bots, ze halen gemiste tij
   db.raw.prepare("UPDATE players SET created_at = ? WHERE id = ?").run(now - 2 * 86400000, anna.id);
   db.raw.prepare("UPDATE players SET bot_next = 0 WHERE bot = 1").run();
   let t = now;
-  for (let k = 0; k < 80 && !att(); k++) { t += 6 * 60000; for (let j = 0; j < 5; j++) await botTick(db, world, t + j); }
+  // (het moment is willekeurig en soms kiest een bot een andere bot: legers komen dus ook terug)
+  for (let k = 0; k < 240 && !att(); k++) { t += 6 * 60000; await processDue(db, world, t, 30); for (let j = 0; j < 5; j++) await botTick(db, world, t + j); }
   assert.ok(att() >= 1, 'een bot valt Anna aan na haar vrede');
   // een clanlid wordt aangevallen: de ander stuurt versterking
   const [b1, b2] = sql('SELECT p.id, p.team_id, t.id AS tid, t.x, t.y FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 1 ORDER BY p.id');
@@ -1515,7 +1516,9 @@ test('bots: eigen clans, een speler komt nooit bij de bots, ze halen gemiste tij
   db.raw.prepare("UPDATE towns SET state = json_set(state, '$.units', json('{\"spear\":20,\"archer\":10}')) WHERE id = (SELECT id FROM towns WHERE player_id = ?)").run(b2.id);
   for (let k = 0; k < 8; k++) { t += 60000; db.raw.prepare("UPDATE players SET bot_next = 0 WHERE id = ?").run(b2.id); await botTick(db, world, t); }
   const sup = sql("SELECT units FROM marches WHERE player_id = ? AND kind = 'support' AND target_id = ?", b2.id, b1.tid);
-  assert.equal(sup.length, 1, 'versterking voor het clanlid');
+  // (ook andere bots kunnen het clanlid aanvallen: per aanval hooguit één versterking)
+  const onB1 = sql("SELECT COUNT(*) AS c FROM marches WHERE kind = 'attack' AND target_kind = 'town' AND target_id = ?", b1.tid)[0].c;
+  assert.ok(sup.length >= 1 && sup.length <= onB1, `versterking voor het clanlid (${sup.length} voor ${onB1} aanvallen)`);
   // minder bots gevraagd: de overtollige verdwijnen
   db.raw.prepare('UPDATE world SET bots = 2').run();
   await ensureBots(db, await getWorld(db), t);
@@ -1556,7 +1559,10 @@ test('bots: geen jacht op veel zwakkere spelers (tenzij wraak), en te sterke bot
     SELECT ?, p.team_id, 'attack', ?, 0, 0, 'town', ?, b.team_id, 0, 0, '{"spear":1}', ?, ?, 'out' FROM players p, players b WHERE p.id = ? AND b.id = ?`).run(bram.id, bram.tid, bot.tid, now, now + 3600000, bram.id, bot.id);
   db.raw.prepare('UPDATE players SET bot_next = 0 WHERE id = ?').run(bot.id); await botTick(db, world, now + 5 * 60000);
   db.raw.prepare("DELETE FROM marches WHERE player_id = ?").run(bram.id);
-  for (let k = 1; k <= 12 && !attacks(); k++) { db.raw.prepare('UPDATE players SET bot_next = 0 WHERE id = ?').run(bot.id); await botTick(db, world, now + 5 * 60000 + k * 10 * 60000); }
+  setBotRandom(() => 0); // de kortste wachttijd
+  try {
+    for (let k = 1; k <= 12 && !attacks(); k++) { db.raw.prepare('UPDATE players SET bot_next = 0 WHERE id = ?').run(bot.id); await botTick(db, world, now + 5 * 60000 + k * 10 * 60000); }
+  } finally { setBotRandom(); }
   assert.ok(attacks() >= 1, 'wraak op wie hem aanviel');
 });
 
@@ -2637,7 +2643,7 @@ test('oorlog loont: buit groeit met je tijdperk, krijgsbuit voor wie de slag win
 });
 
 // ---------- bots: aanvallen in golven, enkel tegen wie ongeveer even sterk is ----------
-import { BOT_WAR } from '../functions/lib/bots.js';
+import { BOT_WAR, feelsStrong, seenScore } from '../functions/lib/bots.js';
 import { cronTick } from '../functions/lib/crontick.js';
 
 async function botWorld() {
@@ -2678,7 +2684,10 @@ test('bots: een clan valt samen aan in golven, telkens ±10 minuten na elkaar', 
   // de cron-worker laat elke minuut een bot aan de beurt (ook als niemand online is)
   let t = now;
   db.raw.prepare('UPDATE players SET bot_next = 0 WHERE bot = 1').run();
-  for (let k = 0; k < 40 && attacks().length < 2; k++) { t += 60000; await cronTick(db, t); }
+  setBotRandom(() => 0); // de kortste wachttijd (BOT_WAR.wait[0])
+  try {
+    for (let k = 0; k < 40 && attacks().length < 2; k++) { t += 60000; await cronTick(db, t); }
+  } finally { setBotRandom(); }
   const list = attacks();
   assert.equal(list.length, 2, 'beide bots van de clan vallen aan');
   assert.notEqual(list[0].player_id, list[1].player_id);
@@ -2707,6 +2716,52 @@ test('bots: geen aanval op een speler die meer dan dubbel zo sterk is, ook al zo
   db.raw.prepare('UPDATE players SET bot_next = 0 WHERE bot = 1').run();
   for (let k = 0; k < 20; k++) { t += 60000; await cronTick(db, t); }
   assert.equal(sql("SELECT COUNT(*) AS c FROM marches WHERE kind = 'attack' AND target_kind = 'town' AND target_id = ?", anna.tid)[0].c, 0);
+});
+
+test('bots: voelen zich sterk met genoeg eigen leger thuis; de score die ze zien, telt geen leger', () => {
+  const s = newTownState(0, 'greek');
+  s.bot = { armyGoal: 20 };
+  s.units = { sword: 10 };
+  assert.equal(feelsStrong(s), false, 'de helft van zijn leger: niet sterk');
+  s.units = { sword: 12, archer: 5 };
+  assert.equal(feelsStrong(s), true, '17 van de 20: sterk');
+  s.units = { scout: 30, noble: 2, villager: 40 };
+  assert.equal(feelsStrong(s), false, 'verkenners, edelmannen en dorpelingen tellen niet');
+  s.bot = {};
+  s.units = { sword: 50 };
+  assert.equal(feelsStrong(s), false, 'zonder doel (nog geen beurt gehad): niet');
+  const a = newTownState(0, 'greek'); a.units = { spear: 300, archer: 200 };
+  const b = newTownState(0, 'greek'); b.units = {};
+  assert.equal(seenScore(a), seenScore(b), 'leger thuis of niet: dezelfde score');
+  assert.ok(townScore(a) > townScore(b));
+});
+
+test('bots: weten niet of je leger thuis is; ze vallen ook aan als ze zouden verliezen', async () => {
+  // twee keer dezelfde wereld met hetzelfde toeval: een keer staat het (grote) leger van Anna thuis, een keer is het weg
+  const run = async (home) => {
+    const { db, sql, now, bots, anna, base, put } = await botWorld();
+    for (const b of bots) { const s = base({ sword: 45, archer: 20 }); s.bot = { tier: 'gemiddeld', v: 2 }; put(b.tid, s); }
+    const big = { spear: 300, archer: 150 };
+    put(anna.tid, base(home ? big : {}));
+    if (!home) {
+      db.raw.prepare(`INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y, units, depart_at, arrive_at, status)
+        SELECT p.id, p.team_id, 'attack', t.id, t.x, t.y, 'camp', 1, 0, 0, 0, ?, ?, ?, 'out' FROM players p JOIN towns t ON t.player_id = p.id WHERE p.id = ?`)
+        .run(JSON.stringify(big), now, now + 30 * 86400000, anna.id);
+    }
+    let seed = 12345;
+    setBotRandom(() => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 0x80000000; });
+    let t = now;
+    try {
+      db.raw.prepare('UPDATE players SET bot_next = 0 WHERE bot = 1').run();
+      for (let k = 0; k < 150; k++) { t += 60000; await cronTick(db, t); }
+    } finally { setBotRandom(); }
+    return sql("SELECT player_id, target_id, depart_at, arrive_at FROM marches WHERE kind = 'attack' AND target_kind = 'town' ORDER BY depart_at, player_id")
+      .map((m) => [m.player_id, m.target_id, m.depart_at - now, m.arrive_at - now]);
+  };
+  const withArmy = await run(true);
+  const without = await run(false);
+  assert.ok(withArmy.length >= 1, 'een aanval, ook al staat er een groot leger dat de bots zou verslaan');
+  assert.deepEqual(withArmy, without, 'precies dezelfde aanvallen, of het leger nu thuis is of niet');
 });
 
 test('beeldsnelheid: hooguit ±60 beelden per seconde, ook op een gsm-scherm van 90/120/144 Hz', async () => {

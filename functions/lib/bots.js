@@ -4,13 +4,15 @@
 // en beslist daarna over zijn leger, zoals een echte speler:
 //   - clanleden versterken als die aangevallen worden (en de troepen nadien terughalen)
 //   - grondstoffen sturen naar clanleden die tekortkomen (karavaan via de markt)
-//   - spelers aanvallen zodra hun vrede voorbij is (enkel als hij denkt te winnen; samen met de clan)
+//   - spelers aanvallen zodra hun vrede voorbij is: op een willekeurig moment als hij zich sterk voelt (groot leger thuis),
+//     tegen een stad van ongeveer zijn eigen grootte (soms samen met de clan). Hij ziet enkel wat een speler ook ziet:
+//     of het leger van zijn doelwit thuis is, weet hij niet (geen 'zou ik winnen?'-berekening tegen echte troepen).
 //   - roverskampen plunderen
 //   - Koning van de Heuvel: de heuvelstad aanvallen (alleen of met de clan in golven), versterken als de clan ze houdt,
 //     relikwieën stelen (enkel met een eigen monument). Zie botHill.
 import { RES, UNITS, ARMY_UNITS, MARKET, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campNow } from '../../public/shared/rules.js';
 import {
-  newTownState, advance, ensureTerritory, bLevel, capacity, protectAmount, effectiveWall, towerDefense, townBaseDef, age, townScore, loyalty,
+  newTownState, advance, ensureTerritory, bLevel, capacity, age, townScore, loyalty,
   tradeWait, noteTrade, isVassal,
 } from '../../public/shared/sim.js';
 import { nobleBlock } from './vassal.js';
@@ -29,7 +31,34 @@ export const BOT_MAX = 12;
 // telkens 'step' speluren na elkaar aan (10 minuten bij snelheid 1); wie later dan 'late' uur na de eerste golf zou
 // aankomen, doet niet meer mee. De andere bots van de clan krijgen 'gather' uur om aan de beurt te komen.
 // campRange: bots plunderen enkel roverskampen binnen zoveel tegels van hun stad
-export const BOT_WAR = { minRatio: 0.45, soloMax: 1.5, waveMax: 1.9, waveFrom: 0.8, step: 1 / 6, late: 3, gather: 0.25, campRange: 12 };
+// strong: een bot voelt zich sterk als zoveel van het leger dat hij wil hebben (s.bot.armyGoal) thuis staat; dan kiest hij
+// een willekeurig moment, 'wait' = [min, max] speluren later, om aan te vallen (staat zijn leger dan niet meer thuis: niet)
+export const BOT_WAR = {
+  minRatio: 0.45, soloMax: 1.5, waveMax: 1.9, waveFrom: 0.8, step: 1 / 6, late: 3, gather: 0.25, campRange: 12, strong: 0.8, wait: [0.25, 2],
+  botTarget: 0.35, // een andere bot als doelwit telt zoveel keer minder mee dan een echte speler
+};
+// toeval van de bots (tests kunnen het vastzetten met setBotRandom)
+let rand = Math.random;
+export function setBotRandom(f) { rand = f || Math.random; }
+// de score van een stad zoals iedereen ze ziet: gebouwen, onderzoek en dorpelingen, maar niet het leger (dat kan thuis
+// zijn of niet, en dat weet een bot niet)
+export const seenScore = (st) => townScore({ ...st, units: {} });
+// een bot voelt zich sterk: genoeg van zijn eigen leger staat thuis (enkel wat hij van zichzelf weet)
+export function feelsStrong(s) {
+  const goal = (s.bot && s.bot.armyGoal) || 0;
+  if (goal <= 0) return false;
+  let pop = 0;
+  for (const [k, n] of Object.entries(armyHome(s))) if (k !== 'noble') pop += UNITS[k].pop * n;
+  return pop >= BOT_WAR.strong * goal;
+}
+// een willekeurige keuze, naar gewicht (w)
+function pickWeighted(list) {
+  const total = list.reduce((a, c) => a + c.w, 0);
+  if (!(total > 0)) return null;
+  let x = rand() * total;
+  for (const c of list) { x -= c.w; if (x <= 0) return c; }
+  return list[list.length - 1];
+}
 // namen van computerspelers en hun steden
 const BOT_NAMES = [
   ['Graaf Boudewijn', 'Ravenstein'], ['Vrouwe Machteld', 'Lindenhof'], ['Heer Gijsbrecht', 'Amstelburcht'],
@@ -297,7 +326,7 @@ async function military(db, world, bot, town, now, ctx) {
   const { L, speed } = ctx;
   const tier = ctx.tier || BOT_TIERS.gemiddeld;
   const H = 3600000 / speed; // één speluur in echte tijd
-  const myScore = townScore(s);
+  const myScore = seenScore(s);
   const out = { marches: [], recalls: [], clan: null, log: [] };
   const home = { x: town.x, y: town.y };
   const onMe = ctx.incoming.filter((m) => m.target_id === town.id);
@@ -354,8 +383,9 @@ async function military(db, world, bot, town, now, ctx) {
     }
   }
 
-  // 4. aanvallen: enkel na de eigen vrede, als hij zelf niet aangevallen wordt en het tijd is
-  if (now < ctx.pe || onMe.length) return out;
+  // 4. aanvallen: enkel na de eigen vrede, als hij zelf niet aangevallen wordt en het tijd is. Wordt hij aangevallen, dan
+  // kiest hij daarna een nieuw moment (niet meteen terwijl het leger van zijn aanvaller nog onderweg naar huis is).
+  if (now < ctx.pe || onMe.length) { mem.attAt = 0; return out; }
   const army = armyHome(s);
   delete army.noble;
   const send = part(army, 1 - L.reserve);
@@ -363,21 +393,8 @@ async function military(db, world, bot, town, now, ctx) {
   const value = armyValue(send);
   // Koning van de Heuvel (versterken, innemen, aanvallen)
   if (await botHill(db, world, bot, town, now, { ...ctx, out, send, value, H, tier })) return out;
-  if (value < 60 + 60 * age(s)) return out;
+  if (value < 60 + 60 * age(s)) { mem.attAt = 0; return out; }
   const smithy = bLevel(s, 'smithy');
-  // golven na elkaar (eerst de eerste golf, dan wat er overblijft tegen de volgende): wint de laatste?
-  const simWaves = (ts, waves) => {
-    let def = scale(ts.units, L.edge * tier.edge); let r = null;
-    for (const u of waves) {
-      r = resolveBattle({
-        attUnits: u, attSmithy: smithy, groups: [{ key: 'home', units: def }], defSmithy: bLevel(ts, 'smithy'),
-        wall: effectiveWall(ts), towerDef: towerDefense(ts), baseDef: townBaseDef(ts), attTech: s.tech || null, defTech: ts.tech || null,
-      });
-      if (r.attWins) return r;
-      def = r.groupsLeft[0].units;
-    }
-    return r;
-  };
   const nextAttAt = () => now + L.attackHours * tier.attack * H * (0.75 + ((now / 1000) % 50) / 100);
   const myLord = isVassal(s, now) ? s.vas.ltown : 0;
   // een vazal valt ook de clanleden van zijn heer niet aan
@@ -386,7 +403,8 @@ async function military(db, world, bot, town, now, ctx) {
   const cr = await db.prepare('SELECT v FROM config WHERE k = ?').bind(clanKey).first();
   const clan = cr ? JSON.parse(cr.v) : null;
 
-  // 4a. de clan valt samen aan: sluit aan als volgende golf, BOT_WAR.step na de vorige (eigen wachttijd telt niet)
+  // 4a. de clan valt samen aan: sluit aan als volgende golf, BOT_WAR.step na de vorige (eigen wachttijd telt niet).
+  // Ook hier weet hij niet wat er in de stad staat: wie genoeg leger heeft, doet mee.
   if (clan && clan.wave && Array.isArray(clan.waves) && clan.waves.length && now < clan.until && clan.t !== myLord
     && !clan.waves.some((w) => w.p === bot.id)) {
     const tr = await db.prepare('SELECT t.id, t.x, t.y, t.state, p.created_at, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
@@ -396,10 +414,10 @@ async function military(db, world, bot, town, now, ctx) {
       ensureTerritory(ts, tr.id);
       const last = clan.waves[clan.waves.length - 1].at;
       const at = Math.max(now + travelMs(world, home, tr, slowestSpeed(send, s.tech)), last + BOT_WAR.step * H);
-      const ratio = townScore(ts) / Math.max(1, myScore);
+      const ratio = seenScore(ts) / Math.max(1, myScore);
       const own = isVassal(ts, now) && ts.vas.lord === bot.id;
       if (!own && at <= clan.waves[0].at + BOT_WAR.late * H && !peaceBlock(world, bot.created_at, tr.created_at, now, at)
-        && ratio <= BOT_WAR.waveMax && simWaves(ts, [...clan.waves.map((w) => w.u), send]).attWins) {
+        && ratio <= BOT_WAR.waveMax) {
         const nv = JSON.stringify({ ...clan, waves: [...clan.waves, { p: bot.id, at, u: send }] });
         const u = await db.prepare('UPDATE config SET v = ? WHERE k = ? AND v = ?').bind(nv, clanKey, cr.v).run();
         if (u.meta.changes) {
@@ -407,7 +425,7 @@ async function military(db, world, bot, town, now, ctx) {
           // vertrekt nu en loopt in een rustiger tempo, zodat hij precies op zijn beurt aankomt
           out.marches.push({ kind: 'attack', tkind: 'town', target: { id: tr.id, x: tr.x, y: tr.y, team: tr.team_id }, units: send, dur: at - now });
           mem.hit[tr.id] = now + 10 * H;
-          mem.nextAtt = nextAttAt();
+          mem.nextAtt = nextAttAt(); mem.attAt = 0;
           out.log.push(`golf ${clan.waves.length + 1} op stad ${tr.id}`);
           return out;
         }
@@ -417,7 +435,15 @@ async function military(db, world, bot, town, now, ctx) {
 
   // loopt er al een gezamenlijke aanval van de clan (waar hij niet bij kan), dan valt hij enkel alleen aan
   const busy = !!(clan && clan.wave && now < clan.until);
+  // 4b. zelf aanvallen. Voelt hij zich sterk (genoeg van zijn leger thuis), dan kiest hij een willekeurig moment binnen
+  // BOT_WAR.wait speluren; voelt hij zich intussen niet meer sterk, dan wacht hij opnieuw. Het moment hangt dus enkel af
+  // van zijn eigen leger, nooit van of het leger van een ander thuis is.
   if (now >= (mem.nextAtt || 0)) {
+    if (!feelsStrong(s)) mem.attAt = 0;
+    else if (!mem.attAt) mem.attAt = now + (BOT_WAR.wait[0] + rand() * (BOT_WAR.wait[1] - BOT_WAR.wait[0])) * H;
+  } else mem.attAt = 0;
+  if (mem.attAt && now >= mem.attAt) {
+    mem.attAt = 0;
     // steden die net door een bot aangevallen werden, laten alle bots even met rust
     const prey = new Map((await db.prepare("SELECT k, v FROM config WHERE k LIKE 'prey:%'").all()).results.map((r) => [Number(r.k.slice(5)), Number(r.v)]));
     const rows = (await db.prepare(
@@ -439,7 +465,7 @@ async function military(db, world, bot, town, now, ctx) {
     // steden met een relikwie: met een eigen monument de moeite (wie alles verslaat, neemt ze mee)
     const relicTowns = bLevel(s, 'monument') >= 1
       ? new Set((await db.prepare("SELECT DISTINCT town_id FROM relics WHERE status IN ('stored', 'prep')").all()).results.map((r) => r.town_id)) : new Set();
-    let best = null;
+    const cands = [];
     for (const t of rows) {
       if (t.id === myLord || (lordTeam && t.team_id === lordTeam)) continue; // zijn heer en diens clan valt een vazal niet aan
       if (now < (mem.hit[t.id] || 0)) continue;
@@ -449,29 +475,24 @@ async function military(db, world, bot, town, now, ctx) {
       const ts = JSON.parse(t.state);
       ensureTerritory(ts, t.id);
       if (isVassal(ts, now) && ts.vas.lord === bot.id) continue; // zijn eigen vazal
-      // enkel tegen wie ongeveer even sterk is: niet veel zwakker (tenzij die hem eerst aanviel), niet veel sterker
-      // (alleen tot BOT_WAR.soloMax x zijn score, samen met de clan tot BOT_WAR.waveMax x)
-      const ratio = townScore(ts) / Math.max(1, myScore);
-      if (ratio < BOT_WAR.minRatio && !((mem.foe || {})[t.id] > now)) continue;
+      // enkel tegen wie ongeveer even groot is (de score zonder leger, zoals iedereen ze ziet): niet veel kleiner (tenzij
+      // die hem eerst aanviel), niet veel groter (alleen tot BOT_WAR.soloMax x zijn score, samen met de clan tot BOT_WAR.waveMax x)
+      const foe = ((mem.foe || {})[t.id] || 0) > now;
+      const ratio = seenScore(ts) / Math.max(1, myScore);
+      if (ratio < BOT_WAR.minRatio && !foe) continue;
       if (ratio > BOT_WAR.waveMax) continue;
-      let r = ratio <= BOT_WAR.soloMax ? simWaves(ts, [send]) : null;
-      let wave = !!(r && r.attWins && mates.length && !busy && ratio >= BOT_WAR.waveFrom); // tegen een gelijkwaardige: samen
-      if (!(r && r.attWins)) {
-        if (!mates.length || busy) continue;
-        r = simWaves(ts, [send, ...mates]);
-        if (!r.attWins) continue;
-        wave = true;
-      }
-      let loot = 0; const prot = protectAmount(ts);
-      for (const k of RES) loot += Math.max(0, (ts.res[k] || 0) - prot);
+      const together = mates.length > 0 && !busy;
+      if (ratio > BOT_WAR.soloMax && !together) continue;
+      const wave = together && ratio >= BOT_WAR.waveFrom; // tegen een gelijkwaardige of grotere: samen
       // met edelmannen: liefst een stad waar ze iets kunnen doen (en waarvan de trouw al laag staat)
-      const conquer = !wave && nob > 0 && r.attLoss < 0.35 && !nobleBlock(ts, now, vassalCount);
-      // liefst iemand van ongeveer zijn eigen sterkte
+      const conquer = !wave && nob > 0 && ratio <= 1 && !nobleBlock(ts, now, vassalCount);
+      // liefst iemand van ongeveer zijn eigen grootte, in de buurt; verder bij toeval (naar gewicht)
       const near = 1 / (1 + 1.5 * Math.abs(Math.log(Math.max(0.05, ratio))));
-      const score = ((Math.min(loot, 6000) + 400) / (1 + dur / H)) * (t.bot ? 0.35 : 1) * near
-        * (lords.has(t.id) ? 3 : 1) * (conquer ? 2 + (100 - loyalty(ts)) / 25 : 1) * (relicTowns.has(t.id) ? 4 : 1);
-      if (!best || score > best.score) best = { t, dur, score, conquer, wave };
+      const w = (near / (1 + dur / H)) * (t.bot ? BOT_WAR.botTarget : 1) * (lords.has(t.id) ? 3 : 1)
+        * (conquer ? 2 + (100 - loyalty(ts)) / 25 : 1) * (relicTowns.has(t.id) ? 4 : 1) * (foe ? 3 : 1);
+      cands.push({ t, dur, w, conquer, wave });
     }
+    const best = pickWeighted(cands);
     if (best) {
       if (best.conquer) send.noble = nob;
       take(s, send);
@@ -490,10 +511,10 @@ async function military(db, world, bot, town, now, ctx) {
       out.log.push(`aanval op stad ${best.t.id}${best.conquer ? ' met edelman' : ''}${best.wave ? ' (golf 1, de clan volgt)' : ''}`);
       return out;
     }
-    mem.nextAtt = now + 0.75 * H; // niemand te verslaan: straks opnieuw kijken
+    mem.nextAtt = now + 0.75 * H; // niemand om aan te vallen: straks opnieuw kijken
   }
-  // 5. geen stad aangevallen: een roverskamp plunderen (om de paar uur)
-  if (now >= (mem.nextCamp || 0)) {
+  // 5. geen stad aangevallen (en hij houdt zijn leger niet klaar voor een aanval): een roverskamp plunderen (om de paar uur)
+  if (!mem.attAt && now >= (mem.nextCamp || 0)) {
     mem.nextCamp = now + L.campHours * tier.attack * H;
     const camps = (await db.prepare('SELECT id, x, y, level, state FROM camps').all()).results;
     let best = null;
