@@ -10,10 +10,11 @@
 //   de heuvelstad en komt er na HILL.gapMs een nieuwe, zolang er minder dan HILL.relics relikwieën in het spel zijn.
 // - Relikwieën (tabel relics) kan je verplaatsen naar een clanlid met een monument (eerst 2 uur aangekondigd, iedereen krijgt
 //   een melding), en stelen door een stad helemaal te verslaan (enkel met een eigen monument). Een clan met 4 wint het spel.
+//   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (24 uur) voor ze weer verplaatst kan worden.
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
 import {
-  HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue,
+  HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration,
 } from '../../public/shared/rules.js';
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
@@ -466,8 +467,8 @@ async function relicsDue(db, world, now) {
         if (d.meta.changes) { await herald(db, r.arrive_at, 'lost', 'Een relikwie ging onderweg verloren: haar nieuwe thuis bestaat niet meer.', true); await relicLost(db, now); }
         continue;
       }
-      const c = await db.prepare("UPDATE relics SET status = 'stored', town_id = ?, player_id = ?, to_player = NULL, to_town = NULL WHERE id = ? AND status = 'moving'")
-        .bind(to.town, to.id, r.id).run();
+      const c = await db.prepare("UPDATE relics SET status = 'stored', town_id = ?, player_id = ?, to_player = NULL, to_town = NULL, stored_at = ? WHERE id = ? AND status = 'moving'")
+        .bind(to.town, to.id, r.arrive_at, r.id).run();
       if (!c.meta.changes) continue;
       await herald(db, r.arrive_at, 'arrive', `Een relikwie is aangekomen in het monument van ${to.name} (${to.tname}).`, false);
       await checkWinner(db, world, r.arrive_at);
@@ -776,8 +777,8 @@ export async function stealRelics(db, world, m, attacker, defTown, t) {
 
 // het leger met gestolen relikwieën komt thuis: ze gaan in zijn monument
 export async function storeCarried(db, world, m, t) {
-  const r = await db.prepare("UPDATE relics SET status = 'stored', town_id = ?, player_id = ?, march_id = NULL WHERE march_id = ? AND status = 'carried'")
-    .bind(m.from_town, m.player_id, m.id).run();
+  const r = await db.prepare("UPDATE relics SET status = 'stored', town_id = ?, player_id = ?, march_id = NULL, stored_at = ? WHERE march_id = ? AND status = 'carried'")
+    .bind(m.from_town, m.player_id, t, m.id).run();
   if (r.meta.changes) await checkWinner(db, world, t);
 }
 
@@ -787,11 +788,15 @@ export async function dropCarried(db, marchId, t) {
   if (r.meta.changes) { await herald(db, t, 'lost', 'Een relikwie ging verloren.', true); await relicLost(db, t); }
 }
 
-// een relikwie verplaatsen naar een clanlid met een monument (vertrekt na HILL.relicPrepMs; iedereen krijgt een melding)
+// een relikwie verplaatsen naar een clanlid met een monument (vertrekt na HILL.relicPrepMs; iedereen krijgt een melding).
+// Enkel een relikwie die al HILL.relicStayMs in je monument ligt (de langst aanwezige gaat eerst).
 export async function moveRelic(db, world, player, toPlayer, now) {
   const me = await playerRow(db, player.id);
-  const rel = await db.prepare("SELECT id FROM relics WHERE town_id = ? AND status = 'stored' ORDER BY id LIMIT 1").bind(me.town).first();
+  const rel = await db.prepare("SELECT id, stored_at FROM relics WHERE town_id = ? AND status = 'stored' ORDER BY COALESCE(stored_at, 0), id LIMIT 1").bind(me.town).first();
   if (!rel) throw new GameError('Er ligt geen relikwie in je monument (of ze wordt al verplaatst).');
+  if (rel.stored_at && rel.stored_at + HILL.relicStayMs > now) {
+    throw new GameError(`Een relikwie blijft eerst ${HILL.relicStayMs / 3600000} uur in het monument waar ze aankwam. Verplaatsen kan over ${fmtDuration(rel.stored_at + HILL.relicStayMs - now)}.`);
+  }
   const to = await playerRow(db, toPlayer);
   if (!to || to.id === me.id) throw new GameError('Kies een clanlid.');
   if (to.team_id !== me.team_id) throw new GameError('Een relikwie kan enkel naar een clanlid.');

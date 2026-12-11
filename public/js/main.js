@@ -1832,7 +1832,7 @@ const actions = {
     const sel = $('#relicTo');
     if (!sel || !sel.value) return;
     const name = sel.options[sel.selectedIndex].text;
-    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over 2 uur, en iedereen krijgt er nu een melding van.`)) return;
+    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over 2 uur, en iedereen krijgt er nu een melding van. Daarna blijft ze eerst 24 uur in het monument van ${name.replace(/ \(.*$/, '')}.`)) return;
     el.disabled = true;
     try { await post('/relic/move', { to: Number(sel.value) }); toast('Over 2 uur vertrekt de relikwie.', 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
   },
