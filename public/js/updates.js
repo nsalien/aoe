@@ -13,6 +13,32 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 45,
+    at: '2026-12-11T12:30:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'relic',
+    title: 'Win je de aanval, dan win je de relikwie',
+    intro: 'Een relikwie stelen is eenvoudiger en eerlijker: wie een aanval op een stad <b>wint</b>, neemt haar relikwieën mee. '
+      + 'Gewonde hoplieten of onsterfelijken die na de slag nog in de stad liggen, houden je niet meer tegen.',
+    body: [
+      {
+        h: 'Wat was er mis?', icon: 'scroll',
+        p: ['Tot nu moest je <b>alle</b> troepen in een stad verslaan. Hoplieten en onsterfelijken zijn taai: na een verloren slag blijft '
+          + 'een deel van hen gewond in leven. Een stad met een paar van die elitetroepen telde daardoor nooit als volledig verslagen, '
+          + 'en haar relikwie kon nooit gestolen worden, zelfs niet na een klinkende overwinning.'],
+      },
+      {
+        h: 'De regels op een rij', icon: 'scales',
+        ul: [
+          'Win je een aanval op een stad met een relikwie, dan neemt je leger ze mee naar je monument.',
+          'Je hebt daarvoor zelf een <b>monument</b> nodig, en er moeten troepen van je leger overleven om ze te dragen.',
+          'Ook een relikwie die klaarligt om verplaatst te worden (de 2 uur aankondiging) kan je zo nog buitmaken.',
+          'Hetzelfde geldt voor <b>edelmannen</b>: win je de aanval en overleeft je edelman, dan daalt de trouw van de stad, ook als er nog gewonde verdedigers zijn.',
+        ],
+      },
+    ],
+  },
+  {
     id: 44,
     at: '2026-12-11T12:00:00+01:00',
     tag: 'Koning van de Heuvel',
