@@ -13,6 +13,24 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 44,
+    at: '2026-12-11T12:00:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'relic',
+    title: 'Een relikwie blijft 24 uur waar ze aankomt',
+    intro: 'Relikwieën heen en weer schuiven tussen clanleden kan niet meer: een relikwie die in een monument aankomt, blijft daar eerst '
+      + '<b>24 uur</b> voor ze opnieuw verplaatst kan worden.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'hourglass',
+        p: ['Het geldt voor elke relikwie die in een monument aankomt: verdiend in de heuvelstad, verplaatst naar een clanlid of gestolen. '
+          + 'Pas na 24 uur kan je ze verplaatsen; daarna volgt zoals vroeger de aankondiging van 2 uur voor ze vertrekt.',
+        'Bij je relikwie in het stadsoverzicht (en in het monument) zie je hoe lang ze nog moet blijven. Relikwieën die de voorbije '
+          + 'dag aankwamen, wachten ook.'],
+      },
+    ],
+  },
+  {
     id: 43,
     at: '2026-12-10T12:30:00+01:00',
     tag: 'Leger',
