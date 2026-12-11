@@ -255,7 +255,7 @@ Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in tota
 verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
 monument = verloren + extra heuvelstad). Max. 4 relikwieën in het spel; **4 in de monumenten van één clan = gewonnen**, het spel stopt.
 Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een clanlid met monument na 2 u aankondiging (melding aan
-iedereen), maar pas als ze **24 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113); stelen = alle troepen in een stad verslaan mét een eigen monument (alles in één keer). Een vazal doet niet mee; wordt de
+iedereen), maar pas als ze **24 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113); stelen = een aanval op de stad **winnen** mét een eigen monument (alles in één keer; overlevende gewonde hoplieten/onsterfelijken tellen niet, zie §7 punt 114). Een vazal doet niet mee; wordt de
 koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
@@ -1412,6 +1412,20 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     (`relicsToClan`: verrader buitengezet, speler verwijderd) negeert de wachttijd. `/state` stuurt per relikwie `freeAt`; de kaart
     Relikwieën toont de aftelling in plaats van de knop Verplaatsen. Hulp en uitleg van de heuvelstad aangevuld. Test in
     `tests/hill.test.js`. Nieuwsartikel nr. 44.
+114. **Relikwie stelen = de aanval winnen** (gevraagd 11/12, na een klacht: een aanvaller versloeg op 10/12 om 23:00 een Griekse stad
+    waarvan de relikwie klaarlag om om 23:51 te vertrekken, maar ze ging niet mee). Oorzaak: stelen vroeg dat *alle* troepen in de stad
+    sneuvelden, en taaie eenheden (`tough`: hopliet 0,4, onsterfelijke 0,3) houden na een verloren slag altijd gewonden over
+    (`survivors` in `battle.js`, `battleOutcome` in `fieldbattle.js`): 4 van de 10 hoplieten bleven leven. Een stad met 2+ taaie
+    eenheden kon zo nooit bestolen worden. De gebruiker: "als de aanvaller wint, wint de aanvaller". Nu in `attackTown`: `won` =
+    `attWins` en de aanvaller heeft overlevenden (om de relikwie te dragen) → `stealRelics` (nog altijd enkel met een eigen monument).
+    Geldt ook voor een live slag die gewonnen wordt door het plein te houden. Edelmannen werkten al zo (`applyNobles` vraagt enkel
+    `attWins` en een levende edelman): vastgelegd in dezelfde test. De relikwie van die avond werd met de hand naar de aanvaller
+    gezet (11/12 08:59, rechtstreeks in D1, `stored_at` = dat moment). Tekst van de heraut, hulp en heuvelpaneel aangepast. Test in
+    `tests/hill.test.js`. Nieuwsartikel nr. 45.
+    - Nog open (gevonden bij hetzelfde onderzoek, niet aangepast): `relicsDue` laat een relikwie in `prep` vertrekken zodra `until`
+      voorbij is, ook als er een aanval aankwam die nog niet verwerkt is. In `crontick.js` loopt `hillTick` vóór `processDue`
+      (een aanval tot ±1 min vóór vertrek kan de relikwie mislopen), en een live slag of de keuze zelf/automatisch (tot ±13 min)
+      kan over het vertrek heen lopen: `attackTown` kijkt naar de relikwie op het moment van verwerken, niet van aankomst.
 
 ## 8. Bekende beperkingen en ideeën
 
