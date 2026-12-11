@@ -192,6 +192,37 @@ test('open veldslag (echte routes): rapport van wie tegemoet ging, zonder overle
   assert.ok(d.replay);
 });
 
+test('open veldslag: een leger ga je maar één keer tegemoet (na een verloren slag niet opnieuw)', async () => {
+  const { call, p, town, one, sql } = await world();
+  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units: { sword: 30, spear: 10 } }, p.Anna.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const A = one("SELECT * FROM marches WHERE kind = 'attack'");
+  // terugroepen vóór de ontmoeting telt niet: dan mag je opnieuw sturen
+  r = await call('POST', '/intercept', { march: A.id, units: { spear: 1 } }, p.Bert.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await call('POST', '/intercept', { march: A.id, units: { spear: 1 } }, p.Bert.cookie)).status, 400, 'al troepen onderweg');
+  const I0 = one("SELECT id FROM marches WHERE kind = 'intercept'");
+  assert.equal((await call('POST', '/march/turnback', { id: I0.id }, p.Bert.cookie)).status, 200);
+  r = await call('POST', '/intercept', { march: A.id, units: { spear: 2 } }, p.Bert.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  // de slag: Bert verliest, Anna trekt verder naar zijn stad
+  sql('UPDATE players SET last_seen = 0');
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept' AND status = 'out'", Date.now() - 600000, Date.now() - 1000);
+  await call('GET', '/state', null, p.Cees.cookie);
+  const after = one('SELECT * FROM marches WHERE id = ?', A.id);
+  assert.equal(after.status, 'out', 'de aanvaller won en trekt verder');
+  assert.equal(after.fought, 1);
+  sql('UPDATE marches SET arrive_at = ? WHERE id = ?', Date.now() + 3600000, A.id); // nog lang niet aan de poort
+  const seen = (await call('GET', '/state', null, p.Bert.cookie)).data.marches.find((m) => m.id === A.id);
+  assert.equal(seen.fought, 1, 'de browser weet het ook (geen knop Tegemoet gaan)');
+  const before = JSON.parse(one('SELECT state FROM towns WHERE id = ?', town('Bert')).state).units.spear;
+  r = await call('POST', '/intercept', { march: A.id, units: { spear: 20 } }, p.Bert.cookie);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /al tegemoet/);
+  assert.equal(one("SELECT COUNT(*) AS n FROM marches WHERE kind = 'intercept' AND status = 'out'").n, 0, 'geen tweede onderschepping');
+  assert.equal(JSON.parse(one('SELECT state FROM towns WHERE id = ?', town('Bert')).state).units.spear, before, 'de troepen blijven thuis');
+});
+
 // ---------- verkenners tegemoet gaan ----------
 import { catchScouts, catchers } from '../public/shared/battle.js';
 
@@ -250,6 +281,10 @@ test('verkenners tegemoet gaan: allemaal gevangen, of een deel en de rest trekt 
   const left = JSON.parse(go.units).scout;
   assert.ok(go.status === 'out' && go.fought === 1 && left > 0 && left < 5, `een deel trekt verder (${left})`);
   assert.equal(go.arrive_at, S.arrive_at, 'zelfde aankomst');
+  // wie al eens opgewacht werd, ga je geen tweede keer tegemoet
+  const again = await call('POST', '/intercept', { march: S.id, units: { spear: 10 } }, p.Bert.cookie);
+  assert.equal(again.status, 400);
+  assert.match(again.data.error, /al tegemoet/);
   sql('UPDATE marches SET arrive_at = ? WHERE id = ?', Date.now() - 500, S.id);
   await call('GET', '/state', null, p.Cees.cookie);
   assert.ok((await reports('Anna')).some((x) => /Verkenners gevangen bij/.test(x.title)), 'in de stad gevangen');

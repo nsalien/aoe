@@ -735,6 +735,8 @@ route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   const m = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind IN ('attack', 'scout') AND status = 'out' AND target_kind = 'town' AND target_id = ?")
     .bind(int(body.march), home.id).first();
   if (!m) throw new GameError('Dit leger valt jouw stad niet (meer) aan.');
+  // een leger (of verkenning) ga je maar één keer tegemoet: wie het onderweg al ontmoette en verloor, kan het niet opnieuw
+  if (m.fought) throw new GameError(m.kind === 'scout' ? 'Je ging deze verkenners al tegemoet: een tweede keer kan niet.' : 'Je ging dit leger al tegemoet: een tweede keer kan niet.');
   const busy = await db.prepare("SELECT id FROM marches WHERE kind = 'intercept' AND target_kind = 'march' AND target_id = ? AND status IN ('out', 'battle')").bind(m.id).first();
   if (busy) throw new GameError('Je stuurde al troepen naar dit leger.');
   const scouts = m.kind === 'scout';
