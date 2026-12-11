@@ -255,7 +255,7 @@ Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in tota
 verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
 monument = verloren + extra heuvelstad). Max. 4 relikwieën in het spel; **4 in de monumenten van één clan = gewonnen**, het spel stopt.
 Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een clanlid met monument na 2 u aankondiging (melding aan
-iedereen); stelen = alle troepen in een stad verslaan mét een eigen monument (alles in één keer). Een vazal doet niet mee; wordt de
+iedereen), maar pas als ze **24 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113); stelen = alle troepen in een stad verslaan mét een eigen monument (alles in één keer). Een vazal doet niet mee; wordt de
 koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
@@ -1403,6 +1403,15 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       het paneel van de heuvelstad: totaal en aantal per speler.
     - Tests: `waar is je leger…` en `versterking naar de heuvelstad…` in `tests/game.test.js`. Nagekeken in de browser op pc, gsm en
       liggend (terugroepen van aanval, versterking, heuvelstad en groep; tik op een kaartje; versturen naar de heuvelstad). Nieuwsartikel nr. 43.
+113. **Relikwie blijft 24 uur na aankomst** (gevraagd 11/12: "Na verplaatsen van relikwie, dient de relikwie 24u aanwezig te zijn bij
+    de stad vooraleer die terug verplaatst kan worden."). Geldt na elke aankomst in een monument (verplaatst, verdiend én gestolen), zodat
+    een clan relikwieën niet snel heen en weer kan schuiven. `HILL.relicStayMs` in `rules.js`; kolom `relics.stored_at` (migratie 0022,
+    bestaande relikwieën vanaf hun laatste `arrive_at`), gezet bij aankomst (`relicsDue`) en bij een gestolen relikwie die thuiskomt
+    (`storeCarried`). `moveRelic` neemt de langst aanwezige relikwie en weigert met de resterende tijd zolang 24 uur niet voorbij is
+    (de 2 uur aankondiging komt erna). Annuleren of een verplaatsing die niet doorgaat, verandert `stored_at` niet. Gedwongen verhuizen
+    (`relicsToClan`: verrader buitengezet, speler verwijderd) negeert de wachttijd. `/state` stuurt per relikwie `freeAt`; de kaart
+    Relikwieën toont de aftelling in plaats van de knop Verplaatsen. Hulp en uitleg van de heuvelstad aangevuld. Test in
+    `tests/hill.test.js`. Nieuwsartikel nr. 44.
 
 ## 8. Bekende beperkingen en ideeën
 
