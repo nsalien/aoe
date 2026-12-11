@@ -771,7 +771,8 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 75. **Open veldslag** (gevraagd: "als je aangevallen wordt, kan je de aanvallers tegemoet gaan voor een open veldslag om je
     grondstoffen te beschermen; win je, dan keren de overlevers per team naar huis; verlies je, dan kan de aanvaller beslissen verder te
     gaan naar de stad met wat overblijft; troepen tegemoet sturen door op de troepen onderweg te klikken op de kaart"). Zie CLAUDE.md.
-    Keuzes: enkel je eigen troepen van thuis (geen edelman), enkel tegen een aanval op je eigen stad, één onderschepping per aanval;
+    Keuzes: enkel je eigen troepen van thuis (geen edelman), enkel tegen een aanval op je eigen stad, één onderschepping per aanval
+    (en na een slag nooit opnieuw, zie 115);
     de aanvaller stoot standaard door en kan daarna nog terugkeren (knop Terugkeren); bij beide offline automatisch. Gemeten in
     proefslagen op het open veld: legers starten ±8-10 tegels uit elkaar, een slag duurt ±15-50 s. Bots gaan (nog) niemand tegemoet.
     Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
@@ -1426,6 +1427,14 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
       voorbij is, ook als er een aanval aankwam die nog niet verwerkt is. In `crontick.js` loopt `hillTick` vóór `processDue`
       (een aanval tot ±1 min vóór vertrek kan de relikwie mislopen), en een live slag of de keuze zelf/automatisch (tot ±13 min)
       kan over het vertrek heen lopen: `attackTown` kijkt naar de relikwie op het moment van verwerken, niet van aankomst.
+115. **Een leger maar één keer tegemoet gaan** (gevraagd 11/12: "Zorg ervoor dat je maar 1x een leger tegemoet kan gaan. Eens je
+    verloren hebt tegen dat leger, kan je datzelfde leger geen tweede keer tegemoet gaan."; uitdrukkelijk **geen nieuwsartikel**).
+    Vroeger keek `/intercept` enkel of er al troepen onderweg waren of vochten (`status IN ('out', 'battle')`); na een verloren open
+    veldslag keerden die terug (`back`) en kon je hetzelfde leger opnieuw opwachten. Nu weigert `/intercept` een leger of verkenning met
+    `marches.fought = 1` (gezet door `fieldClash`, automatisch én live, en door `scoutClash` voor verkenners die deels ontsnapten).
+    In de browser: `canIntercept` in `ui.js` kijkt naar `m.fought` (kwam al mee in `/state`); het paneel op de wereldkaart zegt dan
+    "Je ging dit leger al tegemoet en verloor: een tweede keer kan niet." Terugroepen vóór de ontmoeting telt niet (er was geen slag):
+    dan mag je opnieuw sturen. Hulp (Open veldslag) aangevuld. Tests in `tests/marches.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
