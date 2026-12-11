@@ -291,6 +291,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const myHill = hillRow ? { id: hillRow.id, name: hillRow.name, x: hillRow.x, y: hillRow.y, units: JSON.parse(hillRow.units) } : null;
   const relics = (await playerRelics(db, player.id)).map((r) => ({
     id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id,
+    freeAt: r.status === 'stored' && r.stored_at ? r.stored_at + HILL.relicStayMs : null, // vanaf dan mag ze weer verplaatst worden
   }));
   // de heuvelstad in het kort (balk bovenaan): wie houdt ze, hoe lang nog; of wanneer de volgende verschijnt
   const hs = await db.prepare(

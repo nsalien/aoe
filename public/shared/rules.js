@@ -759,6 +759,7 @@ export const HILL = {
   minDist: 6, // minstens zo ver van elke stad
   relics: 4, // zoveel relikwieën bestaan er hooguit; een clan met 4 wint
   relicPrepMs: 2 * 3600000, // een verplaatsing vertrekt pas na 2 uur (aangekondigd aan iedereen)
+  relicStayMs: 24 * 3600000, // een relikwie die in een monument aankomt, blijft er eerst 24 uur voor ze verder kan (relics.stored_at)
   relicSpeed: 6, // tegels per uur (een relikwie onderweg naar een monument)
   chooseMs: 3600000, // zo lang kiest de koning (zonder eigen monument) het clanlid dat de relikwie krijgt
   // het garnizoen van de Wachters: 400 bevolking aan soldaten (350 troepen; ridders en ruiters tellen dubbel), zoveel als een

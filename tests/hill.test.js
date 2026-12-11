@@ -341,6 +341,22 @@ test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen 
   rel = w.one('SELECT * FROM relics');
   assert.equal(rel.status, 'stored');
   assert.equal(rel.town_id, w.town('Bert').id);
+  assert.equal(rel.stored_at, rel.arrive_at, 'aangekomen in het monument van Bert');
+  // pas na 24 uur in het monument van Bert mag ze weer verder
+  r = await w.call('POST', '/relic/move', { to: A.id }, w.P.Bert);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /24 uur/);
+  let st = await w.call('GET', '/state', null, w.P.Bert);
+  assert.equal(st.data.relics[0].freeAt, rel.stored_at + HILL.relicStayMs, 'de browser weet wanneer ze weer weg mag');
+  await w.tick(rel.stored_at + HILL.relicStayMs - Date.now() - 60000);
+  r = await w.call('POST', '/relic/move', { to: A.id }, w.P.Bert);
+  assert.equal(r.status, 400, 'een minuut te vroeg');
+  await w.tick(61000);
+  r = await w.call('POST', '/relic/move', { to: A.id }, w.P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await w.call('POST', '/relic/cancel', { id: rel.id }, w.P.Bert);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(w.one('SELECT stored_at FROM relics').stored_at, rel.stored_at, 'annuleren: ze lag er al die tijd');
   // Cas (geen monument) verslaat Bert volledig: de relikwie blijft
   w.setUnits('Bert', {});
   w.setUnits('Cas', { sword: 40 });
@@ -361,11 +377,16 @@ test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen 
   rel = w.one('SELECT * FROM relics');
   assert.equal(rel.status, 'stored');
   assert.equal(rel.town_id, w.town('Dirk').id, 'in het monument van Dirk');
+  // ook een gestolen relikwie blijft eerst 24 uur
+  w.monument('Cas');
+  r = await w.call('POST', '/relic/move', { to: w.id('Cas').id }, w.P.Dirk);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /24 uur/);
   // nog 3 voor de clan van Cas en Dirk: gewonnen, het spel stopt
   for (let i = 0; i < 3; i++) w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at) VALUES (1, 'stored', ?, ?, ?)", w.id('Cas').id, w.town('Cas').id, Date.now());
   const { checkWinner } = await import('../functions/lib/hill.js');
   assert.equal(await checkWinner(w.d1, await getWorld(w.d1), Date.now()), true);
-  const st = await w.call('GET', '/state', null, w.P.Anna);
+  st = await w.call('GET', '/state', null, w.P.Anna);
   assert.ok(st.data.world.ended && st.data.world.ended.name, 'iedereen ziet de winnaar');
   r = await w.call('POST', '/train', { unit: 'spear', count: 1 }, w.P.Anna);
   assert.equal(r.status, 400);
