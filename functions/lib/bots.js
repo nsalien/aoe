@@ -462,7 +462,7 @@ async function military(db, world, bot, town, now, ctx) {
       .bind(bot.team_id).all()).results.map((r) => r.lord_town));
     const nob = s.units.noble || 0;
     const vassalCount = nob ? (await db.prepare('SELECT COUNT(*) AS c FROM vassals WHERE lord_player = ?').bind(bot.id).first()).c : 0;
-    // steden met een relikwie: met een eigen monument de moeite (wie alles verslaat, neemt ze mee)
+    // steden met een relikwie: met een eigen monument de moeite (wie de aanval wint, neemt ze mee)
     const relicTowns = bLevel(s, 'monument') >= 1
       ? new Set((await db.prepare("SELECT DISTINCT town_id FROM relics WHERE status IN ('stored', 'prep')").all()).results.map((r) => r.town_id)) : new Set();
     const cands = [];

@@ -9,7 +9,7 @@
 //   in het monument van de koning, of een clanlid met een monument dat hij kiest (anders verdwijnt de relikwie). Dan verdwijnt
 //   de heuvelstad en komt er na HILL.gapMs een nieuwe, zolang er minder dan HILL.relics relikwieën in het spel zijn.
 // - Relikwieën (tabel relics) kan je verplaatsen naar een clanlid met een monument (eerst 2 uur aangekondigd, iedereen krijgt
-//   een melding), en stelen door een stad helemaal te verslaan (enkel met een eigen monument). Een clan met 4 wint het spel.
+//   een melding), en stelen door een aanval op de stad te winnen (enkel met een eigen monument). Een clan met 4 wint het spel.
 //   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (24 uur) voor ze weer verplaatst kan worden.
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
@@ -760,7 +760,7 @@ export async function playerRelics(db, playerId) {
   return (await db.prepare('SELECT * FROM relics WHERE player_id = ? OR to_player = ?').bind(playerId, playerId).all()).results;
 }
 
-// in een stad die volledig verslagen werd: alles meenemen (enkel als de aanvaller zelf een monument heeft)
+// de aanvaller won de aanval op deze stad: alles meenemen (enkel als hij zelf een monument heeft)
 export async function stealRelics(db, world, m, attacker, defTown, t) {
   const here = (await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(defTown.id).first()).c;
   if (!here) return { n: 0 };
@@ -770,7 +770,7 @@ export async function stealRelics(db, world, m, attacker, defTown, t) {
   ).bind(m.id, m.player_id, defTown.id).run();
   const n = r.meta.changes || 0;
   if (n) {
-    await herald(db, t, 'steal', `${attacker ? attacker.name : 'Iemand'} versloeg alle troepen in ${defTown.name} en neemt de relikwieën mee naar zijn monument!`, true);
+    await herald(db, t, 'steal', `${attacker ? attacker.name : 'Iemand'} versloeg ${defTown.name} en neemt de relikwieën mee naar zijn monument!`, true);
   }
   return { n };
 }
