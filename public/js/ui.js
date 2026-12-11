@@ -2481,7 +2481,7 @@ export function helpHtml(w, peaceEnd) {
     <li>Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), niet hoeveel. Verplaatsen kan naar een clanlid met een monument: dat wordt
       2 uur vooraf aan iedereen aangekondigd. Een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft daar eerst
       <b>${HILL.relicStayMs / 3600000} uur</b> voor ze opnieuw verplaatst kan worden. Wie een relikwie heeft, wisselt niet van clan.</li>
-    <li>Versla je <b>alle troepen</b> in een stad (ook de versterking) en heb je zelf een monument, dan neem je al haar relikwieën mee.</li>
+    <li>Win je een <b>aanval</b> op een stad en heb je zelf een monument, dan neem je al haar relikwieën mee, ook als er nog gewonde verdedigers overblijven.</li>
     <li>Een vazal kan de heuvelstad niet aanvallen of versterken. Wordt de koning vazal, dan trekt alles weg en staat de stad leeg: wie er eerst aankomt, wordt koning zonder slag.</li>
     <li>Er bestaan hooguit ${HILL.relics} relikwieën. De eerste clan met <b>${HILL.relics} relikwieën</b> in haar monumenten wint het spel. De stand zie je in de <b>Ranglijst</b>.</li></ul>
     <h3>Gevechten</h3>
@@ -2725,7 +2725,7 @@ export function hillPanelHtml(app, h) {
     <li>Elke clan spaart tijd. Hield je clan de stad in totaal <b>${HILL.holdMs / 3600000} uur</b> (ook in stukken), dan verdient ze een <b>relikwie</b> en verdwijnt de stad.
       Een uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
     <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument. Heeft niemand er een, dan gaat ze verloren.</li>
-    <li>Wie een stad <b>volledig verslaat</b> (alle troepen), neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het 2 uur vooraf,
+    <li>Wie een <b>aanval</b> op een stad wint, neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het 2 uur vooraf,
       en een relikwie blijft eerst ${HILL.relicStayMs / 3600000} uur in het monument waar ze aankwam.</li>
     <li>Een clan met <b>${HILL.relics} relikwieën</b> wint het spel. Een vazal doet niet mee; wordt de koning vazal, dan staat de stad leeg.</li></ul></details>`;
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;

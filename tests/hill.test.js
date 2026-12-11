@@ -393,6 +393,56 @@ test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen 
   assert.match(r.data.error, /gedaan/);
 });
 
+test('relikwie stelen: wie de aanval wint, neemt ze mee, ook als gewonde hoplieten/onsterfelijken overleven (en de edelman telt)', async () => {
+  // 10/12/2026: een aanvaller versloeg een Griekse stad (10 hoplieten, 4 bleven gewond leven) terwijl de relikwie klaarlag om te
+  // vertrekken: de stad telde niet als 'helemaal verslagen' en de relikwie bleef. Nu: de aanvaller wint = de relikwie gaat mee.
+  const w = await world();
+  const A = w.id('Anna');
+  w.monument('Anna'); w.monument('Bert'); w.monument('Dirk');
+  w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at, stored_at) VALUES (1, 'stored', ?, ?, ?, 0)", A.id, w.town('Anna').id, Date.now());
+  // Anna kondigt een verplaatsing naar Bert aan: in die 2 uur kan de relikwie nog gestolen worden
+  let r = await w.call('POST', '/relic/move', { to: w.id('Bert').id }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  // eerst een aanval die verliest: de relikwie blijft
+  w.setUnits('Anna', { spear: 10, hoplite: 10, immortal: 10 });
+  w.setUnits('Cas', { spear: 3 });
+  // (de legers komen in deze test na 1 minuut aan, ruim binnen de 2 uur; niemand online: automatische slag)
+  const soon = () => {
+    w.sql('UPDATE marches SET arrive_at = ? WHERE id = (SELECT MAX(id) FROM marches)', Date.now() + 60000);
+    w.sql('UPDATE players SET last_seen = 0');
+  };
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: w.town('Anna').id, units: { spear: 3 } }, w.P.Cas);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  soon();
+  await w.tick(61000);
+  assert.equal(w.one('SELECT status FROM relics').status, 'prep', 'verloren aanval: niets mee');
+  // Dirk (met monument) wint ruim; een deel van de hoplieten en onsterfelijken blijft gewond leven
+  w.setUnits('Anna', { spear: 10, hoplite: 10, immortal: 10 });
+  w.setUnits('Dirk', { sword: 300, knight: 100, noble: 1 });
+  r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: w.town('Anna').id, units: { sword: 300, knight: 100, noble: 1 } }, w.P.Dirk);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  soon();
+  await w.tick(61000);
+  const left = JSON.parse(w.one('SELECT state FROM towns WHERE id = ?', w.town('Anna').id).state).units;
+  assert.ok((left.hoplite || 0) > 0 && (left.immortal || 0) > 0, `gewonde taaie eenheden leven nog: ${JSON.stringify(left)}`);
+  const rep = JSON.parse(w.one("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC LIMIT 1", w.id('Dirk').id).data);
+  assert.equal(rep.attWins, true);
+  assert.deepEqual(rep.relics, { stolen: 1 }, 'het rapport toont de buit');
+  const rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'carried', 'de relikwie gaat mee met het leger van Dirk');
+  assert.equal(rel.player_id, w.id('Dirk').id);
+  assert.match(w.one("SELECT text FROM hill_log WHERE kind = 'steal'").text, /Dirk versloeg .* en neemt de relikwieën mee/);
+  // de edelman deed ook zijn werk, ondanks de overlevende hoplieten
+  assert.ok(rep.noble && !rep.noble.blocked && rep.noble.after < rep.noble.before, `edelman: ${JSON.stringify(rep.noble)}`);
+  // het leger komt thuis: in het monument van Dirk (de geplande verplaatsing naar Bert gaat niet meer door)
+  await w.tick(HILL.relicPrepMs);
+  const back = w.one('SELECT arrive_at FROM marches WHERE id = ?', rel.march_id);
+  if (back) await w.tick(back.arrive_at - Date.now() + 1000);
+  const home = w.one('SELECT * FROM relics');
+  assert.equal(home.status, 'stored');
+  assert.equal(home.town_id, w.town('Dirk').id);
+});
+
 test('de Wachters groeien traag terug, nooit boven hun begin', () => {
   const h = { bot: 1, bot_at: 0, bot_units: { spear: 0, archer: 100 } };
   const u = botUnitsAt(h, 10 * 3600000);

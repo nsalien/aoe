@@ -438,9 +438,11 @@ async function attackTown(db, world, m, t, override = null) {
     if (countUnits(left) <= 0) await db.prepare('DELETE FROM support WHERE id = ?').bind(groups[i].key).run();
     else await db.prepare('UPDATE support SET units = ? WHERE id = ?').bind(JSON.stringify(left), groups[i].key).run();
   }
-  // alle troepen in de stad verslagen (ook de versterking): de aanvaller neemt alle relikwieën mee (enkel met een eigen monument)
-  const wiped = b.attWins && countUnits(b.attLeft) > 0 && b.groupsLeft.every((g) => countUnits(g.units) <= 0);
-  const relics = wiped && relicsHere ? await stealRelics(db, world, m, attacker, { id: def.id, name: def.name }, t) : { n: 0 };
+  // de aanvaller wint (en heeft nog troepen om ze te dragen): hij neemt alle relikwieën mee (enkel met een eigen monument).
+  // Gewonde hoplieten/onsterfelijken (tough) of verdedigers die bleven staan toen het plein viel, houden dat niet tegen
+  // (tot 11/12/2026 moesten alle troepen in de stad verslagen zijn: met 2+ taaie eenheden was een relikwie nooit te stelen).
+  const won = b.attWins && countUnits(b.attLeft) > 0;
+  const relics = won && relicsHere ? await stealRelics(db, world, m, attacker, { id: def.id, name: def.name }, t) : { n: 0 };
   // wie wint, brengt de krijgsbuit mee naar huis (bovenop wat zijn troepen dragen)
   await sendBack(db, m, b.attLeft, b.attWins ? plusRes(loot, bounty) : loot, t);
 
