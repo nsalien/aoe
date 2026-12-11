@@ -1496,6 +1496,8 @@ function marchPanelHtml(app, m) {
         en belegeringstuig niet). Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal en ziet ${esc(m.player)} niets.
         Anders vang je er een deel en trekt de rest verder naar je stad. Hoeveel het er zijn, weet je niet.</p>
         <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
+    } else if (m.status === 'out' && m.fought) {
+      html += `<p class="small muted">${icon('shield')} Je ging deze verkenners al tegemoet: een tweede keer kan niet.</p>`;
     } else if (m.status === 'out') {
       html += `<p class="small muted">${icon('clock')} Te laat om deze verkenners nog tegemoet te gaan: ze staan bijna aan je poort.</p>`;
     }
@@ -1512,6 +1514,9 @@ function marchPanelHtml(app, m) {
         <p class="small" style="margin:0 0 6px">Ga dit leger tegemoet met troepen van thuis. Win je, dan keert het terug en blijft je voorraad
         gespaard. Verlies je, dan kan het met wat overblijft verder naar je stad, waar je muren en torens nog wachten.</p>
         <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
+    } else if (m.status === 'out' && m.fought) {
+      html += `<p class="small muted">${icon('shield')} Je ging dit leger al tegemoet en verloor: een tweede keer kan niet. Je muren, torens en
+        de troepen die thuis bleven, wachten het op.</p>`;
     } else if (m.status === 'out') {
       html += `<p class="small muted">${icon('clock')} Te laat om dit leger nog tegemoet te gaan: het staat bijna aan je poort.</p>`;
     }
@@ -1645,8 +1650,9 @@ const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'],
 
 // Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
 export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
+// (maar één keer per leger: wie het al ontmoette, `fought`, kan het niet opnieuw tegemoet gaan)
 export const canIntercept = (app, m) => !m.ally && (m.kind === 'attack' || m.kind === 'scout') && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
-  && m.arriveAt - app.now() > INTERCEPT.minMs && !myIntercept(app, m);
+  && !m.fought && m.arriveAt - app.now() > INTERCEPT.minMs && !myIntercept(app, m);
 // het leger waartegen een onderschepping onderweg is (in de lijst van legers)
 const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && (x.kind === 'attack' || x.kind === 'scout'));
 
@@ -2581,7 +2587,8 @@ export function helpHtml(w, peaceEnd) {
     troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of
     automatisch). Win je, dan keert het vijandelijke leger terug en blijft je voorraad gespaard. Verlies je, dan kan de vijand met wat
     overblijft verder naar je stad, waar je muren, torens en de troepen die thuis bleven nog wachten; zijn rammen en katapulten zijn dan
-    misschien al kapot. Wie een open veldslag won, kan zijn leger daarna ook nog laten <b>terugkeren</b> in plaats van door te stoten.</p>
+    misschien al kapot. Je gaat een leger maar <b>één keer</b> tegemoet: verloor je, dan kan je het geen tweede keer onderweg opwachten.
+    Wie een open veldslag won, kan zijn leger daarna ook nog laten <b>terugkeren</b> in plaats van door te stoten.</p>
     <h3>Meldingen op je gsm</h3>
     <p>Zet op de wereldkaart (of bij een aanval) de <b>meldingen</b> aan. ±2 minuten voor je leger aankomt, krijg je een melding op je gsm,
     ook als het spel dicht is; de verdediger krijgt er ook een. Open je het spel, dan zie je een aftelling en kan je al kiezen:
