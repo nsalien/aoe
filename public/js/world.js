@@ -357,9 +357,16 @@ export class WorldView {
     ctx.translate(w.x, y);
     if (pos.dir < 0) ctx.scale(-1, 1);
     if (m.kind === 'trade' || m.kind === 'tribute') {
-      ctx.fillStyle = '#7a5129'; ctx.fillRect(-6, -9, 12, 6);
-      ctx.fillStyle = '#e6c45a'; ctx.beginPath(); ctx.ellipse(0, -9, 5, 2.5, 0, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = '#3a2716'; ctx.beginPath(); ctx.arc(-4, -2.5, 2.4, 0, 7); ctx.arc(4, -2.5, 2.4, 0, 7); ctx.fill();
+      // een volle karavaan (grote markt, onderzoek Handel) krijgt extra wagens: één per begonnen 2500, hooguit 3
+      const load = m.res ? Object.values(m.res).reduce((a, b) => a + (+b || 0), 0) : 0;
+      const carts = Math.min(3, Math.max(1, Math.ceil(load / 2500)));
+      for (let i = carts - 1; i >= 0; i--) {
+        const x = -i * 15;
+        ctx.fillStyle = '#7a5129'; ctx.fillRect(x - 6, -9, 12, 6);
+        ctx.fillStyle = '#e6c45a'; ctx.beginPath(); ctx.ellipse(x, -9, 5, 2.5, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#3a2716'; ctx.beginPath(); ctx.arc(x - 4, -2.5, 2.4, 0, 7); ctx.arc(x + 4, -2.5, 2.4, 0, 7); ctx.fill();
+        if (i) { ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 6, -5); ctx.lineTo(x + 9, -5); ctx.stroke(); }
+      }
       A.horseman(ctx, 11, 0, { s: 0.5, walking: true, phase: ph, body: '#8b6a43', hat: '#d8ae52' });
     } else if (m.kind === 'scout') {
       A.horseman(ctx, 0, 0, { s: 0.6, walking: true, phase: ph, team: col, body: '#8a6a43', hat: '#6b4a2b' });

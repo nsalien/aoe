@@ -27,7 +27,7 @@ import {
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
-  RES, UNITS, ARMY_UNITS, MARKET, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
+  RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -656,7 +656,8 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
       const L = bLevel(s, 'market');
       if (!L) throw new GameError('Je hebt een markt nodig om karavanen te sturen.');
       const total = Object.values(res).reduce((a, b) => a + b, 0);
-      if (total > MARKET.shipPerLevel * L) throw new GameError(`Je markt kan maximaal ${MARKET.shipPerLevel * L} per karavaan sturen.`);
+      const cap = shipMax(L, s.tech);
+      if (total > cap) throw new GameError(`Je markt kan maximaal ${cap} per karavaan sturen.`);
       for (const r of Object.keys(res)) if (s.res[r] < res[r]) throw new GameError('Niet genoeg grondstoffen.');
       // naar eenzelfde speler hooguit één karavaan per 8 uur
       const wait = tradeWait(s, target.player_id, now);

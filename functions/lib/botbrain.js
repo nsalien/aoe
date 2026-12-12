@@ -76,7 +76,7 @@ export const botLevel = (n) => BOT_LEVELS[n] || BOT_LEVELS[2];
 const VILL_GOAL = [0, 22, 45, 70, 100, 130]; // zoveel dorpelingen wil hij per tijdperk
 const AGE_AT = { 1: 18, 2: 36, 3: 58, 4: 82 }; // met zoveel dorpelingen gaat hij naar het volgende tijdperk
 // volgorde van onderzoek in de Academie (eerst wat zijn leger en zijn stad het meest helpt)
-const TECH_ORDER = ['firearrows', 'shieldwall', 'pitch', 'horseshoes', 'yew', 'xbow', 'drill', 'lances', 'volley', 'ironbound', 'warcry', 'flank'];
+const TECH_ORDER = ['firearrows', 'shieldwall', 'pitch', 'horseshoes', 'yew', 'xbow', 'drill', 'lances', 'volley', 'ironbound', 'warcry', 'flank', 'carts', 'oxwagons'];
 const ECO = { food: 'farm', wood: 'lumber', stone: 'quarry', gold: 'goldmine' };
 const C = TOWN_GRID / 2; // midden van de stad (tussen tegel 5 en 6)
 

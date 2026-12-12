@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { newTownState, tradeWait, noteTrade } from '../public/shared/sim.js';
-import { MARKET } from '../public/shared/rules.js';
+import { newTownState, tradeWait, noteTrade, checkResearch, doResearch, advance } from '../public/shared/sim.js';
+import { MARKET, TECHS, shipMax, shipMult } from '../public/shared/rules.js';
 import { handle } from '../functions/lib/routes.js';
 
 const H = 3600000;
@@ -25,6 +25,33 @@ test('karavanen: tradeWait en noteTrade (per speler, oude tijdstippen verdwijnen
   // JSON heen en terug (zoals in de database): sleutels worden tekst, werkt nog altijd
   const s2 = JSON.parse(JSON.stringify(s));
   assert.equal(tradeWait(s2, 9, t0 + 10 * H), 7 * H);
+});
+
+test('Academie, soort Handel: 2 onderzoeken voor grotere karavanen (+50% elk)', () => {
+  assert.equal(TECHS.carts.line, 'trade');
+  assert.equal(TECHS.carts.row, 1);
+  assert.equal(TECHS.oxwagons.row, 2);
+  assert.equal(shipMult(null), 1);
+  assert.equal(shipMax(1, null), MARKET.shipPerLevel);
+  assert.equal(shipMax(3, {}), 3 * MARKET.shipPerLevel);
+  assert.equal(shipMax(2, { carts: 1 }), 3000);
+  assert.equal(shipMax(5, { carts: 1, oxwagons: 1 }), 10000, 'beide: dubbel zoveel');
+  assert.equal(shipMax(0, { carts: 1, oxwagons: 1 }), 0, 'zonder markt niets');
+  // volgorde: eerst Grote karren (Academie niveau 1), dan Ossenwagens (Academie niveau 2)
+  const s = newTownState(0, 'greek');
+  s.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000 };
+  s.buildings.push({ id: 91, type: 'academy', x: 0, y: 0, level: 1 });
+  s.buildings.push({ id: 92, type: 'storage', x: 3, y: 0, level: 5 });
+  assert.match(checkResearch(s, 'oxwagons'), /niveau 2/);
+  s.buildings.find((b) => b.id === 91).level = 2;
+  assert.match(checkResearch(s, 'oxwagons'), /Grote karren/);
+  assert.equal(checkResearch(s, 'carts'), null);
+  const t0 = 1_000_000_000;
+  s.t = t0;
+  doResearch(s, 'carts', t0, 1);
+  advance(s, s.research.end + 1, 1);
+  assert.ok(s.tech.carts, 'Grote karren onderzocht');
+  assert.equal(checkResearch(s, 'oxwagons'), null);
 });
 
 async function memoryD1() {
@@ -94,4 +121,41 @@ test('karavanen via de server: één per 8 uur naar dezelfde speler, andere bond
   } finally {
     Date.now = realNow;
   }
+});
+
+test('karavanen via de server: onderzoek Handel laat meer per karavaan toe', async () => {
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const call = async (method, path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+    if (cookie) headers.cookie = cookie;
+    const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 4, seed: 5, bots: 0 });
+  const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'greek' });
+  await call('POST', '/register', { name: 'Bert', password: 'geheim123', civ: 'persian' });
+  await call('POST', '/register', { name: 'Cas', password: 'geheim123', civ: 'yamato' });
+  await call('POST', '/register', { name: 'Dirk', password: 'geheim123', civ: 'greek' });
+  const p = Object.fromEntries(db.raw.prepare('SELECT p.id, p.name, p.team_id, t.id AS town FROM players p JOIN towns t ON t.player_id = p.id').all().map((r) => [r.name, r]));
+  assert.ok(p.Anna.team_id === p.Bert.team_id && p.Anna.team_id === p.Cas.team_id && p.Anna.team_id === p.Dirk.team_id, 'één clan');
+  db.raw.prepare(`UPDATE towns SET state = json_set(state, '$.buildings[#]', json('{"id":90,"type":"market","x":2,"y":2,"level":1}'),
+    '$.res', json('{"food":2500,"wood":2500,"stone":2500,"gold":2500}')) WHERE id = ?`).run(p.Anna.town);
+  const setTech = (tech) => db.raw.prepare(`UPDATE towns SET state = json_set(state, '$.tech', json(?)) WHERE id = ?`).run(JSON.stringify(tech), p.Anna.town);
+  const send = (town, res) => call('POST', '/march', { kind: 'trade', targetKind: 'town', targetId: town, res }, a.cookie);
+
+  let r = await send(p.Bert.town, { wood: 800, stone: 700 });
+  assert.equal(r.status, 400, 'zonder onderzoek max. 1000');
+  assert.match(r.data.error, /1000/);
+  setTech({ carts: 1 });
+  r = await send(p.Bert.town, { wood: 800, stone: 700 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await send(p.Cas.town, { wood: 1000, stone: 600 });
+  assert.equal(r.status, 400, 'met Grote karren max. 1500');
+  assert.match(r.data.error, /1500/);
+  setTech({ carts: 1, oxwagons: 1 });
+  r = await send(p.Cas.town, { wood: 1000, stone: 1000 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  r = await send(p.Dirk.town, { food: 1100, gold: 1000 });
+  assert.equal(r.status, 400, 'met beide max. 2000');
 });

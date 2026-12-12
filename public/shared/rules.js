@@ -534,10 +534,12 @@ export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merch
 // in dezelfde soort. Geen ruwe kracht (dat doet de smidse): elk onderzoek verandert hoe je troepen vechten.
 // auto = wat het betekent in een automatisch uitgerekende slag (battle.js).
 // Belegering heeft 2 rijen: de katapult (belegwerkplaats) en daarna brandende projectielen.
+// Handel heeft 2 rijen: grotere karavanen (ship = extra deel bovenop MARKET.shipPerLevel, zie shipMax).
 export const TECH_LINES = {
   inf: { name: 'Voetvolk' }, rng: { name: 'Schutters' }, cav: { name: 'Ruiterij' }, town: { name: 'Stad' }, siege: { name: 'Belegering' },
+  trade: { name: 'Handel' },
 };
-export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town', 'siege'];
+export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town', 'siege', 'trade'];
 const T1 = { food: 800, wood: 600, gold: 900 };
 const T2 = { food: 2400, wood: 2000, gold: 3200 };
 const T3 = { food: 6000, wood: 5000, stone: 2000, gold: 8000 };
@@ -571,12 +573,19 @@ export const TECHS = {
     desc: 'Katapulten slingeren brandende keien: 50% meer schade aan muren, poorten en torens, en de vlammen raken ook wie ernaast staat.' },
   ironbound: { line: 'town', row: 3, name: 'IJzerbeslag', cost: { food: 3000, wood: 5000, stone: 8000, gold: 6000 }, time: 10 * 3600, auto: { rams: 0.67 },
     desc: 'Poorten houden 50% langer stand tegen rammen en soldaten.' },
+  carts: { line: 'trade', row: 1, name: 'Grote karren', cost: { food: 600, wood: 1200, gold: 600 }, time: 2 * 3600, auto: {}, ship: 0.5,
+    desc: 'Je karavanen rijden met grotere karren: 50% meer grondstoffen per karavaan.' },
+  oxwagons: { line: 'trade', row: 2, name: 'Ossenwagens', cost: { food: 1800, wood: 3000, stone: 600, gold: 2000 }, time: 5 * 3600, auto: {}, ship: 0.5,
+    desc: 'Zware wagens met een span ossen: nog eens 50% meer per karavaan (samen dubbel zoveel als zonder onderzoek).' },
 };
 export const TECH_IDS = Object.keys(TECHS);
 export const techAt = (line, row) => TECH_IDS.find((id) => TECHS[id].line === line && TECHS[id].row === row);
 // hoeveel onderzoeken van een soort klaar zijn (0-3): bepaalt ook hoe de troepen eruitzien
 export const techTier = (tech, line) => { let n = 0; for (let r = 1; r <= 3; r++) if (tech && tech[techAt(line, r)]) n = r; else break; return n; };
 export const hasTech = (tech, id) => !!(tech && tech[id]);
+// hoeveel grondstoffen één karavaan meekan: per marktniveau, meer met het onderzoek Handel (Grote karren, Ossenwagens)
+export const shipMult = (tech) => 1 + TECH_IDS.reduce((a, id) => a + ((tech && tech[id] && TECHS[id].ship) || 0), 0);
+export const shipMax = (level, tech) => Math.round(MARKET.shipPerLevel * (level || 0) * shipMult(tech));
 
 // uitzicht van de uitrusting volgens de smidse: 0 = leer en brons, 1 = ijzer en maliën, 2 = plaatharnas
 export const gearOf = (smithy) => (smithy >= 5 ? 2 : smithy >= 3 ? 1 : 0);
