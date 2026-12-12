@@ -13,6 +13,46 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 46,
+    at: '2026-12-12T15:30:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'crown',
+    title: 'De heuvelstad keert terug: 2 per week, overal op de kaart',
+    intro: 'Er komen weer heuvelsteden, en ze blijven komen tot een clan <b>4 relikwieën</b> heeft. De volgende verschijnt '
+      + '<b>zondag 13 december om 17 uur</b>. Daarna komen er 2 per week, op onverwachte momenten en op onverwachte plekken. '
+      + 'En een relikwie blijft voortaan <b>48 uur</b> liggen waar ze aankomt.',
+    body: [
+      {
+        h: 'Tot een clan er 4 heeft', icon: 'relic',
+        p: ['Tot nu bestonden er hooguit 4 relikwieën. Die waren allemaal verdeeld, dus kwam er geen heuvelstad meer. Dat is voorbij: '
+          + 'er blijven heuvelsteden verschijnen, elk met een nieuwe relikwie, tot één clan er 4 in haar monumenten heeft. Die clan wint het spel.',
+        'Gaat een relikwie verloren (bijvoorbeeld omdat niemand van de clan een monument heeft), dan komt er geen extra heuvelstad meer bij.'],
+      },
+      {
+        h: 'Wanneer?', icon: 'hourglass',
+        ul: [
+          'De eerste: <b>zondag 13 december om 17 uur</b>.',
+          'Daarna <b>2 per week</b>, telkens op een willekeurig moment. Het kan elke dag van de week zijn, maar altijd overdag (tussen 9 en 22 uur), nooit midden in de nacht.',
+          'Er zit minstens anderhalve dag tussen twee heuvelsteden. Staat de vorige er nog als het moment komt, dan verschijnt de nieuwe kort nadat die verdwenen is.',
+          'Bovenaan het scherm en op de wereldkaart zie je zoals altijd de aftelling naar de volgende.',
+        ],
+      },
+      {
+        h: 'Waar?', icon: 'map',
+        p: ['Vroeger kwamen de heuvelsteden om beurten in elk hoekje van de kaart. Nu kan een heuvelstad <b>overal</b> verschijnen, '
+          + 'dus soms vlak bij jou en soms ver weg. Wel op land en niet te dicht bij een stad.',
+        'Om het niet helemaal van geluk te laten afhangen, is de kaart in twee gedeeld: links en rechts, zoals je ze op je scherm ziet. '
+          + 'Lag de vorige heuvelstad links, dan komt de volgende ergens rechts, en omgekeerd. De vorige lag rechts, dus die van zondag komt links.'],
+      },
+      {
+        h: 'Een relikwie blijft 48 uur liggen', icon: 'scales',
+        p: ['Komt een relikwie aan in een monument, dan kan ze pas na <b>48 uur</b> weer verplaatst worden (dat was 24 uur). Het maakt niet uit '
+          + 'of ze verdiend, verplaatst of gestolen werd. Ook voor relikwieën die er nu al liggen, telt 48 uur vanaf hun aankomst. '
+          + 'Stelen blijft altijd mogelijk: win een aanval op de stad en neem ze mee.'],
+      },
+    ],
+  },
+  {
     id: 45,
     at: '2026-12-11T12:30:00+01:00',
     tag: 'Koning van de Heuvel',
