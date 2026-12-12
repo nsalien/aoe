@@ -1,16 +1,18 @@
 // Koning van de Heuvel (zie HILL in public/shared/rules.js en context.md).
 //
-// - Op een willekeurige plek (elk kwart van de kaart om beurten, minstens HILL.minDist van elke stad) verschijnt een volledig
+// - Op een willekeurige plek (eender waar op land, telkens in de andere helft van de kaart dan de vorige, minstens HILL.minDist
+//   van elke stad; hillSpot) en 2 keer per week op een willekeurig moment overdag (nextHillAt) verschijnt een volledig
 //   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 bevolking aan soldaten,
 //   groeit traag terug tot het begin van die heuvelstad, hills.bot_start). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
 // - Aanvallen komen hooguit om de HILL.attackGapMs aan (wachtrij: insertHillAttack, atomair in één INSERT). Wie het laatste
 //   leger in de stad verslaat, wordt koning: zijn overlevenden blijven als garnizoen (hill_troops). Clanleden sturen versterking.
 // - Elke clan krijgt tijd zolang ze de stad houdt (hills.times + held_since). In totaal HILL.holdMs in één ronde = een relikwie:
 //   in het monument van de koning, of een clanlid met een monument dat hij kiest (anders verdwijnt de relikwie). Dan verdwijnt
-//   de heuvelstad en komt er na HILL.gapMs een nieuwe, zolang er minder dan HILL.relics relikwieën in het spel zijn.
+//   de heuvelstad. De volgende komt op haar eigen moment (world.hill_next), of kort na het einde als dat al voorbij was
+//   (afterRoundAt). Zo gaat het door tot een clan HILL.relics relikwieën heeft (er kunnen er dus meer bestaan).
 // - Relikwieën (tabel relics) kan je verplaatsen naar een clanlid met een monument (eerst 2 uur aangekondigd, iedereen krijgt
 //   een melding), en stelen door een aanval op de stad te winnen (enkel met een eigen monument). Een clan met 4 wint het spel.
-//   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (24 uur) voor ze weer verplaatst kan worden.
+//   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (48 uur) voor ze weer verplaatst kan worden.
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
 import {
@@ -299,31 +301,24 @@ export async function insertHillAttack(db, h, v, natural) {
 
 // ---------- verschijnen, rondes, relikwieën (elke minuut via de cron, anders bij verzoeken) ----------
 
-export async function relicCount(db) {
-  return ((await db.prepare('SELECT COUNT(*) AS c FROM relics').first()) || {}).c || 0;
-}
+// Waar komt de volgende heuvelstad? Eender waar op land (minstens HILL.minDist van elke stad, niet op een roverskamp),
+// maar telkens in de andere helft van de kaart dan de vorige: links of rechts zoals je de kaart ziet (halfOf). Is daar
+// geen plek, dan in de eerste helft. Willekeurig, maar vast per wereld en ronde.
+export const halfOf = (x, y) => (x < y ? 0 : 1);
 
-// Waar komt de volgende heuvelstad? Elk kwart van de kaart om beurten (per 4 rondes in een andere volgorde, nooit twee keer
-// na elkaar hetzelfde kwart), op een willekeurige plek op land, minstens HILL.minDist van elke stad.
-export function hillSpot(world, terrain, towns, camps, round, prevQuad = -1) {
-  const size = world.size; const half = size / 2;
-  const cycle = Math.floor((round - 1) / 4);
-  const rnd = mulberry32(((world.seed ^ 0x4b07) + cycle * 7919) >>> 0);
-  const order = [0, 1, 2, 3];
-  for (let i = 3; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  const tries = [order[(round - 1) % 4], ...order.filter((_, i) => i !== (round - 1) % 4)];
-  if (tries[0] === prevQuad) [tries[0], tries[1]] = [tries[1], tries[0]];
+export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
+  const size = world.size; const e = HILL.edge;
   const pick = mulberry32(((world.seed ^ 0x6c3a) + round * 104729) >>> 0);
-  for (const minD of [HILL.minDist, 5, 4]) {
-    for (const q of tries) {
-      const qx = q % 2; const qy = Math.floor(q / 2);
+  const want = prevHalf === 0 || prevHalf === 1 ? 1 - prevHalf : (pick() < 0.5 ? 0 : 1);
+  for (const half of [want, 1 - want]) {
+    for (const minD of [HILL.minDist, 5, 4]) {
       const cands = [];
-      for (let y = Math.ceil(qy * half) + 3; y <= Math.floor((qy + 1) * half) - 4; y++) {
-        for (let x = Math.ceil(qx * half) + 3; x <= Math.floor((qx + 1) * half) - 4; x++) {
-          if (!isBuildable(terrain.tiles[y * size + x])) continue;
+      for (let y = e; y < size - e; y++) {
+        for (let x = e; x < size - e; x++) {
+          if (halfOf(x, y) !== half || !isBuildable(terrain.tiles[y * size + x])) continue;
           if (towns.some((p) => Math.hypot(p.x - x, p.y - y) < minD)) continue;
           if (camps.some((p) => Math.hypot(p.x - x, p.y - y) < 2.5)) continue;
-          cands.push({ x, y, q });
+          cands.push({ x, y, half });
         }
       }
       if (cands.length) return cands[Math.floor(pick() * cands.length)];
@@ -332,7 +327,68 @@ export function hillSpot(world, terrain, towns, camps, round, prevQuad = -1) {
   return null;
 }
 
-export const quadOf = (world, x, y) => (x >= world.size / 2 ? 1 : 0) + (y >= world.size / 2 ? 2 : 0);
+// ---------- wanneer: 2 per week, op een willekeurig moment overdag ----------
+
+const HOUR = 3600000; const DAY = 24 * HOUR;
+
+// Belgische tijd: UTC+1, in de zomer UTC+2 (van de laatste zondag van maart tot de laatste zondag van oktober, 1u UTC)
+export function brusselsOffset(t) {
+  const y = new Date(t).getUTCFullYear();
+  const lastSunday = (m) => { const d = new Date(Date.UTC(y, m + 1, 0)); return Date.UTC(y, m, d.getUTCDate() - d.getUTCDay(), 1); };
+  return t >= lastSunday(2) && t < lastSunday(9) ? 2 * HOUR : HOUR;
+}
+
+// de stukken overdag (HILL.hours, Belgische tijd) tussen lo en hi: [[van, tot), ...]
+export function dayWindows(lo, hi) {
+  const out = [];
+  const toUtc = (local) => local - brusselsOffset(local - 2 * HOUR); // 9u en 22u liggen ver van een uurwissel (1u UTC)
+  for (let day = Math.floor((lo + brusselsOffset(lo)) / DAY) * DAY - DAY; ; day += DAY) {
+    const a = toUtc(day + HILL.hours[0] * HOUR); const b = toUtc(day + HILL.hours[1] * HOUR);
+    if (a >= hi) break;
+    const from = Math.max(a, lo); const to = Math.min(b, hi);
+    if (to > from) out.push([from, to]);
+  }
+  return out;
+}
+
+// een willekeurig moment overdag tussen lo en hi (null als er geen is)
+export function pickMoment(lo, hi, rnd) {
+  const wins = dayWindows(lo, hi);
+  const total = wins.reduce((a, [f, t]) => a + t - f, 0);
+  if (total <= 0) return null;
+  let r = Math.floor(rnd() * total);
+  for (const [f, t] of wins) {
+    if (r < t - f) return f + r;
+    r -= t - f;
+  }
+  return wins[wins.length - 1][0];
+}
+
+// De heuvelstad na een die verscheen op tijdstip after: in de volgende helft van de week (HILL.perWeek per week, vanaf
+// HILL.weekStart), minstens HILL.spreadMs later, op een willekeurig moment overdag. Vast per wereld en helft van de week.
+export function nextHillAt(seed, after) {
+  const P = 7 * DAY / HILL.perWeek;
+  const k = Math.floor((after - HILL.weekStart) / P) + 1;
+  for (let i = k; i < k + 4; i++) {
+    const rnd = mulberry32(((seed ^ 0x51ed) + i * 7919) >>> 0);
+    const t = pickMoment(Math.max(HILL.weekStart + i * P, after + HILL.spreadMs), HILL.weekStart + (i + 1) * P, rnd);
+    if (t != null) return t;
+  }
+  return after + P;
+}
+
+// Een ronde eindigde op endAt. Stond het volgende moment (next) nog verder dan HILL.gapMs, dan blijft het; was het al
+// (bijna) voorbij, dan komt de nieuwe op een willekeurig moment overdag tussen gapMs en gapMs + lateMs na het einde.
+export function afterRoundAt(seed, next, endAt) {
+  const lo = endAt + HILL.gapMs;
+  if (next && next >= lo) return next;
+  const rnd = mulberry32(((seed ^ 0x2f9b) + Math.floor(endAt / 60000)) >>> 0);
+  for (let hi = lo + HILL.lateMs; hi < lo + 8 * DAY; hi += DAY) {
+    const t = pickMoment(lo, hi, rnd);
+    if (t != null) return t;
+  }
+  return lo;
+}
 
 async function spawnHill(db, world, now) {
   const last = await db.prepare('SELECT round, x, y FROM hills ORDER BY id DESC LIMIT 1').first();
@@ -340,7 +396,7 @@ async function spawnHill(db, world, now) {
   const terrain = generateTerrain(world.seed, world.size);
   const towns = (await db.prepare('SELECT x, y FROM towns').all()).results;
   const camps = (await db.prepare('SELECT x, y FROM camps').all()).results;
-  const spot = hillSpot(world, terrain, towns, camps, round, last ? quadOf(world, last.x, last.y) : -1);
+  const spot = hillSpot(world, terrain, towns, camps, round, last ? halfOf(last.x, last.y) : -1);
   if (!spot) { await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(now + HILL.gapMs).run(); return null; }
   const civ = CIV_IDS[(world.seed + round * 7) % CIV_IDS.length];
   const name = HILL.names[(round - 1) % HILL.names.length];
@@ -349,6 +405,10 @@ async function spawnHill(db, world, now) {
      SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
   ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now).run();
   if (!r.meta.changes) return null;
+  // de volgende: in de volgende helft van de week, op een willekeurig moment overdag
+  const next = nextHillAt(world.seed, now);
+  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(next).run();
+  world.hill_next = next;
   await herald(db, now, 'spawn', `${name} is verschenen op (${spot.x}, ${spot.y})! De Wachters verdedigen de stad met een enorm leger. `
     + `Wie hun laatste leger verslaat, wordt koning. Een clan die de stad in totaal 24 uur houdt, verdient een relikwie.`, true);
   return round;
@@ -367,11 +427,6 @@ async function clanMonuments(db, teamId, t) {
 export async function monumentLevel(db, townId, t) {
   const r = await db.prepare('SELECT state FROM towns WHERE id = ?').bind(townId).first();
   return r ? bLevel(settleBuilds(J(r.state, { buildings: [] }), t), 'monument') : 0;
-}
-
-// een relikwie gaat verloren: er komt een extra heuvelstad (zolang er minder dan HILL.relics zijn)
-async function relicLost(db, t) {
-  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1 AND hill_next < ?').bind(t + HILL.gapMs, t + HILL.gapMs).run();
 }
 
 // een relikwie vertrekt naar een monument (zichtbaar op de kaart)
@@ -398,8 +453,11 @@ async function endRound(db, world, h, endAt) {
   // legers die nog onderweg waren naar deze heuvelstad, keren om
   await db.prepare(`UPDATE marches SET status = 'back', arrive_at = ? + MAX(1000, MIN(?, arrive_at) - depart_at), depart_at = ?, lock_until = 0
     WHERE status = 'out' AND target_kind = 'hill' AND target_id = ?`).bind(endAt, endAt, endAt, h.id).run();
-  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(endAt + HILL.gapMs).run();
-  if (world) world.hill_next = endAt + HILL.gapMs;
+  // de volgende heuvelstad: haar moment blijft, tenzij het al (bijna) voorbij was (dan kort na het einde, overdag)
+  const wrow = await db.prepare('SELECT seed, hill_next FROM world WHERE id = 1').first();
+  const next = afterRoundAt(wrow.seed, wrow.hill_next, endAt);
+  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(next).run();
+  if (world) world.hill_next = next;
   // de relikwie
   const kp = king ? await playerRow(db, king) : null;
   const mons = await clanMonuments(db, team, endAt);
@@ -423,7 +481,7 @@ async function endRound(db, world, h, endAt) {
     }
   } else {
     await db.prepare('DELETE FROM relics WHERE id = ?').bind(rid).run();
-    msg = `${tname} hield ${h.name} 24 uur, maar niemand van de clan heeft een monument: de relikwie gaat verloren. Er komt een nieuwe heuvelstad.`;
+    msg = `${tname} hield ${h.name} 24 uur, maar niemand van de clan heeft een monument: de relikwie gaat verloren.`;
   }
   await herald(db, endAt, 'round', msg, true);
   return true;
@@ -464,7 +522,7 @@ async function relicsDue(db, world, now) {
       const to = r.to_player ? await playerRow(db, r.to_player) : null;
       if (!to || to.town !== r.to_town) {
         const d = await db.prepare("DELETE FROM relics WHERE id = ? AND status = 'moving'").bind(r.id).run();
-        if (d.meta.changes) { await herald(db, r.arrive_at, 'lost', 'Een relikwie ging onderweg verloren: haar nieuwe thuis bestaat niet meer.', true); await relicLost(db, now); }
+        if (d.meta.changes) await herald(db, r.arrive_at, 'lost', 'Een relikwie ging onderweg verloren: haar nieuwe thuis bestaat niet meer.', true);
         continue;
       }
       const c = await db.prepare("UPDATE relics SET status = 'stored', town_id = ?, player_id = ?, to_player = NULL, to_town = NULL, stored_at = ? WHERE id = ? AND status = 'moving'")
@@ -477,7 +535,7 @@ async function relicsDue(db, world, now) {
       const mons = king ? await clanMonuments(db, king.team_id, r.until) : [];
       if (!mons.length) {
         const d = await db.prepare("DELETE FROM relics WHERE id = ? AND status = 'choose'").bind(r.id).run();
-        if (d.meta.changes) { await herald(db, r.until, 'lost', 'Een relikwie ging verloren: niemand van de clan had een monument. Er komt een extra heuvelstad.', true); await relicLost(db, now); }
+        if (d.meta.changes) await herald(db, r.until, 'lost', 'Een relikwie ging verloren: niemand van de clan had een monument.', true);
         continue;
       }
       const c = await db.prepare("UPDATE relics SET status = 'moving' WHERE id = ? AND status = 'choose'").bind(r.id).run();
@@ -512,7 +570,7 @@ export async function hillTick(db, world, now) {
   if (h) {
     h = await settleHill(db, world, h, now);
     if (h) return h;
-    // de ronde is net voorbij: de volgende heuvelstad komt pas na HILL.gapMs (stand van de database)
+    // de ronde is net voorbij: de volgende heuvelstad komt pas op het moment dat endRound koos (stand van de database)
     world.hill_next = ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || world.hill_next;
   }
   let next = world.hill_next || 0;
@@ -522,7 +580,6 @@ export async function hillTick(db, world, now) {
     world.hill_next = next;
   }
   if (now < next) return null;
-  if (await relicCount(db) >= HILL.relics) return null;
   await spawnHill(db, world, now);
   return activeHill(db);
 }
@@ -785,7 +842,7 @@ export async function storeCarried(db, world, m, t) {
 // een leger met relikwieën verdwijnt zonder thuis te komen (verwijderd): ze gaan verloren
 export async function dropCarried(db, marchId, t) {
   const r = await db.prepare("DELETE FROM relics WHERE march_id = ? AND status = 'carried'").bind(marchId).run();
-  if (r.meta.changes) { await herald(db, t, 'lost', 'Een relikwie ging verloren.', true); await relicLost(db, t); }
+  if (r.meta.changes) await herald(db, t, 'lost', 'Een relikwie ging verloren.', true);
 }
 
 // een relikwie verplaatsen naar een clanlid met een monument (vertrekt na HILL.relicPrepMs; iedereen krijgt een melding).
@@ -853,7 +910,7 @@ export async function relicsToClan(db, world, playerId, teamId, t) {
       lost++;
     }
   }
-  if (lost) { await herald(db, t, 'lost', 'Een relikwie ging verloren.', true); await relicLost(db, t); }
+  if (lost) await herald(db, t, 'lost', 'Een relikwie ging verloren.', true);
   else await herald(db, t, 'move', `De relikwie van ${p ? p.name : '?'} gaat naar het monument van ${mons[0].name}.`, false);
   return rows.length;
 }
@@ -879,8 +936,7 @@ export async function hillPublic(db, world, player, now) {
   }
   out.relicTowns = [...towns];
   if (!h) {
-    const n = rel.length;
-    if (n < HILL.relics) out.next = world.hill_next || (world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs);
+    if (!world.ended_at) out.next = world.hill_next || (world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs);
     return out;
   }
   const times = hillTimes(h, now);
