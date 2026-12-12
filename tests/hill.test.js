@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { HILL, BUILDINGS } from '../public/shared/rules.js';
-import { hillTown, hillSpot, quadOf, slotAfter, hillTick, activeHill, botUnitsAt } from '../functions/lib/hill.js';
+import { hillTown, hillSpot, halfOf, slotAfter, hillTick, activeHill, botUnitsAt, nextHillAt, afterRoundAt, brusselsOffset } from '../functions/lib/hill.js';
 import { processDue, getWorld } from '../functions/lib/game.js';
 import { wallEnclosed, insideSet, unitsPop } from '../public/shared/sim.js';
 import { createBattle, stepTo } from '../public/shared/fieldbattle.js';
@@ -102,22 +102,67 @@ test('heuvelstad: volledig uitgebouwd, één gesloten muurring met 4 poorten, ge
   assert.ok(st.units.length > 0);
 });
 
-test('heuvelstad: elk kwart van de kaart om beurten, minstens 6 tegels van elke stad', () => {
+test('heuvelstad: eender waar, telkens in de andere helft van de kaart (links/rechts), minstens 6 tegels van elke stad', () => {
   const w = { seed: 77, size: 56 };
   const terrain = generateTerrain(w.seed, w.size);
   const towns = [{ x: 10, y: 10 }, { x: 40, y: 12 }, { x: 14, y: 42 }, { x: 44, y: 44 }, { x: 28, y: 28 }];
-  const quads = [];
+  const quads = new Set(); const spots = new Set();
   let prev = -1;
-  for (let r = 1; r <= 8; r++) {
+  for (let r = 1; r <= 40; r++) {
     const s = hillSpot(w, terrain, towns, [], r, prev);
     assert.ok(s, `plek voor ronde ${r}`);
     for (const t of towns) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) >= HILL.minDist, 'ver genoeg van de steden');
-    const q = quadOf(w, s.x, s.y);
-    assert.notEqual(q, prev, 'nooit twee keer na elkaar hetzelfde kwart');
-    quads.push(q); prev = q;
+    const half = halfOf(s.x, s.y);
+    assert.equal(half, s.y > s.x ? 0 : 1, 'links = x < y (zo staat de kaart op het scherm)');
+    if (prev >= 0) assert.notEqual(half, prev, 'nooit twee keer na elkaar dezelfde helft');
+    assert.ok(s.x >= HILL.edge && s.y >= HILL.edge && s.x < w.size - HILL.edge && s.y < w.size - HILL.edge);
+    quads.add((s.x >= w.size / 2 ? 1 : 0) + (s.y >= w.size / 2 ? 2 : 0));
+    spots.add(`${s.x},${s.y}`);
+    prev = half;
   }
-  assert.equal(new Set(quads.slice(0, 4)).size, 4, 'de eerste 4 rondes in 4 verschillende kwarten');
-  assert.equal(new Set(quads.slice(4, 8)).size, 4, 'de volgende 4 ook');
+  assert.equal(quads.size, 4, 'niet meer vast per kwart: ze komen overal');
+  assert.ok(spots.size >= 30, `telkens een andere plek (${spots.size} verschillende)`);
+  // dezelfde ronde = dezelfde plek (de cron kan het opnieuw proberen)
+  assert.deepEqual(hillSpot(w, terrain, towns, [], 5, 0), hillSpot(w, terrain, towns, [], 5, 0));
+});
+
+test('heuvelstad: 2 per week op een willekeurig moment overdag (Belgische tijd), minstens 36 uur na elkaar', () => {
+  const DAY = 86400000; const P = 7 * DAY / HILL.perWeek;
+  const localHour = (t) => new Date(t + brusselsOffset(t)).getUTCHours() + new Date(t + brusselsOffset(t)).getUTCMinutes() / 60;
+  assert.equal(brusselsOffset(Date.parse('2026-12-13T16:00:00Z')), 3600000, 'winter: +1');
+  assert.equal(brusselsOffset(Date.parse('2027-07-01T12:00:00Z')), 7200000, 'zomer: +2');
+  assert.equal(brusselsOffset(Date.parse('2027-03-28T00:59:00Z')), 3600000);
+  assert.equal(brusselsOffset(Date.parse('2027-03-28T01:00:00Z')), 7200000, 'laatste zondag van maart');
+  assert.equal(brusselsOffset(Date.parse('2027-10-31T01:00:00Z')), 3600000, 'laatste zondag van oktober');
+  assert.equal(new Date(HILL.weekStart + brusselsOffset(HILL.weekStart)).getUTCDay(), 1, 'een week begint op maandag');
+  const seed = 912076310;
+  let t = Date.parse('2026-12-13T17:00:00+01:00');
+  const perWeek = new Map(); const hours = new Set();
+  for (let i = 0; i < 120; i++) {
+    const n = nextHillAt(seed, t);
+    assert.ok(n >= t + HILL.spreadMs, 'minstens 36 uur na de vorige');
+    assert.ok(n < t + 2 * P + 1, 'hooguit een week later');
+    assert.equal(Math.floor((n - HILL.weekStart) / P), Math.floor((t - HILL.weekStart) / P) + 1, 'in de volgende helft van de week');
+    const h = localHour(n);
+    assert.ok(h >= HILL.hours[0] && h < HILL.hours[1], `overdag: ${new Date(n).toISOString()} = ${h} uur`);
+    assert.equal(nextHillAt(seed, t), n, 'vast (de cron kan het opnieuw uitrekenen)');
+    const wk = Math.floor((n - HILL.weekStart) / (7 * DAY));
+    perWeek.set(wk, (perWeek.get(wk) || 0) + 1);
+    hours.add(Math.floor(h));
+    t = n;
+  }
+  for (const [wk, c] of perWeek) if (wk > Math.min(...perWeek.keys())) assert.equal(c, 2, `week ${wk}: 2 heuvelsteden`);
+  assert.ok(hours.size >= 10, `willekeurige uren (${[...hours].sort((a, b) => a - b)})`);
+  // een ronde eindigt: een moment dat nog komt, blijft; was het al voorbij, dan kort na het einde (overdag)
+  const end = Date.parse('2026-12-15T15:00:00+01:00');
+  assert.equal(afterRoundAt(seed, end + 2 * DAY, end), end + 2 * DAY);
+  const late = afterRoundAt(seed, end - DAY, end);
+  assert.ok(late >= end + HILL.gapMs && late <= end + HILL.gapMs + HILL.lateMs, 'tussen 1 en 13 uur na het einde');
+  assert.ok(localHour(late) >= HILL.hours[0] && localHour(late) < HILL.hours[1]);
+  const night = Date.parse('2026-12-15T03:35:00+01:00');
+  const n2 = afterRoundAt(seed, night - DAY, night);
+  assert.ok(localHour(n2) >= HILL.hours[0] && localHour(n2) < HILL.hours[1], 'ronde eindigt om 3u35: pas overdag');
+  assert.ok(n2 < night + DAY);
 });
 
 test('wachtrij: aanvallen komen minstens 15 minuten na elkaar aan', () => {
@@ -226,7 +271,7 @@ test('wachtrij: twee aanvallen tegelijk verstuurd komen 15 minuten na elkaar aan
   assert.ok(rs.some((r) => r.data.queued));
 });
 
-test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koning; een nieuwe heuvel na 1 uur', async () => {
+test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koning; de volgende in de andere helft, op haar eigen moment', async () => {
   const w = await world();
   await w.tick();
   let h = await activeHill(w.d1);
@@ -282,9 +327,18 @@ test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koni
   const map = await w.call('GET', '/map', null, w.P.Cas);
   assert.deepEqual(map.data.hill.relicTowns, [w.town('Anna').id], 'iedereen ziet dat Anna een relikwie heeft');
   assert.ok(map.data.hill.hill || map.data.hill.next, 'een nieuwe heuvelstad, of een countdown ernaartoe');
-  await w.tick(HILL.gapMs + 1000);
+  const next = w.one('SELECT hill_next FROM world').hill_next;
+  const h1 = w.one('SELECT * FROM hills WHERE round = 1');
+  assert.ok(next >= h1.ended_at + HILL.gapMs, 'niet vóór het einde van de ronde + 1 uur');
+  assert.equal(next, afterRoundAt(w.one('SELECT seed FROM world').seed, nextHillAt(w.one('SELECT seed FROM world').seed, h1.created_at), h1.ended_at), 'haar moment werd gekozen toen ronde 1 verscheen');
+  if (next > Date.now() + 60000) {
+    await w.tick(next - Date.now() - 60000);
+    assert.equal(await activeHill(w.d1), null, 'nog niet');
+  }
+  await w.tick(Math.max(0, next - Date.now()) + 1000);
   const h2 = await activeHill(w.d1);
   assert.ok(h2 && h2.round === 2, 'ronde 2');
+  assert.notEqual(halfOf(h2.x, h2.y), halfOf(h1.x, h1.y), 'in de andere helft van de kaart');
   const lb2 = await w.call('GET', '/leaderboard', null, w.P.Cas);
   assert.equal(lb2.data.hill.rows.find((x) => x.id === w.id('Anna').team_id).relics, 1);
 });
@@ -342,10 +396,10 @@ test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen 
   assert.equal(rel.status, 'stored');
   assert.equal(rel.town_id, w.town('Bert').id);
   assert.equal(rel.stored_at, rel.arrive_at, 'aangekomen in het monument van Bert');
-  // pas na 24 uur in het monument van Bert mag ze weer verder
+  // pas na 48 uur in het monument van Bert mag ze weer verder
   r = await w.call('POST', '/relic/move', { to: A.id }, w.P.Bert);
   assert.equal(r.status, 400);
-  assert.match(r.data.error, /24 uur/);
+  assert.match(r.data.error, /48 uur/);
   let st = await w.call('GET', '/state', null, w.P.Bert);
   assert.equal(st.data.relics[0].freeAt, rel.stored_at + HILL.relicStayMs, 'de browser weet wanneer ze weer weg mag');
   await w.tick(rel.stored_at + HILL.relicStayMs - Date.now() - 60000);
@@ -357,7 +411,11 @@ test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen 
   r = await w.call('POST', '/relic/cancel', { id: rel.id }, w.P.Bert);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(w.one('SELECT stored_at FROM relics').stored_at, rel.stored_at, 'annuleren: ze lag er al die tijd');
-  // Cas (geen monument) verslaat Bert volledig: de relikwie blijft
+  // Cas (geen monument) verslaat Bert volledig: de relikwie blijft. Eerst de steden tot nu doorrekenen (in 2 dagen kwamen
+  // er barbaren langs), anders telt het leger met terugwerkende kracht mee in die overvallen.
+  const { mutateTown } = await import('../functions/lib/game.js');
+  const sync = async (n) => mutateTown(w.d1, await getWorld(w.d1), w.town(n).id, Date.now(), () => {});
+  for (const n of ['Bert', 'Cas', 'Dirk']) await sync(n);
   w.setUnits('Bert', {});
   w.setUnits('Cas', { sword: 40 });
   r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: w.town('Bert').id, units: { sword: 40 } }, w.P.Cas);
@@ -377,11 +435,11 @@ test('relikwieën: verplaatsen (2 uur aangekondigd), stelen enkel met een eigen 
   rel = w.one('SELECT * FROM relics');
   assert.equal(rel.status, 'stored');
   assert.equal(rel.town_id, w.town('Dirk').id, 'in het monument van Dirk');
-  // ook een gestolen relikwie blijft eerst 24 uur
+  // ook een gestolen relikwie blijft eerst 48 uur
   w.monument('Cas');
   r = await w.call('POST', '/relic/move', { to: w.id('Cas').id }, w.P.Dirk);
   assert.equal(r.status, 400);
-  assert.match(r.data.error, /24 uur/);
+  assert.match(r.data.error, /48 uur/);
   // nog 3 voor de clan van Cas en Dirk: gewonnen, het spel stopt
   for (let i = 0; i < 3; i++) w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at) VALUES (1, 'stored', ?, ?, ?)", w.id('Cas').id, w.town('Cas').id, Date.now());
   const { checkWinner } = await import('../functions/lib/hill.js');

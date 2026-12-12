@@ -2481,15 +2481,16 @@ export function helpHtml(w, peaceEnd) {
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.</p>
     <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen.</li>
     <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
-    <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad;
-      ${HILL.gapMs / 3600000} uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
-    <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument; heeft niemand er een, dan gaat ze verloren (en komt er een extra heuvelstad).</li>
+    <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad.</li>
+    <li>Er verschijnen <b>${HILL.perWeek} heuvelsteden per week</b>, elk op een willekeurig moment overdag (tussen ${HILL.hours[0]} en ${HILL.hours[1]} uur) en eender waar op de kaart,
+      maar telkens in de andere helft (links of rechts) dan de vorige. Staat de vorige er nog, dan komt de nieuwe kort nadat die verdween.</li>
+    <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument; heeft niemand er een, dan gaat ze verloren.</li>
     <li>Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), niet hoeveel. Verplaatsen kan naar een clanlid met een monument: dat wordt
       2 uur vooraf aan iedereen aangekondigd. Een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft daar eerst
       <b>${HILL.relicStayMs / 3600000} uur</b> voor ze opnieuw verplaatst kan worden. Wie een relikwie heeft, wisselt niet van clan.</li>
     <li>Win je een <b>aanval</b> op een stad en heb je zelf een monument, dan neem je al haar relikwieën mee, ook als er nog gewonde verdedigers overblijven.</li>
     <li>Een vazal kan de heuvelstad niet aanvallen of versterken. Wordt de koning vazal, dan trekt alles weg en staat de stad leeg: wie er eerst aankomt, wordt koning zonder slag.</li>
-    <li>Er bestaan hooguit ${HILL.relics} relikwieën. De eerste clan met <b>${HILL.relics} relikwieën</b> in haar monumenten wint het spel. De stand zie je in de <b>Ranglijst</b>.</li></ul>
+    <li>Er blijven heuvelsteden (en dus relikwieën) komen tot een clan er <b>${HILL.relics}</b> in haar monumenten heeft: die clan wint het spel. De stand zie je in de <b>Ranglijst</b>.</li></ul>
     <h3>Gevechten</h3>
     <p>Elke eenheid heeft <b>levenspunten</b> (${icon('heart')}): een dorpeling ${UNITS.villager.hp}, een speerdrager ${UNITS.spear.hp},
     een ridder ${UNITS.knight.hp}, een oorlogsolifant ${UNITS.elephant.hp}. In je eigen gebied zie je elk gevecht gebeuren: de mannetjes
@@ -2670,8 +2671,8 @@ export function hillCardHtml(app) {
   const h = hs.hill;
   if (!h) {
     return `<div class="card hill-card"><h3>${icon('crown')} Koning van de Heuvel</h3>
-      ${hs.next ? `<p class="hill-count">Nieuwe heuvelstad over <b>${timer(hs.next)}</b></p>` : `<p class="small">Alle ${HILL.relics} relikwieën zijn verdeeld: steel ze van elkaar! De clan met ${HILL.relics} relikwieën wint.</p>`}
-      <p class="small muted" style="margin:0">Een volledig uitgebouwde stad verschijnt ergens op de kaart. Wie haar ${HILL.holdMs / 3600000} uur houdt, verdient een relikwie.</p>
+      ${hs.next ? `<p class="hill-count">Nieuwe heuvelstad over <b>${timer(hs.next)}</b></p>` : ''}
+      <p class="small muted" style="margin:0">${HILL.perWeek} keer per week verschijnt er ergens op de kaart een volledig uitgebouwde stad. Wie haar ${HILL.holdMs / 3600000} uur houdt, verdient een relikwie. De clan met ${HILL.relics} relikwieën wint.</p>
       <div class="actions"><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
   }
   const who = h.bot ? '<b>De Wachters</b> houden de stad' : h.king ? `Koning <b>${esc(h.king.name)}</b>` : '<b>Leeg</b>: wie er eerst aankomt, wordt koning';
@@ -2730,7 +2731,7 @@ export function hillPanelHtml(app, h) {
     <li>Wie het <b>laatste leger</b> in de stad verslaat, wordt koning. Zijn overlevenden blijven als garnizoen; clanleden sturen versterking (de koning bestuurt alles in een live slag).</li>
     <li>Er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan: tijd genoeg om elke slag zelf te spelen.</li>
     <li>Elke clan spaart tijd. Hield je clan de stad in totaal <b>${HILL.holdMs / 3600000} uur</b> (ook in stukken), dan verdient ze een <b>relikwie</b> en verdwijnt de stad.
-      Een uur later verschijnt er een nieuwe, telkens in een ander deel van de kaart.</li>
+      Er komen er ${HILL.perWeek} per week, op een willekeurig moment, telkens in de andere helft van de kaart.</li>
     <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument. Heeft niemand er een, dan gaat ze verloren.</li>
     <li>Wie een <b>aanval</b> op een stad wint, neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het 2 uur vooraf,
       en een relikwie blijft eerst ${HILL.relicStayMs / 3600000} uur in het monument waar ze aankwam.</li>

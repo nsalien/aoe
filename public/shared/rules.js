@@ -752,14 +752,29 @@ export function fmtDuration(ms) {
 export const HILL = {
   kickoff: Date.parse('2026-12-03T17:00:00+01:00'), // de eerste heuvelstad in de lopende wereld
   firstMs: 10 * 86400000, // een nieuwe wereld: de eerste heuvelstad na 10 dagen
-  gapMs: 3600000, // 1 uur tussen het einde van een ronde (of een verloren relikwie) en de volgende heuvelstad
+  // Vanaf 13/12/2026: 2 heuvelsteden per week, tot een clan HILL.relics relikwieën heeft (er komen er dus meer dan 4).
+  // Elke week (vanaf maandag 0u, Belgische tijd) heeft 2 helften van 3,5 dag; in elke helft verschijnt er één op een
+  // willekeurig moment overdag (hours), minstens spreadMs na de vorige (nextHillAt in functions/lib/hill.js).
+  perWeek: 2,
+  weekStart: Date.parse('2026-12-07T00:00:00+01:00'), // een maandag, 0u Belgische tijd
+  hours: [9, 22], // enkel tussen 9 en 22 uur (Belgische tijd): niet midden in de nacht (iedereen krijgt een melding)
+  spreadMs: 36 * 3600000, // minstens 36 uur tussen twee heuvelsteden
+  // was het moment al voorbij terwijl er nog een heuvelstad stond: de nieuwe komt op een willekeurig moment (overdag)
+  // tussen gapMs en gapMs + lateMs na het einde van die ronde
+  gapMs: 3600000,
+  lateMs: 12 * 3600000,
+  edge: 2, // zo ver van de rand van de kaart
   holdMs: 24 * 3600000, // zo lang moet een clan de stad in totaal houden (echte tijd)
   attackGapMs: 15 * 60000, // hooguit één aanval per 15 minuten (de rest schuift op in de wachtrij)
   regrow: 0.01, // de Wachters groeien terug: per uur 1% van hun begingarnizoen (nooit meer dan het begin)
+  // Waar: eender waar op land, minstens minDist van elke stad, telkens in de andere helft van de kaart dan de vorige
+  // (links of rechts zoals je de kaart ziet: x < y of niet; halfOf in hill.js). Tot 12/12 elk kwart om beurten.
   minDist: 6, // minstens zo ver van elke stad
-  relics: 4, // zoveel relikwieën bestaan er hooguit; een clan met 4 wint
+  relics: 4, // een clan met 4 relikwieën in haar monumenten wint (tot dan blijven er heuvelsteden komen)
   relicPrepMs: 2 * 3600000, // een verplaatsing vertrekt pas na 2 uur (aangekondigd aan iedereen)
-  relicStayMs: 24 * 3600000, // een relikwie die in een monument aankomt, blijft er eerst 24 uur voor ze verder kan (relics.stored_at)
+  // een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft er eerst 48 uur voor ze verder kan
+  // (relics.stored_at). Tot 12/12/2026 was dat 24 uur.
+  relicStayMs: 48 * 3600000,
   relicSpeed: 6, // tegels per uur (een relikwie onderweg naar een monument)
   chooseMs: 3600000, // zo lang kiest de koning (zonder eigen monument) het clanlid dat de relikwie krijgt
   // het garnizoen van de Wachters: 400 bevolking aan soldaten (350 troepen; ridders en ruiters tellen dubbel), zoveel als een
