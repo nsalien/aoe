@@ -72,6 +72,7 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   tegelijk (`s.research`, klaar in `advance()`), voorgoed (`s.tech`). Werkt in de live slag (`st.tk`, `TK()` in
   `fieldbattle.js`) en als kleine bonus in de automatische slag (`auto` → `techMods` in `battle.js`). Zichtbaar: `troops.js`
   (groot schild, gouden pluim, vuurpijlen, lange boog, kleed, lans, ...) en de Academie zelf (variant = afgewerkte soorten).
+  Soort **Handel** (2 rijen, zie §7 punt 117): Grote karren en Ossenwagens, elk +50% per karavaan (`ship`, `shipMax` in `rules.js`).
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
   edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u +
   kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
@@ -105,8 +106,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Training annuleren**: troepen en dorpelingen in de wachtrij; alle kosten terug (`TRAIN_CANCEL.refund` = 1, wat niet in de
   opslag past gaat verloren). Per opdracht −1 of alles (zie §7 punt 90).
 - **Vondsten**: af en toe een schaap/eik/rotsblokken/goud rond je stad; een dorpeling oogst ze (`BONUS`).
-- **Karavanen** (markt, naar bondgenoten): max. 1000 per marktniveau, en naar eenzelfde speler **één karavaan per 8 uur**
-  (echte tijd, ook voor bots; zie §7 punt 69).
+- **Karavanen** (markt, naar bondgenoten): max. 1000 per marktniveau (×1,5 met Grote karren, ×2 met ook Ossenwagens:
+  `shipMax(niveau, s.tech)`), en naar eenzelfde speler **één karavaan per 8 uur** (echte tijd, ook voor bots; zie §7 punt 69 en 117).
 
 **Oorlog moet lonen** (gevraagd: "aanvallen loont niet: 120 dorpelingen brengen veel meer op dan plunderen"; `WAR` in
 `rules.js`): troepen dragen meer naarmate het tijdperk van de aanvaller stijgt (`carryMult`: ×2 Vuursteen … ×4 Kroon), wie
@@ -1459,6 +1460,17 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - De volgende (13/12 17u) is rechtstreeks in D1 gezet (`world.hill_next`); de vorige (ronde 4) lag rechts, dus ronde 5 komt links.
     - Hulp, heuvelpaneel en het bevestigingsvenster bij Verplaatsen aangepast. Tests in `tests/hill.test.js` (helften, planning, 48 u).
       Nieuwsartikel nr. 46.
+117. **Academie: onderzoek Handel voor grotere karavanen** (gevraagd 12/12: "Zorg in de academie voor onderzoek naar betere caravans die
+    meer grondstoffen kunnen vervoeren per trip. 2 upgrades mogelijk"). Nieuwe soort `trade` ('Handel') in `TECH_LINES` met 2 rijen:
+    `carts` **Grote karren** (rij 1, Academie 1 = IJzer; 600 voedsel, 1200 hout, 600 goud, 2 u) en `oxwagons` **Ossenwagens** (rij 2,
+    Academie 2 = Gilden; 1800/3000/600 steen/2000, 5 u). Elk `ship: 0.5`: `shipMult(tech)` = 1 + som, `shipMax(L, tech)` =
+    `MARKET.shipPerLevel` × L × shipMult (markt 5 met beide: 10.000). Geen invloed op slagen (`auto: {}`), wel punten zoals elk onderzoek.
+    De server (`/march`, kind `trade`) en de bots gebruiken `shipMax`; bots onderzoeken ze als laatste (`TECH_ORDER`). Snelheid en de
+    regel van één karavaan per 8 uur blijven. Markt, venster Grondstoffen sturen en het verbeteren van de markt tonen het maximum met
+    de bonus (`shipNote`); de Academie toont de soort over de hele breedte (zoals Belegering). Wereldkaart: een karavaan krijgt een wagen
+    per begonnen 2500 grondstoffen (hooguit 3; geldt ook voor schatting). Keuzes van Claude (niet gevraagd): +50% per stap, de kosten,
+    de namen en de extra wagens. Tests in `tests/trade.test.js` (regels, volgorde, server-limiet). Nieuwsartikel nr. 47.
+    Nagekeken in Chromium (pc en gsm): Academie, markt en een karavaan van 4.500 op de wereldkaart.
 
 ## 8. Bekende beperkingen en ideeën
 
