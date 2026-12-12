@@ -2,7 +2,7 @@
 import * as A from './art.js';
 import * as FIG from './figures.js';
 import {
-  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
+  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
@@ -837,8 +837,8 @@ function loyaltyCardHtml(app, live) {
 }
 
 // ---------- Academie ----------
-const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer' };
-// onderzoeken van één soort, rij per rij (Belegering heeft er maar 2)
+const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer', trade: 'cart' };
+// onderzoeken van één soort, rij per rij (Belegering en Handel hebben er maar 2)
 const lineTechs = (line) => TECH_IDS.filter((id) => TECHS[id].line === line).sort((a, b) => TECHS[a].row - TECHS[b].row);
 // namen van de onderzoeken in rij 'row' (enkel de soorten die zo'n rij hebben)
 const rowNames = (row) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter(Boolean).map((id) => TECHS[id].name).join(', ');
@@ -1079,7 +1079,7 @@ export function gainsHtml(app, live, b, to) {
     }
     case 'market':
       add('Koers (100 geven →)', fmt(marketRate(live) * 100), fmt(marketRate(nx) * 100));
-      add('Max. per karavaan', fmt(MARKET.shipPerLevel * L), fmt(MARKET.shipPerLevel * to));
+      add('Max. per karavaan', fmt(shipMax(L, live.tech)), fmt(shipMax(to, live.tech)));
       break;
     case 'tower': {
       const n = Math.max(1, L);
@@ -1453,6 +1453,13 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
   return html;
 }
 
+// grotere karavanen dankzij onderzoek (Handel in de Academie), of een tip als je het nog niet hebt
+function shipNote(live) {
+  const m = shipMult(live.tech);
+  if (m > 1) return ` (+${Math.round((m - 1) * 100)}% dankzij ${TECH_IDS.filter((id) => TECHS[id].ship && live.tech[id]).map((id) => TECHS[id].name).join(' en ')})`;
+  return bLevel(live, 'academy') ? ' (meer met het onderzoek Handel in de Academie)' : '';
+}
+
 function marketHtml(app, live) {
   const rate = marketRate(live);
   const canAct = app.canAct;
@@ -1465,7 +1472,7 @@ function marketHtml(app, live) {
     <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="100">
       <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div></div>
     <div class="card"><h3>${icon('cart')} Karavaan naar bondgenoot</h3>
-    <p class="small muted" style="margin:0 0 6px">Max. ${fmt(MARKET.shipPerLevel * L)} grondstoffen per karavaan, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
+    <p class="small muted" style="margin:0 0 6px">Max. ${fmt(shipMax(L, live.tech))} grondstoffen per karavaan${shipNote(live)}, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
     <div id="allyList" class="small muted">Bondgenoten laden…</div></div>`;
 }
 
@@ -1840,7 +1847,7 @@ export function sendHtml(app, live, target, kind) {
       return html + `<p class="req">${icon('clock')} Je stuurde ${esc(target.player || 'deze speler')} al een karavaan. Naar dezelfde speler kan je
         maar één karavaan per ${gap} uur sturen: de volgende kan <b>${clockTime(Date.now() + wait)}</b> (nog ${fmtDuration(wait)}).</p>`;
     }
-    html += `<p class="small muted">Je markt kan ${fmt(MARKET.shipPerLevel * L)} grondstoffen per karavaan versturen.
+    html += `<p class="small muted">Je markt kan ${fmt(shipMax(L, live.tech))} grondstoffen per karavaan versturen${shipNote(live)}.
       Naar eenzelfde speler kan maar één karavaan per ${gap} uur.</p>`;
     for (const r of RES) {
       html += `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${fmt(live.res[r])} beschikbaar</div></div>
@@ -2399,14 +2406,14 @@ function buildingWiki() {
     range: `Train <b>boogschutters</b>: sterk in de verdediging. Op de muur zijn ze moeilijker te raken, maar ze schieten er minder hard en er is maar plaats voor een paar per muurtegel. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
     stable: `Train <b>verkenners</b> (bespioneren andere steden), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
     smithy: `+5% aanval en verdediging per niveau voor al je troepen, en betere uitrusting die je ook ziet: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).`,
-    market: `Ruil grondstoffen tegen elkaar (koers ${pctW(MARKET.rate)}, +${pctW(MARKET.ratePerLevel)} per niveau) en stuur <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan).`,
+    market: `Ruil grondstoffen tegen elkaar (koers ${pctW(MARKET.rate)}, +${pctW(MARKET.ratePerLevel)} per niveau) en stuur <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan; met het onderzoek <b>Handel</b> in de Academie tot ${fmt(shipMax(1, { carts: 1, oxwagons: 1 }))} per niveau).`,
     tower: `Hooguit ${B.tower.max}. Schiet in een veldslag op de dichtstbijzijnde vijand (bereik ${dec(TOWER.range[1])} tot ${dec(TOWER.range[5])} tegels) en versterkt je verdediging in een automatische slag.
       Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau. Om een slag te winnen hoeft de aanvaller de torens niet te slopen: zijn de verdedigers verslagen, dan is de slag gewonnen.`,
     mill: `Werkt vanzelf (je maakt er niets): +${pctW(B.mill.boost.food)} voedsel per niveau.`,
     harbor: `Bouw het op een blauwe plek aan de vijver bij je dorp. Maak er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]}) en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje):
       een visser vangt ${FISH.rate} voedsel per uur, een boer ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.`,
     workshop: `Bouw <b>stormrammen</b> (slaan bressen in muren en poorten en beschadigen monumenten) en, na onderzoek in de Academie, <b>katapulten</b> die van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens schieten.`,
-    academy: `Onderzoek in vijf soorten (voetvolk, schutters, ruiterij, stad, belegering): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer.
+    academy: `Onderzoek in zes soorten (voetvolk, schutters, ruiterij, stad, belegering, handel): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer, en grotere karavanen (<b>${TECHS.carts.name}</b>, <b>${TECHS.oxwagons.name}</b>).
       Elk niveau (in het IJzer, de Gilden en de Kroon) opent een nieuwe rij onderzoek.`,
     guild: `Werkt vanzelf (je maakt er niets): +${pctW(B.guild.boost.food)} van alle grondstoffen per niveau.`,
     lodge: `${B.lodge.builders === 1 ? 'Eén bouwer' : `${B.lodge.builders} bouwers`} extra (je bouwt één ding meer tegelijk) en elk niveau bouwt ${pctW(B.lodge.buildSpeed)} sneller.`,
