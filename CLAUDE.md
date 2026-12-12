@@ -409,14 +409,19 @@ Daarom:
   van eender wie; de melding bij het vertrek van een aanval gaat altijd meteen.
 - **Koning van de Heuvel** (`functions/lib/hill.js`, regels in `HILL` van `rules.js`, migratie `0017`): een heuvelstad (tabel `hills`,
   één rij per ronde, `status = 'active'`) verschijnt op `world.hill_next` (eerste keer `HILL.kickoff` = 3/12 17u, nieuwe wereld na
-  `HILL.firstMs`), elk kwart van de kaart om beurten (`hillSpot`), ≥ `HILL.minDist` van elke stad. De Wachters (`bot = 1`,
+  `HILL.firstMs`). **2 per week** (`HILL.perWeek`): `spawnHill` zet `hill_next` = `nextHillAt` (volgende helft van de week vanaf
+  `HILL.weekStart`, ≥ `HILL.spreadMs` later, willekeurig tussen `HILL.hours` Belgische tijd, `brusselsOffset`); was dat moment voorbij
+  toen de ronde eindigde, dan `afterRoundAt` (1–13 u na het einde, overdag). Plek (`hillSpot`): eender waar op land, maar in de andere
+  helft (`halfOf`: links x < y / rechts) dan de vorige, ≥ `HILL.minDist` van elke stad. Geen limiet op het aantal relikwieën: het gaat
+  door tot een clan er `HILL.relics` heeft. De Wachters (`bot = 1`,
   `bot_units` + traag herstel `botUnitsAt` tot hun begin `bot_start` = `HILL.garrison` = 400 bevolking) of spelers (`hill_troops`, één rij per speler, versie `v`) verdedigen; muur/torens/smidse/
   onderzoek altijd maximaal (`HILL_DEF`, `HILL_TECH`, stad uit `hillTown(h)`). Legers: `target_kind = 'hill'`; aanvallen komen
   hooguit om de `HILL.attackGapMs` aan via `insertHillAttack` (atomaire `INSERT … SELECT … WHERE NOT EXISTS`, `hills.last_at`).
   `resolveHillMarch` (game.js) → `arriveHill` (eigen clan/leeg = garnizoen, anders slag) → `maybeOfferBattle`/`attackHill`
   (live slag: `battles.target_kind = 'hill'`). Tijd per clan: `hills.times` + `held_since`; `settleHill`/`endRound` bij
   `HILL.holdMs`: iedereen naar huis, relikwie (tabel `relics`: stored/prep/moving/carried/choose). Stelen in `attackTown`
-  (`stealRelics`, enkel met eigen monument, alles in één keer, mee met het leger → `storeCarried`). Verplaatsen: `/relic/move`
+  (`stealRelics`, enkel met eigen monument, alles in één keer, mee met het leger → `storeCarried`). Na elke aankomst blijft een relikwie
+  `HILL.relicStayMs` (48 u) liggen (`relics.stored_at`). Verplaatsen: `/relic/move`
   (2 u `prep`, `herald` → chat 'Heraut' + `hill_log` + push `n_relic`/`relic_at` → `notifyRelics`). `hillTick` draait in de cron
   (en zonder cron na gewone verzoeken). `checkWinner`: 4 relikwieën = `world.ended_at` (acties met `active: true` geweigerd).
   Vazal: `hillPlayerGone(…, 'vassal')`; clan wisselen met een relikwie kan niet (`relicBlock`). Bots: `botHill` in `bots.js`.
