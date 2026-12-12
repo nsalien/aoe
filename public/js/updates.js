@@ -13,6 +13,34 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 47,
+    at: '2026-12-12T17:15:00+01:00',
+    tag: 'Academie',
+    icon: 'cart',
+    title: 'Grotere karavanen: nieuw onderzoek Handel in de Academie',
+    intro: 'In de Academie staat een nieuwe soort onderzoek: <b>Handel</b>. Met twee onderzoeken dragen je karavanen meer grondstoffen per rit, '
+      + 'tot <b>dubbel zoveel</b> als nu.',
+    body: [
+      {
+        h: 'Twee onderzoeken', icon: 'book',
+        ul: [
+          '<b>Grote karren</b> (rij 1, Academie niveau 1): 50% meer grondstoffen per karavaan.',
+          '<b>Ossenwagens</b> (rij 2, Academie niveau 2, na Grote karren): nog eens 50% erbij. Samen dubbel zoveel: '
+            + 'een markt op niveau 3 stuurt dan 6.000 in plaats van 3.000 per karavaan.',
+        ],
+      },
+      {
+        h: 'Wat blijft hetzelfde?', icon: 'clock',
+        p: 'Naar eenzelfde speler kan nog altijd maar <b>één karavaan per 8 uur</b>. Je karavanen rijden even snel als vroeger. '
+          + 'Een volle karavaan zie je op de wereldkaart met meer wagens rijden.',
+      },
+      {
+        h: 'Waar zie je het?', icon: 'cart',
+        p: 'In je markt en bij <b>Grondstoffen sturen</b> staat hoeveel één karavaan kan meenemen, en welk onderzoek daarbij helpt.',
+      },
+    ],
+  },
+  {
     id: 46,
     at: '2026-12-12T15:30:00+01:00',
     tag: 'Koning van de Heuvel',
