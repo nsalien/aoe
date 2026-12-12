@@ -59,13 +59,13 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .btn.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--ink2); }
 
 /* ---------- aanmelden ---------- */
-#auth { display: grid; place-items: center; background: #2a649c; }
+#auth { display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); background: #2a649c; }
 #authCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .auth-card {
   position: relative;
   width: min(420px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  overflow: auto;
+  max-height: calc(100% - 32px); /* niet 100vh: zie .modal */
+  overflow: auto; overscroll-behavior: contain;
   background: linear-gradient(170deg, #fbf3df, #ecdcb6);
   border: 2px solid #8b6a3a;
   border-radius: 16px;
@@ -419,9 +419,17 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 select.field { padding: 6px 8px; }
 
 /* ---------- modaal ---------- */
-.modal { position: fixed; inset: 0; background: rgba(20, 14, 8, 0.6); display: grid; place-items: center; z-index: 50; padding: 16px; }
+/* Het venster is nooit hoger dan het zichtbare stuk scherm: max-height = 100% van de rij van .modal, en niet 100vh.
+   In Safari op een iPhone is 100vh de hoogte zonder adres- en werkbalk; dan vielen de titel (met het kruisje) en de knop
+   onderaan achter die balken en sprong het venster bij het scrollen telkens terug. */
+.modal {
+  position: fixed; inset: 0; background: rgba(20, 14, 8, 0.6); display: grid; place-items: center; z-index: 50;
+  grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+  --mo: 16px; /* rand rond het venster, minstens zo groot als de notch en de balk onderaan (app op het beginscherm) */
+  padding: max(var(--mo), env(safe-area-inset-top)) max(var(--mo), env(safe-area-inset-right)) max(var(--mo), env(safe-area-inset-bottom)) max(var(--mo), env(safe-area-inset-left));
+}
 .modal-card {
-  position: relative; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto;
+  position: relative; width: min(760px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain;
   background: linear-gradient(170deg, #fbf3df, #ecdcb6); border: 2px solid #8b6a3a; border-radius: 16px; padding: 22px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
@@ -1053,8 +1061,8 @@ body.in-battle #toasts { top: 74px; }
   .bcard.away .btn.tiny { padding: 0 4px; font-size: 9px; }
   .bcard.away .btn.tiny svg { width: 10px; height: 10px; }
   .toasts { top: 46px; }
-  .modal { padding: 8px; }
-  .modal-card { max-height: calc(100vh - 16px); padding: 14px 16px; }
+  .modal { --mo: 8px; }
+  .modal-card { padding: 14px 16px; }
   /* slagveld */
   .bt-top { padding: 3px 10px; gap: 8px; }
   .bt-mid > b { font-size: 13px; }
