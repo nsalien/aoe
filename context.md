@@ -329,6 +329,9 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
 - **D1**: één rij per stad (`towns.state` JSON). Schrijf enkel bij acties.
 - Panelen die periodiek verversen: altijd `setHTML()` (anders flitsen ze en gaan klikken verloren).
 - Iconen uit `icons.js`, geen emoji.
+- **Geen `100vh` voor de hoogte van een venster**: in Safari op een iPhone is `100vh` de hoogte zonder adres- en werkbalk. Een vast
+  (`position: fixed; inset: 0`) scherm is wél enkel het zichtbare stuk. Zo viel het venster (`.modal-card`, `.auth-card`) erbuiten.
+  Gebruik `max-height: 100%` in een raster met `grid-template-rows: minmax(0, 1fr)` (zoals `.modal`), of `100dvh`.
 - **Oude code in een open spel**: wie het spel lang open laat (tabblad op de pc, app op de gsm), draait de code van toen.
   `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
   als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
@@ -1471,6 +1474,16 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     per begonnen 2500 grondstoffen (hooguit 3; geldt ook voor schatting). Keuzes van Claude (niet gevraagd): +50% per stap, de kosten,
     de namen en de extra wagens. Tests in `tests/trade.test.js` (regels, volgorde, server-limiet). Nieuwsartikel nr. 47.
     Nagekeken in Chromium (pc en gsm): Academie, markt en een karavaan van 4.500 op de wereldkaart.
+118. **Vensters op iPhone verspringen niet meer** (gevraagd 12/12, met een video: "Een gebruiker kan niet op aanvallen klikken op iPhone.
+    Het verspringt altijd. Kan ook niet naar boven scrollen voor de menu weg te doen"). Oorzaak: `.modal-card` had `max-height: calc(100vh - 32px)`.
+    In Safari (adresbalk boven, werkbalk onder) is `100vh` ±150 px hoger dan het zichtbare stuk, dus het venster stak boven en onder uit:
+    de titel met het kruisje zat achter de adresbalk en de knop Vertrekken achter de werkbalk. Scrollen in het venster ging maar een
+    klein stukje, de rest was terugveren (de video: inhoud schiet telkens terug). Nu: `.modal` is een raster met één rij
+    (`grid-template-rows: minmax(0, 1fr)`) en `.modal-card` krijgt `max-height: 100%` van die rij, met `overscroll-behavior: contain`.
+    De rand rond het venster is minstens de veilige zone (`env(safe-area-inset-*)`: notch en balk onderaan in de app op het beginscherm).
+    Hetzelfde voor het aanmeldscherm (`.auth-card`). Een meescrollend kruisje is geprobeerd maar viel over de knop 'alle' van de bovenste
+    rij, dus weggelaten. Nagekeken in Chromium (gsm met een kleiner zichtbaar stuk dan 100vh, liggend en pc): met de oude regels vallen
+    titel en Vertrekken buiten beeld, met de nieuwe past alles en blijven beide bereikbaar.
 
 ## 8. Bekende beperkingen en ideeën
 
