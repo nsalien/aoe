@@ -244,8 +244,10 @@ gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten v
 (liefst rond 1; de score zonder leger), samen tot 1,9×. Tegen wie minstens 0,8× zo sterk is valt de clan in golven aan: elke bot één leger, telkens 10 speelminuten na elkaar. Sinds de cron-worker draait, komt er ook elke
 minuut een bot aan de beurt als niemand online is.
 
-**Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u,
-daarna telkens 1 uur na het einde van een ronde, elk kwart van de kaart om beurten, ≥ 6 tegels van elke stad), bezet door de **Wachters**
+**Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u;
+sinds 13/12 17u **2 per week** op een willekeurig moment overdag (9–22u), **eender waar** maar telkens in de **andere helft** van de
+kaart (links/rechts) dan de vorige, ≥ 6 tegels van elke stad, zie §7 punt 116; tot dan 1 uur na het einde van een ronde, elk kwart om
+beurten), bezet door de **Wachters**
 (**400 bevolking** aan soldaten = 350 troepen = een volle stad met stadscentrum 5, sinds 4/12 ook in de heuvelstad die er al was,
 zie §7 punt 91; tot dan 800 bevolking = 700 troepen; muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug tot het begin
 van die heuvelstad; hoeveel er nog
@@ -253,9 +255,10 @@ zitten, toont het spel nergens: zie §7 punt 89). Wie het **laatste
 leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
 Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
 verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
-monument = verloren + extra heuvelstad). Max. 4 relikwieën in het spel; **4 in de monumenten van één clan = gewonnen**, het spel stopt.
+monument = verloren). Er komen heuvelsteden (en relikwieën) bij **tot een clan er 4 in haar monumenten heeft = gewonnen**, het spel stopt
+(tot 12/12: max. 4 relikwieën in het spel, een verloren relikwie gaf een extra heuvelstad).
 Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een clanlid met monument na 2 u aankondiging (melding aan
-iedereen), maar pas als ze **24 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113); stelen = een aanval op de stad **winnen** mét een eigen monument (alles in één keer; overlevende gewonde hoplieten/onsterfelijken tellen niet, zie §7 punt 114). Een vazal doet niet mee; wordt de
+iedereen), maar pas als ze **48 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113, 24 u tot 12/12); stelen = een aanval op de stad **winnen** mét een eigen monument (alles in één keer; overlevende gewonde hoplieten/onsterfelijken tellen niet, zie §7 punt 114). Een vazal doet niet mee; wordt de
 koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
@@ -1435,6 +1438,27 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     In de browser: `canIntercept` in `ui.js` kijkt naar `m.fought` (kwam al mee in `/state`); het paneel op de wereldkaart zegt dan
     "Je ging dit leger al tegemoet en verloor: een tweede keer kan niet." Terugroepen vóór de ontmoeting telt niet (er was geen slag):
     dan mag je opnieuw sturen. Hulp (Open veldslag) aangevuld. Tests in `tests/marches.test.js`.
+116. **Heuvelstad: 2 per week, eender waar; relikwie 48 uur** (gevraagd 12/12: "Na relikwie te verkrijgen of na het verplaatsen ervan
+    moet er nu 48 uur gewacht worden ipv 24 uur. Heuvelstad gaat gewoon door tot dat een clan 4 relics heeft. Start de volgende, morgen
+    om 17u. Vanaf nu, 2 per week. Steeds op random momenten (behalve morgen dan). [...] Nu moet het letterlijk random zijn, kan eender
+    waar spawnen. [...] deel de kaart op in 2. Als er een heuvel zit in de ene helft, zorg dan dat hij erna in de andere helft komt").
+    Op 12/12 lagen er 4 relikwieën (2 bij Huis van de Eik, 1 Orde van de Valk, 1 gedragen door Jennifer VDW) en kwam er geen heuvelstad meer.
+    - `HILL.relicStayMs` = 48 u (geldt ook voor relikwieën die er al lagen, vanaf hun `stored_at`).
+    - Geen limiet van 4 meer: `hillTick` spawnt ook met ≥ 4 relikwieën (`relicCount` weg), de aftelling verschijnt altijd (`/state`,
+      `hillPublic`). Winnen blijft `checkWinner` (4 in de monumenten van één clan). Een verloren relikwie geeft geen extra heuvelstad
+      meer (`relicLost` weg; heraut-teksten aangepast).
+    - **Wanneer** (`nextHillAt` in `hill.js`): elke week (vanaf `HILL.weekStart` = ma 7/12 0u Belgische tijd) heeft 2 helften van 3,5 dag
+      (ma 0u – do 12u, do 12u – ma 0u). Verschijnt er een, dan komt de volgende in de **volgende helft**, minstens `HILL.spreadMs` (36 u)
+      later, op een willekeurig moment tussen `HILL.hours` (9 en 22 u, Belgische tijd met zomeruur: `brusselsOffset`, `dayWindows`,
+      `pickMoment`), vast per wereld (seed) en helft. `spawnHill` zet zo `world.hill_next`. Eindigt een ronde (`endRound`) en was dat
+      moment al (bijna) voorbij, dan `afterRoundAt`: willekeurig (overdag) tussen 1 en 13 uur na het einde; anders blijft het moment.
+      Overdag omdat elke nieuwe heuvelstad een melding met geluid geeft (keuze van Claude, niet gevraagd).
+    - **Waar** (`hillSpot`): eender waar op bebouwbaar land (≥ `HILL.edge` = 2 van de rand, ≥ 6 van steden, ≥ 2,5 van kampen), maar in de
+      andere helft dan de vorige heuvelstad: `halfOf(x, y)` = links (x < y) of rechts zoals de kaart op het scherm staat (isometrisch).
+      Geen plek in die helft: de eerste helft. `quadOf` weg.
+    - De volgende (13/12 17u) is rechtstreeks in D1 gezet (`world.hill_next`); de vorige (ronde 4) lag rechts, dus ronde 5 komt links.
+    - Hulp, heuvelpaneel en het bevestigingsvenster bij Verplaatsen aangepast. Tests in `tests/hill.test.js` (helften, planning, 48 u).
+      Nieuwsartikel nr. 46.
 
 ## 8. Bekende beperkingen en ideeën
 
