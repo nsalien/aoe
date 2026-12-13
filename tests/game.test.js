@@ -456,10 +456,10 @@ test('alles blijft gelijk tussen browser en server (stapsgewijs rekenen)', () =>
 });
 
 // ---------- volkeren ----------
-import { CIVS, CIV_IDS, UNITS as U2 } from '../public/shared/rules.js';
+import { CIVS, CIV_IDS, LEGACY_CIVS, UNITS as U2 } from '../public/shared/rules.js';
 
 test('elk volk heeft twee eigen eenheden die enkel in zijn kasteel getraind worden', () => {
-  assert.equal(CIV_IDS.length, 5);
+  assert.equal(CIV_IDS.length, 8);
   for (const c of CIV_IDS) {
     assert.equal(CIVS[c].units.length, 2);
     for (const k of CIVS[c].units) { assert.equal(U2[k].civ, c); assert.equal(U2[k].queue, 'castle'); }
@@ -483,6 +483,11 @@ test('bestaande steden krijgen een vast volk', () => {
   assert.equal(a.civ, b.civ);
   const c = newTownState(0, 'persia'); ensureTerritory(c, 17);
   assert.equal(c.civ, 'persia', 'een gekozen volk blijft');
+  // nieuwe volkeren veranderen niets aan het volk dat een oude stad kreeg: nog altijd één van de eerste vijf, zoals vroeger
+  for (let id = 1; id < 60; id++) {
+    const t = newTownState(0); ensureTerritory(t, id);
+    assert.equal(t.civ, LEGACY_CIVS[(Math.imul(id, 2654435761) >>> 0) % 5], `stad ${id}`);
+  }
 });
 
 test('speciale eigenschappen werken in gevechten', () => {

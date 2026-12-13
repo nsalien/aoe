@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, carryMult, faith } from './rules.js';
+import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -38,18 +38,19 @@ export function techMods(tech) {
 export function attackPower(units, smithy = 0, foe = null, tech = null) {
   const byType = { inf: 0, cav: 0, rng: 0 };
   const tm = tech ? techMods(tech) : null;
-  let fear = 0;
+  let fear = 0; let pierce = 0;
   for (const k of Object.keys(units || {})) {
     const u = UNITS[k];
     if (!u || !u.atk) continue;
     const a = u.atk * (units[k] || 0) * (1 + bonusVs(u, foe)) * (tm ? 1 + tm.atk[u.type] : 1);
     byType[u.type] += a;
     if (u.fear) fear += u.fear * a;
+    if (u.pierce) pierce += u.pierce * a;
   }
   const raw = byType.inf + byType.cav + byType.rng;
   const mult = 1 + COMBAT.smithyBonus * smithy;
   const total = raw * mult;
-  return { total, byType, fear: raw ? fear / raw : 0 };
+  return { total, byType, fear: raw ? fear / raw : 0, pierce: raw ? pierce / raw : 0 };
 }
 
 // verdediging; foe = samenstelling van de aanvaller (voor bonussen tegen dat soort vijand)
@@ -72,8 +73,9 @@ function survivors(units, loss, safe = false) {
   const out = {};
   for (const k of Object.keys(units || {})) {
     const n = units[k] || 0;
-    const tough = (UNITS[k] && UNITS[k].tough) || 0;
-    const l = safe && k === 'catapult' ? loss * CATAPULT.safe : loss;
+    // taai (hopliet, onsterfelijke) of berserker (geneest: een deel van de gesneuvelden staat weer op)
+    const tough = ((UNITS[k] && UNITS[k].tough) || 0) + (UNITS[k] && UNITS[k].regen ? ELITE.regenTough : 0);
+    const l = safe && (k === 'catapult' || (UNITS[k] && UNITS[k].wallRange)) ? loss * CATAPULT.safe : loss; // ook de bombarde
     if (n > 0) out[k] = Math.max(0, Math.round(n * (1 - l * (1 - tough))));
   }
   return out;
@@ -109,6 +111,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const attComp = composition(attUnits);
   let du = 0;
   for (const g of groups) du += unitDefense(g.units, shares, attComp, td);
+  du *= 1 - ELITE.pierceK * att.pierce; // kogels door pantser (janitsaren)
   const D = (du * (1 + COMBAT.smithyBonus * defSmithy) * (1 + PRIEST.auto * fD) + baseDef + tDef + COMBAT.wallFlat * wallEff)
     * (1 + COMBAT.wallBonus * wallEff) * (1 - Math.min(0.3, att.fear * (1 - fD)));
 
