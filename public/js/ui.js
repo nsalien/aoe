@@ -1991,7 +1991,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
         : `<span>${icon('shield')} Daarna van jou in de stad <b>${fmt(g.mine + n)}</b></span>`;
     }
   }
-  if (queued > 1000) html += `<span class="req">${icon('hourglass')} Wachtrij: ${fmtDuration(queued)} later dan normaal (een andere aanval komt eerder aan)</span>`;
+  if (queued > 1000) html += `<span class="req">${icon('hourglass')} Wachtrij: ${fmtDuration(queued)} later dan normaal (hooguit één aanval per ${HILL.attackGapMs / 60000} minuten)</span>`;
   if (kind === 'attack') {
     const p = attackPower(units, bLevel(live, 'smithy'));
     const cm = carryMult(age(live));
@@ -2721,8 +2721,7 @@ export function hillPanelHtml(app, h) {
     const tot = h.garrison.reduce((a, g) => a + soldierCount(g.units), 0);
     html += `<div class="card"><h3>${icon('team')} Garnizoen van je clan <span class="right">${fmt(tot)} troepen</span></h3>${h.garrison.map((g) => `<p class="small" style="margin:2px 0"><b>${esc(g.player)}</b> (${fmt(soldierCount(g.units))}): ${unitsText(g.units)}</p>`).join('') || '<p class="small muted">Niemand.</p>'}</div>`;
   }
-  const future = (h.queue || []).filter((x) => x > now);
-  if (future.length) html += `<p class="small muted">${icon('hourglass')} ${future.length} aanval${future.length > 1 ? 'len' : ''} op komst · volgende vrije aankomst ${clockTime(slotAfter(h.queue, now) - (app.offset || 0))}</p>`;
+  // geen teller van de aanvallen die onderweg zijn: anderen mogen niet zien hoeveel spelers op de stad afkomen
   html += targetMarchesHtml(app, 'hill', h.id);
   if (vassal) html += `<p class="req">${icon('crown')} Je bent vazal: je kan de heuvelstad niet aanvallen of versterken.</p>`;
   const can = app.canAct && !vassal;
