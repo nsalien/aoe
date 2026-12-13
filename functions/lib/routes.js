@@ -7,7 +7,7 @@ import { vassalTies, vassalShare } from './vassal.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
-  hillTick, activeHill, insertHillAttack, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
+  hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
 } from './hill.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, sessionCookie, clearCookie, getSessionPlayer,
@@ -684,7 +684,8 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   return json({ ok: true, arriveAt: now + dur, betray });
 });
 
-// Een leger naar de heuvelstad: aanvallen (in de wachtrij: hooguit één aanval per 15 minuten), verkennen of versterken
+// Een leger naar de heuvelstad: aanvallen (in de wachtrij: hooguit één aanval per 15 minuten, per speler hooguit
+// HILL.maxAttacks tegelijk onderweg), verkennen of versterken
 // (enkel als je clan de stad houdt, of als ze leeg staat). Een vazal doet niet mee.
 async function marchToHill(ctx, body, kind, home, homeTech) {
   const { db, world, player, now } = ctx;
@@ -697,6 +698,8 @@ async function marchToHill(ctx, body, kind, home, homeTech) {
   if (kind === 'attack' && mine) throw new GameError('Je clan houdt de heuvelstad al: stuur versterking.');
   if (kind === 'support' && !mine && !empty) throw new GameError('Versterking kan enkel als je clan de heuvelstad houdt (of als ze leeg staat).');
   if (kind === 'attack' && now < peaceEnd(world, player.created_at)) throw new GameError('Je hebt nog vrede: tot dan kan je de heuvelstad niet aanvallen.');
+  // hooguit HILL.maxAttacks aanvallen tegelijk onderweg (insertHillAttack controleert het nog eens, atomair)
+  if (kind === 'attack') { const full = await hillAttackLimit(db, h, player.id, now); if (full) throw new GameError(full, 409); }
   const units = {};
   for (const k of ARMY_UNITS) { const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
   if (!countUnits(units)) throw new GameError('Kies troepen.');

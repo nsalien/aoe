@@ -831,6 +831,9 @@ export const HILL = {
   edge: 2, // zo ver van de rand van de kaart
   holdMs: 24 * 3600000, // zo lang moet een clan de stad in totaal houden (echte tijd)
   attackGapMs: 15 * 60000, // hooguit één aanval per 15 minuten (de rest schuift op in de wachtrij)
+  // Per speler hooguit zoveel aanvallen tegelijk onderweg naar de heuvelstad (status out of battle). Sinds 13/12/2026: wie er
+  // tien tegelijk stuurde, nam alle plaatsen in de wachtrij in en hield zo anderen uren tegen. Wat al onderweg was, bleef.
+  maxAttacks: 2,
   regrow: 0.01, // de Wachters groeien terug: per uur 1% van hun begingarnizoen (nooit meer dan het begin)
   // Waar: eender waar op land, minstens minDist van elke stad, telkens in de andere helft van de kaart dan de vorige
   // (links of rechts zoals je de kaart ziet: x < y of niet; halfOf in hill.js). Tot 12/12 elk kwart om beurten.

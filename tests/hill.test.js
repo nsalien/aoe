@@ -299,15 +299,69 @@ test('wachtrij: twee aanvallen tegelijk verstuurd komen 15 minuten na elkaar aan
   const w = await world();
   await w.tick();
   const h = (await w.call('GET', '/map', null, w.P.Anna)).data.hill.hill;
-  w.setUnits('Anna', { sword: 15 });
+  w.setUnits('Anna', { sword: 10 });
+  w.setUnits('Bert', { sword: 5 });
   const send = (n) => w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 5 } }, w.P[n]);
-  const rs = await Promise.all([send('Anna'), send('Anna'), send('Anna')]);
+  const rs = await Promise.all([send('Anna'), send('Anna'), send('Bert')]);
   for (const r of rs) assert.equal(r.status, 200, JSON.stringify(r.data));
   const arr = w.all("SELECT arrive_at FROM marches WHERE target_kind = 'hill' AND kind = 'attack' ORDER BY arrive_at").map((r) => r.arrive_at);
   assert.equal(arr.length, 3);
   for (let i = 1; i < arr.length; i++) assert.ok(arr[i] - arr[i - 1] >= HILL.attackGapMs, `aanval ${i} komt 15 min na de vorige`);
   // wie in de wachtrij zit, hoort het
   assert.ok(rs.some((r) => r.data.queued));
+});
+
+test('hooguit 2 aanvallen tegelijk per speler naar de heuvelstad; wat al onderweg was, blijft; versterken en verkennen tellen niet', async () => {
+  assert.equal(HILL.maxAttacks, 2);
+  const w = await world();
+  await w.tick();
+  const h = (await w.call('GET', '/map', null, w.P.Anna)).data.hill.hill;
+  const attack = (n, units = { sword: 5 }) => w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units }, w.P[n]);
+  const home = (n) => JSON.parse(w.one('SELECT state FROM towns WHERE player_id = ?', w.id(n).id).state).units;
+  const mine = (n) => w.one("SELECT COUNT(*) AS c FROM marches WHERE player_id = ? AND target_kind = 'hill' AND kind = 'attack' AND status IN ('out', 'battle')", w.id(n).id).c;
+
+  // drie tegelijk verstuurd: twee vertrekken, de derde blijft thuis (ook bij gelijktijdige verzoeken)
+  w.setUnits('Anna', { sword: 15, scout: 3 });
+  const rs = await Promise.all([attack('Anna'), attack('Anna'), attack('Anna')]);
+  assert.equal(rs.filter((r) => r.status === 200).length, 2, JSON.stringify(rs.map((r) => r.data)));
+  const no = rs.find((r) => r.status !== 200);
+  assert.equal(no.status, 409);
+  assert.match(no.data.error, /al 2 aanvallen onderweg/);
+  assert.equal(mine('Anna'), 2);
+  assert.equal(home('Anna').sword, 5, 'de troepen van de geweigerde aanval blijven thuis');
+
+  // nog een: geweigerd; verkennen kan wel, en een clanlid kan ook aanvallen
+  let r = await attack('Anna');
+  assert.equal(r.status, 409);
+  r = await w.call('POST', '/march', { kind: 'scout', targetKind: 'hill', targetId: h.id, units: { scout: 1 } }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  w.setUnits('Bert', { sword: 5 });
+  assert.equal((await attack('Bert')).status, 200);
+
+  // aanvallen die er al waren voor de limiet (bv. 4 van Cas) blijven staan; een nieuwe kan pas als er minder dan 2 onderweg zijn
+  const c = w.id('Cas'); const ct = w.town('Cas');
+  for (let i = 1; i <= 4; i++) {
+    w.sql(`INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y, units, res, depart_at, arrive_at, status)
+      VALUES (?, ?, 'attack', ?, ?, ?, 'hill', ?, 0, ?, ?, '{"sword":5}', '{}', ?, ?, 'out')`, c.id, c.team_id, ct.id, ct.x, ct.y, h.id, h.x, h.y, Date.now(), Date.now() + 5 * 3600000 + i * HILL.attackGapMs);
+  }
+  w.setUnits('Cas', { sword: 5 });
+  r = await attack('Cas');
+  assert.equal(r.status, 409);
+  assert.match(r.data.error, /al 4 aanvallen onderweg/);
+  assert.equal(mine('Cas'), 4, 'de oude aanvallen blijven onderweg');
+  // twee ervan zijn uitgevochten (en op de terugweg): nog altijd 2 onderweg, dus nog niet
+  const ids = w.all("SELECT id FROM marches WHERE player_id = ? AND target_kind = 'hill' AND kind = 'attack' ORDER BY arrive_at", c.id).map((x) => x.id);
+  w.sql("UPDATE marches SET status = 'back' WHERE id IN (?, ?)", ids[0], ids[1]);
+  assert.equal((await attack('Cas')).status, 409);
+  // nog een terug: nu kan er weer een bij
+  w.sql("UPDATE marches SET status = 'back' WHERE id = ?", ids[2]);
+  r = await attack('Cas');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(mine('Cas'), 2);
+
+  // de browser ziet zijn eigen aanvallen in de peiling (zo toont het venster de limiet)
+  const st = (await w.call('GET', '/state?v=1', null, w.P.Anna)).data;
+  assert.equal(st.marches.filter((m) => m.own && m.kind === 'attack' && m.to.kind === 'hill' && m.to.id === h.id && m.status === 'out').length, 2);
 });
 
 test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koning; de volgende in de andere helft, op haar eigen moment', async () => {
