@@ -1521,6 +1521,26 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Het verzendpaneel toont nog wel hoeveel later jouw eigen leger aankomt door de wachtrij, nu met de regel ('hooguit één aanval per
     15 minuten') in plaats van 'een andere aanval komt eerder aan'. `hill.queue` (aankomsttijden) blijft in `/map` voor die berekening
     (`slotAfter`); de clan van de koning ziet aanvallen op de stad, zoals bij een eigen stad, onder 'Onderweg hierheen'.
+121. **Zelf kiezen welke troepen terugkeren** (gevraagd 13/12: "Zorg dat je troepen kan terug trekken, maar niet per se alles. Je kan
+    zelf selecteren welke troepen je wilt terug trekken. Zowel bij clanlid als de heuvelstad"; uitdrukkelijk **geen nieuwsartikel**).
+    - Server: `/recall` (versterking bij een clanlid) en `/hill/recall` nemen `units` (soort → aantal); zonder `units` = alles (zoals
+      vroeger, ook voor de gastheer die terugstuurt en voor bots). `pickUnits(have, want)` in `battle.js`: per soort hooguit wat er
+      staat; onbekende soorten, negatieve of ongeldige aantallen tellen niet; niets gekozen = fout 'Kies welke troepen terugkeren.'.
+      De rest blijft en verdedigt mee; de terugkeer (mars `return`) loopt op het tempo van de traagste gekozen soort.
+    - Geen verdubbeling bij gelijktijdige verzoeken: de rij in `support` wordt enkel gewijzigd als ze nog dezelfde inhoud heeft
+      (`changeSupport`: `WHERE id = ? AND units = ?`, opnieuw proberen), voor terughalen (`takeSupport`), aankomst van versterking
+      (`arriveSupport`) en verliezen na een slag (`loseSupport`: nu de verliezen aftrekken van wat er *nu* staat, niet de oude inhoud
+      overschrijven). `hill_troops` had al een versie (`v`); `recallHill(db, world, speler, t, want)` gebruikt die. Blijft er van de
+      koning nog iets in de heuvelstad, dan blijft hij koning; anders zoals vroeger (`refreshHolder`, heraut als de stad leeg staat).
+    - Browser: de knoppen **Terugroepen** (Mijn leger, stadsoverzicht) en **Mijn troepen terughalen** (paneel van de heuvelstad) openen
+      het venster **Troepen terughalen** (`recallHtml`/`recallSummaryHtml` in `ui.js`, modal `recall` in `main.js`): per soort een
+      getal (begint op 0) met 'alle', bovenaan 'Alles' en 'Niets', samenvatting 'Naar huis · Blijven · Thuis over'. Heuvelstad: haal
+      je alles weg en zit niemand anders van je clan erin, dan de waarschuwing dat de stad daarna leeg staat (garnizoen uit `/map`,
+      dat bij het openen wordt bijgewerkt als het ouder is dan een minuut). Versterking van anderen in je stad terugsturen = knop
+      `sendBack` (altijd alles, zoals vroeger). Titels van vensters houden 30 px vrij voor het kruisje (liep op gsm erover).
+    - Tests: `tests/marches.test.js` (deel, te veel, niets, gastheer, alles terug thuis zonder verlies of verdubbeling, slag na een
+      gedeeltelijke terugroeping), `tests/hill.test.js` (deel, koning blijft, rest = stad leeg), venster in `tests/game.test.js`.
+      Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (bondgenoot en heuvelstad, deel en alles).
 
 ## 8. Bekende beperkingen en ideeën
 
