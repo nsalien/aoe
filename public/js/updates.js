@@ -13,6 +13,54 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 48,
+    at: '2026-12-13T10:45:00+01:00',
+    tag: 'Volkeren',
+    icon: 'castle',
+    title: 'Drie nieuwe volkeren: Chinezen, Turken en Vikingen',
+    intro: 'Er zijn nu <b>8 volkeren</b>. De <b>Chinezen</b>, de <b>Turken</b> en de <b>Vikingen</b> komen erbij, elk met een eigen '
+      + 'bouwstijl, eigen kledij voor je dorpelingen en soldaten, en twee eigen elitetroepen in het kasteel.',
+    body: [
+      {
+        h: 'Chinezen', icon: 'castle',
+        p: 'Rode zuilen en gebogen daken met groene pannen. In het Tijdperk van de Kroon krijgen de grote gebouwen gouden daken, en je '
+          + 'wereldwonder is de ronde Tempel van de Hemel.',
+        ul: [
+          '<b>Chu Ko Nu</b>: schutter met een snelvuurkruisboog. Zijn salvo raakt ook een vijand naast zijn doelwit, maar hij schiet minder ver.',
+          '<b>Vuurlansier</b>: ruiter met een vuurlans. Na een aanloop brandt zijn eerste stoot meer dan drie keer zo hard.',
+        ],
+      },
+      {
+        h: 'Turken', icon: 'castle',
+        p: 'Loden koepels, slanke minaretten, gestreepte bogen en houten erkers. Je wereldwonder is een grote moskee met een waterval van koepels.',
+        ul: [
+          '<b>Janitsaar</b>: soldaat met een handkanon. Hij herlaadt traag, maar zijn kogels gaan door pantser.',
+          '<b>Grote bombarde</b>: een reusachtig bronzen kanon. Het schiet muren kapot van verder dan je torens reiken, '
+            + 'maar het is duur, traag en kwetsbaar als vijanden het bereiken.',
+        ],
+      },
+      {
+        h: 'Vikingen', icon: 'castle',
+        p: 'Langhuizen met graszoden op het dak, drakenkoppen en palissaden. Je wereldwonder is een houten staafkerk.',
+        ul: [
+          '<b>Berserker</b>: vecht in razernij en geneest zijn wonden tijdens de slag. Hij plundert ook snel.',
+          '<b>Huiskarel</b>: lijfwacht met een groot rond schild en een Deense bijl. Pijlen deren hem amper en hij is extra sterk tegen schutters. '
+            + 'Hij kan ook een schilddak vormen.',
+        ],
+      },
+      {
+        h: 'Eerlijk tegen de andere volkeren', icon: 'scales',
+        p: 'Elke nieuwe elitetroep is getest tegen de elite van alle andere volkeren en tegen de gewone troepen, telkens voor dezelfde prijs. '
+          + 'Ze winnen en verliezen ongeveer even vaak als de bestaande elite. Elke troep is sterk op één punt en heeft ook een zwakte.',
+      },
+      {
+        h: 'Wie kan ze kiezen?', icon: 'people',
+        p: 'Je kiest je volk wanneer je je aanmeldt. Wie al speelt, behoudt zijn volk. De elitetroepen train je in het kasteel: '
+          + 'je stadscentrum in het Tijdperk van het IJzer of later.',
+      },
+    ],
+  },
+  {
     id: 47,
     at: '2026-12-12T17:15:00+01:00',
     tag: 'Academie',
