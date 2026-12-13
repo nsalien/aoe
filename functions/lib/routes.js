@@ -16,7 +16,7 @@ import {
 import {
   getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo,
   battleView, setBattleMode, battleOrder, myBattles, startPractice, startRaid,
-  freshCampState, loadReplay, turnBack,
+  freshCampState, loadReplay, turnBack, takeSupport,
 } from './game.js';
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
@@ -766,7 +766,8 @@ route('POST', '/march/turnback', { auth: true, active: true }, async (ctx) => {
   return json({ ok: true, ...(await turnBack(ctx.db, ctx.world, ctx.player.id, int(body.id), ctx.now)) });
 });
 
-// troepen bij een bondgenoot terugroepen (door de eigenaar) of terugsturen (door de gastheer)
+// troepen bij een bondgenoot terugroepen (door de eigenaar) of terugsturen (door de gastheer).
+// body.units (soort -> aantal) = enkel die troepen; zonder units: alles. De rest blijft en verdedigt mee.
 route('POST', '/recall', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
@@ -774,22 +775,27 @@ route('POST', '/recall', { auth: true, active: true }, async (ctx) => {
     'SELECT s.*, h.x AS hx, h.y AS hy, h.player_id AS host_owner, f.x AS fx, f.y AS fy, p.team_id FROM support s JOIN towns h ON h.id = s.host_town JOIN towns f ON f.id = s.from_town JOIN players p ON p.id = s.player_id WHERE s.id = ?',
   ).bind(int(body.id)).first();
   if (!sp || (sp.player_id !== player.id && sp.host_owner !== player.id)) throw new GameError('Niet gevonden.');
-  const units = JSON.parse(sp.units);
-  const dur = travelMs(world, { x: sp.hx, y: sp.hy }, { x: sp.fx, y: sp.fy }, slowestSpeed(units));
-  const del = await db.prepare('DELETE FROM support WHERE id = ?').bind(sp.id).run();
-  if (!del.meta.changes) throw new GameError('Niet gevonden.');
+  const want = body.units && typeof body.units === 'object' && !Array.isArray(body.units) ? body.units : null;
+  const r = await takeSupport(db, sp.id, want);
+  if (!r) throw new GameError('Niet gevonden.');
+  const dur = travelMs(world, { x: sp.hx, y: sp.hy }, { x: sp.fx, y: sp.fy }, slowestSpeed(r.took));
   await db.prepare(
     `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
        units, res, depart_at, arrive_at, status) VALUES (?, ?, 'return', ?, ?, ?, 'town', ?, ?, ?, ?, ?, '{}', ?, ?, 'back')`,
   ).bind(sp.player_id, sp.team_id, sp.from_town, sp.fx, sp.fy, sp.host_town, sp.team_id, sp.hx, sp.hy,
-    sp.units, now, now + dur).run();
-  return json({ ok: true });
+    JSON.stringify(r.took), now, now + dur).run();
+  return json({ ok: true, units: r.took, left: r.left, arriveAt: now + dur });
 });
 
 // ---------- Koning van de Heuvel ----------
 
 // eigen troepen uit de heuvelstad terughalen
-route('POST', '/hill/recall', { auth: true, active: true }, async ({ db, world, player, now }) => json(await recallHill(db, world, player.id, now)));
+// body.units (soort -> aantal) = enkel die troepen; zonder units: alles
+route('POST', '/hill/recall', { auth: true, active: true }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  const want = body.units && typeof body.units === 'object' && !Array.isArray(body.units) ? body.units : null;
+  return json(await recallHill(ctx.db, ctx.world, ctx.player.id, ctx.now, want));
+});
 
 // een relikwie (uit je monument) verplaatsen naar een clanlid met een monument: vertrekt na 2 uur, iedereen krijgt een melding
 route('POST', '/relic/move', { auth: true, active: true }, async (ctx) => {

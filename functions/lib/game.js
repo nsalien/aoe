@@ -10,7 +10,7 @@ import {
 } from './hill.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
-  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, slowestSpeed, catchScouts,
+  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, slowestSpeed, catchScouts, pickUnits,
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
@@ -283,20 +283,57 @@ async function hillCtx(db, m) {
   };
 }
 
+// Troepen bij een bondgenoot (rij in support) wijzigen met controle op de vorige inhoud (units = ?): zo verdubbelt of verdwijnt
+// er niets als een slag, een aankomst en een terugroeping tegelijk gebeuren. fn(units) geeft de nieuwe troepen terug.
+async function changeSupport(db, id, fn) {
+  for (let i = 0; i < 6; i++) {
+    const r = await db.prepare('SELECT units FROM support WHERE id = ?').bind(id).first();
+    if (!r) return null;
+    const have = JSON.parse(r.units);
+    const next = fn(have);
+    const left = {};
+    for (const k of Object.keys(next)) if (next[k] > 0) left[k] = next[k];
+    const q = countUnits(left) <= 0
+      ? await db.prepare('DELETE FROM support WHERE id = ? AND units = ?').bind(id, r.units).run()
+      : await db.prepare('UPDATE support SET units = ? WHERE id = ? AND units = ?').bind(JSON.stringify(left), id, r.units).run();
+    if (q.meta.changes) return { have, left };
+  }
+  throw new GameError('Het is druk bij die stad, probeer opnieuw.', 409);
+}
+
+// verliezen in een slag aftrekken
+const loseSupport = (db, id, lost) => changeSupport(db, id, (have) => subtractUnits(have, lost));
+
+// troepen uit een rij in support halen (want = null: alles; anders per soort hooguit wat er is). Geeft { took, left } of null.
+export async function takeSupport(db, id, want) {
+  let took = null;
+  const r = await changeSupport(db, id, (have) => {
+    took = pickUnits(have, want);
+    if (!countUnits(took)) throw new GameError('Kies welke troepen terugkeren.');
+    return subtractUnits(have, took);
+  });
+  return r ? { took, left: r.left } : null;
+}
+
 async function arriveSupport(db, m) {
   const host = await db.prepare('SELECT id, name FROM towns WHERE id = ?').bind(m.target_id).first();
   if (!host) {
     await sendBack(db, m, m.units, {}, m.arrive_at);
     return;
   }
-  const ex = await db.prepare('SELECT * FROM support WHERE player_id = ? AND host_town = ?').bind(m.player_id, m.target_id).first();
-  if (ex) {
-    const u = JSON.parse(ex.units);
-    for (const k of Object.keys(m.units)) u[k] = (u[k] || 0) + m.units[k];
-    await db.prepare('UPDATE support SET units = ? WHERE id = ?').bind(JSON.stringify(u), ex.id).run();
-  } else {
-    await db.prepare('INSERT INTO support (player_id, from_town, host_town, units) VALUES (?, ?, ?, ?)')
-      .bind(m.player_id, m.from_town, m.target_id, JSON.stringify(m.units)).run();
+  // erbij tellen met controle op de vorige inhoud (een gelijktijdige slag of terugroeping mag niets verdubbelen of wissen)
+  for (let i = 0; i < 6; i++) {
+    const ex = await db.prepare('SELECT id, units FROM support WHERE player_id = ? AND host_town = ?').bind(m.player_id, m.target_id).first();
+    if (ex) {
+      const u = JSON.parse(ex.units);
+      for (const k of Object.keys(m.units)) u[k] = (u[k] || 0) + m.units[k];
+      const r = await db.prepare('UPDATE support SET units = ? WHERE id = ? AND units = ?').bind(JSON.stringify(u), ex.id, ex.units).run();
+      if (r.meta.changes) break;
+    } else {
+      await db.prepare('INSERT INTO support (player_id, from_town, host_town, units) VALUES (?, ?, ?, ?)')
+        .bind(m.player_id, m.from_town, m.target_id, JSON.stringify(m.units)).run();
+      break;
+    }
   }
   await deleteMarch(db, m.id);
   const hostOwner = await db.prepare('SELECT player_id FROM towns WHERE id = ?').bind(m.target_id).first();
@@ -432,11 +469,10 @@ async function attackTown(db, world, m, t, override = null) {
   }
   // een gewonnen aanval op een heer bevrijdt zijn vazallen uit het team van de aanvaller
   const freed = b.attWins && attacker ? await liberateByAttack(db, world, def.player_id, attacker.team_id, t) : [];
-  // ondersteunende troepen bijwerken
+  // ondersteunende troepen bijwerken: de verliezen aftrekken van wat er nu staat (intussen kan een deel teruggeroepen zijn)
   for (let i = 1; i < groups.length; i++) {
-    const left = b.groupsLeft[i].units;
-    if (countUnits(left) <= 0) await db.prepare('DELETE FROM support WHERE id = ?').bind(groups[i].key).run();
-    else await db.prepare('UPDATE support SET units = ? WHERE id = ?').bind(JSON.stringify(left), groups[i].key).run();
+    const lost = subtractUnits(groups[i].units, b.groupsLeft[i].units);
+    if (countUnits(lost) > 0) await loseSupport(db, groups[i].key, lost);
   }
   // de aanvaller wint (en heeft nog troepen om ze te dragen): hij neemt alle relikwieën mee (enkel met een eigen monument).
   // Gewonde hoplieten/onsterfelijken (tough) of verdedigers die bleven staan toen het plein viel, houden dat niet tegen

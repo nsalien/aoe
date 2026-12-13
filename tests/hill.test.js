@@ -256,6 +256,45 @@ test('versterking in de heuvelstad: te zien in de peiling (myHill, op de kaart m
   assert.equal(st.data.town.state.units.spear, 30, 'weer thuis');
 });
 
+test('heuvelstad: zelf kiezen welke troepen terugkeren; de rest blijft, de koning blijft koning', async () => {
+  const w = await world();
+  await w.tick();
+  let h = await activeHill(w.d1);
+  w.sql('UPDATE hills SET bot_units = ?, bot_at = ? WHERE id = ?', JSON.stringify({ spear: 3 }), Date.now(), h.id);
+  w.setUnits('Anna', { sword: 200, knight: 40, ram: 6 });
+  let r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'hill', targetId: h.id, units: { sword: 200, knight: 40, ram: 6 } }, w.P.Anna);
+  await w.tick(r.data.arriveAt - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.equal(h.holder_player, w.id('Anna').id);
+  const mine = () => JSON.parse(w.one('SELECT units FROM hill_troops WHERE player_id = ?', w.id('Anna').id).units);
+  const before = mine();
+  assert.ok(before.sword > 20 && before.knight > 5, JSON.stringify(before));
+  // de koning haalt een deel naar huis: 20 zwaardvechters, alle rammen; wat er niet is of ongeldig is, telt niet
+  r = await w.call('POST', '/hill/recall', { units: { sword: 20, ram: 99, spear: 5, knight: -3, archer: 'x' } }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const took = { sword: 20, ...(before.ram ? { ram: before.ram } : {}) };
+  assert.deepEqual(r.data.units, took);
+  const after = mine();
+  assert.equal(after.sword, before.sword - 20);
+  assert.equal(after.knight, before.knight);
+  assert.ok(!after.ram, 'alle rammen weg');
+  const back = w.one("SELECT * FROM marches WHERE player_id = ? AND kind = 'return'", w.id('Anna').id);
+  assert.deepEqual(JSON.parse(back.units), took);
+  assert.equal((await activeHill(w.d1)).holder_player, w.id('Anna').id, 'Anna blijft koning (ze heeft nog troepen in de stad)');
+  const st = await w.call('GET', '/state', null, w.P.Anna);
+  assert.deepEqual(st.data.myHill.units, after, 'de peiling toont wat er nog staat');
+  // niets gekozen: niets gebeurt
+  r = await w.call('POST', '/hill/recall', { units: {} }, w.P.Anna);
+  assert.equal(r.status, 400);
+  assert.deepEqual(mine(), after);
+  // de rest: de stad staat leeg
+  r = await w.call('POST', '/hill/recall', { units: after }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM hill_troops').c, 0);
+  h = await activeHill(w.d1);
+  assert.equal(h.holder_team, null, 'niemand van de clan meer in de stad');
+});
+
 test('wachtrij: twee aanvallen tegelijk verstuurd komen 15 minuten na elkaar aan (ook bij gelijktijdige verzoeken)', async () => {
   const w = await world();
   await w.tick();
