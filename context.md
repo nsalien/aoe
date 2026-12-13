@@ -256,7 +256,8 @@ zie §7 punt 91; tot dan 800 bevolking = 700 troepen; muur/torens/smidse/onderzo
 van die heuvelstad; hoeveel er nog
 zitten, toont het spel nergens: zie §7 punt 89). Wie het **laatste
 leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
-Hooguit **één aanval per 15 minuten** (wachtrij; het paneel van de heuvelstad toont **niet** hoeveel aanvallen er onderweg zijn, zie §7 punt 89). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
+Hooguit **één aanval per 15 minuten** (wachtrij; het paneel van de heuvelstad toont **niet** hoeveel aanvallen er onderweg zijn, zie §7 punt 89),
+en per speler hooguit **2 aanvallen tegelijk** onderweg (sinds 13/12 avond, `HILL.maxAttacks`, zie §7 punt 122; wat al onderweg was, bleef). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
 verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
 monument = verloren). Er komen heuvelsteden (en relikwieën) bij **tot een clan er 4 in haar monumenten heeft = gewonnen**, het spel stopt
 (tot 12/12: max. 4 relikwieën in het spel, een verloren relikwie gaf een extra heuvelstad).
@@ -1541,6 +1542,23 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Tests: `tests/marches.test.js` (deel, te veel, niets, gastheer, alles terug thuis zonder verlies of verdubbeling, slag na een
       gedeeltelijke terugroeping), `tests/hill.test.js` (deel, koning blijft, rest = stad leeg), venster in `tests/game.test.js`.
       Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (bondgenoot en heuvelstad, deel en alles).
+122. **Hooguit 2 aanvallen tegelijk per speler op de heuvelstad** (gevraagd 13/12 avond: "Vanaf nu mogen spelers niet meer dan 2
+    aanvallen tegelijkertijd uitsturen op een heuvelstad [...] Dit om zo andere spelers niet te kunnen laten aanvallen door telkens een
+    kwartier te moeten laten wachten. Aanvallen die nu nog gepland stonden, blijven staan"; met een nieuwsartikel met "een humoristische
+    knipoog naar de spelers die dit wel deden en misbruikten"). Wie veel aanvallen tegelijk stuurde, nam alle plaatsen van 15 minuten
+    in de wachtrij in.
+    - `HILL.maxAttacks = 2` in `rules.js`: per speler, aanvallen (`kind = 'attack'`) met status `out` of `battle` naar de actieve
+      heuvelstad. Versterking en verkenning tellen niet; elk clanlid heeft zijn eigen 2. Op de terugweg (`back`) telt een aanval niet meer.
+    - Server: `hillAttackLimit(db, h, speler, nu)` in `hill.js` (null of de uitleg, met wanneer de eerste aankomt); `marchToHill`
+      controleert vooraf (fout 409, troepen blijven thuis) en `insertHillAttack` nog eens atomair in dezelfde `INSERT … WHERE` als de
+      wachtrij (`COUNT(*) … < ?`), zodat ook gelijktijdige verzoeken samen nooit over de limiet gaan. Bots hadden er al hooguit 1.
+      Wat al onderweg was (er stonden er meer), blijft: een nieuwe kan pas als er minder dan 2 onderweg zijn.
+    - Browser: `myHillAttacks(app, id)` in `ui.js` (eigen marsen uit `/state`). Paneel van de heuvelstad: aan de limiet staat de uitleg
+      en is **Aanvallen** uit; het verstuurvenster toont dan enkel de uitleg (geen knop Vertrekken), anders 'hooguit 2 tegelijk (nu n)'.
+      Ook in de hulp en 'Hoe werkt het?'.
+    - Nieuwsartikel nr. 49 ('Aan onze handdoekenleggers': de wachtrij als ligstoelen aan het hotelzwembad).
+    - Tests in `tests/hill.test.js` (2 van 3 gelijktijdige, troepen thuis, verkennen en clanlid wel, oude aanvallen blijven, pas weer
+      als er minder dan 2 onderweg zijn); de wachtrijtest stuurt nu 2 van Anna en 1 van Bert.
 
 ## 8. Bekende beperkingen en ideeën
 
