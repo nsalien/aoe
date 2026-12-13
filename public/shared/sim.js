@@ -3,7 +3,7 @@
 // dezelfde code om grondstoffen en timers vloeiend te laten doortellen.
 import {
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
-  TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, CIV_IDS, CASTLE_LEVEL, AGES,
+  TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH,
 } from './rules.js';
@@ -467,7 +467,7 @@ export function ensureTerritory(s, seed) {
     }
   }
   // steden van voor de volkeren krijgen een willekeurig (maar vast) volk
-  if (!CIVS[s.civ]) s.civ = CIV_IDS[(Math.imul(seed | 0, 2654435761) >>> 0) % CIV_IDS.length];
+  if (!CIVS[s.civ]) s.civ = LEGACY_CIVS[(Math.imul(seed | 0, 2654435761) >>> 0) % LEGACY_CIVS.length];
   if (!s.field) s.field = [];
   if (s.villagers && s.villagers.fish == null) s.villagers.fish = 0; // vissers (havenhuis) bestonden vroeger niet
   // ontdekkingen in de wildernis (25/11 kort online, op vraag van de gebruiker weer weggehaald): restjes opruimen.

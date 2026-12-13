@@ -107,6 +107,8 @@ const isSiege = (k) => k === 'ram' || !!K(k).siege;
 // geschut: katapult en stenenwerper schieten van op afstand op muren, poorten en torens
 const isArt = (k) => !!K(k).artillery;
 const isCav = (k) => K(k).type === 'cav';
+// geschut dat muren van ver beschiet en afstand houdt: de katapult (CATAPULT) en de bombarde (wallRange, afstand 1,6 minder)
+const farGun = (k) => (k === 'catapult' ? CATAPULT : K(k).wallRange ? { range: K(k).wallRange, keep: K(k).wallRange - 1.6 } : null);
 // mag op de muur: enkel wie op twee benen loopt (geen ruiters, olifanten, wagens, schutters te paard of belegeringstuig)
 export const climbs = (k) => !isCav(k) && !isSiege(k) && !K(k).mount;
 const meleeK = (k) => !isRangedK(k) && k !== 'ram';
@@ -123,8 +125,8 @@ const moLoss = (st, r, v) => (role(r.k) === 'inf' && TK(st, r.s, 'drill') ? v * 
 export const aliveN = (u) => Math.max(0, Math.min(u.n || 1, Math.ceil(u.hp / u.hp0 - 1e-9)));
 export const wallHp = (L) => 160 + 90 * Math.max(1, L);
 
-const ORDER = ['ram', 'elephant', 'samurai', 'hoplite', 'lionguard', 'immortal', 'sword', 'spear', 'villager', 'barbarian',
-  'knight', 'chariot', 'camel', 'rider', 'scout', 'yabusame', 'peltast', 'archer', 'stonethrower', 'catapult'];
+const ORDER = ['ram', 'elephant', 'samurai', 'hoplite', 'lionguard', 'immortal', 'huskarl', 'berserker', 'sword', 'spear', 'villager', 'barbarian',
+  'knight', 'chariot', 'camel', 'firelancer', 'rider', 'scout', 'yabusame', 'peltast', 'janissary', 'chukonu', 'archer', 'stonethrower', 'bombard', 'catapult'];
 const rank = (k) => { const i = ORDER.indexOf(k); return i < 0 ? 10 : i; };
 export const role = (k) => (k === 'ram' || isArt(k) ? 'siege' : isRangedK(k) ? 'rng' : isCav(k) ? 'cav' : 'inf');
 
@@ -1250,11 +1252,12 @@ function deployAttack(st, nv) {
   const front = st.zmin + 0.6 + lead;
   const base = { x: st.plaza.x + st.dir.x * front, y: st.plaza.y + st.dir.y * front };
   const used = new Map();
-  // katapulten achteraan, buiten het bereik van de muur en de torens (de opstelplaats begint 4 tegels voor de muur)
-  const far = st.zmin - 4 + CATAPULT.keep + 0.8;
+  // katapulten (en bombardes) achteraan, buiten het bereik van de muur en de torens (de opstelplaats begint 4 tegels voor de muur)
   for (const p of plan) {
     let x = base.x + p.x; let y = base.y + p.y;
-    if (p.r.k === 'catapult' && st.kind === 'town') {
+    const gun = farGun(p.r.k);
+    if (gun && st.kind === 'town') {
+      const far = st.zmin - 4 + gun.keep + 0.8;
       const back = far - ((x - st.plaza.x) * st.dir.x + (y - st.plaza.y) * st.dir.y);
       if (back > 0) { x += st.dir.x * back; y += st.dir.y * back; }
     }
@@ -1629,8 +1632,9 @@ function reachOf(st, nv, u, e) {
   let r;
   if (u.k === 'tower') r = towerRange(u.L, TK(st, u.s, 'xbow')); // hogere torens schieten verder
   else if (u.k === 'catapult') return e && (e.wall || e.k === 'tower') ? CATAPULT.range : CATAPULT.men; // muren en torens van ver, soldaten minder ver
-  else if (u.k === 'stonethrower') r = FB.siegeRange;
-  else if (isRangedK(u.k)) r = FB.ranged + (TK(st, u.s, 'yew') ? 1 : 0); // op de muur even ver als op de grond
+  else if (K(u.k).wallRange && e && (e.wall || e.k === 'tower')) return K(u.k).wallRange; // bombarde: muren en torens van ver
+  else if (isArt(u.k)) r = FB.siegeRange; // stenenwerper, bombarde
+  else if (isRangedK(u.k)) r = FB.ranged + (TK(st, u.s, 'yew') ? 1 : 0) + (K(u.k).range || 0); // op de muur even ver als op de grond
   else r = FB.melee;
   if (e && (e.k === 'tower' || e.wall)) r += 0.55; // groot doelwit
   return r;
@@ -1706,7 +1710,7 @@ function damage(st, nv, u, e) {
   }
   // stormloop: de eerste klap na een aanloop (lansen: sterker; strijdkreet: kost de vijand moed)
   if (u.mv >= 0.8) {
-    d *= ((isCav(u.k) ? 1.8 : 1.3) + (fu.charge || 0)) * (isCav(u.k) && TK(st, u.s, 'lances') ? 1.25 : 1);
+    d *= ((isCav(u.k) ? 1.8 : 1.3) + (fu.charge || 0) + (K(u.k).charge || 0)) * (isCav(u.k) && TK(st, u.s, 'lances') ? 1.25 : 1);
     if (!isCav(u.k) && re && re.st !== 'rout' && TK(st, u.s, 'warcry')) re.mo = R3(Math.max(0, (re.mo ?? 100) - 3));
     u.mv = 0;
   }
@@ -1844,6 +1848,7 @@ function hit(st, nv, u, e, bt) {
   u.at = bt; u.ax = R3(e.wall ? e.i + 0.5 : e.x); u.ay = R3(e.wall ? e.j + 0.5 : e.y);
   if (isArt(u.k) && TK(st, u.s, 'firestones')) burnSplash(st, nv, u, e, bt);
   if (e.wall) { if (e.hp <= 0) breakWall(st, e, bt); return; }
+  if (K(u.k).multi && e.k !== 'tower') multiShot(st, nv, u, e, bt);
   const re = regOf(st, e);
   // beschoten (pijlen, stenen, torens): het regiment onthoudt wanneer en door wie (zie underFire)
   if (re && isRangedK(u.k)) { re.uf = bt; re.ush = u.id; }
@@ -1867,6 +1872,33 @@ function burnSplash(st, nv, u, e, bt) {
     if (sd <= 0) continue;
     o.hp = R3(Math.max(0, o.hp - (st.fate ? fateCap(st, o, sd) : sd)));
     if (o.hp <= 0) o.died = bt;
+  }
+}
+
+// salvo (Chu Ko Nu): de pijlenregen raakt ook de dichtste andere vijand vlak bij het doelwit (multi x de schade)
+function multiShot(st, nv, u, e, bt) {
+  let best = null; let bd = ELITE.multiR * ELITE.multiR;
+  for (const o of st.units) {
+    if (o === e || o.s === u.s || o.hp <= 0 || !mobile(o)) continue;
+    const d2 = SQ(o.x - e.x) + SQ(o.y - e.y);
+    if (d2 < bd) { bd = d2; best = o; }
+  }
+  if (!best) return;
+  const sd = damage(st, nv, u, best) * K(u.k).multi;
+  if (sd <= 0) return;
+  best.hp = R3(Math.max(0, best.hp - (st.fate ? fateCap(st, best, sd) : sd)));
+  if (best.hp <= 0) best.died = bt;
+}
+
+// berserkers genezen tijdens de slag: enkel hun wonden (een figuur die voor meer soldaten staat, wekt geen doden op), niet in
+// een replay (daar ligt vast hoeveel er sneuvelen)
+function regenTick(st, alive) {
+  if (st.fate) return;
+  for (const u of alive) {
+    const r = K(u.k).regen;
+    if (!r || u.hp <= 0) continue;
+    const cap = aliveN(u) * u.hp0;
+    if (u.hp < cap) u.hp = R3(Math.min(cap, u.hp + r * aliveN(u) * (FB.tick / 1000)));
   }
 }
 
@@ -1895,7 +1927,7 @@ function fightUnit(st, nv, u, e, leash, bt, spd) {
 }
 
 function fightWall(st, nv, u, w, bt, spd, reg = null) {
-  if (u.k === 'catapult') { fightWallFar(st, nv, u, w, bt, spd, reg); return; }
+  if (farGun(u.k)) { fightWallFar(st, nv, u, w, bt, spd, reg); return; }
   const wx = w.i + 0.5; const wy = w.j + 0.5;
   const r = reachOf(st, nv, u, { wall: true });
   const d2 = SQ(u.x - wx) + SQ(u.y - wy);
@@ -1908,7 +1940,7 @@ function fightWall(st, nv, u, w, bt, spd, reg = null) {
 // veilig raken, dan schiet hij op het stuk binnen bereik dat het dichtst bij zijn doel ligt; anders komt hij dichterbij.
 // Het regiment schiet samen op één stuk (reg.ct), zolang dat binnen bereik ligt.
 function fightWallFar(st, nv, u, w, bt, spd, reg = null) {
-  const r = CATAPULT.range;
+  const gun = farGun(u.k); const r = gun.range;
   const wx = w.i + 0.5; const wy = w.j + 0.5;
   // het dichtste muurstuk (afstand houden) en, binnen bereik, het stuk het dichtst bij zijn doel (zo schieten ze samen)
   let near = null; let nd = Infinity; let alt = null; let ad = Infinity;
@@ -1918,7 +1950,7 @@ function fightWallFar(st, nv, u, w, bt, spd, reg = null) {
     if (d < nd) { nd = d; near = x; }
     if (d <= r * r) { const e = SQ(x.i - w.i) + SQ(x.j - w.j); if (e < ad) { ad = e; alt = x; } }
   }
-  if (near && nd < SQ(CATAPULT.keep)) {
+  if (near && nd < SQ(gun.keep)) {
     const nx = near.i + 0.5; const ny = near.j + 0.5;
     const d = Math.sqrt(nd) || 1; const f = (r * 0.9) / d;
     const a = approach(st, nv, u, R3(nx + (u.x - nx) * f), R3(ny + (u.y - ny) * f), 0.3, spd);
@@ -2469,10 +2501,11 @@ function aiAttack(st, nv, alive, M) {
   }
   if (escort.length) {
     const w = st.walls[focus];
-    const art = siege.some((r) => r.k === 'catapult' && r.tw === focus) && !siege.some((r) => r.k !== 'catapult' && r.tw === focus);
+    const guns = siege.filter((r) => farGun(r.k) && r.tw === focus);
+    const art = guns.length && !siege.some((r) => !farGun(r.k) && r.tw === focus);
     const f = { x: -st.dir.x, y: -st.dir.y };
     const plan = (off) => groupPlan(escort, M, w.i + 0.5 + st.dir.x * off, w.j + 0.5 + st.dir.y * off, f.x, f.y);
-    const off = art ? CATAPULT.keep - 0.6 : standoff(st, nv, alive, escort, M, plan);
+    const off = art ? Math.min(...guns.map((r) => farGun(r.k).keep)) - 0.6 : standoff(st, nv, alive, escort, M, plan);
     for (const p of plan(off)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), nv.ins ? false : null); p.r.esc = focus; }
   }
 }
@@ -2542,6 +2575,7 @@ function step(st) {
   if (st.ai[0] && (st.n - st.ph1) % FB.ai === 5) aiAttack(st, nv, alive, M);
   blessTick(st, alive, M);
   fearTick(st, alive, M);
+  regenTick(st, alive);
   for (const r of st.regs) {
     const list = M.get(r.id);
     if (!list) continue;
@@ -2689,4 +2723,4 @@ export const deployLeft = (st) => Math.max(0, FB.deployMs - (st.n - (st.dw || 0)
 export { inside as cellInside, standable, onWall };
 
 // enkel voor de tests
-export const _t = { damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)) };
+export const _t = { hit: (st, u, e) => hit(st, nav(st), u, e, st.n * FB.tick), damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)) };

@@ -22,7 +22,7 @@ export function hitDamage(ka, kb, mult = 1, arm = 1) {
   if (!a || !b) return 1;
   let bonus = 0;
   if (a.bonus) for (const t of Object.keys(a.bonus)) if (t === b.type || (t === 'unique' && b.unique)) bonus += a.bonus[t];
-  const armor = (b.def ? b.def[a.type] || 0 : 0) * arm;
+  const armor = (b.def ? b.def[a.type] || 0 : 0) * arm * (1 - (a.pierce || 0)); // kogels gaan door pantser (janitsaar)
   return Math.max(0.5, (a.dmg || 1) * (1 + bonus) * mult * (FIELD.armorK / (FIELD.armorK + armor)));
 }
 

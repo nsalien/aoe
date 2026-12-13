@@ -286,8 +286,23 @@ export const CIVS = {
     name: 'Perzen', short: 'Perzië', color: '#1fa3a3', units: ['elephant', 'immortal'],
     desc: 'Paleizen met turquoise koepels en sierlijke bogen.',
   },
+  chinese: {
+    name: 'Chinezen', short: 'China', color: '#2f9e5b', units: ['chukonu', 'firelancer'],
+    desc: 'Rode zuilen, gebogen daken met geglazuurde pannen en de ronde Tempel van de Hemel.',
+  },
+  turks: {
+    name: 'Turken', short: 'Turkije', color: '#9b1c31', units: ['janissary', 'bombard'],
+    desc: 'Loden koepels, potloodminaretten, gestreepte bogen en houten erkers.',
+  },
+  vikings: {
+    name: 'Vikingen', short: 'Vikingen', color: '#5a6f86', units: ['berserker', 'huskarl'],
+    desc: 'Langhuizen met graszoden en drakenkoppen, palissaden en houten staafkerken.',
+  },
 };
 export const CIV_IDS = Object.keys(CIVS);
+// Steden van vóór de volkeren kregen een vast volk uit hun id (ensureTerritory in sim.js). Die keuze moet dezelfde blijven,
+// ook nu er meer volkeren zijn: daarom uit deze vaste lijst van de eerste vijf.
+export const LEGACY_CIVS = ['egypt', 'greek', 'yamato', 'babylon', 'persia'];
 
 const castle = (civ, o) => ({ building: 'tc', queue: 'castle', bl: CASTLE_LEVEL, age: CASTLE_LEVEL, civ, unique: true, ...o });
 Object.assign(UNITS, {
@@ -341,10 +356,40 @@ Object.assign(UNITS, {
     atk: 38, def: { inf: 36, cav: 34, rng: 44 }, speed: 9, carry: 45, tough: 0.3,
     desc: 'Elitegarde die nooit lijkt te slinken: verliest 30% minder manschappen.',
   }),
+  chukonu: castle('chinese', {
+    name: 'Chu Ko Nu', type: 'rng', cost: { wood: 50, gold: 45 }, time: 260, pop: 1,
+    atk: 38, def: { inf: 24, cav: 12, rng: 32 }, speed: 9, carry: 30, multi: 0.5, range: -0.4,
+    desc: 'Repeteerkruisboog: schiet heel snel salvo\'s pijlen die ook een buurman raken, maar minder ver en kwetsbaar.',
+  }),
+  firelancer: castle('chinese', {
+    name: 'Vuurlansier', type: 'cav', cost: { food: 80, wood: 30, gold: 50 }, time: 300, pop: 2,
+    atk: 66, def: { inf: 22, cav: 28, rng: 26 }, speed: 17, carry: 90, charge: 1.5,
+    desc: 'Ruiter met een vuurlans: de eerste stoot na een aanloop brandt meer dan drie keer zo hard (een gewone ruiter: bijna twee keer).',
+  }),
+  janissary: castle('turks', {
+    name: 'Janitsaar', type: 'rng', cost: { food: 60, gold: 65 }, time: 300, pop: 1,
+    atk: 40, def: { inf: 30, cav: 22, rng: 30 }, speed: 8, carry: 35, pierce: 0.5,
+    desc: 'Elitesoldaat met een handkanon: traag herladen, maar de kogels gaan door pantser (de verdediging telt maar half).',
+  }),
+  bombard: castle('turks', {
+    name: 'Grote bombarde', type: 'rng', cost: { wood: 240, stone: 60, gold: 240 }, time: 900, pop: 4, siege: true,
+    atk: 45, def: { inf: 14, cav: 8, rng: 50 }, speed: 3, carry: 0, walls: 3, wallRange: 8.5,
+    desc: 'Reusachtig bronzen kanon: schiet muren van ver kapot (telt als 3 stormrammen, verder dan de torens reiken), maar is loodzwaar en traag.',
+  }),
+  berserker: castle('vikings', {
+    name: 'Berserker', type: 'inf', cost: { food: 70, gold: 50 }, time: 260, pop: 1,
+    atk: 46, def: { inf: 26, cav: 22, rng: 18 }, speed: 10, carry: 60, regen: 1,
+    desc: 'Vecht in razernij: geneest zijn wonden tijdens de slag (een kwart van de gesneuvelden staat weer op) en plundert snel.',
+  }),
+  huskarl: castle('vikings', {
+    name: 'Huiskarel', type: 'inf', cost: { food: 70, gold: 45 }, time: 260, pop: 1,
+    atk: 32, def: { inf: 36, cav: 26, rng: 60 }, speed: 9, carry: 45, bonus: { rng: 0.6 },
+    desc: 'Lijfwacht met een groot rond schild en een Deense bijl: pijlen deren hem amper, +60% aanval tegen schutters.',
+  }),
 });
 UNITS.ram.walls = 1;
 // wie te voet gaat met een schild, kan in een live slag een schilddak vormen (formatie 'roof' in fieldbattle.js)
-for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast']) UNITS[k].shield = true;
+for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast', 'huskarl']) UNITS[k].shield = true;
 
 // De eigenschappen van de elite in de live slag (fieldbattle.js), zo sterk als in de automatische slag:
 //   bonus    pantser x (1 + def x bonus) tegen dat soort vijand (de aanval zit al in hitDamage)
@@ -353,8 +398,16 @@ for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast'
 //   fear     vijandelijke regimenten binnen aura tegels van een olifant zijn bang (niet als een priester hen zegent):
 //            pantser x (1 - fear) en moedverlies x mo
 //   walls    muurschade per seconde = walls x die van een stormram (de katapult heeft zijn eigen CATAPULT.wall)
-export const ELITE = { def: 0.5, aura: 4, mo: 1.5 };
+//   multi    salvo (Chu Ko Nu): elk schot raakt ook de dichtste andere vijand binnen multiR tegels, met multi x de schade
+//   range    tegels verder (+) of minder ver (-) dan een gewone schutter; wallRange = bereik op muren, poorten en torens (geschut)
+//   charge   extra bij een stormloop (bovenop de x1,8 van ruiters): de vuurlans
+//   pierce   (Janitsaar) het pantser van wie hij raakt telt voor 1 - pierce; in de automatische slag: de verdediging van de
+//            troepen daalt met pierceK x het aandeel van de aanval met kogels x pierce
+//   regen    (Berserker) levenspunten per seconde terug tijdens de slag (enkel gewonden, wie dood is blijft dood; niet in
+//            een replay); in de automatische slag: regenTough van de gesneuvelden staat weer op (zoals tough)
+export const ELITE = { def: 0.5, aura: 4, mo: 1.5, multiR: 1.2, pierceK: 0.5, regenTough: 0.25 };
 UNITS.stonethrower.artillery = true; // schiet van op afstand op muren (zoals de katapult)
+UNITS.bombard.artillery = true;
 
 // Levenspunten (hp), schade per slag (dmg) en tijd tussen twee slagen (rate, ms) voor gevechten in je eigen gebied.
 // Hoe beter de eenheid, hoe meer levenspunten. ranged = schiet van op afstand.
@@ -364,6 +417,8 @@ const HP = {
   chariot: [90, 11, 1600], camel: [80, 8, 1500], hoplite: [80, 7, 1500], peltast: [40, 7, 1700, true],
   samurai: [75, 11, 1400], yabusame: [70, 8, 1700, true], lionguard: [85, 8, 1500], stonethrower: [100, 14, 3000, true],
   elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
+  chukonu: [45, 3.5, 750, true], firelancer: [85, 12, 1600], janissary: [55, 14, 2800, true], bombard: [140, 22, 4200, true],
+  berserker: [75, 9, 1400], huskarl: [80, 8, 1500],
   boar: [75, 7, 1400], barbarian: [32, 5, 1500],
 };
 for (const [k, [hp, dmg, rate, ranged]] of Object.entries(HP)) Object.assign(UNITS[k], { hp, dmg, rate, ranged: !!ranged });
@@ -406,9 +461,10 @@ export const FIELD = {
   speed: {
     villager: 1.1, spear: 1.1, sword: 1.0, archer: 1.1, scout: 2.4, rider: 2.0, knight: 1.6, ram: 0.6, catapult: 0.5,
     chariot: 2.2, camel: 1.8, hoplite: 1.0, peltast: 1.3, samurai: 1.1, yabusame: 2.1, lionguard: 1.0, stonethrower: 0.6, elephant: 0.9, immortal: 1.1,
+    chukonu: 1.1, firelancer: 2.1, janissary: 1.0, bombard: 0.45, berserker: 1.25, huskarl: 1.05,
     noble: 0.8, priest: 1.0,
   }, // tegels per seconde
-  vision: { villager: 2.6, scout: 5, rider: 3.6, knight: 3.4, chariot: 3.6, camel: 3.6, yabusame: 4, elephant: 3.8 }, // tegels; anders 3
+  vision: { villager: 2.6, scout: 5, rider: 3.6, knight: 3.4, chariot: 3.6, camel: 3.6, yabusame: 4, elephant: 3.8, firelancer: 3.6 }, // tegels; anders 3
   maxGroups: 8,
   chopMs: 12000, // bos kappen duurt 12 echte seconden per boom
   chopWood: 25,
