@@ -602,7 +602,7 @@ export function townOverviewHtml(app, live) {
     html += `<div class="card"><h3>${icon('team')} Versterking in je stad</h3>`;
     for (const s of d.supportHere) {
       html += `<div class="row small"><span class="grow">Van <b>${esc(s.player)}</b>: ${unitsText(s.units)}</span>
-        <button class="btn small" data-action="recall" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugsturen</button></div>`;
+        <button class="btn small" data-action="sendBack" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugsturen</button></div>`;
     }
     html += '</div>';
   }
@@ -1835,7 +1835,7 @@ export function sendHtml(app, live, target, kind) {
       al bezet, dan schuift het op naar het volgende vrije moment (je leger loopt dan trager). Win je en is het laatste leger verslagen, dan blijven je overlevenden in de stad en ben jij koning.</p>`;
   }
   if (target.kind === 'hill' && kind === 'support') {
-    html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen.</p>`;
+    html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen, allemaal of een deel.</p>`;
     const g = hillGarrison(app);
     html += `<p class="small hill-gar">${icon('team')} ${g.total != null ? `Nu in de stad: <b>${fmt(g.total)}</b> troepen${g.mine ? `, waarvan <b>${fmt(g.mine)}</b> van jou` : ''}.`
       : g.mine ? `Van jou zitten er al <b>${fmt(g.mine)}</b> troepen in de stad.` : 'Je hebt nog geen troepen in de stad.'}${g.coming ? ` Nog <b>${fmt(g.coming)}</b> onderweg als versterking.` : ''}</p>`;
@@ -1918,6 +1918,57 @@ export function dismissHtml(app, live, opt = {}) {
   html += opt.first === 'vill' || !list.length ? vill + army : army + vill;
   html += `<div id="dismissSummary" class="summary">${dismissSummaryHtml(app, live, {}, need)}</div>
     <div class="actions"><button class="btn danger big" data-action="dodismiss" ${app.canAct && (list.length || canV) ? '' : 'disabled'}>Ontslaan</button></div>`;
+  return html;
+}
+
+// ---------- troepen terughalen bij een bondgenoot of uit de heuvelstad: alles of een deel ----------
+// arg = { kind: 'support', id } (rij in mySupport) of { kind: 'hill' } (myHill)
+export function recallSource(app, arg) {
+  const d = app.data;
+  if (!arg) return null;
+  if (arg.kind === 'hill') return d.myHill ? { where: d.myHill.name, x: d.myHill.x, y: d.myHill.y, units: d.myHill.units || {}, hill: true } : null;
+  const sp = (d.mySupport || []).find((x) => x.id === arg.id);
+  return sp ? { where: sp.host, x: sp.x, y: sp.y, units: sp.units || {}, hill: false } : null;
+}
+
+export function recallHtml(app, arg) {
+  const d = app.data;
+  const src = recallSource(app, arg);
+  const head = `<h2>${icon('home')} Troepen terughalen</h2>`;
+  if (!src) return `${head}<p class="empty">Je hebt daar geen troepen meer.</p>`;
+  const list = Object.keys(UNITS).filter((k) => (src.units[k] || 0) > 0);
+  if (!list.length) return `${head}<p class="empty">Je hebt daar geen troepen meer.</p>`;
+  let html = `${head}<p class="desc">Je troepen in <b>${esc(src.where)}</b>. Kies welke naar huis gaan: de rest blijft er en verdedigt mee${src.hill ? ' (de koning bestuurt ze in een live slag)' : ''}.</p>
+    <div class="actions recall-quick"><button class="btn small" data-action="recallFill" data-all="1">${icon('check')} Alles</button>
+      <button class="btn small" data-action="recallFill">Niets</button></div>`;
+  for (const k of list) {
+    const n = src.units[k];
+    html += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(n)} in ${esc(src.where)}</div></div>
+      <input class="num" type="number" min="0" max="${n}" value="0" data-recall-unit="${k}">
+      <button class="btn small" data-action="recallUnit" data-unit="${k}" data-n="${n}">alle</button></div>`;
+  }
+  html += `<div id="recallSummary" class="summary">${recallSummaryHtml(app, arg, {})}</div>
+    <div class="actions"><button class="btn primary big" data-action="doRecall" data-kind="${arg.kind === 'hill' ? 'hill' : 'support'}"${arg.kind === 'hill' ? '' : ` data-id="${arg.id}"`} ${app.canAct ? '' : 'disabled'}>${icon('home')} Terughalen</button></div>`;
+  return html;
+}
+
+export function recallSummaryHtml(app, arg, units) {
+  const d = app.data;
+  const src = recallSource(app, arg);
+  if (!src) return '';
+  const n = soldierCount(units);
+  if (!n) return '<span class="muted">Kies welke troepen naar huis gaan.</span>';
+  const stay = soldierCount(src.units) - n;
+  const speed = slowestSpeed(units) || 6;
+  const ms = Math.max(10000, (Math.hypot(src.x - d.town.x, src.y - d.town.y) / speed) * 3600000 / d.world.speed);
+  let html = `<span>${icon('home')} Naar huis <b>${fmt(n)}</b></span><span>${icon('shield')} Blijven <b>${fmt(stay)}</b></span>
+    <span>${icon('clock')} Thuis over <b>${fmtDuration(ms)}</b> (${clockTime(Date.now() + ms)})</span>`;
+  if (src.hill && stay <= 0) {
+    const h = hillOf(app);
+    const others = h && h.garrison ? h.garrison.reduce((a, g) => a + (g.playerId === d.me.id ? 0 : soldierCount(g.units)), 0) : null;
+    if (others === 0) html += `<span class="req">${icon('flag')} Daarna staat de heuvelstad leeg: je clan houdt ze niet meer, en wie er eerst aankomt, wordt koning.</span>`;
+    else if (h && h.king && h.king.id === d.me.id) html += `<span class="small muted">Je bent koning: het clanlid met de meeste troepen in de stad wordt koning.</span>`;
+  }
   return html;
 }
 
@@ -2490,7 +2541,7 @@ export function helpHtml(w, peaceEnd) {
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.</p>
-    <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen.</li>
+    <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen: allemaal of enkel de soorten en aantallen die je kiest.</li>
     <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
     <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad.</li>
     <li>Er verschijnen <b>${HILL.perWeek} heuvelsteden per week</b>, elk op een willekeurig moment overdag (tussen ${HILL.hours[0]} en ${HILL.hours[1]} uur) en eender waar op de kaart,
@@ -2549,7 +2600,8 @@ export function helpHtml(w, peaceEnd) {
     Wie de slag wint, raapt de wapens en uitrusting van de gesneuvelde vijanden op: <b>krijgsbuit</b> = ${Math.round(WAR.bounty * 100)}% van hun waarde, bovenop de gewone buit.
     Ook een verdediger die standhoudt, krijgt die krijgsbuit. Verslagen vijanden en geplunderde grondstoffen leveren gevechtspunten op.</p>
     <h3>4. Bondgenoten</h3>
-    <p>Je wordt automatisch aan een bondgenoot gekoppeld. Stuur elkaar <b>versterking</b> (die verdedigt mee) en <b>karavanen</b> met grondstoffen via de markt. Overleg in de clanchat!</p>
+    <p>Je wordt automatisch aan een bondgenoot gekoppeld. Stuur elkaar <b>versterking</b> (die verdedigt mee) en <b>karavanen</b> met grondstoffen via de markt. Overleg in de clanchat!
+    Je versterking haal je terug met <b>Terugroepen</b> (tabblad Mijn leger of het stadsoverzicht): kies zelf welke troepen naar huis gaan, alles of een deel. De rest blijft.</p>
     <ul><li><b>Van clan wisselen</b> (Team-venster): vraag om bij een andere clan te komen, of nodig spelers uit in de jouwe (hooguit ${CLAN.maxMembers} leden).
     Aanvaard je een uitnodiging, dan wissel je meteen. Je kan je clan ook <b>verlaten</b>: dan sticht je je eigen clan. Na een wissel wacht je ${CLAN.switchMs / 3600000} uur voor de volgende.
     Troepen bij je oude bondgenoten komen dan naar huis.</li>

@@ -738,7 +738,7 @@ body.in-battle .chat-pill { display: none; }
 .modal-card { animation: pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
 @keyframes fadein { from { opacity: 0; } }
-.modal-card h2 { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, #b48a45, rgba(180, 138, 69, 0)) 1; }
+.modal-card h2 { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; padding-right: 30px; border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, #b48a45, rgba(180, 138, 69, 0)) 1; }
 .toast { display: flex; align-items: center; gap: 10px; background: var(--grain), rgba(34, 25, 14, 0.95); }
 .toast .ic { width: 24px; height: 24px; }
 .toasts .toast { animation: tin 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
