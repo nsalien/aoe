@@ -308,3 +308,66 @@ test('verkenners tegemoet gaan: de ontmoeting komt altijd eerst, ook als enkel d
   assert.ok(reps.some((x) => /onderweg gevangen/.test(x.title)), 'onderweg gevangen');
   assert.ok(!reps.some((x) => /Verkenning van/.test(x.title)), 'geen geslaagde verkenning (Bert had thuis geen verkenners)');
 });
+
+test('versterking bij een clanlid: zelf kiezen welke troepen terugkeren (alles of een deel); de rest blijft en verdedigt mee', async () => {
+  const { call, p, town, one, sql } = await world();
+  let r = await call('POST', '/march', { kind: 'support', targetKind: 'town', targetId: town('Dirk'), units: { spear: 10, sword: 8, hoplite: 3 } }, p.Anna.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  sql("UPDATE marches SET arrive_at = ? WHERE kind = 'support'", Date.now() - 1);
+  await call('GET', '/state', null, p.Cees.cookie);
+  const sp = one('SELECT * FROM support');
+  assert.deepEqual(JSON.parse(sp.units), { spear: 10, sword: 8, hoplite: 3 }, 'aangekomen bij Dirk');
+  const st = (await call('GET', '/state', null, p.Anna.cookie)).data;
+  assert.deepEqual(st.mySupport.map((x) => [x.id, x.units]), [[sp.id, { spear: 10, sword: 8, hoplite: 3 }]]);
+  assert.equal((await call('POST', '/recall', { id: sp.id, units: { spear: 1 } }, p.Bert.cookie)).status, 400, 'niet de troepen van een ander');
+  // een deel: 4 speerdragers en alle hoplieten; wat er niet is of ongeldig is, telt niet
+  r = await call('POST', '/recall', { id: sp.id, units: { spear: 4, hoplite: 3, sword: 0, ram: 5, knight: 'x', villager: 2 } }, p.Anna.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data.units, { spear: 4, hoplite: 3 });
+  assert.deepEqual(JSON.parse(one('SELECT units FROM support WHERE id = ?', sp.id).units), { spear: 6, sword: 8 }, 'de rest blijft bij Dirk');
+  const back = one("SELECT * FROM marches WHERE kind = 'return'");
+  assert.deepEqual(JSON.parse(back.units), { spear: 4, hoplite: 3 });
+  assert.equal(back.status, 'back');
+  assert.equal(back.from_town, town('Anna'));
+  // meer vragen dan er is: enkel wat er is
+  r = await call('POST', '/recall', { id: sp.id, units: { spear: 100 } }, p.Anna.cookie);
+  assert.deepEqual(r.data.units, { spear: 6 });
+  assert.deepEqual(JSON.parse(one('SELECT units FROM support WHERE id = ?', sp.id).units), { sword: 8 });
+  // niets gekozen: niets gebeurt
+  r = await call('POST', '/recall', { id: sp.id, units: {} }, p.Anna.cookie);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /Kies/);
+  assert.deepEqual(JSON.parse(one('SELECT units FROM support WHERE id = ?', sp.id).units), { sword: 8 });
+  // de gastheer stuurt de rest terug (alles)
+  r = await call('POST', '/recall', { id: sp.id }, p.Dirk.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(one('SELECT COUNT(*) AS n FROM support').n, 0);
+  // alles weer thuis
+  sql("UPDATE marches SET arrive_at = ? WHERE kind = 'return'", Date.now() - 1);
+  await call('GET', '/state', null, p.Cees.cookie);
+  const u = JSON.parse(one('SELECT state FROM towns WHERE id = ?', town('Anna')).state).units;
+  assert.deepEqual([u.spear, u.sword, u.hoplite], [30, 40, 6], 'niets verloren, niets verdubbeld');
+});
+
+test('versterking bij een clanlid: na een gedeeltelijke terugroeping verdedigt de rest mee en verliezen gaan van wat er nog is', async () => {
+  const { call, p, town, one, sql } = await world();
+  let r = await call('POST', '/march', { kind: 'support', targetKind: 'town', targetId: town('Dirk'), units: { spear: 20, sword: 20 } }, p.Anna.cookie);
+  sql("UPDATE marches SET arrive_at = ? WHERE kind = 'support'", Date.now() - 1);
+  await call('GET', '/state', null, p.Cees.cookie);
+  const sp = one('SELECT * FROM support');
+  r = await call('POST', '/recall', { id: sp.id, units: { spear: 20 } }, p.Anna.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  // Bert valt Dirk aan met een groot leger: Dirk en de 20 zwaardvechters van Anna verdedigen
+  sql("UPDATE towns SET state = json_set(state, '$.units.sword', 200, '$.units.knight', 60) WHERE id = ?", town('Bert'));
+  r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Dirk'), units: { sword: 200, knight: 60 } }, p.Bert.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  sql('UPDATE players SET last_seen = 0');
+  sql("UPDATE marches SET arrive_at = ? WHERE kind = 'attack'", Date.now() - 1000);
+  await call('GET', '/state', null, p.Cees.cookie);
+  const rep = (await call('GET', '/reports', null, p.Dirk.cookie)).data.reports.find((x) => x.kind === 'defense' || /verdedig|aanval|Aanval/i.test(x.title));
+  assert.ok(rep, 'de slag is gestreden');
+  const left = one('SELECT units FROM support WHERE id = ?', sp.id);
+  const sword = left ? JSON.parse(left.units).sword || 0 : 0;
+  assert.ok(sword < 20, 'de zwaardvechters van Anna vochten mee en verloren er');
+  assert.ok(!left || !JSON.parse(left.units).spear, 'de teruggeroepen speerdragers zijn er niet meer');
+});

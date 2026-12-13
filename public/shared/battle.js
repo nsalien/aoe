@@ -92,6 +92,17 @@ export function subtractUnits(a, b) {
 
 export const countUnits = (u) => Object.values(u || {}).reduce((a, b) => a + (b || 0), 0);
 
+// Een deel van de troepen kiezen (troepen terughalen bij een bondgenoot of uit de heuvelstad): per soort hooguit wat er is.
+// want = null: alles. Onbekende soorten, negatieve of ongeldige aantallen tellen niet.
+export function pickUnits(have, want) {
+  const out = {};
+  for (const k of Object.keys(have || {})) {
+    const n = want == null ? (have[k] || 0) : Math.min(have[k] || 0, Math.max(0, Math.floor(Number(want[k]) || 0)));
+    if (n > 0) out[k] = n;
+  }
+  return out;
+}
+
 // groups: [{ key, units }] - de eigen troepen van de verdediger en eventuele ondersteuning
 // attTech / defTech: het onderzoek van aanvaller en verdediger (Academie)
 export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null }) {

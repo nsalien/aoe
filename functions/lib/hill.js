@@ -20,7 +20,7 @@ import {
 } from '../../public/shared/rules.js';
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
-import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf } from '../../public/shared/battle.js';
+import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, pickUnits } from '../../public/shared/battle.js';
 import { generateTerrain, isBuildable, mulberry32 } from '../../public/shared/worldgen.js';
 import { addReport, travelMs } from './game.js';
 
@@ -768,20 +768,34 @@ export async function attackHill(db, world, m, t, override, ctx) {
 
 // ---------- spelers: troepen terughalen, vazal, clan verlaten, verwijderd ----------
 
-// eigen troepen uit de heuvelstad naar huis halen
-export async function recallHill(db, world, playerId, t) {
+// eigen troepen uit de heuvelstad naar huis halen: alles (want = null) of een deel (soort -> aantal, hooguit wat er is).
+// De rest blijft in de stad (met versiecontrole: een slag die intussen verliezen aftrekt, gaat niet verloren).
+export async function recallHill(db, world, playerId, t, want = null) {
   const h = await activeHill(db);
   if (!h) throw new GameError('Er is geen heuvelstad.');
-  const row = await db.prepare('SELECT id, player_id, from_town, units FROM hill_troops WHERE hill_id = ? AND player_id = ?').bind(h.id, playerId).first();
-  if (!row) throw new GameError('Je hebt geen troepen in de heuvelstad.');
-  const del = await db.prepare('DELETE FROM hill_troops WHERE id = ?').bind(row.id).run();
-  if (!del.meta.changes) throw new GameError('Je hebt geen troepen in de heuvelstad.');
-  await sendHome(db, world, h, row, J(row.units, {}), t);
+  let row = null;
+  let took = null;
+  let left = null;
+  for (let i = 0; i < 6 && !took; i++) {
+    row = await db.prepare('SELECT id, player_id, from_town, units, v FROM hill_troops WHERE hill_id = ? AND player_id = ?').bind(h.id, playerId).first();
+    if (!row) throw new GameError('Je hebt geen troepen in de heuvelstad.');
+    const have = J(row.units, {});
+    const pick = pickUnits(have, want);
+    if (!countUnits(pick)) throw new GameError('Kies welke troepen terugkeren.');
+    const rest = clean(subtractUnits(have, pick));
+    const q = countUnits(rest) <= 0
+      ? await db.prepare('DELETE FROM hill_troops WHERE id = ? AND v = ?').bind(row.id, row.v).run()
+      : await db.prepare('UPDATE hill_troops SET units = ?, v = v + 1 WHERE id = ? AND v = ?').bind(JSON.stringify(rest), row.id, row.v).run();
+    if (q.meta.changes) { took = pick; left = rest; }
+  }
+  if (!took) throw new GameError('Het is druk aan de heuvelstad, probeer opnieuw.', 409);
+  await sendHome(db, world, h, row, took, t);
+  if (countUnits(left) > 0) return { ok: true, units: took, left };
   const { h: hh } = await mutateHill(db, h.id, async (x) => { if (x.status !== 'active') return false; await refreshHolder(db, x, t); return true; });
   if (hh && !hh.holder_team && h.holder_team) {
     await herald(db, t, 'empty', `${h.name} staat leeg: de laatste troepen trokken weg. Wie er eerst aankomt, wordt koning.`, true);
   }
-  return { ok: true };
+  return { ok: true, units: took, left: {} };
 }
 
 // een speler wordt vazal (all = hij was koning: iedereen gaat naar huis en de stad staat leeg), verlaat zijn clan of stopt
