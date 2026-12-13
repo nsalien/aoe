@@ -121,10 +121,12 @@ dorpeling (test). De verborgen voorraad (opslagplaats) blijft het tegengif.
 ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kasteel, IJzertijdperk):
 - Egyptenaren: strijdwagen, kamelenruiter · Grieken: hopliet, peltast · Yamato: samoerai, yabusame
 - Babyloniërs: leeuwenwacht, stenenwerper · Perzen: oorlogsolifant (250), onsterfelijke
+- Chinezen: Chu Ko Nu (salvo), vuurlansier · Turken: janitsaar (kogels door pantser), grote bombarde (140, belegering)
+- Vikingen: berserker (geneest), huiskarel (schild tegen pijlen)
 Wild: everzwijn (75), barbaar (32).
 
-**Volkeren**: 5 volkeren met elk een eigen bouwstijl (Egypte, Griekenland, Yamato, Babylon, Perzië). Kiezen bij de
-registratie; oude spelers kregen een vast willekeurig volk.
+**Volkeren**: 8 volkeren met elk een eigen bouwstijl (Egypte, Griekenland, Yamato, Babylon, Perzië, en sinds 13/12 China,
+Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast willekeurig volk uit de eerste vijf (`LEGACY_CIVS`).
 
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
@@ -1484,6 +1486,33 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Hetzelfde voor het aanmeldscherm (`.auth-card`). Een meescrollend kruisje is geprobeerd maar viel over de knop 'alle' van de bovenste
     rij, dus weggelaten. Nagekeken in Chromium (gsm met een kleiner zichtbaar stuk dan 100vh, liggend en pc): met de oude regels vallen
     titel en Vertrekken buiten beeld, met de nieuwe past alles en blijven beide bereikbaar.
+
+119. **Drie nieuwe volkeren: Chinezen, Turken, Vikingen** (gevraagd 13/12: "Kan je werk maken van nieuwe volkeren in het spel? [...]
+    Chinezen, Turken, Vikingen. [...] Maak voor elk volkeren de speciale troepen in stadhuis gebaseerd op hoe het in age of empires is.
+    Zorg dat de troepen gebalanceerd zijn. Zorg ook voor elk volk dat de troepen en gebouwen worden ontwikkeld qua uiterlijk [...]
+    Zorg voor mockups van alles en toon ze me. Passen de Romeinen eventueel ook in deze tijd? Nog niet live zetten").
+    **Nog niet live**: enkel lokaal gecommit, niet gepusht (een push deployt). Mockups als privé-artefact voor de gebruiker.
+    - Regels (`CIVS`, `UNITS`, `ELITE`, `HP`, `FIELD.speed` in `rules.js`): Chu Ko Nu (`multi` 0,5: elk schot raakt ook de dichtste
+      buur binnen `ELITE.multiR`; `range` −0,4; snel, `rate` 750), vuurlansier (`charge` 1,5 bovenop de ×1,8 van ruiters), janitsaar
+      (`pierce` 0,5: pantser telt half; automatische slag: verdediging − `pierceK` × aandeel kogels × pierce), grote bombarde
+      (`siege`, `artillery`, `walls` 3, `wallRange` 8,5: verder dan torens), berserker (`regen` 1 hp/s voor gewonden; automatisch:
+      `regenTough` 25% staat weer op; niet in een replay), huiskarel (schild, def. tegen schutters 60, `bonus.rng` 0,6). Oude steden
+      houden hun volk: `ensureTerritory` kiest uit `LEGACY_CIVS` (vaste lijst van de eerste vijf), anders veranderde hun volk.
+    - Balans (`tests/elite.test.js`, gelijke waarde in grondstoffen tegen elke andere elite en de gewone troepen): gemiddelde marge
+      Chu Ko Nu +0,15, vuurlansier −0,05, janitsaar +0,22, berserker +0,45, huiskarel +0,42, binnen het bereik van de bestaande elite
+      (yabusame −0,33 … hopliet +0,57). Bombarde = belegeringstuig (−0,82 in open veld, stenenwerper −0,70); tijd tot de eerste bres:
+      stenenwerper 12,9 s, bombarde 26,9 s, ram 27,9 s, katapult 59,9 s.
+    - Gebouwen (`models3d.js`): China rode zuilen (`pillarMat`), gebogen daken (`cnRoof`), geel geglazuurd enkel op niveau 5 van de
+      grote gebouwen (`IMPERIAL`: stadscentrum, Adelshof, kathedraal, monument; anders werd een hele stad felgeel), wonder = Tempel
+      van de Hemel. Turkije loden koepels, potloodminaretten, gestreepte bogen, houten erkers; wonder = moskee met een waterval van koepels en potloodminaretten.
+      Vikingen langhuizen met graszoden, drakenkoppen, houten zuilen; wonder = staafkerk. Per niveau en volk ook `CIV_WALL`.
+    - Figuren (`figmodels.js` `CIV_P`, `LOOK_C`; 2D `figures.js`): China lamellen, kegelhoed (`douli`) en `cnhelm`, Turkije tulband,
+      sjerp, snor en `chichak`-helm, Vikingen wollen muts, `spangen`-helm, rond schild, volle baard. Elite: chukonu (kruisboog met magazijn), firelancer (ruiter met vuurbuis), janissary (börk, roer),
+      berserker (berenvel, twee bijlen), huskarl (spangenhelm, rond schild, Deense bijl), bombarde (soort 'g', bronzen loop op een
+      slee, terugslag `BOMB_REC`). 2D-terugval `A.bombard`, projectielen `A.shot(..., 'ball' | 'bullet')`. `VERSION` 19.
+    - Gecontroleerd: bladen van alle niveaus × 4 richtingen, steden op niveau 5 in het echte spel (3 volkeren), volkskiezer
+      (8 volkeren) op 1440×900, 390×844 en 915×412, trainpaneel Kasteel, oefenslag met bombardes en janitsaren; geen JS-fouten.
+    - Romeinen: passen beter dan de drie nieuwe (de bestaande vijf komen uit de oudheid); idee voorgelegd, nog niet gebouwd.
 
 ## 8. Bekende beperkingen en ideeën
 

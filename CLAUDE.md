@@ -434,13 +434,25 @@ Daarom:
 - Volkeren: `CIVS` en de elite-eenheden staan in `rules.js` (eigenschappen zoals `bonus`, `tough`, `defMult`, `walls`, `fear`
   worden in `battle.js` verrekend, en in de live slag `fieldbattle.js` met de sterkte uit `ELITE`: `eliteArm` = pantser (bonus,
   leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
-  een replay), `asRams` = stenenwerper tegen muren). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`.
+  een replay), `asRams` = stenenwerper tegen muren). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`
+  (uit `LEGACY_CIVS` = de eerste vijf, zodat hun volk niet verandert nu er meer zijn). **8 volkeren** (sinds 13/12 ook `chinese`, `turks`,
+  `vikings`, NOG NIET LIVE: enkel lokaal gecommit). Nieuwe eigenschappen van de elite (uitleg bij `ELITE` in `rules.js`): `multi`
+  (Chu Ko Nu, salvo: `multiShot` raakt de dichtste buur binnen `ELITE.multiR`), `range` (tegels t.o.v. een gewone schutter), `charge`
+  (vuurlansier, extra stormloop), `pierce` (janitsaar: pantser telt half; automatisch `ELITE.pierceK` × aandeel kogels), `regen`
+  (berserker: `regenTick` geeft gewonden hp terug, niet in een replay; automatisch `ELITE.regenTough` als `tough`), `wallRange`
+  (grote bombarde: geschut zoals de katapult via `farGun`, `artillery`, `walls` 3, `CATAPULT.safe` bij een gewonnen aanval). Huiskarel:
+  schild (Schilddak) en `bonus.rng`. Balans: `tests/elite.test.js` (gelijke waarde tegen elke andere elite en de gewone troepen).
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
   **Figuren per volk** (`figmodels.js`): figuuroptie `civ` (in `FIG_KEYS`) kiest uit `CIV_P` kledij en uitrusting: hoofddeksel voor
   dorpelingen (`head`), schutters (`arch`) en soldaten (`helm`: neushelm, khat, Korinthische helm, jingasa/kabuto, kegelhelm, tiara),
   schildvorm (`shield`: heater, `arch`, `aspis`, `tate`, `round`, `spara`), schoeisel (`foot`: laars, sandaal, zori, schoen), blote
   borst/armen, schenen, rok/kleed met franje, sjerp, kraag, baard, embleem. Pantser per volk: schubben (Babylon, Perzië, Egypte),
-  lamellen (Yamato), anders maliën. Elite-looks in `LOOK_C` (hopliet, peltast, samoerai, leeuwenwacht, onsterfelijke). Schilden zijn
+  lamellen (Yamato, China), anders maliën. Elite-looks in `LOOK_C` (hopliet, peltast, samoerai, leeuwenwacht, onsterfelijke, chukonu,
+  firelancer, janissary, berserker, huskarl). Grote bombarde = 3D-soort `g` (`bombard` in `figmodels.js`, liggende bronzen loop met
+  `hcyl`, terugslag `BOMB_REC`), `FIG.bombard3d`, `A.bombard` (2D-terugval), kogels `A.shot(..., 'ball')` en `'bullet'` (janitsaar).
+  2D-elite (`figures.js`): `NO_SHIELD`, `eSkin`, `axe2d`; de vuurlansier is een `horseman` met `look: 'firelancer'`.
+  Gebouwen China/Turkije/Vikingen: `pillarMat` (rode of houten zuilen in plaats van wit pleister), `cnRoof` (geel geglazuurd enkel op
+  niveau 5 van `IMPERIAL`: stadscentrum, Adelshof, kathedraal, monument), `chineseWonder`/`turksWonder`/`vikingsWonder`. Schilden zijn
   echte vlakke vormen: `roundShield` (schijf + knop), `planeShield`/`shieldOutline` (heater, boog, tate, spara), met het materiaal
   `shield` (rand, embleem `emb`, `face: 'metal'` = brons); het schild boven het hoofd (Schilddak) heeft dezelfde vorm en maat.
   Ruiters met pantser: een gestreept kleed (`caparison`) tot aan de knieën met kwastjes. Wie: `soldierOpts(kind, look, civ)`
@@ -500,7 +512,7 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 18) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 19) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
