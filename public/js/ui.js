@@ -1831,8 +1831,11 @@ export function sendHtml(app, live, target, kind) {
       daar staan je muren, torens en de troepen die thuis bleven nog klaar.</p>`
     : `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
   if (target.kind === 'hill' && kind === 'attack') {
+    const out = myHillAttacks(app, target.id).length;
+    if (out >= HILL.maxAttacks) return html + hillFullHtml(out, target.name);
     html += `<p class="small muted">${icon('hourglass')} Op ${esc(target.name)} komt hooguit om de ${HILL.attackGapMs / 60000} minuten een aanval aan. Is het moment van jouw leger
-      al bezet, dan schuift het op naar het volgende vrije moment (je leger loopt dan trager). Win je en is het laatste leger verslagen, dan blijven je overlevenden in de stad en ben jij koning.</p>`;
+      al bezet, dan schuift het op naar het volgende vrije moment (je leger loopt dan trager). Win je en is het laatste leger verslagen, dan blijven je overlevenden in de stad en ben jij koning.
+      Je kan hooguit <b>${HILL.maxAttacks} aanvallen tegelijk</b> onderweg hebben${out ? ` (nu ${out})` : ''}.</p>`;
   }
   if (target.kind === 'hill' && kind === 'support') {
     html += `<p class="small muted">${icon('shield')} Je troepen blijven in ${esc(target.name)} en verdedigen de stad mee. De koning bestuurt ze in een live slag. Je kan ze altijd terughalen, allemaal of een deel.</p>`;
@@ -2540,7 +2543,8 @@ export function helpHtml(w, peaceEnd) {
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
-    Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.</p>
+    Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.
+    Elke speler heeft hooguit <b>${HILL.maxAttacks} aanvallen tegelijk</b> onderweg naar de heuvelstad: zo houdt niemand de hele wachtrij bezet.</p>
     <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen: allemaal of enkel de soorten en aantallen die je kiest.</li>
     <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
     <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad.</li>
@@ -2698,6 +2702,11 @@ export function slotAfter(taken, natural, gap = HILL.attackGapMs) {
 }
 
 export const hillOf = (app) => (app.map && app.map.hill && app.map.hill.hill) || null;
+// je eigen aanvallen die onderweg zijn naar (of vechten in) de heuvelstad: hooguit HILL.maxAttacks tegelijk (de server controleert het ook)
+export const myHillAttacks = (app, hillId) => (app.data.marches || [])
+  .filter((m) => m.own && m.kind === 'attack' && m.to.kind === 'hill' && m.to.id === hillId && (m.status === 'out' || m.status === 'battle'));
+const hillFullHtml = (n, name) => `<p class="req">${icon('hourglass')} Je hebt al <b>${n} aanvallen</b> onderweg naar ${esc(name)}. Meer dan ${HILL.maxAttacks} tegelijk kan niet,
+  zodat iedereen een plaats in de wachtrij krijgt. Zodra een ervan aangekomen en uitgevochten is, kan je een nieuwe sturen.</p>`;
 
 // hoeveel troepen er nu in de heuvelstad zitten: total = het hele garnizoen (enkel de clan van de koning ziet dat; anders null),
 // mine = die van jou (uit de peiling, verser dan de kaart)
@@ -2785,13 +2794,17 @@ export function hillPanelHtml(app, h) {
     // (kaart nog niet bijgewerkt na een wissel van koning) je troepen staan er nog: ook hier terug te halen
     if (mine) html += `<p class="small muted">Jouw troepen in de stad: ${unitsText(mine)}</p><div class="actions"><button class="btn" data-action="hillRecall" ${app.canAct ? '' : 'disabled'}>${icon('home')} Mijn troepen terughalen</button></div>`;
     if (peace) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je de heuvelstad niet aanvallen.</p>`;
-    html += `<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
+    const out = myHillAttacks(app, h.id).length;
+    const full = out >= HILL.maxAttacks;
+    if (full && !peace) html += hillFullHtml(out, h.name);
+    html += `<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace && !full ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
       ${empty ? `<button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>` : ''}
       <button class="btn" data-action="send" data-kind="scout" ${app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
   }
   html += `<details class="hill-rules"><summary>${icon('scroll')} Hoe werkt het?</summary><ul class="small">
     <li>Wie het <b>laatste leger</b> in de stad verslaat, wordt koning. Zijn overlevenden blijven als garnizoen; clanleden sturen versterking (de koning bestuurt alles in een live slag).</li>
-    <li>Er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan: tijd genoeg om elke slag zelf te spelen.</li>
+    <li>Er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan: tijd genoeg om elke slag zelf te spelen.
+      Elke speler heeft hooguit <b>${HILL.maxAttacks} aanvallen tegelijk</b> onderweg.</li>
     <li>Elke clan spaart tijd. Hield je clan de stad in totaal <b>${HILL.holdMs / 3600000} uur</b> (ook in stukken), dan verdient ze een <b>relikwie</b> en verdwijnt de stad.
       Er komen er ${HILL.perWeek} per week, op een willekeurig moment, telkens in de andere helft van de kaart.</li>
     <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument. Heeft niemand er een, dan gaat ze verloren.</li>
