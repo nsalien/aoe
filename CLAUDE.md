@@ -436,7 +436,7 @@ Daarom:
   leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
   een replay), `asRams` = stenenwerper tegen muren). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`
   (uit `LEGACY_CIVS` = de eerste vijf, zodat hun volk niet verandert nu er meer zijn). **8 volkeren** (sinds 13/12 ook `chinese`, `turks`,
-  `vikings`, NOG NIET LIVE: enkel lokaal gecommit). Nieuwe eigenschappen van de elite (uitleg bij `ELITE` in `rules.js`): `multi`
+  `vikings`; enkel te kiezen bij de registratie, ook voor nieuwe bots). Nieuwe eigenschappen van de elite (uitleg bij `ELITE` in `rules.js`): `multi`
   (Chu Ko Nu, salvo: `multiShot` raakt de dichtste buur binnen `ELITE.multiR`), `range` (tegels t.o.v. een gewone schutter), `charge`
   (vuurlansier, extra stormloop), `pierce` (janitsaar: pantser telt half; automatisch `ELITE.pierceK` × aandeel kogels), `regen`
   (berserker: `regenTick` geeft gewonden hp terug, niet in een replay; automatisch `ELITE.regenTough` als `tough`), `wallRange`

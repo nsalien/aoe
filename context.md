@@ -1491,7 +1491,9 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     Chinezen, Turken, Vikingen. [...] Maak voor elk volkeren de speciale troepen in stadhuis gebaseerd op hoe het in age of empires is.
     Zorg dat de troepen gebalanceerd zijn. Zorg ook voor elk volk dat de troepen en gebouwen worden ontwikkeld qua uiterlijk [...]
     Zorg voor mockups van alles en toon ze me. Passen de Romeinen eventueel ook in deze tijd? Nog niet live zetten").
-    **Nog niet live**: enkel lokaal gecommit, niet gepusht (een push deployt). Mockups als privé-artefact voor de gebruiker.
+    Mockups als privé-artefact voor de gebruiker. Eerst enkel lokaal; dezelfde dag live gezet op vraag van de gebruiker ("Voeg de nieuwe
+    volkeren toe live. Die heeft momenteel niet veel impact op huidige spel. Is enkel relevant voor wanneer er nieuwe spelers meedoen of
+    als we een nieuw seizoen starten"): bestaande steden houden hun volk, nieuwe spelers en nieuwe bots kunnen een van de 8 krijgen.
     - Regels (`CIVS`, `UNITS`, `ELITE`, `HP`, `FIELD.speed` in `rules.js`): Chu Ko Nu (`multi` 0,5: elk schot raakt ook de dichtste
       buur binnen `ELITE.multiR`; `range` −0,4; snel, `rate` 750), vuurlansier (`charge` 1,5 bovenop de ×1,8 van ruiters), janitsaar
       (`pierce` 0,5: pantser telt half; automatische slag: verdediging − `pierceK` × aandeel kogels × pierce), grote bombarde
