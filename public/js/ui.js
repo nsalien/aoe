@@ -140,7 +140,7 @@ function makeUnitThumb(unit, team) {
   const ctx = cv.getContext('2d');
   ctx.scale(2, 2);
   const o = { s: 2.1, team, thumb: true };
-  const big = { elephant: 1.0, chariot: 1.4, camel: 1.12, yabusame: 1.24, firelancer: 1.24 };
+  const big = { elephant: 1.0, chariot: 1.4, camel: 1.12, yabusame: 1.24, firelancer: 1.85 };
   if (FIG.uniqueUnit(ctx, unit, 22, 42, { s: big[unit] || 2.1, team, thumb: true })) return cv;
   switch (unit) {
     case 'villager': A.person(ctx, 22, 40, { ...o, team: null, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' }); break;
