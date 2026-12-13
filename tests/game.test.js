@@ -2364,6 +2364,44 @@ test('waar is je leger: elk leger dat niet thuis is, met de knop om het terug te
   assert.doesNotMatch(ov, /NaN|undefined/);
 });
 
+test('troepen terughalen: venster om zelf te kiezen welke (bij een clanlid en uit de heuvelstad)', async () => {
+  const { recallHtml, recallSummaryHtml, townOverviewHtml } = await import('../public/js/ui.js');
+  const hill = { id: 1, name: 'De Kroonheuvel', x: 6, y: 8, bot: false, king: { id: 1 }, garrison: [{ player: 'Arend', playerId: 1, units: { archer: 3 } }] };
+  const data = {
+    town: { id: 1, x: 0, y: 0 }, me: { id: 1 }, world: { speed: 1 }, team: { color: '#c0392b' }, marches: [],
+    mySupport: [{ id: 3, host: 'Burcht Bram', x: 3, y: 4, units: { knight: 2, spear: 5 } }],
+    myHill: { id: 1, name: 'De Kroonheuvel', x: 6, y: 8, units: { archer: 3 } },
+  };
+  const app = { data, now: () => 0, canAct: true, map: { hill: { hill } } };
+  const sup = recallHtml(app, { kind: 'support', id: 3 });
+  assert.match(sup, /Burcht Bram/);
+  assert.match(sup, /data-recall-unit="spear"[^>]*/);
+  assert.match(sup, /max="5" value="0" data-recall-unit="spear"/, 'begint op 0: zelf kiezen');
+  assert.match(sup, /max="2" value="0" data-recall-unit="knight"/);
+  assert.match(sup, /data-action="recallUnit" data-unit="knight" data-n="2"/);
+  assert.match(sup, /data-action="recallFill" data-all="1"/);
+  assert.match(sup, /data-action="doRecall" data-kind="support" data-id="3"/);
+  assert.doesNotMatch(sup, /NaN|undefined/);
+  assert.match(recallSummaryHtml(app, { kind: 'support', id: 3 }, {}), /Kies welke troepen/);
+  const sum = recallSummaryHtml(app, { kind: 'support', id: 3 }, { spear: 2 });
+  assert.match(sum, /Naar huis <b>2<\/b>/);
+  assert.match(sum, /Blijven <b>5<\/b>/, '3 speer + 2 ridders blijven');
+  assert.match(sum, /Thuis over/);
+  // heuvelstad: alles weg en niemand anders van de clan in de stad = waarschuwing
+  const hh = recallHtml(app, { kind: 'hill' });
+  assert.match(hh, /data-action="doRecall" data-kind="hill"/);
+  assert.doesNotMatch(hh, /data-id=/);
+  assert.match(recallSummaryHtml(app, { kind: 'hill' }, { archer: 3 }), /heuvelstad leeg/);
+  assert.doesNotMatch(recallSummaryHtml(app, { kind: 'hill' }, { archer: 1 }), /heuvelstad leeg/);
+  // al weg (andere peiling): geen lege rijen
+  assert.match(recallHtml(app, { kind: 'support', id: 9 }), /geen troepen meer/);
+  assert.match(recallHtml({ ...app, data: { ...data, myHill: null } }, { kind: 'hill' }), /geen troepen meer/);
+  // de gastheer stuurt versterking van een ander terug met een eigen knop (alles)
+  const s = newTownState(0, 'greek');
+  const ov = townOverviewHtml({ ...app, data: { ...data, town: { name: 'Burcht', x: 0, y: 0 }, supportHere: [{ id: 7, player: 'Bram', units: { spear: 4 } }] } }, s);
+  assert.match(ov, /data-action="sendBack" data-id="7"/);
+});
+
 test('versterking naar de heuvelstad: hoeveel troepen je stuurt en hoeveel er dan in de stad zitten', async () => {
   const { sendHtml, sendSummaryHtml, hillGarrison } = await import('../public/js/ui.js');
   const live = newTownState(0, 'greek');

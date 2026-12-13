@@ -1520,6 +1520,20 @@ function updateDismissSummary() {
   el.innerHTML = UI.dismissSummaryHtml(app, app.live, units, dismissNeed, villagers);
 }
 
+let recallArg = null;
+function readRecall() {
+  const units = {};
+  for (const el of document.querySelectorAll('[data-recall-unit]')) {
+    const v = Math.max(0, Math.min(Number(el.max), Math.floor(Number(el.value) || 0)));
+    if (v) units[el.dataset.recallUnit] = v;
+  }
+  return units;
+}
+function updateRecallSummary() {
+  const el = $('#recallSummary');
+  if (el && recallArg) el.innerHTML = UI.recallSummaryHtml(app, recallArg, readRecall());
+}
+
 function updateSendSummary() {
   const el = $('#sendSummary');
   if (!el) return;
@@ -1546,6 +1560,7 @@ async function openModal(type, arg) {
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
+  if (type === 'recall') { recallArg = arg; body.innerHTML = UI.recallHtml(app, arg); }
   if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
   if (type === 'wallcut') body.innerHTML = UI.wallCutHtml(app.live);
   if (type === 'send') {
@@ -1818,15 +1833,11 @@ const actions = {
     openPanelMobile(true);
   },
   hillEnd() { openModal('end'); },
-  async hillRecall(el) {
-    if (!confirm('Al je troepen uit de heuvelstad naar huis halen?')) return;
-    el.disabled = true;
-    try {
-      await post('/hill/recall');
-      toast('Je troepen keren naar huis.', 'ok');
-      await refresh(); await loadMap(true);
-      if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
-    } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+  // troepen uit de heuvelstad terughalen: venster om te kiezen welke (alles of een deel)
+  async hillRecall() {
+    openModal('recall', { kind: 'hill' });
+    // het garnizoen van je clan (staat de stad daarna leeg?) komt uit de kaart: even bijwerken als die oud is
+    if (!app.map || Date.now() - (app.mapAt || 0) > 60000) { await loadMap(true); updateRecallSummary(); }
   },
   async relicMove(el) {
     const sel = $('#relicTo');
@@ -2063,9 +2074,35 @@ const actions = {
   trade() {
     act('/trade', { give: $('#tr-give').value, get: $('#tr-get').value, amount: Math.floor(Number($('#tr-amount').value) || 0) }, 'Ruil voltooid');
   },
-  async recall(el) {
+  // je troepen bij een bondgenoot terugroepen: venster om te kiezen welke (alles of een deel)
+  recall(el) { openModal('recall', { kind: 'support', id: Number(el.dataset.id) }); },
+  // versterking van een ander uit je stad terugsturen (alles)
+  async sendBack(el) {
     const r = await act('/recall', { id: Number(el.dataset.id) }, 'Troepen keren terug');
     if (r) refresh();
+  },
+  recallFill(el) {
+    for (const i of document.querySelectorAll('[data-recall-unit]')) i.value = el.dataset.all ? i.max : 0;
+    updateRecallSummary();
+  },
+  recallUnit(el) {
+    const i = document.querySelector(`[data-recall-unit="${el.dataset.unit}"]`);
+    if (i) { i.value = el.dataset.n; updateRecallSummary(); }
+  },
+  async doRecall(el) {
+    const units = readRecall();
+    const n = Object.values(units).reduce((a, b) => a + b, 0);
+    if (!n) { toast('Kies welke troepen naar huis gaan.', 'err'); return; }
+    const hill = el.dataset.kind === 'hill';
+    el.disabled = true;
+    try {
+      await post(hill ? '/hill/recall' : '/recall', hill ? { units } : { id: Number(el.dataset.id), units });
+      toast(`${n} ${n > 1 ? 'troepen keren' : 'soldaat keert'} naar huis.`, 'ok');
+      closeModal();
+      await refresh();
+      if (hill) await loadMap(true);
+      if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
+    } catch (e) { toast(e.message, 'err'); el.disabled = false; }
   },
   // een ander gebouw op de plek waar je tikte (rij 'Ook op deze plek' in het paneel)
   pickBuilding(el) {
@@ -2325,6 +2362,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.matches('[data-send-unit], [data-send-res]')) updateSendSummary();
   if (e.target.matches('[data-dismiss-unit], [data-dismiss-vill]')) updateDismissSummary();
+  if (e.target.matches('[data-recall-unit]')) updateRecallSummary();
 });
 
 document.addEventListener('keydown', (e) => {
