@@ -14,7 +14,7 @@ import { icon } from './icons.js';
 export const UPDATES = [
   {
     id: 48,
-    at: '2026-12-13T10:45:00+01:00',
+    at: '2026-12-13T13:05:00+01:00',
     tag: 'Volkeren',
     icon: 'castle',
     title: 'Drie nieuwe volkeren: Chinezen, Turken en Vikingen',
