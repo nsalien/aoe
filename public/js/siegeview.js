@@ -467,7 +467,7 @@ export class SiegeView extends TownView {
     if (clip) ctx.restore();
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
-    const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' ? 30 : 32;
+    const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' || u.k === 'bombard' ? 30 : 32;
     if (u.hp < max - 0.01) {
       const bw = u.k === 'elephant' ? 20 : 13;
       const frac = Math.max(0, u.hp / max);
@@ -501,6 +501,7 @@ export class SiegeView extends TownView {
     if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
     if (k === 'stonethrower') A.stoneThrower(ctx, x, y, 0.8, t);
     else if (k === 'catapult') A.catapult(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk, fire: !!(this.bv.state.tk && this.bv.state.tk[u.s] && this.bv.state.tk[u.s].firestones) });
+    else if (k === 'bombard') A.bombard(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk });
     else if (k === 'barbarian') A.person(ctx, x, y, { ...o, body: u.id % 2 ? '#4f3a2a' : '#5b4636', weapon: u.id % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.id % 3), team: null });
     else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', civ: this.sideCiv(u.s) });
     else if (!FIG.uniqueUnit(ctx, k, x, y, o)) {
@@ -529,21 +530,22 @@ export class SiegeView extends TownView {
     const bt = now - st.t0;
     for (const u of st.units) {
       // schoten van schutters, torens en stenenwerpers
-      const art = u.k === 'stonethrower' || u.k === 'catapult';
+      const art = u.k === 'stonethrower' || u.k === 'catapult' || u.k === 'bombard';
+      const ball = u.k === 'bombard';
       const burn = u.k === 'catapult' && st.tk && st.tk[u.s] && st.tk[u.s].firestones;
       if (u.at != null && u.at >= 0 && (isRangedK(u.k) || art) && (u.hp > 0 || u.k === 'tower')) {
-        const fly = u.k === 'catapult' ? 900 : art ? 650 : 420; // de katapult schiet van ver: een lange, hoge boog
+        const fly = u.k === 'catapult' ? 900 : ball ? 480 : art ? 650 : u.k === 'janissary' ? 240 : 420; // de katapult schiet van ver: een lange, hoge boog
         const age = bt - u.at;
         if (age >= 0 && age <= fly) {
           const p = u.k === 'tower' ? { x: u.x, y: u.y, z: 0 } : this.drawPos(u, bv.pos(u)); // op de muur: vanaf de weergang
           const a = toWorld(p.x, p.y); const b = toWorld(u.ax, u.ay);
           const ay = a.y - (u.k === 'tower' ? 70 : 16 + p.z); const by = b.y - 10;
           const f = age / fly;
-          const arc = art ? Math.min(u.k === 'catapult' ? 140 : 90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
+          const arc = ball ? Math.min(30, Math.hypot(b.x - a.x, by - ay) * 0.12) : art ? Math.min(u.k === 'catapult' ? 140 : 90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
           const x = a.x + (b.x - a.x) * f; const y = ay + (by - ay) * f - Math.sin(f * Math.PI) * arc;
           const ang = Math.atan2((by - ay) - Math.cos(f * Math.PI) * arc * Math.PI, b.x - a.x);
           // vuurpijl: brandende punt met een spoor. Bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien.
-          const kind = burn ? 'firestone' : art ? 'stone' : u.k !== 'tower' && st.tk && st.tk[u.s] && st.tk[u.s].firearrows ? 'fire' : 'arrow';
+          const kind = burn ? 'firestone' : ball ? 'ball' : art ? 'stone' : u.k === 'janissary' ? 'bullet' : u.k !== 'tower' && st.tk && st.tk[u.s] && st.tk[u.s].firearrows ? 'fire' : 'arrow';
           A.shot(ctx, x, y, ang, Math.max(1, 1 / this.cam.zoom), kind);
         } else if (art && age > fly && age < fly + 700) {
           // inslag: stof (en vlammen bij brandende projectielen)

@@ -140,7 +140,7 @@ function makeUnitThumb(unit, team) {
   const ctx = cv.getContext('2d');
   ctx.scale(2, 2);
   const o = { s: 2.1, team, thumb: true };
-  const big = { elephant: 1.0, chariot: 1.4, camel: 1.12, yabusame: 1.24 };
+  const big = { elephant: 1.0, chariot: 1.4, camel: 1.12, yabusame: 1.24, firelancer: 1.24 };
   if (FIG.uniqueUnit(ctx, unit, 22, 42, { s: big[unit] || 2.1, team, thumb: true })) return cv;
   switch (unit) {
     case 'villager': A.person(ctx, 22, 40, { ...o, team: null, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' }); break;
@@ -152,6 +152,7 @@ function makeUnitThumb(unit, team) {
     case 'knight': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#9aa1ab', helmet: '#c9ced6', armor: true, weapon: 'spear', horse: '#3d3530' }); break;
     case 'ram': A.ram(ctx, 21, 34, 1.5); break;
     case 'catapult': A.catapult(ctx, 23, 36, 1.45, { team, thumb: true }); break;
+    case 'bombard': A.bombard(ctx, 22, 36, 1.5, { team, thumb: true }); break;
     case 'noble': A.horseman(ctx, 20, 40, { s: 1.6, team, thumb: true, body: '#5b2a7a', look: 'noble', horse: '#efe6d6', kit: 'B' }); break;
     case 'priest': A.person(ctx, 21, 40, { ...o, body: '#ece4d0', look: 'priest', weapon: 'staff' }); break;
     case 'stonethrower': A.stoneThrower(ctx, 22, 38, 1.5); break;

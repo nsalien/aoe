@@ -46,6 +46,14 @@ const CIV_P = {
   yamato: { vill: ['#2b4a7a', '#3a5a6a', '#5a4a3a', '#33405f'], sash: '#e9e1cc', lapel: '#e9e1cc', leg: '#2a2a30', head: 'kasa', arch: 'jingasa', helm: 'jingasa', shield: 'tate', foot: 'zori', hair: '#1f1a16', shave: true, emb: 4 },
   babylon: { vill: ['#a8642e', '#8a3a2a', '#c9a24a', '#6b4a2b'], long: true, fringe: true, bare: true, head: 'band', arch: 'band', helm: 'cone', shield: 'round', foot: 'sandal', beard: true, hair: '#1f1a16', emb: 5 },
   persia: { vill: ['#7a2b5a', '#1f7a7a', '#a8642e', '#3a4a8a'], leg: '#c9a24a', trim: '#e0b23a', head: 'cap', arch: 'cap', helm: 'tiara', shield: 'spara', foot: 'shoe', emb: 6 },
+  // Chinezen: katoen in indigo en blauw met een overslag, kegelhoed van bamboe (douli), haarknot, ronde helm met een rode
+  // kwast, gelakte lamellen (lam) en een rond schild van rotan
+  chinese: { vill: ['#2f5f8f', '#4a6a7a', '#7a4a3a', '#3a4a6a'], lapel: '#e9e1cc', leg: '#2a2a30', head: 'douli', arch: 'cnhelm', helm: 'cnhelm', shield: 'round', foot: 'shoe', hair: '#1f1a16', bun: true, lam: true, emb: 11 },
+  // Turken: tulband, een brede sjerp om het middel, snor (mous), spitse helm met een tulband errond (chichak), rond schild
+  turks: { vill: ['#a8322a', '#2a64a8', '#d9cba8', '#6a4a2c'], sash: '#c9a24a', head: 'turban', arch: 'turban', helm: 'chichak', shield: 'round', foot: 'boot', mous: true, hair: '#1f1a16', emb: 12 },
+  // Vikingen: wol, een muts met een punt, beenwindsels (wraps), volle baarden en blond of rossig haar (hairs),
+  // ronde helm met een brilvormig gezichtsscherm (spangen, geen hoorns) en een beschilderd rond schild
+  vikings: { vill: ['#6a7a5a', '#8a6a4a', '#5a6a8a', '#9a8a6a'], head: 'woolcap', arch: 'woolcap', helm: 'spangen', shield: 'round', foot: 'shoe', wraps: '#8a7a5a', fullBeard: true, hairs: ['#c8a060', '#a8642e', '#6b4a2b', '#d8b878'], emb: 13 },
 };
 const LOOK_C = {
   hoplite: { ...CIV_P.greek, shield: 'aspis' },
@@ -53,6 +61,11 @@ const LOOK_C = {
   samurai: { ...CIV_P.yamato, sash: null, lapel: null },
   lionguard: { ...CIV_P.babylon },
   immortal: { ...CIV_P.persia, long: true },
+  chukonu: { ...CIV_P.chinese, lapel: null },
+  firelancer: { ...CIV_P.chinese },
+  janissary: { ...CIV_P.turks, long: true },
+  berserker: { ...CIV_P.vikings, wraps: '#6a5a44' },
+  huskarl: { ...CIV_P.vikings },
 };
 const civOf = (L) => (L.look ? LOOK_C[L.look] || CIV_P.none : (!L.barb && CIV_P[L.civ]) || CIV_P.none);
 
@@ -205,6 +218,77 @@ function tool(s, kind, hand, rot) {
   else s.ell(head[0] + dir[2] * 0.018, head[1], head[2] - dir[0] * 0.018, 0.022, 0.006, 0.026, metal('#c3c9d0'));
 }
 
+// repeteerkruisboog (Chu Ko Nu): kolf met een magazijn vol pijlen bovenop en een hefboom die het magazijn naar achter
+// trekt en zo de pees spant. O = achterkant van de kolf, tilt = hoek omhoog, lv = hefboom (0 = dicht, 1 = helemaal open).
+// Geeft de plaatsen voor de linkerhand (onder de kolf) en de rechterhand (aan de hefboom).
+function xbow(s, O, tilt, lv) {
+  const u = [Math.cos(tilt), 0, Math.sin(tilt)]; const w = [-Math.sin(tilt), 0, Math.cos(tilt)];
+  const P = (a, b, c) => [O[0] + u[0] * a + w[0] * c, O[1] + b, O[2] + u[2] * a + w[2] * c];
+  const dk = wood('#4a2e18');
+  s.cap(P(0, 0, -0.006), P(0.21, 0, 0.002), 0.0095, wood('#7a4a2a')); // kolf
+  const m = -lv * 0.045; // het magazijn schuift mee met de hefboom
+  s.cap(P(0.075 + m, 0, 0.028), P(0.175 + m, 0, 0.028), 0.0145, wood('#8a5a32'));
+  for (const a of [0.085, 0.105, 0.125]) s.cap(P(a + m, 0, 0.04), P(a + m - 0.012, 0, 0.058), 0.0025, plain('#d9cba8')); // pijlen
+  for (const side of [1, -1]) { // boog dwars vooraan, met de pees naar het magazijn
+    s.cap(P(0.205, 0, 0.004), P(0.195, side * 0.05, 0.004), 0.0055, dk);
+    s.cap(P(0.195, side * 0.05, 0.004), P(0.17, side * 0.088, 0.004), 0.0045, dk);
+    s.cap(P(0.17, side * 0.088, 0.004), P(0.175 + m, 0, 0.018), 0.0016, plain('#eee6d0'));
+  }
+  const a = 0.25 + lv * 1.05; const Q = P(0.2, -0.018, 0.0);
+  const H = add(Q, add(mul(u, -Math.cos(a) * 0.15), mul(w, Math.sin(a) * 0.15)));
+  s.cap(Q, H, 0.005, dk); // hefboom
+  s.cap(P(0.075 + m, -0.018, 0.028), lerp3(Q, H, 0.45), 0.003, metal('#8e959f')); // stang naar het magazijn
+  return { grip: P(0.12, 0.012, -0.016), lever: add(H, [0, -0.004, 0]) };
+}
+const LEVER = [0, 0.35, 0.75, 1, 0.7, 0.35, 0, 0];
+
+// lontroer (janitsaar): kolf, lade, ijzeren loop met koperen banden en een haan met een gloeiende lont
+function gun(s, O, tilt) {
+  const u = [Math.cos(tilt), 0, Math.sin(tilt)]; const w = [-Math.sin(tilt), 0, Math.cos(tilt)];
+  const P = (a, b, c) => [O[0] + u[0] * a + w[0] * c, O[1] + b, O[2] + u[2] * a + w[2] * c];
+  const iron = metal('#4f555c');
+  s.cap(P(0, 0, -0.012), P(0.05, 0, 0.002), 0.012, wood('#6b4226')); // kolf
+  s.cap(P(0.05, 0, 0.002), P(0.3, 0, 0.006), 0.0085, wood('#7a4a2a')); // lade
+  s.cap(P(0.06, 0, 0.012), P(0.43, 0, 0.014), 0.0062, iron); // loop
+  s.cap(P(0.425, 0, 0.014), P(0.435, 0, 0.014), 0.0082, iron); // monding
+  for (const a of [0.17, 0.27]) s.cap(P(a, 0, 0.009), P(a + 0.008, 0, 0.009), 0.0098, metal('#c9a23a')); // banden
+  s.cap(P(0.1, -0.012, 0.006), P(0.085, -0.012, 0.03), 0.0028, iron); // haan
+  const lt = P(0.083, -0.012, 0.034); s.ell(lt[0], lt[1], lt[2], 0.004, 0.004, 0.004, plain('#ff8a1e', true)); // lont
+  return { muzzle: P(0.445, 0, 0.014), grip: P(0.07, -0.006, -0.012), fore: P(0.22, 0.008, -0.006), u };
+}
+const GUN_T = [0.03, 0.14, -0.35, -0.45, -0.3, -0.05, 0.02, 0.03]; // hoek van het roer bij een schot (0 = vuur, 2-4 laden)
+// vuur en rook: een steekvlam (beeld 0) en een wolk die groeit en opstijgt (1-3); p = monding, u = richting van het schot
+function blast(s, p, u, f, big = 1) {
+  if (f === 0) {
+    const c = add(p, mul(u, 0.03 * big)); s.ell(c[0], c[1], c[2], 0.03 * big, 0.026 * big, 0.026 * big, plain('#ff9d2e', true));
+    const k = add(p, mul(u, 0.018 * big)); s.ell(k[0], k[1], k[2], 0.017 * big, 0.016 * big, 0.016 * big, plain('#fff0b0', true));
+  }
+  if (f > 3) return;
+  const r = (0.03 + f * 0.016) * big; const c = add(add(p, mul(u, (0.05 + f * 0.02) * big)), [0, 0, f * 0.03 * big]);
+  const col = ['#bdb6aa', '#cfc9bd', '#ddd8ce', '#e8e4dc'][f];
+  s.ell(c[0], c[1], c[2], r, r * 0.9, r * 0.85, plain(col));
+  s.ell(c[0] + r * 0.5, c[1] - r * 0.4, c[2] + r * 0.35, r * 0.7, r * 0.65, r * 0.6, plain(shade(col, 0.04)));
+  s.ell(c[0] - r * 0.4, c[1] + r * 0.5, c[2] + r * 0.2, r * 0.6, r * 0.55, r * 0.55, plain(shade(col, -0.04)));
+}
+// bijl vanuit de hand in richting rot (0 = omhoog, + = naar voren); het blad staat naar voren met een 'baard' naar de hand
+function axeAt(s, hand, rot, len = 0.17, big = false) {
+  const d = [Math.sin(rot), 0, Math.cos(rot)]; const e = [Math.cos(rot), 0, -Math.sin(rot)];
+  s.cap(add(hand, mul(d, -0.03)), add(hand, mul(d, len)), 0.0058, wood('#6b4523'));
+  const h = add(hand, mul(d, len - 0.022));
+  const bw = big ? 0.045 : 0.034; const bh = big ? 0.05 : 0.036;
+  s.cap(add(h, mul(e, -0.01)), add(h, mul(e, 0.016)), 0.0085, metal('#7a8088')); // oog
+  s.oell(add(h, add(mul(e, bw * 0.72), mul(d, -bh * 0.1))), [e, [0, 1, 0], d], [bw * 0.55, 0.0034, bh * 0.5], metal('#c9cfd6')); // blad
+  s.oell(add(h, add(mul(e, bw * 0.62), mul(d, -bh * 0.5))), [e, [0, 1, 0], d], [bw * 0.36, 0.0032, bh * 0.36], metal('#bfc5cc')); // baard
+}
+// vuurlans: een buis van papier en bamboe (rood, met touw vastgebonden) vlak achter de punt; bij een aanval spuit ze vuur
+function fireTube(s, tip, dir, f) {
+  const d = norm(dir);
+  const a = add(tip, mul(d, -0.16)); const b = add(tip, mul(d, -0.07));
+  s.cap(a, b, 0.012, cloth('#a8281e'));
+  for (const t of [0.2, 0.8]) { const q = lerp3(a, b, t); s.cap(add(q, mul(d, -0.004)), add(q, mul(d, 0.004)), 0.0135, plain('#3a2a1a')); }
+  if (f != null) blast(s, b, d, f, 0.8);
+}
+
 function face(s, L, hz, skin, hair) {
   for (const side of [1, -1]) {
     s.ell(0.036, side * 0.014, hz + 0.006, 0.004, 0.006, 0.0045, plain(DARK)); // ogen
@@ -318,19 +402,99 @@ function persianHelm(s, L, hz) { // Perzië: helm met een spits, een gewikkelde 
   s.frustum(0, 0, 0.0462, 0.0446, hz - 0.006, hz + 0.02, { k: 'cloth', c: rgb(tc), c2: rgb(shade(tc, 0.3)), sw: 0.006, zs: true }, null, true);
   s.ell(-0.03, 0, hz - 0.024, 0.016, 0.038, 0.024, mail());
 }
+function douli(s, hz, hc, hair) { // Chinees: brede, vlakke kegelhoed van bamboe met een knop en een kinkoord
+  hairCap(s, hz, hair);
+  s.cone(0, 0, 0.094, hz + 0.02, hz + 0.064, { k: 'hay', c: rgb(hc) });
+  s.cyl(0, 0, 0.0945, hz + 0.016, hz + 0.021, { k: 'hay', c: rgb(shade(hc, -0.28)) });
+  s.ell(0, 0, hz + 0.064, 0.007, 0.007, 0.008, plain(shade(hc, -0.45)));
+  for (const side of [1, -1]) s.cap([0.004, side * 0.036, hz + 0.016], [0.026, side * 0.016, hz - 0.036], 0.0022, plain('#3a2a20'));
+}
+function cnHelm(s, hz, col, capped, plume) { // Chinees: ronde helm met een rand, nekscherm van lamellen, een spits en een rode kwast
+  const hm = col === '#3a3436' ? plain(col, true) : metal(col); // gelakt leer (schutters) of ijzer
+  s.ell(-0.02, 0, hz - 0.01, 0.04, 0.056, 0.03, { k: 'lamellar', c: rgb('#3e3a40'), c2: rgb('#b8322a') }, hz - 0.04); // nek en oren
+  s.ell(0, 0, hz + 0.012, 0.042, 0.04, 0.036, hm, hz + 0.0);
+  s.frustum(0, 0, 0.0445, 0.0438, hz - 0.004, hz + 0.01, metal('#c9a23a'), null, true); // rand
+  s.cone(0, 0, 0.007, hz + 0.044, hz + 0.07, metal('#c9a23a'));
+  if (capped) return;
+  s.ell(0, 0, hz + 0.062, 0.013, 0.013, 0.011, cloth('#c0392b')); // kwast
+  if (plume) s.rcone([0, 0, hz + 0.07], [-0.03, 0, hz + 0.108], 0.006, 0.012, cloth(plume));
+}
+function turban(s, hz, col, hair, top = null) { // Turks: gewikkelde tulband (strepen = de windingen), soms met een rood kapje
+  hairCap(s, hz, hair);
+  s.ell(-0.004, 0, hz + 0.022, 0.05, 0.048, 0.034, { k: 'cloth', c: rgb(col), c2: rgb(shade(col, -0.1)), sw: 0.007, zs: true }, hz + 0.002);
+  s.ell(-0.004, 0, hz + 0.044, 0.04, 0.038, 0.022, cloth(shade(col, 0.04)));
+  if (top) s.ell(-0.004, 0, hz + 0.058, 0.022, 0.022, 0.014, cloth(top));
+}
+function chichak(s, L, hz, capped) { // Turks: spitse, gegroefde helm met een tulband rond de voet, neusstuk, oorkleppen en maliën
+  const hm = metal(L.helmet || '#9aa3ad'); const hd = metal(shade(L.helmet || '#9aa3ad', -0.2));
+  s.ell(-0.026, 0, hz - 0.022, 0.018, 0.04, 0.024, mail()); // maliën in de nek
+  s.ell(0, 0, hz + 0.014, 0.041, 0.039, 0.04, hm, hz + 0.004);
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; s.cap([Math.cos(a) * 0.037, Math.sin(a) * 0.035, hz + 0.022], [0, 0, hz + 0.058], 0.0025, hd); } // groeven
+  s.cone(0, 0, 0.012, hz + 0.05, hz + 0.088, hm);
+  s.frustum(0, 0, 0.047, 0.045, hz - 0.004, hz + 0.016, { k: 'cloth', c: rgb('#efe9dc'), c2: rgb('#d9d0bc'), sw: 0.006, zs: true }, null, true); // tulband
+  s.cap([0.046, 0, hz + 0.016], [0.048, 0, hz - 0.022], 0.0035, hd); // neusstuk
+  for (const side of [1, -1]) s.ell(0.012, side * 0.038, hz - 0.016, 0.016, 0.006, 0.02, hd); // oorkleppen
+  if (!capped && L.team && (L.armor || (L.kit || '').includes('P'))) s.rcone([0, 0, hz + 0.086], [-0.022, 0, hz + 0.116], 0.004, 0.01, cloth(L.team)); // pluim
+}
+function spangen(s, L, hz, capped) { // Vikingen: ronde ijzeren helm met banden, een brilvormig gezichtsscherm en maliën (geen hoorns)
+  const hc = L.helmet || '#8e959f'; const hm = metal(hc); const hd = metal(shade(hc, -0.25));
+  s.ell(-0.014, 0, hz - 0.022, 0.032, 0.046, 0.026, L.armor || L.look ? mail() : leather('#4a3320'), hz - 0.05); // maliën of leer
+  s.ell(0, 0, hz + 0.01, 0.042, 0.04, 0.04, hm, hz + 0.0);
+  s.frustum(0, 0, 0.0442, 0.0436, hz - 0.002, hz + 0.01, hd, null, true); // band rond de rand
+  s.cap([0.04, 0, hz + 0.014], [0, 0, hz + 0.05], 0.0034, hd); s.cap([0, 0, hz + 0.05], [-0.04, 0, hz + 0.014], 0.0034, hd);
+  s.cap([0, 0.038, hz + 0.014], [0, 0, hz + 0.05], 0.0034, hd); s.cap([0, 0, hz + 0.05], [0, -0.038, hz + 0.014], 0.0034, hd);
+  s.ell(0, 0, hz + 0.052, 0.006, 0.006, 0.006, hd); // knop
+  for (const side of [1, -1]) { // bril: rand rond elk oog, en het neusstuk ertussen
+    s.cap([0.045, side * 0.004, hz + 0.004], [0.042, side * 0.026, hz + 0.004], 0.003, hd);
+    s.cap([0.042, side * 0.026, hz + 0.004], [0.04, side * 0.026, hz - 0.012], 0.003, hd);
+    s.cap([0.04, side * 0.026, hz - 0.012], [0.045, side * 0.006, hz - 0.012], 0.003, hd);
+  }
+  s.cap([0.046, 0, hz + 0.004], [0.047, 0, hz - 0.02], 0.0035, hd);
+}
+function woolCap(s, hz, col, hair) { // Vikingen: wollen muts met een slappe punt en een opgerolde rand
+  hairCap(s, hz, hair);
+  s.ell(-0.004, 0, hz + 0.016, 0.043, 0.041, 0.04, cloth(col), hz + 0.004);
+  s.rcone([-0.006, 0, hz + 0.046], [-0.034, 0, hz + 0.066], 0.02, 0.009, cloth(col));
+  s.frustum(0, 0, 0.0452, 0.0446, hz - 0.002, hz + 0.012, cloth(shade(col, -0.18)), null, true);
+}
+function bork(s, hz) { // janitsaar: hoge witte vilten muts (börk) met een flap op de rug en een gouden lepelhouder vooraan
+  hairCap(s, hz, '#1f1a16');
+  const wf = cloth('#f1ece0');
+  s.rcone([0, 0, hz + 0.014], [-0.014, 0, hz + 0.108], 0.042, 0.035, wf);
+  s.frustum(0, 0, 0.0445, 0.044, hz, hz + 0.016, { k: 'gold' }, null, true);
+  s.rcone([-0.034, 0, hz + 0.1], [-0.062, 0, hz - 0.04], 0.03, 0.034, cloth('#e4ddcd'), [0.32, 1, 1]); // flap
+  s.cap([0.042, 0, hz + 0.018], [0.046, 0, hz + 0.07], 0.006, { k: 'gold' });
+  s.ell(0.046, 0, hz + 0.074, 0.008, 0.012, 0.01, { k: 'gold' });
+}
+function bearHead(s, hz) { // berserker: berenvel over het hoofd, met de kop van de beer (snuit, oren) boven de ogen
+  const fu = { k: 'fur', c: rgb('#4a3424') }; const fd = { k: 'fur', c: rgb('#3a281a') };
+  s.ell(-0.008, 0, hz + 0.018, 0.048, 0.047, 0.042, fu, hz - 0.004);
+  s.ell(0.02, 0, hz + 0.042, 0.03, 0.032, 0.022, fd);
+  s.ell(0.044, 0, hz + 0.036, 0.022, 0.02, 0.016, fu); // snuit
+  s.ell(0.064, 0, hz + 0.036, 0.007, 0.008, 0.007, plain('#1a120c', true)); // neus
+  for (const side of [1, -1]) {
+    s.ell(-0.006, side * 0.032, hz + 0.06, 0.01, 0.008, 0.011, fd); // oren
+    s.ell(0.044, side * 0.016, hz + 0.046, 0.004, 0.004, 0.004, plain('#1a120c', true)); // ogen van de beer
+  }
+}
+function beard(s, hz, hair, full) { // volle baard met snor (Vikingen), of enkel een snor (Turken)
+  if (full) s.ell(0.024, 0, hz - 0.03, 0.02, 0.031, 0.033, { k: 'cloth', c: rgb(hair), c2: rgb(shade(hair, 0.12)), sw: 0.008 });
+  for (const side of [1, -1]) s.cap([0.042, side * 0.002, hz - 0.011], [0.038, side * 0.022, hz - 0.019], 0.0036, cloth(shade(hair, -0.05)));
+}
 
 // capped = schilddak: een schild ligt vlak op de helm, dus geen kam of pluim
 function head(s, L, hz, skin, capped = false) {
   const C = civOf(L);
   const vill = isVill(L);
-  const hair = C.hair || HAIR[(L.skin || 0) % HAIR.length];
+  const hair = C.hair || (C.hairs || HAIR)[(L.skin || 0) % (C.hairs || HAIR).length];
   s.ell(0.004, 0, hz + 0.004, 0.036, 0.033, 0.037, plain(skin)); // schedel
   s.ell(0.014, 0, hz - 0.016, 0.026, 0.026, 0.022, plain(skin)); // kaak en kin
   for (const side of [1, -1]) s.ell(0.028, side * 0.017, hz - 0.004, 0.01, 0.009, 0.009, plain(skin)); // jukbeenderen
   s.ell(0.04, 0, hz - 0.004, 0.006, 0.008, 0.008, plain(shade(skin, -0.08))); // neus
   face(s, L, hz, skin, hair);
   // baard bij een deel van de mannen (niet bij de elite met een eigen uitzicht); Babylon: een lange, gekrulde baard
-  if (!L.look && !L.barb && !C.shave && (C.beard || (L.skin || 0) % 2 === 1)) {
+  if (!L.look && !L.barb && !C.shave && (C.fullBeard || C.mous)) beard(s, hz, hair, C.fullBeard || (L.skin || 0) % 2 === 1);
+  else if (!L.look && !L.barb && !C.shave && (C.beard || (L.skin || 0) % 2 === 1)) {
     if (C.beard) s.rcone([0.027, 0, hz - 0.02], [0.031, 0, hz - 0.058], 0.019, 0.0145, { k: 'cloth', c: rgb(hair), c2: rgb(shade(hair, 0.12)), sw: 0.008, zs: true }, [0.75, 1, 1]);
     else s.ell(0.026, 0, hz - 0.026, 0.017, 0.027, 0.02, cloth(hair));
   }
@@ -387,6 +551,11 @@ function head(s, L, hz, skin, capped = false) {
     s.ell(0.044, 0, hz + 0.03, 0.007, 0.006, 0.01, { k: 'gold' }); // uraeus
     return;
   }
+  if (L.look === 'chukonu') { cnHelm(s, hz, '#3a3436', capped, null); return; }
+  if (L.look === 'firelancer') { cnHelm(s, hz, '#aab1bb', capped, L.team || '#c0392b'); return; }
+  if (L.look === 'janissary') { beard(s, hz, '#1f1a16', false); bork(s, hz); return; }
+  if (L.look === 'berserker') { beard(s, hz, '#8a5a2a', true); bearHead(s, hz); return; }
+  if (L.look === 'huskarl') { beard(s, hz, '#a8642e', true); spangen(s, { ...L, helmet: '#9aa3ad' }, hz, capped); return; }
   if (L.look === 'mahout') { s.ell(0, 0, hz + 0.022, 0.043, 0.041, 0.034, cloth('#efe6d2')); s.ell(0.01, 0, hz + 0.03, 0.044, 0.042, 0.012, cloth('#d0a63a')); return; }
   if (L.helmet) {
     const st = C.helm === 'jingasa' && L.armor ? 'kabuto' : C.helm;
@@ -396,6 +565,9 @@ function head(s, L, hz, skin, capped = false) {
     else if (st === 'kabuto') kabuto(s, hz, capped);
     else if (st === 'cone') coneHelm(s, L, hz, hair);
     else if (st === 'tiara') { if (L.armor) persianHelm(s, L, hz); else bashlyk(s, hz, shade(L.team || '#7a2b5a', -0.1)); }
+    else if (st === 'cnhelm') cnHelm(s, hz, L.helmet, capped, L.team && (L.armor || (L.kit || '').includes('P')) ? L.team : null);
+    else if (st === 'chichak') chichak(s, L, hz, capped);
+    else if (st === 'spangen') spangen(s, L, hz, capped);
     else nasalHelm(s, L, hz, capped);
     return;
   }
@@ -406,6 +578,9 @@ function head(s, L, hz, skin, capped = false) {
     else if (a === 'jingasa') jingasa(s, hz, hair);
     else if (a === 'band') fillet(s, hz, hair, L.team || '#b8322a');
     else if (a === 'cap') bashlyk(s, hz, L.hat);
+    else if (a === 'cnhelm') cnHelm(s, hz, L.armor ? L.hat : '#3a3436', false, null);
+    else if (a === 'turban') turban(s, hz, '#efe9dc', hair, L.team || null);
+    else if (a === 'woolcap') woolCap(s, hz, shade(L.hat, -0.1), hair);
     else s.ell(-0.004, 0, hz + 0.004, 0.043, 0.041, 0.046, cloth(L.hat), hz - 0.03);
     return;
   }
@@ -416,13 +591,16 @@ function head(s, L, hz, skin, capped = false) {
     else if (h === 'khat') khat(s, hz, null);
     else if (h === 'band') fillet(s, hz, hair, '#b8322a');
     else if (h === 'cap') bashlyk(s, hz, shade(vill && C.vill ? C.vill[((L.skin || 0) + 1) % C.vill.length] : L.hat, 0.1));
+    else if (h === 'douli') douli(s, hz, L.hat, hair);
+    else if (h === 'turban') turban(s, hz, '#efe9dc', hair, (L.skin || 0) % 2 ? '#a8322a' : null);
+    else if (h === 'woolcap') woolCap(s, hz, shade(vill && C.vill ? C.vill[((L.skin || 0) + 2) % C.vill.length] : L.hat, -0.12), hair);
     else strawHat(s, hz, L.hat, hair);
     return;
   }
   if (C.head === 'band') { fillet(s, hz, hair, '#b8322a'); return; }
   s.ell(-0.006, 0, hz + 0.01, 0.039, 0.037, 0.034, cloth(hair), hz - 0.005);
   s.ell(-0.022, 0, hz - 0.012, 0.022, 0.034, 0.024, cloth(hair)); // achterhoofd
-  if (C.foot === 'zori') s.cap([-0.016, 0, hz + 0.044], [0.012, 0, hz + 0.05], 0.0065, cloth(hair)); // Yamato: haarknot
+  if (C.foot === 'zori' || C.bun) s.cap([-0.016, 0, hz + 0.044], [0.012, 0, hz + 0.05], 0.0065, cloth(hair)); // Yamato, Chinezen: haarknot
   if (C.kilt) for (const side of [1, -1]) s.ell(-0.008, side * 0.032, hz - 0.012, 0.022, 0.012, 0.03, cloth(hair)); // Egypte: haar tot op de schouders
   else for (const side of [1, -1]) s.ell(0.002, side * 0.035, hz - 0.002, 0.008, 0.005, 0.011, plain(shade(skin, -0.06))); // oren
 }
@@ -438,7 +616,7 @@ export function person(s, L, mode, f, seated = null) {
   const body = (vill && C.vill ? C.vill[(L.skin || 0) % C.vill.length] : L.body) || '#8b6a43';
   const pants = L.leg || C.leg || shade(body, -0.42);
   const bare = !!C.bare; const shoe = C.foot || 'boot';
-  const chest = vill && C.chest && (L.skin || 0) % 2 === 0; // blote borst (Egypte)
+  const chest = (vill && C.chest && (L.skin || 0) % 2 === 0) || L.look === 'berserker'; // blote borst (Egypte, berserker)
   const greaves = C.greaves && !vill && (L.armor || L.look === 'hoplite');
   const base = seated ? seated : 0;
   const hipZ = base + (seated ? 0.04 : 0.225 + bob); const shZ = hipZ + 0.145; const hz = shZ + 0.052;
@@ -475,6 +653,7 @@ export function person(s, L, mode, f, seated = null) {
       if (shoe === 'boot' || shoe === 'shoe') {
         s.rcone(lerp3(knee, foot, shoe === 'boot' ? 0.44 : 0.74), foot, 0.0172, 0.0135, leather(sh)); // laars of schoen
         if (shoe === 'boot') { const cu = lerp3(knee, foot, 0.42); s.rcone(cu, lerp3(knee, foot, 0.5), 0.0186, 0.0182, leather(shade(boots, 0.18))); } // omslag
+        if (C.wraps) s.rcone(lerp3(knee, foot, 0.32), lerp3(knee, foot, 0.8), 0.0178, 0.0142, { k: 'cloth', c: rgb(C.wraps), c2: rgb(shade(C.wraps, -0.2)), sw: 0.006, zs: true }); // beenwindsels (Vikingen)
       } else if (shoe === 'zori') s.rcone(lerp3(knee, foot, 0.36), lerp3(knee, foot, 0.9), 0.0174, 0.013, cloth(C.leg || '#2a2a30')); // beenwindsels
       else for (const q of [0.6, 0.78, 0.93]) s.rcone(lerp3(knee, foot, q), lerp3(knee, foot, q + 0.04), 0.0134 - q * 0.003, 0.0132 - q * 0.003, leather('#5a3a1e')); // riempjes van de sandalen
       if (greaves) s.rcone(lerp3(knee, foot, 0.02), lerp3(knee, foot, 0.82), 0.0186, 0.0144, metal('#c8963e')); // scheenplaten
@@ -519,9 +698,10 @@ export function person(s, L, mode, f, seated = null) {
     s.ell(0.008, 0, shZ - 0.018, 0.04, 0.064, 0.012, cloth('#2a5fa8'), shZ - 0.028);
   } else s.ell(0.014, 0, shZ - 0.008, 0.03, 0.036, 0.012, cloth(shade(body, -0.25))); // kraag
   if (C.lapel && !L.armor) for (const side of [1, -1]) s.cap([0.026, side * 0.036, shZ - 0.01], [0.04, -side * 0.006, hipZ + 0.05], 0.0055, cloth(C.lapel)); // Yamato: overslag van de kimono
-  if (C.sash && !L.armor) { // Yamato: brede sjerp met een knoop op de rug
-    skirt(-0.0005, cloth(C.sash), hipZ + 0.008, hipZ + 0.042, 0.0505, 0.05);
-    s.ell(-0.042, 0, hipZ + 0.026, 0.01, 0.018, 0.012, cloth(shade(C.sash, -0.1)));
+  if (C.sash && !L.armor) { // Yamato, Turken: brede sjerp met een knoop op de rug (janitsaar: in de teamkleur)
+    const sc = L.look === 'janissary' && L.team ? L.team : C.sash;
+    skirt(-0.0005, cloth(sc), hipZ + 0.008, hipZ + 0.042, 0.0505, 0.05);
+    s.ell(-0.042, 0, hipZ + 0.026, 0.01, 0.018, 0.012, cloth(shade(sc, -0.1)));
   } else {
     skirt(-0.0005, leather('#3e2a18'), hipZ + 0.016, hipZ + 0.03, 0.05, 0.0495); // gordel
     s.ell(0.043, 0, hipZ + 0.023, 0.005, 0.011, 0.009, L.armor || L.look ? { k: 'gold' } : metal('#8e959f')); // gesp
@@ -529,7 +709,7 @@ export function person(s, L, mode, f, seated = null) {
   if (!L.armor && !L.look && !seated) s.ell(0.012, -0.056, hipZ + 0.004, 0.016, 0.012, 0.022, leather('#6b4523')); // buidel
   if (L.armor && !L.plate) {
     // maliën; schubben in Babylon, Perzië en Egypte; gelakte lamellen in Yamato
-    const am = C.foot === 'zori' ? { k: 'lamellar', c: rgb('#2a2630'), c2: rgb(L.team || '#b8322a') } : C.long || C.trim || C.kilt ? { k: 'scale', c: rgb(C.kilt ? '#c8963e' : '#a7a9a6') } : mail('#b2bac4');
+    const am = C.foot === 'zori' || C.lam ? { k: 'lamellar', c: rgb(C.lam ? '#4a4e58' : '#2a2630'), c2: rgb(L.team || '#b8322a') } : C.long || C.trim || C.kilt ? { k: 'scale', c: rgb(C.kilt ? '#c8963e' : '#a7a9a6') } : mail('#b2bac4');
     torso(0.004, am, hipZ + 0.01);
     if (!seated) skirt(0.002, am.k === 'mail' ? mail('#a3abb5') : am, hipZ - 0.042, hipZ + 0.02, 0.062, 0.05); // rok van maliën, schubben of lamellen
   }
@@ -551,12 +731,31 @@ export function person(s, L, mode, f, seated = null) {
     s.ell(0.008, 0, shZ - 0.02, 0.042, 0.066, 0.012, cloth('#2a5fa8'), shZ - 0.03);
     if (!seated) skirt(0.002, cloth('#f1ebdc'), hipZ - 0.055, hipZ + 0.028, 0.062, 0.046);
   }
+  if (L.look === 'chukonu') torso(0.004, { k: 'lamellar', c: rgb('#5a3a22'), c2: rgb(L.team || '#b8322a') }, hipZ + 0.03); // vest van gelakte leren lamellen
+  if (L.look === 'firelancer') { // ijzeren lamellen met rood koord en schouderplaten
+    const lm = { k: 'lamellar', c: rgb('#4a4e58'), c2: rgb('#b8322a') };
+    torso(0.005, lm, hipZ + 0.005);
+    if (!seated) skirt(0.003, lm, hipZ - 0.06, hipZ + 0.02, 0.07, 0.052);
+    for (const side of [1, -1]) s.box(-0.026, side > 0 ? 0.052 : -0.074, shZ - 0.06, 0.026, side > 0 ? 0.074 : -0.052, shZ - 0.004, lm);
+  }
+  if (L.look === 'janissary') s.rcone([0.044, 0, hipZ - 0.13], [0.036, 0, shZ - 0.03], 0.0055, 0.005, { k: 'gold' }, [0.6, 1, 1]); // boord van de kaftan
+  if (L.look === 'berserker') { // berenvel over de rug, met de poten over de schouders
+    const fu = { k: 'fur', c: rgb('#4a3424') };
+    s.rcone([-0.032, 0, shZ + 0.01], [-0.05, 0, hipZ - 0.06], 0.05, 0.064, fu, [0.36, 1.1, 1]);
+    for (const side of [1, -1]) s.rcone([0.0, side * 0.052, shZ + 0.004], [0.032, side * 0.04, shZ - 0.05], 0.016, 0.012, fu);
+  }
+  if (L.look === 'huskarl') { // lange maliënkolder tot op de knieën
+    torso(0.004, mail('#b2bac4'), hipZ + 0.01);
+    if (!seated) skirt(0.002, mail('#a3abb5'), hipZ - 0.1, hipZ + 0.02, 0.068, 0.05);
+    for (const side of [1, -1]) s.ell(0, side * 0.058, shZ - 0.01, 0.024, 0.02, 0.017, mail('#a3abb5'));
+  }
   if (L.team && !L.barb && L.weapon && L.weapon !== 'tool') s.rcone([0.03, 0, hipZ - 0.03], [0.035, 0, shZ - 0.034], 0.024, 0.026, cloth(L.team), [0.4, 1.5, 1]); // wapenrok
   if (L.armor) for (const side of [1, -1]) {
     s.ell(0, side * 0.06, shZ - 0.004, L.plate ? 0.03 : 0.025, L.plate ? 0.025 : 0.02, L.plate ? 0.02 : 0.017, metal(L.plate ? '#cfd6de' : '#9aa3ad'));
     if (L.plate) s.ell(0, side * 0.062, shZ - 0.02, 0.028, 0.023, 0.011, metal('#b7bfc8')); // tweede schouderplaat
   }
-  const shielded = L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal' || L.look === 'peltast';
+  const shielded = L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal' || L.look === 'peltast' || L.look === 'huskarl';
+  const twoHand = L.look === 'chukonu' || (L.look === 'janissary' && atk); // beide handen aan het wapen (zie rechts)
   const roof = !!L.roof && shielded && !seated; // formatie Schilddak
   // schouders (de lijn van schouder tot schouder) en een smallere hals
   s.cap([0, 0.04, shZ - 0.012], [0, -0.04, shZ - 0.012], 0.02, chest ? plain(skin) : cloth(body));
@@ -571,7 +770,7 @@ export function person(s, L, mode, f, seated = null) {
   // schild links (schilddak: hetzelfde schild, met de linkerarm boven het hoofd gehouden)
   if (shielded) {
     if (!roof) arm(s, shL, atk ? 0.95 : 0.6, sleeve, skin, 0.9);
-    const big = L.look === 'hoplite';
+    const big = L.look === 'hoplite' || L.look === 'huskarl';
     const sc = L.look === 'hoplite' ? '#c8963e' : L.look === 'lionguard' ? '#2c5fae' : L.look === 'immortal' ? '#a07a46' : L.look === 'peltast' ? '#8a6238' : L.team || '#8a6238';
     const kit = L.kit || '';
     const wide = kit.includes('S') && !L.look; // schildmuur: een groter schild met een ijzeren rand
@@ -698,16 +897,59 @@ export function person(s, L, mode, f, seated = null) {
         s.cap([qx + dx, qy + dy, hipZ + 0.2], [qx + dx * 1.4, qy + dy * 1.4, hipZ + 0.235], 0.0045, plain(col)); // veren van de pijlen
       }
     }
+  } else if (twoHand) {
+    // (de linkerhand houdt de kruisboog of het roer vast: zie hieronder)
+  } else if (L.look === 'berserker') { // een tweede bijl in de linkerhand
+    const g = cloth(L.team || '#b8322a');
+    const f2 = (f + 4) % 8;
+    const hand = arm(s, shL, atk ? SWORD_ARM[f2] * 0.7 : leftAng, sleeve, skin, atk ? SWORD_BEND[f2] : 0.45, 0.075, g);
+    axeAt(s, hand, atk ? SWORD_ROT[f2] * 0.8 : 0.35, 0.14);
   } else {
     arm(s, shL, leftAng, sleeve, skin, carry === 'wood' ? 0.2 : 0.35);
   }
   // rechts: wapen of gereedschap
-  if (atk && L.weapon === 'bow') {
+  if (L.look === 'chukonu') {
+    const O = atk ? [-0.005, -0.03, shZ - 0.035] : [0.0, -0.032, hipZ + 0.075 + (walk ? sw * 0.004 : 0)];
+    const xb = xbow(s, O, atk ? 0.04 : -0.12, atk ? LEVER[f] : 0);
+    armTo(s, shL, xb.grip, sleeve, skin, [0.2, 1, -0.6]);
+    armTo(s, shR, xb.lever, sleeve, skin, [-0.4, -1, -0.4]);
+    s.box(-0.048, 0.05, hipZ - 0.07, -0.012, 0.072, hipZ + 0.04, leather('#5a3a1e')); // koker met pijlen
+    for (const dx of [-0.04, -0.03, -0.02]) s.cap([dx, 0.061, hipZ + 0.04], [dx - 0.004, 0.061, hipZ + 0.062], 0.0026, plain('#d9cba8'));
+  } else if (L.look === 'janissary') {
+    if (atk) {
+      const aimed = f <= 1 || f >= 5; const rec = f === 1 ? 0.025 : 0;
+      const O = aimed ? [-0.01 - rec, -0.045, shZ - 0.012] : [0.03, -0.04, hipZ + 0.085];
+      const g = gun(s, O, GUN_T[f]);
+      armTo(s, shR, g.grip, sleeve, skin, [-0.4, -1, -0.5]);
+      armTo(s, shL, g.fore, sleeve, skin, [0.2, 1, -0.6]);
+      // de rook hangt waar het schot viel (de monding bij het richten)
+      const aim = [-0.01 + Math.cos(0.03) * 0.445, -0.045, shZ - 0.012 + Math.sin(0.03) * 0.445 + 0.014];
+      blast(s, f === 0 ? g.muzzle : aim, [1, 0, 0.03], f);
+    } else { // op de schouder: de rechterhand houdt de kolf, de loop rust schuin naar achter
+      const g = gun(s, [0.055, -0.064, hipZ + 0.05 + (walk ? sw * 0.004 : 0)], 1.85);
+      armTo(s, shR, g.grip, sleeve, skin, [0.2, -1, -0.6]);
+    }
+    s.cap([0.04, -0.05, shZ + 0.01], [-0.04, 0.05, hipZ + 0.01], 0.005, leather('#4a2e18')); // riem met kruithoorn
+    s.rcone([-0.03, 0.06, hipZ + 0.01], [0.0, 0.066, hipZ - 0.03], 0.012, 0.006, plain('#d9cba8'));
+  } else if (L.look === 'berserker' || L.look === 'huskarl') { // bijl: zwaaien zoals met een zwaard
+    const bz = L.look === 'berserker'; const g = bz ? cloth(L.team || '#b8322a') : null;
+    if (atk && roof) {
+      const hand = armTo(s, shR, [0.03 + SPEAR_X[f] * 0.7, -0.06, hipZ + 0.1 + SPEAR_DZ[f] * 0.2], sleeve, skin, [-0.3, -0.8, -0.6]);
+      axeAt(s, hand, 1.45 - SPEAR_DZ[f], 0.2);
+    } else if (atk) {
+      const hand = arm(s, shR, SWORD_ARM[f], sleeve, skin, SWORD_BEND[f], 0.075, g);
+      axeAt(s, hand, SWORD_ROT[f], bz ? 0.17 : 0.2, true);
+    } else {
+      const hand = arm(s, shR, walk ? 0.7 + sw * 0.15 : 0.75, sleeve, skin, 0.6, 0.075, g);
+      axeAt(s, hand, 0.55, bz ? 0.17 : 0.2, true);
+    }
+  } else if (atk && L.weapon === 'bow') {
     // (de rechterhand trekt de pees: zie hierboven)
   } else if (atk && L.weapon === 'lance') { // lans neer en vooruit stoten
     const hand = armTo(s, shR, [0.03 + SPEAR_X[f] * 0.8, -0.06, shZ - 0.035], sleeve, skin, [-0.3, -0.8, -0.6]);
     const tip = pole(s, hand, [1, 0, -0.06], 0.16, 0.56, '#7a5129', 0.008);
-    if (L.team) s.ell(tip[0] - 0.07, tip[1] + 0.012, tip[2] + 0.02, 0.035, 0.004, 0.014, cloth(L.team));
+    if (L.look === 'firelancer') fireTube(s, tip, [1, 0, -0.06], f);
+    else if (L.team) s.ell(tip[0] - 0.07, tip[1] + 0.012, tip[2] + 0.02, 0.035, 0.004, 0.014, cloth(L.team));
   } else if (atk && (L.weapon === 'spear' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal')) {
     // steken: de speer ligt vooruit, de hand trekt terug en stoot naar voren
     const over = (L.look === 'hoplite' && !roof) || seated; // hoplieten en ruiters steken van boven (niet onder een schilddak)
@@ -735,7 +977,8 @@ export function person(s, L, mode, f, seated = null) {
     const tip = add(hand, [0.34, 0, 0.18]);
     s.cap(add(hand, [-0.1, 0, -0.05]), tip, 0.008, wood('#7a5129'));
     s.ell(tip[0] + 0.02, tip[1], tip[2] + 0.01, 0.025, 0.006, 0.008, metal('#d5dbe2'));
-    if (L.team) s.ell(tip[0] - 0.05, tip[1] + 0.012, tip[2] - 0.05, 0.035, 0.004, 0.014, cloth(L.team));
+    if (L.look === 'firelancer') fireTube(s, tip, [0.34, 0, 0.18], null);
+    if (L.team) s.ell(tip[0] - 0.05 - (L.look === 'firelancer' ? 0.09 : 0), tip[1] + 0.012, tip[2] - 0.05 - (L.look === 'firelancer' ? 0.045 : 0), 0.035, 0.004, 0.014, cloth(L.team));
   } else if (L.weapon === 'spear' || L.look === 'hoplite' || L.look === 'lionguard' || L.look === 'immortal') {
     const hand = arm(s, shR, walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 0.9);
     const top = seated ? hipZ + 0.62 : 0.76;
@@ -1253,6 +1496,65 @@ export function catapult(s, L, mode, f) {
   s.ell(-0.305, -0.116 + wave, 0.565, 0.02, 0.004, 0.02, { k: 'gold' });
 }
 
+// Grote bombarde (Turken): een kort, zwaar bronzen kanon met een wijde monding en versterkingsringen, op een houten bed
+// met twee wielen en een staart die op de grond rust; kogels van steen op het bed, schilden en een vaandel in de teamkleur.
+// Lopen: de wielen draaien. Aanval (beeld 0 = het schot): steekvlam, terugslag en een rookwolk die opstijgt.
+const BOMB_REC = [0.04, 0.03, 0.015, 0.006, 0, 0, 0, 0];
+export function bombard(s, L, mode, f) {
+  const walk = mode === 'walk'; const atk = mode === 'atk';
+  const team = L.team || '#c0392b';
+  const timber = wood('#6e4826'); const timberD = wood('#4f331b'); const iron = metal('#5f666e');
+  const spin = walk ? (f / 8) * (Math.PI / 4) : 0;
+  // wielen in het midden
+  const R = 0.09; const wz = 0.09; const wx = 0.02;
+  for (const side of [1, -1]) {
+    const wy = side * 0.15;
+    s.hcyl('y', wx, wz, R, wy - 0.016, wy + 0.016, wood('#5a3a1e'));
+    const fy = wy + side * 0.018;
+    for (let k = 0; k < 4; k++) {
+      const an = spin + (k / 4) * Math.PI;
+      s.cap([wx + Math.cos(an) * R * 0.82, fy, wz + Math.sin(an) * R * 0.82], [wx - Math.cos(an) * R * 0.82, fy, wz - Math.sin(an) * R * 0.82], 0.008, wood('#8a6238'));
+    }
+    for (let k = 0; k < 12; k++) {
+      const a0 = (k / 12) * TAU; const a1 = ((k + 1) / 12) * TAU;
+      s.cap([wx + Math.cos(a0) * R, fy - side * 0.004, wz + Math.sin(a0) * R], [wx + Math.cos(a1) * R, fy - side * 0.004, wz + Math.sin(a1) * R], 0.009, iron);
+    }
+    s.hcyl('y', wx, wz, 0.02, side > 0 ? wy : wy - 0.03, side > 0 ? wy + 0.03 : wy, iron);
+  }
+  s.hcyl('y', wx, wz, 0.012, -0.16, 0.16, iron);
+  // bed: twee zware balken die achteraan op de grond rusten (staart), met dwarsbalken
+  for (const side of [1, -1]) s.cap([0.26, side * 0.1, 0.14], [-0.4, side * 0.08, 0.035], 0.026, timber);
+  for (const x of [0.2, -0.05, -0.3]) { const z = 0.14 + (x - 0.26) * 0.159; s.box(x - 0.022, -0.11, z - 0.02, x + 0.022, 0.11, z + 0.02, timberD); }
+  // bronzen loop: liggend, met ringen en terugslag bij een schot
+  const d = [1, 0, 0];
+  const rec = atk ? BOMB_REC[f] : 0;
+  const B = [-0.2 - rec, 0, 0.215]; const at = (t) => add(B, mul(d, t));
+  const br = metal('#8a5e2e'); const bd = metal('#a87e3c');
+  const bx = B[0];
+  s.ell(bx + 0.005, 0, B[2], 0.05, 0.058, 0.058, br); // kulas
+  s.hcyl('x', 0, B[2], 0.058, bx, bx + 0.2, br); // kamer
+  s.hcyl('x', 0, B[2], 0.074, bx + 0.2, bx + 0.5, br); // wijde loop
+  for (const t of [0.05, 0.19, 0.23, 0.36, 0.48]) s.hcyl('x', 0, B[2], t < 0.2 ? 0.065 : 0.081, bx + t - 0.012, bx + t + 0.012, bd); // ringen
+  const M = at(0.5);
+  s.hcyl('x', 0, B[2], 0.058, bx + 0.497, bx + 0.503, plain('#151210')); // de monding
+  for (const side of [1, -1]) s.hcyl('y', at(0.2)[0], at(0.2)[2], 0.014, side > 0 ? 0.07 : -0.1, side > 0 ? 0.1 : -0.07, bd); // tappen
+  // banden die de loop op het bed houden
+  for (const t of [0.12, 0.34]) { const q = at(t); s.cap([q[0], -0.085, q[2] - 0.03], [q[0], 0.085, q[2] - 0.03], 0.008, iron); }
+  // kogels van steen achteraan op het bed
+  for (const [x, y, z] of [[-0.3, 0.03, 0.105], [-0.3, -0.035, 0.105], [-0.3, 0.0, 0.145]]) s.ell(x, y, z, 0.03, 0.03, 0.029, { k: 'rock', c: rgb('#8f887c') });
+  // schilden in de teamkleur op de zijkant en een vaandel achteraan
+  for (const side of [1, -1]) {
+    s.ell(-0.16, side * 0.112, 0.1, 0.042, 0.008, 0.033, wood('#4a3020'));
+    s.ell(-0.16, side * 0.117, 0.1, 0.036, 0.007, 0.028, cloth(team));
+  }
+  s.cap([-0.36, -0.1, 0.05], [-0.36, -0.1, 0.58], 0.008, timberD);
+  s.ell(-0.36, -0.1, 0.59, 0.012, 0.012, 0.012, { k: 'gold' });
+  const wave = walk ? Math.sin((f / 8) * TAU) * 0.008 : 0;
+  s.ell(-0.295, -0.1 + wave, 0.525, 0.065, 0.006, 0.045, cloth(team));
+  s.ell(-0.285, -0.096 + wave, 0.525, 0.02, 0.004, 0.02, { k: 'gold' });
+  if (atk) blast(s, add(M, mul(d, 0.01)), d, f, 2.2);
+}
+
 // Kamelenruiter (Egyptenaren): een dromedaris met één bult, een lange gebogen hals, lange dunne poten met eeltknieën en
 // brede voeten; een kleed in de teamkleur met kwasten over de bult, een zadel met twee knoppen, gestreepte zadeltassen,
 // een halster met kwastjes en een halsband. De ruiter draagt een hoofddoek, een rond schild en een speer.
@@ -1430,6 +1732,7 @@ export function figureScene(kind, L, mode, f) {
   else if (kind === 'e') elephant(s, L, mode, f);
   else if (kind === 'r') ram(s, L, mode, f);
   else if (kind === 'c') catapult(s, L, mode, f);
+  else if (kind === 'g') bombard(s, L, mode, f);
   else if (kind === 'k') camel(s, L, mode, f);
   else if (kind === 'w') chariot(s, L, mode, f);
   else person(s, L, mode, f);
