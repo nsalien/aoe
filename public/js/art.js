@@ -88,13 +88,28 @@ export const STYLES = {
     roof: 'dome', trim: '#1f9a9a', trim2: '#d4a017', accent: '#d4a017', side: 'cypress',
     palette: { plaster: '#f0e6ce', timber: '#1f9a9a', stone: '#e2d4b6', stoneDark: '#c7b48f', wood: '#c9a77a', woodDark: '#7a5a38', thatch: '#29a9a9', roof: '#29a9a9', roofDark: '#1f8787', slate: '#29a9a9' },
   },
+  // de nieuwe volkeren hebben een id: houseCiv en de kastelen kiezen daarmee (het daktype delen ze met een ouder volk)
+  chinese: { // gebogen daken met groen geglazuurde pannen, witte muren, rode zuilen en balken
+    id: 'chinese', roof: 'pagoda', trim: '#a8281e', trim2: '#2f6f8f', accent: '#e0b23a', side: 'bamboo', tcFlag: 84,
+    palette: { plaster: '#f1ebde', timber: '#8e2a20', stone: '#a5a198', stoneDark: '#827e76', wood: '#9c3a2a', woodDark: '#5e1f17', thatch: '#3f7a55', roof: '#3f7a55', roofDark: '#2f5e41', slate: '#3f7a55' },
+  },
+  turks: { // loden koepels, lichte steen; de huizen hebben rode pannen (house) zoals in 3D
+    id: 'turks', roof: 'dome', trim: '#a8322a', trim2: '#2a64a8', accent: '#d4a017', side: 'cypress', tcFlag: 96,
+    palette: { plaster: '#efe7d6', timber: '#7a5634', stone: '#e2d7c0', stoneDark: '#c4b598', wood: '#9a7448', woodDark: '#6a4a2c', thatch: '#858d96', roof: '#858d96', roofDark: '#6a727b', slate: '#858d96' },
+    house: { roof: 'gable', palette: { roof: '#a9472f', roofDark: '#a9472f', thatch: '#a9472f', slate: '#a9472f' } },
+  },
+  vikings: { // houten wanden (staande planken), steile daken met graszoden, drakenkoppen op de nok
+    id: 'vikings', roof: 'gable', trim: '#a83a2a', trim2: '#d4a24a', accent: '#d4a24a', side: 'runestone', woodWalls: true, tcFlag: 74,
+    palette: { plaster: '#8a6640', timber: '#4e3520', stone: '#9b958a', stoneDark: '#77716a', wood: '#7a5632', woodDark: '#4e3520', thatch: '#6d7a3a', roof: '#6d7a3a', roofDark: '#6d7a3a', slate: '#6d7a3a' },
+  },
 };
 let STYLE = null;
 for (const st of Object.values(STYLES)) {
   STONES.add(st.palette.stone); STONES.add(st.palette.stoneDark);
   WOODS.add(st.palette.wood); WOODS.add(st.palette.woodDark);
-  PLASTERS.add(st.palette.plaster);
+  (st.woodWalls ? WOODS : PLASTERS).add(st.palette.plaster); // Vikingen: de muren zijn planken
 }
+const styled = () => STYLE && STYLE.roof !== 'gable'; // daken in de stijl van het volk (Vikingen: gewone zadeldaken)
 
 function materialOf(color) {
   if (typeof color !== 'string') return null;
@@ -428,7 +443,7 @@ function styledRoof(ctx, x0, y0, x1, y1, z, h, color, alongX) {
 }
 
 function gableX(ctx, x0, y0, x1, y1, z, h, color, wall, oh = 0.06) {
-  if (STYLE) { styledRoof(ctx, x0, y0, x1, y1, z, h, color, true); return; }
+  if (styled()) { styledRoof(ctx, x0, y0, x1, y1, z, h, color, true); return; }
   const ym = (y0 + y1) / 2;
   const a = x0 - oh; const b = x1 + oh; const c0 = y0 - oh; const c1 = y1 + oh;
   poly(ctx, [P(a, c0, z), P(b, c0, z), P(b, ym, z + h), P(a, ym, z + h)], shade(color, -0.15), EDGE);
@@ -442,7 +457,7 @@ function gableX(ctx, x0, y0, x1, y1, z, h, color, wall, oh = 0.06) {
 }
 
 function gableY(ctx, x0, y0, x1, y1, z, h, color, wall, oh = 0.06) {
-  if (STYLE) { styledRoof(ctx, x0, y0, x1, y1, z, h, color, false); return; }
+  if (styled()) { styledRoof(ctx, x0, y0, x1, y1, z, h, color, false); return; }
   const xm = (x0 + x1) / 2;
   const a = y0 - oh; const b = y1 + oh; const c0 = x0 - oh; const c1 = x1 + oh;
   poly(ctx, [P(c0, a, z), P(c0, b, z), P(xm, b, z + h), P(xm, a, z + h)], shade(color, -0.1), EDGE);
@@ -454,7 +469,7 @@ function gableY(ctx, x0, y0, x1, y1, z, h, color, wall, oh = 0.06) {
 }
 
 function hipRoof(ctx, x0, y0, x1, y1, z, h, color, oh = 0.06) {
-  if (STYLE && !STYLE.plainHip) {
+  if (styled() && !STYLE.plainHip) {
     const r = STYLE.roof;
     if (r === 'pagoda') { pagoda(ctx, x0, y0, x1, y1, z, h, color); return; }
     if (r === 'greek') { greekGable(ctx, x0, y0, x1, y1, z, h, color, true); return; }
@@ -668,14 +683,64 @@ function obelisk(ctx, gx, gy, hgt = 34) {
   poly(ctx, [P(gx + s, gy - s, hgt), P(gx + s, gy + s, hgt), P(gx, gy, hgt + 7)], shade(C.gold, -0.25), EDGE);
 }
 
-function lionStatue(ctx, gx, gy) {
-  box(ctx, gx - 0.07, gy - 0.05, gx + 0.07, gy + 0.05, 0, 5, '#2c5fae');
+function lionStatue(ctx, gx, gy, base = '#2c5fae', body = '#e0b23a', mane = '#b88a20') {
+  box(ctx, gx - 0.07, gy - 0.05, gx + 0.07, gy + 0.05, 0, 5, base);
   const [x, y] = P(gx, gy, 5);
-  ctx.fillStyle = '#e0b23a';
+  ctx.fillStyle = body;
   ctx.beginPath(); ctx.ellipse(x, y - 3, 5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(x + 4, y - 6, 2.8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#b88a20'; ctx.beginPath(); ctx.arc(x + 3.6, y - 6, 3.3, Math.PI * 0.5, Math.PI * 1.6); ctx.fill();
+  ctx.fillStyle = mane; ctx.beginPath(); ctx.arc(x + 3.6, y - 6, 3.3, Math.PI * 0.5, Math.PI * 1.6); ctx.fill();
   ctx.fillRect(x - 4, y - 2, 1.4, 2.6); ctx.fillRect(x + 2.4, y - 2, 1.4, 2.6);
+}
+
+// drakenkop op de nok (Vikingen): een gebogen hals met een kop, dir = 1 naar rechts, -1 naar links; op niveau 5 verguld
+function dragonHead(ctx, x, y, dir, L = 1, s = 1) {
+  const col = L >= 5 ? '#d4a24a' : '#4e3520';
+  ctx.strokeStyle = col; ctx.lineWidth = 1.6 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - dir * 2 * s, y + 2 * s); ctx.quadraticCurveTo(x + dir * 1 * s, y - 3 * s, x + dir * 1.5 * s, y - 7 * s); ctx.stroke();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x + dir * 3 * s, y - 7.6 * s, 2.6 * s, 1.3 * s, dir * -0.25, 0, Math.PI * 2); ctx.fill(); // kop
+  ctx.beginPath(); ctx.moveTo(x + dir * 1 * s, y - 8.4 * s); ctx.lineTo(x + dir * 0.2 * s, y - 11 * s); ctx.lineTo(x + dir * 2.2 * s, y - 8.8 * s); ctx.fill(); // oor/kam
+  ctx.fillStyle = '#e0b23a'; ctx.fillRect(x + dir * 3.2 * s - 0.4, y - 8.2 * s, 0.8, 0.8); // oog
+  ctx.lineCap = 'butt';
+}
+
+// rond schild (Vikingen): twee kleuren in kwarten, een ijzeren knop en rand
+function roundShield(ctx, x, y, r, c1, c2) {
+  ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.75, r, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? c2 : c1; ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.ellipse(x, y, r * 0.62, r * 0.85, 0, (i / 4) * Math.PI * 2, ((i + 1) / 4) * Math.PI * 2); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#9aa0a6'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.2, r * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function bamboo(ctx, gx, gy, s = 1) { // Chinezen: een bosje bamboe
+  const [x, y] = P(gx, gy);
+  ctx.fillStyle = 'rgba(20,30,10,0.25)'; ctx.beginPath(); ctx.ellipse(x + 4 * s, y + 1, 8 * s, 2.2 * s, 0, 0, Math.PI * 2); ctx.fill();
+  for (const [dx, hh, lean] of [[-2.5, 30, -2], [0, 36, 1], [2.4, 26, 3], [1, 22, -1]]) {
+    const bx = x + dx * s; const tx = bx + lean * s; const ty = y - hh * s;
+    ctx.strokeStyle = '#6f9a3a'; ctx.lineWidth = 1.3 * s; ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = '#3f5f22'; ctx.lineWidth = 0.5;
+    for (let t = 0.2; t < 1; t += 0.2) { const px = bx + (tx - bx) * t; const py = y + (ty - y) * t; ctx.beginPath(); ctx.moveTo(px - 1 * s, py); ctx.lineTo(px + 1 * s, py); ctx.stroke(); }
+    ctx.fillStyle = '#4f8a34';
+    for (let t = 0.55; t < 1.05; t += 0.15) {
+      const px = bx + (tx - bx) * t; const py = y + (ty - y) * t; const d = (t * 10) % 2 < 1 ? 1 : -1;
+      ctx.beginPath(); ctx.ellipse(px + d * 3.2 * s, py + 1 * s, 3.4 * s, 0.9 * s, d * 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function runestone(ctx, gx, gy, s = 1) { // Vikingen: een runensteen met een rode slang
+  const [x, y] = P(gx, gy);
+  ctx.fillStyle = 'rgba(20,30,10,0.25)'; ctx.beginPath(); ctx.ellipse(x + 4 * s, y + 1, 7 * s, 2 * s, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8f8a80'; ctx.beginPath(); ctx.moveTo(x - 4 * s, y); ctx.lineTo(x - 4.6 * s, y - 12 * s); ctx.quadraticCurveTo(x - 2 * s, y - 20 * s, x + 2.5 * s, y - 17 * s);
+  ctx.lineTo(x + 4.2 * s, y - 6 * s); ctx.lineTo(x + 3.6 * s, y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x + 1.6 * s, y - 15 * s, 2.4 * s, 15 * s);
+  ctx.strokeStyle = '#b8322a'; ctx.lineWidth = 0.9 * s; ctx.beginPath(); // slang met runen
+  ctx.moveTo(x - 2.6 * s, y - 2 * s); ctx.quadraticCurveTo(x - 3.6 * s, y - 13 * s, x - 0.5 * s, y - 15 * s); ctx.quadraticCurveTo(x + 2.6 * s, y - 13 * s, x + 2 * s, y - 2 * s); ctx.stroke();
+  ctx.strokeStyle = 'rgba(40,30,20,0.6)'; ctx.lineWidth = 0.4; ctx.beginPath();
+  for (let i = 0; i < 4; i++) { const yy = y - 4 * s - i * 2.4 * s; ctx.moveTo(x - 0.8 * s, yy); ctx.lineTo(x + 0.6 * s, yy - 1.4 * s); }
+  ctx.stroke();
 }
 
 function torii(ctx, gx, gy) {
@@ -685,7 +750,7 @@ function torii(ctx, gx, gy) {
   box(ctx, gx - 0.025, gy - 0.18, gx + 0.025, gy + 0.18, 21, 23, red, null, 'none');
 }
 
-const SIDE = { palm, cypress, lantern, amphora };
+const SIDE = { palm, cypress, lantern, amphora, bamboo, runestone };
 
 // lichtpunten (vensters, deuren) van de sprite die nu getekend wordt
 let LIGHTS = null;
@@ -808,7 +873,53 @@ function houseCiv(ctx, L) {
       poly(ctx, [P(a, yb, z1), P(b, yb, z1), P((a + b) / 2, yb, z1 - 2.6)], shade(k % 2 ? c1 : c2, -0.15));
     }
   };
-  if (st.roof === 'crenel') { // Babylon: uitstekende balkkoppen, dakterras met gestreepte luifel, potplant
+  if (st.id === 'chinese') { // Chinezen: rode zuiltjes en een veranda, spreukbanden naast de deur, rode lantaarns, rond venster
+    const yf = y1 + 0.006;
+    quadL(ctx, yf, D.dx - 0.045, D.dx - 0.015, 1, D.dh + 1, '#c0392b'); quadL(ctx, yf, D.dx + D.dw + 0.015, D.dx + D.dw + 0.045, 1, D.dh + 1, '#c0392b');
+    quadL(ctx, yf + 0.001, D.dx - 0.02, D.dx + D.dw + 0.02, D.dh, D.dh + 2.2, '#2f6f8f');
+    if (L >= 2) {
+      box(ctx, x0 - 0.02, y1 + 0.005, x1 + 0.02, y1 + 0.13, 0, 2.4, '#b9b4aa');
+      for (const x of [x0 + 0.03, D.dx - 0.08, D.dx + D.dw + 0.08, x1 - 0.03]) column(ctx, x, y1 + 0.1, 2.4, h - 1, '#a8281e', 1.1, '#2f6f8f');
+      quadL(ctx, y1 + 0.11, x0, x1, h - 3, h - 1, '#8e2a20');
+    }
+    for (const x of [D.dx - 0.07, D.dx + D.dw + 0.07]) { // lantaarns aan de dakrand
+      const [lx, ly] = P(x, y1 + 0.12, h - 6);
+      line([lx, ly - 4], [lx, ly - 1.5], '#3a2a20', 0.5);
+      ctx.fillStyle = '#d8382a'; ctx.beginPath(); ctx.ellipse(lx, ly + 1, 1.9, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e0b23a'; ctx.fillRect(lx - 1.2, ly - 1.8, 2.4, 0.8); ctx.fillRect(lx - 1.2, ly + 3.2, 2.4, 0.8);
+      addLight([lx, ly + 1], 0.7);
+    }
+    if (L >= 3) { // rond venster met traliewerk in de zijgevel
+      const [wx, wy] = P(x1 + 0.004, (y0 + y1) / 2, h * 0.6);
+      ctx.fillStyle = '#8e2a20'; ctx.beginPath(); ctx.ellipse(wx, wy, 3.4, 4.2, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3b2a1e'; ctx.beginPath(); ctx.ellipse(wx, wy, 2.6, 3.3, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 0.4; ctx.beginPath();
+      for (const d of [-1.3, 0, 1.3]) { ctx.moveTo(wx + d, wy - 3); ctx.lineTo(wx + d, wy + 3); ctx.moveTo(wx - 2.4, wy + d); ctx.lineTo(wx + 2.4, wy + d); }
+      ctx.stroke();
+    }
+  } else if (st.id === 'turks') { // Turken: een erker (cumba) boven de deur op houten schoren, traliewerk (kafes) voor de ramen
+    const kafes = (yy, xa, xb, za, zb) => {
+      quadL(ctx, yy, xa, xb, za, zb, '#6a4a2c');
+      ctx.strokeStyle = 'rgba(230,205,160,0.55)'; ctx.lineWidth = 0.35; ctx.beginPath();
+      for (let x = xa + 0.015; x < xb; x += 0.022) { ctx.moveTo(...P(x, yy + 0.001, za + 0.5)); ctx.lineTo(...P(x, yy + 0.001, zb - 0.5)); }
+      for (let z = za + 1.2; z < zb; z += 1.4) { ctx.moveTo(...P(xa, yy + 0.001, z)); ctx.lineTo(...P(xb, yy + 0.001, z)); }
+      ctx.stroke();
+    };
+    if (L >= 2) {
+      const xa = x0 + 0.06; const xb = Math.min(x1 - 0.04, D.dx + D.dw + 0.2); const zb = h * 0.5; const zt = h - 1;
+      for (const x of [xa + 0.03, xb - 0.03]) line(P(x, y1, zb - 5), P(x, y1 + 0.1, zb), '#5a3a1e', 1.1);
+      box(ctx, xa, y1, xb, y1 + 0.1, zb, zt, C.plaster);
+      quadL(ctx, y1 + 0.101, xa, xb, zb, zb + 1.5, '#6a4a2c'); quadL(ctx, y1 + 0.101, xa, xb, zt - 1.5, zt, '#6a4a2c');
+      kafes(y1 + 0.102, xa + 0.04, xb - 0.04, zb + 2.5, zt - 3);
+    } else kafes(y1 + 0.004, x1 - 0.16, x1 - 0.06, h * 0.45, h * 0.8);
+  } else if (st.id === 'vikings') { // Vikingen: drakenkoppen op de nok, beschilderde schilden aan de gevel, houtstapel
+    const roofZ = L <= 1 ? 30 : L === 2 ? 35 : 46;
+    if (L <= 2) { dragonHead(ctx, ...P(x1 + 0.07, (y0 + y1) / 2, roofZ - 1), 1, L); dragonHead(ctx, ...P(x0 - 0.07, (y0 + y1) / 2, roofZ - 1), -1, L); }
+    else { dragonHead(ctx, ...P((x0 + x1) / 2, y1 + 0.07, roofZ - 1), 1, L); dragonHead(ctx, ...P((x0 + x1) / 2, y0 - 0.07, roofZ - 1), -1, L); }
+    if (L >= 2) for (const [x, c1, c2] of [[x0 + 0.1, st.trim, '#efe2c0'], [x1 - 0.1, '#2f5f8f', st.trim2]]) roundShield(ctx, ...P(x, y1 + 0.01, h * 0.62), 3.4, c1, c2);
+    const [wx, wy] = P(x1 + 0.08, y1 - 0.08); // houtstapel tegen de zijgevel
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3 - i; j++) { ctx.fillStyle = (i + j) % 2 ? '#8a6238' : '#a8743f'; ctx.beginPath(); ctx.arc(wx - 3 + j * 2.6 + i * 1.3, wy - 1.6 - i * 2.3, 1.3, 0, Math.PI * 2); ctx.fill(); }
+  } else if (st.roof === 'crenel') { // Babylon: uitstekende balkkoppen, dakterras met gestreepte luifel, potplant
     for (let x = x0 + 0.07; x < x1 - 0.03; x += 0.11) box(ctx, x - 0.014, y1, x + 0.014, y1 + 0.05, h - 6, h - 4, '#5a3a1e', EDGE, 'none');
     for (let y = y0 + 0.07; y < y1 - 0.03; y += 0.11) box(ctx, x1, y - 0.014, x1 + 0.05, y + 0.014, h - 6, h - 4, '#4a2e18', EDGE, 'none');
     if (L >= 2) canopy(x0 + 0.06, y0 + 0.06, x1 - 0.06, (y0 + y1) / 2, h + 3.2, h + 15, st.trim, '#efe6cf');
@@ -1404,7 +1515,115 @@ function tcPersia(ctx, L, team) {
   cypress(ctx, 0.97, 0.2, 0.9);
 }
 
-const TC_CIV = { egypt: tcEgypt, greek: tcGreek, yamato: tcYamato, babylon: tcBabylon, persia: tcPersia };
+// Chinezen: een hal met rode zuilen op een marmeren terras, dubbel dak met groen geglazuurde pannen, wachterleeuwen
+function tcChinese(ctx, L, team) {
+  ground(ctx, -0.95, -0.95, 0.95, 0.95, '#cfc8b8', 'rgba(100,90,70,0.35)');
+  for (let i = 0; i < 3; i++) box(ctx, -0.9 + i * 0.07, -0.9 + i * 0.07, 0.9 - i * 0.07, 0.86 - i * 0.07, i * 4, i * 4 + 4, '#e6e2d8');
+  const st = [P(-0.14, 0.95, 0), P(0.14, 0.95, 0), P(0.14, 0.72, 12), P(-0.14, 0.72, 12)]; // trap met een middenstrook
+  poly(ctx, st, '#f0ece2', EDGE);
+  poly(ctx, [P(-0.04, 0.95, 0), P(0.04, 0.95, 0), P(0.04, 0.72, 12), P(-0.04, 0.72, 12)], '#d8d0bc');
+  if (L >= 4) { // klokken- en trommeltoren achteraan
+    for (const [x, y] of [[-0.82, -0.82], [0.58, -0.82]]) {
+      box(ctx, x, y, x + 0.24, y + 0.24, 12, 34, C.plaster);
+      quadL(ctx, y + 0.241, x + 0.08, x + 0.16, 20, 30, '#8e2a20');
+      pagoda(ctx, x, y, x + 0.24, y + 0.24, 34, 10, C.roof);
+    }
+  }
+  const z0 = 12; const a = -0.58; const b = 0.5; const c = -0.55; const d = 0.48; const hh = 30 + (L - 3) * 3;
+  box(ctx, a, c, b, d, z0, z0 + hh, C.plaster);
+  quadL(ctx, d + 0.001, -0.15, 0.15, z0, z0 + 22, '#8e2a20', EDGE); // rode deuren met gouden noppen
+  ctx.fillStyle = '#e0b23a';
+  for (let x = -0.12; x < 0.13; x += 0.06) for (let z = z0 + 4; z < z0 + 20; z += 4) { const [px, py] = P(x, d + 0.003, z); ctx.fillRect(px - 0.5, py - 0.5, 1, 1); }
+  for (let x = a + 0.02; x <= b; x += 0.18) column(ctx, x, d + 0.12, z0, z0 + hh, '#a8281e', 1.9, '#2f6f8f');
+  for (let y = c + 0.08; y <= d; y += 0.2) column(ctx, b + 0.12, y, z0, z0 + hh, '#8e2a20', 1.9, '#2f6f8f');
+  quadL(ctx, d + 0.13, a - 0.04, b + 0.14, z0 + hh - 5, z0 + hh, '#2f6f8f'); // beschilderde balken onder het dak
+  quadR(ctx, b + 0.13, c - 0.04, d + 0.14, z0 + hh - 5, z0 + hh, shade('#2f6f8f', -0.2));
+  pagoda(ctx, a - 0.08, c - 0.08, b + 0.16, d + 0.16, z0 + hh, 15, C.roof);
+  const z1 = z0 + hh + 9; const s2 = 0.32;
+  box(ctx, -s2 - 0.05, -s2 - 0.05, s2 - 0.05, s2 - 0.05, z1, z1 + 13, C.plaster);
+  for (let x = -s2; x < s2 - 0.06; x += 0.13) column(ctx, x, s2 - 0.03, z1, z1 + 13, '#a8281e', 1.3);
+  pagoda(ctx, -s2 - 0.1, -s2 - 0.1, s2, s2, z1 + 13, 13, L >= 5 ? '#d4a52c' : C.roof);
+  const [gx, gy] = P(-0.05, -0.05, z1 + 26); // gouden bol op de nok
+  ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(gx, gy - 1, L >= 5 ? 2.6 : 1.8, 0, Math.PI * 2); ctx.fill();
+  lionStatue(ctx, -0.32, 0.9, '#b9b4aa', '#9a958c', '#7f7a71');
+  lionStatue(ctx, 0.3, 0.9, '#b9b4aa', '#9a958c', '#7f7a71');
+  banner(ctx, -0.72, 0.84, 30, team, 13);
+  bamboo(ctx, 0.95, 0.4, 0.95);
+  if (L >= 5) lantern(ctx, 0.92, -0.2);
+}
+
+// Turken: een moskee-achtig paleis in lichte steen met een grote loden koepel, halve koepels en potloodtorens (1, 2 of 4)
+function tcTurks(ctx, L, team) {
+  ground(ctx, -0.95, -0.95, 0.95, 0.95, '#ddd3bd', 'rgba(110,95,70,0.35)');
+  box(ctx, -0.9, -0.9, 0.9, 0.9, 0, 5, C.stoneDark);
+  const lead = C.roof;
+  const minaret = (x, y) => {
+    const hg = 78 + (L - 3) * 6;
+    box(ctx, x, y, x + 0.1, y + 0.1, 5, hg, C.stone);
+    for (const z of [hg * 0.55, hg * 0.82]) { box(ctx, x - 0.025, y - 0.025, x + 0.125, y + 0.125, z, z + 2.5, C.plaster); }
+    const [tx, ty] = P(x + 0.05, y + 0.05, hg); const [lx, ly] = P(x, y + 0.1, hg); const [rx, ry] = P(x + 0.1, y + 0.1, hg); const [bx] = P(x + 0.1, y, hg);
+    ctx.fillStyle = shade(lead, 0.08); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(tx, ty - 22); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shade(lead, -0.22); ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(tx, ty - 22); ctx.lineTo(bx, ty); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = C.gold; ctx.fillRect(tx - 0.5, ty - 27, 1, 5);
+  };
+  if (L >= 5) { minaret(-0.86, -0.86); minaret(0.76, -0.86); }
+  box(ctx, -0.62, -0.62, 0.56, 0.5, 5, 30, C.stone);
+  for (const z of [12, 24]) { quadL(ctx, 0.501, -0.62, 0.56, z, z + 1.4, '#c4b598'); quadR(ctx, 0.561, -0.62, 0.5, z, z + 1.4, '#a89a7c'); }
+  for (let x = -0.5; x < 0.5; x += 0.24) windowL(ctx, 0.5, x, 15, 0.07, 7);
+  for (let y = -0.5; y < 0.45; y += 0.24) windowR(ctx, 0.56, y, 15, 0.07, 7);
+  // halve koepels en kleine hoekkoepels rond de grote koepel
+  for (const [x, y] of [[-0.5, -0.5], [0.42, -0.5], [-0.5, 0.38], [0.42, 0.38]]) dome(ctx, x, y, 30, 0.12, lead);
+  dome(ctx, -0.04, 0.3, 30, 0.24, lead); dome(ctx, 0.36, -0.06, 30, 0.24, lead);
+  box(ctx, -0.32, -0.38, 0.24, 0.18, 30, 38, C.stone);
+  dome(ctx, -0.04, -0.1, 38, L >= 4 ? 0.46 : 0.4, lead);
+  if (L >= 4) { // zuilengang met koepeltjes en gestreepte bogen (rood en wit) aan de voorkant
+    box(ctx, -0.56, 0.52, 0.5, 0.82, 5, 21, C.stone);
+    for (let x = -0.52; x < 0.46; x += 0.16) {
+      for (let k = 0; k < 4; k++) quadL(ctx, 0.821, x + k * 0.025, x + (k + 1) * 0.025, 9, 17, k % 2 ? '#efe7d6' : '#a8322a');
+      quadL(ctx, 0.822, x + 0.02, x + 0.08, 5, 14, '#3a2e22');
+    }
+    for (let x = -0.44; x < 0.46; x += 0.32) dome(ctx, x, 0.67, 21, 0.09, lead);
+  } else quadL(ctx, 0.502, -0.14, 0.1, 5, 22, '#3a2e22', EDGE);
+  minaret(0.76, 0.7);
+  if (L >= 4) minaret(-0.86, 0.7);
+  banner(ctx, 0.5, 0.86, 26, team, 12);
+  cypress(ctx, 0.97, 0.2, 0.9);
+}
+
+// Vikingen: een groot langhuis met schuine stutten en een graszodendak met drakenkoppen; schilden en een voorraadhuis op palen
+function tcVikings(ctx, L, team) {
+  ground(ctx, -0.95, -0.95, 0.95, 0.95, '#b3a47c', 'rgba(90,75,45,0.35)');
+  if (L >= 4) { // voorraadhuis (stabbur) op palen, achteraan
+    for (const [x, y] of [[0.42, -0.86], [0.78, -0.86], [0.42, -0.54], [0.78, -0.54]]) box(ctx, x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0, 10, '#4e3520', null, 'none');
+    box(ctx, 0.4, -0.88, 0.8, -0.52, 10, 26, C.plaster);
+    gableX(ctx, 0.4, -0.88, 0.8, -0.52, 26, 16, C.roof, C.plaster, 0.06);
+  }
+  const a = -0.82; const b = 0.62; const c = -0.4; const d = 0.36; const hw = 24 + (L - 3) * 2;
+  box(ctx, a, c, b, d, 0, hw, C.plaster);
+  for (let x = a + 0.12; x < b; x += 0.24) line2(ctx, P(x, d + 0.14, 0), P(x, d + 0.003, hw - 4), '#4e3520', 1.6); // schuine stutten
+  for (let y = c + 0.1; y < d; y += 0.22) line2(ctx, P(b + 0.14, y, 0), P(b + 0.003, y, hw - 4), '#3e2a18', 1.6);
+  quadL(ctx, d + 0.002, -0.2, 0.0, 0, 18, '#3a2716', EDGE); // poort met een gesneden omlijsting
+  quadL(ctx, d + 0.003, -0.23, -0.2, 0, 20, C.trim || '#a83a2a'); quadL(ctx, d + 0.003, 0.0, 0.03, 0, 20, '#a83a2a');
+  quadL(ctx, d + 0.003, -0.23, 0.03, 18, 21, '#d4a24a');
+  if (L >= 4) for (let x = a + 0.08, i = 0; x < b - 0.05; x += 0.13, i++) { // schilden langs de gevel
+    if (x > -0.28 && x < 0.06) continue;
+    roundShield(ctx, ...P(x, d + 0.01, hw * 0.6), 3.6, i % 2 ? team : '#efe2c0', i % 2 ? '#efe2c0' : '#2f5f8f');
+  }
+  const rh = 36 + (L - 3) * 3;
+  gableX(ctx, a, c, b, d, hw, rh, C.roof, C.plaster, 0.1);
+  const ym = (c + d) / 2;
+  dragonHead(ctx, ...P(b + 0.11, ym, hw + rh - 1), 1, L, 1.4);
+  dragonHead(ctx, ...P(a - 0.11, ym, hw + rh - 1), -1, L, 1.4);
+  const [sx, sy] = P(-0.1, ym, hw + rh + 2); // rook uit het dakgat
+  ctx.fillStyle = 'rgba(70,60,50,0.5)'; ctx.fillRect(sx - 2, sy - 1, 4, 2);
+  banner(ctx, -0.6, 0.9, 34, team, 14);
+  if (L >= 5) banner(ctx, 0.36, 0.9, 34, team, 14);
+  runestone(ctx, 0.9, 0.62, 1.1);
+  if (L >= 5) runestone(ctx, -0.92, 0.7, 0.9);
+}
+const line2 = (ctx, p0, p1, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(...p0); ctx.lineTo(...p1); ctx.stroke(); };
+
+const TC_CIV = { egypt: tcEgypt, greek: tcGreek, yamato: tcYamato, babylon: tcBabylon, persia: tcPersia, chinese: tcChinese, turks: tcTurks, vikings: tcVikings };
 
 // ---------- mensen, dieren en machines (in schermruimte) ----------
 
@@ -1646,7 +1865,7 @@ export function lootPile(ctx, x, y, s, n, t) {
 // 3 ster, 4 mon, 5 ster in een ring, 6 zon in een ring; 0 = enkel boord). De stof wordt per golfstand (FLAG_PH) en
 // resolutie één keer getekend en bewaard (FLAGS), zodat veel vlaggen in beeld weinig kosten.
 // embleem per volk (zelfde nummers als EMB in models3d.js)
-export const civEmb = (civ) => ({ egypt: 2, greek: 3, yamato: 4, babylon: 5, persia: 6 })[civ] || 1;
+export const civEmb = (civ) => ({ egypt: 2, greek: 3, yamato: 4, babylon: 5, persia: 6, chinese: 11, turks: 12, vikings: 13 })[civ] || 1;
 const FLAG_PH = 24; const FLAG_W = 14; const FLAG_H = 8; const FLAG_A = 1.6;
 const FLAGS = new Map();
 const flagWave = (ph, xi) => Math.sin(ph + (xi / FLAG_W) * 5.4) * FLAG_A * (xi / FLAG_W);
@@ -1682,6 +1901,30 @@ function flagEmblem(g, emb, cx, cy, r) {
   if (emb === 4) { // mon: ring met een schijf
     g.arc(cx, cy, r * 0.42, 0, Math.PI * 2); g.fill();
     g.lineWidth = r * 0.24; g.beginPath(); g.arc(cx, cy, r * 0.92, 0, Math.PI * 2); g.stroke();
+    return;
+  }
+  if (emb === 11) { // Chinese munt: schijf met een vierkant gat
+    g.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    const q = r * 0.32; g.moveTo(cx - q, cy - q); g.lineTo(cx - q, cy + q); g.lineTo(cx + q, cy + q); g.lineTo(cx + q, cy - q); g.closePath();
+    g.fill('evenodd');
+    return;
+  }
+  if (emb === 12) { // halve maan met een ster
+    g.arc(cx - r * 0.18, cy, r * 0.78, 0, Math.PI * 2); g.moveTo(cx + r * 0.6, cy); g.arc(cx, cy, r * 0.6, 0, Math.PI * 2, true); g.fill('evenodd');
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2; const q = i % 2 ? r * 0.13 : r * 0.32;
+      const x = cx + r * 0.5 + Math.cos(a) * q; const y = cy + Math.sin(a) * q;
+      if (i) g.lineTo(x, y); else g.moveTo(x, y);
+    }
+    g.closePath(); g.fill();
+    return;
+  }
+  if (emb === 13) { // hamer van Thor: korte steel met oogje, brede kop met uitstaande hoeken
+    g.fillRect(cx - r * 0.12, cy - r * 0.6, r * 0.24, r * 0.9);
+    g.moveTo(cx - r * 0.4, cy + r * 0.24); g.lineTo(cx + r * 0.4, cy + r * 0.24); g.lineTo(cx + r * 0.66, cy + r * 0.86);
+    g.quadraticCurveTo(cx, cy + r * 0.66, cx - r * 0.66, cy + r * 0.86); g.closePath(); g.fill();
+    g.lineWidth = r * 0.1; g.beginPath(); g.arc(cx, cy - r * 0.7, r * 0.13, 0, Math.PI * 2); g.stroke();
   }
 }
 function flagCloth(color, emb, ph, R) {
@@ -1966,7 +2209,10 @@ export function buildingSprite(type, level, team = '#c0392b', civ = null, id = 0
   ctx.scale(SC, SC); ctx.translate(ax, ay);
   LIGHTS = [];
   rs = 12345;
-  if (st) { Object.assign(C, st.palette); STYLE = st; }
+  if (st) {
+    Object.assign(C, st.palette); STYLE = st;
+    if (type === 'house' && st.house) { Object.assign(C, st.house.palette); STYLE = { ...st, ...st.house }; } // Turken: huizen met pannendaken
+  }
   if (variant) {
     const tint = (c, a) => { const v = shade(c, a); const m = v.match(/\d+/g).map(Number); return '#' + m.map((x) => x.toString(16).padStart(2, '0')).join(''); };
     const k = variant === 1 ? 1 : -1;

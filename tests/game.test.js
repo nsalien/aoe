@@ -2229,7 +2229,7 @@ test('muren en poorten verplaatsen', async () => {
 test('3D-gebouwen: elk model (elk volk, elk niveau) bouwt zonder fouten en met geldige ankerpunten', async () => {
   const { build } = await import('../public/js/models3d.js');
   const { BUILDINGS } = await import('../public/shared/rules.js');
-  for (const civ of [null, 'egypt', 'greek', 'yamato', 'babylon', 'persia']) {
+  for (const civ of [null, 'egypt', 'greek', 'yamato', 'babylon', 'persia', 'chinese', 'turks', 'vikings']) {
     for (const t of Object.keys(BUILDINGS)) {
       if (t === 'wall') continue;
       for (let L = 1; L <= BUILDINGS[t].maxLevel; L++) {
