@@ -13,6 +13,41 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 49,
+    at: '2026-12-13T22:30:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'crown',
+    title: 'Hooguit 2 aanvallen tegelijk op de heuvelstad',
+    intro: 'Vanaf nu kan je <b>hooguit 2 aanvallen tegelijk</b> onderweg hebben naar de heuvelstad. Zo kan niemand nog de hele wachtrij '
+      + 'bezetten, en krijgt elke clan weer een eerlijke kans op de kroon.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'swords',
+        ul: [
+          'Je kan <b>2 aanvallen tegelijk</b> naar de heuvelstad sturen. Een derde kan pas als een van de twee aangekomen en uitgevochten is.',
+          'Aanvallen die al onderweg waren, komen gewoon aan. De limiet geldt enkel voor nieuwe aanvallen.',
+          'De wachtrij blijft: er komt nog altijd hooguit om de 15 minuten een aanval aan.',
+          'Versterking en verkenners tellen niet mee. Elk clanlid heeft zijn eigen 2 aanvallen.',
+          'In het paneel van de heuvelstad en in het venster <b>Aanvallen</b> zie je meteen of je nog een aanval kan sturen.',
+        ],
+      },
+      {
+        h: 'Waarom?', icon: 'hourglass',
+        p: 'Er komt hooguit om de 15 minuten een aanval aan, zodat iedereen elke slag zelf kan spelen. Maar wie tien legers tegelijk stuurde, '
+          + 'kreeg ook tien plaatsen in de wachtrij. Alle anderen mochten dan uren achteraan aanschuiven, telkens een kwartier later.',
+      },
+      {
+        h: 'Aan onze handdoekenleggers', icon: 'flag',
+        p: ['Sommigen onder jullie ontdekten dat de wachtrij werkt zoals de ligstoelen aan het hotelzwembad: wie er om zes uur \'s ochtends '
+          + 'een handdoek op legt, heeft de hele dag rust. Tien aanvallen de deur uit, en de rest van het rijk mocht beleefd een kwartiertje wachten. '
+          + 'En nog een kwartiertje. En nog een.',
+        'Proficiat, dat was creatief. De Wachters waren er minder blij mee: zij moesten de hele avond de poort opendoen voor legertjes '
+          + 'die soms verdacht klein waren. Vanaf nu staat er een poortwachter die tot twee kan tellen. Verder komt hij niet, maar dat hoeft ook niet.',
+        'De aanvallen die al onderweg waren, mogen gewoon aankomen. We zijn geen onmensen.'],
+      },
+    ],
+  },
+  {
     id: 48,
     at: '2026-12-13T13:05:00+01:00',
     tag: 'Volkeren',
