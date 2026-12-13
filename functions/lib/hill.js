@@ -4,8 +4,9 @@
 //   van elke stad; hillSpot) en 2 keer per week op een willekeurig moment overdag (nextHillAt) verschijnt een volledig
 //   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 bevolking aan soldaten,
 //   groeit traag terug tot het begin van die heuvelstad, hills.bot_start). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
-// - Aanvallen komen hooguit om de HILL.attackGapMs aan (wachtrij: insertHillAttack, atomair in één INSERT). Wie het laatste
-//   leger in de stad verslaat, wordt koning: zijn overlevenden blijven als garnizoen (hill_troops). Clanleden sturen versterking.
+// - Aanvallen komen hooguit om de HILL.attackGapMs aan (wachtrij: insertHillAttack, atomair in één INSERT), en elke speler heeft
+//   er hooguit HILL.maxAttacks tegelijk onderweg (hillAttackLimit). Wie het laatste leger in de stad verslaat, wordt koning:
+//   zijn overlevenden blijven als garnizoen (hill_troops). Clanleden sturen versterking.
 // - Elke clan krijgt tijd zolang ze de stad houdt (hills.times + held_since). In totaal HILL.holdMs in één ronde = een relikwie:
 //   in het monument van de koning, of een clanlid met een monument dat hij kiest (anders verdwijnt de relikwie). Dan verdwijnt
 //   de heuvelstad. De volgende komt op haar eigen moment (world.hill_next), of kort na het einde als dat al voorbij was
@@ -277,9 +278,25 @@ export async function hillQueue(db, h) {
   return [...rows.map((r) => r.arrive_at), h.last_at || 0].filter((x) => x > 0).sort((a, b) => a - b);
 }
 
+// Per speler hooguit HILL.maxAttacks aanvallen tegelijk onderweg (of in een slag) naar de heuvelstad. Geeft null als er nog
+// een bij kan, anders de uitleg voor de speler. Aanvallen die er al waren voor de limiet (13/12), blijven gewoon onderweg.
+export async function hillAttackLimit(db, h, playerId, now) {
+  const rows = (await db.prepare(
+    "SELECT arrive_at, status FROM marches WHERE player_id = ? AND target_kind = 'hill' AND target_id = ? AND kind = 'attack' AND status IN ('out', 'battle')",
+  ).bind(playerId, h.id).all()).results;
+  if (rows.length < HILL.maxAttacks) return null;
+  const max = HILL.maxAttacks;
+  const fighting = rows.some((r) => r.status === 'battle');
+  const first = Math.min(...rows.map((r) => r.arrive_at));
+  const when = fighting ? 'Zodra je slag daar voorbij is, kan je een nieuwe sturen.'
+    : `Zodra een ervan aangekomen en uitgevochten is, kan je een nieuwe sturen (de eerste komt aan over ${fmtDuration(Math.max(0, first - now))}).`;
+  return `Je hebt al ${rows.length} aanvallen onderweg naar ${h.name}. Meer dan ${max} tegelijk kan niet, zodat iedereen een plaats in de wachtrij krijgt. ${when}`;
+}
+
 // Een aanval op de heuvelstad in de wachtrij zetten. Atomair: de INSERT gebeurt enkel als er (nog altijd) geen andere aanval
-// binnen 15 minuten aankomt; D1 voert schrijfopdrachten één voor één uit, dus twee verzoeken tegelijk krijgen nooit hetzelfde
-// moment. Lukt het niet (iemand was net sneller), dan het volgende vrije moment.
+// binnen 15 minuten aankomt en de speler er nog geen HILL.maxAttacks onderweg heeft; D1 voert schrijfopdrachten één voor één
+// uit, dus twee verzoeken tegelijk krijgen nooit hetzelfde moment (en samen nooit meer dan de limiet). Lukt het niet (iemand
+// was net sneller), dan het volgende vrije moment; zit de speler aan zijn limiet, dan een fout.
 export async function insertHillAttack(db, h, v, natural) {
   const gap = HILL.attackGapMs;
   for (let i = 0; i < 8; i++) {
@@ -290,10 +307,14 @@ export async function insertHillAttack(db, h, v, natural) {
        SELECT ?, ?, 'attack', ?, ?, ?, 'hill', ?, ?, ?, ?, ?, '{}', ?, ?, 'out'
        WHERE NOT EXISTS (SELECT 1 FROM marches WHERE target_kind = 'hill' AND target_id = ? AND kind = 'attack'
                          AND status IN ('out', 'battle') AND arrive_at > ? AND arrive_at < ?)
-         AND NOT EXISTS (SELECT 1 FROM hills WHERE id = ? AND last_at > ?)`,
+         AND NOT EXISTS (SELECT 1 FROM hills WHERE id = ? AND last_at > ?)
+         AND (SELECT COUNT(*) FROM marches WHERE player_id = ? AND target_kind = 'hill' AND target_id = ? AND kind = 'attack'
+              AND status IN ('out', 'battle')) < ?`,
     ).bind(v.player, v.team, v.town, v.x, v.y, h.id, h.holder_team || 0, h.x, h.y, JSON.stringify(v.units), v.now, at,
-      h.id, at - gap, at + gap, h.id, at - gap).run();
+      h.id, at - gap, at + gap, h.id, at - gap, v.player, h.id, HILL.maxAttacks).run();
     if (r.meta.changes) return { id: r.meta.last_row_id, arriveAt: at };
+    const full = await hillAttackLimit(db, h, v.player, v.now);
+    if (full) throw new GameError(full, 409);
     h.last_at = ((await db.prepare('SELECT last_at FROM hills WHERE id = ?').bind(h.id).first()) || {}).last_at || h.last_at;
   }
   throw new GameError('Het is druk aan de heuvelstad, probeer opnieuw.', 409);
