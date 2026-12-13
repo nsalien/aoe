@@ -3930,7 +3930,7 @@ export class TownView {
       case 'tc': {
         const st = A.STYLES[this.state.civ];
         // de kastelen van de volkeren hebben hun eigen vlaggen; anders een vlag op het hoogste punt
-        const z = st ? [0, 50, { flat: 70, crenel: 74, pagoda: 76, greek: 72, dome: 82 }[st.roof], null, null][L] : [0, 50, 78, 92, 96][L];
+        const z = st ? [0, 50, st.tcFlag || { flat: 70, crenel: 74, pagoda: 76, greek: 72, dome: 82 }[st.roof], null, null][L] : [0, 50, 78, 92, 96][L];
         const [x, y] = L === 1 ? at(0.7, 0, 46) : at(0, 0, z || 0);
         if (L === 1 || z) A.flag(ctx, x, y, 18, this.team, ft, 1, A.civEmb(this.state.civ));
         if (L === 1 && !calm) A.smoke(ctx, ...at(-0.3, 0, 46), t, b.id);

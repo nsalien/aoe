@@ -88,6 +88,9 @@ const EMBLEM = {
   yamato: '<circle cx="12" cy="12" r="10.5" fill="#f6f1e6" stroke="#2e2018" stroke-width="1.6"/><circle cx="12" cy="12" r="5" fill="#c0392b"/>',
   babylon: '<circle cx="12" cy="12" r="10.5" fill="#244e8f" stroke="#e0b23a" stroke-width="1.6"/><path d="M12 4.5l1.6 4.6 4.8-1.6-3 4 3 4-4.8-1.6L12 19.5l-1.6-4.6-4.8 1.6 3-4-3-4 4.8 1.6z" fill="#e0b23a"/>',
   persia: '<circle cx="12" cy="12" r="10.5" fill="#f0e6ce" stroke="#1f9a9a" stroke-width="1.6"/><path d="M6 17.5h12v-3H6z" fill="#e2d4b6" stroke="#8a6a3a" stroke-width=".8"/><path d="M7.5 14.5c0-4 2-6.6 4.5-6.6s4.5 2.6 4.5 6.6z" fill="#29a9a9"/><path d="M12 4.6v3.3" stroke="#d4a017" stroke-width="1.4"/><circle cx="12" cy="4.4" r="1" fill="#d4a017"/>',
+  chinese: '<circle cx="12" cy="12" r="10.5" fill="#a8281e" stroke="#e0b23a" stroke-width="1.6"/><circle cx="12" cy="12" r="6.2" fill="#e0b23a"/><path d="M9.8 9.8h4.4v4.4H9.8z" fill="#a8281e"/>',
+  turks: '<circle cx="12" cy="12" r="10.5" fill="#9b1c31" stroke="#efe7d6" stroke-width="1.6"/><path d="M13.4 6.4a6 6 0 1 0 0 11.2 4.8 4.8 0 1 1 0-11.2z" fill="#f6f1e6"/><path d="M16.2 9.6l.7 1.6 1.7.1-1.3 1.1.4 1.7-1.5-.9-1.5.9.4-1.7-1.3-1.1 1.7-.1z" fill="#f6f1e6"/>',
+  vikings: '<circle cx="12" cy="12" r="10.5" fill="#5a6f86" stroke="#d4a24a" stroke-width="1.6"/><path d="M10.7 5.8h2.6v6h-2.6z" fill="#e8dcc0"/><circle cx="12" cy="4.9" r="1.1" fill="none" stroke="#e8dcc0" stroke-width=".9"/><path d="M7.6 11.6h8.8l1.4 6.2c-1.8-.8-3.8-1.1-5.8-1.1s-4 .3-5.8 1.1z" fill="#e8dcc0"/>',
 };
 export function civEmblem(civ, size = 18) {
   const e = EMBLEM[civ];

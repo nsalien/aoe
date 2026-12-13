@@ -573,6 +573,34 @@ const sunBlocked = (acc, x, y, z) => !!acc.sun && dirBlocked(acc.sun, x, y, z);
 
 // ---------- materialen ----------
 // Elk materiaal zet een kleur (alb) en mag de normaal licht verbuigen (voor reliëf: voegen, pannen, balken).
+// nieuwe emblemen (11 munt met vierkant gat, 12 halve maan met ster, 13 hamer van Thor) in coördinaten waar het embleem
+// binnen een cirkel met straal 1 past (x naar rechts, z omhoog): 0 = niet, 1 = erop, 2 = erop en aan de rand
+function emb2(em, x, z) {
+  const d = Math.hypot(x, z);
+  if (em === 11) {
+    const a = Math.max(Math.abs(x), Math.abs(z));
+    if (d > 0.95 || a < 0.3) return 0;
+    return d > 0.86 || a < 0.38 || Math.abs(d - 0.62) < 0.035 ? 2 : 1;
+  }
+  if (em === 12) {
+    const sx = x - 0.5; const r = Math.hypot(sx, z) / 0.3; const th = Math.atan2(z, sx) - Math.PI / 2;
+    if (r < 0.42 + 0.58 * Math.pow(Math.abs(Math.cos((th * 5) / 2)), 6)) return 1; // ster met 5 punten
+    const o = Math.hypot(x + 0.18, z);
+    if (o < 0.78 && Math.hypot(x, z) > 0.6) return o > 0.72 ? 2 : 1; // halve maan, open naar rechts
+    return 0;
+  }
+  if (em === 13) {
+    const a = Math.abs(x);
+    if (Math.abs(Math.hypot(x, z - 0.68) - 0.12) < 0.05) return 1; // oogje
+    if (a < 0.12 && z > -0.3 && z < 0.57) return a > 0.09 ? 2 : 1; // korte steel
+    if (z <= -0.24 && z > -0.86) { // brede kop met uitstaande hoeken en een holle onderkant
+      const t = (-0.24 - z) / 0.62; const w = 0.4 + 0.26 * t * t; const zb = -0.86 + 0.14 * (1 - Math.min(1, (a / 0.66) ** 2));
+      if (a < w && z > zb) return a > w - 0.06 || z < zb + 0.06 ? 2 : 1;
+    }
+    return 0;
+  }
+  return 0;
+}
 const alb = [0, 0, 0];
 const MAT = {
   stone(m, p, n, u, v) {
@@ -707,7 +735,7 @@ const MAT = {
   },
   // vaandel: geweven stof met plooien, een gouden boord (met franje onderaan), een donker biesje en een embleem in het midden
   // (m.emb: 1 kruis, 2 zon met stralen, 3 ster met 8 stralen, 4 ring met schijf (mon), 5 ster in een ring, 6 zon in een
-  // ring; 0 = enkel boord). m.pt = hoe diep de punt onderaan is (deel van de hoogte; de vorm zelf maakt bannerShape).
+  // ring; 11 munt, 12 halve maan met ster, 13 hamer van Thor (emb2); 0 = enkel boord). m.pt = hoe diep de punt onderaan is (deel van de hoogte; de vorm zelf maakt bannerShape).
   banner(m, p, n, u, v, prim) {
     const bb = prim.bb;
     const c = m.c || [0.6, 0.16, 0.13]; const t = m.c2 || [0.88, 0.7, 0.26];
@@ -770,7 +798,7 @@ const MAT = {
       } else if (em === 4) { // mon: ring met een schijf
         on = Math.abs(d - 0.9) < 0.13 || d < 0.45;
         edge = Math.abs(d - 0.45) < 0.05;
-      }
+      } else if (em >= 11) { const r = emb2(em, dx / R, dz / R); on = r > 0; edge = r === 2; }
       if (on) { col = m.c3 || t; kind = m.flat ? 2 : 4; k *= edge ? 0.75 : 1.02; bmp[0] *= 0.4; }
       else if (d < 1.2 && em !== 1) k *= 0.97;
     }
@@ -801,6 +829,7 @@ const MAT = {
       else if (em === 4) on = Math.abs(d - 0.52) < 0.08 || d < 0.24;
       else if (em === 7) { const lx = dx; const lz = dz + 0.05; on = lz < 0.55 && lz > -0.6 && Math.abs(Math.abs(lx) - (0.55 - lz) * 0.5) < 0.09; } // lambda
       else if (em === 8) on = Math.abs(d - 0.62) < 0.07 || Math.abs(d - 0.36) < 0.06; // ringen
+      else if (em >= 11) on = emb2(em, dx / 0.78, dz / 0.78) > 0; // munt, halve maan, hamer
       if (on) { col = m.c3 || [0.93, 0.78, 0.36]; kind = m.c3 ? 2 : 3; }
     }
     alb[0] = col[0] * k; alb[1] = col[1] * k; alb[2] = col[2] * k;
