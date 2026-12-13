@@ -99,12 +99,13 @@ const frameOf = (phase) => {
 };
 // Welke eenheden een aanvalsbeweging hebben, en in welke houding ze wachten op hun volgende slag of schot
 // (zwaard omhoog, speer naar achter, boog helemaal aangespannen).
-const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult', 'camel', 'chariot']);
+const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult', 'camel', 'chariot',
+  'chukonu', 'firelancer', 'janissary', 'bombard', 'berserker', 'huskarl']);
 export const hasAttackAnim = (k) => ATK_KINDS.has(k);
 // (ram: stam naar achter getrokken; olifant: kop en slurf omhoog)
-export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' || k === 'chariot' ? 0.9
-  : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' || k === 'camel' ? 0.6
-    : k === 'ram' ? 0.55 : k === 'catapult' ? 0.75 : 0.8);
+export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' || k === 'chariot' || k === 'janissary' ? 0.9
+  : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' || k === 'camel' || k === 'firelancer' ? 0.6
+    : k === 'ram' ? 0.55 : k === 'catapult' || k === 'bombard' ? 0.75 : k === 'chukonu' ? 0.85 : 0.8);
 
 // mode en beeld van een figuur. o.attack = fase in de aanvalscyclus (0..1, 0 = de slag of het schot): dan 'atk'.
 function modeOf(o) {
@@ -656,7 +657,8 @@ function drawHorse(c, o, mode, f) {
   c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(0.9, ty - 1, 3, 8);
   c.restore();
   c.fillStyle = shade(skin, -0.12); c.fillRect(-0.6, ty - 1.5, 1.4, 1.3);
-  head(c, { ...o, weapon: null, helmet: o.look === 'yabusame' ? '#000' : o.helmet }, 0.3, ty - 2.9);
+  head(c, { ...o, weapon: null, helmet: o.look === 'yabusame' || o.look === 'firelancer' ? '#000' : o.helmet }, 0.3, ty - 2.9);
+  if (o.look === 'firelancer') eliteHead(c, 'chukonu', 0.3, ty - 2.9, o.team, skin);
   if (o.look === 'yabusame') {
     eliteHead(c, 'samurai', 0.3, ty - 2.9, o.team, skin);
     line(c, -2, ty + 2, -2.4, ty - 9, '#3a2a1a', 0.6); c.fillStyle = o.team || '#c0392b'; c.fillRect(-2.3, ty - 9, 3, 4.6);
@@ -671,6 +673,7 @@ function drawHorse(c, o, mode, f) {
     line(c, ex - 4.5, ey + 2.2, ex + 13, ey - 9.5, '#7a5129', 1.0);
     c.fillStyle = '#d5dbe2'; c.beginPath(); c.moveTo(ex + 15.2, ey - 11); c.lineTo(ex + 12.4, ey - 9.6); c.lineTo(ex + 13.4, ey - 8.6); c.closePath(); c.fill();
     if (o.team) { c.fillStyle = o.team; c.beginPath(); c.moveTo(ex + 10.6, ey - 8.3); c.lineTo(ex + 14.6, ey - 6.6); c.lineTo(ex + 9.8, ey - 6.9); c.closePath(); c.fill(); }
+    if (o.look === 'firelancer') line(c, ex + 9.4, ey - 7, ex + 12.2, ey - 9.2, '#3a2a1c', 1.5); // vuurbuis onder de punt
     disc(c, ex, ey, 0.75, skin);
   } else if (o.weapon === 'spear') {
     const [ex, ey] = arm(c, 1.9, ty + 1, 0.9, sleeve, skin, 3.8);
@@ -788,9 +791,11 @@ const BRONZE = '#c8963e';
 
 // helm of hoofddeksel van een elite-eenheid
 function eliteHead(c, look, hx, hy, team, skin, capped = false) {
-  if (look === 'immortal' || look === 'lionguard') { // baard
-    c.fillStyle = '#2a1a10'; c.beginPath(); c.moveTo(hx - 1.4, hy + 0.6); c.quadraticCurveTo(hx + 0.4, hy + 4.6, hx + 2.4, hy + 0.8); c.closePath(); c.fill();
+  if (look === 'immortal' || look === 'lionguard' || look === 'berserker' || look === 'huskarl') { // baard (Vikingen: ros en vol)
+    c.fillStyle = look === 'berserker' ? '#a8642c' : look === 'huskarl' ? '#7a4a22' : '#2a1a10';
+    c.beginPath(); c.moveTo(hx - 1.6, hy + 0.4); c.quadraticCurveTo(hx + 0.4, hy + (look === 'berserker' || look === 'huskarl' ? 5.4 : 4.6), hx + 2.6, hy + 0.6); c.closePath(); c.fill();
   }
+  if (look === 'janissary') { c.fillStyle = '#1f1a16'; c.beginPath(); c.ellipse(hx + 1.5, hy + 1, 1.4, 0.45, 0.15, 0, TAU); c.fill(); } // snor
   if (look === 'hoplite') { // Korinthische helm met dwarse kam
     c.fillStyle = BRONZE; c.beginPath(); c.arc(hx, hy - 0.2, 2.95, Math.PI * 0.9, Math.PI * 2.25); c.lineTo(hx + 1.2, hy + 2.6); c.lineTo(hx - 2.6, hy + 2.2); c.closePath(); c.fill();
     c.fillStyle = '#2a1a10'; c.fillRect(hx + 0.6, hy - 0.6, 2.2, 0.7); c.fillRect(hx + 1, hy - 0.2, 0.5, 2.2);
@@ -815,7 +820,42 @@ function eliteHead(c, look, hx, hy, team, skin, capped = false) {
     c.fillStyle = '#e8dcc0'; c.beginPath(); c.moveTo(hx - 2.8, hy - 0.4); c.lineTo(hx - 2.2, hy - 4.6); c.quadraticCurveTo(hx, hy - 5.6, hx + 2.2, hy - 4.6); c.lineTo(hx + 2.8, hy - 0.4); c.closePath(); c.fill();
     c.fillStyle = '#1f9a9a'; c.fillRect(hx - 2.6, hy - 2.2, 5.2, 0.8);
     c.fillStyle = '#e8dcc0'; c.beginPath(); c.moveTo(hx - 2.8, hy - 0.4); c.lineTo(hx - 3.3, hy + 2.6); c.lineTo(hx - 1.6, hy + 2.6); c.lineTo(hx - 1.4, hy); c.fill();
+  } else if (look === 'chukonu') { // gelakte helm met nekscherm en een rode kwast
+    c.fillStyle = '#3a3436'; c.beginPath(); c.arc(hx, hy - 0.5, 2.9, Math.PI, 0); c.fill();
+    c.fillStyle = '#2a2628'; c.fillRect(hx - 3.3, hy - 0.7, 2.2, 3.2); c.fillRect(hx - 3.1, hy - 0.7, 6.2, 0.8);
+    c.fillStyle = '#e0b23a'; c.fillRect(hx - 0.3, hy - 3.6, 0.6, 0.8);
+    if (!capped) disc(c, hx, hy - 4.2, 0.9, '#c0392b');
+  } else if (look === 'janissary') { // hoge witte börk die naar achter valt, met een gouden lepelhouder vooraan
+    c.fillStyle = '#efe8d8'; c.beginPath(); c.moveTo(hx - 2.6, hy - 1); c.lineTo(hx - 2, hy - 7.4); c.quadraticCurveTo(hx - 0.2, hy - 8.4, hx + 1.6, hy - 7.2); c.lineTo(hx + 2.7, hy - 1); c.closePath(); c.fill();
+    c.fillStyle = '#ddd3bf'; c.beginPath(); c.moveTo(hx - 2, hy - 6.8); c.quadraticCurveTo(hx - 4.4, hy - 4, hx - 4, hy + 1.6); c.lineTo(hx - 2.6, hy + 1.2); c.lineTo(hx - 2.3, hy - 2); c.closePath(); c.fill();
+    c.fillStyle = '#c9a24a'; c.fillRect(hx - 2.7, hy - 1.7, 5.4, 0.8); c.fillRect(hx + 0.6, hy - 4.4, 1, 2.8);
+  } else if (look === 'berserker') { // berenkop als kap, met oren en snuit boven het voorhoofd
+    c.fillStyle = '#5a3e28'; c.beginPath(); c.arc(hx - 0.2, hy - 0.6, 3.2, Math.PI * 0.85, Math.PI * 2.1); c.lineTo(hx - 3.6, hy + 4); c.lineTo(hx - 2.6, hy + 0.6); c.closePath(); c.fill();
+    disc(c, hx - 2, hy - 3.4, 0.9, '#4a3220'); disc(c, hx + 1.4, hy - 3.6, 0.9, '#4a3220');
+    c.fillStyle = '#6b4a30'; c.beginPath(); c.ellipse(hx + 2.4, hy - 1.6, 1.6, 0.9, 0.1, 0, TAU); c.fill();
+    disc(c, hx + 3.7, hy - 1.7, 0.4, '#140d08');
+  } else if (look === 'huskarl') { // spangenhelm met neusstuk
+    c.fillStyle = '#9aa3ad'; c.beginPath(); c.arc(hx, hy - 0.4, 3, Math.PI, 0); c.lineTo(hx + 3, hy + 0.1); c.lineTo(hx - 3, hy + 0.1); c.fill();
+    c.fillStyle = '#6a7078'; c.fillRect(hx - 0.3, hy - 3.4, 0.6, 3.4); c.fillRect(hx - 3, hy - 0.5, 6, 0.6); c.fillRect(hx + 1.7, hy - 0.4, 0.6, 2.4);
+    c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.arc(hx - 1.2, hy - 1.8, 0.8, 0, TAU); c.fill();
   }
+}
+
+// volken-elite zonder schild (geen schilddak) en hun huidskleur
+const NO_SHIELD = new Set(['samurai', 'chukonu', 'janissary', 'berserker']);
+const E_SKIN = { samurai: 1, immortal: 2, lionguard: 2, chukonu: 1, janissary: 1 };
+const eSkin = (o) => o.skin || E_SKIN[o.look] || 0;
+
+// bijl in 2D: steel van (x0,y0) naar (x1,y1), blad aan het einde
+function axe2d(c, x0, y0, x1, y1, big) {
+  line(c, x0, y0, x1, y1, '#6b4523', big ? 0.9 : 0.75);
+  const dx = x1 - x0; const dy = y1 - y0; const l = Math.hypot(dx, dy) || 1; const ux = dx / l; const uy = dy / l;
+  const nx = uy; const ny = -ux; const k = big ? 1.5 : 1;
+  c.fillStyle = '#c9d0d8'; c.beginPath();
+  c.moveTo(x1 - ux * 0.4 * k, y1 - uy * 0.4 * k);
+  c.lineTo(x1 + nx * 2.4 * k + ux * 1.4 * k, y1 + ny * 2.4 * k + uy * 1.4 * k);
+  c.lineTo(x1 + nx * 2.6 * k - ux * 1.8 * k, y1 + ny * 2.6 * k - uy * 1.8 * k);
+  c.lineTo(x1 - ux * 1.6 * k, y1 - uy * 1.6 * k); c.closePath(); c.fill();
 }
 
 const LOOK = {
@@ -824,6 +864,10 @@ const LOOK = {
   samurai: { body: '#2b2a30', leg: '#1e1d22', armor: '#7a1f1f' },
   lionguard: { body: '#2c5fae', leg: '#6b4a2b', armor: '#e0b23a' },
   immortal: { body: '#e8dcc0', leg: '#e8dcc0', armor: '#1f9a9a' },
+  chukonu: { body: '#9c3a2a', leg: '#2a2a30', armor: '#6e3f22' },
+  janissary: { body: '#2f4f9a', leg: '#e8dcc0', armor: '#c9a24a' },
+  berserker: { body: '#5a4636', leg: '#5a4a3a', armor: '#5a3e28' },
+  huskarl: { body: '#7a2a24', leg: '#5a4a3a', armor: '#8a9098' },
 };
 
 function drawElite(c, o, mode, f) {
@@ -833,13 +877,17 @@ function drawElite(c, o, mode, f) {
   const walk = mode === 'walk';
   const sw = walk ? Math.sin(a) : 0;
   const bob = walk ? Math.abs(Math.cos(a)) * 0.55 : 0;
-  const skin = SKIN[o.skin || (look === 'samurai' ? 1 : look === 'immortal' || look === 'lionguard' ? 2 : 0)];
+  const skin = SKIN[eSkin(o)];
   const team = o.team || '#c0392b';
   const hipY = -5.4 - bob; const ty = -11.9 - bob; const hx = 0.3; const hy = ty - 2.9;
-  const roof = !!o.roof && look !== 'samurai'; // formatie Schilddak (de samoerai heeft geen schild)
+  const roof = !!o.roof && !NO_SHIELD.has(look); // formatie Schilddak (enkel wie een schild draagt)
+  const long = look === 'immortal' || look === 'janissary'; // lang kleed
   // rugvlag (samoerai) of pijlkoker (onsterfelijke)
   if (look === 'samurai') { line(c, -2.2, ty + 2, -2.6, ty - 11, '#3a2a1a', 0.6); c.fillStyle = team; c.fillRect(-2.5, ty - 11, 3.4, 5.6); c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(-0.8, ty - 8.2, 0.9, 0, TAU); c.fill(); }
-  if (look === 'immortal') { c.save(); c.translate(-2.4, ty + 1.4); c.rotate(-0.3); c.fillStyle = '#6b4523'; c.fillRect(-0.9, -1, 1.8, 6); c.restore(); }
+  if (look === 'immortal' || look === 'chukonu') { c.save(); c.translate(-2.4, ty + 1.4); c.rotate(-0.3); c.fillStyle = look === 'chukonu' ? '#5a3a22' : '#6b4523'; c.fillRect(-0.9, -1, 1.8, 6); c.restore(); }
+  if (look === 'berserker') { // berenvel over de rug, tot aan de knieën
+    c.fillStyle = L.armor; c.beginPath(); c.moveTo(-1.4, ty - 2); c.quadraticCurveTo(-4.6, ty + 2, -4.4, hipY + 3.6); c.lineTo(-2.6, hipY + 3); c.lineTo(-1.8, hipY + 4); c.lineTo(-0.6, ty + 2); c.closePath(); c.fill();
+  }
   // benen
   const leg = (dx, s, col) => {
     const fx = dx + s * 2.3; const lift = walk ? Math.max(0, s) * 0.7 : 0;
@@ -853,20 +901,35 @@ function drawElite(c, o, mode, f) {
   const torso = () => {
     c.beginPath(); c.moveTo(-2.8, ty + 1.3); c.quadraticCurveTo(-2.9, ty - 0.2, -1.3, ty - 0.45); c.lineTo(1.5, ty - 0.45);
     c.quadraticCurveTo(3.0, ty - 0.2, 2.9, ty + 1.3);
-    if (look === 'immortal') { c.lineTo(3.6, -1.6); c.quadraticCurveTo(0.2, -0.8, -3.4, -1.6); } else { c.lineTo(3.35, hipY + 1.5); c.quadraticCurveTo(0.2, hipY + 2.3, -3.15, hipY + 1.5); }
+    if (long) { c.lineTo(3.6, -1.6); c.quadraticCurveTo(0.2, -0.8, -3.4, -1.6); } else { c.lineTo(3.35, hipY + 1.5); c.quadraticCurveTo(0.2, hipY + 2.3, -3.15, hipY + 1.5); }
     c.closePath();
   };
-  torso(); c.fillStyle = L.body; c.fill();
+  torso(); c.fillStyle = look === 'berserker' ? skin : L.body; c.fill();
   c.save(); torso(); c.clip();
   if (look === 'hoplite') { c.fillStyle = BRONZE; c.fillRect(-3.2, ty - 0.6, 6.4, 5.4); c.fillStyle = 'rgba(255,240,200,0.35)'; c.fillRect(-2.4, ty + 0.4, 1.2, 3.6); c.fillStyle = 'rgba(80,50,20,0.5)'; for (let i = -2; i < 3; i++) c.fillRect(i * 1.2, hipY - 0.4, 0.5, 2.4); }
   if (look === 'samurai') { c.fillStyle = L.armor; for (let yy = ty; yy < hipY + 1.5; yy += 1.3) c.fillRect(-3.4, yy, 6.8, 0.65); c.fillStyle = '#e0b23a'; c.fillRect(-0.4, ty, 0.8, 5); }
   if (look === 'lionguard') { c.fillStyle = L.armor; c.fillRect(-3.3, ty + 3.4, 6.6, 0.8); c.fillRect(-0.5, ty, 1, 3.4); c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(-3, ty + 1, 1.2, 4); }
   if (look === 'immortal') { c.fillStyle = L.armor; for (let yy = ty + 1.5; yy < -2; yy += 2.2) for (let xx = -3 + ((yy | 0) % 2); xx < 3.4; xx += 1.6) c.fillRect(xx, yy, 0.7, 0.7); c.fillStyle = '#d4a017'; c.fillRect(-3.4, -2.6, 7, 0.7); }
   if (look === 'peltast') { c.fillStyle = team; c.fillRect(-3.4, ty + 3.6, 6.8, 0.8); }
+  if (look === 'chukonu') { // leren lamellen met een koord in de teamkleur
+    c.fillStyle = L.armor; for (let yy = ty + 0.4; yy < hipY + 0.6; yy += 1.25) c.fillRect(-3.4, yy, 6.8, 0.6);
+    c.fillStyle = team; c.fillRect(-3.4, ty + 3.2, 6.8, 0.5);
+  }
+  if (look === 'janissary') { // gouden boord en een sjerp in de teamkleur
+    c.fillStyle = L.armor; c.fillRect(0.4, ty, 0.7, 14); c.fillStyle = team; c.fillRect(-3.4, hipY - 0.8, 7, 1.3);
+  }
+  if (look === 'berserker') { // blote borst, broek en een gordel van bont
+    c.fillStyle = 'rgba(120,70,40,0.25)'; c.fillRect(-0.6, ty + 1.2, 0.5, 3); c.fillStyle = L.leg; c.fillRect(-3.4, hipY + 0.2, 7, 3);
+    c.fillStyle = L.armor; c.fillRect(-3.2, ty - 0.6, 6.6, 1.4);
+  }
+  if (look === 'huskarl') { // lange maliënkolder
+    c.fillStyle = L.armor; c.fillRect(-3.4, ty - 0.6, 6.9, hipY - ty + 2.6);
+    c.fillStyle = 'rgba(40,44,50,0.45)'; for (let yy = ty; yy < hipY + 1.8; yy += 0.9) for (let xx = -3.2 + ((yy * 2 | 0) % 2) * 0.45; xx < 3.4; xx += 0.9) c.fillRect(xx, yy, 0.4, 0.4);
+  }
   c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(1, ty - 1, 4, 14);
   c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(-3.6, ty - 1, 1.3, 14);
   c.restore();
-  if (look !== 'immortal') { c.fillStyle = '#3e2a18'; c.fillRect(-3.0, hipY - 0.45, 6.3, 0.95); }
+  if (!long) { c.fillStyle = '#3e2a18'; c.fillRect(-3.0, hipY - 0.45, 6.3, 0.95); }
   // schilden
   const sideShield = () => {
   if (look === 'hoplite') {
@@ -883,12 +946,15 @@ function drawElite(c, o, mode, f) {
     c.fillStyle = '#a07a46'; c.fillRect(-4.8, ty + 0.4, 3.4, 7.4);
     c.strokeStyle = 'rgba(80,55,25,0.6)'; c.lineWidth = 0.35; for (let yy = ty + 1; yy < ty + 7.6; yy += 1) { c.beginPath(); c.moveTo(-4.8, yy); c.lineTo(-1.4, yy); c.stroke(); }
     c.fillStyle = team; c.fillRect(-3.6, ty + 3, 1, 1.4);
+  } else if (look === 'huskarl') { // rond houten schild in de teamkleur met de hamer van Thor
+    roundShield(c, -2.6, ty + 4, 3.5, team);
+    c.fillStyle = '#e0b23a'; c.fillRect(-2.9, ty + 2.6, 0.6, 2.2); c.fillRect(-3.7, ty + 4.5, 2.2, 1);
   }
   };
   if (!roof) sideShield();
   // hoofd
   c.fillStyle = shade(skin, -0.12); c.fillRect(-0.6, ty - 1.5, 1.4, 1.3);
-  head(c, { skin: o.skin || (look === 'samurai' ? 1 : look === 'immortal' || look === 'lionguard' ? 2 : 0), helmet: look === 'hoplite' || look === 'samurai' ? '#000' : null, hat: null }, hx, hy);
+  head(c, { skin: eSkin(o), helmet: look === 'hoplite' || look === 'samurai' || look === 'chukonu' || look === 'huskarl' ? '#000' : null, hat: null }, hx, hy);
   eliteHead(c, look, hx, hy, team, skin, roof);
   // schilddak: boven de helm (hopliet), de muts (peltast) of de hoge muts/tiara (leeuwenwacht, onsterfelijke)
   const shX = hx - 0.5; const shY = hy - (look === 'lionguard' ? 7.6 : look === 'immortal' ? 6.1 : look === 'peltast' ? 4.6 : 3.8);
@@ -905,6 +971,27 @@ function drawElite(c, o, mode, f) {
     const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 2.4 : 2.6, sleeve, skin, 4.2);
     for (const d of [0, 0.9]) { line(c, ex - 3 + d, ey + 2.6, ex + 3.6 + d, ey - 4, '#7a5129', 0.6); c.fillStyle = '#d5dbe2'; c.beginPath(); c.moveTo(ex + 4.4 + d, ey - 4.8); c.lineTo(ex + 3.2 + d, ey - 4.2); c.lineTo(ex + 3.8 + d, ey - 3.4); c.fill(); }
     disc(c, ex, ey, 0.8, skin);
+  } else if (look === 'chukonu') { // herhaalkruisboog voor de borst, met de pijlenbak bovenop
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 1.4 + sw * 0.1 : 1.45, sleeve, skin, 3.6);
+    line(c, ex - 3.4, ey + 0.6, ex + 3.6, ey - 0.4, '#6b4523', 1.1);
+    c.fillStyle = '#5a3a22'; c.fillRect(ex - 1.6, ey - 2.4, 3, 1.9); c.fillStyle = '#e0b23a'; c.fillRect(ex - 1.6, ey - 2.6, 3, 0.4);
+    line(c, ex + 3.2, ey - 3, ex + 3.8, ey + 2.2, '#4a3020', 0.7);
+    disc(c, ex, ey, 0.8, skin);
+  } else if (look === 'janissary') { // lang roer met de kolf in de hand, de loop schuin over de schouder
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 0.55 + sw * 0.1 : 0.6, sleeve, skin, 4);
+    line(c, ex + 0.4, ey + 2.6, ex - 0.6, ty - 3.4, '#7a4a22', 1.2);
+    line(c, ex - 0.6, ty - 3.4, ex - 2.2, -30, '#3e3a38', 0.7);
+    c.fillStyle = '#c9a24a'; c.fillRect(ex - 0.5, ey - 1.6, 1.1, 0.6);
+    disc(c, ex, ey, 0.8, skin);
+  } else if (look === 'berserker') { // twee bijlen
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 2 + sw * 0.2 : 2.3, sleeve, skin, 4.2);
+    axe2d(c, ex - 1.2, ey + 1.6, ex + 2.2, ey - 4.2);
+    disc(c, ex, ey, 0.8, skin);
+    if (!roof) axe2d(c, -4.2, ty + 4.2, -5.6, ty + 9.6);
+  } else if (look === 'huskarl') { // grote Deense bijl met een lange steel
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 0.7 + sw * 0.1 : 0.75, sleeve, skin, 4);
+    axe2d(c, ex - 0.4, ey + 3.4, ex + 1.8, ty - 9, true);
+    disc(c, ex, ey, 0.8, skin);
   } else {
     // speer (hopliet, leeuwenwacht, onsterfelijke)
     const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 4);
@@ -918,6 +1005,7 @@ function drawElite(c, o, mode, f) {
     if (look === 'hoplite') overheadShield(c, sideShield, -2.4, ty + 4, shX, shY, 4.1, 4.1, 0, 1);
     else if (look === 'lionguard') overheadShield(c, sideShield, -2.6, ty + 3.8, shX, shY, 3.2, 3.2, 0, 1.15);
     else if (look === 'immortal') overheadShield(c, sideShield, -3.1, ty + 4.1, shX, shY, 3.7, 1.7, -Math.PI / 2, 1.1);
+    else if (look === 'huskarl') overheadShield(c, sideShield, -2.6, ty + 4, shX, shY, 3.5, 3.5, 0, 1.1);
     else overheadShield(c, sideShield, -2.4, ty + 4.4, shX, shY, 3, 1.8, 0, 1.2);
   }
 }
@@ -928,8 +1016,8 @@ export function elite(ctx, x, y, o = {}) {
   ctx.beginPath(); ctx.ellipse(x + 0.4 * s, y, 4.6 * s, 2 * s, 0, 0, TAU); ctx.fill();
   const [mode, f] = modeOf(o);
   const lk = LOOK[o.look] || {};
-  const roof = o.roof && o.look !== 'samurai' ? 1 : undefined;
-  const f3 = S3.getFig('p', { body: lk.body, leg: lk.leg, look: o.look, team: o.team, skin: o.skin || (o.look === 'samurai' ? 1 : o.look === 'immortal' || o.look === 'lionguard' ? 2 : 0), roof, thumb: o.thumb }, mode, f, needOf(ctx, s));
+  const roof = o.roof && !NO_SHIELD.has(o.look) ? 1 : undefined;
+  const f3 = S3.getFig('p', { body: lk.body, leg: lk.leg, look: o.look, team: o.team, skin: eSkin(o), roof, thumb: o.thumb }, mode, f, needOf(ctx, s));
   if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
   const R = resFor(ctx, s);
   blit(ctx, sprite(`e|${o.look}|${mode}${f}|${R}|${o.team || ''}|${o.skin || 0}|${roof ? 1 : 0}`, R, P_BOX, (c) => drawElite(c, o, mode, f), [-4.8, 4.4]), P_BOX, x, y, s);
@@ -1112,12 +1200,25 @@ export function catapult3d(ctx, x, y, s, o = {}) {
   return true;
 }
 
+// grote bombarde in 3D; false als het beeld nog niet klaar is
+export function bombard3d(ctx, x, y, s, o = {}) {
+  const s3 = s * 0.82;
+  const [mode, f] = modeOf(o);
+  const f3 = S3.getFig('g', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3));
+  if (!f3) return false;
+  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y - 1 * s, 13 * s, 4 * s, 0, 0, TAU); ctx.fill();
+  ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
+  return true;
+}
+
 // eenheid van een volk tekenen (geeft false terug als het geen eenheid van een volk is)
 export function uniqueUnit(ctx, kind, x, y, o = {}) {
   const base = { s: o.s || 1, team: o.team, walking: o.walking, phase: o.phase, thumb: o.thumb, attack: o.attack, roof: o.roof };
   switch (kind) {
     case 'hoplite': case 'peltast': case 'samurai': case 'lionguard': case 'immortal':
+    case 'chukonu': case 'janissary': case 'berserker': case 'huskarl':
       elite(ctx, x, y, { ...base, look: kind }); return true;
+    case 'firelancer': horseman(ctx, x, y, { ...base, s: base.s * 0.85, look: 'firelancer', weapon: 'lance', body: '#8e2a20', horse: '#5a4030', skin: 1 }); return true;
     case 'chariot': chariot(ctx, x, y, { ...base, s: base.s * 0.85 }); return true;
     case 'camel': camel(ctx, x, y, { ...base, s: base.s * 0.85 }); return true;
     case 'elephant': elephant(ctx, x, y, { ...base, s: base.s * 0.85 }); return true;

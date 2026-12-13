@@ -20,6 +20,39 @@ test('3D-figuren: olifant en stormram in elke beweging, met beelden die niet lee
   }
 });
 
+// de troepen van de Chinezen, Turken en Vikingen: elke beweging bouwt, met geldige vormen en een zichtbaar beeld
+test('3D-figuren: Chu Ko Nu, vuurlansier, janitsaar, bombarde, berserker en huiskarel in elke beweging', () => {
+  const T = '#3f7fd9';
+  const list = [
+    ['p', { look: 'chukonu', body: '#9c3a2a', leg: '#2a2a30', team: T, skin: 1 }], ['p', { look: 'janissary', body: '#2f4f9a', leg: '#e8dcc0', team: T, skin: 1 }],
+    ['p', { look: 'berserker', body: '#5a4636', leg: '#5a4a3a', team: T }], ['p', { look: 'huskarl', body: '#7a2a24', leg: '#5a4a3a', team: T }],
+    ['h', { look: 'firelancer', weapon: 'lance', body: '#8e2a20', horse: '#5a4030', team: T, skin: 1 }], ['g', { team: T }],
+  ];
+  for (const [kind, L] of list) {
+    const name = L.look || 'bombarde';
+    for (const mode of ['idle', 'walk', 'atk']) {
+      for (let f = 0; f < (mode === 'idle' ? 1 : 8); f++) {
+        const sc = figureScene(kind, L, mode, f);
+        assert.ok(sc.prims.length > 40, `${name} ${mode} ${f}: genoeg vormen`);
+        for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `${name} ${mode} ${f}: geldige vorm`);
+      }
+    }
+    const r = render(figureScene(kind, L, 'atk', 0), 2, { ground: false, ao: 2, fill: 0.5 });
+    let filled = 0;
+    for (let i = 3; i < r.data.length; i += 4) if (r.data[i] > 0) filled++;
+    assert.ok(filled > 150, `${name}: zichtbaar beeld (${filled} pixels)`);
+  }
+  // de volkskledij van gewone soldaten en dorpelingen
+  for (const civ of ['chinese', 'turks', 'vikings']) {
+    for (const L of [{ civ, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe' }, { civ, team: T, helmet: '#9aa3ad', weapon: 'spear' },
+      { civ, team: T, hat: '#6d7680', weapon: 'bow' }]) {
+      for (const [mode, f] of [['idle', 0], ['walk', 3], ['atk', 0]]) {
+        for (const p of figureScene('p', L, mode, f).prims) assert.ok(p.bb.every(Number.isFinite), `${civ} ${L.weapon}: geldige vorm`);
+      }
+    }
+  }
+});
+
 // gedraaide ellipsoïde (schuin gehouden schild): zonder draaiing hetzelfde beeld als een gewone, 90° gedraaid = assen omgewisseld
 test('3D-renderer: gedraaide ellipsoïde', () => {
   const img = (f) => { const s = new Scene(); f(s); return render(s, 3, { ground: false, ao: 2, fill: 0.5 }); };
@@ -49,13 +82,14 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
   const kinds = [
     { weapon: 'spear', helmet: '#9aa3ad', team: T }, { weapon: 'sword', helmet: '#9aa3ad', armor: true, team: T, kit: 'SPG' },
     { look: 'hoplite', team: T }, { look: 'lionguard', team: T }, { look: 'immortal', team: T }, { look: 'peltast', team: T },
+    { look: 'huskarl', team: T },
   ];
   // schild opzij (links, +y): een schijf (hcyl) of een plat schild (veelvlak) in het vlak y = 0,08 .. 0,11
   const span = (p, i, j) => Math.max(p.bb[i + 3] - p.bb[i], p.bb[j + 3] - p.bb[j]);
   const side = (sc) => sc.prims.filter((p) => (p.t === 0 || p.t === 4) && p.bb[1] >= 0.075 && p.bb[4] <= 0.11 && span(p, 0, 2) > 0.09);
   // schild boven het hoofd: een schuine schijf (oell) of plaat (veelvlak), even groot
   const over = (sc) => sc.prims.filter((p) => (p.t === 6 || p.t === 0) && p.bb[2] > 0.42 && p.bb[4] - p.bb[1] > 0.08 && span(p, 0, 1) > 0.09);
-  const civs = [undefined, 'egypt', 'greek', 'yamato', 'babylon', 'persia'];
+  const civs = [undefined, 'egypt', 'greek', 'yamato', 'babylon', 'persia', 'chinese', 'turks', 'vikings'];
   for (const L0 of kinds) {
     for (const civ of L0.look ? [undefined] : civs) {
       const L = civ ? { ...L0, civ } : L0;

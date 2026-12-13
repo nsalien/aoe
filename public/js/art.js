@@ -3,7 +3,7 @@
 // Coördinaten: (x, y) in tegels t.o.v. het midden van het grondvlak, z in pixels omhoog.
 import { groundTexture } from './nature.js';
 import * as S3 from './sprite3d.js';
-import { ram3d, catapult3d } from './figures.js';
+import { ram3d, catapult3d, bombard3d } from './figures.js';
 
 // een 3D-model van een stuk aankleding (propmodels.js) tekenen met zijn voet op (x, y); false = nog niet klaar
 export function prop3d(ctx, kind, v, x, y, s = 1) {
@@ -1694,6 +1694,36 @@ export function catapult(ctx, x, y, s = 1, o = {}) {
   return false;
 }
 
+// grote bombarde (Turken): in 3D als het beeld klaar is (o = { team, walking, phase, attack }), anders getekend
+export function bombard(ctx, x, y, s = 1, o = {}) {
+  if (o && !o.thumb && bombard3d(ctx, x, y, s, o)) return true;
+  const team = (o && o.team) || '#c0392b';
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
+  // bed met een staart op de grond
+  ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-13, -1.6); ctx.lineTo(8, -7.8); ctx.stroke();
+  // bronzen loop met ringen en een donkere monding
+  ctx.fillStyle = '#8a5e2e'; ctx.beginPath(); ctx.ellipse(-8.5, -11, 3, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(-8.5, -14, 7, 6);
+  ctx.fillStyle = '#9a6a34'; ctx.fillRect(-1.5, -15, 11.5, 8);
+  ctx.fillStyle = 'rgba(255,230,170,0.35)'; ctx.fillRect(-8.5, -14, 18.5, 1.6);
+  ctx.fillStyle = '#b8893c'; for (const bx of [-6.6, -2.2, -0.6, 4.4, 8.6]) ctx.fillRect(bx, bx < -1 ? -14.4 : -15.6, 1, bx < -1 ? 6.8 : 9.2);
+  ctx.fillStyle = '#3a2c1c'; ctx.beginPath(); ctx.ellipse(10, -11, 1.4, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#151210'; ctx.beginPath(); ctx.ellipse(10.2, -11, 0.9, 3, 0, 0, Math.PI * 2); ctx.fill();
+  // kogels van steen en een vaandel in de teamkleur achteraan
+  for (const [bx, by] of [[-11, -4.4], [-8.8, -4.4], [-9.9, -6.4]]) { ctx.fillStyle = '#8f887c'; ctx.beginPath(); ctx.arc(bx, by, 1.2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = '#3e2a18'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-12, -3); ctx.lineTo(-12, -24); ctx.stroke();
+  ctx.fillStyle = team; ctx.beginPath(); ctx.moveTo(-12, -24); ctx.lineTo(-6, -22); ctx.lineTo(-12, -20); ctx.closePath(); ctx.fill();
+  // wiel in het midden
+  ctx.fillStyle = '#4a3220'; ctx.beginPath(); ctx.arc(-1, -3.6, 3.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.arc(-1, -3.6, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 0.5; ctx.beginPath();
+  for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI; ctx.moveTo(-1 + Math.cos(a) * 2.6, -3.6 + Math.sin(a) * 2.6); ctx.lineTo(-1 - Math.cos(a) * 2.6, -3.6 - Math.sin(a) * 2.6); }
+  ctx.stroke();
+  ctx.restore();
+  return false;
+}
+
 export function stoneThrower(ctx, x, y, s = 1, t = 0) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
@@ -2029,6 +2059,22 @@ export function shot(ctx, x, y, ang, k = 1, kind = 'arrow') {
     ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(0.6, -0.6, 2.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(0.9, -0.9, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (kind === 'ball') { // ijzeren kanonskogel met een rookspoor
+    ctx.fillStyle = 'rgba(230,226,216,0.22)'; ctx.beginPath(); ctx.ellipse(-12, 0, 11, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(240,236,226,0.4)'; ctx.beginPath(); ctx.ellipse(-5, 0, 5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a3836'; ctx.strokeStyle = '#151311'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(-0.9, -1, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (kind === 'bullet') { // kogel van een roer: een kort, licht streepje
+    ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(-2, 0); ctx.stroke();
+    ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.ellipse(0, 0, 2.6, 1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5a5650'; ctx.beginPath(); ctx.arc(1, 0, 0.9, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     return;
   }
