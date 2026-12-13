@@ -256,7 +256,7 @@ zie §7 punt 91; tot dan 800 bevolking = 700 troepen; muur/torens/smidse/onderzo
 van die heuvelstad; hoeveel er nog
 zitten, toont het spel nergens: zie §7 punt 89). Wie het **laatste
 leger** verslaat, wordt koning; zijn overlevenden blijven, clanleden sturen versterking (de koning bestuurt alles in een live slag).
-Hooguit **één aanval per 15 minuten** (wachtrij). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
+Hooguit **één aanval per 15 minuten** (wachtrij; het paneel van de heuvelstad toont **niet** hoeveel aanvallen er onderweg zijn, zie §7 punt 89). Een clan die de stad in totaal **24 echte uren** houdt (per ronde, in stukken),
 verdient een **relikwie** voor een **monument** (van de koning, anders kiest hij een clanlid met monument binnen 1 uur; niemand met
 monument = verloren). Er komen heuvelsteden (en relikwieën) bij **tot een clan er 4 in haar monumenten heeft = gewonnen**, het spel stopt
 (tot 12/12: max. 4 relikwieën in het spel, een verloren relikwie gaf een extra heuvelstad).
@@ -1515,6 +1515,12 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Gecontroleerd: bladen van alle niveaus × 4 richtingen, steden op niveau 5 in het echte spel (3 volkeren), volkskiezer
       (8 volkeren) op 1440×900, 390×844 en 915×412, trainpaneel Kasteel, oefenslag met bombardes en janitsaren; geen JS-fouten.
     - Romeinen: passen beter dan de drie nieuwe (de bestaande vijf komen uit de oudheid); idee voorgelegd, nog niet gebouwd.
+120. **Geen teller van de aanvallen op de heuvelstad** (gevraagd 13/12: "Zorg er voor dat spelers niet zien hoeveel aanvallen er binnen
+    komen op de relikwie stad. Ze zien nu '1 aanval op komst' als ze op de stad klikken, zo zien ze hoeveel andere spelers er op komst zijn").
+    De regel 'N aanvallen op komst · volgende vrije aankomst' in het paneel van de heuvelstad (`hillPanelHtml` in `ui.js`) is weg.
+    Het verzendpaneel toont nog wel hoeveel later jouw eigen leger aankomt door de wachtrij, nu met de regel ('hooguit één aanval per
+    15 minuten') in plaats van 'een andere aanval komt eerder aan'. `hill.queue` (aankomsttijden) blijft in `/map` voor die berekening
+    (`slotAfter`); de clan van de koning ziet aanvallen op de stad, zoals bij een eigen stad, onder 'Onderweg hierheen'.
 
 ## 8. Bekende beperkingen en ideeën
 
