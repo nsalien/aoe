@@ -966,6 +966,19 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 4;
   },
+  // borstelige vacht (everzwijn): grove haren in de lengte van het lijf (m.vert: van boven naar onder, voor de poten),
+  // donker aan de voet en met lichte, grijze puntjes (m.c2) ertussen, en wat grotere vlekken
+  bristle(m, p, n, u, v) {
+    const c = m.c || [0.24, 0.19, 0.15]; const c2 = m.c2 || [0.52, 0.45, 0.37];
+    const a = m.vert ? p[2] : p[0]; const b = m.vert ? p[0] + p[1] : p[1] * 0.8 + p[2];
+    const h = vnoise(a * 60 + b * 6, b * 420, 81); // haren
+    const g = vnoise(a * 240 + 3.1, b * 300 + a * 20, 82); // grijze puntjes
+    const k = (0.87 + 0.2 * h) * (0.9 + 0.16 * fbm(p[0] * 7 + p[2] * 3, p[1] * 7 - p[2] * 3, 83, 2));
+    const t = Math.max(0, Math.min(1, (g - 0.5) * 2.2)) * (0.4 + 0.45 * h);
+    bmp[0] = (h - 0.5) * 0.4; bmp[1] = (g - 0.5) * 0.15;
+    alb[0] = (c[0] + (c2[0] - c[0]) * t) * k; alb[1] = (c[1] + (c2[1] - c[1]) * t) * k; alb[2] = (c[2] + (c2[2] - c[2]) * t) * k;
+    return 1;
+  },
   // leer: warme kleur met vlekjes en fijne nerf
   hide(m, p) { // olifantenhuid: grijs, met fijne rimpels rondom (op de hoogte) en vlekkerig
     const c = m.c || [0.52, 0.5, 0.48];

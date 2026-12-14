@@ -2829,16 +2829,30 @@ export class TownView {
     ctx.strokeStyle = '#a07a46'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.ellipse(p.x, p.y - 4, 1.8, 0.8, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
-  boarPos(b) {
+  // Een everzwijn scharrelt rond zijn plek: een paar seconden draven, dan even stilstaan en wroeten (elk zijn eigen ritme).
+  // 'Looptijd' tau loopt enkel tijdens het draven (zacht vertrekken en stoppen); de plek volgt uit tau zoals vroeger uit de tijd.
+  boarWalk(b) {
     const t = this.frameT || 0;
-    return { x: b.x + Math.sin(t * 0.00035 + b.id * 1.7) * 0.55, y: b.y + Math.cos(t * 0.00028 + b.id) * 0.4 };
+    const P = 9000 + (b.id % 5) * 1300; const W = 0.5; // een cyclus: de helft draven, de rest wroeten
+    const tt = t + b.id * 2711;
+    const n = Math.floor(tt / P); const q = (tt - n * P) / P;
+    const e = q < W ? q / W : 1;
+    const tau = (n + e * e * (3 - 2 * e)) * P * W;
+    const v = q < W ? 6 * e * (1 - e) : 0; // snelheid t.o.v. gewoon draven (0 = stil)
+    return { tau, moving: v > 0.35 };
+  }
+
+  boarPos(b) {
+    const { tau } = this.boarWalk(b);
+    return { x: b.x + Math.sin(tau * 0.00035 + b.id * 1.7) * 0.55, y: b.y + Math.cos(tau * 0.00028 + b.id) * 0.4 };
   }
 
   drawBoar(ctx, b, bp, t) {
     const p = toWorld(bp.x, bp.y);
-    const vx = Math.cos(t * 0.00035 + b.id * 1.7) * 0.55 * 0.00035; const vy = -Math.sin(t * 0.00028 + b.id) * 0.4 * 0.00028;
+    const { tau, moving } = this.boarWalk(b);
+    const vx = Math.cos(tau * 0.00035 + b.id * 1.7) * 0.55 * 0.00035; const vy = -Math.sin(tau * 0.00028 + b.id) * 0.4 * 0.00028;
     const dir = vx - vy >= 0 ? 1 : -1;
-    facing(ctx, p.x, dir, () => FIG.boar(ctx, p.x, p.y, { s: 1.15, walking: true, phase: t * 0.009 + b.id }));
+    facing(ctx, p.x, dir, () => FIG.boar(ctx, p.x, p.y, { s: 1.15, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0021 + b.id }));
   }
 
   drawDeposit(ctx, d, t) {
@@ -3051,7 +3065,7 @@ export class TownView {
   drawFightFigure(ctx, u, x, y, t, swinging, dir, sp = 0, atk = null) {
     facing(ctx, x, dir, () => {
       if (u.k === 'barbarian') A.person(ctx, x, y, { s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3), walking: swinging, phase: sp * Math.PI, attack: atk });
-      else if (u.k === 'boar') FIG.boar(ctx, x, y, { s: 1.15, walking: swinging, phase: sp * 6 });
+      else if (u.k === 'boar') FIG.boar(ctx, x, y, { s: 1.15, walking: swinging, phase: sp * 6, attack: atk });
       else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk, civ: this.state.civ });
       else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, walking: swinging, attack: atk }, x, y, t);
     });
