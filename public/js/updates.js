@@ -13,6 +13,54 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 52,
+    at: '2026-12-14T17:00:00+01:00',
+    tag: 'Koning van de Heuvel',
+    icon: 'relic',
+    title: 'Volgend seizoen: de relikwieën worden geheim',
+    intro: 'Vanaf het <b>nieuwe seizoen</b> weet je niet meer waar de relikwieën van andere clans liggen. Je ontdekt het pas als je '
+      + 'een stad aanvalt of verkent. En wat je ontdekt, is misschien al lang verhuisd …',
+    body: [
+      {
+        h: 'Wat zie je nog?', icon: 'magnifier',
+        ul: [
+          'De relikwieën van je <b>eigen clan</b> zie je zoals altijd: waar ze liggen en waar ze naartoe reizen.',
+          'Van andere clans zie je op de kaart <b>niets</b> meer: geen gouden glinstering bij hun steden, geen relikwie die over de kaart reist.',
+          'In de Ranglijst zie je nog wel <b>hoeveel</b> relikwieën elke clan heeft, maar niet waar ze liggen.',
+        ],
+      },
+      {
+        h: 'Zelf ontdekken', icon: 'target',
+        ul: [
+          'Val je een stad aan, of slaagt je <b>verkenning</b>, dan lees je in het rapport of daar een relikwie ligt.',
+          'Ligt er een, dan ziet <b>je hele clan</b> bij die stad een gouden glinstering met een vraagteken. Andere clans zien niets.',
+          'Tik op de stad: je ziet wanneer en door wie de relikwie ontdekt werd.',
+        ],
+      },
+      {
+        h: 'Oud nieuws kan bedriegen', icon: 'hourglass',
+        p: ['Wat je clan ontdekt, blijft op de kaart staan, ook als de relikwie intussen verplaatst werd. Pas als je <b>diezelfde stad</b> '
+          + 'opnieuw aanvalt of verkent en ze is weg, verdwijnt het teken. Tot je ergens anders een relikwie vindt.',
+        'Dat opent de deur voor listen: laat de vijand maar een stad belegeren waar al lang niets meer ligt.'],
+      },
+      {
+        h: 'Verplaatsen: 4 uur aankondiging, daarna 24 uur rust', icon: 'move',
+        ul: [
+          'Verplaats je een relikwie, dan hoort <b>iedereen</b>: "Een relikwie wordt verplaatst." Niemand weet van wie, of waarheen.',
+          'Ze vertrekt pas <b>4 uur</b> na je beslissing (nu is dat 2 uur). Tot dan ligt ze nog in je stad en kan ze gestolen worden.',
+          'Bedenk je je, dan kan je het afblazen. Dat wordt niet gemeld.',
+          'Is ze aangekomen, dan kan ze na <b>24 uur</b> weer verplaatst worden (nu is dat 48 uur).',
+          'Ook een gestolen of in de heuvelstad verdiende relikwie reist in het geheim naar haar monument. De Heraut meldt enkel dát er een gestolen werd, niet door wie.',
+        ],
+      },
+      {
+        h: 'Vanaf wanneer?', icon: 'clock',
+        p: 'Vanaf het <b>nieuwe seizoen</b>, als de nieuwe wereld start. In het seizoen van nu verandert er niets. '
+          + 'Of de relikwieën geheim zijn, kiest de beheerder bij de start van de wereld (standaard: geheim). De 4 uur en de 24 uur gelden altijd.',
+      },
+    ],
+  },
+  {
     id: 51,
     at: '2026-12-14T11:45:00+01:00',
     tag: 'Seizoen',
