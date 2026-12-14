@@ -13,6 +13,48 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 53,
+    at: '2026-12-14T17:05:00+01:00',
+    tag: 'Seizoen',
+    icon: 'crown',
+    title: 'Nieuw seizoen: wie bouwt het eerste monument?',
+    intro: 'In het nieuwe seizoen begint iedereen opnieuw <b>van nul</b>. De eerste heuvelstad verschijnt pas als de <b>eerste speler een monument</b> '
+      + 'gebouwd heeft. Daarna komen er <b>3 per week</b>, op onverwachte momenten. Het wordt een race!',
+    body: [
+      {
+        h: 'Iedereen opnieuw van nul', icon: 'castle',
+        p: 'Met de nieuwe wereld krijgt iedereen een nieuwe stad: geen gebouwen, geen leger, geen relikwieën. Er is ook geen vaste datum meer '
+          + 'voor de eerste heuvelstad. Jullie bepalen zelf wanneer de strijd begint.',
+      },
+      {
+        h: 'De race naar het monument', icon: 'crown',
+        ul: [
+          'Zodra <b>één speler</b> een monument heeft (het eerste niveau is af), verschijnt de eerste heuvelstad. Computerspelers tellen niet mee.',
+          'De Heraut meldt in de chat wie het eerste monument bouwde.',
+          'Is dat midden in de nacht, dan verschijnt de heuvelstad de volgende ochtend om 9 uur.',
+          'Tot dan staat bovenaan het scherm: "Heuvelstad: na het eerste monument".',
+        ],
+      },
+      {
+        h: 'Waarom een monument?', icon: 'relic',
+        p: 'Een relikwie kan enkel in een <b>monument</b> bewaard worden. Een clan zonder monument kan de heuvelstad wel veroveren, maar haar '
+          + 'relikwie gaat dan verloren. Hoe sneller jij en je clanleden een monument hebben, hoe eerder jullie echt meedingen.',
+      },
+      {
+        h: 'Daarna: 3 per week', icon: 'hourglass',
+        ul: [
+          'Na de eerste komen er <b>3 heuvelsteden per week</b> (nu zijn dat er 2), telkens op een willekeurig moment overdag (tussen 9 en 22 uur).',
+          'Er zit minstens anderhalve dag tussen twee heuvelsteden.',
+          'Ze verschijnen zoals nu overal op de kaart, om beurten links en rechts, tot een clan <b>4 relikwieën</b> heeft.',
+        ],
+      },
+      {
+        h: 'Vanaf wanneer?', icon: 'clock',
+        p: 'Vanaf het <b>nieuwe seizoen</b>, als de nieuwe wereld start. In de wereld van nu blijft alles zoals het is.',
+      },
+    ],
+  },
+  {
     id: 52,
     at: '2026-12-14T17:00:00+01:00',
     tag: 'Koning van de Heuvel',
