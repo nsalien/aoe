@@ -480,6 +480,8 @@ Daarom:
 - `public/js/dom.js` — `setHTML()` werkt panelen bij zonder ze te vervangen. Gebruik dit (geen `innerHTML`) voor alles
   wat periodiek ververst, anders flitst het en gaan klikken verloren.
 - `functions/lib/routes.js` — alle API-routes; `game.js` — legers, gevechten, rapporten; `auth.js` — sessies.
+- Seizoensoverzicht (`functions/lib/stats.js`): tellers per speler in `players.stats` (speeltijd, aanvallen, verliezen, buit, …).
+  Tel ze bij een gevecht op met `tally()` (samen met `kill_pts`, één query); ze komen pas mee met `/leaderboard` als het spel gedaan is.
 - **Ongelezen chat**: de browser stuurt bij elke peiling mee wat hij al zag (`/state?cw=&ct=`, ook de vroege fetch in
   `index.html`); `/state` geeft in dezelfde D1-vraag als de rapporten `chat.newWorld/newTeam` (berichten van anderen, max. 9)
   en het laatste bericht per kanaal (`lastWorld/lastTeam` = naam, tekst, `me`). `main.js`: `chatState` (gezien bijhouden in

@@ -1574,6 +1574,29 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     In dezelfde vraag: "houdt een automatische veldslag rekening met muren? … gewone troepen maken in replays muren kapot, is dat
     echt zo?" De gebruiker wilde daarover **eerst enkel een analyse** (niets gewijzigd); zie §8 'Muren zonder belegeringstuig'.
 
+124. **Seizoensoverzicht** (gevraagd 14/12: "Wanneer er een winnaar is (4 relics van clan) en dus het seizoen gedaan is, voorzie een
+    overzicht ranking van allemaal stats: meeste speeltijd, meeste aanvallen gedaan, meeste aanvallen binnen gekregen, meeste leger
+    kwijt geraakt, meeste leger verslagen, meeste buit gestolen, meeste buit verloren").
+    - Tellers per speler in `players.stats` (JSON, migratie `0023`), sleutels in `STAT_KEYS` (`functions/lib/stats.js`): `play`, `att`,
+      `attWon`, `hit`, `held`, `lost`, `killed`, `loot`, `looted`, `camps`, `vassals`, `betray`, `relics`. `tally(db, id, pts, delta)`
+      telt ze op in **dezelfde UPDATE als `kill_pts`** (vervangt `addKillPts`; geen extra D1-query's per gevecht). Gebruikt in
+      `attackTown` (aanvaller; verdediger `hit/held/looted`; elke verdedigende groep `lost` + een deel van de gesneuvelde aanvallers
+      naar de waarde van zijn leger via `shares()`), `attackCamp` (`camps`), `fieldClash` (enkel `lost/killed`) en `attackHill`
+      (telt als `att`, niet als `hit`). Niet geteld: verkenners, overvallen van barbaren en gevechten in je eigen gebied.
+    - **Speeltijd**: in dezelfde query als `last_seen` (hooguit 1×/min, `handle()` in `routes.js`): de tijd sinds `last_seen` telt mee
+      als die ≤ `PLAY_GAP` (3 min) is, het spel niet gedaan is en de peiling geen `idle=1` heeft (`statePath()` in `main.js`: 5 min geen
+      klik/toets/scroll). De browser peilt enkel als het spel zichtbaar is.
+    - **Terugwerkend** (migratie `0023`): de gevechten van de laatste 14 dagen uit de aanvalsrapporten (elk gevecht één keer, uit het
+      rapport van de aanvaller; de verdediger via `defender.name`, die krijgt ook de verliezen van zijn versterking). `world.stats_from`
+      (gevechten) en `world.play_from` (speeltijd) = vanaf wanneer geteld; NULL = vanaf de start (nieuwe wereld).
+    - Zichtbaar **pas als het spel gedaan is**: `/leaderboard` stuurt dan per speler `stats` en `season { fightsFrom, playFrom, end }`.
+      Eindscherm (`endHtml` → `seasonHtml` in `ui.js`): 4 totalen, dan per statistiek een kaart (`SEASON_STATS`) met podium (goud,
+      zilver, brons; gelijke waarden delen de plaats), een eretitel voor nummer 1 (De Onvermoeibare, De Oorlogszuchtige, Het Mikpunt,
+      De Grafdelver, De Slachter, De Plunderaar, De Melkkoe, …), "Jij: 4e met …" en de volledige ranglijst (`details`). Knop
+      Spelers / Met computerspelers (`seasonWho`, standaard enkel echte spelers; speeltijd altijd zonder bots). Optionele kaarten
+      (vazallen, relikwieën, verraad = De Judas, nieuw icoon `dagger`) verschijnen enkel als iemand er iets heeft. Ook via de knop
+      Seizoensoverzicht in de ranglijst. Test in `tests/stats.test.js` (+ controles in hill/camps); nieuwsartikel nr. 51.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen**: een peiling (6 tikken) kost in een grote slag 6-10 ms CPU, een inhaalbeurt (30 tikken) tot ±50 ms
