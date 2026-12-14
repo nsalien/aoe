@@ -2128,7 +2128,7 @@ function roverReportHtml(d) {
 // ---------- rapporten ----------
 const RICON = { attack: 'swords', defense: 'shield', scout: 'magnifier', support: 'team', trade: 'cart', info: 'bell', vassal: 'crown' };
 
-export function reportsHtml(list, activeId, detail) {
+export function reportsHtml(list, activeId, detail, teamId = null) {
   // nog niets: één uitleg in plaats van een lege lijst en een leeg leesvak
   if (!list.length) {
     return `<h2>${icon('scroll')} Rapporten</h2>
@@ -2140,7 +2140,29 @@ export function reportsHtml(list, activeId, detail) {
       ${list.map((r) => `<button class="ritem ${r.seen ? '' : 'unseen'} ${r.id === activeId ? 'active' : ''}" data-action="openReport" data-id="${r.id}">
         <span class="ricon">${icon(RICON[r.kind] || 'scroll')}</span>${esc(r.title)}<small>${new Date(r.created_at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></button>`).join('')}
       ${list.some((r) => !r.seen) ? '<button class="btn small" data-action="readAll">Alles gelezen</button>' : ''}
-    </div><div>${detail ? reportDetailHtml(detail) : '<p class="empty">Kies een rapport.</p>'}</div></div>`;
+    </div><div>${detail ? `${reportDetailHtml(detail)}${shareRowHtml(detail, teamId)}` : '<p class="empty">Kies een rapport.</p>'}</div></div>`;
+}
+
+// onder een rapport: delen met je clan (met een korte opmerking), of 'al gedeeld'
+function shareRowHtml(r, teamId) {
+  if (r.shared != null && r.shared === teamId) {
+    return `<div class="share-row done">${icon('check')}<span class="grow">Gedeeld in de clanchat.</span>
+      <button class="btn small" data-action="openChat" data-chan="team">${icon('chat')} Naar de clanchat</button></div>`;
+  }
+  return `<form class="share-row" id="shareForm" data-id="${r.id}">
+    <span class="share-lbl">${icon('team')} Deel dit rapport met je clan</span>
+    <input class="field grow" name="note" maxlength="200" placeholder="Opmerking (mag leeg)" autocomplete="off">
+    <button class="btn small green">${icon('team')} Delen</button></form>`;
+}
+
+// een rapport dat een clanlid deelde (geopend vanuit de clanchat)
+export function sharedReportHtml(r) {
+  const at = new Date(r.sharedAt).toLocaleString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return `<h2>${icon(RICON[r.kind] || 'scroll')} ${esc(r.title)}</h2>
+    <p class="shared-by">${icon('team')} <span>${r.mine ? 'Jij deelde' : `<b>${esc(r.by)}</b> deelde`} dit rapport in de clanchat · ${at}</span></p>
+    ${r.note ? `<p class="share-note">${esc(r.note)}</p>` : ''}
+    <div class="shared-report">${reportDetailHtml(r, { share: r.msg })}</div>
+    <div class="actions"><button class="btn" data-action="openChat" data-chan="team">${icon('back')} Terug naar de clanchat</button></div>`;
 }
 
 const bountySum = (b) => (b ? RES.reduce((a, r) => a + (b[r] || 0), 0) : 0);
@@ -2159,15 +2181,17 @@ function replayBtnHtml(id, at, attrs = `data-action="replay" data-id="${id}"`) {
     <span class="small muted">De slag verliep automatisch. Nog ${h ? `${h} u ` : ''}${m} min te bekijken.</span></div>`;
 }
 
-export function reportDetailHtml(r) {
+export function reportDetailHtml(r, opts = {}) {
   const d = r.data;
   const when = new Date(r.created_at).toLocaleString('nl-BE');
+  // gedeeld rapport: de replay gaat via het bericht in de clanchat (zo mag een clanlid ze ook bekijken)
+  const replayBtn = (id, at) => replayBtnHtml(id, at, opts.share ? `data-action="replay" data-id="${id}" data-share="${opts.share}"` : undefined);
   if (d.type === 'battle') {
     const win = (r.kind === 'attack') === d.attWins;
     const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'}</p>
-      <p class="small muted">${when}</p>${replayBtnHtml(d.replay, r.created_at)}
+      <p class="small muted">${when}</p>${replayBtn(d.replay, r.created_at)}
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
       ${unitTable(attRows, '#d64545')}<p class="small">Aanvalskracht: <b>${fmt(d.A)}</b></p>
       <h3>Verdediger: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
@@ -2205,7 +2229,7 @@ export function reportDetailHtml(r) {
       ? (d.cont ? `Het leger van ${esc(d.attacker.name)} trekt met wat overbleef verder naar ${esc(d.cont.town)}${att ? '. Je kan het nog terugroepen op de wereldkaart (Terugkeren).' : `: daar wachten je muren, torens en de troepen die thuis bleven.`}` : 'Het leger keert terug.')
       : `Het leger van ${esc(d.attacker.name)} keert terug naar huis: ${esc(d.defender.town)} blijft gespaard.`;
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'} <span class="small">· open veldslag</span></p>
-      <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtnHtml(d.replay, r.created_at)}
+      <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtn(d.replay, r.created_at)}
       <p>${next}</p>
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
       ${attHtml}
@@ -2415,11 +2439,26 @@ export function clanListHtml(app, c) {
   return html;
 }
 
+const RES_LBL = { win: 'Overwinning', lose: 'Nederlaag' };
+const RES_SCOUT = { win: 'Geslaagd', lose: 'Mislukt' };
+
+// een gedeeld rapport in de chat: tik = het rapport openen
+function sharedCardHtml(m) {
+  const r = m.rep;
+  const lbl = r.res ? (r.kind === 'scout' ? RES_SCOUT : RES_LBL)[r.res] : '';
+  const at = r.at ? new Date(r.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return `${r.note ? `<br>${esc(r.note)}` : ''}<button class="rshare" data-action="openShared" data-id="${m.id}">
+    <span class="ricon">${icon(RICON[r.kind] || 'scroll')}</span>
+    <span class="grow"><b>${esc(r.title)}</b><small>Rapport${at ? ` · ${at}` : ''}</small></span>
+    ${lbl ? `<span class="rres ${r.res}">${lbl}</span>` : ''}<span class="ropen">Bekijk</span></button>`;
+}
+
 export function chatMsgsHtml(msgs) {
   if (!msgs.length) return '<p class="empty">Nog geen berichten. Zeg hallo!</p>';
   return msgs.map((m) => (m.player_id === 0
     ? `<div class="msg sys"><time>${new Date(m.created_at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</time> ${m.name !== 'Clan' ? `<b>${esc(m.name)}</b>: ` : ''}${esc(m.text)}</div>`
-    : `<div class="msg${m.me ? ' me' : ''}"><b>${esc(m.name)}</b><time>${new Date(m.created_at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</time><br>${esc(m.text)}</div>`)).join('');
+    : `<div class="msg${m.me ? ' me' : ''}${m.rep ? ' share' : ''}"><b>${esc(m.name)}</b><time>${new Date(m.created_at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</time>${m.rep
+      ? sharedCardHtml(m) : `<br>${esc(m.text)}`}</div>`)).join('');
 }
 
 // privé: de lijst met gesprekken en alle spelers om een nieuw gesprek te beginnen

@@ -451,9 +451,10 @@ async function startPractice(role) {
 }
 
 // replay van een automatisch verlopen slag (24 uur): het recept van de server, de browser speelt de slag na
-async function openReplay(id) {
+// (share = het bericht in de clanchat bij een gedeeld rapport: dan mag je de replay van een clanlid bekijken)
+async function openReplay(id, share = null) {
   try {
-    const { replay } = await get(`/replay?id=${id}`);
+    const { replay } = await get(`/replay?id=${id}${share ? `&share=${share}` : ''}`);
     closeModal(); hideAsk();
     battleView().showReplay(replay);
   } catch (e) { toast(e.message, 'err', 'swords'); }
@@ -1582,9 +1583,20 @@ async function openModal(type, arg) {
       const { reports } = await get('/reports');
       app.reports = reports;
       const first = arg || null;
-      body.innerHTML = UI.reportsHtml(reports, first, null);
+      body.innerHTML = UI.reportsHtml(reports, first, null, app.data.me.teamId);
       if (first) showReport(first);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
+  }
+  if (type === 'shared') {
+    body.innerHTML = `<h2>${UI.icon('scroll')} Gedeeld rapport</h2><p class="empty">Laden…</p>`;
+    body.parentElement.scrollTop = 0; // het venster stond nog op de chat
+    try {
+      const { report } = await get(`/chat/report?id=${arg}`);
+      if (app.modal === 'shared') body.innerHTML = UI.sharedReportHtml(report);
+    } catch (e) {
+      body.innerHTML = `<h2>${UI.icon('scroll')} Gedeeld rapport</h2><p class="req">${UI.esc(e.message)}</p>
+        <div class="actions"><button class="btn" data-action="openChat" data-chan="team">${UI.icon('back')} Terug naar de clanchat</button></div>`;
+    }
   }
   if (type === 'team') {
     body.innerHTML = `<h2>${UI.icon('team')} Team</h2><p class="empty">Laden…</p>`;
@@ -1620,8 +1632,23 @@ async function showReport(id) {
       $('#badgeReports').hidden = !app.data.unseenReports;
       $('#badgeReports').textContent = app.data.unseenReports;
     }
-    if (app.modal === 'reports') $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, report);
+    app.report = report;
+    if (app.modal === 'reports') $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, report, app.data.me.teamId);
   } catch (e) { toast(e.message, 'err'); }
+}
+
+// een rapport delen in de clanchat (met een korte opmerking)
+async function shareReport(form) {
+  const id = Number(form.dataset.id);
+  const btn = form.querySelector('button');
+  const note = form.elements.note.value.trim();
+  btn.disabled = true;
+  try {
+    const r = await post('/report/share', { id, note });
+    if (app.report && app.report.id === id) app.report.shared = r.shared;
+    toast('Rapport gedeeld in de clanchat.', 'ok', 'team', 'openChat:team');
+    if (app.modal === 'reports' && app.report && app.report.id === id) $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, app.report, app.data.me.teamId);
+  } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
 }
 
 async function loadChat() {
@@ -2228,7 +2255,9 @@ const actions = {
     }
   },
   openReport(el) { showReport(Number(el.dataset.id)); },
-  replay(el) { openReplay(Number(el.dataset.id)); },
+  replay(el) { openReplay(Number(el.dataset.id), Number(el.dataset.share) || null); },
+  // een rapport dat een clanlid deelde (kaartje in de clanchat)
+  openShared(el) { openModal('shared', Number(el.dataset.id)); },
   raidReplay(el) { openRaidReplay(Number(el.dataset.id)); },
   async readAll() {
     await post('/reports/read-all').catch(() => {});
@@ -2414,6 +2443,7 @@ $('#registerForm').addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('submit', async (e) => {
+  if (e.target.id === 'shareForm') { e.preventDefault(); shareReport(e.target); return; }
   if (e.target.id !== 'chatForm') return;
   e.preventDefault();
   const input = e.target.elements.text;

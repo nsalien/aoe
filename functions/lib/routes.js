@@ -959,7 +959,13 @@ route('POST', '/battle/order', { auth: true, process: false }, async (ctx) => {
 });
 
 // replay van een automatisch uitgerekende slag: het recept, de browser speelt de slag zelf na (24 uur te bekijken)
-route('GET', '/replay', { auth: true, process: false }, async ({ db, player, now, url }) => json({ now, replay: await loadReplay(db, int(url.searchParams.get('id')), player.id, now) }));
+// (share = een bericht in de clanchat met een gedeeld rapport: dan mag ook een clanlid de replay van dat rapport bekijken)
+route('GET', '/replay', { auth: true, process: false }, async ({ db, player, now, url }) => {
+  const id = int(url.searchParams.get('id'));
+  const share = int(url.searchParams.get('share'));
+  const via = share ? await sharedReplay(db, share, id, player) : null;
+  return json({ now, replay: await loadReplay(db, id, player.id, now, via) });
+});
 
 // ---------- rapporten en chat ----------
 
@@ -983,16 +989,92 @@ route('POST', '/reports/read-all', { auth: true, process: false }, async ({ db, 
   return json({ ok: true });
 });
 
+// ---------- rapporten delen met je clan ----------
+// Een kopie van het rapport hangt aan een bericht in de clanchat (messages.report); clanleden openen het via /chat/report.
+
+// goed of slecht nieuws, vanuit wie het rapport kreeg (voor het kaartje in de chat)
+export function reportResult(kind, d) {
+  if (!d) return null;
+  if (d.type === 'battle' || d.type === 'field') return (kind === 'attack') === !!d.attWins ? 'win' : 'lose';
+  if (d.type === 'scout') return d.success ? 'win' : 'lose';
+  if (d.type === 'scouted') return d.success ? 'lose' : 'win';
+  if (d.type === 'scoutfield') return d.side === 'att' ? 'lose' : 'win';
+  return null;
+}
+
+route('POST', '/report/share', { auth: true, process: false }, async ({ db, player, request, now, later }) => {
+  const body = await readJson(request);
+  const id = int(body.id);
+  const note = String(body.note || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const row = await db.prepare('SELECT id, created_at, kind, title, data, shared FROM reports WHERE id = ? AND player_id = ?').bind(id, player.id).first();
+  if (!row) throw new GameError('Rapport niet gevonden.', 404);
+  if (row.shared === player.team_id) throw new GameError('Je deelde dit rapport al met je clan.');
+  const data = JSON.parse(row.data);
+  const rep = JSON.stringify({ rid: row.id, kind: row.kind, title: row.title, res: reportResult(row.kind, data), at: row.created_at, note, data });
+  if (rep.length > 60000) throw new GameError('Dit rapport is te groot om te delen.');
+  // eerst opeisen (zo komt het nooit twee keer in de chat, ook niet bij twee snelle tikken), dan het bericht
+  const upd = await db.prepare('UPDATE reports SET shared = ? WHERE id = ? AND player_id = ? AND (shared IS NULL OR shared != ?)')
+    .bind(player.team_id, row.id, player.id, player.team_id).run();
+  if (!upd.meta.changes) throw new GameError('Je deelde dit rapport al met je clan.');
+  const msg = await postChat(db, player, `team:${player.team_id}`, `Rapport: ${row.title}${note ? ` · ${note}` : ''}`.slice(0, 300), now, later, rep);
+  return json({ ok: true, shared: player.team_id, msg });
+});
+
+// een gedeeld rapport openen: enkel voor wie nu in de clan zit waar het gedeeld werd
+async function sharedRow(db, msgId, player) {
+  const row = await db.prepare('SELECT id, channel, player_id, name, created_at, report FROM messages WHERE id = ?').bind(msgId).first();
+  if (!row || !row.report || row.channel !== `team:${player.team_id}`) throw new GameError('Dit gedeelde rapport is niet (meer) te zien.', 404);
+  return { ...row, rep: JSON.parse(row.report) };
+}
+
+route('GET', '/chat/report', { auth: true, process: false }, async ({ db, player, url }) => {
+  const row = await sharedRow(db, int(url.searchParams.get('id')), player);
+  const r = row.rep;
+  return json({
+    report: {
+      id: r.rid, kind: r.kind, title: r.title, created_at: r.at, data: r.data, note: r.note || '',
+      msg: row.id, by: row.name, byId: row.player_id, mine: row.player_id === player.id, sharedAt: row.created_at,
+    },
+  });
+});
+
+// replay van een gedeeld rapport: enkel de replay die in dat rapport staat, bekeken zoals wie deelde ze zag
+async function sharedReplay(db, msgId, replayId, player) {
+  const row = await sharedRow(db, msgId, player);
+  if (!row.rep.data || row.rep.data.replay !== replayId) throw new GameError('Deze replay bestaat niet (meer).', 404);
+  return { role: row.rep.kind === 'attack' ? 'att' : 'def', by: row.name };
+}
+
+// ---------- chat ----------
+
 function channelFor(player, ch) {
   return ch === 'team' ? `team:${player.team_id}` : 'world';
 }
 
+// een bericht in de chat (met eventueel een gedeeld rapport): oude berichten af en toe opruimen, meldingen klaarzetten
+async function postChat(db, player, ch, text, now, later, report = null) {
+  const ins = await db.prepare('INSERT INTO messages (channel, player_id, name, text, created_at, report) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(ch, player.id, player.name, text, now, report).run();
+  if (ins.meta.last_row_id % 25 === 0) {
+    await db.prepare('DELETE FROM messages WHERE channel = ? AND id < ?').bind(ch, ins.meta.last_row_id - 300).run();
+  }
+  // meldingen op de gsm van de clan (of van iedereen): eerst markeren, dan meteen een eerste portie versturen
+  await markChat(db, { chan: ch === 'world' ? 'world' : 'team', from: player.id, team: player.team_id, now });
+  later((d) => notifyChats(d, now));
+  return ins.meta.last_row_id;
+}
+
+// een gedeeld rapport komt mee als klein kaartje (rep); de inhoud zelf haalt de browser pas bij het openen
 route('GET', '/chat', { auth: true, process: false }, async ({ db, player, url }) => {
   const ch = channelFor(player, url.searchParams.get('channel'));
   const after = int(url.searchParams.get('after'));
   const rows = (await db.prepare(
-    'SELECT id, player_id, name, text, created_at FROM messages WHERE channel = ? AND id > ? ORDER BY id DESC LIMIT 60',
+    `SELECT id, player_id, name, text, created_at, CASE WHEN report IS NULL THEN NULL ELSE json_object(
+       'kind', json_extract(report, '$.kind'), 'title', json_extract(report, '$.title'), 'res', json_extract(report, '$.res'),
+       'at', json_extract(report, '$.at'), 'note', json_extract(report, '$.note')) END AS rep
+     FROM messages WHERE channel = ? AND id > ? ORDER BY id DESC LIMIT 60`,
   ).bind(ch, after).all()).results.reverse();
+  for (const m of rows) { if (m.rep) m.rep = JSON.parse(m.rep); else delete m.rep; }
   return json({ messages: rows });
 });
 
@@ -1000,15 +1082,7 @@ route('POST', '/chat', { auth: true, process: false }, async ({ db, player, requ
   const body = await readJson(request);
   const text = String(body.text || '').trim().slice(0, 300);
   if (!text) throw new GameError('Leeg bericht.');
-  const ch = channelFor(player, body.channel);
-  const ins = await db.prepare('INSERT INTO messages (channel, player_id, name, text, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(ch, player.id, player.name, text, now).run();
-  if (ins.meta.last_row_id % 25 === 0) {
-    await db.prepare('DELETE FROM messages WHERE channel = ? AND id < ?').bind(ch, ins.meta.last_row_id - 300).run();
-  }
-  // meldingen op de gsm van de clan (of van iedereen): eerst markeren, dan meteen een eerste portie versturen
-  await markChat(db, { chan: ch === 'world' ? 'world' : 'team', from: player.id, team: player.team_id, now });
-  later((d) => notifyChats(d, now));
+  await postChat(db, player, channelFor(player, body.channel), text, now, later);
   return json({ ok: true });
 });
 
