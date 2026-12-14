@@ -13,6 +13,36 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 50,
+    at: '2026-12-14T11:00:00+01:00',
+    tag: 'Grafisch',
+    icon: 'target',
+    title: 'Everzwijnen die op everzwijnen lijken',
+    intro: 'De everzwijnen in je gebied zagen er wat lomp uit. Ze zijn helemaal opnieuw getekend: <b>gedrongen, borstelig en met slagtanden</b>, '
+      + 'zoals een echt wild zwijn uit het bos.',
+    body: [
+      {
+        h: 'Wat is nieuw?', icon: 'star',
+        ul: [
+          'Een zwaar lijf met een bult op de schouders en een <b>kam van grove borstels</b> over de rug.',
+          'Een grote kop met een platte snuit, kleine oortjes en <b>gekrulde slagtanden</b>.',
+          'Een ruwe, gespikkelde vacht, korte poten en gespleten hoefjes.',
+        ],
+      },
+      {
+        h: 'Ze bewegen ook anders', icon: 'motion',
+        ul: [
+          'Ze scharrelen rond: een stukje draven, dan stilstaan om met hun snuit in de grond te <b>wroeten</b>.',
+          'Val je ze aan, dan halen ze uit met hun slagtanden.',
+        ],
+      },
+      {
+        h: 'En de jacht?', icon: 'swords',
+        p: 'Daar verandert niets: een everzwijn is even sterk als vroeger en levert evenveel voedsel op.',
+      },
+    ],
+  },
+  {
     id: 49,
     at: '2026-12-13T22:30:00+01:00',
     tag: 'Koning van de Heuvel',
