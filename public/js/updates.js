@@ -13,6 +13,38 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 54,
+    at: '2026-12-14T18:00:00+01:00',
+    tag: 'Clans',
+    icon: 'team',
+    title: 'Deel je rapporten met je clan',
+    intro: 'Een verkenning die toont hoe zwak je buur is? Een nederlaag waar je clan van moet leren? Je kan nu elk rapport '
+      + '<b>delen in de clanchat</b>, met een korte opmerking erbij.',
+    body: [
+      {
+        h: 'Zo deel je een rapport', icon: 'scroll',
+        ul: [
+          'Open een rapport. Onderaan staat <b>Deel dit rapport met je clan</b>.',
+          'Schrijf er eventueel een opmerking bij (bv. "Nu aanvallen, hij heeft enkel boogschutters!") en tik op <b>Delen</b>.',
+          'In de clanchat verschijnt een kaartje met de titel en de uitslag. Je clanleden krijgen een melding zoals bij een gewoon bericht.',
+        ],
+      },
+      {
+        h: 'Wat je clan ziet', icon: 'team',
+        ul: [
+          'Tik op het kaartje in de clanchat: je ziet het <b>hele rapport</b>, met wie het deelde en de opmerking.',
+          'Verliep de slag automatisch? Dan kan je clan ook <b>de replay bekijken</b> (zolang ze bestaat, 24 uur).',
+          'Enkel je eigen clan ziet een gedeeld rapport. Andere clans en de chat voor iedereen zien niets.',
+        ],
+      },
+      {
+        h: 'Goed om te weten', icon: 'flag',
+        p: 'Je deelt een rapport één keer met je clan. Wissel je later van clan, dan kan je het opnieuw delen met je nieuwe clan; '
+          + 'je oude clan houdt wat je daar deelde.',
+      },
+    ],
+  },
+  {
     id: 53,
     at: '2026-12-14T17:05:00+01:00',
     tag: 'Seizoen',
