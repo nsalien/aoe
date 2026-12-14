@@ -502,6 +502,11 @@ Daarom:
   Team-knop (pulseert), knop `#chatPill` bovenaan op de kaart ('3 nieuwe berichten', tik = `openChat`), '(3)' in de titel
   van het tabblad, getal per kanaal in de chat, en een melding (`toast(..., 'chatmsg', 'chat', 'openChat:team')`) met wie
   wat schreef. Let op: geef een toast nooit de klasse `chat` (dat is het chatvenster).
+- **Rapporten delen met je clan**: `POST /report/share` {id, note} zet een kopie van het rapport in de clanchat (`messages.report` =
+  JSON `{ rid, kind, title, res, at, note, data }`, migratie `0025`; `reports.shared` = team_id waarmee het al gedeeld werd). Berichten
+  gaan via `postChat` (opruimen, `markChat`, meldingen). `GET /chat` geeft enkel een kaartje (`rep`), `GET /chat/report?id=<bericht>`
+  de inhoud (enkel voor wie nu in die clan zit). `GET /replay?id=&share=<bericht>` = de replay van dat rapport voor een clanlid
+  (`loadReplay(..., via)` met `role`/`by` van wie deelde). Browser: `shareRowHtml`/`sharedReportHtml`/`sharedCardHtml` in `ui.js`.
 - **Clan verplaatsen** (`functions/lib/relocate.js`): `relocateTeam` zet alle steden van een clan op een willekeurige plek op
   bebouwbaar land, zo ver mogelijk van de andere steden (clanleden naast elkaar via `findSpot`), past de lijnen van lopende
   legers aan (`marches.from_x/to_x`) en stuurt de spelers een bericht. Beheer: knop 'Clan verplaatsen' (`/admin/relocate`).
