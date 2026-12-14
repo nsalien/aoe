@@ -1252,6 +1252,57 @@ body.page-updates { height: auto; min-height: 100%; overflow: visible; backgroun
 .end-screen .end-crown .ic { width: 72px; height: 72px; filter: drop-shadow(0 0 12px rgba(242, 194, 48, 0.8)); }
 .end-screen h2 { font-size: 26px; margin: 6px 0; }
 .end-screen .hill-board { text-align: left; }
+/* seizoensoverzicht (eindscherm): kaarten per statistiek met podium, jouw plaats en de volledige ranglijst */
+.season { text-align: left; margin-top: 18px; }
+.season-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.season-head h3 { margin: 0; font-family: 'Cinzel', serif; font-size: 20px; color: #4a2f12; display: flex; align-items: center; gap: 6px; }
+.season-head h3 .ic { width: 24px; height: 24px; }
+.season-who { margin-left: auto; display: inline-flex; border: 1px solid #b89a66; border-radius: 999px; overflow: hidden; background: rgba(255, 252, 242, 0.6); }
+.season-who button { border: 0; background: transparent; padding: 5px 11px; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; }
+.season-who button.on { background: #8b6a3a; color: #fff6dc; }
+.season-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 12px; }
+.season-sum .ss {
+  display: grid; justify-items: center; gap: 1px; padding: 8px 6px; text-align: center; border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 236, 170, 0.45), rgba(255, 252, 242, 0.6)); border: 1px solid #c9a227;
+}
+.season-sum .ss .ic { width: 22px; height: 22px; }
+.season-sum .ss b { font-size: 19px; color: #4a2f12; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.season-sum .ss span { font-size: 11.5px; color: var(--ink2); line-height: 1.2; }
+.season-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 10px; }
+.stat-card { margin: 0; display: flex; flex-direction: column; }
+.stat-card .sc-head { display: flex; gap: 8px; align-items: flex-start; }
+.stat-card .sc-head > .ic { width: 26px; height: 26px; flex: none; }
+.stat-card .sc-head b { display: block; font-size: 13.5px; color: #4a2f12; line-height: 1.2; }
+.stat-card .sc-head small { display: block; font-size: 11px; color: var(--muted); line-height: 1.25; margin-top: 1px; }
+.sc-pod { list-style: none; margin: 8px 0 2px; padding: 0; display: grid; gap: 3px; }
+.sc-pod li { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 4px; border-radius: 8px; min-width: 0; }
+.sc-pod li.r1 { background: rgba(242, 194, 48, 0.2); box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.45) inset; }
+.sc-pod li.me .pill { box-shadow: 0 0 0 2px #fff6dc, 0 0 0 3px #8b6a3a; }
+.sc-pod .medal {
+  flex: none; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800;
+  color: #3a2a18; border: 1px solid rgba(58, 42, 24, 0.45); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.sc-pod .r1 .medal { background: linear-gradient(135deg, #fff0a8, #d9a43a); }
+.sc-pod .r2 .medal { background: linear-gradient(135deg, #fafafa, #a9adb3); }
+.sc-pod .r3 .medal { background: linear-gradient(135deg, #f5cfa0, #b06a2c); }
+.sc-pod .who { display: grid; justify-items: start; min-width: 0; }
+.sc-pod .who .pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.sc-pod .sc-title { font-size: 11px; font-style: italic; font-weight: 600; color: #8a5a00; margin-top: 1px; }
+.sc-pod .v { margin-left: auto; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: #4a2f12; }
+.sc-pod .v i { font-style: normal; font-weight: 600; font-size: 11px; color: var(--ink2); }
+.sc-pod .v small { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.stat-card .sc-none { margin: 8px 0 2px; }
+.stat-card .sc-me { margin: 4px 0 0; font-size: 12px; color: var(--ink2); }
+.stat-card .sc-all { margin-top: auto; padding-top: 4px; }
+.stat-card .sc-all summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.sc-lb { font-size: 12.5px; margin-top: 4px; }
+.sc-lb td { padding: 3px 4px; }
+.sc-lb .pill { font-size: 11px; padding: 1px 7px; }
+.season-note { margin: 10px 0 0; }
+@media (max-width: 560px) {
+  .season-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .season-who { margin-left: 0; }
+}
 .hill-time { margin: 6px 0 8px; }
 .hill-time .ht-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
 .hill-time .ht-bar { height: 9px; background: rgba(60, 40, 10, 0.15); border-radius: 5px; overflow: hidden; margin-top: 4px; }

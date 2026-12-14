@@ -1568,8 +1568,9 @@ async function openModal(type, arg) {
     updateSendSummary();
   }
   if (type === 'end') {
-    body.innerHTML = UI.endHtml(app, null);
-    try { body.innerHTML = UI.endHtml(app, await get('/leaderboard')); } catch (e) { /* de uitslag zelf staat er al */ }
+    body.innerHTML = UI.endHtml(app, app.endLb || null);
+    // de ranglijst met het seizoensoverzicht (bewaard voor de knop Spelers / Met computerspelers)
+    try { app.endLb = await get('/leaderboard'); if (app.modal === 'end') body.innerHTML = UI.endHtml(app, app.endLb); } catch (e) { /* de uitslag zelf staat er al */ }
   }
   if (type === 'leaderboard') {
     body.innerHTML = `<h2>${UI.icon('trophy')} Ranglijst</h2><p class="empty">Laden…</p>`;
@@ -1732,7 +1733,8 @@ async function clanCall(path, body, el) {
 // /state vraagt meteen hoeveel chatberichten nieuwer zijn dan wat deze browser al zag
 function statePath() {
   const s = app.chat.seen || {};
-  return `/state?cw=${s.world || 0}&ct=${s.team || 0}`;
+  // idle=1: al 5 minuten geen klik, toets of scroll (het spel staat gewoon open): telt niet als speeltijd (seizoensoverzicht)
+  return `/state?cw=${s.world || 0}&ct=${s.team || 0}${Date.now() - activeAt > 300000 ? '&idle=1' : ''}`;
 }
 
 // Ongelezen chat. chat = { world, team: laatste id per kanaal, newWorld/newTeam: zoveel nieuwer van anderen (max. 9),
@@ -1833,6 +1835,12 @@ const actions = {
     openPanelMobile(true);
   },
   hillEnd() { openModal('end'); },
+  // seizoensoverzicht: enkel echte spelers, of ook de computerspelers
+  seasonWho(el) {
+    app.seasonAll = el.dataset.who === 'all';
+    const box = $('#modalBody .season');
+    if (box && app.endLb) box.outerHTML = UI.seasonHtml(app, app.endLb);
+  },
   // troepen uit de heuvelstad terughalen: venster om te kiezen welke (alles of een deel)
   async hillRecall() {
     openModal('recall', { kind: 'hill' });

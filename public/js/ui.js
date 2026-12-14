@@ -2425,6 +2425,7 @@ export function leaderboardHtml(app, lb) {
   const d = app.data;
   const max = Math.max(1, ...lb.teams.map((t) => t.score));
   return `<h2>${icon('trophy')} Ranglijst</h2>
+    ${lb.season ? `<p><button class="btn primary" data-action="hillEnd">${icon('scroll')} Seizoensoverzicht</button></p>` : ''}
     ${lb.hill ? hillBoardHtml(app, lb.hill) : ''}
     <h3>Teams</h3>
     ${lb.teams.map((t, i) => `<div class="teambar"><b>${i + 1}.</b><div class="tb" title="${esc(t.name)} — ${t.members.map(esc).join(' & ')}"><i style="width:${(t.score / max) * 100}%;background:${t.color}"></i><span>${esc(t.name)} — ${t.members.map(esc).join(' & ')}</span></div><b>${fmt(t.score)}</b></div>`).join('')}
@@ -2556,7 +2557,8 @@ export function helpHtml(w, peaceEnd) {
       <b>${HILL.relicStayMs / 3600000} uur</b> voor ze opnieuw verplaatst kan worden. Wie een relikwie heeft, wisselt niet van clan.</li>
     <li>Win je een <b>aanval</b> op een stad en heb je zelf een monument, dan neem je al haar relikwieën mee, ook als er nog gewonde verdedigers overblijven.</li>
     <li>Een vazal kan de heuvelstad niet aanvallen of versterken. Wordt de koning vazal, dan trekt alles weg en staat de stad leeg: wie er eerst aankomt, wordt koning zonder slag.</li>
-    <li>Er blijven heuvelsteden (en dus relikwieën) komen tot een clan er <b>${HILL.relics}</b> in haar monumenten heeft: die clan wint het spel. De stand zie je in de <b>Ranglijst</b>.</li></ul>
+    <li>Er blijven heuvelsteden (en dus relikwieën) komen tot een clan er <b>${HILL.relics}</b> in haar monumenten heeft: die clan wint het spel. De stand zie je in de <b>Ranglijst</b>.</li>
+    <li>Is het spel gedaan, dan volgt een <b>seizoensoverzicht</b>: wie speelde het meest, deed de meeste aanvallen, kreeg er de meeste binnen, verloor en versloeg het grootste leger, stal en verloor de meeste buit, … Tot dan blijven die cijfers geheim.</li></ul>
     <h3>Gevechten</h3>
     <p>Elke eenheid heeft <b>levenspunten</b> (${icon('heart')}): een dorpeling ${UNITS.villager.hp}, een speerdrager ${UNITS.spear.hp},
     een ridder ${UNITS.knight.hp}, een oorlogsolifant ${UNITS.elephant.hp}. In je eigen gebied zie je elk gevecht gebeuren: de mannetjes
@@ -2879,5 +2881,84 @@ export function endHtml(app, lb) {
   const w = app.data.world;
   return `<div class="end-screen"><div class="end-crown">${icon('trophy')}</div><h2>${esc(w.ended.name)} wint!</h2>
     <p>Deze clan verzamelde ${HILL.relics} relikwieën in haar monumenten. Het spel is gedaan: je kan nog rondkijken en chatten, maar niets meer bouwen of aanvallen.</p>
-    ${lb && lb.hill ? hillBoardHtml(app, lb.hill) : ''}</div>`;
+    ${lb && lb.hill ? hillBoardHtml(app, lb.hill) : ''}
+    ${lb && lb.season ? seasonHtml(app, lb) : lb ? '' : '<p class="empty">Seizoensoverzicht laden…</p>'}</div>`;
+}
+
+// ---------- seizoensoverzicht (eindscherm) ----------
+// Per statistiek een kaart: het podium (de eerste krijgt een eretitel), jouw plaats en de volledige ranglijst.
+// De tellers staan in players.stats (functions/lib/stats.js) en komen pas mee met /leaderboard als het spel gedaan is.
+const playTime = (ms) => {
+  const m = Math.floor((ms || 0) / 60000); const h = Math.floor(m / 60);
+  return h ? `${fmt(h)} u ${m % 60} min` : `${m} min`;
+};
+const SEASON_STATS = [
+  { k: 'play', ic: 'hourglass', label: 'Meeste speeltijd', title: 'De Onvermoeibare', desc: 'tijd met het spel open (en iets doen)', humans: true, show: playTime },
+  { k: 'att', ic: 'flag', label: 'Meeste aanvallen gedaan', title: 'De Oorlogszuchtige', desc: 'op steden van spelers en op de heuvelstad', sub: (s) => `${fmt(s.attWon)} gewonnen` },
+  { k: 'hit', ic: 'target', label: 'Meeste aanvallen binnengekregen', title: 'Het Mikpunt', desc: 'aanvallen op je eigen stad', sub: (s) => `${fmt(s.held)} afgeslagen` },
+  { k: 'lost', ic: 'cross', label: 'Meeste leger kwijtgeraakt', title: 'De Grafdelver', desc: 'eigen troepen gesneuveld', unit: 'troepen' },
+  { k: 'killed', ic: 'swords', label: 'Meeste leger verslagen', title: 'De Slachter', desc: 'troepen van spelers, rovers en Wachters', unit: 'troepen' },
+  { k: 'loot', ic: 'cart', label: 'Meeste buit gestolen', title: 'De Plunderaar', desc: 'grondstoffen geroofd uit steden' },
+  { k: 'looted', ic: 'door', label: 'Meeste buit verloren', title: 'De Melkkoe', desc: 'grondstoffen kwijt aan plunderaars' },
+  { k: 'attWon', ic: 'star', label: 'Meeste aanvallen gewonnen', title: 'De Veroveraar', desc: 'gewonnen aanvallen op steden en de heuvelstad' },
+  { k: 'held', ic: 'shield', label: 'Meeste aanvallen afgeslagen', title: 'De Rots', desc: 'aanvallen op je stad die je tegenhield' },
+  { k: 'camps', ic: 'tent', label: 'Meeste roverskampen verslagen', title: 'De Roversjager', desc: 'kampen op de wereldkaart' },
+  { k: 'score', ic: 'trophy', label: 'Hoogste eindscore', title: 'De Grootvorst', desc: 'punten op de ranglijst' },
+  { k: 'vassals', ic: 'crown', label: 'Meeste vazallen gemaakt', title: 'De Opperheer', desc: 'steden onderworpen met edelmannen', optional: true },
+  { k: 'relics', ic: 'relic', label: 'Meeste relikwieën gestolen', title: 'De Relikwieënrover', desc: 'uit het monument van een ander', optional: true },
+  { k: 'betray', ic: 'dagger', label: 'Meeste keren verraden', title: 'De Judas', desc: 'aanvallen op een eigen clanlid', optional: true },
+];
+const statVal = (p, k) => (k === 'score' ? p.score || 0 : ((p.stats || {})[k] || 0));
+const nth = (n) => `${n}e`;
+
+// spelers gerangschikt op één statistiek: wie gelijk staat, deelt de plaats; wie 0 heeft, krijgt geen plaats
+function statRanking(players, k) {
+  const list = players.map((p) => ({ p, v: statVal(p, k) })).sort((a, b) => b.v - a.v || (a.p.name < b.p.name ? -1 : 1));
+  let last = null; let rank = 0;
+  list.forEach((r, i) => { if (r.v !== last) { rank = i + 1; last = r.v; } r.rank = r.v > 0 ? rank : null; });
+  return list;
+}
+
+function statCardHtml(app, lb, def, players) {
+  const list = statRanking(def.humans ? players.filter((p) => !p.bot) : players, def.k);
+  const pos = list.filter((r) => r.rank);
+  if (def.optional && !pos.length) return '';
+  const color = (p) => (lb.teams.find((t) => t.id === p.teamId) || {}).color || '#888';
+  const pill = (p) => `<span class="pill" style="background:${color(p)}">${esc(p.name)}</span>${p.bot ? ' <span class="bot-tag">computer</span>' : ''}`;
+  const show = (v) => (def.show ? def.show(v) : fmt(v));
+  const me = app.data.me.name;
+  const top = pos.filter((r) => r.rank <= 3).slice(0, 5);
+  const mine = list.find((r) => r.p.name === me);
+  return `<div class="card stat-card">
+    <div class="sc-head">${icon(def.ic)}<div><b>${def.label}</b>${def.desc ? `<small>${def.desc}</small>` : ''}</div></div>
+    ${top.length ? `<ol class="sc-pod">${top.map((r) => `<li class="r${r.rank}${r.p.name === me ? ' me' : ''}"><span class="medal">${r.rank}</span>
+      <span class="who">${pill(r.p)}${r.rank === 1 ? `<span class="sc-title">${def.title}</span>` : ''}</span>
+      <span class="v">${show(r.v)}${def.unit ? ` <i>${def.unit}</i>` : ''}${def.sub ? `<small>${def.sub(r.p.stats || {})}</small>` : ''}</span></li>`).join('')}</ol>`
+    : '<p class="small muted sc-none">Niemand.</p>'}
+    ${mine && !top.includes(mine) && (mine.rank || !def.optional) ? `<p class="sc-me">Jij: ${mine.rank ? `${nth(mine.rank)} met <b>${show(mine.v)}</b>` : `<b>${show(0)}</b>`}</p>` : ''}
+    ${list.length > top.length ? `<details class="sc-all"><summary>Volledige ranglijst</summary><table class="lb sc-lb">
+      ${list.map((r) => `<tr class="${r.p.name === me ? 'me' : ''}"><td>${r.rank || '—'}</td><td>${pill(r.p)}</td><td class="n">${r.v ? show(r.v) : '—'}</td></tr>`).join('')}</table></details>` : ''}
+  </div>`;
+}
+
+export function seasonHtml(app, lb) {
+  const all = lb.players || [];
+  const players = app.seasonAll ? all : all.filter((p) => !p.bot);
+  const sum = (k, list = all) => list.reduce((a, p) => a + statVal(p, k), 0);
+  const day = (t) => new Date(t).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long' });
+  const se = lb.season || {};
+  const notes = [se.fightsFrom ? `gevechten sinds ${day(se.fightsFrom)}` : '', se.playFrom ? `speeltijd sinds ${day(se.playFrom)}` : ''].filter(Boolean);
+  const hasBots = all.some((p) => p.bot);
+  return `<div class="season">
+    <div class="season-head"><h3>${icon('scroll')} Seizoensoverzicht</h3>
+      ${hasBots ? `<div class="season-who"><button class="${app.seasonAll ? '' : 'on'}" data-action="seasonWho" data-who="humans">Spelers</button><button class="${app.seasonAll ? 'on' : ''}" data-action="seasonWho" data-who="all">Met computerspelers</button></div>` : ''}</div>
+    <div class="season-sum">
+      <div class="ss">${icon('flag')}<b>${fmt(sum('att'))}</b><span>aanvallen</span></div>
+      <div class="ss">${icon('cross')}<b>${fmt(sum('lost'))}</b><span>troepen gesneuveld</span></div>
+      <div class="ss">${icon('cart')}<b>${fmt(sum('loot'))}</b><span>grondstoffen geroofd</span></div>
+      <div class="ss">${icon('hourglass')}<b>${fmt(Math.floor(sum('play', all.filter((p) => !p.bot)) / 3600000))} u</b><span>samen gespeeld</span></div>
+    </div>
+    <div class="season-grid">${SEASON_STATS.map((d) => statCardHtml(app, lb, d, players)).join('')}</div>
+    ${notes.length ? `<p class="small muted season-note">Geteld: ${notes.join(', ')} (deze tellers kwamen er pas tijdens dit seizoen bij).</p>` : ''}
+  </div>`;
 }
