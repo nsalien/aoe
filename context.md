@@ -1560,6 +1560,20 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
     - Tests in `tests/hill.test.js` (2 van 3 gelijktijdige, troepen thuis, verkennen en clanlid wel, oude aanvallen blijven, pas weer
       als er minder dan 2 onderweg zijn); de wachtrijtest stuurt nu 2 van Anna en 1 van Bert.
 
+123. **Mooiere everzwijnen** (gevraagd 14/12 met een screenshot: "Maak de everzwijnen veel mooier"). Het oude 3D-model was een
+    bruine klomp op stokpootjes. Nu (`boar` in `figmodels.js`): gedrongen wig van lage achterhand naar zware schouders met een bult
+    op de schoft, een kam van grove borstels (het langst op de schoft), een grote, laaghangende kop met een platte roze-grijze snuit
+    met neusgaten, gekrulde slagtanden, lichte grijze wangen, kleine puntige oren, korte poten met ham/sprong en gespleten hoeven.
+    Nieuw materiaal `bristle` in `render3d.js` (grove haren in de lengte van het lijf, grijze puntjes `c2`; `vert` voor de poten).
+    Bewegingen: `walk` = draf (diagonale paren), `idle` = wroeten (de snuit woelt, 8 beelden), `atk` = kopstoot omhoog met de
+    slagtanden (`B_HEAD`/`B_LUNGE`; 'boar' staat nu in `ATK_KINDS` en krijgt `attack` in een gevecht). In je gebied scharrelt een
+    zwijn: de helft van zijn cyclus draven, dan stilstaan en wroeten (`boarWalk` in `town.js`, eigen ritme per id; plaats en
+    tikvlak volgen dezelfde 'looptijd'). Nieuwe sleutel `z` (zwijn) in `getFig`, zodat de oude beelden niet in Cache Storage
+    blijven hangen (geen `VERSION`-ophoging nodig). Ook de 2D-reservetekening (`drawBoarFig`) volgt de nieuwe vorm. Getest in het
+    spel op pc, gsm rechtop en liggend; test in `tests/figures.test.js`. Nieuwsartikel nr. 50.
+    In dezelfde vraag: "houdt een automatische veldslag rekening met muren? … gewone troepen maken in replays muren kapot, is dat
+    echt zo?" De gebruiker wilde daarover **eerst enkel een analyse** (niets gewijzigd); zie §8 'Muren zonder belegeringstuig'.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen**: een peiling (6 tikken) kost in een grote slag 6-10 ms CPU, een inhaalbeurt (30 tikken) tot ±50 ms
@@ -1578,6 +1592,15 @@ koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). 
   slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
 - Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93);
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
+- **Muren zonder belegeringstuig** (analyse 14/12, nog niets gewijzigd, wacht op de gebruiker): automatisch telt een gesloten muur
+  (niveau L) als +30·L en ×(1 + 0,08·L); 6 rammen nemen één niveau weg (`ramsPerWallLevel`), dus 1-3 rammen doen bijna niets; gewone
+  soldaten doen niets aan een muur (de replay toont enkel het hakken). Live (en dus in replays) doet voetvolk 0,3× zijn schade op een
+  muur/poort (`damage()` in `fieldbattle.js`): 4 zwaardvechters = 1 ram. Fout: `tryMove`/`shove` kiezen de tegel vóór het afronden
+  (`R3`), zodat een soldaat vlak voor de muur óp de muurtegel kan belanden en zonder bres binnenloopt (na ±20 s in een belegering).
+  Gemeten (kleinste aantal zwaardvechters dat wint, 2 torens; zonder muur / muur 3 / muur 5): tegen 10 speer + 10 boog live 16 / 19 / 20,
+  automatisch 32 / 43 / 51; tegen 20 + 20 live 31 / 29 / 29 (!), automatisch 49 / 65 / 74. Voorstel (patch bewaard buiten git): fout
+  herstellen, `FB.wallMelee` 0,08 (1 ram = ±15 zwaardvechters), automatisch `wallBonus` 0,16 en 1 ram per muurniveau → tegen 10 + 10
+  live 17 / 29 / 32, automatisch 32 / 51 / 68.
 - Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
 - Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
   de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%
