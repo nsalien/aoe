@@ -386,12 +386,15 @@ async function saveReplay(db, rec, t, who) {
   }
 }
 
-export async function loadReplay(db, id, playerId, now) {
+// via = { role, by }: een clanlid bekijkt de replay van een gedeeld rapport (al nagekeken door de route), zoals wie deelde
+export async function loadReplay(db, id, playerId, now, via = null) {
   const row = await db.prepare('SELECT id, created_at, who, data FROM replays WHERE id = ?').bind(id).first();
-  if (!row || !String(row.who).includes(`,${playerId},`)) throw new GameError('Deze replay bestaat niet (meer).', 404);
+  const own = !!row && String(row.who).includes(`,${playerId},`);
+  if (!row || (!own && !via)) throw new GameError('Deze replay bestaat niet (meer).', 404);
   if (row.created_at < now - REPLAY.ms) throw new GameError('Deze replay is niet meer beschikbaar: je kan een slag tot 24 uur achteraf bekijken.', 410);
   const rec = JSON.parse(row.data);
-  return { ...rec, id: row.id, at: row.created_at, until: row.created_at + REPLAY.ms, role: rec.attP === playerId ? 'att' : 'def' };
+  const base = { ...rec, id: row.id, at: row.created_at, until: row.created_at + REPLAY.ms };
+  return own ? { ...base, role: rec.attP === playerId ? 'att' : 'def' } : { ...base, role: via.role, by: via.by };
 }
 
 async function attackTown(db, world, m, t, override = null) {

@@ -897,7 +897,12 @@ export class BattleView {
     const loot = resPills(r.loot);
     const bounty = won ? resPills(r.bounty) : '';
     const raid = rec.kind === 'raid'; const camp = rec.kind === 'camp';
-    const text = raid ? (won ? 'Je dorp hield stand tegen de barbaren!' : 'De barbaren braken door en plunderden je dorp.')
+    const by = rec.by ? esc(rec.by) : null; // replay van een rapport dat een clanlid deelde: zijn kant, niet de jouwe
+    const text = by ? (rec.kind === 'field' ? (att ? (won ? `Het leger van ${by} won de open veldslag.` : `Het leger van ${by} werd onderweg verslagen.`)
+      : (won ? `De troepen van ${by} hielden het vijandelijke leger tegen.` : 'Het vijandelijke leger won de open veldslag.'))
+      : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
+        : (won ? 'De stad hield stand!' : 'De vijand brak door de verdediging.'))
+      : raid ? (won ? 'Je dorp hield stand tegen de barbaren!' : 'De barbaren braken door en plunderden je dorp.')
       : rec.kind === 'field' ? (att ? (won ? 'Je leger won de open veldslag.' : 'Je leger werd onderweg verslagen.') : (won ? 'Je troepen hielden het vijandelijke leger tegen.' : 'Het vijandelijke leger won de open veldslag.'))
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
         : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.');
@@ -906,15 +911,15 @@ export class BattleView {
     const wn = (this.state && this.state.fate && this.state.fate.wn) || [0, 0];
     const me = att ? 0 : 1;
     const wParts = [];
-    if (wn[me]) wParts.push(`${wn[me]} van je soldaten`);
+    if (wn[me]) wParts.push(`${wn[me]} van ${by ? `de soldaten van ${by}` : 'je soldaten'}`);
     if (wn[1 - me]) wParts.push(`${wn[1 - me]} ${wn[1 - me] === 1 ? 'vijand' : 'vijanden'}`);
     const wounds = wParts.length ? `Na de slag ${wn[me] + wn[1 - me] === 1 ? 'bezweek' : 'bezweken'} nog ${wParts.join(' en ')} aan ${wn[me] + wn[1 - me] === 1 ? 'zijn' : 'hun'} verwondingen (meegeteld). ` : '';
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
       <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
-      <p class="small muted" style="margin:0">Replay van een automatisch verlopen slag${hours ? ` · nog ${hours} u te bekijken` : ''}</p>
+      <p class="small muted" style="margin:0">${by ? `Replay uit het rapport van ${by} (gedeeld in de clanchat)` : 'Replay van een automatisch verlopen slag'}${hours ? ` · nog ${hours} u te bekijken` : ''}</p>
       <p>${text}</p>
-      <dl class="kv"><dt>Jouw verliezen</dt><dd>${list(lost)}</dd><dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
+      <dl class="kv"><dt>${by ? `Verliezen van ${by}` : 'Jouw verliezen'}</dt><dd>${list(lost)}</dd><dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${att ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
       <p class="small muted" style="margin:0">${wounds}De aantallen zijn die van het rapport.</p>

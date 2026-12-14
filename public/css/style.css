@@ -928,6 +928,32 @@ body.in-battle #toasts { top: 74px; }
 .replay-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid #d3bb8a; border-radius: 10px; background: rgba(255, 246, 214, 0.75); }
 .replay-row .btn { display: inline-flex; gap: 5px; align-items: center; }
 .replay-row .btn .ic { width: 15px; height: 15px; }
+/* rapport delen met je clan: onder het rapport, kaartje in de clanchat, gedeeld rapport openen */
+.share-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 14px 0 0; padding: 9px 10px; border: 1px dashed #b39a6a; border-radius: 10px; background: rgba(139, 106, 58, 0.07); }
+.share-row .share-lbl { flex: 1 0 100%; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: #5a3a1a; }
+.share-row .field { flex: 1 1 180px; min-width: 0; }
+.share-row .btn { display: inline-flex; gap: 5px; align-items: center; }
+.share-row svg, .share-row .ic { width: 16px; height: 16px; flex: none; }
+.share-row.done { border-style: solid; border-color: #9cc596; background: rgba(63, 143, 60, 0.08); font-size: 13px; }
+.share-row.done .grow { flex: 1 1 140px; }
+.msg.share { min-width: 0; padding: 5px 8px 7px; border: 1px solid #e0cb9d; border-radius: 8px; background: rgba(255, 249, 232, 0.85); }
+.rshare { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 5px; padding: 6px 8px; text-align: left; font: inherit; font-size: 13px; color: inherit;
+  border: 1px solid #d3bb8a; border-left: 4px solid var(--gold); border-radius: 7px; background: #fffaf0; cursor: pointer; }
+.rshare:hover { background: #fff3d2; }
+.rshare .ricon { margin: 0; display: inline-flex; }
+.rshare .ricon svg, .rshare .ricon .ic { width: 22px; height: 22px; }
+.rshare .grow { flex: 1 1 auto; min-width: 0; }
+.rshare .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rshare small { display: block; color: var(--muted); font-size: 11px; }
+.rshare .rres { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; }
+.rshare .rres.win { background: var(--green); }
+.rshare .rres.lose { background: var(--red); }
+.rshare .ropen { flex: none; font-size: 12px; font-weight: 700; color: #8b6a3a; text-decoration: underline; }
+.shared-by { display: flex; align-items: center; gap: 6px; margin: -4px 0 8px; font-size: 13px; color: #5a3a1a; }
+.shared-by svg, .shared-by .ic { width: 16px; height: 16px; flex: none; }
+.share-note { margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--gold); background: rgba(217, 164, 58, 0.12); border-radius: 4px; font-style: italic; }
+.shared-report { padding: 10px 12px; border: 1px solid #d3bb8a; border-radius: 10px; background: rgba(255, 252, 242, 0.6); margin-bottom: 10px; }
+@media (max-width: 420px) { .rshare .ropen { display: none; } }
 .log-replay { padding: 1px 7px; font-size: 11px; margin-left: 4px; display: inline-flex; gap: 3px; align-items: center; vertical-align: 1px; }
 .log-replay .ic { width: 12px; height: 12px; }
 .bt-replay .btn { display: inline-flex; gap: 4px; align-items: center; }
