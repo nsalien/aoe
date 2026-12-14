@@ -5,6 +5,7 @@ import {
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import { finishFriendly, expireFriendly, friendlyPresence } from './friendly.js';
+import { tally, shares } from './stats.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone,
 } from './hill.js';
@@ -114,11 +115,6 @@ export async function addReport(db, playerId, t, kind, title, data) {
   if (r.meta.last_row_id % 25 === 0) {
     await db.prepare('DELETE FROM reports WHERE player_id = ? AND created_at < ?').bind(playerId, t - 14 * 86400000).run();
   }
-}
-
-async function addKillPts(db, playerId, value) {
-  const pts = Math.round(value);
-  if (pts > 0) await db.prepare('UPDATE players SET kill_pts = kill_pts + ? WHERE id = ?').bind(pts, playerId).run();
 }
 
 export function travelMs(world, from, to, speed) {
@@ -482,17 +478,23 @@ async function attackTown(db, world, m, t, override = null) {
   // wie wint, brengt de krijgsbuit mee naar huis (bovenop wat zijn troepen dragen)
   await sendBack(db, m, b.attLeft, b.attWins ? plusRes(loot, bounty) : loot, t);
 
-  // punten: waarde van gesneuvelde vijanden (WAR.killPts) + buit (WAR.lootPts)
+  // punten: waarde van gesneuvelde vijanden (WAR.killPts) + buit (WAR.lootPts); in dezelfde query de statistieken
   const defLostValue = b.groupsLost.reduce((a, g) => a + unitValue(g.units), 0);
-  await addKillPts(db, m.player_id, defLostValue / WAR.killPts + sumRes(loot) / WAR.lootPts);
+  const attDead = countUnits(b.attLost);
+  await tally(db, m.player_id, defLostValue / WAR.killPts + sumRes(loot) / WAR.lootPts, {
+    att: 1, attWon: b.attWins ? 1 : 0, lost: attDead, killed: b.groupsLost.reduce((a, g) => a + countUnits(g.units), 0),
+    loot: sumRes(loot), vassals: noble && noble.conquered ? 1 : 0, betray: betray ? 1 : 0, relics: relics.n || 0,
+  });
   const attLostValue = unitValue(b.attLost);
   const groupValues = groups.map((g) => unitValue(g.units));
   const totalGroupValue = groupValues.reduce((a, v) => a + v, 0);
   const defOwners = [def.player_id, ...supRows.map((r) => r.player_id)];
-  if (totalGroupValue > 0) {
-    for (let i = 0; i < groups.length; i++) await addKillPts(db, defOwners[i], (attLostValue / WAR.killPts) * (groupValues[i] / totalGroupValue));
-  } else {
-    await addKillPts(db, def.player_id, attLostValue / WAR.killPts);
+  // de gesneuvelde aanvallers gaan naar elk verdedigend leger volgens zijn waarde (geen troepen: alles naar de stad zelf)
+  const kills = shares(attDead, groupValues);
+  for (let i = 0; i < groups.length; i++) {
+    const pts = totalGroupValue > 0 ? (attLostValue / WAR.killPts) * (groupValues[i] / totalGroupValue) : i === 0 ? attLostValue / WAR.killPts : 0;
+    const own = i === 0 ? { hit: 1, held: b.attWins ? 0 : 1, looted: sumRes(loot) } : {};
+    await tally(db, defOwners[i], pts, { ...own, lost: countUnits(b.groupsLost[i].units), killed: kills[i] });
   }
 
   const defUnits = {};
@@ -631,7 +633,8 @@ async function attackCamp(db, world, m, t, override = null) {
       if (!r.meta.changes) continue;
     }
     await sendBack(db, m, b.attLeft, bounty ? plusRes(loot, bounty) : loot, t);
-    await addKillPts(db, m.player_id, unitValue(b.groupsLost[0].units) / WAR.campKillPts);
+    await tally(db, m.player_id, unitValue(b.groupsLost[0].units) / WAR.campKillPts,
+      { camps: b.attWins ? 1 : 0, lost: countUnits(b.attLost), killed: countUnits(b.groupsLost[0].units) });
     let spawn = null;
     if (b.attWins) {
       spawn = await spawnCamp(db, world, c.level, t, c.id);
@@ -905,8 +908,8 @@ async function fieldClash(db, world, A, I, t, override = null) {
   } else await deleteMarch(db, A.id);
   await sendBack(db, I, defLeft, go ? {} : bounty, t);
 
-  await addKillPts(db, A.player_id, unitValue(defLost) / WAR.killPts);
-  await addKillPts(db, I.player_id, unitValue(b.attLost) / WAR.killPts);
+  await tally(db, A.player_id, unitValue(defLost) / WAR.killPts, { lost: countUnits(b.attLost), killed: countUnits(defLost) });
+  await tally(db, I.player_id, unitValue(b.attLost) / WAR.killPts, { lost: countUnits(defLost), killed: countUnits(b.attLost) });
   const attName = attacker ? attacker.name : '?';
   const town = dt ? dt.name : '?';
   const data = {

@@ -402,6 +402,16 @@ test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koni
   await w.tick(r.data.arriveAt - Date.now() + 1000);
   h = await activeHill(w.d1);
   assert.equal(h.holder_player, w.id('Anna').id, 'Anna blijft koning');
+  // seizoensoverzicht: beide aanvallen tellen (niet als 'binnengekregen'); de verdedigers delen de gesneuvelde aanvallers
+  const stat = (n) => JSON.parse(w.one('SELECT stats FROM players WHERE name = ?', n).stats);
+  const wachters = sumUnits(JSON.parse(w.one("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack'", w.id('Anna').id).data).defLost);
+  assert.equal(stat('Anna').att, 1);
+  assert.equal(stat('Anna').attWon, 1);
+  assert.equal(stat('Cas').att, 1);
+  assert.equal(stat('Cas').attWon, undefined);
+  assert.ok(stat('Cas').lost > 0);
+  assert.equal(stat('Anna').killed - wachters + (stat('Bert').killed || 0), stat('Cas').lost);
+  assert.equal(stat('Anna').hit, undefined, 'de heuvelstad is niet je eigen stad');
   // ranglijst: tijd van de clan
   const lb = await w.call('GET', '/leaderboard', null, w.P.Cas);
   const row = lb.data.hill.rows.find((x) => x.id === w.id('Anna').team_id);

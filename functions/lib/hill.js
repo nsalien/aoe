@@ -24,6 +24,7 @@ import { tileIndex } from '../../public/shared/territory.js';
 import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, pickUnits } from '../../public/shared/battle.js';
 import { generateTerrain, isBuildable, mulberry32 } from '../../public/shared/worldgen.js';
 import { addReport, travelMs } from './game.js';
+import { tally, shares } from './stats.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const clean = (u) => { const o = {}; for (const k of Object.keys(u || {})) if ((u[k] || 0) > 0) o[k] = u[k]; return o; };
@@ -733,15 +734,17 @@ export async function attackHill(db, world, m, t, override, ctx) {
     if (!wasBot) await mutateHill(db, h.id, async (hh) => { if (hh.status !== 'active') return false; await refreshHolder(db, hh, t); return true; });
   }
   // punten (zoals bij een stad): de aanvaller voor de gesneuvelde verdedigers, de verdedigers voor de gesneuvelde aanvallers
+  // (in dezelfde query de statistieken van het seizoen: een aanval op de heuvelstad telt als aanval, niet als 'binnengekregen')
   const defLostValue = b.groupsLost.reduce((a, g) => a + unitValue(g.units), 0);
-  const kp = Math.round(defLostValue / WAR.killPts);
-  if (kp > 0) await db.prepare('UPDATE players SET kill_pts = kill_pts + ? WHERE id = ?').bind(kp, m.player_id).run();
+  const attDead = countUnits(b.attLost);
+  await tally(db, m.player_id, defLostValue / WAR.killPts,
+    { att: 1, attWon: win ? 1 : 0, lost: attDead, killed: b.groupsLost.reduce((a, g) => a + countUnits(g.units), 0) });
   const attLostValue = unitValue(b.attLost);
   const gv = groups.map((g) => unitValue(g.units)); const tot = gv.reduce((a, v) => a + v, 0);
-  if (!wasBot && tot > 0) {
+  if (!wasBot) {
+    const kills = shares(attDead, gv);
     for (let i = 0; i < groups.length; i++) {
-      const pts = Math.round((attLostValue / WAR.killPts) * (gv[i] / tot));
-      if (pts > 0) await db.prepare('UPDATE players SET kill_pts = kill_pts + ? WHERE id = ?').bind(pts, groups[i].player).run();
+      await tally(db, groups[i].player, tot > 0 ? (attLostValue / WAR.killPts) * (gv[i] / tot) : 0, { lost: countUnits(b.groupsLost[i].units), killed: kills[i] });
     }
   }
   const defUnits = groups.reduce((a, g) => addU(a, g.units), {});
