@@ -31,7 +31,7 @@ export const UPDATES = [
         ul: [
           'Zodra <b>één speler</b> een monument heeft (het eerste niveau is af), verschijnt de eerste heuvelstad. Computerspelers tellen niet mee.',
           'De Heraut meldt in de chat wie het eerste monument bouwde.',
-          'Is dat midden in de nacht, dan verschijnt de heuvelstad de volgende ochtend om 9 uur.',
+          'Ze verschijnt <b>meteen</b>, ook als dat midden in de nacht is.',
           'Tot dan staat bovenaan het scherm: "Heuvelstad: na het eerste monument".',
         ],
       },
@@ -90,9 +90,10 @@ export const UPDATES = [
         ul: [
           'Verplaats je een relikwie, dan hoort <b>iedereen</b>: "Een relikwie wordt verplaatst." Niemand weet van wie, of waarheen.',
           'Ze vertrekt pas <b>4 uur</b> na je beslissing (nu is dat 2 uur). Tot dan ligt ze nog in je stad en kan ze gestolen worden.',
-          'Bedenk je je, dan kan je het afblazen. Dat wordt niet gemeld.',
+          'Eens aangekondigd, kan je het <b>niet meer afblazen</b>: de relikwie vertrekt na 4 uur, wat er ook gebeurt.',
           'Is ze aangekomen, dan kan ze na <b>24 uur</b> weer verplaatst worden (nu is dat 48 uur).',
-          'Ook een gestolen of in de heuvelstad verdiende relikwie reist in het geheim naar haar monument. De Heraut meldt enkel dát er een gestolen werd, niet door wie.',
+          'Ook een gestolen of in de heuvelstad verdiende relikwie reist in het geheim naar haar monument.',
+          'Wordt er een relikwie <b>gestolen</b>, dan meldt de Heraut welke <b>clan</b> ze stal, maar niet bij wie of waarheen ze gaat.',
         ],
       },
       {
