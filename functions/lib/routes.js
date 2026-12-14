@@ -4,6 +4,7 @@ import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
+import { PLAY_GAP, parseStats } from './stats.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
@@ -71,7 +72,14 @@ export async function handle(context) {
       ctx.player = await getSessionPlayer(db, request, now);
       if (!ctx.player) throw new GameError('Je bent niet aangemeld.', 401);
       if (ctx.player.last_seen < now - 60000) {
-        await db.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(now, ctx.player.id).run();
+        // speeltijd (seizoensoverzicht) in dezelfde query: de tijd sinds de vorige keer telt mee als die kort was (de browser
+        // peilt elke 20 s, enkel als het spel zichtbaar is) en je niet al even niets deed (idle=1); een pauze telt niet
+        const gap = now - ctx.player.last_seen;
+        const play = ctx.world && !ctx.world.ended_at && gap <= PLAY_GAP && url.searchParams.get('idle') !== '1' ? gap : 0;
+        if (play) {
+          await db.prepare("UPDATE players SET last_seen = ?, stats = json_set(stats, '$.play', IFNULL(json_extract(stats, '$.play'), 0) + ?) WHERE id = ?")
+            .bind(now, play, ctx.player.id).run();
+        } else await db.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(now, ctx.player.id).run();
       }
     }
     // Draait de cron-worker (elke minuut, world.cron_at), dan doet die de bots, de meldingen, de vazallen en de meeste
@@ -400,14 +408,17 @@ route('POST', '/clan/kick', { auth: true, process: false }, async ({ db, world, 
 
 route('GET', '/leaderboard', { auth: true }, async ({ db, world, now }) => {
   const rows = (await db.prepare(
-    'SELECT t.id, t.state, t.name AS town, p.id AS pid, p.name, p.team_id, p.kill_pts, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
+    'SELECT t.id, t.state, t.name AS town, p.id AS pid, p.name, p.team_id, p.kill_pts, p.bot, p.stats FROM towns t JOIN players p ON p.id = t.player_id',
   ).all()).results;
   const teams = (await db.prepare('SELECT id, name, color FROM teams').all()).results;
   const vrows = (await db.prepare('SELECT player_id, lord_player FROM vassals').all()).results;
   const players = rows.map((r) => {
     const s = settleBuilds(JSON.parse(r.state), now); // zie /map: geen volledige advance() per stad
     const build = townScore(s);
-    return { id: r.pid, name: r.name, town: r.town, teamId: r.team_id, build, kills: r.kill_pts, score: build + r.kill_pts, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null };
+    const p = { id: r.pid, name: r.name, town: r.town, teamId: r.team_id, build, kills: r.kill_pts, score: build + r.kill_pts, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null };
+    // het seizoensoverzicht (speeltijd, aanvallen, verliezen, buit, ...) pas als het spel gedaan is
+    if (world.ended_at) p.stats = parseStats(r.stats);
+    return p;
   });
   // heren krijgen een deel van de punten van hun vazallen
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -425,7 +436,11 @@ route('GET', '/leaderboard', { auth: true }, async ({ db, world, now }) => {
     score: players.filter((p) => p.teamId === tm.id).reduce((a, p) => a + p.score, 0),
     members: players.filter((p) => p.teamId === tm.id).map((p) => p.name),
   })).sort((a, b) => b.score - a.score);
-  return json({ players, teams: teamScores, phase: phaseOf(world, now), hill: await hillBoard(db, world, now) });
+  // seizoensoverzicht: fightsFrom / playFrom = vanaf wanneer gevechten en speeltijd geteld zijn, als dat na de start was
+  // (de wereld van december 2026 kreeg de tellers pas onderweg, zie migratie 0023); null = het hele seizoen
+  const after = (v) => (v && v > world.start_at ? v : null);
+  const season = world.ended_at ? { fightsFrom: after(world.stats_from), playFrom: after(world.play_from), end: world.ended_at } : null;
+  return json({ players, teams: teamScores, phase: phaseOf(world, now), hill: await hillBoard(db, world, now), season });
 });
 
 // ---------- acties in de eigen stad ----------

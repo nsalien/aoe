@@ -197,6 +197,7 @@ test('roverskamp: verslagen = weg, de hele schat gaat mee, elders een nieuw kamp
   assert.equal(fresh.level, 2);
   assert.ok(fresh.x !== camp.x || fresh.y !== camp.y);
   assert.ok(Math.abs(JSON.parse(fresh.state).born - arrive) < 5000, 'vers: begint nu te groeien');
+  assert.equal(JSON.parse(one("SELECT stats FROM players WHERE name = 'Anna'").stats).camps, 1, 'seizoensoverzicht: een roverskamp verslagen');
 
   // de hele schat (x3 na 4 dagen) + krijgsbuit gaat mee, ook al dragen de ridders veel minder
   const rep = JSON.parse(one("SELECT data FROM reports WHERE kind = 'attack' AND player_id = (SELECT id FROM players WHERE name = 'Anna') ORDER BY id DESC LIMIT 1").data);
