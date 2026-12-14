@@ -2572,17 +2572,18 @@ export function helpHtml(w, peaceEnd) {
     <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen: allemaal of enkel de soorten en aantallen die je kiest.</li>
     <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
     <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad.</li>
-    <li>${sr.firstOnMonument ? `De <b>eerste heuvelstad</b> verschijnt zodra een speler het <b>eerste monument</b> van de wereld heeft gebouwd (computerspelers tellen niet; 's nachts pas om ${HILL.hours[0]} uur): een race naar het monument, want enkel wie er een heeft, kan een relikwie bewaren. Daarna verschijnen` : 'Er verschijnen'} <b>${sr.perWeek} heuvelsteden per week</b>, elk op een willekeurig moment overdag (tussen ${HILL.hours[0]} en ${HILL.hours[1]} uur) en eender waar op de kaart,
+    <li>${sr.firstOnMonument ? `De <b>eerste heuvelstad</b> verschijnt zodra een speler het <b>eerste monument</b> van de wereld heeft gebouwd (computerspelers tellen niet; meteen, ook 's nachts): een race naar het monument, want enkel wie er een heeft, kan een relikwie bewaren. Daarna verschijnen` : 'Er verschijnen'} <b>${sr.perWeek} heuvelsteden per week</b>, elk op een willekeurig moment overdag (tussen ${HILL.hours[0]} en ${HILL.hours[1]} uur) en eender waar op de kaart,
       maar telkens in de andere helft (links of rechts) dan de vorige. Staat de vorige er nog, dan komt de nieuwe kort nadat die verdween.</li>
     <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument; heeft niemand er een, dan gaat ze verloren.</li>
     ${sr.hiddenRelics ? `<li><b>Relikwieën zijn verborgen.</b> Enkel je eigen clan ziet op de kaart waar haar relikwieën liggen. Val je een stad aan of verken je ze (ook als je verliest),
       dan zie je of er een relikwie ligt, en vanaf dan ziet je hele clan daar een glinstering met een vraagteken. Wordt de relikwie intussen verplaatst, dan blijf je ze
       daar zien tot je die stad opnieuw aanvalt of verkent. Zo kan je elkaar om de tuin leiden. De ranglijst toont wel hoeveel relikwieën elke clan heeft.</li>
     <li>Verplaatsen kan naar een clanlid met een monument: iedereen hoort <b>${hrsTxt(sr.relicPrepMs)} vooraf</b> dat er een relikwie verplaatst wordt, maar niet wie of waarheen
-      (annuleren hoort niemand). Een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft daar eerst
-      <b>${hrsTxt(sr.relicStayMs)}</b> voor ze opnieuw verplaatst kan worden. Wie een relikwie heeft, wisselt niet van clan.</li>`
+      ${sr.relicCancel ? '(annuleren hoort niemand)' : '(afblazen kan dan niet meer)'}. Een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft daar eerst
+      <b>${hrsTxt(sr.relicStayMs)}</b> voor ze opnieuw verplaatst kan worden. Bij een diefstal hoort iedereen welke clan ze stal, maar niet bij wie of waarheen.
+      Wie een relikwie heeft, wisselt niet van clan.</li>`
     : `<li>Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), niet hoeveel. Verplaatsen kan naar een clanlid met een monument: dat wordt
-      ${hrsTxt(sr.relicPrepMs)} vooraf aan iedereen aangekondigd. Een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft daar eerst
+      ${hrsTxt(sr.relicPrepMs)} vooraf aan iedereen aangekondigd${sr.relicCancel ? '' : ' (afblazen kan dan niet meer)'}. Een relikwie die in een monument aankomt (verdiend, verplaatst of gestolen), blijft daar eerst
       <b>${hrsTxt(sr.relicStayMs)}</b> voor ze opnieuw verplaatst kan worden. Wie een relikwie heeft, wisselt niet van clan.</li>`}
     <li>Win je een <b>aanval</b> op een stad en heb je zelf een monument, dan neem je al haar relikwieën mee, ook als er nog gewonde verdedigers overblijven.</li>
     <li>Een vazal kan de heuvelstad niet aanvallen of versterken. Wordt de koning vazal, dan trekt alles weg en staat de stad leeg: wie er eerst aankomt, wordt koning zonder slag.</li>
@@ -2840,7 +2841,7 @@ export function hillPanelHtml(app, h) {
     <li>Elke clan spaart tijd. Hield je clan de stad in totaal <b>${HILL.holdMs / 3600000} uur</b> (ook in stukken), dan verdient ze een <b>relikwie</b> en verdwijnt de stad.
       Er komen er ${rulesOf(app).perWeek} per week, op een willekeurig moment, telkens in de andere helft van de kaart.</li>
     <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument. Heeft niemand er een, dan gaat ze verloren.</li>
-    <li>Wie een <b>aanval</b> op een stad wint, neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het ${hrsTxt(rulesOf(app).relicPrepMs)} vooraf,
+    <li>Wie een <b>aanval</b> op een stad wint, neemt haar relikwieën mee, als hij zelf een monument heeft. Verplaatsen naar een clanlid kan, maar iedereen hoort het ${hrsTxt(rulesOf(app).relicPrepMs)} vooraf${rulesOf(app).relicCancel ? '' : ' (en je kan het niet meer afblazen)'},
       en een relikwie blijft eerst ${hrsTxt(rulesOf(app).relicStayMs)} in het monument waar ze aankwam.</li>
     ${rulesOf(app).hiddenRelics ? `<li><b>Relikwieën zijn verborgen</b>: enkel je eigen clan ziet waar ze liggen. Een andere clan ziet een relikwie pas als ze je stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt of verkent.</li>` : ''}
     <li>Een clan met <b>${HILL.relics} relikwieën</b> wint het spel. Een vazal doet niet mee; wordt de koning vazal, dan staat de stad leeg.</li></ul></details>`;
@@ -2871,7 +2872,7 @@ export function relicCardHtml(app, inMonument = false) {
     if (!mates.length) html += '<p class="small muted" style="margin:0">Verplaatsen kan naar een clanlid met een monument (nu heeft niemand er een).</p>';
     else if (free.length) {
       html += `<div class="row small"><select id="relicTo">${mates.map((t) => `<option value="${t.playerId}">${esc(t.player)} (${esc(t.name)})</option>`).join('')}</select>
-        <button class="btn small" data-action="relicMove">${icon('relic')} Verplaatsen</button></div><p class="small muted" style="margin:4px 0 0">Vertrekt pas na ${hrsTxt(rules.relicPrepMs)}, en iedereen krijgt er een melding van${rules.hiddenRelics ? ' (niet van wie of waarheen; annuleren hoort niemand)' : ''}. In het nieuwe monument blijft ze eerst ${stay}.</p>`;
+        <button class="btn small" data-action="relicMove">${icon('relic')} Verplaatsen</button></div><p class="small muted" style="margin:4px 0 0">Vertrekt pas na ${hrsTxt(rules.relicPrepMs)}, en iedereen krijgt er een melding van${rules.hiddenRelics ? ` (niet van wie of waarheen${rules.relicCancel ? '; annuleren hoort niemand' : ''})` : ''}.${rules.relicCancel ? '' : ' Afblazen kan daarna niet meer.'} In het nieuwe monument blijft ze eerst ${stay}.</p>`;
     }
     if (mates.length && wait.length) {
       html += `<p class="small">${icon('hourglass')} ${free.length ? `${wait.length > 1 ? `${wait.length} andere relikwieën kwamen` : 'Een andere relikwie kwam'}` : `${wait.length > 1 ? 'Je relikwieën kwamen' : 'Je relikwie kwam'}`} pas aan:
@@ -2881,7 +2882,7 @@ export function relicCardHtml(app, inMonument = false) {
   for (const r of list) {
     if (r.status === 'prep' && r.here) {
       const to = mates.find((t) => t.playerId === r.toPlayer);
-      html += `<p class="small">${icon('hourglass')} Een relikwie vertrekt over <b>${timer(r.until)}</b> naar ${to ? esc(to.player) : 'een clanlid'}. <button class="btn small" data-action="relicCancel" data-id="${r.id}">Annuleren</button></p>`;
+      html += `<p class="small">${icon('hourglass')} Een relikwie vertrekt over <b>${timer(r.until)}</b> naar ${to ? esc(to.player) : 'een clanlid'}.${rules.relicCancel ? ` <button class="btn small" data-action="relicCancel" data-id="${r.id}">Annuleren</button>` : ''}</p>`;
     } else if (r.status === 'choose') {
       html += `<div class="clan-ask"><p class="small" style="margin:0 0 4px"><b>Je clan verdiende een relikwie!</b> Je hebt zelf geen monument: kies wie ze krijgt (nog ${timer(r.until)}, daarna gaat ze naar het grootste monument).</p>
         <div class="actions wrapbtns">${mates.map((t) => `<button class="btn small primary" data-action="relicChoose" data-id="${r.id}" data-to="${t.playerId}">${esc(t.player)} (monument ${t.monument})</button>`).join('') || '<span class="small req">Niemand van je clan heeft een monument.</span>'}</div></div>`;

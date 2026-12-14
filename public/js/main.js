@@ -1853,7 +1853,7 @@ const actions = {
     const name = sel.options[sel.selectedIndex].text;
     const rules = UI.rulesOf(app);
     const prep = `${rules.relicPrepMs / 3600000} uur`;
-    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over ${prep}, en iedereen krijgt er nu een melding van${rules.hiddenRelics ? ' (niet van wie of waarheen)' : ''}. Daarna blijft ze eerst ${rules.relicStayMs / 3600000} uur in het monument van ${name.replace(/ \(.*$/, '')}.`)) return;
+    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over ${prep}, en iedereen krijgt er nu een melding van${rules.hiddenRelics ? ' (niet van wie of waarheen)' : ''}.${rules.relicCancel ? '' : ' Afblazen kan daarna niet meer.'} Daarna blijft ze eerst ${rules.relicStayMs / 3600000} uur in het monument van ${name.replace(/ \(.*$/, '')}.`)) return;
     el.disabled = true;
     try { await post('/relic/move', { to: Number(sel.value) }); toast(`Over ${prep} vertrekt de relikwie.`, 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
   },

@@ -356,7 +356,7 @@ async function arriveTrade(db, world, m, t) {
 
 async function participants(db, m) {
   const attacker = await db.prepare(
-    'SELECT p.id, p.name, p.team_id, p.bot, tm.color, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
+    'SELECT p.id, p.name, p.team_id, p.bot, tm.color, tm.name AS tname, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
   ).bind(m.from_town, m.player_id).first();
   const as = attacker ? JSON.parse(attacker.state) : null;
   return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0, civ: (as && as.civ) || null };

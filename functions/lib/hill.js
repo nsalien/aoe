@@ -17,10 +17,12 @@
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
 // - Seizoen 2 (seasonRules(world), world.opts): de eerste heuvelstad verschijnt zodra de eerste echte speler een monument heeft
-//   (firstMonumentAt), daarna 3 per week; verplaatsen = 4 uur aangekondigd, daarna 24 uur blijven.
+//   (firstMonumentAt; meteen, ook 's nachts), daarna 3 per week; verplaatsen = 4 uur aangekondigd (niet af te blazen),
+//   daarna 24 uur blijven.
 //   Met 'Relikwieën verborgen' (hiddenRelics) ziet enkel de eigen clan waar haar relikwieën liggen; een andere clan ziet een
 //   relikwie pas na een aanval of verkenning van die stad (relic_intel, noteRelicIntel) en blijft ze daar zien tot ze die stad
-//   opnieuw aanvalt of verkent. Verplaatsen wordt aangekondigd zonder wie of waarheen; wie steelt, zegt de heraut niet.
+//   opnieuw aanvalt of verkent. Verplaatsen wordt aangekondigd zonder wie of waarheen; bij een diefstal noemt de heraut enkel
+//   de clan van de dief (niet wie bestolen werd of waarheen).
 import {
   HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration, seasonRules,
 } from '../../public/shared/rules.js';
@@ -441,24 +443,16 @@ export async function firstMonumentAt(db) {
   return r && r.at != null ? { at: Number(r.at), name: r.name } : null;
 }
 
-// Het eerste monument is klaar op tijdstip at: de eerste heuvelstad verschijnt meteen, maar niet 's nachts (iedereen krijgt
-// een melding met geluid): dan om HILL.hours[0] uur 's morgens.
-export function firstHillAt(at) {
-  const w = dayWindows(at, at + 3 * DAY)[0];
-  return w ? w[0] : at;
-}
-
-// Wacht de eerste heuvelstad nog op het eerste monument? Kijk of er intussen een is en zet dan world.hill_next.
-// (de cron kijkt elke minuut, dus 'nu' is op een minuut na het moment dat het monument klaar was)
+// Wacht de eerste heuvelstad nog op het eerste monument? Kijk of er intussen een is: dan verschijnt ze meteen, ook 's nachts
+// (gevraagd 14/12). De cron kijkt elke minuut, dus 'nu' is op een minuut na het moment dat het monument klaar was.
 async function waitForMonument(db, world, now) {
   const first = await firstMonumentAt(db);
   if (!first || first.at > now) return 0;
-  const next = firstHillAt(now);
+  const next = now;
   const r = await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1 AND hill_next = 0').bind(next).run();
   if (!r.meta.changes) return ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || 0;
   world.hill_next = next;
-  await herald(db, now, 'monument', `${first.name} bouwde het eerste monument van de wereld! `
-    + (next <= now ? 'De eerste heuvelstad verschijnt nu.' : `De eerste heuvelstad verschijnt om ${HILL.hours[0]} uur 's morgens.`), false);
+  await herald(db, now, 'monument', `${first.name} bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt nu.`, false);
   return next;
 }
 
@@ -923,8 +917,10 @@ export async function stealRelics(db, world, m, attacker, defTown, t) {
   ).bind(m.id, m.player_id, defTown.id).run();
   const n = r.meta.changes || 0;
   if (n) {
-    // verborgen: wie steelt (en waar de relikwie heen gaat) zegt de heraut niet
-    await herald(db, t, 'steal', seasonRules(world).hiddenRelics ? 'Een relikwie is gestolen! Een leger draagt ze weg naar een monument.'
+    // verborgen: de heraut noemt enkel de clan van de dief, niet wie bestolen werd of waar de relikwie heen gaat
+    const what = n > 1 ? `${n} relikwieën` : 'een relikwie';
+    await herald(db, t, 'steal', seasonRules(world).hiddenRelics
+      ? `${(attacker && attacker.tname) || 'Een clan'} heeft ${what} gestolen! Een leger draagt ze weg naar een monument van de clan.`
       : `${attacker ? attacker.name : 'Iemand'} versloeg ${defTown.name} en neemt de relikwieën mee naar zijn monument!`, true);
   }
   return { n };
@@ -968,6 +964,7 @@ export async function moveRelic(db, world, player, toPlayer, now) {
 
 // een aangekondigde verplaatsing toch niet doen (verborgen relikwieën: zonder heraut, zodat een aankondiging ook een list kan zijn)
 export async function cancelRelic(db, world, player, id, now) {
+  if (!seasonRules(world).relicCancel) throw new GameError('Een aangekondigde verplaatsing kan je niet meer afblazen.');
   const me = await playerRow(db, player.id);
   const r = await db.prepare("UPDATE relics SET status = 'stored', to_player = NULL, to_town = NULL, until = NULL WHERE id = ? AND town_id = ? AND status = 'prep'")
     .bind(id, me.town).run();
