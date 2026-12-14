@@ -852,8 +852,8 @@ export const HILL = {
   level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
   names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
   // Seizoen 2 (elke wereld die na 14/12/2026 via /admin.html gemaakt wordt): de eerste heuvelstad verschijnt zodra de eerste
-  // (echte) speler een monument heeft, daarna 3 per week; verplaatsen van een relikwie: 4 uur aangekondigd, en daarna kan ze
-  // al na 24 uur weer verder. Zie seasonRules() hieronder.
+  // (echte) speler een monument heeft (meteen, ook 's nachts), daarna 3 per week; verplaatsen van een relikwie: 4 uur
+  // aangekondigd (en dan niet meer af te blazen), en daarna kan ze al na 24 uur weer verder. Zie seasonRules() hieronder.
   season2: { perWeek: 3, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000 },
 };
 
@@ -876,6 +876,7 @@ export function seasonRules(w) {
     relicPrepMs: s2 ? s2.relicPrepMs : HILL.relicPrepMs,
     relicStayMs: s2 ? s2.relicStayMs : HILL.relicStayMs,
     firstOnMonument: !!s2, // de eerste heuvelstad wacht op het eerste monument (in plaats van HILL.kickoff / HILL.firstMs)
+    relicCancel: !s2, // een aangekondigde verplaatsing afblazen (seizoen 2: niet meer)
   };
 }
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af
