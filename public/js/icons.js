@@ -62,6 +62,10 @@ const P = {
     <path d="M7 10.5c0-2.8 2.2-5 5-5s5 2.2 5 5v1H7z" fill="#f2c230" ${S}/><path d="M5.5 11.5h13v7.5h-13z" fill="#d9a43a" ${S}/>
     <path d="M4.5 19h15v2.2h-15z" fill="#b07d2a" ${S}/><path d="M12 12.6v5.2M9.6 14.6h4.8" stroke="${O}" stroke-width="1.5" stroke-linecap="round"/>
     <circle cx="12" cy="8.4" r="1.3" fill="#c0392b" stroke="${O}" stroke-width=".8"/>`,
+  // dolk (verraad: een dolk in de rug)
+  dagger: `<path d="M20 4l-1.15 2.85-7 7-1.7-1.7 7-7z" fill="#e1e5ea" ${S}/><path d="M18 6l-6.5 6.5" stroke="#a9b1bb" stroke-width="0.8"/>`
+    + `<path d="M8 11l5 5" stroke="${O}" stroke-width="3.2" stroke-linecap="round"/><path d="M8 11l5 5" stroke="#d9a43a" stroke-width="1.6" stroke-linecap="round"/>`
+    + `<path d="M10 14l-4.5 4.5" stroke="${O}" stroke-width="3" stroke-linecap="round"/><path d="M10 14l-4.5 4.5" stroke="#8b5a2b" stroke-width="1.5" stroke-linecap="round"/><circle cx="4.6" cy="19.4" r="1.5" fill="#d9a43a" ${S}/>`,
   star: `<path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#f2c230" ${S}/>`,
   clock: `<circle cx="12" cy="12" r="9" fill="#fff6e0" ${S}/><path d="M12 6.5V12l3.8 2.2" stroke="${O}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
   tent: `<path d="M2 20L12 4l10 16z" fill="#a0402a" ${S}/><path d="M12 4l-3 16h6z" fill="#3b2612"/><path d="M12 4l4 16" stroke="#c2604a" stroke-width="1"/>`,
