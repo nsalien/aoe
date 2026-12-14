@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 51,
+    at: '2026-12-14T11:45:00+01:00',
+    tag: 'Seizoen',
+    icon: 'scroll',
+    title: 'Seizoensoverzicht: wie was de grootste plunderaar?',
+    intro: 'Zodra een clan 4 relikwieën heeft en het seizoen gedaan is, krijg je een <b>seizoensoverzicht</b>: per statistiek een ranglijst '
+      + 'met een podium, en de nummer 1 krijgt een <b>eretitel</b>. Tot dan blijft alles geheim.',
+    body: [
+      {
+        h: 'Wat wordt er bijgehouden?', icon: 'trophy',
+        ul: [
+          'Meeste <b>speeltijd</b> (De Onvermoeibare).',
+          'Meeste <b>aanvallen gedaan</b> (De Oorlogszuchtige) en <b>binnengekregen</b> (Het Mikpunt).',
+          'Meeste <b>leger kwijtgeraakt</b> (De Grafdelver) en <b>verslagen</b> (De Slachter).',
+          'Meeste <b>buit gestolen</b> (De Plunderaar) en <b>verloren</b> (De Melkkoe).',
+          'En ook: aanvallen gewonnen en afgeslagen, roverskampen verslagen, de hoogste eindscore, vazallen, gestolen relikwieën … '
+            + 'en wie het vaakst zijn eigen clan verraadde.',
+        ],
+      },
+      {
+        h: 'Hoe wordt er geteld?', icon: 'scroll',
+        ul: [
+          'Een aanval = een aanval op de stad van een speler (of computerspeler) of op de heuvelstad. Roverskampen tellen apart.',
+          'Hielp je een bondgenoot verdedigen, dan tellen jouw verliezen en jouw deel van de verslagen vijanden bij jou.',
+          'Speeltijd telt enkel terwijl het spel open staat en je ook echt iets doet: een tabblad dat urenlang openstaat zonder dat je iets aanraakt, telt niet.',
+          'De gevechten van de <b>laatste 14 dagen</b> zijn er al bij geteld (uit de rapporten). De speeltijd telt vanaf vandaag.',
+        ],
+      },
+      {
+        h: 'Waar vind je het?', icon: 'flag',
+        p: 'In het eindscherm als het spel gedaan is, en daarna via de knop <b>Seizoensoverzicht</b> in de ranglijst. '
+          + 'Je kiest of je enkel de spelers ziet of ook de computerspelers.',
+      },
+    ],
+  },
+  {
     id: 50,
     at: '2026-12-14T11:00:00+01:00',
     tag: 'Grafisch',
