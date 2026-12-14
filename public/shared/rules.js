@@ -851,6 +851,32 @@ export const HILL = {
   garrison: { spear: 95, sword: 80, archer: 120, knight: 30, rider: 20, priest: 5 },
   level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
   names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
+  // Seizoen 2 (elke wereld die na 14/12/2026 via /admin.html gemaakt wordt): de eerste heuvelstad verschijnt zodra de eerste
+  // (echte) speler een monument heeft, daarna 3 per week; verplaatsen van een relikwie: 4 uur aangekondigd, en daarna kan ze
+  // al na 24 uur weer verder. Zie seasonRules() hieronder.
+  season2: { perWeek: 3, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000 },
 };
+
+// Regels die per seizoen (wereld) verschillen. world.opts (JSON, migratie 0024) bewaart ze: { v, hiddenRelics }.
+// v = versie van de regels: zonder v (de wereld van december 2026) gelden de oude regels van HILL; v >= 2 = HILL.season2.
+// hiddenRelics = 'Relikwieën verborgen' (keuze bij het maken van de wereld): een vijandelijke clan ziet een relikwie pas als
+// ze de stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt (relic_intel). Werkt ook in de browser
+// (worldInfo stuurt het resultaat mee als world.rules; opts mag dus ook al een object zijn).
+export const SEASON_V = 2;
+export function seasonRules(w) {
+  if (w && w.rules && typeof w.rules === 'object') return w.rules; // de wereld zoals de browser ze krijgt
+  let o = (w && w.opts) || {};
+  if (typeof o === 'string') { try { o = JSON.parse(o) || {}; } catch { o = {}; } }
+  const v = Number(o.v) || 1;
+  const s2 = v >= 2 ? HILL.season2 : null;
+  return {
+    v,
+    hiddenRelics: !!o.hiddenRelics,
+    perWeek: s2 ? s2.perWeek : HILL.perWeek,
+    relicPrepMs: s2 ? s2.relicPrepMs : HILL.relicPrepMs,
+    relicStayMs: s2 ? s2.relicStayMs : HILL.relicStayMs,
+    firstOnMonument: !!s2, // de eerste heuvelstad wacht op het eerste monument (in plaats van HILL.kickoff / HILL.firstMs)
+  };
+}
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af
 export const HILL_TECH = Object.fromEntries(Object.keys(TECHS).map((k) => [k, 1]));

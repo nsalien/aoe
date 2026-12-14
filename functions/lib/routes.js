@@ -9,6 +9,7 @@ import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanI
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
   hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
+  hillFirstAt,
 } from './hill.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, sessionCookie, clearCookie, getSessionPlayer,
@@ -29,6 +30,7 @@ import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
+  seasonRules, SEASON_V,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -123,6 +125,8 @@ function worldInfo(w, now) {
   return {
     ...times, phase: phaseOf(w, now), speed: w.speed, teamSize: w.team_size, size: w.size, seed: w.seed,
     needsCode: !!w.join_code,
+    // regels van dit seizoen (heuvelsteden per week, relikwieën verborgen, wachttijden bij verplaatsen)
+    rules: seasonRules(w),
     ended: w.ended_at ? { at: w.ended_at, teamId: w.winner_team, name: w.winner_name } : null,
   };
 }
@@ -299,7 +303,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const myHill = hillRow ? { id: hillRow.id, name: hillRow.name, x: hillRow.x, y: hillRow.y, units: JSON.parse(hillRow.units) } : null;
   const relics = (await playerRelics(db, player.id)).map((r) => ({
     id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id,
-    freeAt: r.status === 'stored' && r.stored_at ? r.stored_at + HILL.relicStayMs : null, // vanaf dan mag ze weer verplaatst worden
+    freeAt: r.status === 'stored' && r.stored_at ? r.stored_at + seasonRules(world).relicStayMs : null, // vanaf dan mag ze weer verplaatst worden
   }));
   // de heuvelstad in het kort (balk bovenaan): wie houdt ze, hoe lang nog; of wanneer de volgende verschijnt
   const hs = await db.prepare(
@@ -309,7 +313,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const hill = hs && hs.id
     ? { id: hs.id, name: hs.name, x: hs.x, y: hs.y, bot: !!hs.bot, king: hs.king || null, team: hs.team || null, color: hs.color || null, teamId: hs.holder_team || null,
       endAt: hillEndAt({ holder_team: hs.holder_team, held_since: hs.held_since, times: JSON.parse(hs.times || '{}') }) }
-    : world.ended_at ? null : { next: world.hill_next || (world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs) };
+    : world.ended_at ? null : { next: hillFirstAt(world), monument: !world.hill_next && seasonRules(world).firstOnMonument };
   let away = 0;
   for (const m of marches) if (m.own && m.units) away += unitsPop(m.units);
   for (const s of mySupport) away += unitsPop(s.units);
@@ -815,7 +819,7 @@ route('POST', '/hill/recall', { auth: true, active: true }, async (ctx) => {
   return json(await recallHill(ctx.db, ctx.world, ctx.player.id, ctx.now, want));
 });
 
-// een relikwie (uit je monument) verplaatsen naar een clanlid met een monument: vertrekt na 2 uur, iedereen krijgt een melding
+// een relikwie (uit je monument) verplaatsen naar een clanlid met een monument: vertrekt na 2 uur (nieuw seizoen: 4 uur, seasonRules), iedereen krijgt een melding
 route('POST', '/relic/move', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   return json({ ok: true, ...(await moveRelic(ctx.db, ctx.world, ctx.player, int(body.to), ctx.now)) });
@@ -823,7 +827,7 @@ route('POST', '/relic/move', { auth: true, active: true }, async (ctx) => {
 
 route('POST', '/relic/cancel', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  return json(await cancelRelic(ctx.db, ctx.player, int(body.id), ctx.now));
+  return json(await cancelRelic(ctx.db, ctx.world, ctx.player, int(body.id), ctx.now));
 });
 
 // de koning zonder eigen monument kiest het clanlid dat de relikwie krijgt
@@ -1100,12 +1104,15 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   const terrain = generateTerrain(seed, size);
   const camps = generateCamps(seed, size, terrain, CAMP_EXTRA);
   const stmts = ['world', 'teams', 'players', 'sessions', 'towns', 'camps', 'marches', 'support', 'reports', 'messages', 'battles', 'push_subs', 'vassals', 'replays', 'clan_invites', 'dms',
-    'hills', 'hill_troops', 'relics', 'hill_log']
+    'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
-  // een nieuwe wereld: de eerste heuvelstad na HILL.firstMs (HILL.kickoff gold enkel voor de wereld die er al was)
-  stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level, hill_next) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level, w.start_at + HILL.firstMs));
+  // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt zodra de eerste
+  // speler een monument heeft (hill_next = 0 tot dan, zie hillTick), daarna 3 per week. 'Relikwieën verborgen' kiest de beheerder.
+  const opts = { v: SEASON_V, hiddenRelics: body.hiddenRelics === true || body.hiddenRelics === 1 || body.hiddenRelics === '1' };
+  stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level, hill_next, opts) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level,
+      seasonRules({ opts }).firstOnMonument ? 0 : w.start_at + HILL.firstMs, JSON.stringify(opts)));
   for (const c of camps) {
     stmts.push(db.prepare('INSERT INTO camps (x, y, level, state) VALUES (?, ?, ?, ?)')
       .bind(c.x, c.y, c.level, JSON.stringify(freshCampState(Math.max(now, w.start_at)))));
@@ -1113,7 +1120,7 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   await db.batch(stmts);
   // de computerspelers meteen aanmaken (ze halen de tijd sinds de start zelf in)
   await ensureBots(db, await getWorld(db), now, 5);
-  return json({ ok: true, seed, camps: camps.length });
+  return json({ ok: true, seed, camps: camps.length, rules: seasonRules({ opts }) });
 });
 
 route('POST', '/admin/update', { admin: true }, async ({ db, request, now }) => {
