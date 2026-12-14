@@ -1626,6 +1626,21 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       de lopende wereld kan nog annuleren), "Bij diefstal wel zeggen welke clan het gestolen heeft" (heraut: "<clan> heeft een relikwie
       gestolen! …"). Nieuwsartikels 52 en 53 aangepast. Tests: 4 nieuwe in `tests/hill.test.js`. Nieuwsartikels nr. 52 (verborgen relikwieën)
       en nr. 53 (eerste heuvelstad na het eerste monument, 3 per week).
+126. **Rapporten delen met je clan** (gevraagd 14/12: "Geef mogelijkheid om rapporteren te delen met je clan").
+    - Onder elk rapport (`shareRowHtml` in `ui.js`): opmerking (mag leeg, max. 200 tekens) + 'Delen'; daarna 'Gedeeld in de clanchat'
+      met een knop naar de chat. `POST /report/share` {id, note}: enkel je eigen rapport, één keer per clan (`reports.shared` = team_id,
+      opgeëist met een UPDATE; na een clanwissel kan het opnieuw met de nieuwe clan).
+    - Een **kopie** hangt aan het chatbericht (`messages.report`, migratie `0025`: `{ rid, kind, title, res, at, note, data }`), dus ze
+      verdwijnt mee met oude chatberichten en blijft bij de clan, ook als het rapport zelf opgeruimd werd of wie deelde van clan wisselt.
+      Tekst van het bericht = 'Rapport: <titel> · <opmerking>' (voor de voorvertoning en de gsm-melding, die gewoon werken via `postChat`).
+    - `GET /chat` geeft per gedeeld rapport enkel een kaartje (`rep` via `json_extract`: soort, titel, uitslag `reportResult`, tijd,
+      opmerking), niet de inhoud. Tik = `GET /chat/report?id=<bericht>` (enkel als het bericht in de chat van je huidige clan staat) →
+      venster `shared` (`sharedReportHtml`: wie deelde, opmerking, het rapport zoals de deler het zag, 'Terug naar de clanchat').
+    - **Replay**: `GET /replay?id=&share=<bericht>` laat een clanlid de replay van dat rapport zien (enkel die replay, `sharedReplay`),
+      vanuit de kant van wie deelde (`role` + `by`); het eindscherm spreekt dan over 'de verliezen van <naam>'. Wie zelf in `who` staat,
+      ziet gewoon zijn eigen kant.
+    - Keuzes van Claude: enkel de clanchat (niet de chat voor iedereen of privé); elk soort rapport mag gedeeld worden. Tests in
+      `tests/share.test.js`; nagekeken in de browser (pc, gsm rechtop en liggend). Nieuwsartikel nr. 54.
 
 ## 8. Bekende beperkingen en ideeën
 
