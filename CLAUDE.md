@@ -432,13 +432,13 @@ Daarom:
   ze als `worldInfo().rules`, `UI.rulesOf(app)`), nooit rechtstreeks uit `HILL`: `perWeek`, `relicPrepMs`, `relicStayMs`, `firstOnMonument`,
   `hiddenRelics`. Een wereld zonder `opts` (de lopende van dec. 2026) = v1 = de oude regels. **Seizoen 2** (`HILL.season2`): 3 per week,
   relikwie 4 u aangekondigd (`prep`), daarna 24 u blijven; `hill_next = 0` tot het eerste monument: `hillTick` → `waitForMonument`
-  (`firstMonumentAt`: eerste afgewerkte monument van een echte speler, SQL met `json_each`; `firstHillAt` = meteen of de volgende ochtend
-  om `HILL.hours[0]`; heraut 'monument'); `hillFirstAt(world)` = wat de browser toont (`hs.monument` → 'Heuvelstad: na het eerste monument').
+  (`firstMonumentAt`: eerste afgewerkte monument van een echte speler, SQL met `json_each`; de heuvelstad verschijnt meteen, ook 's nachts;
+  heraut 'monument'); afblazen kan niet (`relicCancel: false`, `cancelRelic` weigert, geen knop); `hillFirstAt(world)` = wat de browser toont (`hs.monument` → 'Heuvelstad: na het eerste monument').
   **Verborgen relikwieën** (`hiddenRelics`): `hillPublic` geeft enkel de relikwieën en tochten van de eigen clan, plus `seen` = wat de clan
   ontdekte (tabel `relic_intel` (team, stad), `noteRelicIntel`/`relicIntel`): een aanval (`attackTown`, ook verloren; rapport `relicSeen`) of
   een geslaagde verkenning (`scoutTown`, rapport `relic`) op een stad van een andere clan schrijft of wist die rij. Het blijft staan tot de
-  clan die stad opnieuw aanvalt/verkent (bewust: verouderde kennis). Herauten zonder naam of bestemming ('Een relikwie wordt verplaatst.',
-  gestolen zonder naam), geen heraut bij afblazen, vertrek of aankomst. Bots kennen enkel wat hun clan ontdekte. Browser: '?' bij de
+  clan die stad opnieuw aanvalt/verkent (bewust: verouderde kennis). Herauten zonder naam of bestemming ('Een relikwie wordt verplaatst.';
+  bij een diefstal enkel de clan van de dief, `participants` geeft `tname`), geen heraut bij vertrek of aankomst. Bots kennen enkel wat hun clan ontdekte. Browser: '?' bij de
   glinstering (`drawRelicGlow`, `relicSeen`), `relicNoteHtml` in het stadspaneel. Ranglijst: aantallen per clan blijven zichtbaar.
 - Roverskampen (wereldkaart, tabel `camps`): `state` = `{ born, hurt?, extra? }` (of `{ dead }` heel even bij het verslaan). Troepen,
   buit en verdediging volgen uit de tijd (`campNow` in `rules.js`, groei per `CAMP`). Verslagen = de hele schat mee, het kamp weg en

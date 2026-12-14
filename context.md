@@ -265,10 +265,11 @@ Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een
 iedereen), maar pas als ze **48 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113, 24 u tot 12/12); stelen = een aanval op de stad **winnen** mét een eigen monument (alles in één keer; overlevende gewonde hoplieten/onsterfelijken tellen niet, zie §7 punt 114). Een vazal doet niet mee; wordt de
 koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
 **Nieuw seizoen** (gevraagd 14/12, zie §7 punt 125; geldt voor elke wereld die via het beheer start, de lopende wereld houdt de regels
-hierboven): de eerste heuvelstad verschijnt pas als de **eerste echte speler een monument** heeft (niveau 1 af; 's nachts = 9u 's morgens),
-daarna **3 per week**; een relikwie verplaatsen = **4 u** aankondiging, daarna **24 u** blijven. Vinkje **Relikwieën verborgen** (standaard
+hierboven): de eerste heuvelstad verschijnt **meteen** als de **eerste echte speler een monument** heeft (niveau 1 af; ook 's nachts),
+daarna **3 per week**; een relikwie verplaatsen = **4 u** aankondiging (niet af te blazen), daarna **24 u** blijven. Vinkje **Relikwieën verborgen** (standaard
 aan): enkel je eigen clan ziet waar haar relikwieën liggen en reizen; andere clans ontdekken een relikwie door een stad aan te vallen of te
-verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming.
+verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming;
+bij een diefstal noemt de heraut enkel de clan van de dief.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
 + 20% van de punten van je vazallen + gevechtspunten.
@@ -1611,16 +1612,19 @@ verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw 
       `HILL.season2`). `/admin/reset` zet `v = 2` en het vinkje 'Relikwieën verborgen' (standaard aan). De lopende wereld (zonder `opts`)
       houdt de oude regels (2 per week, 2 u, 48 u, alles zichtbaar). Beheer toont de regels van de wereld in de statusregel.
     - **Eerste heuvelstad**: `hill_next = 0` bij de start; `hillTick` → `waitForMonument` → `firstMonumentAt` (één SQL-vraag met `json_each`
-      over de steden van echte spelers; een monument in aanbouw telt niet) → `hill_next = firstHillAt(nu)` (atomair, `AND hill_next = 0`) en
-      een heraut "X bouwde het eerste monument van de wereld! …". Daarna `nextHillAt(seed, na, 3)`.
+      over de steden van echte spelers; een monument in aanbouw telt niet) → `hill_next = nu` (atomair, `AND hill_next = 0`; meteen, ook
+      's nachts) en een heraut "X bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt nu.". Daarna `nextHillAt(seed, na, 3)`.
     - **Verborgen**: tabel `relic_intel` (per clan en stad: gezien of niet, wanneer, door wie). Elke aanval (ook verloren) en elke geslaagde
       verkenning op een stad van een andere clan schrijft de rij (relikwie gezien) of wist ze (niets). Gestolen = gewist (ze reist mee).
       `hillPublic` stuurt enkel de eigen relikwieën/tochten + `seen`; kaart: glinstering met '?', stadspaneel `relicNoteHtml`, regels in het
-      rapport. Herauten: 'Een relikwie wordt verplaatst.' (aan iedereen, met melding), gestolen zonder naam, verdiend: wel de clan (de
-      heuvelstad is openbaar) maar niet het monument; geen heraut bij vertrek, aankomst en afblazen. Bots: enkel de kennis van hun clan.
-    - Keuzes van Claude: computerspelers tellen niet voor het eerste monument; 's nachts komt de eerste heuvelstad om 9u; '4 uur' = de
-      aankondiging vóór het vertrek (de reis komt erbij, zoals de 2 u van vroeger); afblazen is stil (bluffen kan); de ranglijst toont nog
-      hoeveel relikwieën elke clan heeft (niet waar). Tests: 4 nieuwe in `tests/hill.test.js`. Nieuwsartikels nr. 52 (verborgen relikwieën)
+      rapport. Herauten: 'Een relikwie wordt verplaatst.' (aan iedereen, met melding), gestolen: enkel de clan van de dief, verdiend: wel
+      de clan (de heuvelstad is openbaar) maar niet het monument; geen heraut bij vertrek en aankomst. Bots: enkel de kennis van hun clan.
+    - Keuzes van Claude: computerspelers tellen niet voor het eerste monument; '4 uur' = de aankondiging vóór het vertrek (de reis komt
+      erbij, zoals de 2 u van vroeger); de ranglijst toont nog hoeveel relikwieën elke clan heeft (niet waar).
+    - Bijgestuurd door de gebruiker (14/12): "heuvelstad komt direct als monument klaar is" (geen wachten tot 9u 's nachts),
+      "Annuleren verplaatsen van relic is niet mogelijk" (seizoen 2: `relicCancel: false`, `cancelRelic` weigert, geen knop Annuleren;
+      de lopende wereld kan nog annuleren), "Bij diefstal wel zeggen welke clan het gestolen heeft" (heraut: "<clan> heeft een relikwie
+      gestolen! …"). Nieuwsartikels 52 en 53 aangepast. Tests: 4 nieuwe in `tests/hill.test.js`. Nieuwsartikels nr. 52 (verborgen relikwieën)
       en nr. 53 (eerste heuvelstad na het eerste monument, 3 per week).
 
 ## 8. Bekende beperkingen en ideeën
