@@ -16,6 +16,8 @@
     label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: #6b5535; }
     pre { white-space: pre-wrap; font-size: 12px; background: rgba(0,0,0,.06); padding: 10px; border-radius: 8px; max-height: 320px; overflow: auto; }
     .note { font-size: 13px; color: #6b5535; }
+    label.check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 4px; font-weight: 400; }
+    label.check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
   </style>
 </head>
 <body>
@@ -45,6 +47,8 @@
       <label>Deelnamecode (optioneel)<input id="r-code" class="field" placeholder="bv. vrienden2026"></label>
       <label>Seed (optioneel)<input id="r-seed" class="field" type="number" placeholder="willekeurig"></label>
     </div>
+    <label class="check"><input id="r-hidden" type="checkbox" checked> <span><b>Relikwieën verborgen</b>: een vijandelijke clan ziet pas waar een relikwie ligt als ze die stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt of verkent (ook als de relikwie al weg is). Een verplaatsing wordt aan iedereen gemeld, maar niet wie of waarheen.</span></label>
+    <p class="note"><b>Regels van het nieuwe seizoen</b> (altijd): de eerste heuvelstad verschijnt zodra de eerste speler een monument heeft gebouwd (computerspelers tellen niet; 's nachts pas om 9 uur), daarna 3 per week op een willekeurig moment. Een relikwie verplaatsen wordt 4 uur vooraf aangekondigd en kan daarna om de 24 uur.</p>
     <p class="note">Snelheid 1 = normaal (bouwtijden van minuten tot uren). Elke speler heeft vrede vanaf zijn start (of de start van het seizoen): zo lang kan niemand hem aanvallen en kan hij zelf geen spelers aanvallen. Om te testen kan je bv. snelheid 50 met 0,1 uur vrede gebruiken. Het seizoen heeft geen vast einde.</p>
     <div class="actions"><button class="btn danger" id="btnReset">Wereld (opnieuw) aanmaken</button></div>
   </div>
@@ -102,7 +106,8 @@ async function status() {
     if (!s.world) { $('#status').textContent = 'Er is nog geen wereld. Maak er hieronder een aan.'; return; }
     const w = s.world;
     $('#status').innerHTML = `<p><b>Fase:</b> ${w.phase} · <b>snelheid</b> ${w.speed} · <b>teams van</b> ${w.team_size} · <b>code</b> ${w.join_code || '—'} · <b>seed</b> ${w.seed} · <b>bots</b> ${w.bots} (${['', 'makkelijk', 'normaal', 'sterk'][w.bot_level] || '?'})</p>
-      <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: geen (wordt later bepaald)</p>
+      <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: een clan met 4 relikwieën wint</p>
+      ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad na het eerste monument, daarna' : 'seizoen van december 2026:'} ${w.rules.perWeek} heuvelsteden per week · relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd, daarna ${w.rules.relicStayMs / 3600000} uur blijven · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b></p>` : ''}
       <p><b>${s.players.length} spelers</b>, ${s.marches} legers onderweg</p>
       <pre>${s.players.map((p) => `${p.team || '?'} — ${p.name.replace(/[<>&]/g, '')}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}`).join('\n') || 'Nog geen spelers.'}</pre>`;
     $('#u-start').value = toLocal(w.startAt);
@@ -112,9 +117,9 @@ $('#btnStatus').onclick = status;
 $('#btnReset').onclick = async () => {
   if (!confirm('Alles wissen en een nieuw seizoen starten?')) return;
   try {
-    const body = { startAt: new Date($('#r-start').value).getTime(), peaceHours: $('#r-prep').value, speed: $('#r-speed').value, teamSize: $('#r-team').value, joinCode: $('#r-code').value, seed: $('#r-seed').value, bots: $('#r-bots').value, botLevel: $('#r-botlevel').value };
+    const body = { startAt: new Date($('#r-start').value).getTime(), peaceHours: $('#r-prep').value, speed: $('#r-speed').value, teamSize: $('#r-team').value, joinCode: $('#r-code').value, seed: $('#r-seed').value, bots: $('#r-bots').value, botLevel: $('#r-botlevel').value, hiddenRelics: $('#r-hidden').checked };
     const r = await call('POST', '/admin/reset', body);
-    alert(`Nieuwe wereld aangemaakt (seed ${r.seed}, ${r.camps} roverskampen).`);
+    alert(`Nieuwe wereld aangemaakt (seed ${r.seed}, ${r.camps} roverskampen). Relikwieën: ${r.rules && r.rules.hiddenRelics ? 'verborgen' : 'zichtbaar'}.`);
     status();
   } catch (e) { alert('Fout: ' + e.message); }
 };

@@ -8,7 +8,7 @@ import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, askHtml, raidReplay } from './battleview.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, HILL } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1851,9 +1851,11 @@ const actions = {
     const sel = $('#relicTo');
     if (!sel || !sel.value) return;
     const name = sel.options[sel.selectedIndex].text;
-    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over 2 uur, en iedereen krijgt er nu een melding van. Daarna blijft ze eerst ${HILL.relicStayMs / 3600000} uur in het monument van ${name.replace(/ \(.*$/, '')}.`)) return;
+    const rules = UI.rulesOf(app);
+    const prep = `${rules.relicPrepMs / 3600000} uur`;
+    if (!confirm(`Een relikwie verplaatsen naar ${name}? Ze vertrekt over ${prep}, en iedereen krijgt er nu een melding van${rules.hiddenRelics ? ' (niet van wie of waarheen)' : ''}. Daarna blijft ze eerst ${rules.relicStayMs / 3600000} uur in het monument van ${name.replace(/ \(.*$/, '')}.`)) return;
     el.disabled = true;
-    try { await post('/relic/move', { to: Number(sel.value) }); toast('Over 2 uur vertrekt de relikwie.', 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
+    try { await post('/relic/move', { to: Number(sel.value) }); toast(`Over ${prep} vertrekt de relikwie.`, 'ok'); await refresh(); renderPanel(); } catch (e) { toast(e.message, 'err'); el.disabled = false; }
   },
   async relicCancel(el) {
     el.disabled = true;

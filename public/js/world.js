@@ -68,6 +68,8 @@ export class WorldView {
     this.hillInfo = data.hill || null;
     this.hill = (data.hill && data.hill.hill) || null;
     this.relicTowns = new Set((data.hill && data.hill.relicTowns) || []);
+    // relikwieën verborgen: steden waar je clan bij een aanval of verkenning een relikwie zag (misschien al verplaatst)
+    this.relicSeen = (data.hill && data.hill.seen) || {};
     this.relicMoves = (data.hill && data.hill.moves) || [];
     this.myTownId = myTownId;
     this.myTeamId = myTeamId;
@@ -542,6 +544,15 @@ export class WorldView {
       this.sparkle(ctx, p.x + Math.cos(a) * r, y0 + Math.sin(a) * r * 0.45, 1.6 + Math.sin(t * 0.006 + i * 2) * 1.1, 0.9);
     }
     this.relicIcon(ctx, p.x, y0 + Math.sin(t * 0.003 + tw.id) * 1.5, 1);
+    // gezien bij een aanval of verkenning (relikwieën verborgen): een vraagteken, want ze kan intussen verplaatst zijn
+    if (this.relicSeen[tw.id]) {
+      ctx.save();
+      ctx.fillStyle = '#4a2f12'; ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p.x + 9, y0 - 7, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff6c8'; ctx.font = 'bold 8px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('?', p.x + 9, y0 - 6.5);
+      ctx.restore();
+    }
   }
 
   sparkle(ctx, x, y, r, a) {
