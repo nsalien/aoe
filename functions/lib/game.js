@@ -7,7 +7,7 @@ import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } f
 import { finishFriendly, expireFriendly, friendlyPresence } from './friendly.js';
 import { tally, shares } from './stats.js';
 import {
-  arriveHill, attackHill, storeCarried, stealRelics, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone,
+  arriveHill, attackHill, storeCarried, stealRelics, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
 } from './hill.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, seasonRules,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -475,6 +475,11 @@ async function attackTown(db, world, m, t, override = null) {
   // (tot 11/12/2026 moesten alle troepen in de stad verslagen zijn: met 2+ taaie eenheden was een relikwie nooit te stelen).
   const won = b.attWins && countUnits(b.attLeft) > 0;
   const relics = won && relicsHere ? await stealRelics(db, world, m, attacker, { id: def.id, name: def.name }, t) : { n: 0 };
+  // Relikwieën verborgen: wie aanvalt, ziet of er een relikwie ligt (ook bij een nederlaag) en zijn clan onthoudt het, tot ze
+  // die stad opnieuw aanvalt of verkent. Nam hij ze mee, dan ligt er niets meer.
+  const hidden = seasonRules(world).hiddenRelics;
+  const attTeam = attacker ? attacker.team_id : m.team_id;
+  if (hidden && attTeam && attTeam !== def.team_id) await noteRelicIntel(db, attTeam, def.id, relicsHere > 0 && !relics.n, m.player_id, t);
   // wie wint, brengt de krijgsbuit mee naar huis (bovenop wat zijn troepen dragen)
   await sendBack(db, m, b.attLeft, b.attWins ? plusRes(loot, bounty) : loot, t);
 
@@ -510,6 +515,7 @@ async function attackTown(db, world, m, t, override = null) {
     attUnits: m.units, attLost: b.attLost, defUnits, defLost, loot, bounty, wallDamage, monumentDamage,
     supporters: supRows.map((r) => r.pname), noble, freed: freed.length, betray,
     relics: relics.n ? { stolen: relics.n } : relics.noMonument ? { noMonument: true } : null,
+    ...(hidden ? { relicSeen: relicsHere > 0 } : {}), // verborgen relikwieën: lag er een (voor het rapport van de aanvaller)
   };
   data.live = !!(override && override.live);
   // replay (enkel als er een echte speler bij is: computer tegen computer bekijkt niemand)
@@ -694,7 +700,15 @@ async function scoutTown(db, world, m, t) {
   const defScouts = (s.units.scout || 0) + (support.scout || 0);
   const r = resolveScouting(m.units.scout || 0, defScouts);
   await sendBack(db, m, { scout: r.left }, {}, t);
-  const attacker = await db.prepare('SELECT name FROM players WHERE id = ?').bind(m.player_id).first();
+  const attacker = await db.prepare('SELECT name, team_id FROM players WHERE id = ?').bind(m.player_id).first();
+  // Relikwieën verborgen: een geslaagde verkenning ziet of er een relikwie ligt; de clan onthoudt het (zoals bij een aanval)
+  let relic;
+  if (r.success && seasonRules(world).hiddenRelics) {
+    relic = !!(await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(def.id).first()).c;
+    const team = attacker ? attacker.team_id : m.team_id;
+    const owner = await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(def.player_id).first();
+    if (team && (!owner || owner.team_id !== team)) await noteRelicIntel(db, team, def.id, relic, m.player_id, t);
+  }
   const levels = {};
   for (const b of s.buildings) if (b.level > 0) levels[b.type] = Math.max(levels[b.type] || 0, b.level);
   await addReport(db, m.player_id, t, 'scout', r.success ? `Verkenning van ${def.name}` : `Verkenners gevangen bij ${def.name}`, {
@@ -702,6 +716,7 @@ async function scoutTown(db, world, m, t) {
     units: r.success ? s.units : null, support: r.success ? support : null,
     res: r.success ? floorRes(s.res) : null, levels: r.success ? levels : null,
     villagers: r.success ? totalVillagers(s) : null, protect: r.success ? protectAmount(s) : null,
+    ...(relic !== undefined ? { relic } : {}),
   });
   if (defScouts > 0) {
     await addReport(db, def.player_id, t, 'scout',

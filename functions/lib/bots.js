@@ -21,8 +21,8 @@ import { notifyAttack } from './push.js';
 import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/battle.js';
 import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
-import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow } from './hill.js';
-import { HILL, HILL_TECH } from '../../public/shared/rules.js';
+import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow, relicIntel } from './hill.js';
+import { HILL, HILL_TECH, seasonRules } from '../../public/shared/rules.js';
 import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget, catchUpBoost, catchUp } from './botbrain.js';
 
 export const BOT_MAX = 12;
@@ -462,9 +462,11 @@ async function military(db, world, bot, town, now, ctx) {
       .bind(bot.team_id).all()).results.map((r) => r.lord_town));
     const nob = s.units.noble || 0;
     const vassalCount = nob ? (await db.prepare('SELECT COUNT(*) AS c FROM vassals WHERE lord_player = ?').bind(bot.id).first()).c : 0;
-    // steden met een relikwie: met een eigen monument de moeite (wie de aanval wint, neemt ze mee)
-    const relicTowns = bLevel(s, 'monument') >= 1
-      ? new Set((await db.prepare("SELECT DISTINCT town_id FROM relics WHERE status IN ('stored', 'prep')").all()).results.map((r) => r.town_id)) : new Set();
+    // steden met een relikwie: met een eigen monument de moeite (wie de aanval wint, neemt ze mee). Relikwieën verborgen:
+    // enkel wat de clan bij aanvallen en verkenningen zag (net als een echte speler; kan dus achterhaald zijn)
+    const relicTowns = bLevel(s, 'monument') < 1 ? new Set()
+      : seasonRules(world).hiddenRelics ? new Set((await relicIntel(db, bot.team_id)).map((r) => r.town_id))
+        : new Set((await db.prepare("SELECT DISTINCT town_id FROM relics WHERE status IN ('stored', 'prep')").all()).results.map((r) => r.town_id));
     const cands = [];
     for (const t of rows) {
       if (t.id === myLord || (lordTeam && t.team_id === lordTeam)) continue; // zijn heer en diens clan valt een vazal niet aan

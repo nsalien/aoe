@@ -16,8 +16,13 @@
 //   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (48 uur) voor ze weer verplaatst kan worden.
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
+// - Seizoen 2 (seasonRules(world), world.opts): de eerste heuvelstad verschijnt zodra de eerste echte speler een monument heeft
+//   (firstMonumentAt), daarna 3 per week; verplaatsen = 4 uur aangekondigd, daarna 24 uur blijven.
+//   Met 'Relikwieën verborgen' (hiddenRelics) ziet enkel de eigen clan waar haar relikwieën liggen; een andere clan ziet een
+//   relikwie pas na een aanval of verkenning van die stad (relic_intel, noteRelicIntel) en blijft ze daar zien tot ze die stad
+//   opnieuw aanvalt of verkent. Verplaatsen wordt aangekondigd zonder wie of waarheen; wie steelt, zegt de heraut niet.
 import {
-  HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration,
+  HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration, seasonRules,
 } from '../../public/shared/rules.js';
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
@@ -388,8 +393,8 @@ export function pickMoment(lo, hi, rnd) {
 
 // De heuvelstad na een die verscheen op tijdstip after: in de volgende helft van de week (HILL.perWeek per week, vanaf
 // HILL.weekStart), minstens HILL.spreadMs later, op een willekeurig moment overdag. Vast per wereld en helft van de week.
-export function nextHillAt(seed, after) {
-  const P = 7 * DAY / HILL.perWeek;
+export function nextHillAt(seed, after, perWeek = HILL.perWeek) {
+  const P = 7 * DAY / perWeek;
   const k = Math.floor((after - HILL.weekStart) / P) + 1;
   for (let i = k; i < k + 4; i++) {
     const rnd = mulberry32(((seed ^ 0x51ed) + i * 7919) >>> 0);
@@ -412,6 +417,51 @@ export function afterRoundAt(seed, next, endAt) {
   return lo;
 }
 
+// Wanneer de volgende heuvelstad verschijnt (zoals de browser het toont). null = nog niet bekend: in seizoen 2 wacht de eerste
+// heuvelstad op het eerste monument.
+export function hillFirstAt(world) {
+  if (world.hill_next) return world.hill_next;
+  if (seasonRules(world).firstOnMonument) return null;
+  return world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs;
+}
+
+// Seizoen 2: welke echte speler (geen computerspeler) heeft als eerste een monument? { at, name }: at = 0 als er al een staat
+// (wanneer het klaar was, weten we niet meer), anders het einde van de vroegste bouw van een monument (kan nog in de toekomst
+// liggen); null als niemand er een bouwt. In SQL (zonder elke stad in JavaScript te lezen): enkel steden waarvan de toestand
+// een monument noemt, en daarin het gebouw (niveau) en zijn bouw (builds: bid, end).
+export async function firstMonumentAt(db) {
+  const r = await db.prepare(
+    `SELECT p.name, MIN(CASE WHEN json_extract(b.value, '$.level') >= 1 THEN 0 ELSE
+       (SELECT MIN(json_extract(j.value, '$.end')) FROM json_each(t.state, '$.builds') j
+        WHERE json_extract(j.value, '$.bid') = json_extract(b.value, '$.id')) END) AS at
+     FROM towns t JOIN players p ON p.id = t.player_id JOIN json_each(t.state, '$.buildings') b
+     WHERE p.bot = 0 AND t.state LIKE '%"type":"monument"%' AND json_extract(b.value, '$.type') = 'monument'
+     GROUP BY t.id HAVING at IS NOT NULL ORDER BY at LIMIT 1`,
+  ).first();
+  return r && r.at != null ? { at: Number(r.at), name: r.name } : null;
+}
+
+// Het eerste monument is klaar op tijdstip at: de eerste heuvelstad verschijnt meteen, maar niet 's nachts (iedereen krijgt
+// een melding met geluid): dan om HILL.hours[0] uur 's morgens.
+export function firstHillAt(at) {
+  const w = dayWindows(at, at + 3 * DAY)[0];
+  return w ? w[0] : at;
+}
+
+// Wacht de eerste heuvelstad nog op het eerste monument? Kijk of er intussen een is en zet dan world.hill_next.
+// (de cron kijkt elke minuut, dus 'nu' is op een minuut na het moment dat het monument klaar was)
+async function waitForMonument(db, world, now) {
+  const first = await firstMonumentAt(db);
+  if (!first || first.at > now) return 0;
+  const next = firstHillAt(now);
+  const r = await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1 AND hill_next = 0').bind(next).run();
+  if (!r.meta.changes) return ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || 0;
+  world.hill_next = next;
+  await herald(db, now, 'monument', `${first.name} bouwde het eerste monument van de wereld! `
+    + (next <= now ? 'De eerste heuvelstad verschijnt nu.' : `De eerste heuvelstad verschijnt om ${HILL.hours[0]} uur 's morgens.`), false);
+  return next;
+}
+
 async function spawnHill(db, world, now) {
   const last = await db.prepare('SELECT round, x, y FROM hills ORDER BY id DESC LIMIT 1').first();
   const round = ((last && last.round) || 0) + 1;
@@ -428,7 +478,7 @@ async function spawnHill(db, world, now) {
   ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now).run();
   if (!r.meta.changes) return null;
   // de volgende: in de volgende helft van de week, op een willekeurig moment overdag
-  const next = nextHillAt(world.seed, now);
+  const next = nextHillAt(world.seed, now, seasonRules(world).perWeek);
   await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(next).run();
   world.hill_next = next;
   await herald(db, now, 'spawn', `${name} is verschenen op (${spot.x}, ${spot.y})! De Wachters verdedigen de stad met een enorm leger. `
@@ -476,7 +526,7 @@ async function endRound(db, world, h, endAt) {
   await db.prepare(`UPDATE marches SET status = 'back', arrive_at = ? + MAX(1000, MIN(?, arrive_at) - depart_at), depart_at = ?, lock_until = 0
     WHERE status = 'out' AND target_kind = 'hill' AND target_id = ?`).bind(endAt, endAt, endAt, h.id).run();
   // de volgende heuvelstad: haar moment blijft, tenzij het al (bijna) voorbij was (dan kort na het einde, overdag)
-  const wrow = await db.prepare('SELECT seed, hill_next FROM world WHERE id = 1').first();
+  const wrow = await db.prepare('SELECT seed, hill_next, opts FROM world WHERE id = 1').first();
   const next = afterRoundAt(wrow.seed, wrow.hill_next, endAt);
   await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(next).run();
   if (world) world.hill_next = next;
@@ -487,15 +537,18 @@ async function endRound(db, world, h, endAt) {
   const ins = await db.prepare("INSERT INTO relics (round, status, player_id, from_x, from_y, created_at) VALUES (?, 'choose', ?, ?, ?, ?)")
     .bind(h.round, king, h.x, h.y, endAt).run();
   const rid = ins.meta.last_row_id;
+  const hidden = seasonRules(world || wrow).hiddenRelics;
   let msg;
   if (own || (mons.length && (!kp || kp.bot))) {
     // de koning heeft zelf een monument (of is een computerspeler / weg): meteen op weg
     const to = own || mons[0];
     await sendRelic(db, world, rid, h, to, endAt);
-    msg = `${tname} hield ${h.name} 24 uur: de clan verdient een relikwie! Ze reist naar het monument van ${to.name} in ${to.tname}.`;
+    msg = hidden ? `${tname} hield ${h.name} 24 uur: de clan verdient een relikwie! Ze reist in het geheim naar een monument van de clan.`
+      : `${tname} hield ${h.name} 24 uur: de clan verdient een relikwie! Ze reist naar het monument van ${to.name} in ${to.tname}.`;
   } else if (mons.length) {
     await db.prepare('UPDATE relics SET until = ? WHERE id = ?').bind(endAt + HILL.chooseMs, rid).run();
-    msg = `${tname} hield ${h.name} 24 uur: de clan verdient een relikwie! ${kp ? kp.name : 'De koning'} kiest welk clanlid ze in zijn monument krijgt.`;
+    msg = hidden ? `${tname} hield ${h.name} 24 uur: de clan verdient een relikwie! De clan kiest in welk monument ze komt.`
+      : `${tname} hield ${h.name} 24 uur: de clan verdient een relikwie! ${kp ? kp.name : 'De koning'} kiest welk clanlid ze in zijn monument krijgt.`;
     if (kp) {
       await addReport(db, kp.id, endAt, 'info', 'Kies wie de relikwie krijgt', {
         type: 'info', text: `Je clan hield ${h.name} 24 uur: een relikwie! Je hebt zelf geen monument. Kies binnen het uur een clanlid met een monument (bij je relikwie in het stadsoverzicht of op de kaart). Kies je niet, dan gaat ze naar het grootste monument.`,
@@ -522,6 +575,7 @@ export async function settleHill(db, world, h, t) {
 
 // relikwieën die aan de beurt zijn: aangekondigde verplaatsingen vertrekken, onderweg komen ze aan, de koning koos niet
 async function relicsDue(db, world, now) {
+  const hidden = seasonRules(world).hiddenRelics; // verborgen: geen heraut bij vertrek of aankomst (niemand weet waarheen)
   const rows = (await db.prepare(
     `SELECT * FROM relics WHERE (status = 'prep' AND until <= ?) OR (status = 'moving' AND arrive_at <= ?) OR (status = 'choose' AND until <= ?)
      ORDER BY id LIMIT 4`,
@@ -539,7 +593,7 @@ async function relicsDue(db, world, now) {
       const c = await db.prepare("UPDATE relics SET status = 'moving' WHERE id = ? AND status = 'prep'").bind(r.id).run();
       if (!c.meta.changes) continue;
       await sendRelic(db, world, r.id, { x: from.x, y: from.y }, { player: to.id, town: to.town, x: to.x, y: to.y }, r.until);
-      await herald(db, r.until, 'move', `Een relikwie vertrekt uit ${from.tname} (${from.name}) naar ${to.tname} (${to.name}).`, false);
+      if (!hidden) await herald(db, r.until, 'move', `Een relikwie vertrekt uit ${from.tname} (${from.name}) naar ${to.tname} (${to.name}).`, false);
     } else if (r.status === 'moving') {
       const to = r.to_player ? await playerRow(db, r.to_player) : null;
       if (!to || to.town !== r.to_town) {
@@ -550,7 +604,7 @@ async function relicsDue(db, world, now) {
       const c = await db.prepare("UPDATE relics SET status = 'stored', town_id = ?, player_id = ?, to_player = NULL, to_town = NULL, stored_at = ? WHERE id = ? AND status = 'moving'")
         .bind(to.town, to.id, r.arrive_at, r.id).run();
       if (!c.meta.changes) continue;
-      await herald(db, r.arrive_at, 'arrive', `Een relikwie is aangekomen in het monument van ${to.name} (${to.tname}).`, false);
+      if (!hidden) await herald(db, r.arrive_at, 'arrive', `Een relikwie is aangekomen in het monument van ${to.name} (${to.tname}).`, false);
       await checkWinner(db, world, r.arrive_at);
     } else if (r.status === 'choose') {
       const king = r.player_id ? await playerRow(db, r.player_id) : null;
@@ -563,7 +617,7 @@ async function relicsDue(db, world, now) {
       const c = await db.prepare("UPDATE relics SET status = 'moving' WHERE id = ? AND status = 'choose'").bind(r.id).run();
       if (!c.meta.changes) continue;
       await sendRelic(db, world, r.id, { x: r.from_x, y: r.from_y }, mons[0], r.until);
-      await herald(db, r.until, 'move', `De relikwie reist naar het monument van ${mons[0].name} (${mons[0].tname}).`, false);
+      if (!hidden) await herald(db, r.until, 'move', `De relikwie reist naar het monument van ${mons[0].name} (${mons[0].tname}).`, false);
     }
   }
 }
@@ -596,7 +650,11 @@ export async function hillTick(db, world, now) {
     world.hill_next = ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || world.hill_next;
   }
   let next = world.hill_next || 0;
-  if (!next) {
+  if (!next && seasonRules(world).firstOnMonument) {
+    // seizoen 2: de eerste heuvelstad wacht op het eerste monument van een echte speler
+    next = await waitForMonument(db, world, now);
+    if (!next) return null;
+  } else if (!next) {
     next = world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs;
     await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1 AND hill_next = 0').bind(next).run();
     world.hill_next = next;
@@ -865,7 +923,9 @@ export async function stealRelics(db, world, m, attacker, defTown, t) {
   ).bind(m.id, m.player_id, defTown.id).run();
   const n = r.meta.changes || 0;
   if (n) {
-    await herald(db, t, 'steal', `${attacker ? attacker.name : 'Iemand'} versloeg ${defTown.name} en neemt de relikwieën mee naar zijn monument!`, true);
+    // verborgen: wie steelt (en waar de relikwie heen gaat) zegt de heraut niet
+    await herald(db, t, 'steal', seasonRules(world).hiddenRelics ? 'Een relikwie is gestolen! Een leger draagt ze weg naar een monument.'
+      : `${attacker ? attacker.name : 'Iemand'} versloeg ${defTown.name} en neemt de relikwieën mee naar zijn monument!`, true);
   }
   return { n };
 }
@@ -886,29 +946,33 @@ export async function dropCarried(db, marchId, t) {
 // een relikwie verplaatsen naar een clanlid met een monument (vertrekt na HILL.relicPrepMs; iedereen krijgt een melding).
 // Enkel een relikwie die al HILL.relicStayMs in je monument ligt (de langst aanwezige gaat eerst).
 export async function moveRelic(db, world, player, toPlayer, now) {
+  const rules = seasonRules(world);
   const me = await playerRow(db, player.id);
   const rel = await db.prepare("SELECT id, stored_at FROM relics WHERE town_id = ? AND status = 'stored' ORDER BY COALESCE(stored_at, 0), id LIMIT 1").bind(me.town).first();
   if (!rel) throw new GameError('Er ligt geen relikwie in je monument (of ze wordt al verplaatst).');
-  if (rel.stored_at && rel.stored_at + HILL.relicStayMs > now) {
-    throw new GameError(`Een relikwie blijft eerst ${HILL.relicStayMs / 3600000} uur in het monument waar ze aankwam. Verplaatsen kan over ${fmtDuration(rel.stored_at + HILL.relicStayMs - now)}.`);
+  if (rel.stored_at && rel.stored_at + rules.relicStayMs > now) {
+    throw new GameError(`Een relikwie blijft eerst ${rules.relicStayMs / 3600000} uur in het monument waar ze aankwam. Verplaatsen kan over ${fmtDuration(rel.stored_at + rules.relicStayMs - now)}.`);
   }
   const to = await playerRow(db, toPlayer);
   if (!to || to.id === me.id) throw new GameError('Kies een clanlid.');
   if (to.team_id !== me.team_id) throw new GameError('Een relikwie kan enkel naar een clanlid.');
   if (await monumentLevel(db, to.town, now) < 1) throw new GameError(`${to.name} heeft geen monument: daar kan geen relikwie in.`);
   const r = await db.prepare("UPDATE relics SET status = 'prep', to_player = ?, to_town = ?, until = ? WHERE id = ? AND status = 'stored'")
-    .bind(to.id, to.town, now + HILL.relicPrepMs, rel.id).run();
+    .bind(to.id, to.town, now + rules.relicPrepMs, rel.id).run();
   if (!r.meta.changes) throw new GameError('Het is druk, probeer opnieuw.', 409);
-  await herald(db, now, 'prep', `${me.name} bereidt zich voor om een relikwie te verplaatsen. Over 2 uur vertrekt ze uit ${me.tname}.`, true);
-  return { id: rel.id, departAt: now + HILL.relicPrepMs };
+  // verborgen: iedereen hoort dát er een relikwie verplaatst wordt, niet wie of waarheen
+  await herald(db, now, 'prep', rules.hiddenRelics ? 'Een relikwie wordt verplaatst.'
+    : `${me.name} bereidt zich voor om een relikwie te verplaatsen. Over ${rules.relicPrepMs / 3600000} uur vertrekt ze uit ${me.tname}.`, true);
+  return { id: rel.id, departAt: now + rules.relicPrepMs };
 }
 
-export async function cancelRelic(db, player, id, now) {
+// een aangekondigde verplaatsing toch niet doen (verborgen relikwieën: zonder heraut, zodat een aankondiging ook een list kan zijn)
+export async function cancelRelic(db, world, player, id, now) {
   const me = await playerRow(db, player.id);
   const r = await db.prepare("UPDATE relics SET status = 'stored', to_player = NULL, to_town = NULL, until = NULL WHERE id = ? AND town_id = ? AND status = 'prep'")
     .bind(id, me.town).run();
   if (!r.meta.changes) throw new GameError('Deze verplaatsing kan niet meer geannuleerd worden.');
-  await herald(db, now, 'cancel', `${me.name} verplaatst zijn relikwie toch niet.`, false);
+  if (!seasonRules(world).hiddenRelics) await herald(db, now, 'cancel', `${me.name} verplaatst zijn relikwie toch niet.`, false);
   return { ok: true };
 }
 
@@ -922,7 +986,7 @@ export async function chooseRelic(db, world, player, id, toPlayer, now) {
   const c = await db.prepare("UPDATE relics SET status = 'moving' WHERE id = ? AND status = 'choose'").bind(rel.id).run();
   if (!c.meta.changes) throw new GameError('Te laat: de relikwie is al onderweg.');
   const at = await sendRelic(db, world, rel.id, { x: rel.from_x, y: rel.from_y }, { player: to.id, town: to.town, x: to.x, y: to.y }, now);
-  await herald(db, now, 'move', `De relikwie reist naar het monument van ${to.name} (${to.tname}).`, false);
+  if (!seasonRules(world).hiddenRelics) await herald(db, now, 'move', `De relikwie reist naar het monument van ${to.name} (${to.tname}).`, false);
   return { arriveAt: at };
 }
 
@@ -949,32 +1013,69 @@ export async function relicsToClan(db, world, playerId, teamId, t) {
     }
   }
   if (lost) await herald(db, t, 'lost', 'Een relikwie ging verloren.', true);
-  else await herald(db, t, 'move', `De relikwie van ${p ? p.name : '?'} gaat naar het monument van ${mons[0].name}.`, false);
+  else await herald(db, t, 'move', seasonRules(world).hiddenRelics ? 'Een relikwie wordt verplaatst.' : `De relikwie van ${p ? p.name : '?'} gaat naar het monument van ${mons[0].name}.`, false);
   return rows.length;
+}
+
+// ---------- verborgen relikwieën: wat een clan weet ----------
+
+// Een aanval of verkenning van een clan zag in deze stad wel (seen) of geen relikwie: onthouden of vergeten. De rij blijft staan
+// als de relikwie intussen verplaatst wordt: pas een nieuwe aanval of verkenning van die stad toont dat ze weg is.
+export async function noteRelicIntel(db, teamId, townId, seen, playerId, t) {
+  if (!teamId || !townId) return;
+  if (seen) {
+    await db.prepare('INSERT OR REPLACE INTO relic_intel (team_id, town_id, seen_at, player_id) VALUES (?, ?, ?, ?)').bind(teamId, townId, t, playerId || null).run();
+  } else {
+    await db.prepare('DELETE FROM relic_intel WHERE team_id = ? AND town_id = ?').bind(teamId, townId).run();
+  }
+}
+
+// de steden waar een clan (ooit) een relikwie zag, behalve die van de clan zelf (daar weet ze het echt)
+export async function relicIntel(db, teamId) {
+  if (!teamId) return [];
+  return (await db.prepare(
+    `SELECT i.town_id, i.seen_at, pl.name AS by FROM relic_intel i JOIN towns t ON t.id = i.town_id JOIN players p ON p.id = t.player_id
+     LEFT JOIN players pl ON pl.id = i.player_id WHERE i.team_id = ? AND p.team_id IS NOT ?`,
+  ).bind(teamId, teamId).all()).results;
 }
 
 // ---------- wat de browser te zien krijgt ----------
 
-// de heuvel, de wachtrij, relikwieën op de kaart (enkel dat er een is, niet hoeveel) en relikwieën onderweg
+// De heuvel, de wachtrij, relikwieën op de kaart (enkel dat er een is, niet hoeveel) en relikwieën onderweg. Met verborgen
+// relikwieën enkel die van de eigen clan (echt) en wat de clan bij aanvallen en verkenningen zag (seen: { stad: wanneer, wie }).
 export async function hillPublic(db, world, player, now) {
   const h = await activeHill(db);
-  const out = { next: null, hill: null, relicTowns: [], moves: [], inGame: 0, ended: world.ended_at ? { at: world.ended_at, team: world.winner_team, name: world.winner_name } : null };
+  const hidden = seasonRules(world).hiddenRelics;
+  const myTeam = player ? player.team_id : null;
+  const out = { next: null, hill: null, relicTowns: [], moves: [], inGame: 0, hidden, ended: world.ended_at ? { at: world.ended_at, team: world.winner_team, name: world.winner_name } : null };
   const rel = (await db.prepare(
     `SELECT r.id, r.status, r.town_id, r.from_x, r.from_y, r.to_x, r.to_y, r.depart_at, r.arrive_at, r.until, r.march_id,
-            m.from_x AS mfx, m.from_y AS mfy, m.to_x AS mtx, m.to_y AS mty, m.depart_at AS mdep, m.arrive_at AS marr
-     FROM relics r LEFT JOIN marches m ON m.id = r.march_id`,
+            m.from_x AS mfx, m.from_y AS mfy, m.to_x AS mtx, m.to_y AS mty, m.depart_at AS mdep, m.arrive_at AS marr, po.team_id AS team
+     FROM relics r LEFT JOIN marches m ON m.id = r.march_id LEFT JOIN players po ON po.id = r.player_id`,
   ).all()).results;
   out.inGame = rel.length;
   const towns = new Set();
   for (const r of rel) {
+    if (hidden && !(myTeam && r.team === myTeam)) continue; // verborgen: enkel de relikwieën van de eigen clan
     if ((r.status === 'stored' || r.status === 'prep') && r.town_id) towns.add(r.town_id);
     if (r.status === 'moving') out.moves.push({ id: r.id, from: { x: r.from_x, y: r.from_y }, to: { x: r.to_x, y: r.to_y }, departAt: r.depart_at, arriveAt: r.arrive_at });
     // een leger dat relikwieën meedraagt: van de verslagen stad (to) terug naar huis (from)
     if (r.status === 'carried' && r.march_id && r.mdep != null) out.moves.push({ id: r.id, from: { x: r.mtx, y: r.mty }, to: { x: r.mfx, y: r.mfy }, departAt: r.mdep, arriveAt: r.marr, carried: true });
   }
+  if (hidden) {
+    out.seen = {};
+    for (const i of await relicIntel(db, myTeam)) {
+      if (towns.has(i.town_id)) continue;
+      towns.add(i.town_id);
+      out.seen[i.town_id] = { at: i.seen_at, by: i.by || null };
+    }
+  }
   out.relicTowns = [...towns];
   if (!h) {
-    if (!world.ended_at) out.next = world.hill_next || (world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs);
+    if (!world.ended_at) {
+      out.next = hillFirstAt(world);
+      out.monument = !world.hill_next && seasonRules(world).firstOnMonument; // de eerste heuvelstad wacht op het eerste monument
+    }
     return out;
   }
   const times = hillTimes(h, now);
