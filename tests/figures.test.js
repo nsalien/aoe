@@ -129,3 +129,20 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
   for (let i = 3; i < r.data.length; i += 4) if (r.data[i] > 0) filled++;
   assert.ok(filled > 200, `zichtbaar beeld (${filled} pixels)`);
 });
+
+// het everzwijn (draf, wroeten, uithalen met de slagtanden): elke beweging bouwt, met geldige vormen en een zichtbaar beeld
+test('3D-figuren: everzwijn in elke beweging', () => {
+  for (const mode of ['idle', 'walk', 'atk']) {
+    for (let f = 0; f < 8; f++) {
+      const sc = figureScene('z', {}, mode, f);
+      assert.ok(sc.prims.length > 60, `everzwijn ${mode} ${f}: genoeg vormen`);
+      for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `everzwijn ${mode} ${f}: geldige vorm`);
+      // de hoeven staan op de grond en niets zakt erdoor
+      assert.ok(Math.min(...sc.prims.map((p) => p.bb[2])) > -0.01, `everzwijn ${mode} ${f}: boven de grond`);
+    }
+  }
+  const r = render(figureScene('z', {}, 'atk', 0), 2, { ground: false, ao: 2, fill: 0.5 });
+  let filled = 0;
+  for (let i = 3; i < r.data.length; i += 4) if (r.data[i] > 0) filled++;
+  assert.ok(filled > 200, `everzwijn: zichtbaar beeld (${filled} pixels)`);
+});

@@ -99,13 +99,13 @@ const frameOf = (phase) => {
 };
 // Welke eenheden een aanvalsbeweging hebben, en in welke houding ze wachten op hun volgende slag of schot
 // (zwaard omhoog, speer naar achter, boog helemaal aangespannen).
-const ATK_KINDS = new Set(['villager', 'barbarian', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult', 'camel', 'chariot',
+const ATK_KINDS = new Set(['villager', 'barbarian', 'boar', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult', 'camel', 'chariot',
   'chukonu', 'firelancer', 'janissary', 'bombard', 'berserker', 'huskarl']);
 export const hasAttackAnim = (k) => ATK_KINDS.has(k);
 // (ram: stam naar achter getrokken; olifant: kop en slurf omhoog)
 export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' || k === 'chariot' || k === 'janissary' ? 0.9
   : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' || k === 'camel' || k === 'firelancer' ? 0.6
-    : k === 'ram' ? 0.55 : k === 'catapult' || k === 'bombard' ? 0.75 : k === 'chukonu' ? 0.85 : 0.8);
+    : k === 'ram' || k === 'boar' ? 0.55 : k === 'catapult' || k === 'bombard' ? 0.75 : k === 'chukonu' ? 0.85 : 0.8);
 
 // mode en beeld van een figuur. o.attack = fase in de aanvalscyclus (0..1, 0 = de slag of het schot): dan 'atk'.
 function modeOf(o) {
@@ -741,48 +741,70 @@ export function sheep(ctx, x, y, o = {}) {
   blit(ctx, sprite(key, R, S_BOX, (c) => drawSheepFig(c, o, mode, f)), S_BOX, x, y, s);
 }
 
-const B_BOX = [-11, -15, 15, 2];
+const B_BOX = [-12, -16, 17, 2];
+const B_HEAD2 = [-0.12, 0.08, 0.32, 0.6, 0.86, 0.95, 0.78, 0.38]; // zoals B_HEAD in figmodels.js
 
+// getekend everzwijn (zolang het 3D-beeld nog niet klaar is): gedrongen lijf met een bult op de schoft, een kam van
+// borstels, een grote kop met een platte snuit en gekrulde slagtanden. idle = wroeten, walk = draf, atk = kopstoot.
 function drawBoarFig(c, mode, f) {
   const a = (f / FR) * TAU;
-  const walk = mode === 'walk';
+  const walk = mode === 'walk'; const atk = mode === 'atk';
   const bob = walk ? Math.abs(Math.sin(a)) * 0.6 : 0;
-  for (const [lx, ph, far] of [[-5.4, 0, true], [3.4, Math.PI, true], [-3.6, Math.PI, false], [5.2, 0, false]]) {
-    const sw = walk ? Math.sin(a + ph) * 1.3 : 0;
-    line(c, lx, -4 - bob, lx + sw, -0.5, far ? '#1f150f' : '#2b1d14', 1.7);
-    c.fillStyle = '#15100c'; c.fillRect(lx + sw - 0.7, -1, 1.4, 0.9);
+  const lunge = atk ? [1.4, 0.9, 0.2, -0.3, -0.6, -0.5, 0.3, 1.2][f] : 0;
+  for (const [lx, ph, far] of [[-4.6, 0, true], [3, Math.PI, true], [-3.2, Math.PI, false], [4.6, 0, false]]) {
+    const sw = walk ? Math.sin(a + ph) * 1.4 : 0;
+    line(c, lx + lunge * 0.4, -4.5 - bob, lx + sw, -0.6, far ? '#1d1611' : '#2a2019', 2);
+    c.fillStyle = '#120d0a'; c.fillRect(lx + sw - 0.9, -1.1, 1.8, 1.1);
   }
-  // lijf
-  c.fillStyle = '#3a2a20'; c.beginPath(); c.ellipse(0.4, -7.2 - bob, 8.4, 4.9, 0, 0, TAU); c.fill();
-  c.fillStyle = '#54402f'; c.beginPath(); c.ellipse(-0.2, -7.8 - bob, 7.6, 4.1, 0, 0, TAU); c.fill();
-  c.fillStyle = 'rgba(255,230,200,0.12)'; c.beginPath(); c.ellipse(-1.5, -9.6 - bob, 5, 1.6, 0, 0, TAU); c.fill();
-  // borstelige rug
-  c.strokeStyle = '#1f1610'; c.lineWidth = 0.8;
+  const by = -7.4 - bob; const bx = lunge;
+  // lijf: wig met een bult op de schoft
+  c.fillStyle = '#2f251f';
+  c.beginPath(); c.ellipse(bx - 0.6, by, 7.4, 4.6, 0.06, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(bx + 2.6, by - 1.6, 4.6, 4, 0, 0, TAU); c.fill();
+  c.fillStyle = '#4a3c32';
+  c.beginPath(); c.ellipse(bx - 0.8, by - 0.5, 6.6, 3.7, 0.06, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(bx + 2.4, by - 2, 3.9, 3.2, 0, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(200,180,150,0.14)'; c.beginPath(); c.ellipse(bx, by - 3, 5, 1.4, 0, 0, TAU); c.fill();
+  // kam van borstels
+  c.strokeStyle = '#17110d'; c.lineWidth = 0.9;
   c.beginPath();
-  for (let i = 0; i < 10; i++) { const x = -6 + i * 1.3; const y = -11.6 - bob + Math.abs(i - 5) * 0.18; c.moveTo(x, y + 1); c.lineTo(x - 0.4, y - 1.1); }
+  for (let i = 0; i < 11; i++) { const x = bx - 5.5 + i * 1.15; const h = 0.7 + 0.9 * Math.max(0, 1 - Math.abs(i - 6.5) / 5); const y = by - 3.4 - Math.max(0, 1 - Math.abs(i - 7) / 6) * 2.2; c.moveTo(x, y + 0.8); c.lineTo(x - 0.5, y - h); }
   c.stroke();
-  // kop met snuit en slagtanden
-  c.fillStyle = '#4a3628';
-  c.beginPath(); c.moveTo(5.6, -10.6 - bob); c.lineTo(12.6, -6.8 - bob); c.lineTo(11.6, -3.8 - bob); c.lineTo(5.2, -3.6 - bob); c.closePath(); c.fill();
-  c.fillStyle = '#c99a86'; c.beginPath(); c.ellipse(12.6, -5.3 - bob, 1.25, 1.65, 0, 0, TAU); c.fill();
-  disc(c, 12.9, -5.7 - bob, 0.3, '#5a3a30'); disc(c, 12.9, -4.8 - bob, 0.3, '#5a3a30');
-  c.strokeStyle = '#f4efe0'; c.lineWidth = 0.95;
-  c.beginPath(); c.moveTo(10.7, -4.4 - bob); c.quadraticCurveTo(11.8, -6.8 - bob, 10, -7.9 - bob); c.stroke();
-  c.fillStyle = '#2b1d14'; c.beginPath(); c.moveTo(6.4, -10.2 - bob); c.lineTo(7.2, -12.6 - bob); c.lineTo(8.2, -10 - bob); c.closePath(); c.fill();
-  disc(c, 8.9, -8.3 - bob, 0.5, '#120c08');
-  disc(c, 9.05, -8.45 - bob, 0.16, '#d6c4a0');
+  // kop (hoek: draf schuin omlaag, wroeten bij de grond, aanval volgens B_HEAD2)
+  const th = atk ? B_HEAD2[f] : walk ? 0.46 : 1.0;
+  const hx = bx + 5.6; const hy = by - 1.2;
+  const dx = Math.cos(th); const dy = Math.sin(th);
+  const tx = hx + dx * 7.4; const ty = hy + dy * 7.4;
+  c.fillStyle = '#3c3029';
+  c.beginPath(); c.moveTo(hx - dy * 3.4, hy + dx * 3.4); c.lineTo(hx + dy * 3.2, hy - dx * 3.2);
+  c.lineTo(tx + dy * 1.3, ty - dx * 1.3); c.lineTo(tx - dy * 1.4, ty + dx * 1.4); c.closePath(); c.fill();
+  c.fillStyle = '#6a5a4c'; c.beginPath(); c.ellipse(hx + dx * 2.8 - dy * 1, hy + dy * 2.8 + dx * 1, 2.4, 1.5, th, 0, TAU); c.fill(); // grijze wang
+  c.fillStyle = '#7a5d55'; c.beginPath(); c.ellipse(tx + dx * 0.3, ty + dy * 0.3, 0.9, 1.6, th, 0, TAU); c.fill(); // snuit
+  disc(c, tx + dx * 0.6 - dy * 0.5, ty + dy * 0.6 + dx * 0.5, 0.3, '#24150f');
+  c.strokeStyle = '#f2ead6'; c.lineWidth = 0.9; // slagtand
+  const sx = tx - dx * 1.6 + dy * 0.9; const sy = ty - dy * 1.6 - dx * 0.9 + 0.6;
+  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(sx + dy * -2.2 + dx * 0.4, sy - dx * 2.2, sx - dx * 1.6 - dy * 2, sy - dy * 1.6 - dx * 2.6); c.stroke();
+  c.fillStyle = '#1d1611'; // oor
+  const ex = hx - dy * 2.6 + dx * 0.8; const ey = hy - dx * 2.6 + dy * 0.8;
+  c.beginPath(); c.moveTo(ex - 1, ey + 0.4); c.lineTo(ex - 0.6, ey - 2.6); c.lineTo(ex + 1, ey + 0.2); c.closePath(); c.fill();
+  disc(c, hx + dx * 3.6 - dy * 1.4, hy + dy * 3.6 - dx * 1.4, 0.55, '#0d0907');
+  // staart
+  line(c, bx - 7.6, by - 1.4, bx - 8.4, by + 2.6, '#2a2019', 0.7);
 }
 
+// o.walking = draf, o.attack = kopstoot (0..1, 0 = de stoot), anders wroeten (o.phase laat de snuit bewegen)
 export function boar(ctx, x, y, o = {}) {
   const s = o.s || 1;
   ctx.fillStyle = 'rgba(15,25,8,0.3)';
   ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9.5 * s, 3 * s, 0, 0, TAU); ctx.fill();
-  const mode = o.walking ? 'walk' : 'idle';
-  const f = mode === 'walk' ? frameOf(o.phase) : 0;
-  const f3 = S3.getFig('b', { thumb: o.thumb }, mode, f, needOf(ctx, s));
+  let [mode, f] = modeOf(o);
+  if (mode === 'idle') f = frameOf(o.phase);
+  // 'z' (zwijn): het nieuwe model; de oude beelden ('b') blijven zo niet in de cache van de browser hangen
+  const f3 = S3.getFig('z', { thumb: o.thumb }, mode, f, needOf(ctx, s));
   if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
   const R = resFor(ctx, s);
-  blit(ctx, sprite(`b|${mode}${f}|${R}`, R, B_BOX, (c) => drawBoarFig(c, mode, f)), B_BOX, x, y, s);
+  const m2 = mode === 'idle' ? 'idle' : mode; const f2 = mode === 'idle' ? 0 : f;
+  blit(ctx, sprite(`b2|${m2}${f2}|${R}`, R, B_BOX, (c) => drawBoarFig(c, m2, f2)), B_BOX, x, y, s);
 }
 
 // ---------- eenheden van de volkeren ----------
