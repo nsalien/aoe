@@ -1733,8 +1733,9 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       ankerpunt `players.play_at` (andere verzoeken houden je online maar tellen niet); `PLAY_GAP` 2 min. De chat peilt niet meer als het
       tabblad verborgen is. `activeAt` blijft bewaard over een automatische herlaadbeurt (`sessionStorage` `rvs-active-at`).
     - **Controle op bots**: `oddClient()` = geen `sec-fetch-mode` (script), `wd=1` (`navigator.webdriver`: Selenium, Puppeteer,
-      Playwright) of een script-user-agent (HeadlessChrome, python, curl, ...). Dan `players.odd_at`, `odd_n` (aantal minuten) en
-      `odd_ua` (hooguit 1×/min); zo'n verzoek telt geen speeltijd. `/admin/status` en `/admin.html` tonen per speler de speeltijd en
+      Playwright), een script-user-agent (HeadlessChrome, python, curl, ...) of geen user-agent. Dan `players.odd_at`, `odd_n` (aantal
+      minuten), `odd_ua` en `odd_log` (migratie `0027`: laatste 40 verzoeken, een GET hooguit 1×/min, acties altijd); zo'n verzoek
+      telt geen speeltijd. `/admin/status` en `/admin.html` tonen per speler de speeltijd en
       een waarschuwing 'LET OP: … verzoeken niet uit een gewone browser'. Een autoclicker in een gewone browser valt hier niet onder.
     - De speeltijd tot 15/12 (vanaf `world.play_from` 14/12 11:42) bleef staan, ook de opgeblazen uren. Test: `tests/stats.test.js`.
 

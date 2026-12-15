@@ -1208,10 +1208,14 @@ route('POST', '/admin/update', { admin: true }, async ({ db, request, now }) => 
 route('GET', '/admin/status', { admin: true }, async ({ db, now }) => {
   const w = await getWorld(db);
   // speeltijd (ms, zie markSeen) en odd_*: de laatste keer dat er een verzoek kwam dat niet uit een gewone browser kwam
-  // (script of gestuurde browser), in hoeveel verschillende minuten, en met welke user-agent
+  // (script of gestuurde browser), in hoeveel verschillende minuten, met welke user-agent en de laatste zulke verzoeken
   const players = (await db.prepare(
-    'SELECT p.id, p.name, p.team_id, p.last_seen, p.kill_pts, p.bot, p.stats, p.odd_at, p.odd_n, p.odd_ua, t.name AS team FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.team_id',
-  ).all()).results.map(({ stats, ...p }) => ({ ...p, play: parseStats(stats).play || 0 }));
+    'SELECT p.id, p.name, p.team_id, p.last_seen, p.kill_pts, p.bot, p.stats, p.odd_at, p.odd_n, p.odd_ua, p.odd_log, t.name AS team FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.team_id',
+  ).all()).results.map(({ stats, odd_log: log, ...p }) => {
+    let odd = [];
+    try { odd = JSON.parse(log || '[]'); } catch { /* leeg */ }
+    return { ...p, play: parseStats(stats).play || 0, odd_log: Array.isArray(odd) ? odd : [] };
+  });
   const marches = await db.prepare('SELECT COUNT(*) AS c FROM marches').first();
   return json({ world: w && { ...w, ...worldInfo(w, now), join_code: w.join_code }, players, marches: marches.c, now });
 });
