@@ -304,6 +304,11 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .bcard.away.tone-support, .bcard.away.tone-intercept { --tone: #3f8f3c; }
 .bcard.away.tone-hill { --tone: #c99a1c; }
 .bcard.away.tone-field { --tone: #6c8a2e; }
+.bcard.away.tone-guest { --tone: #2a7a80; }
+.bcard.away.still { cursor: default; }
+.bcard.away.still:hover { transform: none; }
+.as-grid .as.guest b, .as-grid .as.guest .ic { color: #2a7a80; }
+.as-grid .as.coming b, .as-grid .as.coming .ic { color: #6b6250; }
 .bcard.away.tone-back { --tone: #7a7060; background: var(--noise), linear-gradient(#efe6d0, #d9c9a3); }
 .bcard.away .aw-k { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 10px; font-weight: 700; line-height: 1.15; color: var(--tone); text-transform: uppercase; letter-spacing: 0.02em; }
 .bcard.away .aw-k .ic { width: 14px; height: 14px; flex: none; }
@@ -389,6 +394,7 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .away-row.tone-support, .away-row.tone-intercept { --tone: #3f8f3c; }
 .away-row.tone-hill { --tone: #c99a1c; }
 .away-row.tone-field { --tone: #6c8a2e; }
+.away-row.tone-guest { --tone: #2a7a80; }
 .away-row.tone-back { --tone: #8a8070; }
 .away-row .aw-ic { display: grid; place-items: center; color: var(--tone); }
 .away-row .aw-ic .ic { width: 18px; height: 18px; }

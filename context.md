@@ -1543,7 +1543,7 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       getal (begint op 0) met 'alle', bovenaan 'Alles' en 'Niets', samenvatting 'Naar huis · Blijven · Thuis over'. Heuvelstad: haal
       je alles weg en zit niemand anders van je clan erin, dan de waarschuwing dat de stad daarna leeg staat (garnizoen uit `/map`,
       dat bij het openen wordt bijgewerkt als het ouder is dan een minuut). Versterking van anderen in je stad terugsturen = knop
-      `sendBack` (altijd alles, zoals vroeger). Titels van vensters houden 30 px vrij voor het kruisje (liep op gsm erover).
+      `sendBack` (sinds punt 128 hetzelfde venster, alles aangevinkt). Titels van vensters houden 30 px vrij voor het kruisje (liep op gsm erover).
     - Tests: `tests/marches.test.js` (deel, te veel, niets, gastheer, alles terug thuis zonder verlies of verdubbeling, slag na een
       gedeeltelijke terugroeping), `tests/hill.test.js` (deel, koning blijft, rest = stad leeg), venster in `tests/game.test.js`.
       Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (bondgenoot en heuvelstad, deel en alles).
@@ -1658,6 +1658,19 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       een latere aanval vóór een eerdere vallen en de relikwie (of de buit) meenemen. Een leger dat al verwerkt wordt of in een live
       slag zit, houdt niets tegen. Niet aangepast: een leger dat thuiskomt (`back`) kan nog na een latere aanval verwerkt worden.
     - Tests in `tests/hill.test.js` (relikwie komt net na de slag aan / vertrekt net na de slag / twee aanvallen, de tweede peilt eerst).
+128. **Versterking in je stad in het tabblad Mijn leger, terugsturen van daaruit** (gevraagd 15/12 met een screenshot: "In het 'leger'
+    overzicht moet je ook zien welke troepen er zijn als versterking en ze kunnen terug sturen vanaf die menu").
+    - `guestArmies(app)` in `ui.js`: per speler de versterking die in je stad staat (`supportHere`, knop `sendBack`) en versterking die
+      onderweg is naar je stad (marsen `support` van anderen met `to.id` = je stad; enkel tonen, tik = waar op de wereldkaart).
+    - Strook Mijn leger (`armyBarHtml`): na je eigen legers een kaartje **Versterking** (x in je stad, y op komst) en een kaartje per
+      speler (`.bcard.away.tone-guest`, labels 'In je stad' / 'Op komst'; `.still` = geen tik naar de kaart). Ook als je zelf nog geen
+      soldaten hebt.
+    - **Terugsturen** (tabblad en stadsoverzicht) opent het venster van punt 121 met `{ kind: 'host', id }` ('Versterking terugsturen',
+      alles staat al aangevinkt, 'Bij <speler> over …'). De server kon dit al (`/recall` met `units` mag ook de gastheer); `/state` geeft
+      in `supportHere` nu ook de stad van de versterking (`from`, `x`, `y`, zelfde query met een LEFT JOIN).
+    - Ook opgelost: het getal op het tabblad Leger werd afgeknipt ('33' i.p.v. 335; `.bdg` kromp mee in de flexbox, nu `flex: none`).
+    - Geen nieuwsartikel (klein, zoals punt 121). Tests: `versterking in je stad…` in `tests/game.test.js`, gastheer stuurt een deel terug
+      in `tests/marches.test.js`. Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (tabblad, venster, deel terugsturen).
 
 ## 8. Bekende beperkingen en ideeën
 

@@ -262,9 +262,10 @@ route('GET', '/state', { auth: true }, async (ctx) => {
       departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null, fought: m.fought ? 1 : 0,
     };
   });
+  // versterking van anderen in mijn stad, met hun thuisstad (voor de terugweg in het venster Versterking terugsturen)
   const supportHere = (await db.prepare(
-    'SELECT s.id, s.units, p.name FROM support s JOIN players p ON p.id = s.player_id WHERE s.host_town = ?',
-  ).bind(townRow.id).all()).results.map((r) => ({ id: r.id, player: r.name, units: JSON.parse(r.units) }));
+    'SELECT s.id, s.units, p.name, f.name AS fname, f.x, f.y FROM support s JOIN players p ON p.id = s.player_id LEFT JOIN towns f ON f.id = s.from_town WHERE s.host_town = ?',
+  ).bind(townRow.id).all()).results.map((r) => ({ id: r.id, player: r.name, from: r.fname, x: r.x, y: r.y, units: JSON.parse(r.units) }));
   const mySupport = (await db.prepare(
     'SELECT s.id, s.units, t.name, t.x, t.y FROM support s JOIN towns t ON t.id = s.host_town WHERE s.player_id = ?',
   ).bind(player.id).all()).results.map((r) => ({ id: r.id, host: r.name, x: r.x, y: r.y, units: JSON.parse(r.units) }));
