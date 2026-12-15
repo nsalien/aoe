@@ -1,7 +1,7 @@
 // Server-side spelmotor: laden/bewaren van steden, legers verwerken, gevechten.
 import {
   advance, addResources, addUnits, bLevel, totalVillagers, protectAmount, GameError, ensureTerritory,
-  towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense, townScore,
+  towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense, townScore, damageWall, wreckWalls, breachTiles,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import { finishFriendly, expireFriendly, friendlyPresence } from './friendly.js';
@@ -15,7 +15,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, seasonRules,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, seasonRules, COMBAT,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -439,6 +439,8 @@ async function attackTown(db, world, m, t, override = null) {
       attTech: tech, defTech: s.tech || null,
     };
     const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
+    // automatisch uitgerekend: de stad zoals ze er tijdens de slag bij lag (vóór de schade), voor de replay
+    const look = override ? null : { view: townView(s, m.target_id), smithyD: bLevel(s, 'smithy'), techD: s.tech || null, style: { civ: s.civ, age: bLevel(s, 'tc') } };
     // torens die in de veldslag sneuvelden, verliezen een niveau (of vallen helemaal om)
     for (const id of (override && override.towersLost) || []) {
       const tw = s.buildings.find((x) => x.id === id);
@@ -449,7 +451,9 @@ async function attackTown(db, world, m, t, override = null) {
     s.units = b.groupsLeft[0].units;
     for (const k of Object.keys(s.units)) if (!s.units[k]) delete s.units[k];
     let loot = { food: 0, wood: 0, stone: 0, gold: 0 };
-    let wallDamage = 0;
+    let wallDamage = 0; // niveaus die de muur verloor
+    let wallHit = 0; // levens (% van een niveau)
+    let wallLost = 0; // muurstukken (en poorttegels) in puin
     let monumentDamage = 0;
     let bounty;
     if (b.attWins) {
@@ -458,7 +462,11 @@ async function attackTown(db, world, m, t, override = null) {
       for (const r of RES) avail[r] = Math.max(0, s.res[r] - prot);
       loot = computeLoot(avail, carryCapacity(b.attLeft, attAge));
       for (const r of RES) s.res[r] -= loot[r];
-      wallDamage = damageBuilding(s, 'wall', b.wallDamage);
+      // de muur van de verliezer: levens (en misschien een niveau) en de muurstukken die kapot gingen (live: wat er echt viel;
+      // automatisch: de bressen van de rammen aan de kant van de aanvaller)
+      const wd = damageWall(s, b.wallHit || 0);
+      wallDamage = wd.levels; wallHit = wd.hit;
+      wallLost = wreckWalls(s, b.wallsDown || breachTiles(s, marchDir(m), b.breaches || 0));
       monumentDamage = damageBuilding(s, 'monument', relicsHere ? Math.min(b.monumentDamage, Math.max(0, bLevel(s, 'monument') - 1)) : b.monumentDamage);
       // krijgsbuit: de wapens en uitrusting van alle gesneuvelde verdedigers (ook de versterking)
       const dead = {};
@@ -469,15 +477,13 @@ async function attackTown(db, world, m, t, override = null) {
       bounty = bountyOf(b.attLost);
       addResources(s, bounty);
     }
-    // automatisch uitgerekend: de stad zoals ze er tijdens de slag bij lag, voor de replay
-    const look = override ? null : { view: townView(s, m.target_id), smithyD: bLevel(s, 'smithy'), techD: s.tech || null, style: { civ: s.civ, age: bLevel(s, 'tc') } };
     // edelmannen die de slag overleefden, verlagen de trouw
     const noble = b.attWins && attacker ? applyNobles(s, t, b.attLeft.noble || 0,
       { playerId: m.player_id, name: attacker.name, townId: m.from_town, town: attacker.town, court }, lc) : null;
-    return { b, loot, wallDamage, monumentDamage, groups, noble, bounty, look };
+    return { b, loot, wallDamage, wallHit, wallLost, monumentDamage, groups, noble, bounty, look };
   });
 
-  const { b, loot, wallDamage, monumentDamage, groups, noble, bounty, look } = out;
+  const { b, loot, wallDamage, wallHit, wallLost, monumentDamage, groups, noble, bounty, look } = out;
   if (noble && noble.conquered) {
     await addVassal(db, def.id, def.player_id, defTown.state, t);
     // een vazal kan niet meedoen om de heuvelstad: zijn troepen gaan naar huis (was hij koning, dan staat de stad leeg)
@@ -532,7 +538,8 @@ async function attackTown(db, world, m, t, override = null) {
     type: 'battle', attWins: b.attWins, A: b.A, D: b.D,
     attacker: { name: attacker ? attacker.name : '?', town: attacker ? attacker.town : '?' },
     defender: { name: def.pname, town: def.name },
-    attUnits: m.units, attLost: b.attLost, defUnits, defLost, loot, bounty, wallDamage, monumentDamage,
+    attUnits: m.units, attLost: b.attLost, defUnits, defLost, loot, bounty, wallDamage, wallHit, wallLost, monumentDamage,
+    ...(b.wallPen != null && b.wallPen < 1 ? { wallPen: b.wallPen } : {}), // zonder genoeg rammen: zoveel bleef er van de aanval over
     supporters: supRows.map((r) => r.pname), noble, freed: freed.length, betray,
     relics: relics.n ? { stolen: relics.n } : relics.noMonument ? { noMonument: true } : null,
     ...(hidden ? { relicSeen: relicsHere > 0 } : {}), // verborgen relikwieën: lag er een (voor het rapport van de aanvaller)
@@ -546,7 +553,7 @@ async function attackTown(db, world, m, t, override = null) {
       att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })),
       smithyA: smithy, smithyD: look.smithyD, techA: tech || null, techD: look.techD, dir: marchDir(m), view: look.view, style: look.style, civA,
       side: sides(data.attacker.name, attacker && attacker.color, def.pname, def.color),
-      fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost, loot, bounty: bounty || null, wallDamage, monumentDamage },
+      fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost, loot, bounty: bounty || null, wallDamage, wallHit, wallLost, monumentDamage },
     }, t, humans);
   }
   const conq = noble && noble.conquered;
@@ -1194,6 +1201,7 @@ export const townView = (s, seed) => ({
   seed, civ: s.civ || null,
   buildings: s.buildings.filter((q) => !q.rp).map((x) => ({ id: x.id, type: x.type, x: x.x, y: x.y, level: x.level, ...(x.r ? { r: x.r } : {}) })),
   walls: s.walls || [], gates: s.gates || [], cl: (s.terr && s.terr.cl) || [], lots: (s.terr && s.terr.lots) || [],
+  ...(s.wallHp != null ? { wallHp: s.wallHp } : {}), // staat van de muur (minder levens per muurstuk)
 });
 
 export async function startRaid(db, world, player, now) {
@@ -1333,10 +1341,13 @@ function fieldResult(o, meta, groups, finish) {
   });
   let r = { attWins: o.attWins, attLeft, groupsLeft };
   if (finish) r = finish(r);
+  // de muur van de verliezer (zoals in resolveBattle): levens voor de bestorming + per muurstuk dat de aanvaller kapotsloeg
+  // (gedeeltelijk telt mee), en wat er echt viel, ligt in puin
+  const wallHit = r.attWins && o.walled ? Math.round(Math.min(COMBAT.maxWallDamage * 100, COMBAT.wallWear + (o.wallWorth || 0) * COMBAT.tileWear)) : 0;
   return {
     attWins: r.attWins, A: 0, D: 0, attLeft: r.attLeft, attLost: subtractUnits(meta.attInit, r.attLeft),
     groupsLeft: r.groupsLeft, groupsLost: groups.map((g, i) => ({ key: g.key, units: subtractUnits(g.units, r.groupsLeft[i].units) })),
-    wallDamage: o.attWins && o.wallsBroken >= 3 ? 1 : 0, monumentDamage: 0,
+    wallHit, wallsDown: r.attWins ? o.wallsDown || [] : [], monumentDamage: 0,
   };
 }
 

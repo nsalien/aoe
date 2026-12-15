@@ -135,7 +135,38 @@ test('muren versterken de verdediging en rammen breken ze', () => {
   assert.ok(wall.D > noWall.D);
   const rams = resolveBattle({ attUnits: { sword: 60, ram: 14 }, groups, wall: 3 });
   assert.equal(rams.attWins, true);
-  assert.ok(rams.wallDamage >= 1);
+  assert.ok(rams.wallHit >= 100, 'de rammen kosten de muur minstens een niveau aan levens');
+  assert.ok(rams.breaches >= 2, 'en slaan bressen');
+});
+
+test('muren zonder belegeringstuig: de aanval verzwakt (ruiters het meest), de verdediging wordt sterker; rammen heffen dat op', () => {
+  const groups = [{ key: 'home', units: { spear: 20, archer: 20 } }];
+  const run = (att, wall) => resolveBattle({ attUnits: att, groups, wall });
+  // 100 ridders: tegen muur 5 een pak zwakker dan zonder muur, tegen muur 1 maar een beetje
+  const k0 = run({ knight: 100 }, 0); const k1 = run({ knight: 100 }, 1); const k5 = run({ knight: 100 }, 5);
+  assert.equal(k0.wallPen, 1);
+  assert.ok(k5.wallPen < 0.6 && k5.wallPen < k1.wallPen && k1.wallPen < 1, `ridders: ${k1.wallPen} / ${k5.wallPen}`);
+  assert.ok(k5.A < k0.A * 0.6 && k5.D > k0.D * 1.6, 'muur 5: aanval min 40%, verdediging x1,6 en meer');
+  // voetvolk minder, schutters het minst
+  const s5 = run({ sword: 100 }, 5); const a5 = run({ archer: 100 }, 5);
+  assert.ok(k5.wallPen < s5.wallPen && s5.wallPen < a5.wallPen && a5.wallPen < 1);
+  // rammen heffen de muur op: 1 per niveau (ook het voetvolk hakt een beetje mee, samen hooguit een half niveau)
+  const r5 = run({ knight: 100, ram: 5 }, 5);
+  assert.equal(r5.wallEff, 0); assert.equal(r5.wallPen, 1);
+  const r2 = run({ knight: 100, ram: 2 }, 5);
+  assert.ok(r2.wallEff === 2.5 && r2.wallPen > k5.wallPen, `een paar rammen helpen al: ${r2.wallEff}`);
+  const f = run({ sword: 100 }, 5);
+  assert.ok(f.wallEff === 4.5, `voetvolk telt samen hooguit als een half niveau: ${f.wallEff}`);
+  // wie wint, kost de muur levens: zonder rammen enkel de bestorming (en wat het voetvolk hakte), met rammen veel meer
+  const weak = [{ key: 'home', units: { spear: 2 } }];
+  const noRam = resolveBattle({ attUnits: { knight: 100 }, groups: weak, wall: 3 });
+  const withRam = resolveBattle({ attUnits: { knight: 100, ram: 6 }, groups: weak, wall: 3 });
+  assert.ok(noRam.attWins && withRam.attWins);
+  assert.ok(noRam.wallHit >= 15 && noRam.wallHit < 50 && noRam.breaches === 0, `zonder rammen: ${noRam.wallHit}% en geen bres`);
+  assert.ok(withRam.wallHit >= noRam.wallHit + 60 && withRam.breaches === 2, `met rammen: ${withRam.wallHit}%, ${withRam.breaches} bressen`);
+  // de verdediger wint: zijn muur verliest niets
+  const lost = resolveBattle({ attUnits: { knight: 10, ram: 2 }, groups, wall: 3 });
+  assert.ok(!lost.attWins && lost.wallHit === 0 && lost.breaches === 0);
 });
 
 test('buit wordt eerlijk verdeeld en past in de rugzak', () => {
@@ -504,7 +535,7 @@ test('speciale eigenschappen werken in gevechten', () => {
   // stenenwerpers tellen dubbel tegen muren
   const st = resolveBattle({ attUnits: { stonethrower: 6, knight: 200 }, groups: [{ key: 'own', units: { spear: 5 } }], wall: 2 });
   const rm = resolveBattle({ attUnits: { ram: 6, knight: 200 }, groups: [{ key: 'own', units: { spear: 5 } }], wall: 2 });
-  assert.ok(st.wallDamage > rm.wallDamage);
+  assert.ok(st.wallHit > rm.wallHit);
   // leeuwenwacht verdedigt sterker, olifanten verlagen de verdediging
   const att = { attUnits: { sword: 50 } };
   assert.ok(resolveBattle({ ...att, groups: [{ key: 'own', units: { lionguard: 30 } }] }).D > resolveBattle({ ...att, groups: [{ key: 'own', units: { immortal: 30 } }] }).D * 1.2);
@@ -1253,7 +1284,8 @@ test('moed: wie zwaar verliest, slaat op de vlucht, luistert niet meer en hergro
 });
 
 test('muur: zonder bres geraakt de aanvaller niet aan de verdedigers op de muur; daarna klimt enkel voetvolk erop', () => {
-  const st = createBattle({ kind: 'town', att: { sword: 12, knight: 6, yabusame: 4 }, defGroups: [{ key: 'home', units: { archer: 8 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
+  // (met een ram: zonder belegeringstuig hakken ze zo traag dat de zwaardvechters vallen voor er een bres is)
+  const st = createBattle({ kind: 'town', att: { sword: 12, knight: 6, yabusame: 4, ram: 1 }, defGroups: [{ key: 'home', units: { archer: 8 } }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
   let nv = nav(st);
   const archers = st.units.filter((u) => u.s === 1 && u.k === 'archer');
   assert.ok(archers.every((a) => nv.p1[cellOf(st, a.x, a.y)] === 3), 'de schutters staan op de muur');
@@ -1662,7 +1694,7 @@ test('Academie: onderzoek telt in een automatische slag', () => {
   const xb = resolveBattle({ attUnits: { archer: 60 }, groups, towerDef: 200, defTech: { xbow: 1 } });
   assert.ok(xb.D > plain.D);
   assert.equal(techMods({ ironbound: 1 }).rams, 0.67);
-  const walls = (t) => resolveBattle({ attUnits: { sword: 100, ram: 12 }, groups: [{ key: 'home', units: {} }], wall: 3, defTech: t });
+  const walls = (t) => resolveBattle({ attUnits: { sword: 100, ram: 4 }, groups: [{ key: 'home', units: {} }], wall: 3, defTech: t });
   assert.ok(walls({ ironbound: 1, pitch: 1 }).D > walls(null).D, 'pek en ijzerbeslag: de muur houdt beter');
 });
 
@@ -3684,12 +3716,12 @@ test('katapult: onderzoek nodig om te bouwen, brandende projectielen daarna; tel
   s.tech.catapult = 1;
   addB(s, 'workshop', 1, 8, 10);
   assert.equal(cTrain(s, 'catapult', 2), null);
-  // automatische slag: 4 katapulten slaan een bres zoals 6 rammen; met vuur meer
+  // automatische slag: een katapult telt tegen muren als 2 rammen; met vuur meer
   const g = [{ key: 'home', units: { spear: 5 } }];
-  const r = rbP({ attUnits: { sword: 60, ram: 4 }, groups: g, wall: 3 });
-  const c = rbP({ attUnits: { sword: 60, catapult: 4 }, groups: g, wall: 3 });
-  const f = rbP({ attUnits: { sword: 60, catapult: 4 }, groups: g, wall: 3, attTech: { catapult: 1, firestones: 1 } });
-  assert.ok(c.wallDamage >= r.wallDamage, `katapulten ${c.wallDamage} >= rammen ${r.wallDamage}`);
+  const r = rbP({ attUnits: { sword: 60, ram: 2 }, groups: g, wall: 5 });
+  const c = rbP({ attUnits: { sword: 60, catapult: 2 }, groups: g, wall: 5 });
+  const f = rbP({ attUnits: { sword: 60, catapult: 2 }, groups: g, wall: 5, attTech: { catapult: 1, firestones: 1 } });
+  assert.ok(c.wallHit >= r.wallHit && c.wallEff < r.wallEff, `katapulten ${c.wallHit} >= rammen ${r.wallHit}`);
   // de aanvaller wint: zijn katapulten stonden buiten bereik en verliezen minder dan de rest
   const big = rbP({ attUnits: { sword: 60, catapult: 10 }, groups: [{ key: 'home', units: { spear: 30, archer: 10 } }], wall: 3 });
   assert.ok(big.attWins);

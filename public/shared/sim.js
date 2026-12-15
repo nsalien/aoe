@@ -5,7 +5,7 @@ import {
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
-  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH,
+  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP,
 } from './rules.js';
 import {
   territory, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exDecode, exEncode, revealCircle, revealSegment,
@@ -213,6 +213,11 @@ function accrue(s, t, speed) {
     }
   }
   if (s.unrest && s.unrest <= t) delete s.unrest;
+  // een beschadigde muur herstelt vanzelf (WALL_HP.regen % per speluur)
+  if (s.wallHp != null) {
+    s.wallHp = Math.min(100, s.wallHp + WALL_HP.regen * dt * speed);
+    if (s.wallHp >= 100 || !bLevel(s, 'wall')) delete s.wallHp;
+  }
   const r = rates(s, speed);
   const extra = gatherAccrue(s, dt, speed);
   const cap = capacity(s);
@@ -235,6 +240,7 @@ function placeVillager(s) {
 function finishBuild(s, job) {
   const b = s.buildings.find((x) => x.id === job.bid);
   if (b) b.level = job.to;
+  if (b && b.type === 'wall') delete s.wallHp; // een verbeterde muur is weer helemaal heel
   s.builds = s.builds.filter((x) => x !== job);
 }
 
@@ -811,11 +817,115 @@ export function doPlaceGate(s, i, j) {
   s.gates.push(...idxs);
 }
 
+// ---------- staat van de muur ('levens') ----------
+// s.wallHp = de levens van de stadsmuur op haar huidige niveau, in % (geen veld = 100). Na een verloren verdediging zakt ze
+// (damageWall); op 0% verliest de muur een niveau en begint dat niveau weer vol. Een beschadigde muur telt als een lager niveau:
+// niveau - 1 + staat (een muur 3 op 50% verdedigt als 2,5). Ze herstelt vanzelf (WALL_HP.regen % per speluur, in accrue) of
+// meteen voor grondstoffen (doRepairWall).
+export const wallCond = (s) => (bLevel(s, 'wall') > 0 && s.wallHp != null ? Math.max(0, Math.min(100, s.wallHp)) : 100);
+// het niveau dat telt, met de staat erbij (bv. 2,5)
+export function wallLevelNow(s) {
+  const L = bLevel(s, 'wall');
+  return L ? Math.round((L - 1 + wallCond(s) / 100) * 100) / 100 : 0;
+}
+
 // muurwaarde in gevechten: volledig als de stad dicht is, anders maar een stukje
 export function effectiveWall(s) {
-  const L = bLevel(s, 'wall');
+  const L = wallLevelNow(s);
   if (!L || !(s.walls || []).length) return 0;
   return wallEnclosed(s) ? L : Math.round(L * 0.3 * 10) / 10;
+}
+
+// De muur verliest pct levens (% van een niveau): op 0% een niveau minder (hooguit maxLevels per slag; wat dan nog overblijft,
+// laat haar op 1%). Een lopende verbetering bouwt verder naar het niveau erboven. Geeft { hit, levels }.
+export function damageWall(s, pct, maxLevels = COMBAT.maxWallDamage) {
+  const b = s.buildings.find((x) => x.type === 'wall');
+  if (!b || b.level <= 0 || !(pct > 0)) return { hit: 0, levels: 0 };
+  let hp = wallCond(s) - pct;
+  let levels = 0;
+  while (hp <= 0 && levels < maxLevels && b.level > 0) { b.level -= 1; levels++; hp += 100; }
+  if (b.level <= 0) delete s.wallHp;
+  else {
+    hp = Math.max(1, Math.min(100, Math.round(hp * 10) / 10));
+    if (hp >= 100) delete s.wallHp; else s.wallHp = hp;
+  }
+  if (levels) {
+    const job = s.builds.find((j) => j.bid === b.id);
+    if (job) job.to = b.level + 1;
+  }
+  return { hit: Math.round(pct), levels };
+}
+
+// Muurstukken die in een slag kapot gingen, liggen in puin: ze verdwijnen (herbouwen = opnieuw plaatsen). Een poort gaat
+// altijd in zijn geheel. Geeft het aantal verdwenen tegels (muur + poort).
+export function wreckWalls(s, idxs) {
+  const rm = new Set((idxs || []).filter((x) => Number.isInteger(x)));
+  if (!rm.size) return 0;
+  for (const g of gateList(s)) if (g.tiles.some(([a, b]) => rm.has(tileIndex(a, b)))) for (const [a, b] of g.tiles) rm.add(tileIndex(a, b));
+  const before = (s.walls || []).length + (s.gates || []).length;
+  s.walls = (s.walls || []).filter((x) => !rm.has(x));
+  if (s.gates) s.gates = s.gates.filter((x) => !rm.has(x));
+  return before - s.walls.length - (s.gates || []).length;
+}
+
+// Automatische slag: de rammen sloegen n bressen in de muur aan de kant van de aanvaller (dir = vanwaar hij kwam, zoals in de
+// live slag). Eén aaneengesloten stuk: het muurstuk dat het verst naar die kant ligt, en dan telkens het buurstuk dat het verst
+// naar die kant ligt. Enkel gewone muurstukken (geen poorten). Geeft de tegelnummers.
+export function breachTiles(s, dir, n) {
+  const walls = s.walls || [];
+  if (!(n > 0) || !walls.length) return [];
+  const tc = s.buildings.find((b) => b.type === 'tc') || { x: TC_POS.x, y: TC_POS.y };
+  const sz = (BUILDINGS.tc && BUILDINGS.tc.size) || 3;
+  const cx = tc.x + sz / 2; const cy = tc.y + sz / 2;
+  let dx = Number(dir && dir.x) || 0; let dy = Number(dir && dir.y) || 0;
+  const dl = Math.sqrt(dx * dx + dy * dy);
+  if (dl < 1e-6) { dx = 1; dy = 0; } else { dx /= dl; dy /= dl; }
+  const info = walls.map((idx) => {
+    const { i, j } = tileOf(idx);
+    const x = i + 0.5 - cx; const y = j + 0.5 - cy;
+    return { idx, i, j, along: x * dx + y * dy, side: Math.abs(-x * dy + y * dx) };
+  });
+  const score = (w) => w.along - 0.15 * w.side; // het verst naar de aanvaller, liefst recht voor hem
+  const better = (a, b) => score(a) > score(b) + 1e-9 || (Math.abs(score(a) - score(b)) <= 1e-9 && a.idx < b.idx);
+  let first = info[0];
+  for (const w of info) if (better(w, first)) first = w;
+  const out = [first]; const taken = new Set([first.idx]);
+  while (out.length < n) {
+    let next = null;
+    for (const w of info) {
+      if (taken.has(w.idx) || !out.some((o) => Math.abs(o.i - w.i) <= 1 && Math.abs(o.j - w.j) <= 1)) continue;
+      if (!next || better(w, next)) next = w;
+    }
+    if (!next) break;
+    out.push(next); taken.add(next.idx);
+  }
+  return out.map((w) => w.idx);
+}
+
+// de muur meteen herstellen: (100 - staat)% van WALL_HP.cost x de prijs van het huidige niveau
+export function wallRepairCost(s) {
+  const L = bLevel(s, 'wall');
+  const miss = 100 - wallCond(s);
+  if (!L || miss <= 0) return null;
+  const base = levelCost('wall', L);
+  const out = {};
+  for (const r of RES) if (base[r]) out[r] = Math.max(1, Math.ceil((base[r] * WALL_HP.cost * miss) / 100));
+  return out;
+}
+
+export function checkRepairWall(s) {
+  if (!bLevel(s, 'wall')) return 'Je hebt geen stadsmuur.';
+  const cost = wallRepairCost(s);
+  if (!cost) return 'Je muur is niet beschadigd.';
+  if (!canAfford(s.res, cost)) return 'Niet genoeg grondstoffen.';
+  return null;
+}
+
+export function doRepairWall(s) {
+  const err = checkRepairWall(s);
+  if (err) throw new GameError(err);
+  pay(s.res, wallRepairCost(s));
+  delete s.wallHp;
 }
 
 export function checkPlaceWalls(s, tiles) {

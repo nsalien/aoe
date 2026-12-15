@@ -518,16 +518,42 @@ export const BONUS = {
   walkTilesPerSec: 0.9,
 };
 
+// Muren in de automatische slag (resolveBattle in battle.js). wall = het muurniveau dat telt (effectiveWall: lager als de muur
+// beschadigd is, 30% met een gat). Belegeringstuig heft een deel op: wallEff = wall - rammen / ramsPerWallLevel (een katapult
+// of stenenwerper telt als 2 rammen, de bombarde als 3). Voetvolk hakt traag op een poort: footPerRam soldaten = één ram
+// (ruiters de helft), hooguit footRams (er staat maar zoveel volk tegelijk aan een poort).
+//   wallFlat / wallBonus   de verdediging krijgt + wallFlat x wallEff en daarna x (1 + wallBonus x wallEff)
+//   wallAtk                zonder (genoeg) belegeringstuig verliest de aanval per soort dit deel per overblijvend niveau:
+//                          ruiters kunnen niets tegen een muur, voetvolk moet een poort openhakken, schutters schieten er nog over.
+//                          Belegeringstuig zelf niet; hooguit wallMaxPen (bij muur 5 zonder rammen: ruiters ±x0,6, voetvolk ±x0,73)
+// Wint de aanvaller, dan verliest de muur 'levens' (wallHit, in % van een niveau, zie damageWall in sim.js): wallWear voor de
+// bestorming + ramWear per overlevende ram (en het hakken van het voetvolk), samen hooguit maxWallDamage niveaus: zonder rammen
+// ±21%, met 6 rammen ±93% (bijna een niveau). Per 3 overlevende rammen ligt er ook een muurstuk in puin (een bres, de eerste al met 1 ram,
+// hooguit maxBreaches). Een live slag: zie fieldResult in game.js.
+// ramsPerMonument: zoveel overlevende rammen beschadigen het monument als er geen muur meer tussen staat.
 export const COMBAT = {
   smithyBonus: 0.05,
-  wallFlat: 30,
-  wallBonus: 0.08,
+  wallFlat: 40,
+  wallBonus: 0.12,
   villagerDef: 3,
   ageDef: 50,
   lossExponent: 1.5,
-  ramsPerWallLevel: 6, // overlevende rammen per niveau schade
+  ramsPerWallLevel: 1,
+  footPerRam: 25,
+  footRams: 0.5,
+  wallAtk: { inf: 0.06, cav: 0.09, rng: 0.03 },
+  wallMaxPen: 0.6,
+  wallWear: 15,
+  ramWear: 12,
+  tileWear: 15, // live slag: % levens per muurstuk dat de aanvaller (in totaal) kapotsloeg
   maxWallDamage: 2,
+  maxBreaches: 4,
+  ramsPerMonument: 6,
 };
+// Staat van de muur ('levens', s.wallHp in %, zie sim.js): zakt na een verloren verdediging; op 0% verliest de muur een niveau.
+// Herstelt vanzelf (regen % per speluur) of meteen voor grondstoffen: 100% herstel kost cost x de prijs van het huidige niveau.
+// Een beschadigde muur telt als een lager niveau (niveau - 1 + staat) en heeft in een live slag minder levens per muurstuk.
+export const WALL_HP = { regen: 4, cost: 0.5, live: 0.4 };
 
 // Roverskampen op de wereldkaart (functions/lib/game.js: attackCamp, spawnCamp). Een verslagen kamp verdwijnt van de kaart en
 // meteen slaan elders nieuwe rovers (van hetzelfde niveau) hun tenten op. Hoe langer niemand het kamp verslaat, hoe groter

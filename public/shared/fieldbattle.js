@@ -12,13 +12,13 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, ELITE, towerRange } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
-import { occupied, isBuildable, clearedSet, insideSet, bLevel, age as townAge } from './sim.js';
+import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as townAge } from './sim.js';
 
 export const FB = {
-  v: 4, // versie van de toestand (oudere slagen worden automatisch afgerond)
+  v: 5, // versie van de toestand (oudere slagen worden automatisch afgerond)
   tick: 100,
   chooseMs: 45000, // zo lang heb je om te kiezen: zelf besturen of automatisch
   deployMs: 75000, // opstelling: hooguit zo lang, of tot beide kanten klaar zijn
@@ -42,6 +42,12 @@ export const FB = {
   // plaats op de muur: hooguit zoveel soldaten per muurtegel (en 2 figuren). Een figuur die voor meer soldaten staat
   // (grote legers), neemt ook de plaats van de muurtegels ernaast in. Wie er niet meer op past, staat achter de muur.
   wallCap: 4,
+  // zonder belegeringstuig op een muur of poort hakken gaat heel traag: voetvolk doet wallMelee.inf x zijn schade, ruiters
+  // wallMelee.cav, schutters wallMelee.rng (pijlen op steen; vuurpijlen x1,6). 1 ram = ±24 zwaardvechters of ±32 ridders.
+  // En er staat maar zoveel volk tegelijk aan één muurstuk: samen hooguit wallCrowd levens per seconde (6 zwaardvechters halen
+  // dat; een ram alleen doet er 6,4). Een poort van muur 5 (457 levens) houdt zo bijna 4 minuten stand tegen enkel soldaten.
+  wallMelee: { inf: 0.06, cav: 0.03, rng: 0.02 },
+  wallCrowd: 2,
   // zelf besturen: voetvolk en ruiters die zo lang beschoten worden terwijl ze stilstaan en zelf niemand raken, doen iets
   // (de schutter aanvallen als ze erbij kunnen, anders de dichtste muur of poort rammen, anders buiten bereik wijken)
   fireMs: 5000,
@@ -91,12 +97,15 @@ export const FATE = {
   wounds: 0.15, woundsK: 0.34,
   stuck: 45000, // zit het daarna nog vast, dan valt er elke seconde één soldaat die nog moet sneuvelen (klap of pijl van de dichtste vijand)
   end: 240000, // laatste vangnet: dan is de slag sowieso voorbij (wie dan nog moest sneuvelen, bezwijkt aan zijn wonden)
+  // hakken op een muur zonder belegeringstuig (FB.wallCrowd): in een replay mag dat crowd x zo snel (x de sterkte van die kant),
+  // anders duurt de naspeling van een bestorming zonder rammen langer dan het laatste vangnet
+  crowd: 2.5,
 };
 // Kalibratie: hooguit 'tries' proefrondes van hooguit 'ms' slag; x (verliezer t.o.v. winnaar) tussen 2^lo en 2^hi, in
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 1, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 2, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -726,7 +735,7 @@ export function replayBattle(rec, cal = null) {
   const v = rec.view || {};
   const camp = rec.kind === 'camp' || rec.kind === 'field'; // geen stad: roverskamp of open veld
   const town = camp ? null : {
-    buildings: (v.buildings || []).map((b) => ({ ...b })), walls: [...(v.walls || [])], gates: [...(v.gates || [])], civ: v.civ || null,
+    buildings: (v.buildings || []).map((b) => ({ ...b })), walls: [...(v.walls || [])], gates: [...(v.gates || [])], civ: v.civ || null, wallHp: v.wallHp ?? null,
     terr: { seed: v.seed, cl: v.cl || [], lots: v.lots || [] }, tech: rec.techD || null,
   };
   const st = createBattle({
@@ -849,7 +858,7 @@ export function calibrate(rec) {
 
 const replayLook = (s) => ({
   seed: s.terr.seed, civ: s.civ || null, buildings: s.buildings.filter((q) => !q.rp).map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y, level: b.level })),
-  walls: s.walls || [], gates: s.gates || [], cl: s.terr.cl || [], lots: s.terr.lots || [],
+  walls: s.walls || [], gates: s.gates || [], cl: s.terr.cl || [], lots: s.terr.lots || [], wallHp: s.wallHp ?? null,
 });
 
 // replay van een overval van de barbaren die automatisch verliep (het recept e.rp staat in het logboek van je stad,
@@ -1011,8 +1020,10 @@ function townMap(st, s, seed) {
   const L = Math.max(1, bLevel(s, 'wall'));
   st.wallL = L;
   const ib = !!(s.tech && s.tech.ironbound); // ijzerbeslag: poorten houden langer stand
-  for (const idx of s.walls || []) addWall(st, idx, L, false);
-  for (const idx of s.gates || []) addWall(st, idx, L, true, ib);
+  // een beschadigde muur (staat < 100%) heeft minder levens per muurstuk: op 0% nog 1 - WALL_HP.live
+  const cf = 1 - WALL_HP.live * (1 - wallCond(s) / 100);
+  for (const idx of s.walls || []) addWall(st, idx, L, false, false, cf);
+  for (const idx of s.gates || []) addWall(st, idx, L, true, ib, cf);
   st.ring = k + 1;
   // het plein voor de deur van het stadscentrum
   const tc = s.buildings.find((b) => b.type === 'tc') || { x: TC_POS.x, y: TC_POS.y };
@@ -1027,10 +1038,10 @@ function townMap(st, s, seed) {
   NAV.delete(st);
 }
 
-function addWall(st, idx, L, gate, iron = false) {
+function addWall(st, idx, L, gate, iron = false, cf = 1) {
   const { i, j } = tileOf(idx);
   if (i < st.box.x0 || j < st.box.y0 || i >= st.box.x0 + st.box.w || j >= st.box.y0 + st.box.h) return;
-  const hp = Math.round(wallHp(L) * (gate ? 0.75 : 1) * (gate && iron ? 1.5 : 1));
+  const hp = Math.round(wallHp(L) * (gate ? 0.75 : 1) * (gate && iron ? 1.5 : 1) * cf);
   st.walls.push({ i, j, g: gate ? 1 : 0, hp, hp0: hp, wall: 1 });
 }
 
@@ -1683,7 +1694,8 @@ function damage(st, nv, u, e) {
   const burn = isArt(u.k) && TK(st, u.s, 'firestones') ? CATAPULT.fire : 1;
   if (e.wall) {
     const base = K(u.k).dmg || 2;
-    const f = u.k === 'ram' ? RAM_WALL : u.k === 'catapult' ? CATAPULT.wall * burn : K(u.k).walls ? asRams(u.k) * burn : isArt(u.k) ? 1.6 * burn : isRangedK(u.k) ? 0.08 * fire : 0.3;
+    const f = u.k === 'ram' ? RAM_WALL : u.k === 'catapult' ? CATAPULT.wall * burn : K(u.k).walls ? asRams(u.k) * burn : isArt(u.k) ? 1.6 * burn
+      : isRangedK(u.k) ? FB.wallMelee.rng * fire : isCav(u.k) ? FB.wallMelee.cav : FB.wallMelee.inf;
     return base * f * n * mult;
   }
   const re = regOf(st, e); const fe = fxOf(re);
@@ -1795,7 +1807,9 @@ function walk(st, nv, u, tx, ty, stop, spd) {
   return false;
 }
 
-function tryMove(st, nv, u, nx, ny) {
+function tryMove(st, nv, u, x, y) {
+  // eerst afronden, dan pas de tegel kiezen: anders kan een soldaat vlak voor de muur net op de muurtegel belanden
+  const nx = R3(x); const ny = R3(y);
   const a = cellOf(st, u.x, u.y); const b = cellOf(st, nx, ny);
   if (b < 0) return false;
   if (a !== b) {
@@ -1803,7 +1817,7 @@ function tryMove(st, nv, u, nx, ny) {
     const w = st.box.w; const di = (b % w) - (a % w); const dj = Math.floor(b / w) - Math.floor(a / w);
     if (di && dj && (!canStep(nv, u.s, u.k, a, a + di) || !canStep(nv, u.s, u.k, a, a + dj * w))) return false;
   }
-  u.x = R3(nx); u.y = R3(ny);
+  u.x = nx; u.y = ny;
   return true;
 }
 
@@ -1839,9 +1853,21 @@ function approach(st, nv, u, x, y, stop, spd) {
   return 'wait';
 }
 
+// Op een muur of poort hakken zonder belegeringstuig: er staat maar zoveel volk tegelijk aan één muurstuk, dus samen doen ze
+// hooguit FB.wallCrowd levens per seconde (wie daarboven nog slaat, doet niets meer). Rammen en geschut tellen hier niet.
+function crowdCap(st, s, w, bt, d) {
+  const sec = Math.floor(bt / 1000);
+  if (w.ms !== sec) { w.ms = sec; w.mh = 0; }
+  const cap = FB.wallCrowd * (st.fate ? FATE.crowd * (st.fate.m[s] || 1) : 1);
+  const ok = Math.max(0, Math.min(d, cap - w.mh));
+  w.mh = R3(w.mh + ok);
+  return ok;
+}
+
 function hit(st, nv, u, e, bt) {
   let dmg = damage(st, nv, u, e);
   if (st.fate) dmg = fateDmg(st, u.s, e, dmg);
+  if (e.wall && !isSiege(u.k)) dmg = crowdCap(st, u.s, e, bt, dmg);
   e.hp = R3(Math.max(0, e.hp - dmg));
   u.cd = u.k === 'tower' ? TOWER.rate : K(u.k).rate || 1500;
   if (isRangedK(u.k) && u.k !== 'tower' && !isSiege(u.k) && TK(st, u.s, 'volley')) u.cd = Math.round(u.cd * 0.85); // pijlenregen
@@ -2632,7 +2658,8 @@ function separate(st, nv, alive) {
 }
 
 function shove(st, nv, u, ox, oy) {
-  const a = cellOf(st, u.x, u.y); const b = cellOf(st, u.x + ox, u.y + oy);
+  const nx = R3(u.x + ox); const ny = R3(u.y + oy); // eerst afronden (zie tryMove)
+  const a = cellOf(st, u.x, u.y); const b = cellOf(st, nx, ny);
   if (b < 0) return;
   if (a !== b) {
     if (a < 0 || !canStep(nv, u.s, u.k, a, b)) return;
@@ -2640,7 +2667,7 @@ function shove(st, nv, u, ox, oy) {
     if (p[a] === 3 && p[b] !== 3) return; // niet van de muur duwen
     if (p[b] === 3 && p[a] !== 3) return; // en ook niet erop
   }
-  u.x = R3(u.x + ox); u.y = R3(u.y + oy);
+  u.x = nx; u.y = ny;
 }
 
 // wie wint? plein veroverd, alle verdedigers weg, of de aanvaller is verslagen / de tijd is om
@@ -2692,11 +2719,16 @@ export function stepTo(st, t, maxTicks = Infinity) {
 }
 
 // Overlevenden per kant (en per groep bij de verdediger). Gewonden tellen naar hun levens mee.
+// Muren: wallsDown = de tegels die kapot gingen (tegelnummers in de stad), wallWorth = hoeveel muurstukken de aanvaller in
+// totaal kapotsloeg (gedeeltelijke schade telt naar verhouding mee), voor de levens van de muur (fieldResult in game.js).
 export function battleOutcome(st) {
   const attLeft = {}; const defLeft = {};
-  const towersLost = []; let wallsBroken = 0;
+  const towersLost = []; let wallsBroken = 0; const wallsDown = []; let wallWorth = 0;
   const pools = new Map();
-  for (const w of st.walls || []) if (w.hp <= 0) wallsBroken++;
+  for (const w of st.walls || []) {
+    if (w.hp <= 0) { wallsBroken++; wallsDown.push(tileIndex(w.i, w.j)); }
+    if (w.hp0 > 0) wallWorth += Math.min(1, Math.max(0, (w.hp0 - Math.max(0, w.hp)) / w.hp0));
+  }
   for (const u of st.units) {
     if (u.k === 'tower') { if (u.hp <= 0) towersLost.push(u.b); continue; }
     const key = `${u.s}|${u.s ? u.g : ''}|${u.k}`;
@@ -2715,7 +2747,7 @@ export function battleOutcome(st) {
     if (p.s === 0) attLeft[p.k] = (attLeft[p.k] || 0) + n;
     else { const g = defLeft[p.g] || (defLeft[p.g] = {}); g[p.k] = (g[p.k] || 0) + n; }
   }
-  return { attWins: st.over === 0, attLeft, defLeft, towersLost, wallsBroken, retreat: !!st.retreat, dretreat: !!st.dretreat };
+  return { attWins: st.over === 0, attLeft, defLeft, towersLost, wallsBroken, wallsDown, wallWorth: R3(wallWorth), walled: (st.walls || []).length > 0, retreat: !!st.retreat, dretreat: !!st.dretreat };
 }
 
 export const battleTime = (st) => (st.ph1 == null ? 0 : (st.n - st.ph1) * FB.tick);

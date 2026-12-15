@@ -24,6 +24,7 @@ import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
   townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
+  doRepairWall,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
@@ -500,6 +501,9 @@ route('POST', '/gate', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   return townAction(ctx, (s) => doPlaceGate(s, int(body.i, -9999), int(body.j, -9999)));
 });
+
+// de beschadigde stadsmuur meteen herstellen (voor grondstoffen; anders herstelt ze vanzelf, traag)
+route('POST', '/wall/repair', { auth: true, active: true }, async (ctx) => townAction(ctx, (s) => doRepairWall(s)));
 
 route('POST', '/upgrade', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);

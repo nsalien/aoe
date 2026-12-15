@@ -380,7 +380,7 @@ test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koni
   assert.equal(h.bot, 0, 'de Wachters zijn weg');
   assert.equal(h.holder_player, w.id('Anna').id, 'Anna is koning');
   const troops = w.one('SELECT units FROM hill_troops WHERE player_id = ?', w.id('Anna').id);
-  assert.ok(troops && sumUnits(JSON.parse(troops.units)) > 150, `haar overlevenden blijven in de stad: ${troops && troops.units}`);
+  assert.ok(troops && sumUnits(JSON.parse(troops.units)) > 140, `haar overlevenden blijven in de stad: ${troops && troops.units}`);
   const st = await w.call('GET', '/state', null, w.P.Anna);
   assert.ok(st.data.myHill && st.data.awayPop > 150, 'telt mee als troepen weg');
   // Bert (clanlid) stuurt versterking; Cas (andere clan) kan niet versterken

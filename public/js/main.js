@@ -2108,6 +2108,9 @@ const actions = {
   buildBoat() {
     act('/boat', {}, 'Het bootje wordt gebouwd: vrije dorpelingen gaan meteen aan boord.');
   },
+  repairWall() {
+    act('/wall/repair', {}, 'Je muur is weer helemaal heel.');
+  },
   trade() {
     act('/trade', { give: $('#tr-give').value, get: $('#tr-get').value, amount: Math.floor(Number($('#tr-amount').value) || 0) }, 'Ruil voltooid');
   },
