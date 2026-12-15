@@ -1,6 +1,6 @@
 // Statistieken van het seizoen (players.stats, JSON). Ze worden bij elk gevecht opgeteld en pas getoond als een clan
 // het spel wint (seizoensoverzicht in het eindscherm, via /leaderboard). Migratie 0023 vulde ze aan uit de rapporten.
-//   play    speeltijd in ms (zie handle() in routes.js: enkel terwijl het spel zichtbaar open staat en je iets doet)
+//   play    speeltijd in ms (zie markSeen(): enkel terwijl het spel zichtbaar open staat en je iets doet)
 //   att     aanvallen gedaan (op een stad van een speler of computerspeler, of op de heuvelstad)
 //   attWon  daarvan gewonnen
 //   hit     aanvallen binnengekregen (op je eigen stad)
@@ -17,8 +17,38 @@ import { countUnits } from '../../public/shared/battle.js';
 
 export const STAT_KEYS = ['play', 'att', 'attWon', 'hit', 'held', 'lost', 'killed', 'loot', 'looted', 'camps', 'vassals', 'betray', 'relics'];
 const OK = new Set(STAT_KEYS);
-// speeltijd: hooguit zoveel tussen twee verzoeken telt mee (langer = je was weg)
-export const PLAY_GAP = 180000;
+// speeltijd: hooguit zoveel tussen twee getelde peilingen telt mee (langer = je was weg). De browser peilt elke 20 s en
+// de server telt hooguit één keer per minuut: normaal zit er 60 à 80 s tussen, met ruimte voor één gemiste peiling.
+export const PLAY_GAP = 120000;
+
+// Verzoeken die niet uit een gewone browser komen: geen sec-fetch-mode (scripts zoals curl of python), een gestuurde
+// browser (navigator.webdriver: Selenium, Puppeteer, Playwright → wd=1 van main.js) of een bekende script-user-agent.
+const SCRIPT_UA = /HeadlessChrome|PhantomJS|python|curl\/|wget|^node$|undici|axios|okhttp|Go-http|Java\/|libwww|httpclient/i;
+export function oddClient(request, url) {
+  const ua = request.headers.get('user-agent') || '';
+  return !request.headers.get('sec-fetch-mode') || url.searchParams.get('wd') === '1' || SCRIPT_UA.test(ua);
+}
+
+// Bij elk aangemeld verzoek, in hooguit één UPDATE (en meestal geen): last_seen (online, hooguit elke minuut), de
+// speeltijd en de controle op bots (beheer). Speeltijd telt enkel bij de peiling van het spel zelf (/state met act=1:
+// het spel is zichtbaar en je deed in de laatste 5 minuten iets, zie statePath() in main.js), uit een gewone browser.
+// Andere verzoeken (chat, wereldkaart, slag) tellen niet: die liepen ook door als het spel onbeheerd openstond.
+export async function markSeen(db, { player: p, world, request, url, path, now }) {
+  const odd = oddClient(request, url);
+  const sets = [];
+  const args = [];
+  if (path === '/state' && url.searchParams.get('act') === '1' && !odd && world && !world.ended_at && now - (p.play_at || 0) >= 60000) {
+    const gap = now - (p.play_at || 0);
+    sets.push('play_at = ?'); args.push(now);
+    if (gap <= PLAY_GAP) { sets.push("stats = json_set(stats, '$.play', IFNULL(json_extract(stats, '$.play'), 0) + ?)"); args.push(gap); }
+  }
+  if (sets.length || p.last_seen < now - 60000) { sets.push('last_seen = ?'); args.push(now); }
+  if (odd && (p.odd_at || 0) < now - 60000) {
+    sets.push('odd_at = ?', 'odd_n = odd_n + 1', 'odd_ua = ?');
+    args.push(now, (request.headers.get('user-agent') || '(geen)').slice(0, 200));
+  }
+  if (sets.length) await db.prepare(`UPDATE players SET ${sets.join(', ')} WHERE id = ?`).bind(...args, p.id).run();
+}
 
 // Eén UPDATE per speler: gevechtspunten (kill_pts) en statistieken samen, zodat een gevecht geen extra D1-query's kost.
 export async function tally(db, playerId, pts, d = {}) {

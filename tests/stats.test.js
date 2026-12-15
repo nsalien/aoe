@@ -34,8 +34,8 @@ async function memoryD1() {
 async function world() {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
-  const call = async (method, path, body, cookie) => {
-    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+  const call = async (method, path, body, cookie, extra = {}) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k', ...extra };
     if (cookie) headers.cookie = cookie;
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
@@ -115,35 +115,79 @@ test('statistieken: een aanval met versterking telt bij aanvaller, verdediger en
   assert.ok(one("SELECT kill_pts FROM players WHERE name = 'Dirk'").kill_pts + one("SELECT kill_pts FROM players WHERE name = 'Cas'").kill_pts > pts0.Dirk + pts0.Cas);
 });
 
-test('statistieken: speeltijd telt enkel korte tussenpozen, niet als je niets deed (idle) of na het einde', async () => {
+test('statistieken: speeltijd telt enkel de peiling van het spel als je bezig bent (act=1), uit een browser', async () => {
   const w = await world();
-  const { call, P, sql, stats } = w;
-  const at = (ms) => sql("UPDATE players SET last_seen = ? WHERE name = 'Anna'", Date.now() - ms);
+  const { call, P, sql, stats, one } = w;
+  const B = { 'sec-fetch-mode': 'cors', 'user-agent': 'Mozilla/5.0 Chrome/140' }; // een gewone browser
+  const at = (ms) => sql("UPDATE players SET play_at = ?, last_seen = ? WHERE name = 'Anna'", Date.now() - ms, Date.now() - ms);
+  const anna = () => one("SELECT play_at, last_seen, odd_at, odd_n, odd_ua FROM players WHERE name = 'Anna'");
   at(70000);
-  await call('GET', '/state?v=1', null, P.Anna);
+  await call('GET', '/state?v=1&act=1', null, P.Anna, B);
   const p1 = stats('Anna').play;
   assert.ok(p1 >= 70000 && p1 < 75000, String(p1));
-  // een peiling binnen de minuut: last_seen blijft, niets geteld
-  await call('GET', '/state?v=1', null, P.Anna);
+  assert.equal(anna().odd_n, 0, 'een browser wordt niet gemerkt');
+  // een peiling binnen de minuut: niets geteld
+  await call('GET', '/state?v=1&act=1', null, P.Anna, B);
   assert.equal(stats('Anna').play, p1);
-  // lang weg: die pauze telt niet
+  // lang weg: die pauze telt niet, de volgende peiling telt weer vanaf nu
   at(PLAY_GAP + 60000);
-  await call('GET', '/state?v=1', null, P.Anna);
+  await call('GET', '/state?v=1&act=1', null, P.Anna, B);
   assert.equal(stats('Anna').play, p1);
-  // het spel staat open maar je doet niets (idle=1)
+  assert.ok(Date.now() - anna().play_at < 5000);
+  // het spel staat open maar je doet niets (of het is verborgen): geen act=1
   at(80000);
-  await call('GET', '/state?v=1&idle=1', null, P.Anna);
+  await call('GET', '/state?v=1', null, P.Anna, B);
   assert.equal(stats('Anna').play, p1);
-  // gewone acties tellen ook
+  assert.ok(Date.now() - anna().last_seen < 5000, 'wel online');
+  // andere verzoeken tellen niet (de chat bleef in een verborgen tabblad elke minuut peilen), maar houden je online
   at(90000);
-  await call('GET', '/leaderboard', null, P.Anna);
+  await call('GET', '/chat?channel=world', null, P.Anna, B);
+  await call('GET', '/leaderboard', null, P.Anna, B);
+  assert.equal(stats('Anna').play, p1);
+  assert.ok(Date.now() - anna().last_seen < 5000);
+  assert.ok(Date.now() - anna().play_at >= 90000, 'het ankerpunt van de speeltijd blijft staan');
+  // ... zodat de volgende echte peiling de tijd sindsdien wel telt
+  await call('GET', '/state?v=1&act=1', null, P.Anna, B);
   const p2 = stats('Anna').play;
-  assert.ok(p2 >= p1 + 90000 && p2 < p1 + 95000);
+  assert.ok(p2 >= p1 + 90000 && p2 < p1 + 95000, String(p2 - p1));
+  // geen browser (een script): telt niet en wordt gemerkt voor de beheerder (hooguit één keer per minuut)
+  at(70000);
+  await call('GET', '/state?v=1&act=1', null, P.Anna, { 'user-agent': 'python-requests/2.32' });
+  await call('GET', '/state?v=1&act=1', null, P.Anna, { 'user-agent': 'python-requests/2.32' });
+  assert.equal(stats('Anna').play, p2);
+  assert.equal(anna().odd_n, 1);
+  assert.equal(anna().odd_ua, 'python-requests/2.32');
+  // een gestuurde browser (Selenium, Puppeteer: navigator.webdriver → wd=1) of headless Chrome ook
+  sql("UPDATE players SET odd_at = 0 WHERE name = 'Anna'");
+  at(70000);
+  await call('GET', '/state?v=1&act=1&wd=1', null, P.Anna, B);
+  assert.equal(stats('Anna').play, p2);
+  assert.equal(anna().odd_n, 2);
+  sql("UPDATE players SET odd_at = 0 WHERE name = 'Anna'");
+  await call('GET', '/state?v=1', null, P.Anna, { 'sec-fetch-mode': 'cors', 'user-agent': 'Mozilla/5.0 HeadlessChrome/140' });
+  assert.equal(anna().odd_n, 3);
+  assert.equal(one("SELECT odd_n FROM players WHERE name = 'Bert'").odd_n, 0);
   // het spel is gedaan: geen speeltijd meer
   sql('UPDATE world SET ended_at = ?, winner_team = 1, winner_name = ?', Date.now(), 'Clan');
   at(90000);
-  await call('GET', '/state?v=1', null, P.Anna);
+  await call('GET', '/state?v=1&act=1', null, P.Anna, B);
   assert.equal(stats('Anna').play, p2);
+});
+
+test('statistieken: beheer toont speeltijd en verzoeken die niet uit een browser kwamen', async () => {
+  const w = await world();
+  const { call, P, sql } = w;
+  sql("UPDATE players SET stats = json_set(stats, '$.play', 5400000) WHERE name = 'Bert'");
+  await call('GET', '/state?v=1', null, P.Cas, { 'user-agent': 'curl/8.5' });
+  const r = await call('GET', '/admin/status');
+  assert.equal(r.status, 200);
+  const by = Object.fromEntries(r.data.players.map((p) => [p.name, p]));
+  assert.equal(by.Bert.play, 5400000);
+  assert.equal(by.Anna.play, 0);
+  assert.equal(by.Cas.odd_n, 1);
+  assert.equal(by.Cas.odd_ua, 'curl/8.5');
+  assert.ok(by.Cas.odd_at > 0);
+  assert.equal(by.Bert.odd_n, 0);
 });
 
 test('statistieken: /leaderboard toont ze pas als het spel gedaan is, met vanaf wanneer er geteld werd', async () => {

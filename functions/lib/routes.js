@@ -4,7 +4,7 @@ import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
-import { PLAY_GAP, parseStats } from './stats.js';
+import { markSeen, parseStats } from './stats.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
@@ -74,16 +74,8 @@ export async function handle(context) {
     if (r.auth) {
       ctx.player = await getSessionPlayer(db, request, now);
       if (!ctx.player) throw new GameError('Je bent niet aangemeld.', 401);
-      if (ctx.player.last_seen < now - 60000) {
-        // speeltijd (seizoensoverzicht) in dezelfde query: de tijd sinds de vorige keer telt mee als die kort was (de browser
-        // peilt elke 20 s, enkel als het spel zichtbaar is) en je niet al even niets deed (idle=1); een pauze telt niet
-        const gap = now - ctx.player.last_seen;
-        const play = ctx.world && !ctx.world.ended_at && gap <= PLAY_GAP && url.searchParams.get('idle') !== '1' ? gap : 0;
-        if (play) {
-          await db.prepare("UPDATE players SET last_seen = ?, stats = json_set(stats, '$.play', IFNULL(json_extract(stats, '$.play'), 0) + ?) WHERE id = ?")
-            .bind(now, play, ctx.player.id).run();
-        } else await db.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(now, ctx.player.id).run();
-      }
+      // online (last_seen), speeltijd en controle op bots: hooguit één UPDATE, zie markSeen() in stats.js
+      await markSeen(db, { player: ctx.player, world: ctx.world, request, url, path, now });
     }
     // Draait de cron-worker (elke minuut, world.cron_at), dan doet die de bots, de meldingen, de vazallen en de meeste
     // aangekomen legers; een gewoon verzoek verwerkt dan enkel nog hooguit 2 legers van of naar deze speler.
@@ -1215,9 +1207,11 @@ route('POST', '/admin/update', { admin: true }, async ({ db, request, now }) => 
 
 route('GET', '/admin/status', { admin: true }, async ({ db, now }) => {
   const w = await getWorld(db);
+  // speeltijd (ms, zie markSeen) en odd_*: de laatste keer dat er een verzoek kwam dat niet uit een gewone browser kwam
+  // (script of gestuurde browser), in hoeveel verschillende minuten, en met welke user-agent
   const players = (await db.prepare(
-    'SELECT p.id, p.name, p.team_id, p.last_seen, p.kill_pts, p.bot, t.name AS team FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.team_id',
-  ).all()).results;
+    'SELECT p.id, p.name, p.team_id, p.last_seen, p.kill_pts, p.bot, p.stats, p.odd_at, p.odd_n, p.odd_ua, t.name AS team FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.team_id',
+  ).all()).results.map(({ stats, ...p }) => ({ ...p, play: parseStats(stats).play || 0 }));
   const marches = await db.prepare('SELECT COUNT(*) AS c FROM marches').first();
   return json({ world: w && { ...w, ...worldInfo(w, now), join_code: w.join_code }, players, marches: marches.c, now });
 });

@@ -1600,9 +1600,9 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       `attackTown` (aanvaller; verdediger `hit/held/looted`; elke verdedigende groep `lost` + een deel van de gesneuvelde aanvallers
       naar de waarde van zijn leger via `shares()`), `attackCamp` (`camps`), `fieldClash` (enkel `lost/killed`) en `attackHill`
       (telt als `att`, niet als `hit`). Niet geteld: verkenners, overvallen van barbaren en gevechten in je eigen gebied.
-    - **Speeltijd**: in dezelfde query als `last_seen` (hooguit 1×/min, `handle()` in `routes.js`): de tijd sinds `last_seen` telt mee
-      als die ≤ `PLAY_GAP` (3 min) is, het spel niet gedaan is en de peiling geen `idle=1` heeft (`statePath()` in `main.js`: 5 min geen
-      klik/toets/scroll). De browser peilt enkel als het spel zichtbaar is.
+    - **Speeltijd**: sinds 15/12 (§7 nr. 130) enkel via de peiling `/state?act=1` uit een gewone browser (`markSeen()` in `stats.js`,
+      hooguit 1×/min, eigen ankerpunt `players.play_at`): de tijd sinds de vorige getelde peiling telt als die ≤ `PLAY_GAP` (2 min) is
+      en het spel niet gedaan is. `act=1` = zichtbaar en in de laatste 5 min een klik/toets/scroll (`statePath()` in `main.js`).
     - **Terugwerkend** (migratie `0023`): de gevechten van de laatste 14 dagen uit de aanvalsrapporten (elk gevecht één keer, uit het
       rapport van de aanvaller; de verdediger via `defender.name`, die krijgt ook de verliezen van zijn versterking). `world.stats_from`
       (gevechten) en `world.play_from` (speeltijd) = vanaf wanneer geteld; NULL = vanaf de start (nieuwe wereld).
@@ -1718,6 +1718,25 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Tests: `tests/wallimpact.test.js` (crowdCap, niet door muren glippen, live moeilijker zonder ram, staat/herstel/verbeteren,
       bressen, server end-to-end met rapport en `/wall/repair`), en aangepaste muurtests in `game.test.js`, `autobattle.test.js`,
       `hill.test.js`. Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (muurpaneel, rapport). Nieuwsartikel nr. 55.
+
+130. **Speeltijd liep door terwijl niemand speelde; controle op bots** (gevraagd 15/12: "Waar in database vind ik speeltijd?" en
+    daarna "zoek uit en los het op. Ik heb een vermoeden dat hij mogelijk ook vals speelt met een bot").
+    - Gevonden: één speler had 33 u speeltijd op 33,5 u, ook 's nachts (geen chat tussen 22 u en 5 u). Elk aangemeld verzoek telde
+      (de tijd sinds `last_seen`), niet enkel de peiling. De chat (`loadChat` elke 8 s) peilde ook in een verborgen tabblad, en Chrome
+      laat dat daar 1×/min lopen: live gemeten precies elke 2 min +120 s, telkens op dezelfde seconde van de minuut (zo vertraagt
+      Chrome een verborgen tabblad; een script loopt meestal scheef). Ook: een automatische herlaadbeurt (nieuwe versie) zette
+      `activeAt` op nu, zodat een onbeheerd spel na elke publicatie 5 min 'bezig' was.
+    - Geen bewijs van een bot in de gegevens: statistieken in lijn met de anderen, aanmeldingen en chat op gewone uren, met een
+      nachtrust. Uitsluiten kan niet met wat er bewaard werd; vanaf nu meet de server het (zie hieronder).
+    - **Oplossing** (migratie `0026`): `markSeen()` in `stats.js` (één UPDATE, meestal geen): speeltijd enkel bij `/state` met `act=1`
+      (`statePath()`: zichtbaar en in de laatste 5 min iets gedaan; `idle=1` bestaat niet meer), uit een gewone browser, met een eigen
+      ankerpunt `players.play_at` (andere verzoeken houden je online maar tellen niet); `PLAY_GAP` 2 min. De chat peilt niet meer als het
+      tabblad verborgen is. `activeAt` blijft bewaard over een automatische herlaadbeurt (`sessionStorage` `rvs-active-at`).
+    - **Controle op bots**: `oddClient()` = geen `sec-fetch-mode` (script), `wd=1` (`navigator.webdriver`: Selenium, Puppeteer,
+      Playwright) of een script-user-agent (HeadlessChrome, python, curl, ...). Dan `players.odd_at`, `odd_n` (aantal minuten) en
+      `odd_ua` (hooguit 1×/min); zo'n verzoek telt geen speeltijd. `/admin/status` en `/admin.html` tonen per speler de speeltijd en
+      een waarschuwing 'LET OP: … verzoeken niet uit een gewone browser'. Een autoclicker in een gewone browser valt hier niet onder.
+    - De speeltijd tot 15/12 (vanaf `world.play_from` 14/12 11:42) bleef staan, ook de opgeblazen uren. Test: `tests/stats.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
