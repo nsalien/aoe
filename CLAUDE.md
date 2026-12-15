@@ -198,6 +198,14 @@ Daarom:
   (`biggestParts`). Poorten blijven als ze volledig in de ring liggen; kosten terug via `addResources`; melding `s.wcut`
   (`wallCutHtml`, venster `wallcut` in `main.js`, één keer per stad en toestel, localStorage `rvs-wcut-<stad>`). Browser: teller
   `n/max` op het kaartje Muur, in de muurmodus en het muurpaneel; `gainsHtml` bij het stadscentrum toont 'Muurstukken (hooguit)'.
+  **Staat van de muur** (`s.wallHp` = 'levens' in %, `WALL_HP` in `rules.js`): enkel de verliezer verliest; automatisch `b.wallHit`
+  (`COMBAT.wallWear` + `ramWear` per overlevende ram) en `b.breaches`, live `fieldResult` (`battleOutcome` → `wallsDown`/`wallWorth`).
+  `attackTown` → `damageWall(s, pct)` (op 0% een niveau lager, hooguit `maxWallDamage`) + `wreckWalls(s, b.wallsDown || breachTiles(s, dir, n))`
+  (stukken in puin = de stad is open tot de speler ze opnieuw plaatst). `wallLevelNow`/`effectiveWall` tellen de staat mee, live
+  minder levens per muurstuk (`townMap`). Herstel: vanzelf in `accrue`, of `/wall/repair` (`doRepairWall`); verbeteren = weer heel.
+  **Zonder belegeringstuig**: automatisch `wallLeft` (1 ram = 1 niveau, voetvolk via `footBreakers` hooguit een halve ram) en
+  `wallPenalty` (`COMBAT.wallAtk`); live `FB.wallMelee` en `crowdCap` (hooguit `FB.wallCrowd` levens/s per muurstuk, rammen niet).
+  `tryMove`/`shove` ronden af (`R3`) vóór ze de tegel kiezen, anders glipt een soldaat door de muur. Tests: `tests/wallimpact.test.js`.
   **Uitzicht**: een 3D-poortgebouw (`gateScene` in `models3d.js`, `S3.getGate(level, ax, st)`): per muurniveau beter (1 houten
   torens + loopbrug, 2 stenen voet + dakjes + fakkels, 3 stenen torens + gemetselde boog + valhek, 4 borstwering + vaandels +
   wapenschild, 5 spitsen + goud), een beeld per stand van de deuren (`GATE_STATES`; `drawGate` kiest de stand uit
