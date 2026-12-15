@@ -1722,12 +1722,13 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
 130. **Speeltijd liep door terwijl niemand speelde; controle op bots** (gevraagd 15/12: "Waar in database vind ik speeltijd?" en
     daarna "zoek uit en los het op. Ik heb een vermoeden dat hij mogelijk ook vals speelt met een bot").
     - Gevonden: één speler had 33 u speeltijd op 33,5 u, ook 's nachts (geen chat tussen 22 u en 5 u). Elk aangemeld verzoek telde
-      (de tijd sinds `last_seen`), niet enkel de peiling. De chat (`loadChat` elke 8 s) peilde ook in een verborgen tabblad, en Chrome
-      laat dat daar 1×/min lopen: live gemeten precies elke 2 min +120 s, telkens op dezelfde seconde van de minuut (zo vertraagt
-      Chrome een verborgen tabblad; een script loopt meestal scheef). Ook: een automatische herlaadbeurt (nieuwe versie) zette
-      `activeAt` op nu, zodat een onbeheerd spel na elke publicatie 5 min 'bezig' was.
-    - Geen bewijs van een bot in de gegevens: statistieken in lijn met de anderen, aanmeldingen en chat op gewone uren, met een
-      nachtrust. Uitsluiten kan niet met wat er bewaard werd; vanaf nu meet de server het (zie hieronder).
+      (de tijd sinds `last_seen`, als die ≤ 3 min was), niet enkel de peiling van het spel. Na de nieuwe controle (`odd_*`) bleek dat
+      account elke 2 min precies op seconde :02 `GET /state` te vragen **zonder user-agent, zonder `sec-fetch-mode` en zonder `?v=1`**
+      (de browser stuurt die altijd): een ingepland script met een bewaarde sessie, geen browser (de Android-app, de cron-worker en
+      `sw.js` doen zulke verzoeken niet). Gezien op 15/12: enkel lezen (geen acties); het account lijkt zo wel altijd online
+      (`isOnline`: aanvallen op die stad wachten op een keuze, `maybeOfferBattle`). Beslissing over gevolgen: bij de gebruiker.
+    - Daarnaast echte lekken in de telling: de chat (`loadChat` elke 8 s) peilde ook in een verborgen tabblad (Chrome: 1×/min), en
+      een automatische herlaadbeurt (nieuwe versie) zette `activeAt` op nu (een onbeheerd spel was na elke publicatie 5 min 'bezig').
     - **Oplossing** (migratie `0026`): `markSeen()` in `stats.js` (één UPDATE, meestal geen): speeltijd enkel bij `/state` met `act=1`
       (`statePath()`: zichtbaar en in de laatste 5 min iets gedaan; `idle=1` bestaat niet meer), uit een gewone browser, met een eigen
       ankerpunt `players.play_at` (andere verzoeken houden je online maar tellen niet); `PLAY_GAP` 2 min. De chat peilt niet meer als het
