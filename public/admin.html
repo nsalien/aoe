@@ -100,6 +100,8 @@ const call = async (method, path, body) => {
 const toLocal = (ms) => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 $('#r-start').value = toLocal(Date.now());
 const f = (t) => new Date(t).toLocaleString('nl-BE');
+const esc = (t) => String(t || '').replace(/[<>&]/g, '');
+const hm = (ms) => `${Math.floor((ms || 0) / 3600000)} u ${String(Math.floor(((ms || 0) % 3600000) / 60000)).padStart(2, '0')} m`;
 async function status() {
   try {
     const s = await call('GET', '/admin/status');
@@ -109,7 +111,7 @@ async function status() {
       <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: een clan met 4 relikwieën wint</p>
       ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad na het eerste monument, daarna' : 'seizoen van december 2026:'} ${w.rules.perWeek} heuvelsteden per week · relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd${w.rules.relicCancel === false ? ' (niet af te blazen)' : ''}, daarna ${w.rules.relicStayMs / 3600000} uur blijven · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b></p>` : ''}
       <p><b>${s.players.length} spelers</b>, ${s.marches} legers onderweg</p>
-      <pre>${s.players.map((p) => `${p.team || '?'} — ${p.name.replace(/[<>&]/g, '')}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}`).join('\n') || 'Nog geen spelers.'}</pre>`;
+      <pre>${s.players.map((p) => `${p.team || '?'} — ${esc(p.name)}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}, speeltijd ${hm(p.play)}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}${p.odd_n ? `\n    LET OP: ${p.odd_n} min. verzoeken niet uit een gewone browser (script of gestuurde browser), laatst ${f(p.odd_at)}: ${esc(p.odd_ua)}` : ''}`).join('\n') || 'Nog geen spelers.'}</pre>`;
     $('#u-start').value = toLocal(w.startAt);
   } catch (e) { $('#status').textContent = 'Fout: ' + e.message; }
 }

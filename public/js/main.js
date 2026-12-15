@@ -325,7 +325,10 @@ function startGame(data) {
 // slag of replay, en niet terwijl je een gebouw of muur plaatst.
 let buildId = null;
 let newBuild = false;
+// laatste klik, toets of scroll; na een automatische herlaadbeurt (nieuwe versie) de oude waarde, zodat een spel dat
+// onbeheerd openstaat niet opnieuw als 'bezig' telt
 let activeAt = Date.now();
+try { activeAt = Number(sessionStorage.getItem('rvs-active-at')) || activeAt; sessionStorage.removeItem('rvs-active-at'); } catch { /* geen opslag */ }
 let buildRetry = 0;
 async function checkBuild() {
   clearTimeout(buildRetry);
@@ -337,7 +340,10 @@ async function checkBuild() {
     } catch { /* offline: later opnieuw */ }
   }
   if (!newBuild || (battle && battle.open) || app.placing || app.mode) return;
-  if (document.hidden || Date.now() - activeAt > 90000) location.reload();
+  if (document.hidden || Date.now() - activeAt > 90000) {
+    try { sessionStorage.setItem('rvs-active-at', String(activeAt)); } catch { /* privé-venster */ }
+    location.reload();
+  }
   else buildRetry = setTimeout(checkBuild, 30000); // je bent nog bezig: straks opnieuw proberen
 }
 
@@ -1609,7 +1615,8 @@ async function openModal(type, arg) {
       // meteen naar de chat scrollen als je via 'nieuwe berichten' of 'Bericht' kwam
       const ch = body.querySelector('.chat');
       if (ch && (arg === 'chat' || (app.chat.unread || {})[app.chat.chan])) ch.scrollIntoView({ block: 'start' });
-      chatTimer = setInterval(loadChat, 8000);
+      // niet in een verborgen tabblad (dat bleef anders de hele nacht peilen); terug zichtbaar: de volgende ronde haalt alles
+      chatTimer = setInterval(() => { if (!document.hidden) loadChat(); }, 8000);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
 }
@@ -1760,8 +1767,11 @@ async function clanCall(path, body, el) {
 // /state vraagt meteen hoeveel chatberichten nieuwer zijn dan wat deze browser al zag
 function statePath() {
   const s = app.chat.seen || {};
-  // idle=1: al 5 minuten geen klik, toets of scroll (het spel staat gewoon open): telt niet als speeltijd (seizoensoverzicht)
-  return `/state?cw=${s.world || 0}&ct=${s.team || 0}${Date.now() - activeAt > 300000 ? '&idle=1' : ''}`;
+  // act=1: het spel is zichtbaar en je deed in de laatste 5 minuten iets (klik, toets, scroll). Enkel dan telt de server
+  // speeltijd (seizoensoverzicht, markSeen in stats.js); een spel dat onbeheerd openstaat telt niet.
+  // wd=1: een gestuurde browser (Selenium, Puppeteer, ...): de beheerder ziet dat in /admin.html
+  const act = !document.hidden && Date.now() - activeAt < 300000;
+  return `/state?cw=${s.world || 0}&ct=${s.team || 0}${act ? '&act=1' : ''}${navigator.webdriver ? '&wd=1' : ''}`;
 }
 
 // Ongelezen chat. chat = { world, team: laatste id per kanaal, newWorld/newTeam: zoveel nieuwer van anderen (max. 9),
