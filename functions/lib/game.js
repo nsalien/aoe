@@ -7,7 +7,7 @@ import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } f
 import { finishFriendly, expireFriendly, friendlyPresence } from './friendly.js';
 import { tally, shares } from './stats.js';
 import {
-  arriveHill, attackHill, storeCarried, stealRelics, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
+  arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
 } from './hill.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
@@ -214,6 +214,22 @@ async function resolveMarch(db, world, m, now = m.arrive_at) {
       return;
     }
   }
+  // Wie eerder bij dezelfde stad aankwam, gaat eerst (aanval, versterking, verkenning, karavaan). Een speler die peilt,
+  // verwerkt enkel zijn eigen legers: zonder dit kon een latere aanval vallen vóór een eerdere en bv. de relikwie meenemen
+  // die de eerste won. Een leger dat al verwerkt wordt (lock) of in een live slag zit, wacht niet op.
+  if (m.status === 'out' && m.target_kind === 'town') {
+    const E = await db.prepare(
+      "SELECT * FROM marches WHERE target_kind = 'town' AND target_id = ? AND status = 'out' AND arrive_at < ? AND lock_until < ? AND id != ? ORDER BY arrive_at LIMIT 1",
+    ).bind(m.target_id, m.arrive_at, now, m.id).first();
+    if (E) {
+      const lock = await db.prepare('UPDATE marches SET lock_until = ? WHERE id = ? AND lock_until < ?').bind(now + 30000, E.id, now).run();
+      await db.prepare('UPDATE marches SET lock_until = 0 WHERE id = ?').bind(m.id).run(); // dit leger straks opnieuw
+      if (!lock.meta.changes) return;
+      E.units = JSON.parse(E.units); E.res = JSON.parse(E.res);
+      await resolveMarch(db, world, E, now);
+      return;
+    }
+  }
   // de heuvelstad (Koning van de Heuvel, zie hill.js)
   if (m.target_kind === 'hill' && m.status !== 'back') return resolveHillMarch(db, world, m, now);
   // aanval en iemand is online: eerst kiezen tussen zelf besturen of automatisch
@@ -401,7 +417,7 @@ async function attackTown(db, world, m, t, override = null) {
   const { attacker, smithy, tech, age: attAge, court, civ: civA } = await participants(db, m);
   const lc = m.units.noble ? await lordCount(db, m.player_id) : 0;
   const def = await db.prepare(
-    'SELECT t.id, t.name, t.player_id, p.name AS pname, p.bot, p.team_id, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
+    'SELECT t.id, t.name, t.x, t.y, t.player_id, p.name AS pname, p.bot, p.team_id, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
   ).bind(m.target_id).first();
   if (!def) { await sendBack(db, m, m.units, {}, t); return; }
   // verraad: de aanvaller zit in dezelfde clan als de verdediger
@@ -411,8 +427,9 @@ async function attackTown(db, world, m, t, override = null) {
     'SELECT s.*, p.name AS pname, p.bot FROM support s JOIN players p ON p.id = s.player_id WHERE s.host_town = ? AND s.player_id != ?',
   ).bind(m.target_id, m.player_id).all()).results;
   for (const r of supRows) r.unitsObj = JSON.parse(r.units);
-  // een monument met een relikwie erin kan niet helemaal gesloopt worden (hooguit tot niveau 1)
-  const relicsHere = (await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(m.target_id).first()).c;
+  // een monument met een relikwie erin kan niet helemaal gesloopt worden (hooguit tot niveau 1). Telt wat er op het moment
+  // van de slag (t) lag, niet wat er toevallig al of nog niet verwerkt is (zie relicsAt in hill.js).
+  const relicsHere = await relicsAt(db, world, def, t);
 
   const { result: out, town: defTown } = await mutateTown(db, world, m.target_id, t, (s) => {
     const groups = [{ key: 'home', units: { ...s.units } }, ...supRows.map((r) => ({ key: r.id, units: r.unitsObj }))];
@@ -477,7 +494,7 @@ async function attackTown(db, world, m, t, override = null) {
   // Gewonde hoplieten/onsterfelijken (tough) of verdedigers die bleven staan toen het plein viel, houden dat niet tegen
   // (tot 11/12/2026 moesten alle troepen in de stad verslagen zijn: met 2+ taaie eenheden was een relikwie nooit te stelen).
   const won = b.attWins && countUnits(b.attLeft) > 0;
-  const relics = won && relicsHere ? await stealRelics(db, world, m, attacker, { id: def.id, name: def.name }, t) : { n: 0 };
+  const relics = won && relicsHere ? await stealRelics(db, world, m, attacker, def, t) : { n: 0 };
   // Relikwieën verborgen: wie aanvalt, ziet of er een relikwie ligt (ook bij een nederlaag) en zijn clan onthoudt het, tot ze
   // die stad opnieuw aanvalt of verkent. Nam hij ze mee, dan ligt er niets meer.
   const hidden = seasonRules(world).hiddenRelics;
@@ -707,7 +724,7 @@ async function scoutTown(db, world, m, t) {
   // Relikwieën verborgen: een geslaagde verkenning ziet of er een relikwie ligt; de clan onthoudt het (zoals bij een aanval)
   let relic;
   if (r.success && seasonRules(world).hiddenRelics) {
-    relic = !!(await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(def.id).first()).c;
+    relic = !!(await relicsAt(db, world, def, t));
     const team = attacker ? attacker.team_id : m.team_id;
     const owner = await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(def.player_id).first();
     if (team && (!owner || owner.team_id !== team)) await noteRelicIntel(db, team, def.id, relic, m.player_id, t);

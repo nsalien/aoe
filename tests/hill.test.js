@@ -605,6 +605,94 @@ test('relikwie stelen: wie de aanval wint, neemt ze mee, ook als gewonde hopliet
   assert.equal(home.town_id, w.town('Dirk').id);
 });
 
+// 15/12/2026: drie aanvallen wonnen na elkaar bij dezelfde stad; enkel de laatste nam een relikwie mee. Terecht: de ene
+// relikwie was net vertrokken, de andere kwam pas na de tweede aanval aan. Maar de uitkomst mag nooit afhangen van wanneer de
+// server iets verwerkt (de cron doet relikwieën vóór legers; een speler die peilt, enkel zijn eigen legers): het telt waar de
+// relikwie lag op het moment van de slag, en wie eerst aankomt, vecht eerst.
+async function relicWorld() {
+  const w = await world();
+  w.monument('Anna'); w.monument('Bert'); w.monument('Cas'); w.monument('Dirk');
+  w.setUnits('Anna', { spear: 3 });
+  w.setUnits('Cas', { sword: 300, knight: 100 });
+  w.setUnits('Dirk', { sword: 300, knight: 100 });
+  // aanvallen: aankomst op een gekozen moment, niemand online (automatische slag)
+  const attack = async (n, inMs) => {
+    const r = await w.call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: w.town('Anna').id, units: { sword: 300, knight: 100 } }, w.P[n]);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const id = w.one('SELECT MAX(id) AS id FROM marches').id;
+    w.sql('UPDATE marches SET depart_at = ?, arrive_at = ? WHERE id = ?', Date.now() + inMs - 3600000, Date.now() + inMs, id); // terug: 1 uur
+    w.sql('UPDATE players SET last_seen = 0');
+    return id;
+  };
+  const report = (n) => JSON.parse(w.one("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC LIMIT 1", w.id(n).id).data);
+  return { ...w, attack, report };
+}
+
+test('relikwie die pas na de slag aankomt (zelfde cron-minuut): niet gestolen; de volgende aanval neemt ze wel mee', async () => {
+  const w = await relicWorld();
+  const A = w.id('Anna'); const anna = w.town('Anna');
+  // een relikwie van de heuvel onderweg naar Anna: komt over 90 s aan
+  w.sql(`INSERT INTO relics (round, status, player_id, to_player, to_town, from_x, from_y, to_x, to_y, depart_at, arrive_at, created_at)
+         VALUES (1, 'moving', ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`, A.id, A.id, anna.id, anna.x, anna.y, Date.now() - 3600000, Date.now() + 90000, Date.now() - 3600000);
+  await w.attack('Dirk', 60000);
+  await w.tick(120000); // de cron: eerst de relikwie (aangekomen op +90 s), dan het leger (aangekomen op +60 s)
+  assert.equal(w.report('Dirk').attWins, true);
+  assert.equal(w.report('Dirk').relics, null, 'bij de slag lag er nog geen relikwie');
+  let rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'stored');
+  assert.equal(rel.town_id, anna.id);
+  // Cas komt daarna: de relikwie ligt er, hij neemt ze mee
+  const cas = await w.attack('Cas', 30000);
+  await w.tick(60000);
+  assert.deepEqual(w.report('Cas').relics, { stolen: 1 });
+  rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'carried');
+  assert.equal(rel.march_id, cas);
+});
+
+test('relikwie die pas na de slag vertrekt (zelfde cron-minuut): de winnaar neemt ze mee', async () => {
+  const w = await relicWorld();
+  const A = w.id('Anna'); const anna = w.town('Anna');
+  w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at, stored_at) VALUES (1, 'stored', ?, ?, ?, 0)", A.id, anna.id, Date.now());
+  const r = await w.call('POST', '/relic/move', { to: w.id('Bert').id }, w.P.Anna);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  w.sql('UPDATE relics SET until = ?', Date.now() + 90000); // vertrekt over 90 s
+  const dirk = await w.attack('Dirk', 60000);
+  await w.tick(120000); // de cron: eerst het vertrek (+90 s), dan de slag (+60 s)
+  assert.deepEqual(w.report('Dirk').relics, { stolen: 1 }, 'bij de slag lag ze er nog');
+  let rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'carried');
+  assert.equal(rel.march_id, dirk);
+  assert.equal(rel.player_id, w.id('Dirk').id);
+  // ze komt bij Dirk aan, niet bij Bert
+  const back = w.one('SELECT arrive_at FROM marches WHERE id = ?', dirk);
+  await w.tick(back.arrive_at - Date.now() + 1000);
+  rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'stored');
+  assert.equal(rel.town_id, w.town('Dirk').id);
+});
+
+test('twee aanvallen op dezelfde stad: wie eerst aankomt, vecht eerst, ook als de tweede aanvaller als eerste peilt', async () => {
+  const w = await relicWorld();
+  const A = w.id('Anna'); const anna = w.town('Anna');
+  w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at, stored_at) VALUES (1, 'stored', ?, ?, ?, 0)", A.id, anna.id, Date.now());
+  const cas = await w.attack('Cas', 60000);
+  await w.attack('Dirk', 70000);
+  // de cron loopt achter; Dirk opent het spel: zijn verzoek verwerkt eerst de aanval van Cas (die kwam eerder aan)
+  clock += 200000;
+  w.sql('UPDATE world SET cron_at = ?', clock);
+  const st = await w.call('GET', '/state', null, w.P.Dirk);
+  assert.equal(st.status, 200, JSON.stringify(st.data));
+  assert.equal(w.report('Cas').attWins, true);
+  assert.deepEqual(w.report('Cas').relics, { stolen: 1 }, 'Cas won eerst: hij neemt de relikwie mee');
+  const rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'carried');
+  assert.equal(rel.march_id, cas);
+  await w.tick();
+  assert.equal(w.report('Dirk').attWins, true);
+  assert.equal(w.report('Dirk').relics, null, 'voor Dirk lag er niets meer');
+});
+
 test('de Wachters groeien traag terug, nooit boven hun begin', () => {
   const h = { bot: 1, bot_at: 0, bot_units: { spear: 0, archer: 100 } };
   const u = botUnitsAt(h, 10 * 3600000);

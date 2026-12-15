@@ -907,14 +907,29 @@ export async function playerRelics(db, playerId) {
   return (await db.prepare('SELECT * FROM relics WHERE player_id = ? OR to_player = ?').bind(playerId, playerId).all()).results;
 }
 
-// de aanvaller won de aanval op deze stad: alles meenemen (enkel als hij zelf een monument heeft)
+// Relikwieën die op het moment t (een aanval of verkenning) in een stad lagen. De verwerking loopt niet altijd gelijk met de
+// klok: de cron verwerkt relikwieën vóór de legers, en een speler die peilt, verwerkt enkel zijn eigen legers. Daarom:
+// - wat vóór t vertrok of aankwam maar nog niet verwerkt is, eerst verwerken (relicsDue tot t: elk op zijn eigen tijdstip);
+// - een relikwie die pas na t aankwam maar al verwerkt is (stored_at > t), lag er nog niet;
+// - een relikwie die pas na t vertrok maar al onderweg is (uit deze stad, depart_at > t), lag er nog wel.
+// (15/12/2026: een aanval won 98 s voor een relikwie aankwam; was ze in dezelfde cron-minuut verwerkt, dan stal ze die toch.)
+const RELICS_AT = `((status IN ('stored', 'prep') AND town_id = ? AND IFNULL(stored_at, 0) <= ?)
+  OR (status = 'moving' AND from_x = ? AND from_y = ? AND depart_at > ?))`;
+const relicsAtArgs = (town, t) => [town.id, t, town.x, town.y, t];
+export async function relicsAt(db, world, town, t) {
+  await relicsDue(db, world, t);
+  return (await db.prepare(`SELECT COUNT(*) AS c FROM relics WHERE ${RELICS_AT}`).bind(...relicsAtArgs(town, t)).first()).c;
+}
+
+// de aanvaller won de aanval op deze stad (defTown: id, name, x, y): alles meenemen wat er op t lag (enkel als hij zelf
+// een monument heeft). Roep eerst relicsAt op (die verwerkt wat vóór t gebeurde).
 export async function stealRelics(db, world, m, attacker, defTown, t) {
-  const here = (await db.prepare("SELECT COUNT(*) AS c FROM relics WHERE town_id = ? AND status IN ('stored', 'prep')").bind(defTown.id).first()).c;
+  const here = (await db.prepare(`SELECT COUNT(*) AS c FROM relics WHERE ${RELICS_AT}`).bind(...relicsAtArgs(defTown, t)).first()).c;
   if (!here) return { n: 0 };
   if (await monumentLevel(db, m.from_town, t) < 1) return { n: 0, noMonument: here };
   const r = await db.prepare(
-    "UPDATE relics SET status = 'carried', march_id = ?, player_id = ?, town_id = NULL, to_player = NULL, to_town = NULL, until = NULL WHERE town_id = ? AND status IN ('stored', 'prep')",
-  ).bind(m.id, m.player_id, defTown.id).run();
+    `UPDATE relics SET status = 'carried', march_id = ?, player_id = ?, town_id = NULL, to_player = NULL, to_town = NULL, until = NULL WHERE ${RELICS_AT}`,
+  ).bind(m.id, m.player_id, ...relicsAtArgs(defTown, t)).run();
   const n = r.meta.changes || 0;
   if (n) {
     // verborgen: de heraut noemt enkel de clan van de dief, niet wie bestolen werd of waar de relikwie heen gaat
