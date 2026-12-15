@@ -14,7 +14,10 @@ test('_headers: strenge Content-Security-Policy voor de hele site', () => {
   const dir = Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
   assert.deepEqual(dir['default-src'], ["'self'"]);
   assert.ok(!dir['script-src'].includes("'unsafe-inline'") && !dir['script-src'].includes("'unsafe-eval'"), 'geen unsafe-inline/eval voor scripts');
-  assert.ok(dir['script-src'].every((s) => s === "'self'" || /^'sha256-[A-Za-z0-9+/=]+'$/.test(s)), 'enkel eigen scripts');
+  // enkel eigen scripts, plus Cloudflare Turnstile voor de menscontrole (humancheck.js); verder geen andere servers
+  const TS = 'https://challenges.cloudflare.com';
+  assert.ok(dir['script-src'].every((s) => s === "'self'" || s === TS || /^'sha256-[A-Za-z0-9+/=]+'$/.test(s)), 'enkel eigen scripts (en Turnstile)');
+  assert.deepEqual(dir['frame-src'], [TS], 'geen frames behalve Turnstile');
   assert.deepEqual(dir['object-src'], ["'none'"]);
   assert.deepEqual(dir['frame-ancestors'], ["'none'"]);
   assert.deepEqual(dir['connect-src'], ["'self'"]);

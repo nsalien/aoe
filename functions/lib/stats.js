@@ -26,7 +26,28 @@ export const PLAY_GAP = 120000;
 const SCRIPT_UA = /HeadlessChrome|PhantomJS|python|curl\/|wget|^node$|undici|axios|okhttp|Go-http|Java\/|libwww|httpclient/i;
 export function oddClient(request, url) {
   const ua = request.headers.get('user-agent') || '';
-  return !request.headers.get('sec-fetch-mode') || url.searchParams.get('wd') === '1' || SCRIPT_UA.test(ua);
+  return !ua || !request.headers.get('sec-fetch-mode') || url.searchParams.get('wd') === '1' || SCRIPT_UA.test(ua);
+}
+
+// Logboek van verzoeken die niet uit een gewone browser komen (odd_*, beheer): een GET hooguit één keer per minuut, een
+// actie (POST) altijd. tag = bv. 'geweigerd' (zie handle() in routes.js). Geeft de stukken van de UPDATE terug.
+export function oddSets(p, { request, url, path, now, tag = '' }) {
+  const fresh = (p.odd_at || 0) < now - 60000;
+  if (!fresh && request.method === 'GET') return { sets: [], args: [] };
+  let log = [];
+  try { log = JSON.parse(p.odd_log || '[]'); } catch { /* opnieuw beginnen */ }
+  if (!Array.isArray(log)) log = [];
+  const e = [now, `${request.method} ${path}${url.search}`.slice(0, 120)];
+  if (tag) e.push(tag);
+  log.push(e);
+  const sets = ['odd_at = ?', 'odd_ua = ?', 'odd_log = ?'];
+  if (fresh) sets.push('odd_n = odd_n + 1');
+  return { sets, args: [now, (request.headers.get('user-agent') || '(geen)').slice(0, 200), JSON.stringify(log.slice(-40))] };
+}
+
+export async function noteOdd(db, p, info) {
+  const { sets, args } = oddSets(p, info);
+  if (sets.length) await db.prepare(`UPDATE players SET ${sets.join(', ')} WHERE id = ?`).bind(...args, p.id).run();
 }
 
 // Bij elk aangemeld verzoek, in hooguit één UPDATE (en meestal geen): last_seen (online, hooguit elke minuut), de
@@ -43,16 +64,9 @@ export async function markSeen(db, { player: p, world, request, url, path, now }
     if (gap <= PLAY_GAP) { sets.push("stats = json_set(stats, '$.play', IFNULL(json_extract(stats, '$.play'), 0) + ?)"); args.push(gap); }
   }
   if (sets.length || p.last_seen < now - 60000) { sets.push('last_seen = ?'); args.push(now); }
-  // een GET hooguit één keer per minuut, een actie (POST) altijd: zo ziet de beheerder wat zo'n script doet (odd_log, laatste 40)
-  const fresh = (p.odd_at || 0) < now - 60000;
-  if (odd && (fresh || request.method !== 'GET')) {
-    let log = [];
-    try { log = JSON.parse(p.odd_log || '[]'); } catch { /* opnieuw beginnen */ }
-    if (!Array.isArray(log)) log = [];
-    log.push([now, `${request.method} ${path}${url.search}`.slice(0, 120)]);
-    sets.push('odd_at = ?', 'odd_ua = ?', 'odd_log = ?');
-    args.push(now, (request.headers.get('user-agent') || '(geen)').slice(0, 200), JSON.stringify(log.slice(-40)));
-    if (fresh) sets.push('odd_n = odd_n + 1');
+  if (odd) {
+    const o = oddSets(p, { request, url, path, now });
+    sets.push(...o.sets); args.push(...o.args);
   }
   if (sets.length) await db.prepare(`UPDATE players SET ${sets.join(', ')} WHERE id = ?`).bind(...args, p.id).run();
 }

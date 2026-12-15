@@ -1,5 +1,6 @@
 // Hoofdprogramma: aanmelden, spelstatus, tekenlus en alle knoppen.
-import { get, post, early } from './api.js';
+import { get, post, early, humanPending } from './api.js';
+import { initHuman, setHuman } from './humancheck.js';
 import * as S3 from './sprite3d.js';
 import { TownView } from './town.js';
 import { WorldView } from './world.js';
@@ -309,7 +310,8 @@ function startGame(data) {
   // het spel stond al open en je tikte op een melding (sw.js): ook dan naar dat gesprek
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openChatLink(e.data.url); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } });
-  for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { activeAt = Date.now(); }, { capture: true, passive: true });
+  // enkel echte invoer (isTrusted): een script in de pagina kan zo geen activiteit nabootsen (speeltijd, menscontrole)
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, (e) => { if (e.isTrusted) activeAt = Date.now(); }, { capture: true, passive: true });
   checkBuild();
   setInterval(checkBuild, 5 * 60000);
   clearChatNotes();
@@ -380,6 +382,7 @@ function maybeShowIntro() {
 
 // ---------- spelstatus ----------
 function applyState(data, first = false) {
+  setHuman(data.human); // menscontrole: tot wanneer de bevestiging geldt (humancheck.js)
   const prevTeam = app.data && app.data.me.teamId;
   app.data = data;
   // van clan gewisseld (ook als de andere kant je verzoek aanvaardde of je clan je buitenzette): bondgenoten en kaart opnieuw
@@ -687,7 +690,7 @@ function announceLog(terr) {
 }
 
 async function poll() {
-  if (document.hidden || !app.data || fieldQueue.length) return;
+  if (document.hidden || !app.data || fieldQueue.length || humanPending()) return;
   try {
     const data = await get(statePath());
     app.maintNoted = false;
@@ -1616,7 +1619,7 @@ async function openModal(type, arg) {
       const ch = body.querySelector('.chat');
       if (ch && (arg === 'chat' || (app.chat.unread || {})[app.chat.chan])) ch.scrollIntoView({ block: 'start' });
       // niet in een verborgen tabblad (dat bleef anders de hele nacht peilen); terug zichtbaar: de volgende ronde haalt alles
-      chatTimer = setInterval(() => { if (!document.hidden) loadChat(); }, 8000);
+      chatTimer = setInterval(() => { if (!document.hidden && !humanPending()) loadChat(); }, 8000);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
 }
@@ -2485,4 +2488,6 @@ document.addEventListener('submit', async (e) => {
 })();
 
 for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', UI.icon(el.dataset.icon));
+// 'Speel je nog?' (humancheck.js): vóór boot(), want de eerste /state kan het al vragen
+initHuman({ active: () => activeAt });
 boot();

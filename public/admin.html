@@ -75,6 +75,14 @@
   </div>
 
   <div class="box">
+    <h2>Menscontrole (tegen scripts en bots)</h2>
+    <p class="note">Enkel gewone browsers mogen het spel gebruiken, en elke sessie moet om de 30 minuten bevestigen dat er een mens speelt ('Speel je nog?'; wie bezig is, verlengt vanzelf). Met Cloudflare Turnstile kan geen script die bevestiging nabootsen. De stand staat bij Status.</p>
+    <label class="check"><input id="g-strict" type="checkbox" checked> <span><b>Enkel gewone browsers</b>: verzoeken van scripts en gestuurde browsers weigeren.</span></label>
+    <label class="check"><input id="g-human" type="checkbox" checked> <span><b>'Speel je nog?'</b> om de 30 minuten.</span></label>
+    <div class="actions"><button class="btn" id="btnGuard">Opslaan</button></div>
+  </div>
+
+  <div class="box">
     <h2>Speler verwijderen</h2>
     <p class="note">Voor wie niet meer speelt: de speler, zijn stad en zijn legers verdwijnen; legers van anderen naar zijn stad keren om en zijn vazallen zijn vrij. Wordt zijn clan zo leeg, dan verdwijnt ook die. Geef de naam van de speler of van zijn stad. Dit kan je niet ongedaan maken.</p>
     <div class="row"><input id="remName" class="field grow" placeholder="naam van de speler of van zijn stad"><button class="btn" id="btnRemove">Verwijderen</button></div>
@@ -110,9 +118,11 @@ async function status() {
     $('#status').innerHTML = `<p><b>Fase:</b> ${w.phase} · <b>snelheid</b> ${w.speed} · <b>teams van</b> ${w.team_size} · <b>code</b> ${w.join_code || '—'} · <b>seed</b> ${w.seed} · <b>bots</b> ${w.bots} (${['', 'makkelijk', 'normaal', 'sterk'][w.bot_level] || '?'})</p>
       <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: een clan met 4 relikwieën wint</p>
       ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad na het eerste monument, daarna' : 'seizoen van december 2026:'} ${w.rules.perWeek} heuvelsteden per week · relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd${w.rules.relicCancel === false ? ' (niet af te blazen)' : ''}, daarna ${w.rules.relicStayMs / 3600000} uur blijven · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b></p>` : ''}
+      <p><b>Menscontrole:</b> enkel browsers ${s.guard.strict ? 'aan' : 'UIT'} · 'Speel je nog?' ${s.guard.human ? 'aan' : 'UIT'} · Turnstile ${s.guard.turnstile ? 'ingesteld (niet te omzeilen door scripts)' : 'NIET ingesteld (een klik volstaat)'}</p>
       <p><b>${s.players.length} spelers</b>, ${s.marches} legers onderweg</p>
-      <pre>${s.players.map((p) => `${p.team || '?'} — ${esc(p.name)}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}, speeltijd ${hm(p.play)}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}${p.odd_n ? `\n    LET OP: ${p.odd_n} min. verzoeken niet uit een gewone browser (script of gestuurde browser), laatst ${f(p.odd_at)}, user-agent: ${esc(p.odd_ua)}${(p.odd_log || []).slice(-15).reverse().map(([t, q]) => `\n      ${f(t)}  ${esc(q)}`).join('')}` : ''}`).join('\n') || 'Nog geen spelers.'}</pre>`;
+      <pre>${s.players.map((p) => `${p.team || '?'} — ${esc(p.name)}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}, speeltijd ${hm(p.play)}, laatst bevestigd ${p.human_at ? f(p.human_at) : 'nog niet'}${p.hc_n ? `, ${p.hc_n} min. 'Speel je nog?' niet beantwoord` : ''}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}${p.odd_n ? `\n    LET OP: ${p.odd_n} min. verzoeken niet uit een gewone browser (script of gestuurde browser), laatst ${f(p.odd_at)}, user-agent: ${esc(p.odd_ua)}${(p.odd_log || []).slice(-15).reverse().map(([t, q, x]) => `\n      ${f(t)}  ${esc(q)}${x ? ` (${esc(x)})` : ''}`).join('')}` : ''}`).join('\n') || 'Nog geen spelers.'}</pre>`;
     $('#u-start').value = toLocal(w.startAt);
+    $('#g-strict').checked = s.guard.strict; $('#g-human').checked = s.guard.human;
   } catch (e) { $('#status').textContent = 'Fout: ' + e.message; }
 }
 $('#btnStatus').onclick = status;
@@ -135,6 +145,9 @@ $('#btnUpdate').onclick = async () => {
     alert('Aangepast.');
     status();
   } catch (e) { alert('Fout: ' + e.message); }
+};
+$('#btnGuard').onclick = async () => {
+  try { await call('POST', '/admin/guard', { strict: $('#g-strict').checked, human: $('#g-human').checked }); alert('Opgeslagen.'); status(); } catch (e) { alert('Fout: ' + e.message); }
 };
 $('#btnMsg').onclick = async () => {
   try { await call('POST', '/admin/message', { text: $('#msg').value }); $('#msg').value = ''; alert('Verstuurd.'); } catch (e) { alert('Fout: ' + e.message); }

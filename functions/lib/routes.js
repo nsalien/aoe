@@ -4,7 +4,8 @@ import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
-import { markSeen, parseStats } from './stats.js';
+import { markSeen, parseStats, oddClient, noteOdd } from './stats.js';
+import { HUMAN, guardOf, turnstileSite, verifyTurnstile, humanOk, humanAsk, noteHumanMiss } from './human.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
@@ -12,7 +13,7 @@ import {
   hillFirstAt,
 } from './hill.js';
 import {
-  hashPassword, newSalt, safeEqual, createSession, sessionCookie, clearCookie, getSessionPlayer,
+  hashPassword, newSalt, safeEqual, createSession, renewSession, sessionCookie, clearCookie, getSessionPlayer,
   destroySession, validateName, validatePassword,
 } from './auth.js';
 import {
@@ -38,6 +39,7 @@ const routes = [];
 // zo lang mag de laatste beurt van de cron-worker geleden zijn om te zeggen dat hij draait
 export const CRON_STALE = 3 * 60000;
 export const MAINTENANCE = 'Even onderhoud aan de server. Binnen een paar minuten kun je verder spelen; je verliest niets.';
+const NO_BROWSER = 'Dit spel werkt enkel in een gewone browser (Chrome, Safari, Firefox, Edge). Werk je browser bij en laad opnieuw.';
 const route = (method, path, opts, fn) => routes.push({ method, path, ...opts, fn });
 
 export async function handle(context) {
@@ -71,9 +73,22 @@ export async function handle(context) {
       return json({ error: MAINTENANCE, maintenance: true }, 503, { 'retry-after': '30' });
     }
     if (!ctx.world && !r.noWorld) throw new GameError('Er is nog geen wereld aangemaakt. Open /admin.html.', 503);
+    // menscontrole (human.js): enkel gewone browsers, en een sessie moet om de 30 min bevestigen dat er een mens speelt
+    const guard = guardOf(ctx.world, url);
+    ctx.guard = guard;
+    const odd = guard.strict && oddClient(request, url);
+    if (odd && !r.auth) return json({ error: NO_BROWSER }, 403);
     if (r.auth) {
       ctx.player = await getSessionPlayer(db, request, now);
       if (!ctx.player) throw new GameError('Je bent niet aangemeld.', 401);
+      if (odd) {
+        await noteOdd(db, ctx.player, { request, url, path, now, tag: 'geweigerd' });
+        return json({ error: NO_BROWSER }, 403);
+      }
+      if (guard.human && !r.anyHuman && !humanOk(ctx.player, now)) {
+        await noteHumanMiss(db, ctx.player, now);
+        return json(humanAsk(ctx.player, env), 428);
+      }
       // online (last_seen), speeltijd en controle op bots: hooguit één UPDATE, zie markSeen() in stats.js
       await markSeen(db, { player: ctx.player, world: ctx.world, request, url, path, now });
     }
@@ -138,7 +153,7 @@ route('GET', '/info', { noWorld: true, process: false }, async ({ world, now, db
   return json({ world: worldInfo(world, now), players: count.c, now });
 });
 
-route('POST', '/register', { process: false }, async ({ request, db, world, now }) => {
+route('POST', '/register', { process: false }, async ({ request, env, db, world, now }) => {
   const body = await readJson(request);
   if (world.join_code && !safeEqual(String(body.joinCode || '').trim(), world.join_code)) {
     throw new GameError('Verkeerde deelnamecode.');
@@ -196,18 +211,19 @@ route('POST', '/register', { process: false }, async ({ request, db, world, now 
   const state = newTownState(Math.max(now, world.start_at), civ);
   await db.prepare('INSERT INTO towns (player_id, name, x, y, state) VALUES (?, ?, ?, ?, ?)')
     .bind(pid, townName, spot.x, spot.y, JSON.stringify(state)).run();
-  const sess = await createSession(db, pid, now);
+  // met Turnstile moet ook een nieuwe sessie eerst de menscontrole doen (een script dat aanmeldt, raakt zo niet binnen)
+  const sess = await createSession(db, pid, now, turnstileSite(env) ? 0 : now);
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie(sess.token, request) });
 });
 
-route('POST', '/login', { process: false }, async ({ request, db, now }) => {
+route('POST', '/login', { process: false }, async ({ request, env, db, now }) => {
   const body = await readJson(request);
   const name = String(body.name || '').trim();
   const row = await db.prepare('SELECT * FROM players WHERE name = ?').bind(name).first();
   const hash = row ? await hashPassword(String(body.password || ''), row.salt) : '';
   if (!row || !safeEqual(hash, row.pass_hash)) throw new GameError('Naam of wachtwoord klopt niet.', 401);
   await db.prepare('DELETE FROM sessions WHERE player_id = ? AND expires_at < ?').bind(row.id, now).run();
-  const sess = await createSession(db, row.id, now);
+  const sess = await createSession(db, row.id, now, turnstileSite(env) ? 0 : now);
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie(sess.token, request) });
 });
 
@@ -326,7 +342,20 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     },
     // uitnodigingen voor mij en verzoeken om bij mijn clan te komen (antwoord in het Team-venster)
     clan: { invites: counts.ci || 0, requests: counts.cr || 0 },
+    // menscontrole (human.js): tot wanneer de bevestiging geldt; de browser verlengt stil als je bezig bent
+    human: ctx.guard && ctx.guard.human ? { until: (player._human || 0) + HUMAN.ms, site: turnstileSite(ctx.env) } : null,
   });
+});
+
+// 'Speel je nog?' (human.js): bevestigen dat er een mens speelt. Met Turnstile enkel met een geldig bewijs. Altijd een
+// nieuwe sessiesleutel (de oude vervalt na HUMAN.oldMs).
+route('POST', '/human', { auth: true, anyHuman: true, process: false }, async ({ db, env, request, url, player, now }) => {
+  const body = await readJson(request);
+  if (turnstileSite(env) && !(await verifyTurnstile(env, body.token, request, url))) {
+    throw new GameError('De controle lukte niet. Probeer het opnieuw.', 403);
+  }
+  const sess = await renewSession(db, player, now, HUMAN.oldMs);
+  return json({ ok: true, until: now + HUMAN.ms }, 200, { 'set-cookie': sessionCookie(sess.token, request) });
 });
 
 route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
@@ -1205,19 +1234,31 @@ route('POST', '/admin/update', { admin: true }, async ({ db, request, now }) => 
   return json({ ok: true, world: worldInfo(w, now) });
 });
 
-route('GET', '/admin/status', { admin: true }, async ({ db, now }) => {
+route('GET', '/admin/status', { admin: true }, async ({ db, env, now }) => {
   const w = await getWorld(db);
   // speeltijd (ms, zie markSeen) en odd_*: de laatste keer dat er een verzoek kwam dat niet uit een gewone browser kwam
   // (script of gestuurde browser), in hoeveel verschillende minuten, met welke user-agent en de laatste zulke verzoeken
   const players = (await db.prepare(
-    'SELECT p.id, p.name, p.team_id, p.last_seen, p.kill_pts, p.bot, p.stats, p.odd_at, p.odd_n, p.odd_ua, p.odd_log, t.name AS team FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.team_id',
+    `SELECT p.id, p.name, p.team_id, p.last_seen, p.kill_pts, p.bot, p.stats, p.odd_at, p.odd_n, p.odd_ua, p.odd_log, p.hc_n, p.hc_at,
+       (SELECT MAX(s.human_at) FROM sessions s WHERE s.player_id = p.id) AS human_at, t.name AS team
+     FROM players p LEFT JOIN teams t ON t.id = p.team_id ORDER BY p.team_id`,
   ).all()).results.map(({ stats, odd_log: log, ...p }) => {
     let odd = [];
     try { odd = JSON.parse(log || '[]'); } catch { /* leeg */ }
     return { ...p, play: parseStats(stats).play || 0, odd_log: Array.isArray(odd) ? odd : [] };
   });
   const marches = await db.prepare('SELECT COUNT(*) AS c FROM marches').first();
-  return json({ world: w && { ...w, ...worldInfo(w, now), join_code: w.join_code }, players, marches: marches.c, now });
+  // menscontrole (human.js): de schakelaars zoals ze op de echte site gelden (https), en of Turnstile ingesteld is
+  const guard = { ...guardOf(w, new URL('https://x/')), turnstile: !!turnstileSite(env), set: !!(w && w.guard) };
+  return json({ world: w && { ...w, ...worldInfo(w, now), join_code: w.join_code }, players, marches: marches.c, guard, now });
+});
+
+// menscontrole aan/uit (human.js): strict = enkel gewone browsers, human = 'Speel je nog?' om de 30 minuten
+route('POST', '/admin/guard', { admin: true }, async ({ db, request }) => {
+  const body = await readJson(request);
+  const g = { strict: body.strict !== false, human: body.human !== false };
+  await db.prepare('UPDATE world SET guard = ? WHERE id = 1').bind(JSON.stringify(g)).run();
+  return json({ ok: true, guard: g });
 });
 
 // een clan naar een andere (willekeurige, verre) plek op de wereldkaart verplaatsen
