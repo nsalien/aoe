@@ -186,6 +186,13 @@ test('statistieken: beheer toont speeltijd en verzoeken die niet uit een browser
   assert.equal(by.Anna.play, 0);
   assert.equal(by.Cas.odd_n, 1);
   assert.equal(by.Cas.odd_ua, 'curl/8.5');
+  assert.deepEqual(by.Cas.odd_log.map((e) => e[1]), ['GET /state?v=1']);
+  // acties van een script komen altijd in het logboek (een GET hooguit één keer per minuut)
+  await call('GET', '/state?v=1', null, P.Cas, { 'user-agent': 'curl/8.5' });
+  await call('POST', '/villagers', { food: 1 }, P.Cas, { 'user-agent': 'curl/8.5' });
+  const cas = (await call('GET', '/admin/status')).data.players.find((p) => p.name === 'Cas');
+  assert.deepEqual(cas.odd_log.map((e) => e[1]), ['GET /state?v=1', 'POST /villagers']);
+  assert.equal(cas.odd_n, 1, 'per minuut geteld');
   assert.ok(by.Cas.odd_at > 0);
   assert.equal(by.Bert.odd_n, 0);
 });

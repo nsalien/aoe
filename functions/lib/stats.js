@@ -43,9 +43,16 @@ export async function markSeen(db, { player: p, world, request, url, path, now }
     if (gap <= PLAY_GAP) { sets.push("stats = json_set(stats, '$.play', IFNULL(json_extract(stats, '$.play'), 0) + ?)"); args.push(gap); }
   }
   if (sets.length || p.last_seen < now - 60000) { sets.push('last_seen = ?'); args.push(now); }
-  if (odd && (p.odd_at || 0) < now - 60000) {
-    sets.push('odd_at = ?', 'odd_n = odd_n + 1', 'odd_ua = ?');
-    args.push(now, (request.headers.get('user-agent') || '(geen)').slice(0, 200));
+  // een GET hooguit één keer per minuut, een actie (POST) altijd: zo ziet de beheerder wat zo'n script doet (odd_log, laatste 40)
+  const fresh = (p.odd_at || 0) < now - 60000;
+  if (odd && (fresh || request.method !== 'GET')) {
+    let log = [];
+    try { log = JSON.parse(p.odd_log || '[]'); } catch { /* opnieuw beginnen */ }
+    if (!Array.isArray(log)) log = [];
+    log.push([now, `${request.method} ${path}${url.search}`.slice(0, 120)]);
+    sets.push('odd_at = ?', 'odd_ua = ?', 'odd_log = ?');
+    args.push(now, (request.headers.get('user-agent') || '(geen)').slice(0, 200), JSON.stringify(log.slice(-40)));
+    if (fresh) sets.push('odd_n = odd_n + 1');
   }
   if (sets.length) await db.prepare(`UPDATE players SET ${sets.join(', ')} WHERE id = ?`).bind(...args, p.id).run();
 }
