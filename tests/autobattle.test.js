@@ -204,7 +204,7 @@ test('computer: een uitval van de verdediger wordt opgevangen door wie op de bre
 
 test('replay: rammen die moeten sneuvelen, worden vernietigd zonder het laatste vangnet', () => {
   const s = town({ walls: 5, towers: 0, tc: 5 });
-  const att = { hoplite: 27, camel: 27, ram: 3 }; const def = { lionguard: 16, priest: 16 };
+  const att = { hoplite: 24, camel: 24, ram: 3 }; const def = { lionguard: 16, priest: 16 };
   const groups = [{ key: 'home', units: def }];
   const rb = resolveBattle({ attUnits: att, groups, wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s) });
   assert.equal(rb.attWins, false); assert.equal(rb.attLeft.ram, 0);

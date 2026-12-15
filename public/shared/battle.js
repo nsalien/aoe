@@ -82,7 +82,43 @@ function survivors(units, loss, safe = false) {
 }
 
 // hoeveel 'stormrammen' een leger telt tegen muren (art = extra voor katapulten en stenenwerpers: brandende projectielen)
-const wallBreakers = (units, art = 0) => Object.keys(units || {}).reduce((a, k) => a + ((UNITS[k] && UNITS[k].walls) || 0) * (units[k] || 0) * (UNITS[k] && UNITS[k].artillery ? 1 + art : 1), 0);
+export const wallBreakers = (units, art = 0) => Object.keys(units || {}).reduce((a, k) => a + ((UNITS[k] && UNITS[k].walls) || 0) * (units[k] || 0) * (UNITS[k] && UNITS[k].artillery ? 1 + art : 1), 0);
+
+// Voetvolk hakt traag op een poort (zoals in een live slag): COMBAT.footPerRam soldaten tellen als één ram, ruiters de helft,
+// hooguit COMBAT.footRams (er staat maar zoveel volk tegelijk aan een poort). Schutters, verkenners, priesters, edelmannen en
+// belegeringstuig niet.
+export function footBreakers(units) {
+  let n = 0;
+  for (const k of Object.keys(units || {})) {
+    const u = UNITS[k];
+    if (!u || u.siege || u.ranged || u.scout || u.support || u.noble) continue;
+    n += (units[k] || 0) * (u.type === 'cav' ? 0.5 : 1);
+  }
+  return Math.min(COMBAT.footRams, n / COMBAT.footPerRam);
+}
+
+// Wat er van de aanval overblijft tegen een muur die het belegeringstuig niet opheft (wallEff niveaus): ruiters kunnen niets
+// tegen een muur, voetvolk moet een poort openhakken, schutters schieten er nog over (COMBAT.wallAtk). 1 = geen muur.
+export function wallPenalty(units, wallEff) {
+  if (!(wallEff > 0)) return 1;
+  let all = 0; let kept = 0;
+  for (const k of Object.keys(units || {})) {
+    const u = UNITS[k];
+    if (!u || !u.atk) continue;
+    const a = u.atk * (units[k] || 0);
+    all += a;
+    kept += u.siege ? a : a * Math.max(1 - COMBAT.wallMaxPen, 1 - wallEff * (COMBAT.wallAtk[u.type] || 0));
+  }
+  return all > 0 ? kept / all : 1;
+}
+
+// Hoeveel muur er overblijft na het belegeringstuig (en het hakken van het voetvolk) van dit leger. td = onderzoek van de
+// verdediger (techMods: ijzerbeslag), ta = van de aanvaller (brandende projectielen).
+export function wallLeft(units, wall, ta = null, td = null) {
+  if (!(wall > 0)) return 0;
+  const rams = (wallBreakers(units, ta ? ta.siegeWalls : 0) + footBreakers(units)) * (td ? td.rams : 1);
+  return Math.max(0, wall - rams / COMBAT.ramsPerWallLevel);
+}
 
 export function subtractUnits(a, b) {
   const out = {};
@@ -112,13 +148,15 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const att = attackPower(attUnits, attSmithy, composition(defAll), attTech);
   // priesters: geloof geeft moed (tot +10%) en neemt de angst voor olifanten weg
   const fA = faith(attUnits); const fD = faith(defAll);
-  const A = att.total * (1 + PRIEST.auto * fA);
+  const A0 = att.total * (1 + PRIEST.auto * fA);
   const shares = { inf: 1, cav: 0, rng: 0 };
-  if (A > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
-  const rams = wallBreakers(attUnits, ta.siegeWalls) * td.rams;
+  if (A0 > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
   if (wall > 0 && td.wall) wall += td.wall; // kokende pek
   const tDef = towerDef * Math.max(0, 1 + td.towers + Math.min(0, ta.towers)); // torenkruisbogen / vuurpijlen
-  const wallEff = Math.max(0, wall - rams / COMBAT.ramsPerWallLevel);
+  // wat het belegeringstuig niet opheft, maakt de verdediging sterker en de aanval zwakker (zonder rammen: veel)
+  const wallEff = wallLeft(attUnits, wall, ta, td);
+  const wallPen = wallPenalty(attUnits, wallEff);
+  const A = A0 * wallPen;
   const attComp = composition(attUnits);
   let du = 0;
   for (const g of groups) du += unitDefense(g.units, shares, attComp, td);
@@ -139,18 +177,25 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const attLeft = survivors(attUnits, attLoss, attWins && wall > 0);
   const groupsLeft = groups.map((g) => ({ key: g.key, units: survivors(g.units, defLoss) }));
 
-  let wallDamage = 0;
+  // De muur van de verliezer: wint de aanvaller, dan verliest ze levens (wallHit, % van een niveau: de bestorming + wat zijn
+  // overlevende rammen en voetvolk erop beukten) en slaan zijn rammen bressen (breaches muurstukken in puin, zie breachWalls).
+  // Staat er (bijna) geen muur meer, dan beschadigen veel rammen het monument.
+  let wallHit = 0;
+  let breaches = 0;
   let monumentDamage = 0;
   if (attWins) {
-    const pts = Math.floor((wallBreakers(attLeft, ta.siegeWalls) * td.rams) / COMBAT.ramsPerWallLevel);
-    wallDamage = Math.min(pts, COMBAT.maxWallDamage, Math.floor(wall));
-    if (pts - wallDamage >= 1 && wall - wallDamage <= 0) monumentDamage = 1;
+    const left = wallBreakers(attLeft, ta.siegeWalls) * td.rams;
+    if (wall > 0) {
+      wallHit = Math.round(Math.min(COMBAT.maxWallDamage * 100, COMBAT.wallWear + (left + footBreakers(attLeft) * td.rams) * COMBAT.ramWear));
+      breaches = Math.min(COMBAT.maxBreaches, Math.floor((left + 2 + 1e-9) / 3));
+    }
+    if (left >= COMBAT.ramsPerMonument && wall - wallHit / 100 <= 0) monumentDamage = 1;
   }
   return {
     attWins, A: Math.round(A), D: Math.round(D), attLoss, defLoss, attLeft, groupsLeft,
     attLost: subtractUnits(attUnits, attLeft),
     groupsLost: groups.map((g, i) => ({ key: g.key, units: subtractUnits(g.units, groupsLeft[i].units) })),
-    wallDamage, monumentDamage,
+    wallEff: Math.round(wallEff * 100) / 100, wallPen: Math.round(wallPen * 1000) / 1000, wallHit, breaches, monumentDamage,
   };
 }
 

@@ -6,7 +6,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
-  HILL, FRIENDLY, seasonRules,
+  HILL, FRIENDLY, seasonRules, WALL_HP,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -15,7 +15,7 @@ import {
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
-  unitsPop, canRotate,
+  unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
@@ -835,7 +835,7 @@ function researchQueueHtml(app, live) {
 // ---------- trouw en vazallen ----------
 // is deze stad (nog) vazal? until = 0: tot ze bevrijd wordt (oude vazallen hebben nog een einddatum)
 const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
-const loyBar = (v, cls = '') => `<div class="loybar ${cls}" title="Trouw ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
+const loyBar = (v, cls = '', label = 'Trouw') => `<div class="loybar ${cls}" title="${label} ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
 
 // Waarom kunnen edelmannen bij deze stad (t van de kaart) niets doen? null = ze kunnen er de trouw verlagen.
 // Dezelfde regels als nobleBlock op de server (geen grens op de grootte van de stad).
@@ -1133,9 +1133,13 @@ export function gainsHtml(app, live, b, to) {
       break;
     }
     case 'wall': {
+      delete nx.wallHp; // een verbeterde muur is weer helemaal heel
       const e0 = effectiveWall(live); const e1 = effectiveWall(nx);
       const txt = (e) => (e ? `+${Math.round(e * COMBAT.wallBonus * 100)}% en +${fmt(e * COMBAT.wallFlat)}` : '—');
+      const cav = (e) => (e ? `−${Math.round(Math.min(COMBAT.wallMaxPen, e * COMBAT.wallAtk.cav) * 100)}%` : '—');
       add('Verdedigingsbonus', txt(e0), txt(e1));
+      add('Aanval van ruiters zonder rammen', cav(e0), cav(e1));
+      if (wallCond(live) < 100) notes.push(`Je muur staat nu op ${Math.floor(wallCond(live))}%: na de verbetering is ze weer <b>helemaal heel</b>.`);
       add('Levens per muurstuk (veldslag)', L ? fmt(wallHp(L)) : '—', fmt(wallHp(to)));
       if (L < 3 && to >= 3) notes.push('Je houten palissade wordt een <b>stenen muur</b>.');
       if (!(live.walls || []).length) notes.push('Je hebt nog geen muurstukken geplaatst: de bonus telt pas zodra je muren zet.');
@@ -1295,6 +1299,24 @@ export function wallCutHtml(live) {
 }
 
 // het muurstuk of de poort die je aantikte
+// staat van de muur (levens): zakt na een verloren verdediging, herstelt vanzelf of meteen voor grondstoffen
+function wallStateHtml(app, live) {
+  if (!bLevel(live, 'wall')) return '';
+  const c = wallCond(live);
+  const cost = wallRepairCost(live);
+  const err = checkRepairWall(live);
+  const full = cost ? ((100 - c) / (WALL_HP.regen * app.data.world.speed)) * 3600000 : 0;
+  return `<div class="card"><h3>${icon('castle')} Staat van de muur <span class="right">${Math.floor(c)}%</span></h3>
+    ${loyBar(c, c < 35 ? 'low' : '', 'Staat van de muur')}
+    <p class="small muted" style="margin:6px 0 0">Verlies je een verdediging, dan verliest je muur levens (rammen kosten veel meer dan een bestorming zonder).
+    Op 0% zakt ze een niveau (dat kan je terug verbeteren); muurstukken die kapot gingen, liggen in puin tot je ze opnieuw plaatst.
+    Een beschadigde muur verdedigt minder.</p>
+    ${cost ? `<div class="row small" style="margin-top:6px"><span class="grow">Meteen herstellen: ${costHtml(cost, live.res)}</span>
+      <button class="btn small primary" data-action="repairWall" ${app.canAct && !err ? '' : 'disabled'}>${icon('hammer')} Herstellen</button></div>
+      <p class="small muted" style="margin:4px 0 0">Of wacht: je dorpelingen herstellen ze vanzelf (${WALL_HP.regen}% per speluur, helemaal over <span data-end="${app.now() + full}">${fmtDuration(full)}</span>).</p>` : ''}
+  </div>`;
+}
+
 function wallTileHtml(app, live) {
   const w = app.selWall;
   if (!w) return '';
@@ -1354,6 +1376,10 @@ function siegeHelpHtml(live) {
       <li>${cat ? `${icon('check')} Katapult onderzocht.` : `Eerst onderzoeken in de <b>Academie</b> (soort Belegering): <b>${TECHS.catapult.name}</b>.`}
         ${fire ? `${icon('check')} Brandende projectielen: ${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, en de vlammen raken ook wie ernaast staat.`
     : `Daarna: <b>${TECHS.firestones.name}</b> (${Math.round((CATAPULT.fire - 1) * 100)}% meer schade aan muren, poorten en torens; vlammen raken ook wie ernaast staat).`}</li>
+      <li><b>Zonder rammen of katapulten</b> moeten je soldaten een poort met hun zwaarden openhakken: heel traag, en er kan maar een handvol
+        tegelijk aan één muurstuk staan (meer soldaten helpt niet). In een automatische slag telt je aanval dan minder (tegen muur 5: ruiters
+        −${Math.round(Math.min(COMBAT.wallMaxPen, 4.5 * COMBAT.wallAtk.cav) * 100)}%, voetvolk −${Math.round(Math.min(COMBAT.wallMaxPen, 4.5 * COMBAT.wallAtk.inf) * 100)}%) en verdedigt de stad beter.
+        Elke ram heft één muurniveau op, een katapult twee. Wie wint, kost de muur levens; met rammen veel meer en ligt er ook een stuk muur in puin.</li>
     </ul></div>`;
 }
 
@@ -1437,9 +1463,15 @@ function buildingInfo(app, live, b) {
       const n = wallCount(live); const cap = wallCap(live);
       const closed = n && wallEnclosed(live);
       const cut = live.wcut;
-      return `${wallTileHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken (met poorten)</dt><dd>${n} / ${cap}</dd>
+      const eff = effectiveWall(live);
+      // een aanval zonder rammen of katapulten verliest tot zoveel (per soort, zie wallPenalty in battle.js)
+      const pen = (t) => `−${Math.round(Math.min(COMBAT.wallMaxPen, eff * COMBAT.wallAtk[t]) * 100)}%`;
+      return `${wallTileHtml(app, live)}${wallStateHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken (met poorten)</dt><dd>${n} / ${cap}</dd>
         <dt>Je stad is</dt><dd>${!n ? 'niet ommuurd' : closed ? '<b style="color:#3f8f3c">volledig ommuurd</b>' : '<b style="color:#b2372a">nog open</b>'}</dd>
-        <dt>Verdedigingsbonus</dt><dd>${L ? `+${8 * L}% en +${30 * L}${closed ? '' : ' (30% zolang er een gat is)'}` : '—'}</dd></dl>
+        <dt>Verdedigingsbonus</dt><dd>${eff ? `+${Math.round(eff * COMBAT.wallBonus * 100)}% en +${fmt(eff * COMBAT.wallFlat)}${closed ? '' : ' (30% zolang er een gat is)'}` : '—'}</dd>
+        ${eff ? `<dt>Aanval zonder rammen</dt><dd>ruiters ${pen('cav')}, voetvolk ${pen('inf')}, schutters ${pen('rng')}</dd>` : ''}</dl>
+      <p class="small muted" style="margin:6px 0 0">Komt een vijand <b>zonder rammen of katapulten</b>, dan moet hij je poort traag openhakken:
+      zijn aanval is zwakker en je verdediging sterker. Elke ram (een katapult telt als 2) heft één niveau van je muur op.</p>
       <p class="small muted" style="margin:6px 0 0">Plaats muren zelf, tegel per tegel. Een gesloten ring rond je stadscentrum verdedigt volledig.
       Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond (hoeken en poorten inbegrepen): nu ${cap} muurstukken.
       Een hoger tijdperk of gekochte grond geeft meer. Een tweede muur binnen je muur kan niet.
@@ -2233,6 +2265,23 @@ function replayBtnHtml(id, at, attrs = `data-action="replay" data-id="${id}"`) {
     <span class="small muted">De slag verliep automatisch. Nog ${h ? `${h} u ` : ''}${m} min te bekijken.</span></div>`;
 }
 
+// de muur in een rapport: zwakkere aanval zonder (genoeg) rammen, en wat de verliezer aan zijn muur verloor
+function wallReportHtml(d, kind) {
+  const att = kind === 'attack';
+  let html = '';
+  if (d.wallPen != null && d.wallPen < 1) {
+    html += `<p class="small">${icon('castle')} ${att ? 'Je had te weinig rammen of katapulten' : 'De aanvaller had te weinig rammen of katapulten'}:
+      tegen de muur telde ${att ? 'je' : 'zijn'} aanval maar <b>${Math.round(d.wallPen * 100)}%</b>.</p>`;
+  }
+  if (d.wallHit == null) return html + (d.wallDamage ? `<p class="req">De muur werd ${d.wallDamage} niveau(s) beschadigd.</p>` : ''); // oud rapport
+  if (!d.wallHit && !d.wallDamage && !d.wallLost) return html;
+  const lvl = d.wallDamage ? ` en zakte <b>${d.wallDamage} niveau${d.wallDamage > 1 ? 's' : ''}</b>` : '';
+  const ruin = d.wallLost ? ` <b>${d.wallLost} muurstuk${d.wallLost > 1 ? 'ken' : ''}</b> ${d.wallLost > 1 ? 'liggen' : 'ligt'} in puin.` : '';
+  html += `<p class="req">${icon('castle')} De muur van ${att ? esc(d.defender.town) : 'je stad'} verloor <b>${d.wallHit}%</b> van haar levens${lvl}.${ruin}</p>`;
+  if (!att) html += `<p class="small muted">Herstel ze in het muurpaneel${d.wallLost ? ' en plaats de muurstukken opnieuw' : ''}${d.wallDamage ? '; een verloren niveau verbeter je gewoon terug' : ''}. De levens herstellen ook vanzelf, traag.</p>`;
+  return html;
+}
+
 export function reportDetailHtml(r, opts = {}) {
   const d = r.data;
   const when = new Date(r.created_at).toLocaleString('nl-BE');
@@ -2252,7 +2301,7 @@ export function reportDetailHtml(r, opts = {}) {
       ${d.attWins ? `<h3>Buit</h3>${costHtml(d.loot)}` : ''}
       ${d.rovers ? roverReportHtml(d) : ''}
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en raapte de wapens en uitrusting van de gesneuvelde ${d.attWins ? 'verdedigers' : 'aanvallers'} op (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}
-      ${d.wallDamage ? `<p class="req">De muur werd ${d.wallDamage} niveau(s) beschadigd.</p>` : ''}
+      ${wallReportHtml(d, r.kind)}
       ${d.monumentDamage ? `<p class="req">Het monument werd beschadigd!</p>` : ''}
       ${d.noble ? `<h3>${icon('crown')} Trouw van ${esc(d.defender.town)}</h3>${d.noble.blocked ? `<p class="small">${esc(d.noble.blocked)}</p>`
         : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
