@@ -25,6 +25,7 @@ async function handle(rp) {
     e.status = r.status;
     if (j.maintenance) e.maintenance = true; // even onderhoud: straks gewoon opnieuw proberen
     if (j.stale) e.stale = true; // /state zonder ?v= (zie hieronder)
+    if (r.status === 428 && j.human) { e.human = true; e.info = j; } // 'Speel je nog?' (zie onHuman)
     throw e;
   }
   return j;
@@ -35,8 +36,37 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 // /state altijd met ?v=: zo herkent de server een spel dat nog oude code draait (dat krijgt 401 en laadt opnieuw)
 const withV = (path) => (/^\/state(\?|$)/.test(path) && !/[?&]v=/.test(path) ? `${path}${path.includes('?') ? '&' : '?'}v=1` : path);
 
+// Menscontrole (functions/lib/human.js): na 30 minuten zonder bevestiging antwoordt de server 428 { human: true }.
+// main.js toont dan 'Speel je nog?' (onHuman); alle verzoeken wachten tot dat bevestigd is en gaan dan gewoon verder
+// (de server deed met het geweigerde verzoek niets, dus opnieuw sturen is veilig, ook voor een bouwopdracht).
+let humanHook = null;
+let humanWait = null;
+export function onHuman(fn) { humanHook = fn; }
+export const humanPending = () => !!humanWait;
+export function needHuman(info = {}) {
+  if (!humanWait) {
+    humanWait = Promise.resolve()
+      .then(() => (humanHook ? humanHook(info) : Promise.reject(new Error(info.error || 'Speel je nog?'))))
+      .finally(() => { humanWait = null; });
+  }
+  return humanWait;
+}
+
 export async function api(method, path, body) {
   path = withV(path);
+  if (path === '/human') return send(method, path, body);
+  for (let h = 0; ; h++) {
+    if (humanWait) await humanWait.catch(() => {});
+    try {
+      return await send(method, path, body);
+    } catch (e) {
+      if (!e.human || h >= 3) throw e;
+      await needHuman(e.info);
+    }
+  }
+}
+
+async function send(method, path, body) {
   const opts = { method, credentials: 'same-origin', headers: {} };
   if (body !== undefined) {
     opts.headers['content-type'] = 'application/json';
@@ -64,7 +94,10 @@ export async function early(name, path) {
   const p = b && b[name];
   if (p) {
     b[name] = null;
-    try { return await handle(p); } catch (e) { if (!e.retry && !e.stale) throw e; }
+    try { return await handle(p); } catch (e) {
+      if (e.human) await needHuman(e.info); // eerst 'Speel je nog?', daarna opnieuw vragen
+      else if (!e.retry && !e.stale) throw e;
+    }
   }
   return get(path);
 }

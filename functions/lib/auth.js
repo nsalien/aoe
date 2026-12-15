@@ -42,12 +42,24 @@ async function sha256(s) {
   return b64(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 }
 
-export async function createSession(db, playerId, now) {
+// humanAt = laatste menscontrole (zie human.js; 0 = nog niet bevestigd)
+export async function createSession(db, playerId, now, humanAt = 0) {
   const token = randomToken(32);
   const expires = now + SESSION_DAYS * 86400000;
-  await db.prepare('INSERT INTO sessions (token, player_id, expires_at) VALUES (?, ?, ?)')
-    .bind(await sha256(token), playerId, expires).run();
+  await db.prepare('INSERT INTO sessions (token, player_id, expires_at, human_at) VALUES (?, ?, ?, ?)')
+    .bind(await sha256(token), playerId, expires, humanAt).run();
   return { token, expires };
+}
+
+// Na een menscontrole: een nieuwe sleutel (bevestigd), de oude vervalt na oldMs (verzoeken die al onderweg waren).
+// Zo werkt een sleutel die iemand uit zijn browser kopieerde hooguit tot de volgende bevestiging.
+export async function renewSession(db, player, now, oldMs) {
+  const sess = await createSession(db, player.id, now, now);
+  if (player._sid) {
+    await db.prepare('UPDATE sessions SET expires_at = MIN(expires_at, ?), human_at = ? WHERE token = ?')
+      .bind(now + oldMs, now, player._sid).run();
+  }
+  return sess;
 }
 
 export function sessionCookie(token, request) {
@@ -71,8 +83,9 @@ function readCookie(request) {
 export async function getSessionPlayer(db, request, now) {
   const token = readCookie(request);
   if (!token) return null;
+  // _sid = de sessie (gehashte sleutel), _human = haar laatste menscontrole (human.js)
   const row = await db.prepare(
-    `SELECT p.* FROM sessions s JOIN players p ON p.id = s.player_id WHERE s.token = ? AND s.expires_at > ?`,
+    `SELECT p.*, s.token AS _sid, s.human_at AS _human FROM sessions s JOIN players p ON p.id = s.player_id WHERE s.token = ? AND s.expires_at > ?`,
   ).bind(await sha256(token), now).first();
   return row || null;
 }
