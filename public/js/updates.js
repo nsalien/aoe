@@ -13,6 +13,48 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 55,
+    at: '2026-12-15T15:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'castle',
+    title: 'Muren tellen echt: breng rammen mee',
+    intro: 'Een stad met een goede muur is nu veel moeilijker in te nemen <b>zonder rammen of katapulten</b>, zowel in een automatische '
+      + 'als in een zelf bestuurde slag. En wie verliest, ziet zijn muur <b>beschadigd</b> achter: ze verliest levens, kan een niveau '
+      + 'zakken en er kunnen muurstukken in puin liggen.',
+    body: [
+      {
+        h: 'Aanvallen zonder rammen of katapulten', icon: 'swords',
+        ul: [
+          'Zwaarden en speren hakken nog wel op een poort, maar <b>heel traag</b>. Ruiters kunnen bijna niets tegen een muur. '
+            + 'Hoeveel soldaten er ook tegelijk hakken, de poort houdt het een hele tijd.',
+          'In een automatische slag maakt een muur <b>je aanval zwakker</b> en <b>de verdediging sterker</b>, meer naarmate de muur hoger is. '
+            + '100 ridders tegen een stad met muur 5 hebben het dus lastig.',
+          'Elke <b>ram</b> (een katapult telt als twee) neemt één niveau van die muur weg. Met een paar rammen erbij is een muur geen probleem meer.',
+          'Ook opgelost: soms glipte een soldaat in een zelf bestuurde slag door een muur zonder bres. Dat kan niet meer.',
+        ],
+      },
+      {
+        h: 'Een muur die verliest, raakt beschadigd', icon: 'shield',
+        ul: [
+          'Verlies je een verdediging, dan verliest je muur <b>levens</b>. Een bestorming zonder rammen kost een beetje, rammen kosten veel meer.',
+          'Valt de muur op 0%, dan <b>zakt ze een niveau</b>. Je kan haar daarna gewoon opnieuw verbeteren.',
+          'Rammen en katapulten slaan ook <b>bressen</b>: die muurstukken liggen in puin en je stad is open tot je ze opnieuw plaatst.',
+          'Een beschadigde muur verdedigt minder goed. Sla je een aanval af, dan kost dat je muur niets.',
+        ],
+      },
+      {
+        h: 'Je muur herstellen', icon: 'hammer',
+        p: 'Tik op je muur: bovenaan zie je <b>Staat van de muur</b>. Je dorpelingen herstellen haar vanzelf, traag. Wil je niet wachten, '
+          + 'tik dan op <b>Herstellen</b> en betaal hout en steen. Wie de muur een niveau verbetert, heeft ze ook meteen weer helemaal heel.',
+      },
+      {
+        h: 'Wat betekent dit voor jou?', icon: 'flag',
+        p: 'Bouw je muur hoger: zonder rammen houdt ze nu echt iets tegen. Ga je zelf aanvallen, neem dan rammen of katapulten mee. '
+          + 'In het rapport van een slag lees je hoeveel de muur verloor.',
+      },
+    ],
+  },
+  {
     id: 54,
     at: '2026-12-14T18:00:00+01:00',
     tag: 'Clans',
