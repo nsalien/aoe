@@ -163,6 +163,16 @@ Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast
 - **Poorten** (`s.gates`, max. 4, 80 hout + 40 steen), **2 tegels breed**, in een recht stuk muur. Een stad helemaal dichtmaken zonder poort
   mag niet. In een volledig ommuurde stad gaan troepen en dorpelingen **enkel via een poort** naar binnen/buiten;
   de deuren gaan open als er iemand door wil. Een gesloten ring verdedigt volledig, een open muur maar 30%.
+- **Muren zonder belegeringstuig** (sinds 15/12, zie §7 punt 129): automatisch heft elke ram één muurniveau op (katapult/stenenwerper 2,
+  bombarde 3); voetvolk hakt hooguit een halve ram bij elkaar (25 man = 1 ram, ruiters de helft). Per overblijvend niveau +40 verdediging
+  en ×(1 + 0,12·niveau), en de aanval verliest per niveau 9% (ruiters), 6% (voetvolk), 3% (schutters), hooguit 60%. Live hakt voetvolk
+  traag (×0,06, ruiters ×0,03, schutters ×0,02) en hooguit 2 levens per seconde per muurstuk, hoeveel er ook staan.
+- **Staat van de muur** (`s.wallHp`, 'levens' in %): verliest de verdediger, dan verliest de muur levens (automatisch 15% + 12% per
+  overlevende ram; live 15% per kapot geslagen muurstuk, + 15%), op 0% zakt ze een niveau (hooguit 2 per slag). Bressen (automatisch
+  1 per 3 rammen, de eerste al met 1; live wat kapot ging) liggen in puin tot de speler ze opnieuw plaatst (dan is de stad open).
+  Een beschadigde muur telt als lager niveau (niveau − 1 + staat) en heeft live minder levens (tot −40%). Herstelt vanzelf 4%/speluur,
+  of meteen in het muurpaneel (100% = de helft van de prijs van het huidige niveau); verbeteren maakt haar weer heel. Een afgeslagen
+  aanval kost de muur niets.
 - **Wachttorens** (tijdperk 2, max. 4, niveau 1–3): schieten in een veldslag op de dichtstbijzijnde vijand;
   meer schade/levens per niveau; gesloopt = een niveau minder.
 
@@ -198,7 +208,7 @@ Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast
   4. Live slag = **belegering in de echte stad** van de verdediger (of een open plek met tenten bij een roverskamp):
      eerst een **opstelling** (max. 75 s, tot beide op Start drukken), dan de slag (max. 10 minuten). De aanvaller staat
      aan de kant van zijn eigen stad; de verdediger zet schutters op de muur en voetvolk achter de poort aan die kant.
-     Aanvallers kunnen niet door poorten of over muren: rammen (of voetvolk) slaan een bres. **Op de muur** (sinds 2/12):
+     Aanvallers kunnen niet door poorten of over muren: rammen (of, heel traag, voetvolk) slaan een bres. **Op de muur** (sinds 2/12):
      zonder bres geraakt het voetvolk van de aanvaller niet aan de verdedigers op de muur; na een bres klimt het via de
      binnenkant naar boven (enkel `climbs()`: geen ruiters, olifanten, wagens, `mount` zoals yabusame, of belegeringstuig).
      **Man tegen man enkel op dezelfde hoogte** (gevraagd 3/12): voetvolk op de muur (speer, zwaard, …) slaat niemand beneden;
@@ -1672,6 +1682,41 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Geen nieuwsartikel (klein, zoals punt 121). Tests: `versterking in je stad…` in `tests/game.test.js`, gastheer stuurt een deel terug
       in `tests/marches.test.js`. Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (tabblad, venster, deel terugsturen).
 
+129. **Muren tellen echt, ook zonder rammen; muren verliezen levens en niveaus** (gevraagd 15/12: "zorg er voor dat muren de nodige
+    impact hebben op het spel … Kunnen troepen momenteel ook muren kapot maken met zwaarden etc? … moet dat heel traag gebeuren …
+    bij automatische veldslag ook … 100 ridders zonder ram of katapult … zal het verdedigingseffect versterken, en aanvalssterkte
+    verminderen … zowel bij automatische als bij manuele aanvallen moeten de muren wat 'levens' verliezen van de verliezende partij
+    en uiteindelijk ook levels verliezen … of zelfs muren verliezen").
+    - Gevonden: live deed voetvolk 0,3× zijn schade op een muur (4 zwaardvechters = 1 ram, ruiters braken een poort in ±20 s) en
+      `tryMove`/`shove` kozen de tegel vóór het afronden, zodat soldaten zonder bres door de muur glipten (2418 metingen in één proef);
+      automatisch telde een muur zonder rammen bijna niet (6 rammen = 1 niveau, gewone soldaten niets) en enkel live bleef er
+      schade over (en dan enkel aan de muur van de slag, niet aan het gebouw).
+    - **Automatisch** (`resolveBattle`, `COMBAT` in `rules.js`): `wallLeft` = muur − rammen (`wallBreakers`, 1 per niveau) − het hakken
+      van het voetvolk (`footBreakers`, hooguit `footRams` 0,5); verdediging + `wallFlat` 40 × niveau en × (1 + `wallBonus` 0,12 × niveau);
+      aanval × `wallPenalty` (per soort `wallAtk`, belegeringstuig niet, hooguit `wallMaxPen`). Resultaat `wallEff`, `wallPen`,
+      `wallHit` (% levens), `breaches`, `monumentDamage` (6 rammen en geen muur meer).
+      Gemeten (kleinste aantal dat wint tegen 10 speer + 10 boog, 2 torens; muur 0 / 1 / 3 / 5): zwaardvechters 32 / 36 / 53 / 79 (was
+      32 / 38 / 49 / 57), ridders 16 / 18 / 28 / 46 (was 17 / 17 / 23 / 26), boogschutters 42 / 50 / 69 / 92; met 2 rammen zwaard
+      30 / 30 / 33 / 51; met 4 rammen zo goed als zonder muur. 100 ridders tegen 20 speer + 20 boog achter muur 5: winnen nog (45 over).
+    - **Live** (`fieldbattle.js`): `FB.wallMelee` (voetvolk 0,06, ruiters 0,03, schutters 0,02) en `crowdCap` (hooguit `FB.wallCrowd` = 2
+      levens per seconde per muurstuk voor alles behalve belegeringstuig; in een replay × `FATE.crowd` × de bijsturing `f.m`, anders
+      raakt de winnaar niet binnen). Afronden vóór de tegelkeuze (`R3` in `tryMove`/`shove`): niemand glipt nog door een muur. Een
+      beschadigde muur heeft minder levens (`townMap`: × (1 − `WALL_HP.live` × (1 − staat))). Gemeten (zwaardvechters/ridders die winnen
+      tegen 10 + 10): zwaard 17 / 29 / 41 / 41 (was 17 / 20 / 20 / 20), ridders 11 / 17 / 23 / 29 (was 11 / 11 / 11 / 11). 100 ridders tegen
+      20 + 20 achter muur 5: bres na ±4 min, winnen met 72 over; met 3 rammen een bres na ±30 s. `FB.v` 5, `CAL.v` 2.
+    - **Staat van de muur** (`sim.js`): `s.wallHp` (ontbreekt = 100), `wallCond`, `wallLevelNow` (niveau − 1 + staat; `effectiveWall`
+      gebruikt dat), `damageWall(s, pct)` (zakt niveaus, past een lopende verbetering aan, verwijdert `wallHp` op 100 of niveau 0),
+      `breachTiles(s, dir, n)` (aaneengesloten muurstukken aan de kant van de aanvaller, dichtst bij het stadscentrum, geen poorten),
+      `wreckWalls(s, tegels)` (een poort altijd in zijn geheel), herstel in `accrue` (`WALL_HP.regen` %/speluur) of `/wall/repair`
+      (`doRepairWall`, `wallRepairCost`); `finishBuild` van de muur wist `wallHp`. Server: `attackTown` past bij een gewonnen aanval
+      `damageWall` + `wreckWalls(b.wallsDown || breachTiles(...))` toe (ook in de replay-`res`); `fieldResult` rekent een live slag om
+      (`battleOutcome` geeft `wallsDown`, `wallWorth`, `walled`). Rapport: `wallHit`, `wallDamage` (niveaus), `wallLost` (muurstukken),
+      `wallPen` → `wallReportHtml` in `ui.js` (met tip voor de verdediger). Muurpaneel: kaart 'Staat van de muur' (`wallStateHtml`, balk,
+      herstelknop `repairWall`, aftelling), rij 'Aanval zonder rammen', uitleg; de hulp bij de belegering vermeldt het ook.
+    - Tests: `tests/wallimpact.test.js` (crowdCap, niet door muren glippen, live moeilijker zonder ram, staat/herstel/verbeteren,
+      bressen, server end-to-end met rapport en `/wall/repair`), en aangepaste muurtests in `game.test.js`, `autobattle.test.js`,
+      `hill.test.js`. Nagekeken in Chromium op 1440×900, 390×844 en 915×412 (muurpaneel, rapport). Nieuwsartikel nr. 55.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen**: een peiling (6 tikken) kost in een grote slag 6-10 ms CPU, een inhaalbeurt (30 tikken) tot ±50 ms
@@ -1686,19 +1731,13 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
 - Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart lopen legers nog
   in een rechte lijn, ook over water.
 
-- Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres); kapotte muren blijven na de
-  slag gewoon heel in de stad. Een afgesplitst regiment (1 troep) blijft apart tot het einde van de slag.
+- Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres). Een afgesplitst regiment
+  (1 troep) blijft apart tot het einde van de slag. Rammen die verliezen, laten de muur heel (enkel de verliezer verliest levens).
 - Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93);
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
-- **Muren zonder belegeringstuig** (analyse 14/12, nog niets gewijzigd, wacht op de gebruiker): automatisch telt een gesloten muur
-  (niveau L) als +30·L en ×(1 + 0,08·L); 6 rammen nemen één niveau weg (`ramsPerWallLevel`), dus 1-3 rammen doen bijna niets; gewone
-  soldaten doen niets aan een muur (de replay toont enkel het hakken). Live (en dus in replays) doet voetvolk 0,3× zijn schade op een
-  muur/poort (`damage()` in `fieldbattle.js`): 4 zwaardvechters = 1 ram. Fout: `tryMove`/`shove` kiezen de tegel vóór het afronden
-  (`R3`), zodat een soldaat vlak voor de muur óp de muurtegel kan belanden en zonder bres binnenloopt (na ±20 s in een belegering).
-  Gemeten (kleinste aantal zwaardvechters dat wint, 2 torens; zonder muur / muur 3 / muur 5): tegen 10 speer + 10 boog live 16 / 19 / 20,
-  automatisch 32 / 43 / 51; tegen 20 + 20 live 31 / 29 / 29 (!), automatisch 49 / 65 / 74. Voorstel (patch bewaard buiten git): fout
-  herstellen, `FB.wallMelee` 0,08 (1 ram = ±15 zwaardvechters), automatisch `wallBonus` 0,16 en 1 ram per muurniveau → tegen 10 + 10
-  live 17 / 29 / 32, automatisch 32 / 51 / 68.
+- **Muren zonder belegeringstuig**: gebouwd op 15/12 (§7 punt 129). Mogelijke uitbreidingen: ladders/belegeringstorens (op de muur
+  zonder bres), schade aan de muur ook als de aanval afgeslagen wordt (rammen die toch een stuk muur raakten), kokende olie tegen
+  voetvolk dat aan de poort hakt.
 - Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
 - Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
   de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%
