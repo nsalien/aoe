@@ -37,6 +37,8 @@ vriendengroep. Live op https://rijken-van-de-vallei.pages.dev (Cloudflare Pages 
 - Hij verwacht dat alles meteen live staat na de wijziging (push = live, zie §4).
 - **Bots spelen eerlijk** (10/12): ze weten niet wat er in een andere stad staat (vooral niet of het leger thuis is) en vallen aan
   op een willekeurig moment waarop ze zich zelf sterk voelen, niet enkel als ze berekenen dat ze winnen.
+- **Muren** (15/12): zonder rammen of katapulten raak je moeilijk door een muur. Een muur wordt **enkel beschadigd als de verdediger
+  verliest**; wint hij, dan blijft ze heel (ook als er rammen tegen sloegen).
 
 ## 3. Spelregels en balans (huidige stand)
 
@@ -1732,12 +1734,11 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
   in een rechte lijn, ook over water.
 
 - Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres). Een afgesplitst regiment
-  (1 troep) blijft apart tot het einde van de slag. Rammen die verliezen, laten de muur heel (enkel de verliezer verliest levens).
+  (1 troep) blijft apart tot het einde van de slag. Rammen die verliezen, laten de muur heel (bewust, gevraagd 15/12: enkel de verliezer verliest levens).
 - Automatisch vs live: bij een ommuurde stad is `resolveBattle` strenger voor de aanvaller dan de live slag (zie §7 nr. 93);
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
 - **Muren zonder belegeringstuig**: gebouwd op 15/12 (§7 punt 129). Mogelijke uitbreidingen: ladders/belegeringstorens (op de muur
-  zonder bres), schade aan de muur ook als de aanval afgeslagen wordt (rammen die toch een stuk muur raakten), kokende olie tegen
-  voetvolk dat aan de poort hakt.
+  zonder bres), kokende olie tegen voetvolk dat aan de poort hakt.
 - Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
 - Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
   de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%
