@@ -2113,11 +2113,8 @@ const actions = {
   },
   // je troepen bij een bondgenoot terugroepen: venster om te kiezen welke (alles of een deel)
   recall(el) { openModal('recall', { kind: 'support', id: Number(el.dataset.id) }); },
-  // versterking van een ander uit je stad terugsturen (alles)
-  async sendBack(el) {
-    const r = await act('/recall', { id: Number(el.dataset.id) }, 'Troepen keren terug');
-    if (r) refresh();
-  },
+  // versterking van een ander uit je stad terugsturen: zelfde venster (alles staat aangevinkt, of kies een deel)
+  sendBack(el) { openModal('recall', { kind: 'host', id: Number(el.dataset.id) }); },
   recallFill(el) {
     for (const i of document.querySelectorAll('[data-recall-unit]')) i.value = el.dataset.all ? i.max : 0;
     updateRecallSummary();
@@ -2131,10 +2128,11 @@ const actions = {
     const n = Object.values(units).reduce((a, b) => a + b, 0);
     if (!n) { toast('Kies welke troepen naar huis gaan.', 'err'); return; }
     const hill = el.dataset.kind === 'hill';
+    const src = UI.recallSource(app, recallArg);
     el.disabled = true;
     try {
       await post(hill ? '/hill/recall' : '/recall', hill ? { units } : { id: Number(el.dataset.id), units });
-      toast(`${n} ${n > 1 ? 'troepen keren' : 'soldaat keert'} naar huis.`, 'ok');
+      toast(`${n} ${n > 1 ? 'troepen keren' : 'soldaat keert'} ${el.dataset.kind === 'host' && src ? `terug naar ${src.player}` : 'naar huis'}.`, 'ok');
       closeModal();
       await refresh();
       if (hill) await loadMap(true);

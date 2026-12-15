@@ -338,7 +338,13 @@ test('versterking bij een clanlid: zelf kiezen welke troepen terugkeren (alles o
   assert.equal(r.status, 400);
   assert.match(r.data.error, /Kies/);
   assert.deepEqual(JSON.parse(one('SELECT units FROM support WHERE id = ?', sp.id).units), { sword: 8 });
-  // de gastheer stuurt de rest terug (alles)
+  // de gastheer ziet de versterking (met de stad van Anna) en stuurt een deel terug, daarna de rest (alles)
+  const here = (await call('GET', '/state', null, p.Dirk.cookie)).data.supportHere;
+  assert.deepEqual(here.map((x) => [x.id, x.player, x.from, x.units]), [[sp.id, 'Anna', one('SELECT name FROM towns WHERE id = ?', town('Anna')).name, { sword: 8 }]]);
+  assert.ok(Number.isFinite(here[0].x) && Number.isFinite(here[0].y));
+  r = await call('POST', '/recall', { id: sp.id, units: { sword: 3 } }, p.Dirk.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(JSON.parse(one('SELECT units FROM support WHERE id = ?', sp.id).units), { sword: 5 }, 'de gastheer stuurt een deel terug');
   r = await call('POST', '/recall', { id: sp.id }, p.Dirk.cookie);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(one('SELECT COUNT(*) AS n FROM support').n, 0);

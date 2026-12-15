@@ -2396,10 +2396,63 @@ test('troepen terughalen: venster om zelf te kiezen welke (bij een clanlid en ui
   // al weg (andere peiling): geen lege rijen
   assert.match(recallHtml(app, { kind: 'support', id: 9 }), /geen troepen meer/);
   assert.match(recallHtml({ ...app, data: { ...data, myHill: null } }, { kind: 'hill' }), /geen troepen meer/);
-  // de gastheer stuurt versterking van een ander terug met een eigen knop (alles)
+  // de gastheer stuurt versterking van een ander terug: knop Terugsturen opent hetzelfde venster
   const s = newTownState(0, 'greek');
   const ov = townOverviewHtml({ ...app, data: { ...data, town: { name: 'Burcht', x: 0, y: 0 }, supportHere: [{ id: 7, player: 'Bram', units: { spear: 4 } }] } }, s);
   assert.match(ov, /data-action="sendBack" data-id="7"/);
+});
+
+test('versterking in je stad: zien in het tabblad Mijn leger en terugsturen (alles of een deel)', async () => {
+  const { guestArmies, armyBarHtml, recallHtml, recallSummaryHtml } = await import('../public/js/ui.js');
+  const s = newTownState(0, 'greek');
+  s.units = { spear: 4 };
+  const now = 1000;
+  const mine = { kind: 'town', id: 1, name: 'Burcht', x: 0, y: 0 };
+  const data = {
+    town: { id: 1, name: 'Burcht', x: 0, y: 0 }, me: { id: 1 }, world: { speed: 1 }, team: { color: '#c0392b' },
+    marches: [
+      { id: 21, kind: 'support', status: 'out', own: false, ally: true, player: 'Cees', units: { archer: 6 }, to: mine, departAt: 0, arriveAt: 8000 },
+      { id: 22, kind: 'support', status: 'out', own: false, ally: true, player: 'Dirk', units: { spear: 2 }, to: { ...mine, id: 2, name: 'Elders' }, departAt: 0, arriveAt: 8000 }, // naar een ander
+      { id: 23, kind: 'attack', status: 'out', own: false, ally: false, player: 'Vijand', units: null, to: mine, departAt: 0, arriveAt: 8000 }, // vijand
+      { id: 24, kind: 'support', status: 'out', own: true, player: 'Ik', units: { spear: 1 }, to: { ...mine, id: 3, name: 'Bij Bram' }, departAt: 0, arriveAt: 8000 },
+    ],
+    supportHere: [{ id: 7, player: 'Bram', from: 'Burcht Bram', x: 3, y: 4, units: { spear: 10, knight: 5 } }, { id: 8, player: 'Leeg', units: {} }],
+    mySupport: [],
+  };
+  const app = { data, now: () => now, canAct: true };
+  const g = guestArmies(app);
+  assert.deepEqual(g.map((a) => a.key), ['h7', 'c21'], 'wie er staat, dan wie onderweg is naar je stad (geen lege rij, niets naar een ander, geen vijand, niet je eigen)');
+  assert.deepEqual([g[0].n, g[0].act.action, g[0].act.id, g[0].dest, g[0].go], [15, 'sendBack', 7, 'van Bram', null]);
+  assert.deepEqual([g[1].n, g[1].act, g[1].end, g[1].go.what, g[1].go.id], [6, null, 8000, 'march', 21], 'op komst: enkel tonen, de eigenaar roept terug');
+  const bar = armyBarHtml(app, s);
+  assert.match(bar, /Versterking<\/span>/);
+  assert.match(bar, /<b>15<\/b>in je stad/);
+  assert.match(bar, /<b>6<\/b>op komst/);
+  assert.match(bar, /data-action="sendBack" data-id="7"/, 'knop Terugsturen in het tabblad');
+  assert.match(bar, /class="bcard away tone-guest still" +title=/, 'kaartje van wie er al staat: geen tik naar de kaart');
+  assert.match(bar, /data-action="armyGo" data-what="march" data-id="21"/);
+  assert.doesNotMatch(bar, /data-id="22"|data-id="23"/);
+  assert.ok(bar.indexOf('Mijn leger') < bar.indexOf('guest-sum'), 'na je eigen leger');
+  assert.doesNotMatch(bar, /NaN|undefined/);
+  // nog geen eigen soldaten: de versterking staat er toch
+  const empty = armyBarHtml({ ...app, data: { ...data, marches: data.marches.filter((m) => !m.own) } }, newTownState(0, 'greek'));
+  assert.match(empty, /nog geen soldaten/);
+  assert.match(empty, /data-action="sendBack" data-id="7"/);
+  assert.doesNotMatch(armyBarHtml({ ...app, data: { ...data, supportHere: [], marches: [] } }, s), /Versterking/, 'geen versterking: geen kaartjes');
+  // het venster: alles staat aangevinkt, de rest blijft; reistijd naar hun stad
+  const h = recallHtml(app, { kind: 'host', id: 7 });
+  assert.match(h, /Versterking terugsturen/);
+  assert.match(h, /Troepen van <b>Bram<\/b> \(uit Burcht Bram\)/);
+  assert.match(h, /max="10" value="10" data-recall-unit="spear"/);
+  assert.match(h, /max="5" value="5" data-recall-unit="knight"/);
+  assert.match(h, /data-action="doRecall" data-kind="host" data-id="7"/);
+  assert.match(h, /Naar huis <b>15<\/b>/);
+  assert.match(h, /Bij Bram over/);
+  assert.match(recallSummaryHtml(app, { kind: 'host', id: 7 }, { knight: 2 }), /Blijven <b>13<\/b>/);
+  assert.doesNotMatch(h, /NaN|undefined/);
+  assert.match(recallHtml(app, { kind: 'host', id: 9 }), /staat niet meer in je stad/);
+  // stad van de versterking onbekend: geen reistijd
+  assert.doesNotMatch(recallSummaryHtml({ ...app, data: { ...data, supportHere: [{ id: 7, player: 'Bram', units: { spear: 1 } }] } }, { kind: 'host', id: 7 }, { spear: 1 }), /over|NaN/);
 });
 
 test('versterking naar de heuvelstad: hoeveel troepen je stuurt en hoeveel er dan in de stad zitten', async () => {

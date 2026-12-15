@@ -355,6 +355,29 @@ export function awayArmies(app, live) {
   return out;
 }
 
+// Versterking van anderen voor jouw stad: wie er al staat (rij in supportHere, knop Terugsturen = venster om te kiezen
+// welke troepen naar huis gaan) en wie onderweg is (mars van een clanlid naar je stad; terugroepen kan enkel de eigenaar).
+export function guestArmies(app) {
+  const d = app.data;
+  const now = app.now();
+  const out = [];
+  for (const s of d.supportHere || []) {
+    const n = soldierCount(s.units);
+    if (!n) continue;
+    out.push({ key: `h${s.id}`, icon: 'team', tone: 'guest', label: 'In je stad', what: 'Versterking in je stad', dest: `van ${s.player}`, note: 'verdedigt je stad', units: s.units, n,
+      end: null, act: { action: 'sendBack', id: s.id, label: 'Terugsturen' }, go: null });
+  }
+  const town = d.town && d.town.id;
+  const coming = (d.marches || []).filter((m) => !m.own && m.kind === 'support' && m.status === 'out' && m.to.kind === 'town' && m.to.id === town && m.units && soldierCount(m.units))
+    .sort((a, b) => a.arriveAt - b.arriveAt);
+  for (const m of coming) {
+    const soon = m.arriveAt > now;
+    out.push({ key: `c${m.id}`, icon: 'shield', tone: 'guest', label: 'Op komst', what: 'Versterking op komst', dest: `van ${m.player}`, note: soon ? 'aankomst over' : 'komt nu aan', units: m.units,
+      n: soldierCount(m.units), end: soon ? m.arriveAt : null, act: null, go: { what: 'march', id: m.id } });
+  }
+  return out;
+}
+
 // wanneer: 'aankomst over 12:34' (de tekst valt weg op een smalle strook, de tijd blijft)
 const awayWhen = (app, a) => (a.end ? `<span class="aw-note">${a.note} </span><span data-end="${a.end}">${fmtDuration(a.end - app.now())}</span>` : `<span class="aw-note">${a.note}</span>`);
 
@@ -370,8 +393,10 @@ const awayGo = (a) => Object.entries(a.go).map(([k, v]) => `data-${k}="${esc(Str
 const awayBtn = (app, a, cls = 'small') => (a.act ? `<button class="btn ${cls}" data-action="${a.act.action}"${a.act.id != null ? ` data-id="${a.act.id}"` : ''} ${app.canAct ? '' : 'disabled'}>${icon('home')} ${a.act.label}</button>` : '');
 
 // kaartje in de strook Mijn leger: wat, waar, hoeveel, wanneer en de knop om het terug te halen
+// (zonder `go`, bv. versterking die al in je stad staat: geen tik op het kaartje, enkel de knop)
 function awayCardHtml(app, a, team) {
-  return `<div class="bcard away tone-${a.tone}" data-action="armyGo" ${awayGo(a)} title="${esc(`${a.label}: ${a.dest} · ${unitsText(a.units)}. Tik om te tonen waar.`)}">
+  const tap = a.go ? `data-action="armyGo" ${awayGo(a)}` : '';
+  return `<div class="bcard away tone-${a.tone}${a.go ? '' : ' still'}" ${tap} title="${esc(`${a.what || a.label}: ${a.dest} · ${unitsText(a.units)}.${a.go ? ' Tik om te tonen waar.' : ''}`)}">
     <span class="aw-k">${icon(a.icon)}<span>${esc(a.label)}</span></span>
     <span class="aw-d">${esc(a.dest)}</span>
     <span class="aw-u"><b class="aw-n">${fmt(a.n)}</b>${unitChips(a.units, team)}</span>
@@ -380,10 +405,22 @@ function awayCardHtml(app, a, team) {
   </div>`;
 }
 
+// versterking van anderen voor je stad (in de strook Mijn leger, na je eigen legers): hoeveel in totaal, dan een kaartje per speler
+function guestCardsHtml(app, team) {
+  const guests = guestArmies(app);
+  if (!guests.length) return '';
+  const here = guests.filter((a) => a.act).reduce((s, a) => s + a.n, 0);
+  const coming = guests.filter((a) => !a.act).reduce((s, a) => s + a.n, 0);
+  const head = `<div class="bcard static wide army-sum guest-sum"><span class="bn">${icon('team')} Versterking</span>
+    <span class="as-grid">${here ? `<span class="as guest">${icon('shield')}<b>${fmt(here)}</b>in je stad</span>` : ''}${coming ? `<span class="as coming">${icon('flag')}<b>${fmt(coming)}</b>op komst</span>` : ''}</span>
+    <span class="where"><span>van je bondgenoten</span></span></div>`;
+  return head + guests.map((a) => awayCardHtml(app, a, team)).join('') + '<span class="bb-sep" aria-hidden="true"></span>';
+}
+
 export function armyBarHtml(app, live) {
   const rows = armySummary(live, app.data);
-  if (!rows.length) return `<div class="bb-note">${icon('swords')} Je hebt nog geen soldaten. Train ze in de kazerne, de schietbaan of de stal.</div>`;
   const team = app.data.team.color;
+  if (!rows.length) return `<div class="bb-note">${icon('swords')} Je hebt nog geen soldaten. Train ze in de kazerne, de schietbaan of de stal.</div>${guestCardsHtml(app, team)}`;
   const sum = (f) => rows.reduce((a, r) => a + r[f], 0);
   const away = awayArmies(app, live);
   // bovenaan: thuis en weg als twee grote getallen (gebied en opleiding enkel als er iets is)
@@ -392,7 +429,7 @@ export function armyBarHtml(app, live) {
     <span class="as-grid">${stat('home', 'home', sum('home'), 'thuis')}${stat('away', 'flag', sum('away') + sum('field'), 'weg')}</span>
     ${sum('field') || sum('train') ? `<span class="where">${[sum('field') && `waarvan ${fmt(sum('field'))} in je gebied`, sum('train') && `+${fmt(sum('train'))} in opleiding`].filter(Boolean).map((t) => `<span>${t}</span>`).join('')}</span>` : ''}</div>`;
   const awayHtml = away.length ? `${away.map((a) => awayCardHtml(app, a, team)).join('')}<span class="bb-sep" aria-hidden="true"></span>` : '';
-  return head + awayHtml + rows.map((r) => {
+  return head + awayHtml + guestCardsHtml(app, team) + rows.map((r) => {
     const parts = ARMY_WHERE.filter(([f]) => r[f]).map(([f, l]) => `${fmt(r[f])} ${l}`);
     const short = [r.home && `${fmt(r.home)} thuis`, r.field && `${fmt(r.field)} veld`, r.away && `${fmt(r.away)} weg`].filter(Boolean).join(' · ');
     return `<div class="bcard static unit" title="${esc(`${UNITS[r.k].name}: ${parts.join(', ')}`)}">
@@ -607,7 +644,7 @@ export function townOverviewHtml(app, live) {
     html += `<div class="card"><h3>${icon('team')} Versterking in je stad</h3>`;
     for (const s of d.supportHere) {
       html += `<div class="row small"><span class="grow">Van <b>${esc(s.player)}</b>: ${unitsText(s.units)}</span>
-        <button class="btn small" data-action="sendBack" data-id="${s.id}" ${canAct ? '' : 'disabled'}>Terugsturen</button></div>`;
+        <button class="btn small" data-action="sendBack" data-id="${s.id}" ${canAct ? '' : 'disabled'}>${icon('home')} Terugsturen</button></div>`;
     }
     html += '</div>';
   }
@@ -1943,11 +1980,16 @@ export function dismissHtml(app, live, opt = {}) {
 }
 
 // ---------- troepen terughalen bij een bondgenoot of uit de heuvelstad: alles of een deel ----------
-// arg = { kind: 'support', id } (rij in mySupport) of { kind: 'hill' } (myHill)
+// arg = { kind: 'support', id } (rij in mySupport), { kind: 'hill' } (myHill) of { kind: 'host', id } (versterking van een
+// ander in je stad, rij in supportHere: jij stuurt ze terug naar hun stad)
 export function recallSource(app, arg) {
   const d = app.data;
   if (!arg) return null;
   if (arg.kind === 'hill') return d.myHill ? { where: d.myHill.name, x: d.myHill.x, y: d.myHill.y, units: d.myHill.units || {}, hill: true } : null;
+  if (arg.kind === 'host') {
+    const s = (d.supportHere || []).find((x) => x.id === arg.id);
+    return s ? { where: 'je stad', x: s.x, y: s.y, units: s.units || {}, hill: false, host: true, player: s.player, from: s.from } : null;
+  }
   const sp = (d.mySupport || []).find((x) => x.id === arg.id);
   return sp ? { where: sp.host, x: sp.x, y: sp.y, units: sp.units || {}, hill: false } : null;
 }
@@ -1955,21 +1997,29 @@ export function recallSource(app, arg) {
 export function recallHtml(app, arg) {
   const d = app.data;
   const src = recallSource(app, arg);
-  const head = `<h2>${icon('home')} Troepen terughalen</h2>`;
-  if (!src) return `${head}<p class="empty">Je hebt daar geen troepen meer.</p>`;
+  const host = !!(arg && arg.kind === 'host');
+  const head = host ? `<h2>${icon('team')} Versterking terugsturen</h2>` : `<h2>${icon('home')} Troepen terughalen</h2>`;
+  const none = `${head}<p class="empty">${host ? 'Die versterking staat niet meer in je stad.' : 'Je hebt daar geen troepen meer.'}</p>`;
+  if (!src) return none;
   const list = Object.keys(UNITS).filter((k) => (src.units[k] || 0) > 0);
-  if (!list.length) return `${head}<p class="empty">Je hebt daar geen troepen meer.</p>`;
-  let html = `${head}<p class="desc">Je troepen in <b>${esc(src.where)}</b>. Kies welke naar huis gaan: de rest blijft er en verdedigt mee${src.hill ? ' (de koning bestuurt ze in een live slag)' : ''}.</p>
+  if (!list.length) return none;
+  // terugsturen: alles staat al aangevinkt (zoals vroeger met één knop), zelf terughalen begint op 0
+  const pre = host ? src.units : {};
+  const desc = host
+    ? `Troepen van <b>${esc(src.player)}</b>${src.from ? ` (uit ${esc(src.from)})` : ''} in je stad. Kies welke je naar huis stuurt: de rest blijft en verdedigt je stad mee.`
+    : `Je troepen in <b>${esc(src.where)}</b>. Kies welke naar huis gaan: de rest blijft er en verdedigt mee${src.hill ? ' (de koning bestuurt ze in een live slag)' : ''}.`;
+  let html = `${head}<p class="desc">${desc}</p>
     <div class="actions recall-quick"><button class="btn small" data-action="recallFill" data-all="1">${icon('check')} Alles</button>
       <button class="btn small" data-action="recallFill">Niets</button></div>`;
   for (const k of list) {
     const n = src.units[k];
     html += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(n)} in ${esc(src.where)}</div></div>
-      <input class="num" type="number" min="0" max="${n}" value="0" data-recall-unit="${k}">
+      <input class="num" type="number" min="0" max="${n}" value="${pre[k] || 0}" data-recall-unit="${k}">
       <button class="btn small" data-action="recallUnit" data-unit="${k}" data-n="${n}">alle</button></div>`;
   }
-  html += `<div id="recallSummary" class="summary">${recallSummaryHtml(app, arg, {})}</div>
-    <div class="actions"><button class="btn primary big" data-action="doRecall" data-kind="${arg.kind === 'hill' ? 'hill' : 'support'}"${arg.kind === 'hill' ? '' : ` data-id="${arg.id}"`} ${app.canAct ? '' : 'disabled'}>${icon('home')} Terughalen</button></div>`;
+  const kind = arg.kind === 'hill' ? 'hill' : host ? 'host' : 'support';
+  html += `<div id="recallSummary" class="summary">${recallSummaryHtml(app, arg, pre)}</div>
+    <div class="actions"><button class="btn primary big" data-action="doRecall" data-kind="${kind}"${arg.kind === 'hill' ? '' : ` data-id="${arg.id}"`} ${app.canAct ? '' : 'disabled'}>${icon('home')} ${host ? 'Terugsturen' : 'Terughalen'}</button></div>`;
   return html;
 }
 
@@ -1982,8 +2032,10 @@ export function recallSummaryHtml(app, arg, units) {
   const stay = soldierCount(src.units) - n;
   const speed = slowestSpeed(units) || 6;
   const ms = Math.max(10000, (Math.hypot(src.x - d.town.x, src.y - d.town.y) / speed) * 3600000 / d.world.speed);
+  // (terugsturen: de reistijd naar hun stad; zonder hun stad, bv. verdwenen, geen tijd)
+  const known = Number.isFinite(src.x) && Number.isFinite(src.y);
   let html = `<span>${icon('home')} Naar huis <b>${fmt(n)}</b></span><span>${icon('shield')} Blijven <b>${fmt(stay)}</b></span>
-    <span>${icon('clock')} Thuis over <b>${fmtDuration(ms)}</b> (${clockTime(Date.now() + ms)})</span>`;
+    ${known ? `<span>${icon('clock')} ${src.host ? `Bij ${esc(src.player)} over` : 'Thuis over'} <b>${fmtDuration(ms)}</b> (${clockTime(Date.now() + ms)})</span>` : ''}`;
   if (src.hill && stay <= 0) {
     const h = hillOf(app);
     const others = h && h.garrison ? h.garrison.reduce((a, g) => a + (g.playerId === d.me.id ? 0 : soldierCount(g.units)), 0) : null;
@@ -2676,7 +2728,8 @@ export function helpHtml(w, peaceEnd) {
     Ook een verdediger die standhoudt, krijgt die krijgsbuit. Verslagen vijanden en geplunderde grondstoffen leveren gevechtspunten op.</p>
     <h3>4. Bondgenoten</h3>
     <p>Je wordt automatisch aan een bondgenoot gekoppeld. Stuur elkaar <b>versterking</b> (die verdedigt mee) en <b>karavanen</b> met grondstoffen via de markt. Overleg in de clanchat!
-    Je versterking haal je terug met <b>Terugroepen</b> (tabblad Mijn leger of het stadsoverzicht): kies zelf welke troepen naar huis gaan, alles of een deel. De rest blijft.</p>
+    Je versterking haal je terug met <b>Terugroepen</b> (tabblad Mijn leger of het stadsoverzicht): kies zelf welke troepen naar huis gaan, alles of een deel. De rest blijft.
+    Versterking van anderen in je stad (en wie onderweg is naar je stad) zie je ook in het tabblad Mijn leger; met <b>Terugsturen</b> stuur je ze naar huis, alles of een deel.</p>
     <ul><li><b>Van clan wisselen</b> (Team-venster): vraag om bij een andere clan te komen, of nodig spelers uit in de jouwe (hooguit ${CLAN.maxMembers} leden).
     Aanvaard je een uitnodiging, dan wissel je meteen. Je kan je clan ook <b>verlaten</b>: dan sticht je je eigen clan. Na een wissel wacht je ${CLAN.switchMs / 3600000} uur voor de volgende.
     Troepen bij je oude bondgenoten komen dan naar huis.</li>
