@@ -250,7 +250,7 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .bb-tabs .bb-toggle { margin-left: 0; white-space: nowrap; }
 .bb-toggle:not(.on) { background: rgba(24, 18, 11, 0.86); color: #d8c39a; }
 .bb-toggle:not(.on):hover { color: var(--gold2); }
-.bb-toggle .bdg { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: var(--gold); color: #2a1d0e; font-size: 10.5px; line-height: 1.35; text-align: center; font-variant-numeric: tabular-nums; }
+.bb-toggle .bdg { flex: none; min-width: 18px; padding: 1px 5px; border-radius: 999px; background: var(--gold); color: #2a1d0e; font-size: 10.5px; line-height: 1.35; text-align: center; font-variant-numeric: tabular-nums; }
 .bb-toggle .bdg.go { background: #4c9f45; color: #fff; }
 .buildwrap.min .bb-tabs { margin-left: 0; gap: 6px; }
 .bb-toggle .lb.short { display: none; }
