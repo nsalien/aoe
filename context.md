@@ -1740,6 +1740,24 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       een waarschuwing 'LET OP: … verzoeken niet uit een gewone browser'. Een autoclicker in een gewone browser valt hier niet onder.
     - De speeltijd tot 15/12 (vanaf `world.play_from` 14/12 11:42) bleef staan, ook de opgeblazen uren. Test: `tests/stats.test.js`.
 
+131. **Menscontrole tegen het script: enkel browsers, 'Speel je nog?' om de 30 minuten** (gevraagd 15/12: "Hij lijkt scores bij te
+    houden om te weten wie aangevallen heeft en wie niet, wellicht om te weten wie leger heeft … Ik denk misschien om een sessie
+    automatisch te laten refreshen door human input na 30 minuten. Zoals 'sessie vervallen. Speel je nog?' … Het mag niet te omzeilen
+    zijn. Misschien verzoeken die niet uit browser komen weigeren … Kies maar de beste en implementeer. Zet geen update online." →
+    **geen nieuwsartikel** voor deze wijziging).
+    - Gekozen: beide lagen samen. (1) Verzoeken die niet uit een gewone browser komen, worden geweigerd (403): het script van 15/12
+      (geen user-agent, geen `sec-fetch-mode`) stopt daarmee meteen. Dat alleen is na te bootsen (headers toevoegen). (2) Elke sessie
+      moet om de 30 minuten bevestigen; elke bevestiging geeft een nieuwe sessiesleutel (een gekopieerde sleutel sterft), en met
+      **Cloudflare Turnstile** kan enkel een echte browser die bevestiging geven. Wie bezig is, merkt niets (stil verlengen); wie een
+      half uur niets deed, krijgt 'Speel je nog?'. Zonder Turnstile-sleutels volstaat een klik: een script dat zich als browser
+      voordoet en `/human` aanroept, kan dan nog binnen. Daarom hoort Turnstile erbij (sleutels in het Pages-project, zie CLAUDE.md).
+    - Onze Cloudflare-toegang in de cloudsessie mag geen Turnstile-widget maken en geen Pages-geheimen zetten: dat doet de gebruiker.
+    - Wat niet kan: een bot ín een echte, open browser van de speler (bv. een uitbreiding) die Turnstile laat slagen en zelf `/human`
+      roept. Synthetische klikken tellen niet (`isTrusted`), maar volledig uitsluiten kan geen enkele website.
+    - Getest: `tests/human.test.js` (script geweigerd + logboek zonder online te tellen, 428 na 30 min, nieuwe sleutel en de oude
+      vervalt, Turnstile met nagebootste siteverify, beheer en http) en in Chromium op 1440×900, 390×844 en 915×412 (venster, klik
+      door een script telt niet, echte klik wel; Turnstile met de testsleutels; stil verlengen).
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen**: een peiling (6 tikken) kost in een grote slag 6-10 ms CPU, een inhaalbeurt (30 tikken) tot ±50 ms

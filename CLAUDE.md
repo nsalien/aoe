@@ -505,6 +505,21 @@ Daarom:
   Tel ze bij een gevecht op met `tally()` (samen met `kill_pts`, één query); ze komen pas mee met `/leaderboard` als het spel gedaan is.
   Speeltijd telt enkel via `markSeen()` (peiling `/state?act=1` uit een gewone browser, ankerpunt `players.play_at`); verzoeken die niet
   uit een gewone browser komen (script, gestuurde browser) komen in `players.odd_*` en staan in `/admin.html`.
+- **Menscontrole tegen scripts en bots** (`functions/lib/human.js`, browser `public/js/humancheck.js`, migratie `0028`): (1) *strikt*:
+  elk verzoek (behalve beheer) moet uit een gewone browser komen (`oddClient`: user-agent + `sec-fetch-mode`, geen `wd=1`/headless),
+  anders 403 (`NO_BROWSER`) en een regel 'geweigerd' in `players.odd_log`; (2) *mens*: een sessie geldt `HUMAN.ms` (30 min) na een
+  bevestiging (`sessions.human_at`), daarna antwoordt elk aangemeld verzoek 428 `{ human, fresh, site }` (`players.hc_n` telt het,
+  geen `last_seen`). `api.js` laat dan alle verzoeken wachten (`needHuman`, `humanPending`) tot `humancheck.js` 'Speel je nog?' bevestigd
+  heeft (enkel een echte klik, `isTrusted`), en stuurt ze daarna opnieuw. Wie bezig is (echte invoer, `activeAt` in `main.js` telt enkel
+  `isTrusted`), verlengt stil vanaf `HUMAN.renewMs` voor het einde. `POST /human` (route-optie `anyHuman`) geeft altijd een **nieuwe
+  sessiesleutel** (`renewSession`; de oude vervalt na `HUMAN.oldMs`), zodat een uit de browser gekopieerde sleutel niet blijft werken.
+  **Cloudflare Turnstile**: met de geheimen `TURNSTILE_SITEKEY` + `TURNSTILE_SECRET` in het Pages-project vraagt elke bevestiging een
+  Turnstile-bewijs (`verifyTurnstile`: siteverify, site = deze host, actie `human`; een script kan dat niet maken) en begint een nieuwe
+  aanmelding onbevestigd. Zonder die sleutels volstaat een klik (zwakker). Het script van Turnstile laadt enkel als het nodig is; de CSP
+  laat enkel `https://challenges.cloudflare.com` toe (script en frame). Standaard aan op https, uit lokaal/in de tests (http);
+  `/admin/guard` (beheer) zet `world.guard` = `{ strict, human }`. Lokaal testen: zet het aan in het beheer en gebruik de testsleutels
+  van Cloudflare in `.dev.vars` (sitekey `1x00000000000000000000AA`, geheim `1x0000000000000000000000000000000AA`); Playwright zet
+  `navigator.webdriver` (= geweigerd): start Chromium met `--disable-blink-features=AutomationControlled` en een gewone user-agent.
 - **Ongelezen chat**: de browser stuurt bij elke peiling mee wat hij al zag (`/state?cw=&ct=`, ook de vroege fetch in
   `index.html`); `/state` geeft in dezelfde D1-vraag als de rapporten `chat.newWorld/newTeam` (berichten van anderen, max. 9)
   en het laatste bericht per kanaal (`lastWorld/lastTeam` = naam, tekst, `me`). `main.js`: `chatState` (gezien bijhouden in
