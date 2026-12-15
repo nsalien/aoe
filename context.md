@@ -1439,10 +1439,9 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     `attWins` en een levende edelman): vastgelegd in dezelfde test. De relikwie van die avond werd met de hand naar de aanvaller
     gezet (11/12 08:59, rechtstreeks in D1, `stored_at` = dat moment). Tekst van de heraut, hulp en heuvelpaneel aangepast. Test in
     `tests/hill.test.js`. Nieuwsartikel nr. 45.
-    - Nog open (gevonden bij hetzelfde onderzoek, niet aangepast): `relicsDue` laat een relikwie in `prep` vertrekken zodra `until`
-      voorbij is, ook als er een aanval aankwam die nog niet verwerkt is. In `crontick.js` loopt `hillTick` vóór `processDue`
-      (een aanval tot ±1 min vóór vertrek kan de relikwie mislopen), en een live slag of de keuze zelf/automatisch (tot ±13 min)
-      kan over het vertrek heen lopen: `attackTown` kijkt naar de relikwie op het moment van verwerken, niet van aankomst.
+    - (Toen nog open, opgelost in nr. 127:) `relicsDue` liet een relikwie in `prep` vertrekken zodra `until` voorbij was, ook als er
+      een aanval aankwam die nog niet verwerkt was (in `crontick.js` loopt `hillTick` vóór `processDue`). Een live slag of de keuze
+      zelf/automatisch (tot ±13 min) rekent nog altijd met het einde van de slag (`finishBattle` geeft `now` als tijdstip).
 115. **Een leger maar één keer tegemoet gaan** (gevraagd 11/12: "Zorg ervoor dat je maar 1x een leger tegemoet kan gaan. Eens je
     verloren hebt tegen dat leger, kan je datzelfde leger geen tweede keer tegemoet gaan."; uitdrukkelijk **geen nieuwsartikel**).
     Vroeger keek `/intercept` enkel of er al troepen onderweg waren of vochten (`status IN ('out', 'battle')`); na een verloren open
@@ -1641,6 +1640,24 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       ziet gewoon zijn eigen kant.
     - Keuzes van Claude: enkel de clanchat (niet de chat voor iedereen of privé); elk soort rapport mag gedeeld worden. Tests in
       `tests/share.test.js`; nagekeken in de browser (pc, gsm rechtop en liggend). Nieuwsartikel nr. 54.
+127. **Relikwie stelen: waar lag ze op het moment van de slag** (gevraagd 15/12: "Myheroic werd vannacht 3 keer aangevallen terwijl
+    hij een relic had. 3 keer verloren, echter, enkel de laatste speler kreeg de relic in plaats van de eerste die de stad had
+    verslagen. Ga dit na.").
+    - Onderzoek in D1 (`hill_log`, `relics`, rapporten; tijden in UTC, Belgische tijd = +1 u): 14/12 21:43 kondigde MyHeroic de
+      verplaatsing van zijn relikwie naar Nicolai (Duivenhemel) aan; ze vertrok om **23:43:53**. Een nieuwe relikwie (Huis van de Eik
+      won de heuvel om 20:47:52) reisde naar MyHeroic en kwam pas aan om **00:10:06**. Aanvallen gewonnen: Lisa **23:48:33** (er lag
+      niets: de ene was 4 min weg, de andere nog onderweg), Jasonvdw **00:08:28** (98 s vóór de aankomst), Zeel The Great **00:19:43**
+      (nam de nieuwe relikwie mee, thuis om 04:24:35). Dat klopt dus met de regels; geen correctie in de database.
+    - Wel een zwakke plek gevonden die net zo'n uitkomst kon geven: de uitkomst hing af van wanneer de server iets verwerkte.
+      `relicsAt(db, world, town, t)` in `hill.js` (gebruikt door `attackTown`, `stealRelics` en `scoutTown`) verwerkt eerst alle
+      relikwieën tot `t` (`relicsDue`) en telt dan wat er op `t` lag: niet wat al verwerkt maar pas na `t` aankwam (`stored_at > t`),
+      wel wat al verwerkt maar pas na `t` uit deze stad vertrok (`moving`, `from_x/from_y` = de stad, `depart_at > t`; die wordt
+      dan gestolen). Kost 1 query per aanval/verkenning.
+    - `resolveMarch`: een leger dat bij een stad aankomt (`status = 'out'`, `target_kind = 'town'`) laat eerst een eerder aangekomen
+      leger naar dezelfde stad voorgaan (zoals bij het tegemoet gaan). Een speler die peilt, verwerkt enkel zijn eigen legers; zo kon
+      een latere aanval vóór een eerdere vallen en de relikwie (of de buit) meenemen. Een leger dat al verwerkt wordt of in een live
+      slag zit, houdt niets tegen. Niet aangepast: een leger dat thuiskomt (`back`) kan nog na een latere aanval verwerkt worden.
+    - Tests in `tests/hill.test.js` (relikwie komt net na de slag aan / vertrekt net na de slag / twee aanvallen, de tweede peilt eerst).
 
 ## 8. Bekende beperkingen en ideeën
 
