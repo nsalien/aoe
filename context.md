@@ -1793,6 +1793,18 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       Gevraagd of PayPal na de eerste maand opzeggen extra kosten uitsluit: nee, de schuld blijft (Cloudflare probeert 5 dagen,
       daarna onbetaald en account beperkt / terug naar gratis); beter: uitgavenlimiet, budgetmelding, eventueel de noodrem.
 
+133. **Uitlegfilmpje in de Hulp** (gevraagd 16/12: "Het filmpje dat je gemaakt hebt van hoe het spel in elkaar zit, uitgelegd,
+    zet dat op de hulp pagina"). Het enige filmpje is dat van punt 85 (`public/media/koning-van-de-heuvel.mp4`, 2:39, zonder geluid).
+    - `helpHtml` (`ui.js`): het filmpje staat bovenaan het hoofdstuk 'Koning van de Heuvel en relikwieën' (`#help-heuvel`, zelfde
+      `.upd-video` als in het nieuws, `preload="none"` + poster) met een knop bovenaan de hulp ('Filmpje: Koning van de Heuvel',
+      `helpJump`). Onderschrift: gemaakt op 3/12, sommige regels zijn intussen veranderd, de tekst eronder klopt altijd.
+    - Verouderd in het filmpje (t.o.v. 16/12): 'een uur later een nieuwe heuvelstad' (nu `perWeek` per week), 'iedereen ziet wie een
+      relikwie heeft' (niet bij `hiddenRelics`), '2 uur vooraf' (seizoen 2: 4 uur), '±700 soldaten / dubbel zo veel als een volle
+      stad' (nu `unitsPop(HILL.garrison)` = 400 bevolking), 'hooguit 4 relikwieën', 'vanaf vandaag 17 uur'. Opnieuw maken kan zoals
+      in punt 85 (tijdelijke `_film.html`/`_film.js`, beeld per beeld met Playwright, `ffmpeg`).
+    - `closeModal` (`main.js`) pauzeert elk filmpje in het venster (hulp en nieuws): het venster wordt enkel verborgen.
+    - Geen nieuwsartikel. Nagekeken met Playwright op pc, gsm en liggend (afspelen, sluiten = gepauzeerd).
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
