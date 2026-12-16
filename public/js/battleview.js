@@ -11,6 +11,9 @@ import { icon } from './icons.js';
 import { setHTML } from './dom.js';
 import * as FX from './fx.js';
 
+// slagen die niemand hoeft te kiezen: met status 'choose' wordt hun slagveld nog klaargemaakt
+const PREP_KINDS = ['practice', 'raid', 'friendly'];
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const coarse = () => matchMedia('(pointer: coarse)').matches;
@@ -725,8 +728,10 @@ export class BattleView {
     } else if (this.rp && st) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${mmss(battleTime(st))}${st.over != null ? ' · voorbij' : ''}</span>
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
-    } else if (b.status === 'choose' && b.chooseUntil <= this.o.now()) {
-      // de keuzetijd is om: de volgende peiling bouwt het slagveld op (zie tickBattle in game.js)
+    } else if (b.status === 'choose' && (b.chooseUntil <= this.o.now() + 1500 || PREP_KINDS.includes(b.kind))) {
+      // de keuzetijd is om (de klok van de browser loopt soms iets achter op die van de server): de volgende peiling bouwt
+      // het slagveld op (zie tickBattle in game.js). Een oefenslag, overval of aanvaarde vriendschappelijke slag wacht nooit
+      // op een tegenstander: 'choose' = het slagveld wordt klaargemaakt.
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Het slagveld wordt klaargemaakt…</span>`;
     } else if (b.status === 'choose' || !st) mid = `<b>${T}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
     else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {

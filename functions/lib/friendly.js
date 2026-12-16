@@ -6,7 +6,10 @@
 // Eén rij in `battles` (target_kind = 'friendly', target_id = de stad van de verdediger, march_id = 0):
 //   status 'invite' = de uitdaging (choose_until = tot wanneer je kan antwoorden). De uitdager heeft al een modus ('manual'),
 //                     het uitgedaagde clanlid nog niet (NULL): zo weet iedereen wie wie uitdaagde, zonder extra kolom.
-//   status 'live'   = aanvaard: createBattle met de legers van dat moment (wie de computer kiest, krijgt de AI).
+//   status 'choose' = net aanvaard (choose_until = nu, state = { acc: wie aanvaardde }): de eerste peiling van de slag
+//                     (/battle, of na START_GRACE de cron-worker) bouwt het slagveld (buildFriendly). Zwaar: zo kost een
+//                     verzoek dat over de CPU-limiet gaat nooit het antwoord zelf.
+//   status 'live'   = createBattle met de legers van dat moment (wie de computer kiest, krijgt de AI).
 //                     De uitdager bestuurt zelf: hij daagde uit om te vechten. Zit hij nog niet in de slag (gsm weg, ander
 //                     venster), dan wacht de slag op hem (st.wait, de opstelling staat stil) en krijgt hij een melding. Opent hij
 //                     de slag, dan is hij er (friendlyPresence). Na FRIENDLY.waitMs, of als zijn clanlid 'niet wachten' kiest
@@ -115,7 +118,7 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   if (!b || b.target_kind !== 'friendly') throw new GameError('Deze uitdaging bestaat niet (meer).', 404);
   const role = roleOf(b, player.id);
   if (!role) throw new GameError('Dit is niet jouw uitdaging.', 403);
-  if (b.status === 'live' && accept) return { battle: publicBattle(b, role) };
+  if ((b.status === 'live' || b.status === 'choose') && accept) return { battle: publicBattle(b, role) };
   if (b.status !== 'invite') throw new GameError('Deze uitdaging is niet meer geldig.');
   const challenger = challengerRole(b) === role;
   const close = async (why) => {
@@ -137,9 +140,32 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   const A = S[b.att_player]; const D = S[b.def_player];
   if (!A || !D) { await close('expired'); throw new GameError('Een van jullie heeft geen stad meer.'); }
   if (A.team_id !== D.team_id) { await close('expired'); throw new GameError('Jullie zitten niet meer in dezelfde clan.'); }
+  if (troops(A.s.units) <= 0) throw new GameError(role === 'att' ? 'Je hebt geen soldaten meer thuis om mee aan te vallen.' : `${A.pname} heeft geen soldaten meer thuis om mee aan te vallen.`);
+  // de uitdager bestuurt altijd zelf (hij daagde uit om te vechten); de slag wacht tot hij ze opent (zie friendlyPresence)
+  b.att_mode = role === 'att' ? mode : 'manual';
+  b.def_mode = role === 'def' ? mode : 'manual';
+  // Aanvaard. Het slagveld (zwaar) bouwt de eerste peiling van de slag op (/battle → buildFriendly), net als bij een echte
+  // aanval: zo kost een verzoek dat over de CPU-limiet gaat nooit het antwoord zelf. Tot dan bewaart state wie aanvaardde.
+  b.status = 'choose';
+  b.choose_until = now;
+  b.state = { acc: role };
+  await saveBattle(db, b, now);
+  return { battle: publicBattle(b, role), other };
+}
+
+// het slagveld van een aanvaarde uitdaging, met de legers van nu (de eerste peiling, of de cron-worker als niemand ze opent)
+export async function buildFriendly(db, world, b, now) {
+  const acc = (b.state && b.state.acc) || (b.att_mode === 'manual' ? 'def' : 'att'); // wie aanvaardde (zit er al)
+  const end = async () => {
+    b.status = 'done'; b.result = { friendly: true, expired: true }; b.state = null;
+    await saveBattle(db, b, now);
+  };
+  const S = await loadSides(db, world, [b.att_player, b.def_player], now);
+  const A = S[b.att_player]; const D = S[b.def_player];
+  if (!A || !D || A.team_id !== D.team_id) return end();
   const att = {};
   for (const [k, n] of Object.entries(A.s.units || {})) if (n > 0 && UNITS[k]) att[k] = n;
-  if (troops(att) <= 0) throw new GameError(role === 'att' ? 'Je hebt geen soldaten meer thuis om mee aan te vallen.' : `${A.pname} heeft geen soldaten meer thuis om mee aan te vallen.`);
+  if (troops(att) <= 0) return end();
   // de verdediger: zijn troepen thuis + versterking van anderen in zijn stad (zoals bij een echte aanval)
   const sup = (await db.prepare('SELECT id, units FROM support WHERE host_town = ? AND player_id != ?').bind(D.id, A.pid).all()).results;
   const defGroups = [{ key: 'home', units: { ...D.s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
@@ -149,14 +175,11 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   };
   // wat de automatische slag gezegd had (zoals een echte aanval die niemand zelf bestuurt)
   const auto = resolveBattle({ ...ctx, attUnits: att, groups: defGroups });
-  // de uitdager bestuurt altijd zelf (hij daagde uit om te vechten); de slag wacht tot hij ze opent (zie friendlyPresence)
-  b.att_mode = role === 'att' ? mode : 'manual';
-  b.def_mode = role === 'def' ? mode : 'manual';
   const state = createBattle({
     kind: 'town', att, defGroups, town: D.s, townId: D.id, dir: { x: A.x - D.x, y: A.y - D.y },
     smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, civA: A.s.civ || null,
     aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
-    wait: [role !== 'att', role !== 'def'], // wie aanvaardde, zit er al (zijn slag opent meteen)
+    wait: [acc !== 'att', acc !== 'def'], // wie aanvaardde, zit er al (zijn slag opent meteen)
   });
   const sd = sides(A.pname, A.color, D.pname, D.color); // zelfde clan: de aanvaller krijgt een andere kleur
   state.meta = {
@@ -168,19 +191,19 @@ export async function answerFriendly(db, world, player, id, accept, mode, now) {
   b.status = 'live';
   b.state = state;
   await saveBattle(db, b, now);
-  return { battle: publicBattle(b, role), other };
 }
 
 // melding op de gsm van de uitdager: zijn clanlid aanvaardde, de slag wacht op hem
 export async function notifyAccepted(db, battleId, now) {
   const b = await db.prepare(
     `SELECT b.id, b.att_player, b.def_player, b.att_mode, b.def_mode, b.title, b.state, a.name AS att_name, d.name AS def_name
-     FROM battles b JOIN players a ON a.id = b.att_player JOIN players d ON d.id = b.def_player WHERE b.id = ? AND b.status = 'live'`,
+     FROM battles b JOIN players a ON a.id = b.att_player JOIN players d ON d.id = b.def_player WHERE b.id = ? AND b.status IN ('choose', 'live')`,
   ).bind(battleId).first();
   if (!b) return 0;
   const st = b.state ? JSON.parse(b.state) : null;
-  if (!st || !st.wait) return 0; // de uitdager zit er al
-  const side = st.wait[0] ? 0 : 1;
+  let side; // de kant van de uitdager
+  if (b.status === 'choose') { if (!st || !st.acc) return 0; side = st.acc === 'att' ? 1 : 0; } // slagveld nog niet klaar
+  else { if (!st || !st.wait) return 0; side = st.wait[0] ? 0 : 1; } // (geen wait: de uitdager zit er al)
   const to = side ? b.def_player : b.att_player; const from = side ? b.att_name : b.def_name;
   return notifyPlayer(db, await vapidKeys(db), to, {
     tag: `friendly-${b.id}`, url: '/',

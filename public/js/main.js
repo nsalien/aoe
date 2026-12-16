@@ -455,7 +455,7 @@ function battleView() {
 async function startPractice(role) {
   try {
     const r = await post('/battle/practice', { role });
-    knownBattles.set(r.battle.id, 'live');
+    knownBattles.set(r.battle.id, r.battle.status); // ('choose': de eerste peiling van de slag bouwt het slagveld op)
     openBattle(r.battle.id, r.battle);
   } catch (e) { toast(e.message, 'err', 'swords'); }
 }
@@ -531,7 +531,10 @@ function friendlyNews(b, prev, mine, first) {
     else if (!prev && !first) toast(`${other} daagt je uit voor een vriendschappelijke slag!`, '', 'swords');
     return;
   }
-  if (b.status === 'live' && prev !== 'live') {
+  // aanvaard ('choose' = het slagveld wordt nog klaargemaakt, door de eerste peiling van de slag; daarna 'live'). Eén keer per slag.
+  if (b.status === 'live' || b.status === 'choose') {
+    if (readyBattles.has(b.id) || prev === 'live') return;
+    readyBattles.add(b.id);
     // zelf besturen: de slag opent (ze wacht op jou tot je er bent); leidt de computer je troepen (je koos dat, of je was er
     // te lang niet), dan een seintje: overnemen kan in de slag
     if (mine === 'manual' && !inLiveBattle()) { closeModal(); openBattle(b.id); }
@@ -590,7 +593,8 @@ async function answerFriendly(id, accept, mode) {
     const ask = $('#battleAsk');
     if (ask && ask.dataset.kind === 'friendly' && Number(ask.dataset.id) === id) hideAsk();
     knownBattles.set(id, r.battle.status);
-    if (r.battle.status === 'live') {
+    if (r.battle.status === 'live' || r.battle.status === 'choose') { // ('choose': de peiling van de slag bouwt het slagveld op)
+      readyBattles.add(id);
       const mine = r.battle.role === 'att' ? r.battle.attMode : r.battle.defMode;
       if (mine === 'manual') { closeModal(); openBattle(id, r.battle); }
       else toast('De computer leidt je troepen. Klik bovenaan om mee te kijken of het over te nemen.', '', 'hourglass');
@@ -943,7 +947,7 @@ function offerRaid(raid) {
 async function defendRaid() {
   try {
     const r = await post('/raid/defend', {});
-    knownBattles.set(r.battle.id, 'live');
+    knownBattles.set(r.battle.id, r.battle.status);
     openBattle(r.battle.id, r.battle);
     refresh();
   } catch (e) { toast(e.message, 'err', 'swords'); }

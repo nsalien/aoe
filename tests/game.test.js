@@ -3423,11 +3423,19 @@ test('overval van de barbaren: melding vooraf, 15 minuten om zelf te verdedigen,
   let r = await call('POST', '/raid/defend', {}, a.cookie);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const b = r.data.battle;
-  assert.equal(b.kind, 'raid'); assert.equal(b.role, 'def'); assert.equal(b.status, 'live');
+  // de knop legt de keuze vast; het slagveld bouwt de eerste peiling van de slag op (zwaar, zie START_GRACE in game.js)
+  assert.equal(b.kind, 'raid'); assert.equal(b.role, 'def'); assert.equal(b.status, 'choose'); assert.equal(b.state, null);
   let st = (await loadTown(db, tid)).state;
   assert.equal(st.terr.camp.raid.battle, b.id);
+  assert.deepEqual(st.terr.camp.raid.init, { spear: 12 });
   r = await call('POST', '/raid/defend', {}, a.cookie);
   assert.equal(r.data.battle.id, b.id, 'nog eens tikken: dezelfde slag');
+  r = await call('GET', `/battle?id=${b.id}`, null, a.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.battle.status, 'live');
+  assert.deepEqual(r.data.battle.state.meta.defInit, { home: { spear: 12 } });
+  assert.deepEqual(r.data.battle.state.meta.attInit, { barbarian: st.terr.camp.raid.n });
+  assert.equal(r.data.battle.state.meta.raid, true);
   // de 15 minuten zijn om, maar de slag loopt: geen automatisch gevecht
   advance(st, now + WILD.raid.warnMs + 1000, world.speed);
   assert.ok(st.terr.camp.raid, 'wacht op de slag');
