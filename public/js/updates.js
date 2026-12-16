@@ -29,6 +29,8 @@ export const UPDATES = [
           'Liep de slag even achter (bijvoorbeeld na een slechte verbinding), dan haalt de server dat nu <b>rustig in</b> in plaats '
             + 'van alles in één keer. Je merkt daar niets van: je scherm rekent zelf verder.',
           'Wie niet meevecht, merkt niets meer van andermans slag: je stad, je knoppen en je acties werken gewoon door.',
+          'Ook een <b>oefenslag</b>, <b>zelf verdedigen tegen een overval</b> en het aanvaarden van een <b>vriendschappelijke slag</b> '
+            + 'werken zo: je keuze telt meteen, en het slagveld verschijnt een tel later.',
         ],
       },
     ],
