@@ -1805,6 +1805,23 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - `closeModal` (`main.js`) pauzeert elk filmpje in het venster (hulp en nieuws): het venster wordt enkel verborgen.
     - Geen nieuwsartikel. Nagekeken met Playwright op pc, gsm en liggend (afspelen, sluiten = gepauzeerd).
 
+134. **Verlichting van gebouwen 's avonds niet meer overdreven** (gemeld 16/12 met twee schermafbeeldingen om 20:49, kathedraal en
+    Adelshof: "Verlichting van gebouwen is overdreven. Check alle gebouwen met hun verlichting in avond").
+    - Oorzaak: sinds `VERSION` 18 heeft elk gebouw ook ramen aan de achterkant (`finishFacades`, achtergevels van wonderen, …). Elk raam
+      was een lichtpunt en kreeg 's nachts een gloed van 9 px ('lighter', telt op), ook als het raam achter het gebouw zat: midden op
+      een muur of op het dak (stadscentrum 1-2) verschenen gele vlekken, en waar veel ramen boven elkaar lagen (Adelshof, kathedraal)
+      werd het één witte vlek.
+    - `render3d.js`: `Scene.win` bewaart de vorm van het raam (`[x, y, z, as, hw, hh]`, ook na `rotateScene`); `render` geeft per raam
+      `[x, y, ux, vh, zicht]`: een kijkstraal naar het midden en 4 punten van het raam mag niets anders raken (marge 0,05). De
+      Perzische achterramen (`back` in `persiaWonder`) gaan nu via `s.win` (werden niet mee geschaald). `VERSION` 20.
+    - `sprite3d.js` laat ramen met zicht < 0,2 weg. `FX.drawWindowLights` (fx.js): per raam dat je helemaal ziet warm licht achter de
+      4 ruitjes (kozijn en kruis blijven donker, 3 tinten, één pad per tint) en een kleine gloed (straal 5-14 px, ±0,3); ±20% van de
+      ramen brandt niet (vast per gebouw en raam, kleine gebouwen altijd). De gloed telt nog altijd hooguit `NIGHT_WIN` ramen per tegel.
+      Extra gloed van het stadscentrum (0,45 → 0,18) en het vuur van de smidse (straal 26 → 18, nu op het anker van het model) zachter.
+    - Nagekeken: modelblad met alle gebouwen en niveaus 's nachts (ook Perzen en een kwartslag gedraaid), in het spel op gsm (Pixel 7,
+      ook ingezoomd op Adelshof en kathedraal) en pc, nacht en avond (19:45, half donker). Test `tests/nightlights.test.js`.
+      Geen nieuwsartikel (kleine bugfix, zoals punt 92).
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
