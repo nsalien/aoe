@@ -1637,6 +1637,7 @@ async function openModal(type, arg) {
 
 function closeModal() {
   $('#modal').hidden = true;
+  $('#modal').querySelectorAll('video').forEach((v) => v.pause()); // een filmpje (hulp, nieuws) speelt niet verder achter het spel
   app.modal = null;
   clearInterval(chatTimer);
   if (!app.grewAsked) setTimeout(renderPlacePill, 400); // wachtte de uitleg over de grotere gebouwen op dit venster?
