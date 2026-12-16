@@ -2663,7 +2663,8 @@ export function helpHtml(w, peaceEnd) {
   const pt = peaceText(w.peaceMs);
   return `<div class="help"><h2>${icon('book')} Hoe speel je?</h2>
     <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
-    <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button></p>
+    <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button>
+    <button class="btn small" data-action="helpJump" data-to="help-heuvel">${icon('play')} Filmpje: Koning van de Heuvel</button></p>
     <div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>
     <p>Het seizoen heeft <b>geen vast einde</b>: je kan blijven bouwen en vechten. Hoe en wanneer het seizoen eindigt, wordt later bepaald.</p>
     <h3>1. Bouw je economie</h3>
@@ -2705,6 +2706,10 @@ export function helpHtml(w, peaceEnd) {
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
     Stuur je edelmannen mee, dan zie je in het venster <b>Vertrekken</b> meteen of ze er iets kunnen doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
+    <figure class="upd-video"><video controls playsinline preload="none" poster="/media/koning-van-de-heuvel.jpg">
+      <source src="/media/koning-van-de-heuvel.mp4" type="video/mp4"></video>
+      <figcaption>Uitleg in beeld (2½ min): de heuvelstad, relikwieën en vazallen. Gemaakt bij de start op 3 december:
+      sommige regels zijn intussen veranderd (zoals hoe vaak er een heuvelstad komt). De tekst hieronder klopt altijd.</figcaption></figure>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.
