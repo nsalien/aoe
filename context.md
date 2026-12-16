@@ -1778,12 +1778,20 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       (cron draait) doet enkel de eigen slagen en bouwt geen live slagveld. Browser: een zelf bestuurde slag met verstreken
       keuzetijd opent vanzelf (`readyBattles`), de balk zegt 'Het slagveld wordt klaargemaakt…'. Tests: `tests/battlestart.test.js`
       (+ 3 tests die na de keuze meteen 'live' verwachtten, peilen nu eerst `/battle`). Nieuwsartikel nr. 56.
-    - Nog niet aangepast (eigen actie van de speler, zelfde risico in een koude worker): `startPractice` (oefenslag), `startRaid`
-      (overval verdedigen) en het aanvaarden van een vriendschappelijke slag bouwen het slagveld nog in hun eigen POST.
+    - Daarna (gevraagd 16/12: "Doe hetzelfde voor oefenslag, overval en vriendschappelijke slag"): `startPractice`, `startRaid`
+      en `answerFriendly` bouwen geen slagveld meer in hun POST. Ze maken/zetten de slag op status 'choose' met `choose_until` = nu
+      (oefenslag: richting en volk van het oefendorp uit `created_at`; overval: `raid.init` = soldaten bij de keuze; vriendschappelijk:
+      `state = { acc }` = wie aanvaardde, `notifyAccepted` werkt ook op 'choose'). `startBattle` → `buildPractice`/`buildRaid`/
+      `buildFriendly` in de eerste peiling (`/battle`) of na `START_GRACE` in de cron. `publicBattle` toont bij 'choose' geen state.
+      Browser: `PREP_KINDS` (battleview: 'Het slagveld wordt klaargemaakt…', ook als de klok van de browser iets achterloopt),
+      `friendlyNews` opent een aanvaarde slag ook bij 'choose' (één keer, `readyBattles`). Getest met Playwright (pc en gsm, met
+      nagebootste foutpagina's 1102): oefenslag, overval en vriendschappelijke slag (Anna's slag opende vanzelf ±4 s later).
     - De Cloudflare-toegang in deze sessie (api.cloudflare.com) had enkel D1-rechten: lezen via `/d1/database/<id>/query`
       (`rijken-db-eu`), geen statistieken (GraphQL), geen Pages. Foutcodes (1102) zie je enkel in het dashboard.
     - Workers Paid ($5/maand, 30 s CPU) besproken: uitgavenlimiet (Billing › Spend Management) dekt Workers (verzoeken, CPU),
       **niet D1**; voorstel 'noodrem' in de code (dagtellers, onderhoudsmodus boven de oude gratis daglimieten) nog niet gebouwd.
+      Gevraagd of PayPal na de eerste maand opzeggen extra kosten uitsluit: nee, de schuld blijft (Cloudflare probeert 5 dagen,
+      daarna onbetaald en account beperkt / terug naar gratis); beter: uitgavenlimiet, budgetmelding, eventueel de noodrem.
 
 ## 8. Bekende beperkingen en ideeën
 

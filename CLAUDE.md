@@ -251,7 +251,8 @@ Daarom:
   (deterministisch) een controle waar de kans `raidChance` (groeit mee) raak is → `camp.next`. Daar begint de overval
   (`raidStart`: `camp.raid = { start, at, n }`, `at` = +15 min echte tijd, logboek 'raid-warn'); op `raid.at` vechten ze
   automatisch (`raidAuto` → `applyRaid`), tenzij de speler zelf verdedigt: `/raid/defend` → `startRaid` (game.js) maakt een
-  live slag (`battles.target_kind = 'raid'`, `att_player = 0`, barbaren via `aiAttack`) en zet `raid.battle`/`bt`/`init`;
+  slag (`battles.target_kind = 'raid'`, `att_player = 0`, status 'choose' tot de eerste peiling ze opbouwt: `buildRaid`; barbaren via
+  `aiAttack`) en zet `raid.battle`/`bt`/`init` (`init` = de soldaten thuis bij de keuze: die vechten);
   `finishRaid` verwerkt de uitslag met `applyRaid` (vangnet: na `WILD.raid.liveMs` toch automatisch). Melding:
   `towns.raid_at` (migratie `0010`, `raidNotice` in `saveTown`); `notifyRaids` (push.js) rekent de stad door, meldt het begin
   (soort 'attack', `raid.told`) en zet de volgende `raid_at`; hooguit één stad per beurt en enkel als er die beurt niets
@@ -307,8 +308,11 @@ Daarom:
   (`/battle` → `tickBattle`, een GET die de browser vanzelf opnieuw probeert) of, als niemand de slag opent, `START_GRACE` (20 s)
   later in de cron-worker. Nooit in `/battle/mode` (zet bij een zelf bestuurde slag enkel `choose_until` = nu), nooit bij het
   verwerken van een leger (vooraf 'zelf besturen': `choose_until` = nu) en nooit in het verzoek van een andere speler
-  (`processBattles(…, me)`: een gewoon verzoek doet enkel de eigen slagen, zonder live slagveld). De browser opent een zelf
-  bestuurde slag waarvan de keuzetijd om is (`readyBattles` in `main.js`). Een slag waar niemand meer naar kijkt (`FB.staleMs`)
+  (`processBattles(…, me)`: een gewoon verzoek doet enkel de eigen slagen, zonder live slagveld), ook niet in de knop van een
+  oefenslag, overval of vriendschappelijke slag: die maken de slag met status 'choose' en `choose_until` = nu, `startBattle` bouwt ze
+  later met `buildPractice`/`buildRaid`/`buildFriendly` (`PREP_KINDS` in `battleview.js`: 'Het slagveld wordt klaargemaakt…').
+  `publicBattle` geeft bij 'choose' geen `state` (een aanvaarde vriendschappelijke slag bewaart daar `{ acc }` = wie aanvaardde).
+  De browser opent een zelf bestuurde slag waarvan de keuzetijd om is (`readyBattles` in `main.js`). Een slag waar niemand meer naar kijkt (`FB.staleMs`)
   rondt `processBattles()` automatisch af.
   Het einde (`finishBattle`) gebruikt de gewone `attackTown`/`attackCamp` met een `override` (zelfde buit, rapporten en punten).
   `override.build(groups, ctx)`: `ctx` = de verdediging zoals in de automatische slag (muur, torens, dorpelingen, smidse, onderzoek).
@@ -319,7 +323,8 @@ Daarom:
   **Vriendschappelijke slag** (`functions/lib/friendly.js`, `target_kind = 'friendly'`, `FRIENDLY` in `rules.js`): een clanlid
   uitdagen met de legers van nu (`/friendly/challenge` {to, role}), in de echte stad van de verdediger. Eerst `status = 'invite'`
   (`choose_until` = antwoordtermijn; de uitdager heeft al een modus, het uitgedaagde clanlid nog `NULL`), `/friendly/answer`
-  (aanvaarden met `mode` manual/auto, weigeren, intrekken) maakt de live slag. De uitdager bestuurt altijd zelf; zit hij nog niet in
+  (aanvaarden met `mode` manual/auto, weigeren, intrekken) zet de slag op 'choose' (`state.acc`); de eerste peiling bouwt ze
+  (`buildFriendly`: legers van dat moment, `meta.auto`). De uitdager bestuurt altijd zelf; zit hij nog niet in
   de slag, dan wacht ze op hem: `state.wait` = [aanvaller, verdediger] nog niet aanwezig, de opstelling staat stil (`st.dw` = tikken
   gewacht, `deployLeft` telt ze niet). Opent hij de slag (`GET /battle` → `friendlyPresence` zet een bevel `{join}` in de wachtrij),
   dan is hij er; elk bevel van een kant maakt die kant aanwezig (`giveOrder`). Melding bij het aanvaarden: `notifyAccepted`.
