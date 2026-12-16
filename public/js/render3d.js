@@ -124,9 +124,13 @@ export class Scene {
     return this.add({ t: 6, c: [c[0], c[1], c[2]], U, r: [r[0], r[1], r[2]], bb }, mat);
   }
   // venster of deur: dun blokje tegen een muur (face: 'y' = linkervoorkant op y = c, 'x' = rechtervoorkant op x = c)
+  // Een venster is ook een lichtpunt voor de nacht: [x, y, z, as (0 = raam ligt langs x, 1 = langs y), halve breedte, halve hoogte]
   win(face, c, a0, a1, z0, z1, mat = 'win', d = 0.012) {
     const p = face === 'y' ? this.box(a0, c - 0.004, z0, a1, c + d, z1, mat) : this.box(c - 0.004, a0, z0, c + d, a1, z1, mat);
-    if (mat === 'win' || (mat && mat.k === 'win')) this.lights.push([face === 'y' ? (a0 + a1) / 2 : c, face === 'y' ? c : (a0 + a1) / 2, (z0 + z1) / 2]);
+    if (mat === 'win' || (mat && mat.k === 'win')) {
+      const m = (a0 + a1) / 2; const hw = (a1 - a0) / 2; const hh = (z1 - z0) / 2;
+      this.lights.push(face === 'y' ? [m, c, (z0 + z1) / 2, 0, hw, hh] : [c, m, (z0 + z1) / 2, 1, hw, hh]);
+    }
     return p;
   }
 }
@@ -178,7 +182,8 @@ export function rotateScene(scene, q) {
     }
     p.mat = rotMat(p.mat);
   }
-  scene.lights = scene.lights.map(P3);
+  // een lichtpunt met de vorm van zijn raam: na een kwartslag ligt het raam langs de andere as
+  scene.lights = scene.lights.map((a) => (a.length > 3 ? [...P3(a), odd ? 1 - a[3] : a[3], a[4], a[5]] : P3(a)));
   if (scene.anchors) for (const k of Object.keys(scene.anchors)) if (Array.isArray(scene.anchors[k])) scene.anchors[k] = P3(scene.anchors[k]);
   return scene;
 }
@@ -1347,8 +1352,26 @@ export function render(scene, scale = 2, opts = {}) {
       data[o] = Math.round(r / n); data[o + 1] = Math.round(g / n); data[o + 2] = Math.round(b / n); data[o + 3] = Math.round((n / SUB.length) * 255);
     }
   }
-  // lichtpunten (vensters) op het scherm, voor de nacht
-  const lights = scene.lights.map(([x, y, z]) => [(x - y) * 32, (x + y) * 16 - z * ZPX]);
+  // Lichtpunten (vensters) op het scherm, voor de nacht: [x, y, ux, vh, zicht]. ux = halve breedte van het raam op het
+  // scherm (+ = langs x, naar rechtsonder; - = langs y, naar linksonder; de helling is altijd de helft), vh = halve hoogte.
+  // zicht = welk deel van het raam de kijker echt ziet (0..1): een straal naar 5 punten op het raam mag niets anders
+  // raken. Zo gloeien ramen aan de achterkant (of achter een toren) niet door de muren heen.
+  const seen = (x, y, z) => {
+    const sx = (x - y) * 32; const sy = (x + y) * 16 - z * ZPX;
+    const dxy = sx / 32; const sxy = (sy + ZT * ZPX) / 16;
+    const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, (sxy + dxy) / 2, (sxy - dxy) / 2, ZT, nrm);
+    return !(t > 0) || t > (ZT - z) / VZ - 0.05;
+  };
+  const lights = scene.lights.map(([x, y, z, ax, hw, hh]) => {
+    const p = [(x - y) * 32, (x + y) * 16 - z * ZPX];
+    if (ax === undefined) return [...p, 0, 0, seen(x, y, z) ? 1 : 0];
+    let n = seen(x, y, z) ? 1 : 0;
+    for (const [du, dz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+      const a = du * hw; const zz = z + dz * hh;
+      if (seen(ax ? x : x + a, ax ? y + a : y, zz)) n++;
+    }
+    return [...p, (ax ? -32 : 32) * hw, hh * ZPX, n / 5];
+  });
   return { w: W, h: H, ox: x0, oy: y0, data, lights };
 }
 

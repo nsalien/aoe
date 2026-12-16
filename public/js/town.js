@@ -3547,17 +3547,16 @@ export class TownView {
       const spr = s3 || A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id);
       const k = s3 ? 1 : bScale(b);
       const kx = !s3 && (b.r || 0) % 2 ? -k : k; // getekende versie: gespiegeld voor een kwartslag
-      const lights = spr.lights || [];
-      // de gloed van de ramen telt op ('lighter'): een gebouw met veel ramen op weinig grond (Adelshof: 19-23 ramen op 1 tegel)
-      // werd één gele vlek. Samen hooguit zoveel gloed als NIGHT_WIN ramen per tegel.
+      // verlichte ruitjes en een kleine gloed per raam (enkel de ramen die je echt ziet); de gloed telt op, dus samen hooguit
+      // zoveel als NIGHT_WIN ramen per tegel (anders werd een gevel met veel ramen, zoals het Adelshof, één gele vlek)
       const tiles = (BUILDINGS[b.type].size || 1) ** 2;
-      const dens = Math.min(1, (NIGHT_WIN * tiles) / Math.max(1, lights.length));
-      for (const [lx, ly, r] of lights) {
-        const fl = 0.85 + Math.sin(t * 0.003 + lx * 3.1 + b.id) * 0.08;
-        FX.drawGlow(ctx, c.x + lx * kx, c.y + ly * k, 9 * r, FX.WARM, night * fl * 0.85 * dens);
+      FX.drawWindowLights(ctx, spr.lights, c.x, c.y, kx, k, night, b.id, NIGHT_WIN * tiles, t);
+      if (b.type === 'smithy') {
+        // het vuur van de smidse (op het anker van het 3D-model)
+        const g = s3 && s3.anchors && s3.anchors.glow;
+        FX.drawGlow(ctx, c.x + (g ? g[0] : 4), c.y + (g ? g[1] : -2), 18, FX.FIRE, night * (0.45 + Math.sin(t * 0.02) * 0.1));
       }
-      if (b.type === 'smithy') FX.drawGlow(ctx, c.x + 4, c.y - 2, 26, FX.FIRE, night * (0.7 + Math.sin(t * 0.02) * 0.15));
-      if (b.type === 'tc') FX.drawGlow(ctx, c.x + 6, c.y + 24, 40, FX.WARM, night * 0.45);
+      if (b.type === 'tc') FX.drawGlow(ctx, c.x + 6, c.y + 24, 34, FX.WARM, night * 0.18);
     }
     if (this.dress && !this.battleMode) {
       for (const l of this.dress.lamps) {

@@ -193,7 +193,7 @@ function finishFacades(sc) {
           const s0 = sg > 0 ? c : c - 0.022; const s1 = sg > 0 ? c + 0.022 : c;
           if (ax === 'x') { add.push([o0, m - ww / 2, wz, o1, m + ww / 2, wz + wh, 'win'], [s0, m - ww / 2 - 0.012, wz - 0.018, s1, m + ww / 2 + 0.012, wz, sill]); }
           else { add.push([m - ww / 2, o0, wz, m + ww / 2, o1, wz + wh, 'win'], [m - ww / 2 - 0.012, s0, wz - 0.018, m + ww / 2 + 0.012, s1, wz, sill]); }
-          sc.lights.push(ax === 'x' ? [c + sg * 0.012, m, wz + wh / 2] : [m, c + sg * 0.012, wz + wh / 2]);
+          sc.lights.push(ax === 'x' ? [c + sg * 0.012, m, wz + wh / 2, 1, ww / 2, wh / 2] : [m, c + sg * 0.012, wz + wh / 2, 0, ww / 2, wh / 2]);
         }
       }
     }
@@ -3154,7 +3154,8 @@ function persiaWonder(s, st, L) {
   s.box(cx - b - 0.02, cy - b - 0.02, h, cx + b + 0.02, cy + b + 0.02, h + 0.05, mat.plain('#efe6d2'));
   if (L >= 2) s.box(cx - b - 0.01, cy - b - 0.01, 0.1, cx + b + 0.01, cy + b + 0.01, 0.18, mat.glaze('#1f6f9a', cx, cy));
   // ramen met spitsbogen
-  const back = (ax, c, a0, a1) => { s.lights.push(ax === 'x' ? [c, (a0 + a1) / 2, 0.425] : [(a0 + a1) / 2, c, 0.425]); return ax === 'x' ? s.box(c - 0.012, a0, 0.3, c + 0.004, a1, 0.55, 'win') : s.box(a0, c - 0.012, 0.3, a1, c + 0.004, 0.55, 'win'); };
+  // (zelfde blokje c - 0.012 .. c + 0.004; via s.win zodat het lichtpunt mee geschaald wordt)
+  const back = (ax, c, a0, a1) => s.win(ax, c - 0.008, a0, a1, 0.3, 0.55);
   for (let a = -b + 0.15; a < b - 0.1; a += 0.28) {
     s.win('x', cx + b, cy + a, cy + a + 0.1, 0.3, 0.55); back('x', cx - b, cy + a, cy + a + 0.1);
     if (Math.abs(a) > 0.25 || L < 3) s.win('y', cy + b, cx + a, cx + a + 0.1, 0.3, 0.55);

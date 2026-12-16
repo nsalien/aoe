@@ -142,6 +142,59 @@ export function drawGlow(ctx, x, y, r, color = WARM, alpha = 1) {
   ctx.globalCompositeOperation = prev;
 }
 
+// ---------- verlichte ramen ('s nachts) ----------
+// lights = spr.lights van een gebouw: [x, y, r] (getekende versie) of [x, y, 1, ux, vh, zicht] (3D, zie render3d.js).
+// Een 3D-raam dat de kijker helemaal ziet, krijgt warm licht achter het glas: vier ruitjes binnen het kozijn en het kruis
+// (zelfde verdeling als het materiaal 'win' in render3d.js), plus een kleine zachte gloed. Niet elk raam brandt (vast per
+// gebouw en raam). De gloed telt op ('lighter'): samen hooguit zoveel als maxGlow ramen, anders wordt een gevel met veel
+// ramen één gele vlek. x, y = ankerpunt van het gebouw; kx, k = schaal (kx < 0: gespiegeld).
+const PANES = [[-0.68, -0.1, -0.74, 0.02], [0.1, 0.68, -0.74, 0.02], [-0.68, -0.1, 0.18, 0.74], [0.1, 0.68, 0.18, 0.74]];
+const PANE_COL = ['rgba(255,178,92,', 'rgba(255,192,104,', 'rgba(255,206,122,'];
+const hash01 = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+const paneQ = [[], [], []];
+export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow, t = 0) {
+  if (!lights || !lights.length || night <= 0.02) return;
+  const n = lights.length;
+  // welke ramen branden er? (kleine gebouwen: allemaal)
+  let lit = 0;
+  for (let i = 0; i < n; i++) if (n <= 3 || hash01(seed, i) < 0.8) lit++;
+  const dens = Math.min(1, maxGlow / Math.max(1, lit));
+  for (const q of paneQ) q.length = 0;
+  for (let i = 0; i < n; i++) {
+    if (n > 3 && hash01(seed, i) >= 0.8) continue;
+    const L = lights[i];
+    const b = hash01(seed + 7, i); // helderheid van dit raam
+    const px = x + L[0] * kx; const py = y + L[1] * k;
+    const ux = (L[3] || 0) * kx; const vh = (L[4] || 0) * k; const vis = L[5] ?? 1;
+    const fl = 0.9 + Math.sin(t * 0.003 + i * 1.7 + seed) * 0.08;
+    if (vh > 0) {
+      if (vis >= 0.8) paneQ[b < 0.33 ? 0 : b < 0.66 ? 1 : 2].push(px, py, ux, vh);
+      const R = Math.min(14, Math.max(5, Math.max(Math.abs(ux), vh) * 2.2));
+      drawGlow(ctx, px, py, R, WARM, night * (0.24 + 0.1 * b) * fl * dens * vis);
+    } else {
+      drawGlow(ctx, px, py, 8 * (L[2] || 1) * Math.abs(k), WARM, night * (0.45 + 0.15 * b) * fl * dens);
+    }
+  }
+  // de ruitjes: per helderheid één pad
+  for (let c = 0; c < 3; c++) {
+    const q = paneQ[c];
+    if (!q.length) continue;
+    ctx.beginPath();
+    for (let j = 0; j < q.length; j += 4) {
+      const px = q[j]; const py = q[j + 1]; const ux = q[j + 2]; const vh = q[j + 3]; const uy = Math.abs(ux) / 2;
+      for (const [u0, u1, v0, v1] of PANES) {
+        ctx.moveTo(px + u0 * ux, py + u0 * uy - v0 * vh);
+        ctx.lineTo(px + u1 * ux, py + u1 * uy - v0 * vh);
+        ctx.lineTo(px + u1 * ux, py + u1 * uy - v1 * vh);
+        ctx.lineTo(px + u0 * ux, py + u0 * uy - v1 * vh);
+        ctx.closePath();
+      }
+    }
+    ctx.fillStyle = `${PANE_COL[c]}${Math.min(1, night * 0.88).toFixed(3)})`;
+    ctx.fill();
+  }
+}
+
 // ---------- deeltjes ----------
 
 export class Particles {
