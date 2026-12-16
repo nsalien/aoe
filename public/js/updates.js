@@ -13,6 +13,34 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 57,
+    at: '2026-12-16T21:20:00+01:00',
+    tag: 'Grafisch',
+    icon: 'moon',
+    title: 'Je stad bij nacht: echte lampen achter de ramen',
+    intro: 'Na zonsondergang brandt er nu licht <b>achter de ramen zelf</b>, in plaats van grote gele vlekken op de gevels. '
+      + 'En je stad leeft: hier en daar gaat een lamp aan of uit, alsof de bewoners gaan slapen of wakker worden.',
+    body: [
+      {
+        h: 'Rustiger licht', icon: 'moon',
+        ul: [
+          'Enkel de ramen die je echt ziet, lichten op. Vroeger scheen het licht van ramen aan de achterkant door muren en daken heen, '
+            + 'en werden grote gebouwen zoals het <b>Adelshof</b> en de <b>kathedraal</b> één witte vlek.',
+          'De ruitjes gloeien warm geel, het houten kozijn blijft donker, met een zachte gloed errond.',
+        ],
+      },
+      {
+        h: 'Bewoners gaan slapen en worden wakker', icon: 'clock',
+        ul: [
+          '\'s Avonds brandt bijna overal licht. Na middernacht gaan steeds meer lampen uit; rond <b>4 uur</b> is je stad het donkerst.',
+          'Tegen de ochtend worden de bewoners wakker en gaan de lampen weer aan.',
+          'Af en toe zie je één raam aangaan (een lamp wordt aangestoken) of uitgaan. Dat volgt de klok: iedereen ziet in jouw stad '
+            + 'dezelfde ramen branden.',
+        ],
+      },
+    ],
+  },
+  {
     id: 56,
     at: '2026-12-16T17:00:00+01:00',
     tag: 'Gevechten',
