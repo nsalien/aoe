@@ -573,7 +573,9 @@ Daarom:
   oude versie uit `art.js`/`figures.js`. Ramen ('s nachts): `s.win` met het materiaal 'win' is ook een lichtpunt met zijn vorm
   (`[x, y, z, as, halve breedte, halve hoogte]`); `render` geeft per raam `[x, y, ux, vh, zicht]`, waarbij zicht = welk deel de kijker
   echt ziet (stralen naar 5 punten op het raam). `sprite3d.js` laat onzichtbare ramen weg; `FX.drawWindowLights` tekent warm licht
-  achter de 4 ruitjes (zelfde verdeling als het materiaal 'win') en een kleine gloed (hooguit `NIGHT_WIN` per tegel). Een raam dat je
+  achter de 4 ruitjes (zelfde verdeling als het materiaal 'win') en een kleine gloed (hooguit `NIGHT_WIN` per tegel). Welke ramen
+  branden: `FX.windowLit(seed, i, sec, uur)` = elk raam beslist om de 2,5-10 min opnieuw (eigen ritme, enkel uit de klok, overal gelijk) met de
+  kans `litShare(uur)` (avond 85%, middernacht 55%, 4 u 30%, 6.30 u weer 85%), en gaat in `WIN_FADE` s aan of uit. Een raam dat je
   zelf in een model duwt, gaat via `s.win` (anders schaalt `xf` het lichtpunt niet mee). **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels

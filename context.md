@@ -1820,7 +1820,17 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       Extra gloed van het stadscentrum (0,45 → 0,18) en het vuur van de smidse (straal 26 → 18, nu op het anker van het model) zachter.
     - Nagekeken: modelblad met alle gebouwen en niveaus 's nachts (ook Perzen en een kwartslag gedraaid), in het spel op gsm (Pixel 7,
       ook ingezoomd op Adelshof en kathedraal) en pc, nacht en avond (19:45, half donker). Test `tests/nightlights.test.js`.
-      Geen nieuwsartikel (kleine bugfix, zoals punt 92).
+      Eerst geen nieuwsartikel; daarna samen met punt 135 in nieuwsartikel nr. 57.
+
+135. **Lampen gaan aan en uit** (gevraagd 16/12: "Laat sommige verlichting soms aan en uit gaan alsof er mensen wakker worden of
+    gaan slapen"). `FX.windowLit(seed, i, sec, uur, vast)` (fx.js): elk raam (gebouw-id + volgnummer) heeft een eigen periode
+    (150-600 s, `ihash`) en beslist bij elke nieuwe periode of het brandt, met de kans `litShare(uur)` op het begin van die periode
+    (19-22 u 85%, middernacht 55%, 4 u 30%, wakker worden tot 6.30 u 85%; knop 'nacht' = vast 23 u). Wisselt het, dan gaat het in
+    `WIN_FADE` (1,4 s) aan (met wat geflakker, een lamp die aangestoken wordt) of uit. Enkel de klok (`Date.now`): na herladen en op elk
+    toestel hetzelfde. Gemeten: ±4 wissels per raam per uur om 23 u, ±2,5 's avonds; in een volle stad op de gsm zie je zo om de paar
+    seconden ergens een lamp wisselen. Ramen die net wisselen, krijgen elk hun eigen `fill`, de rest blijft één pad per tint.
+    Kleine gebouwen branden niet meer altijd (ook een huisje kan 's nachts helemaal donker zijn). Nagekeken op de gsm om 21:00, 23:30 en
+    03:30 en live (twee beelden 45 s na elkaar: een raam ging uit). Tests in `tests/nightlights.test.js`. Nieuwsartikel nr. 57 (samen met punt 134).
 
 ## 8. Bekende beperkingen en ideeën
 
