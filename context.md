@@ -294,7 +294,9 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
   (`git diff HEAD origin/main` leeg), gebruik dan `git merge -s ours --no-edit origin/main`.
 - **Bij elke volwaardige update een nieuwsartikel** in `public/js/updates.js` (gevraagd: "per volwaardige update of verandering
   een artikel, zodat spelers op de hoogte blijven"). Zie CLAUDE.md › "Zo komt een wijziging online".
-- Geen toegang tot de echte database of Cloudflare vanuit de sessie: bugs reconstrueren met lokale tests.
+- Meestal geen toegang tot de echte database of Cloudflare vanuit de sessie: bugs reconstrueren met lokale tests. Soms is
+  api.cloudflare.com gekoppeld met enkel D1-rechten (zie §132): dan kan je de echte database lezen (enkel lezen, geen geheimen
+  zoals wachtwoorden of sessies kopiëren).
   Wel: de deploylog lezen (`gh api repos/nsalien/aoe/actions/jobs/<id>/logs`) en een deploy van main starten
   (`gh api -X POST repos/nsalien/aoe/actions/workflows/deploy.yml/dispatches -f ref=main`).
 - De database (`rijken-db-eu`) staat sinds december 2026 in West-Europa; zie CLAUDE.md › Database.
@@ -1758,12 +1760,37 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       vervalt, Turnstile met nagebootste siteverify, beheer en http) en in Chromium op 1440×900, 390×844 en 915×412 (venster, klik
       door een script telt niet, echte klik wel; Turnstile met de testsleutels; stil verlengen).
 
+132. **'De server is even overbelast': live slagen te zwaar voor het gratis plan** (gevraagd 16/12: "Server is overbelast
+    melding. Check oorzaak" en daarna "Ok implementeer fix van live veldslag").
+    - Oorzaak: de melding komt uit `api.js` als Cloudflare een foutpagina stuurt i.p.v. JSON; bij ons: een verzoek over de
+      CPU-limiet (±10 ms, fout 1102). Op 16/12 waren er 3 live belegeringen (bot-golven van ±40 man tegen 560-750 verdedigers).
+      Nagespeeld met de echte steden (Node, deze container): `createBattle` koud 25-33 ms (warm 3,5-4,5), een peiling van
+      6 tikken mediaan 2-4 ms (uitschieters 18-23 ms), een inhaalbeurt van 30 tikken mediaan 17 ms, tot 57 ms. Het grootste
+      deel van de uitschieters is opwarmen (JIT): dezelfde slag een tweede keer kost 2-3x minder. Erger: een afgebroken peiling
+      bewaart niets, dus de volgende had méér in te halen; en het slagveld werd ook opgebouwd in `processBattles` tijdens de
+      verzoeken van **andere** spelers en in `/battle/mode` (POST, geen herhaling → melding, keuze verloren).
+    - Uitgesloten: cron-worker draaide, geen achterstand in legers, `/state` en de stadsimulatie licht (<1-8 ms), geen
+      storing bij Cloudflare, het script van 15/12 (§131) werd geweigerd en stopte 16/12 om 9:42.
+    - **Oplossing**: `FB.maxTicksPerCall` 30 → 10 (inhalen in stukjes; met achterstand mediaan 5,9 ms i.p.v. 17, max 24 i.p.v. 57
+      in een koud proces). Het slagveld wordt enkel opgebouwd in `/battle` (`tickBattle`, GET: de browser probeert het vanzelf
+      opnieuw) of na `START_GRACE` (20 s) in de cron-worker; `/battle/mode` en een vooraf gekozen 'zelf besturen' zetten enkel
+      `choose_until` = nu (`saveBattle` bewaart nu ook `choose_until`); `processBattles(db, world, now, me)`: een gewoon verzoek
+      (cron draait) doet enkel de eigen slagen en bouwt geen live slagveld. Browser: een zelf bestuurde slag met verstreken
+      keuzetijd opent vanzelf (`readyBattles`), de balk zegt 'Het slagveld wordt klaargemaakt…'. Tests: `tests/battlestart.test.js`
+      (+ 3 tests die na de keuze meteen 'live' verwachtten, peilen nu eerst `/battle`). Nieuwsartikel nr. 56.
+    - Nog niet aangepast (eigen actie van de speler, zelfde risico in een koude worker): `startPractice` (oefenslag), `startRaid`
+      (overval verdedigen) en het aanvaarden van een vriendschappelijke slag bouwen het slagveld nog in hun eigen POST.
+    - De Cloudflare-toegang in deze sessie (api.cloudflare.com) had enkel D1-rechten: lezen via `/d1/database/<id>/query`
+      (`rijken-db-eu`), geen statistieken (GraphQL), geen Pages. Foutcodes (1102) zie je enkel in het dashboard.
+    - Workers Paid ($5/maand, 30 s CPU) besproken: uitgavenlimiet (Billing › Spend Management) dekt Workers (verzoeken, CPU),
+      **niet D1**; voorstel 'noodrem' in de code (dagtellers, onderhoudsmodus boven de oude gratis daglimieten) nog niet gebouwd.
+
 ## 8. Bekende beperkingen en ideeën
 
-- **Rekentijd van live slagen**: een peiling (6 tikken) kost in een grote slag 6-10 ms CPU, een inhaalbeurt (30 tikken) tot ±50 ms
-  en het begin van een slag (`createBattle`) koud ±30 ms. Cloudflare laat korte uitschieters meestal toe; gebeurt het vaak, dan
-  faalt een peiling (fout 1102) en ziet de speler 'Geen verbinding met de slag'. Nakijken in het Cloudflare-dashboard (Workers ›
-  fouten 'exceeded resources'); oplossing: Workers Paid (30 s CPU) of minder tikken per verzoek.
+- **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
+  hooguit 10 tikken; in een koude worker 2-3x meer. Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
+  gewoon opnieuw. Nakijken in het Cloudflare-dashboard (Workers & Pages › rijken-van-de-vallei › Metrics); definitieve
+  oplossing: Workers Paid (30 s CPU) of de slag zelf lichter maken (minder figuren per kant, `FB.maxPerSide`).
 - De verdediger kan (nog) niet vooraf 'zelf verdedigen' kiezen tijdens de aftelling (enkel de aanvaller, `marches.pref_mode`).
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).

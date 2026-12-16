@@ -302,7 +302,14 @@ Daarom:
   soldaat = enkel die troep, 2 tikken = die soort, ingedrukt = heel leger, kaartje/vaandel = heel regiment, knop Klaar = keuze weg.
   De keuze is een set soldaten (`selU`); krijgt een deel van een regiment een bevel, dan splitst `giveOrder` het af (`splitRegs`).
   Met troepen gekozen is een tik naast een eigen soldaat een bevel (muis: ook rechts klikken). De server rekent per verzoek
-  hooguit `FB.maxTicksPerCall` tikken. Een slag waar niemand meer naar kijkt (`FB.staleMs`) rondt `processBattles()` automatisch af.
+  hooguit `FB.maxTicksPerCall` (10) tikken: een achterstand haalt hij in stukjes in. **CPU-limiet (±10 ms/verzoek, gratis plan)**:
+  het slagveld opbouwen (`createBattle`, warm ±4 ms, in een koude worker 25-30 ms) gebeurt enkel in de peiling van de slag zelf
+  (`/battle` → `tickBattle`, een GET die de browser vanzelf opnieuw probeert) of, als niemand de slag opent, `START_GRACE` (20 s)
+  later in de cron-worker. Nooit in `/battle/mode` (zet bij een zelf bestuurde slag enkel `choose_until` = nu), nooit bij het
+  verwerken van een leger (vooraf 'zelf besturen': `choose_until` = nu) en nooit in het verzoek van een andere speler
+  (`processBattles(…, me)`: een gewoon verzoek doet enkel de eigen slagen, zonder live slagveld). De browser opent een zelf
+  bestuurde slag waarvan de keuzetijd om is (`readyBattles` in `main.js`). Een slag waar niemand meer naar kijkt (`FB.staleMs`)
+  rondt `processBattles()` automatisch af.
   Het einde (`finishBattle`) gebruikt de gewone `attackTown`/`attackCamp` met een `override` (zelfde buit, rapporten en punten).
   `override.build(groups, ctx)`: `ctx` = de verdediging zoals in de automatische slag (muur, torens, dorpelingen, smidse, onderzoek).
   Een verlaten slag rekent de rest met `resolveBattle({ ...restCtx(ctx, state), ... })` (bres = muur open, 30%; enkel de torens die
