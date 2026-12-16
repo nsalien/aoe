@@ -13,6 +13,27 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 56,
+    at: '2026-12-16T17:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Live veldslagen zonder "De server is even overbelast"',
+    intro: 'Tijdens een zelf bestuurde slag kreeg je soms de melding <b>De server is even overbelast</b>, of leek de slag even te '
+      + 'haperen. De server rekent een slag nu in kleinere stukjes, zodat dat veel minder zou mogen gebeuren.',
+    body: [
+      {
+        h: 'Wat er verandert', icon: 'swords',
+        ul: [
+          'Een slag die je zelf bestuurt, <b>opent vanzelf</b> zodra ze kan beginnen, ook als je vooraf "zelf besturen" koos in de '
+            + 'aftelbalk. Je ziet heel even <i>Het slagveld wordt klaargemaakt…</i>.',
+          'Liep de slag even achter (bijvoorbeeld na een slechte verbinding), dan haalt de server dat nu <b>rustig in</b> in plaats '
+            + 'van alles in één keer. Je merkt daar niets van: je scherm rekent zelf verder.',
+          'Wie niet meevecht, merkt niets meer van andermans slag: je stad, je knoppen en je acties werken gewoon door.',
+        ],
+      },
+    ],
+  },
+  {
     id: 55,
     at: '2026-12-15T15:00:00+01:00',
     tag: 'Gevechten',
