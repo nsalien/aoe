@@ -41,3 +41,38 @@ test('elk huis heeft verlichte ramen vooraan, maar niet al zijn ramen (achterkan
   assert.ok(seen > 0, 'geen enkel zichtbaar raam');
   assert.ok(seen < r.lights.length, 'ook de ramen achteraan zouden oplichten');
 });
+
+// Ramen gaan soms aan en uit (mensen worden wakker of gaan slapen); hoeveel er branden, hangt van het uur af.
+test('het deel van de ramen dat brandt, volgt het uur: avond bijna alle, diep in de nacht weinig, ochtend weer meer', async () => {
+  const { windowLit, litShare } = await import('../public/js/fx.js');
+  const share = (h) => {
+    let on = 0; let n = 0;
+    for (let seed = 1; seed <= 60; seed++) for (let i = 0; i < 20; i++) { on += windowLit(seed, i, 1.8e9 + seed * 977, h, true); n++; }
+    return on / n;
+  };
+  for (const h of [20, 23, 1, 3.5, 5, 8]) assert.ok(Math.abs(share(h) - litShare(h)) < 0.06, `uur ${h}: ${share(h)} i.p.v. ${litShare(h)}`);
+  assert.ok(share(20) > 0.8 && share(3.5) < 0.4 && share(23) < share(20) && share(5) > share(3.5));
+});
+
+test('een raam gaat soms aan of uit, met een korte overgang, en hetzelfde op elk toestel', async () => {
+  const { windowLit, WIN_FADE } = await import('../public/js/fx.js');
+  let flips = 0; let wins = 0; let between = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    for (let i = 0; i < 10; i++) {
+      wins++;
+      let prev = null;
+      for (let s = 0; s < 7200; s += 1) {
+        const v = windowLit(seed, i, 1.8e9 + s, 23, true);
+        if (v > 0.001 && v < 0.999) between++;
+        const on = v >= 0.5;
+        if (prev !== null && on !== prev) flips++;
+        prev = on;
+      }
+    }
+  }
+  const perHour = flips / wins / 2;
+  assert.ok(perHour > 1 && perHour < 8, `${perHour} wissels per raam per uur`);
+  // de overgang duurt ±WIN_FADE seconden per wissel (niet langer)
+  assert.ok(between <= flips * (WIN_FADE + 1) && between >= flips * (WIN_FADE - 1) * 0.5, `${between} s overgang voor ${flips} wissels`);
+  assert.equal(windowLit(5, 3, 1.8e9 + 123.4, 22.5), windowLit(5, 3, 1.8e9 + 123.4, 22.5));
+});
