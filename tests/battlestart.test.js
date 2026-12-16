@@ -120,6 +120,7 @@ test('live slag: per verzoek hooguit FB.maxTicksPerCall tikken; een achterstand 
   const p = await call('POST', '/battle/practice', { role: 'att' }, P.Anna);
   assert.equal(p.status, 200, JSON.stringify(p.data));
   const id = p.data.battle.id;
+  assert.equal((await call('GET', `/battle?id=${id}`, null, P.Anna)).data.battle.status, 'live', 'de eerste peiling bouwt het slagveld');
   const real = Date.now;
   try {
     // 2 minuten keek niemand: de opstelling (kost bijna niets) is voorbij, van de slag zelf hooguit maxTicksPerCall tikken
@@ -135,4 +136,37 @@ test('live slag: per verzoek hooguit FB.maxTicksPerCall tikken; een achterstand 
   } finally {
     Date.now = real;
   }
+});
+
+test('oefenslag: de knop bouwt het slagveld niet op; de peiling van de slag wel (of later de server, als niemand ze opent)', async () => {
+  const { call, sql, one, P } = await world();
+  const bt = (id) => one('SELECT status, state FROM battles WHERE id = ?', id);
+  const p = await call('POST', '/battle/practice', { role: 'def' }, P.Cees);
+  assert.equal(p.status, 200, JSON.stringify(p.data));
+  const id = p.data.battle.id;
+  assert.equal(p.data.battle.kind, 'practice'); assert.equal(p.data.battle.role, 'def');
+  assert.equal(p.data.battle.status, 'choose');
+  assert.ok(p.data.battle.chooseUntil <= Date.now(), 'meteen klaar om te beginnen');
+  assert.equal(bt(id).state, null, 'de knop zelf bouwt niets op');
+  // de slag telt al: geen tweede oefenslag
+  const again = await call('POST', '/battle/practice', { role: 'att' }, P.Cees);
+  assert.equal(again.status, 400);
+  assert.match(again.data.error, /al in een slag/);
+  // de cron-worker draait: een gewoon verzoek bouwt niets
+  sql('UPDATE world SET cron_at = ?', Date.now());
+  await call('GET', '/state', null, P.Cees);
+  assert.equal(bt(id).status, 'choose');
+  // niemand opende de slag (bv. de browser werd net gesloten): na START_GRACE doet het eerstvolgende verzoek het (zonder cron)
+  sql('UPDATE world SET cron_at = 0');
+  sql('UPDATE battles SET choose_until = ? WHERE id = ?', Date.now() - 21000, id);
+  await call('GET', '/state', null, P.Bert);
+  assert.equal(bt(id).status, 'live');
+  const v = await call('GET', `/battle?id=${id}`, null, P.Cees);
+  assert.equal(v.status, 200, JSON.stringify(v.data));
+  const st = v.data.battle.state;
+  assert.ok(st.grid, 'het volledige slagveld komt mee');
+  assert.equal(st.meta.practice, true);
+  assert.deepEqual(st.ai, [true, false], 'de computer valt aan, Cees verdedigt zelf');
+  assert.equal(st.meta.def.name, 'Cees'); assert.equal(st.meta.att.name, 'Computer');
+  assert.notEqual(st.meta.att.color, st.meta.def.color);
 });

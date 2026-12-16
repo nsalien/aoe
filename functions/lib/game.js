@@ -4,7 +4,7 @@ import {
   towerDefense, townBaseDef, effectiveWall, newTownState, raidNow, applyRaid, raidDefense, townScore, damageWall, wreckWalls, breachTiles,
 } from '../../public/shared/sim.js';
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
-import { finishFriendly, expireFriendly, friendlyPresence } from './friendly.js';
+import { finishFriendly, expireFriendly, friendlyPresence, buildFriendly } from './friendly.js';
 import { tally, shares } from './stats.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
@@ -1052,6 +1052,10 @@ async function processBattles(db, world, now, me = 0) {
 
 // keuzetijd voorbij of iedereen koos: live slagveld of meteen automatisch
 async function startBattle(db, world, b, now) {
+  // oefenslag, overval en vriendschappelijke slag: de speler koos al (de knop maakte de slag met status 'choose')
+  if (b.target_kind === 'practice') return buildPractice(db, world, b, now);
+  if (b.target_kind === 'raid') return buildRaid(db, world, b, now);
+  if (b.target_kind === 'friendly') return buildFriendly(db, world, b, now);
   if (b.att_mode !== 'manual' && b.def_mode !== 'manual') return autoBattle(db, world, b, now);
   const m = await loadMarch(db, b.march_id);
   if (!m) { await db.prepare('DELETE FROM battles WHERE id = ?').bind(b.id).run(); return; }
@@ -1156,38 +1160,56 @@ function practiceTown(now, civ) {
   return s;
 }
 
+// De knop maakt enkel de slag (status 'choose', keuzetijd = nu); het slagveld bouwt haar eerste peiling op (/battle,
+// tickBattle → startBattle → buildPractice), net als bij een echte aanval (zie START_GRACE). Zo kost een verzoek dat over de
+// CPU-limiet gaat nooit de knop zelf, en de browser probeert een afgebroken peiling vanzelf opnieuw.
 export async function startPractice(db, world, player, role, now) {
   if (role !== 'att' && role !== 'def') throw new GameError('Kies aanvallen of verdedigen.');
   const busy = await db.prepare("SELECT id FROM battles WHERE (att_player = ? OR def_player = ?) AND status IN ('choose', 'live') LIMIT 1").bind(player.id, player.id).first();
   if (busy) throw new GameError('Je zit al in een slag. Rond die eerst af.');
-  const me = await db.prepare('SELECT t.id, t.name, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.player_id = ?').bind(player.id).first();
+  const me = await db.prepare('SELECT id, name FROM towns WHERE player_id = ?').bind(player.id).first();
   if (!me) throw new GameError('Je hebt nog geen stad.');
+  const ins = await db.prepare(
+    `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, created_at, updated_at)
+     VALUES (0, ?, ?, 'practice', 0, ?, 'choose', ?, ?, ?, ?, ?)`,
+  ).bind(role === 'att' ? player.id : 0, role === 'def' ? player.id : null, role === 'att' ? 'Oefendorp' : `${me.name} (oefenslag)`, now,
+    role === 'att' ? 'manual' : 'auto', role === 'def' ? 'manual' : 'auto', now, now).run();
+  return publicBattle(await loadBattle(db, ins.meta.last_row_id), role);
+}
+
+// het slagveld van een oefenslag (de eerste peiling, of de cron-worker als niemand ze opent)
+async function buildPractice(db, world, b, now) {
+  const role = b.att_player ? 'att' : 'def';
+  const me = await db.prepare(
+    'SELECT t.id, t.name, p.name AS pname, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.player_id = ?',
+  ).bind(role === 'att' ? b.att_player : b.def_player).first();
+  const t = me && await loadTown(db, me.id);
+  if (!t) { await db.prepare('DELETE FROM battles WHERE id = ?').bind(b.id).run(); return; }
   const myColor = me.color || '#2e6fb5';
-  // vanuit een (vaste maar telkens andere) richting
-  const ang = ((now / 1000) % 360) * (Math.PI / 180);
+  // vanuit een (vaste maar telkens andere) richting: die van het moment dat de speler op de knop drukte
+  const ang = ((b.created_at / 1000) % 360) * (Math.PI / 180);
   const dir = { x: Math.round(Math.cos(ang) * 1000) / 1000, y: Math.round(Math.sin(ang) * 1000) / 1000 };
-  let town; let seed; let title;
-  const t = await loadTown(db, me.id);
+  let town; let seed;
   ensureTerritory(t.state, t.id);
   advance(t.state, now, world.speed);
   const myTech = t.state.tech || null; const mySmithy = bLevel(t.state, 'smithy');
   const myCiv = t.state.civ || null;
   if (role === 'att') {
-    const civ = CIV_IDS[(player.id + Math.floor(now / 60000)) % CIV_IDS.length];
-    town = practiceTown(now, civ); seed = 70000 + player.id; title = 'Oefendorp';
+    const civ = CIV_IDS[(b.att_player + Math.floor(b.created_at / 60000)) % CIV_IDS.length];
+    town = practiceTown(now, civ); seed = 70000 + b.att_player;
   } else {
-    town = t.state; seed = t.id; title = `${me.name} (oefenslag)`;
+    town = t.state; seed = t.id;
   }
   // je eigen onderzoek en smidse doen mee (zo zie je wat ze uithalen); de computer heeft er geen
   const state = createBattle({
     kind: 'town', att: PRACTICE.att, defGroups: [{ key: 'home', units: { ...PRACTICE.def } }], town, townId: seed, dir,
-    aiAtt: role !== 'att', aiDef: role !== 'def', now,
+    aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
     techA: role === 'att' ? myTech : null, techD: role === 'def' ? myTech : null,
     smithyA: role === 'att' ? mySmithy : 0, smithyD: role === 'def' ? mySmithy : 0,
     civA: role === 'att' ? myCiv : null, civD: role === 'def' ? myCiv : town.civ,
   });
   // de computer krijgt een kleur die duidelijk verschilt van de jouwe
-  const foe = { name: 'Computer', color: contrastColor(myColor) }; const mine = { name: player.name, color: myColor };
+  const foe = { name: 'Computer', color: contrastColor(myColor) }; const mine = { name: me.pname, color: myColor };
   state.meta = {
     practice: true, attInit: PRACTICE.att, defInit: { home: PRACTICE.def }, style: { civ: town.civ, age: bLevel(town, 'tc') }, level: 0,
     view: {
@@ -1197,13 +1219,9 @@ export async function startPractice(db, world, player, role, now) {
     },
     att: role === 'att' ? mine : foe, def: role === 'def' ? mine : foe,
   };
-  const ins = await db.prepare(
-    `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, state, created_at, updated_at)
-     VALUES (0, ?, ?, 'practice', 0, ?, 'live', ?, ?, ?, ?, ?, ?)`,
-  ).bind(role === 'att' ? player.id : 0, role === 'def' ? player.id : null, title, now, role === 'att' ? 'manual' : 'auto', role === 'def' ? 'manual' : 'auto',
-    JSON.stringify(state), now, now).run();
-  const b = await loadBattle(db, ins.meta.last_row_id);
-  return publicBattle(b, role);
+  b.status = 'live';
+  b.state = state;
+  await saveBattle(db, b, now);
 }
 
 // ---------- overval van de barbaren: de slag zelf spelen (binnen de 15 minuten dat ze naar je dorp trekken) ----------
@@ -1214,9 +1232,11 @@ export const townView = (s, seed) => ({
   ...(s.wallHp != null ? { wallHp: s.wallHp } : {}), // staat van de muur (minder levens per muurstuk)
 });
 
+// Zoals de oefenslag: de knop legt enkel de keuze vast (de slag met status 'choose' en raid.battle in de stad); het slagveld
+// bouwt de eerste peiling op (buildRaid).
 export async function startRaid(db, world, player, now) {
   const busy = await db.prepare("SELECT id FROM battles WHERE (att_player = ? OR def_player = ?) AND status IN ('choose', 'live') LIMIT 1").bind(player.id, player.id).first();
-  const me = await db.prepare('SELECT t.id, t.name, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.player_id = ?').bind(player.id).first();
+  const me = await db.prepare('SELECT id, name FROM towns WHERE player_id = ?').bind(player.id).first();
   if (!me) throw new GameError('Je hebt nog geen stad.');
   const town = await loadTown(db, me.id);
   ensureTerritory(town.state, town.id);
@@ -1232,26 +1252,14 @@ export async function startRaid(db, world, player, now) {
   if (busy) throw new GameError('Je zit al in een slag. Rond die eerst af.');
   if (now >= raid.at) throw new GameError('De barbaren zijn er al: het gevecht liep automatisch.');
   if (!countUnits(s.units)) throw new GameError('Je hebt geen soldaten thuis. Je muur, torens en dorpelingen verdedigen je dorp dan automatisch.');
-  // de barbaren komen uit de richting van hun kamp
-  const camp = territory(s.terr.seed).camp;
-  const dir = camp ? { x: camp.x - (TC_POS.x + 1), y: camp.y - (TC_POS.y + 1) } : { x: -1, y: 0 };
-  const att = { barbarian: raid.n };
-  const home = { ...s.units };
-  const state = createBattle({
-    kind: 'town', att, defGroups: [{ key: 'home', units: home }], town: s, townId: town.id, dir,
-    aiAtt: true, aiDef: false, now, techD: s.tech || null, smithyD: bLevel(s, 'smithy'),
-  });
-  state.meta = {
-    raid: true, attInit: att, defInit: { home }, style: { civ: s.civ, age: bLevel(s, 'tc') }, level: 0, view: townView(s, town.id),
-    att: { name: 'Barbaren', color: '#6b4a2b' }, def: { name: player.name, color: me.color || '#2e6fb5' },
-  };
   const ins = await db.prepare(
-    `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, state, created_at, updated_at)
-     VALUES (0, 0, ?, 'raid', ?, ?, 'live', ?, 'auto', 'manual', ?, ?, ?)`,
-  ).bind(player.id, town.id, me.name, now, JSON.stringify(state), now, now).run();
+    `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, created_at, updated_at)
+     VALUES (0, 0, ?, 'raid', ?, ?, 'choose', ?, 'auto', 'manual', ?, ?)`,
+  ).bind(player.id, town.id, me.name, now, now, now).run();
   const id = ins.meta.last_row_id;
-  // de overval wacht nu op de slag (geen automatisch gevecht meer, behalve als vangnet na WILD.raid.liveMs)
-  Object.assign(raid, { battle: id, bt: now, init: home });
+  // de overval wacht nu op de slag (geen automatisch gevecht meer, behalve als vangnet na WILD.raid.liveMs);
+  // init = je soldaten thuis op het moment dat je koos: die vechten
+  Object.assign(raid, { battle: id, bt: now, init: { ...s.units } });
   try {
     await saveTown(db, town);
   } catch (e) {
@@ -1260,6 +1268,39 @@ export async function startRaid(db, world, player, now) {
     throw e;
   }
   return publicBattle(await loadBattle(db, id), 'def');
+}
+
+// het slagveld tegen de barbaren (de eerste peiling, of de cron-worker als niemand ze opent)
+async function buildRaid(db, world, b, now) {
+  const town = await loadTown(db, b.target_id);
+  if (town) { ensureTerritory(town.state, town.id); advance(town.state, now, world.speed); }
+  const s = town && town.state;
+  const raid = s && raidNow(s);
+  if (!raid || raid.battle !== b.id) {
+    // al automatisch afgehandeld (vangnet) of de stad is weg
+    b.status = 'done';
+    b.result = { raid: true, auto: true, attWins: false, attLost: {}, defLost: {}, loot: {}, late: true };
+    b.state = null;
+    await saveBattle(db, b, now);
+    return;
+  }
+  const pl = await db.prepare('SELECT p.name, tm.color FROM players p LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?').bind(b.def_player).first();
+  // de barbaren komen uit de richting van hun kamp
+  const camp = territory(s.terr.seed).camp;
+  const dir = camp ? { x: camp.x - (TC_POS.x + 1), y: camp.y - (TC_POS.y + 1) } : { x: -1, y: 0 };
+  const att = { barbarian: raid.n };
+  const home = { ...(raid.init || s.units) };
+  const state = createBattle({
+    kind: 'town', att, defGroups: [{ key: 'home', units: home }], town: s, townId: town.id, dir,
+    aiAtt: true, aiDef: b.def_mode !== 'manual', now, techD: s.tech || null, smithyD: bLevel(s, 'smithy'),
+  });
+  state.meta = {
+    raid: true, attInit: att, defInit: { home }, style: { civ: s.civ, age: bLevel(s, 'tc') }, level: 0, view: townView(s, town.id),
+    att: { name: 'Barbaren', color: '#6b4a2b' }, def: { name: pl ? pl.name : '?', color: (pl && pl.color) || '#2e6fb5' },
+  };
+  b.status = 'live';
+  b.state = state;
+  await saveBattle(db, b, now);
 }
 
 // einde van de slag tegen de barbaren: overlevenden thuis, buit van de barbaren, logboek (zoals het automatische gevecht)
@@ -1447,7 +1488,7 @@ async function retry(fn) {
 // have = t0 van de slag die de browser al kent: dan zonder de vaste delen (raster, binnenkant, stadsbeeld),
 // zo blijft elke peiling klein
 export function publicBattle(b, role, have = null) {
-  let state = b.state;
+  let state = b.status === 'choose' ? null : b.state; // (een vriendschappelijke slag bewaart daar zolang wie aanvaardde)
   if (state && have != null && Number(have) === state.t0) state = { ...state, grid: undefined, ins: undefined, meta: undefined, lite: 1 };
   return {
     id: b.id, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,

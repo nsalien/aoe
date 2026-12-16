@@ -961,7 +961,7 @@ route('POST', '/friendly/answer', { auth: true, process: false, active: true }, 
   const { db, world, player, now, later } = ctx;
   const body = await readJson(ctx.request);
   const r = await answerFriendly(db, world, player, int(body.id), !!body.accept, String(body.mode || ''), now);
-  if (r.battle.status === 'live') later((d) => notifyAccepted(d, r.battle.id, now)); // de slag wacht op de uitdager
+  if (r.battle.status === 'choose' || r.battle.status === 'live') later((d) => notifyAccepted(d, r.battle.id, now)); // de slag wacht op de uitdager
   return json({ now, battle: r.battle, msg: r.msg || null });
 });
 
