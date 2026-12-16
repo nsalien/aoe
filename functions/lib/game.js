@@ -143,11 +143,12 @@ function damageBuilding(s, type, levels) {
 
 // Aangekomen legers verwerken (en slagen/vazallen). budget = hooguit zoveel D1-query's; opts.max = hooguit zoveel legers
 // (elk leger kost rekentijd: een stad bijrekenen); opts.mine = { player, town }: enkel legers van of naar deze speler
-// (zolang de cron-worker draait, doet die de rest); opts.light = geen vazallen (doet de cron-worker).
+// (zolang de cron-worker draait, doet die de rest); opts.light = geen vazallen (doet de cron-worker) en enkel de eigen slagen,
+// zonder een live slagveld op te bouwen (zie processBattles).
 export async function processDue(db, world, now, budget = 30, opts = {}) {
   let processed = 0;
   const max = opts.max ?? Infinity;
-  await processBattles(db, world, now);
+  await processBattles(db, world, now, opts.light ? (opts.mine ? opts.mine.player : -1) : 0);
   const qn = () => (db.ctx ? db.ctx.count : 0);
   if (!opts.light && qn() < 12) await processVassals(db, world, now);
   const mine = opts.mine;
@@ -817,18 +818,16 @@ async function maybeOfferBattle(db, world, m, now) {
   // vooraf gekozen (tijdens de aftelling): automatisch en de verdediger is er niet → meteen uitrekenen
   const pref = attOn && (m.pref_mode === 'manual' || m.pref_mode === 'auto') ? m.pref_mode : null;
   if (pref === 'auto' && !defOn) return false;
-  const ins = await db.prepare(
+  // al gekozen voor zelf besturen en niemand anders hoeft te kiezen: de slag kan meteen beginnen (keuzetijd = nu). Het
+  // slagveld bouwt de peiling van de aanvaller op (de browser opent de slag, zie tickBattle), niet dit verzoek.
+  const ready = pref === 'manual' && !defOn;
+  await db.prepare(
     `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, 'choose', ?, ?, ?, ?)`,
-  ).bind(m.id, m.player_id, defPlayer, m.target_kind, m.target_id, title, now + FB.chooseMs, pref, now, now).run();
+  ).bind(m.id, m.player_id, defPlayer, m.target_kind, m.target_id, title, ready ? now : now + FB.chooseMs, pref, now, now).run();
   // het leger wacht op het slagveld; lukt het afronden nooit, dan neemt processDue het later over
   await db.prepare("UPDATE marches SET status = 'battle', lock_until = ? WHERE id = ?")
     .bind(now + FB.chooseMs + FB.deployMs + FB.maxMs + 600000, m.id).run();
-  // al gekozen voor zelf besturen en niemand anders hoeft te kiezen: de slag begint meteen
-  if (pref === 'manual' && !defOn) {
-    const b = await loadBattle(db, ins.meta.last_row_id);
-    if (b) await startBattle(db, world, b, now);
-  }
   return true;
 }
 
@@ -1013,20 +1012,31 @@ export async function loadBattle(db, id) {
 
 export async function saveBattle(db, b, now) {
   const r = await db.prepare(
-    'UPDATE battles SET status = ?, att_mode = ?, def_mode = ?, state = ?, result = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
-  ).bind(b.status, b.att_mode, b.def_mode, b.state ? JSON.stringify(b.state) : null, b.result ? JSON.stringify(b.result) : null, now, b.id, b.version).run();
+    'UPDATE battles SET status = ?, att_mode = ?, def_mode = ?, state = ?, result = ?, choose_until = COALESCE(?, choose_until), version = version + 1, updated_at = ? WHERE id = ? AND version = ?',
+  ).bind(b.status, b.att_mode, b.def_mode, b.state ? JSON.stringify(b.state) : null, b.result ? JSON.stringify(b.result) : null, b.choose_until ?? null, now, b.id, b.version).run();
   if (!r.meta.changes) throw new GameError('Het slagveld veranderde net, probeer opnieuw.', 409);
   b.version++;
 }
 
+// Een live slagveld opbouwen (createBattle) is het zwaarste wat de server doet: ±4 ms, en 25-30 ms in een koude worker (de
+// code draait er voor het eerst). Dat gebeurt dus enkel bij het opvragen van de slag zelf (/battle, tickBattle: wie zelf
+// bestuurt, heeft het slagveld open; een afgebroken peiling probeert de browser vanzelf opnieuw), en pas START_GRACE later
+// in de cron-worker als niemand de slag opende. Nooit meer in het verzoek van een andere speler of in een keuze-actie
+// (/battle/mode): ging dat over de CPU-limiet, dan kreeg die speler 'De server is even overbelast' en bleef de slag hangen.
+const START_GRACE = 20000;
+
 // keuzes, verlopen keuzetijd, verlaten slagvelden en opruimen. Een vriendschappelijke slag die nog op een speler wacht
 // (state.wait), krijgt FRIENDLY.staleMs: wie wacht, mag even naar een ander venster (bv. om zijn clanlid te roepen).
-async function processBattles(db, world, now) {
+// me = 0: alle slagen (cron-worker); me = speler: enkel diens eigen slagen en geen live slagveld opbouwen (gewoon verzoek
+// terwijl de cron-worker draait); -1: geen.
+async function processBattles(db, world, now, me = 0) {
+  const manualBefore = me ? -1 : now - START_GRACE;
   const due = (await db.prepare(
-    `SELECT id FROM battles WHERE (status IN ('choose', 'invite') AND choose_until <= ?)
+    `SELECT id FROM battles WHERE ((status = 'invite' AND choose_until <= ?)
+     OR (status = 'choose' AND choose_until <= ? AND ((att_mode IS NOT 'manual' AND def_mode IS NOT 'manual') OR choose_until <= ?))
      OR (status = 'live' AND updated_at < ? AND (target_kind != 'friendly' OR updated_at < ? OR json_extract(state, '$.wait') IS NULL))
-     OR (status = 'done' AND updated_at < ?) LIMIT 3`,
-  ).bind(now, now - FB.staleMs, now - FRIENDLY.staleMs, now - 15 * 60000).all()).results;
+     OR (status = 'done' AND updated_at < ?)) AND (? = 0 OR att_player = ? OR def_player = ?) LIMIT 3`,
+  ).bind(now, now, manualBefore, now - FB.staleMs, now - FRIENDLY.staleMs, now - 15 * 60000, me, me, me).all()).results;
   for (const { id } of due) {
     if (db.ctx.count > 20) break;
     const b = await loadBattle(db, id);
@@ -1469,7 +1479,13 @@ async function setBattleModeOnce(db, world, id, playerId, mode, now, have) {
       if (!pid || mode) return true;
       return !isOnline(await db.prepare('SELECT last_seen FROM players WHERE id = ?').bind(pid).first(), now);
     };
-    if (await decided(b.att_player, b.att_mode) && await decided(b.def_player, b.def_mode)) { await startBattle(db, world, b, now); return publicBattle(b, role, have); }
+    if (await decided(b.att_player, b.att_mode) && await decided(b.def_player, b.def_mode)) {
+      // niemand bestuurt zelf: meteen automatisch uitrekenen (licht)
+      if (b.att_mode !== 'manual' && b.def_mode !== 'manual') { await startBattle(db, world, b, now); return publicBattle(b, role, have); }
+      // wel: de keuzetijd is voorbij; het slagveld bouwt de eerstvolgende peiling van de slag op (zwaar, zie START_GRACE).
+      // Zo kost een te zwaar verzoek nooit de keuze zelf, en een afgebroken peiling probeert de browser vanzelf opnieuw.
+      b.choose_until = Math.min(b.choose_until, now);
+    }
   }
   await saveBattle(db, b, now);
   return publicBattle(b, role, have);

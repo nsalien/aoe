@@ -436,6 +436,7 @@ const inLiveBattle = () => !!(battle && battle.open && !battle.rp);
 // zit je in een slag die echt telt? (een oefenslag of vriendschappelijke slag mag een echte keuze niet tegenhouden)
 const inRealBattle = () => inLiveBattle() && !(battle.b && (battle.b.kind === 'practice' || battle.b.kind === 'friendly'));
 const askedBattles = new Set();
+const readyBattles = new Set(); // slagen die we openden omdat ze klaar waren om te beginnen (zelf besturen)
 
 function battleView() {
   if (!battle) {
@@ -501,6 +502,12 @@ function handleBattles(data, first) {
       toast(`De slag bij ${b.title} is begonnen. Klik bovenaan om mee te kijken.`, '', 'swords');
     }
     if (b.status === 'live' && mine === 'manual' && !inLiveBattle() && prev !== 'live') openBattle(b.id);
+    // zelf besturen en de keuzetijd is om (bv. vooraf gekozen in de aftelbalk): de slag openen. Haar peiling bouwt het
+    // slagveld op (dat doet de server niet meer in een ander verzoek, zie START_GRACE in game.js). Eén keer per slag.
+    else if (b.status === 'choose' && mine === 'manual' && b.chooseUntil <= app.now() + 1000 && !inLiveBattle() && !readyBattles.has(b.id)) {
+      readyBattles.add(b.id);
+      openBattle(b.id);
+    }
   }
   const ask = $('#battleAsk');
   if (ask && !ask.hidden && ask.dataset.id !== 'raid') {
