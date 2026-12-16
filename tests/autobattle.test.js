@@ -120,7 +120,10 @@ test('automatisch: wie een live slag verlaat, krijgt de rest uitgerekend mét to
   const bt = one("SELECT * FROM battles WHERE target_kind = 'town'");
   assert.ok(bt, 'Anna mag kiezen');
   r = await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
-  assert.equal(one('SELECT status FROM battles WHERE id = ?', bt.id).status, 'live');
+  // de keuze bouwt het slagveld niet zelf op (zwaar): dat doet de peiling van de slag (de browser opent ze meteen)
+  assert.equal(r.data.battle.status, 'choose');
+  assert.ok(r.data.battle.chooseUntil <= Date.now(), 'iedereen koos: de keuzetijd is om');
+  assert.equal((await call('GET', `/battle?id=${bt.id}`, null, a.cookie)).data.battle.status, 'live');
   sql('UPDATE battles SET updated_at = ?', Date.now() - FB.staleMs - 1000);
   sql("UPDATE players SET last_seen = 0 WHERE name = 'Anna'");
   await call('GET', '/state', null, c.cookie);

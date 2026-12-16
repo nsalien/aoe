@@ -26,7 +26,11 @@ export const FB = {
   // niemand kijkt nog mee: de server rekent de rest automatisch uit. Niet te kort: wie op zijn gsm even een bericht
   // beantwoordt of het scherm op slot laat gaan, moet nog terug in zijn slag kunnen (was 30 s)
   staleMs: 90000,
-  maxTicksPerCall: 30, // hooguit 3 s slag per verzoek (CPU-limiet van de server; een gewone peiling heeft er ±6 nodig)
+  // hooguit 1 s slag per verzoek (CPU-limiet van de server, ±10 ms op het gratis plan; een gewone peiling heeft er ±6 nodig).
+  // Was 30: een verzoek dat een achterstand inhaalde, ging dan over de limiet, werd afgebroken (niets bewaard) en het
+  // volgende had nog meer in te halen. Loopt de server achter, dan haalt hij zo ±4 tikken per peiling in; de browser rekent
+  // zelf verder en laat de verschillen bijglijden.
+  maxTicksPerCall: 10,
   delay: 700, // de server rekent zo ver achter op de klok: bevelen komen zo op tijd aan
   lead: 2, // een bevel gaat zoveel tikken na de tik in (de tegenstander hoort het zo meestal vóór het gebeurt)
   pollMs: 600, // zo vaak vraagt de browser tijdens een slag de stand op

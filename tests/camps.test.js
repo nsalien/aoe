@@ -277,6 +277,7 @@ test('roverskamp: een live slag tegen rovers (zelf besturen) gebruikt het gegroe
   assert.ok(bt, 'Anna mag kiezen');
   r = await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
   assert.equal(r.status, 200, JSON.stringify(r.data));
+  await call('GET', `/battle?id=${bt.id}`, null, a.cookie); // de slag opent: haar peiling bouwt het slagveld op
   const live = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bt.id).state);
   const grown = campNow(1, { born: now - 2 * DAY }, Date.now(), 1);
   assert.deepEqual(live.meta.defInit.camp, grown.units, 'het slagveld heeft het gegroeide kamp');

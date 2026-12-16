@@ -254,6 +254,7 @@ test('verraad: live belegering met verschillende kleuren; de troepen van de verr
   assert.equal(r.status, 200, JSON.stringify(r.data));
   r = await call('POST', '/battle/mode', { id: b.id, mode: 'auto' }, P.Anna);
   assert.equal(r.status, 200, JSON.stringify(r.data));
+  await call('GET', `/battle?id=${b.id}`, null, P.Bert); // Bert bestuurt zelf: zijn slag opent en bouwt het slagveld op
   const row = one('SELECT status, state FROM battles WHERE id = ?', b.id);
   assert.equal(row.status, 'live');
   const state = JSON.parse(row.state);

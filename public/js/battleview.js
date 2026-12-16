@@ -725,6 +725,9 @@ export class BattleView {
     } else if (this.rp && st) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${mmss(battleTime(st))}${st.over != null ? ' · voorbij' : ''}</span>
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
+    } else if (b.status === 'choose' && b.chooseUntil <= this.o.now()) {
+      // de keuzetijd is om: de volgende peiling bouwt het slagveld op (zie tickBattle in game.js)
+      mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Het slagveld wordt klaargemaakt…</span>`;
     } else if (b.status === 'choose' || !st) mid = `<b>${T}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
     else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {
       // vriendschappelijk: je clanlid zit nog niet in de slag; daarna leidt de computer zijn troepen
