@@ -569,8 +569,12 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 19) en geeft `null` tot ze klaar zijn: dan tekent het spel de
-  oude versie uit `art.js`/`figures.js`. **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 20) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  oude versie uit `art.js`/`figures.js`. Ramen ('s nachts): `s.win` met het materiaal 'win' is ook een lichtpunt met zijn vorm
+  (`[x, y, z, as, halve breedte, halve hoogte]`); `render` geeft per raam `[x, y, ux, vh, zicht]`, waarbij zicht = welk deel de kijker
+  echt ziet (stralen naar 5 punten op het raam). `sprite3d.js` laat onzichtbare ramen weg; `FX.drawWindowLights` tekent warm licht
+  achter de 4 ruitjes (zelfde verdeling als het materiaal 'win') en een kleine gloed (hooguit `NIGHT_WIN` per tegel). Een raam dat je
+  zelf in een model duwt, gaat via `s.win` (anders schaalt `xf` het lichtpunt niet mee). **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
   1 hout en riet, klein; 2 groter, pannen, stenen voet; 3 steen, leien, een extra bouwsel (kraan, schachttoren, put, erker…);
   4 een zichtbare aanbouw of tweede gebouw (aan de rechter- of voorkant, niet achteraan: daar zie je het niet) en vaandels
   (`dressHigh`); 5 een toren/koepel, goud (`goldVane`), lantaarns. **Per volk** veranderen ook materiaal en versiering:
