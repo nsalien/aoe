@@ -13,6 +13,31 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 58,
+    at: '2026-12-17T16:45:00+01:00',
+    tag: 'Vazallen',
+    icon: 'crown',
+    title: 'De edelman is goedkoper',
+    intro: 'Een edelman kost nu <b>14.000</b> grondstoffen in plaats van 19.000: een kwart minder. '
+      + 'Een poging om iemand vazal te maken is zo minder duur, ook als het misloopt.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'crown',
+        ul: [
+          'Een edelman kost nu <b>4000 voedsel, 3000 hout, 2000 steen en 5000 goud</b> (was 5000, 4000, 3000 en 7000).',
+          'Opleiden duurt nog altijd 4 uur in het <b>Adelshof</b>, en hij werkt zoals vroeger: wint je leger en overleeft hij, '
+            + 'dan daalt de trouw van die stad. Bij 0 wordt ze je <b>vazal</b>.',
+          'Een edelman die thuis staat, telt nu iets minder punten mee voor je stad, omdat hij minder kost.',
+        ],
+      },
+      {
+        h: 'Waarom?', icon: 'scales',
+        p: 'Tot nu toe werd nog geen enkele speler vazal gemaakt, hoewel er wel pogingen waren. Edelmannen sneuvelen vaak, '
+          + 'ook in een gewonnen aanval, en dat kostte telkens veel. Met een goedkopere edelman kun je het makkelijker opnieuw proberen.',
+      },
+    ],
+  },
+  {
     id: 57,
     at: '2026-12-16T21:20:00+01:00',
     tag: 'Grafisch',
