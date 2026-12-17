@@ -23,7 +23,7 @@ import { vapidKeys, notifyPlayer } from './push.js';
 import { ensureTerritory, advance, bLevel, effectiveWall, towerDefense, townBaseDef } from '../../public/shared/sim.js';
 import { resolveBattle, countUnits, subtractUnits } from '../../public/shared/battle.js';
 import { createBattle, battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
-import { FRIENDLY, UNITS } from '../../public/shared/rules.js';
+import { FRIENDLY, UNITS, noblesAfter } from '../../public/shared/rules.js';
 
 const roleOf = (b, pid) => (b.att_player === pid ? 'att' : b.def_player === pid ? 'def' : null);
 // wie daagde uit? (die kant heeft al een modus; het uitgedaagde clanlid kiest bij het aanvaarden)
@@ -267,6 +267,7 @@ export async function finishFriendly(db, world, b, state, now, abandoned) {
     const rr = resolveBattle({ ...restCtx(meta.ctx, state), attUnits: attLeft, groups: defLeftG });
     attWins = rr.attWins; attLeft = rr.attLeft; defLeftG = rr.groupsLeft;
   }
+  attLeft = noblesAfter(attLeft, meta.attInit, attWins); // edelmannen stonden achter de linies
   const defInit = sumGroups(Object.values(meta.defInit || {}));
   const defLeft = sumGroups(defLeftG.map((g) => g.units));
   const attLost = subtractUnits(meta.attInit || {}, attLeft); const defLost = subtractUnits(defInit, defLeft);

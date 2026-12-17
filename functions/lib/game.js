@@ -15,7 +15,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, seasonRules, COMBAT,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, seasonRules, COMBAT, noblesAfter,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -1398,6 +1398,8 @@ function fieldResult(o, meta, groups, finish) {
   });
   let r = { attWins: o.attWins, attLeft, groupsLeft };
   if (finish) r = finish(r);
+  // de edelmannen stonden niet op het slagveld (achter de linies): na een overwinning komen ze mee, anders sneuvelen ze
+  r = { ...r, attLeft: noblesAfter(r.attLeft, meta.attInit, r.attWins) };
   // de muur van de verliezer (zoals in resolveBattle): levens voor de bestorming + per muurstuk dat de aanvaller kapotsloeg
   // (gedeeltelijk telt mee), en wat er echt viel, ligt in puin
   const wallHit = r.attWins && o.walled ? Math.round(Math.min(COMBAT.maxWallDamage * 100, COMBAT.wallWear + (o.wallWorth || 0) * COMBAT.tileWear)) : 0;

@@ -205,7 +205,7 @@ export const UNITS = {
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 4000, wood: 3000, stone: 2000, gold: 5000 },
     time: 4 * 3600, atk: 8, def: { inf: 20, cav: 20, rng: 20 }, speed: 6, carry: 0, pop: 5, noble: true,
-    desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal.',
+    desc: 'Blijft achter de linies en vecht niet mee. Wint je leger, dan komt hij de stad in en daalt de trouw: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal. Verliest je leger, dan sneuvelt hij.',
   },
 };
 
@@ -452,8 +452,22 @@ export function faith(units) {
   const p = (units && units.priest) || 0;
   if (p <= 0) return 0;
   let n = 0;
-  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout) n += units[k] || 0;
+  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout && !UNITS[k].noble) n += units[k] || 0;
   return n > 0 ? Math.min(1, (p * PRIEST.per) / n) : 0;
+}
+
+// Edelmannen blijven achter de linies: ze vechten niet mee (niet in de kracht van een automatische slag, niet op het slagveld
+// van een live slag). Wint het leger, dan komen ze allemaal mee de stad in en verlagen ze de trouw; verliest het, dan sneuvelen
+// ze allemaal. withoutNobles = het leger dat echt vecht; noblesAfter = de overlevenden met de edelmannen erbij.
+export function withoutNobles(units) {
+  if (!units || !units.noble) return units || {};
+  const out = { ...units };
+  delete out.noble;
+  return out;
+}
+export function noblesAfter(attLeft, attInit, attWins) {
+  const n = (attInit && attInit.noble) || 0;
+  return n > 0 ? { ...attLeft, noble: attWins ? n : 0 } : attLeft;
 }
 
 // Eenheden die je zelf door je gebied stuurt (echte tijd: dit is je eigen terrein, er zijn geen andere spelers).

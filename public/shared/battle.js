@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith } from './rules.js';
+import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith, withoutNobles } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -145,19 +145,21 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const defAll = {};
   for (const g of groups) for (const k of Object.keys(g.units || {})) defAll[k] = (defAll[k] || 0) + (g.units[k] || 0);
   const ta = techMods(attTech); const td = techMods(defTech);
-  const att = attackPower(attUnits, attSmithy, composition(defAll), attTech);
+  // edelmannen blijven achter de linies: enkel de rest van het leger vecht (zie withoutNobles in rules.js)
+  const fight = withoutNobles(attUnits);
+  const att = attackPower(fight, attSmithy, composition(defAll), attTech);
   // priesters: geloof geeft moed (tot +10%) en neemt de angst voor olifanten weg
-  const fA = faith(attUnits); const fD = faith(defAll);
+  const fA = faith(fight); const fD = faith(defAll);
   const A0 = att.total * (1 + PRIEST.auto * fA);
   const shares = { inf: 1, cav: 0, rng: 0 };
   if (A0 > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
   if (wall > 0 && td.wall) wall += td.wall; // kokende pek
   const tDef = towerDef * Math.max(0, 1 + td.towers + Math.min(0, ta.towers)); // torenkruisbogen / vuurpijlen
   // wat het belegeringstuig niet opheft, maakt de verdediging sterker en de aanval zwakker (zonder rammen: veel)
-  const wallEff = wallLeft(attUnits, wall, ta, td);
-  const wallPen = wallPenalty(attUnits, wallEff);
+  const wallEff = wallLeft(fight, wall, ta, td);
+  const wallPen = wallPenalty(fight, wallEff);
   const A = A0 * wallPen;
-  const attComp = composition(attUnits);
+  const attComp = composition(fight);
   let du = 0;
   for (const g of groups) du += unitDefense(g.units, shares, attComp, td);
   du *= 1 - ELITE.pierceK * att.pierce; // kogels door pantser (janitsaren)
@@ -175,6 +177,8 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     defLoss = D > 0 && A > 0 ? Math.pow(A / D, COMBAT.lossExponent) : 0;
   }
   const attLeft = survivors(attUnits, attLoss, attWins && wall > 0);
+  // de edelmannen stonden achteraan: na een overwinning komen ze allemaal mee, na een nederlaag sneuvelen ze allemaal
+  if (attLeft.noble != null) attLeft.noble = attWins ? attUnits.noble || 0 : 0;
   const groupsLeft = groups.map((g) => ({ key: g.key, units: survivors(g.units, defLoss) }));
 
   // De muur van de verliezer: wint de aanvaller, dan verliest ze levens (wallHit, % van een niveau: de bestorming + wat zijn
