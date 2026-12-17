@@ -1,7 +1,8 @@
 // Edelmannen, trouw en vazallen.
-// Elke stad heeft trouw (0-100, in towns.state.loy; ontbreekt = 100). Wint een aanvaller met levende edelmannen, dan daalt
-// de trouw: de eerste edelman op een stad met volle trouw doet LOYALTY.first (-50), elke volgende nobleHit(Adelshof van de
-// aanvaller) (-30, of -35 met Adelshof 3); daarna herstelt de trouw LOYALTY.unrestMs (12 u) niet (onrust, s.unrest).
+// Elke stad heeft trouw (0-100, in towns.state.loy; ontbreekt = 100). Wint een aanvaller met een edelman, dan daalt de trouw
+// één keer: op een stad met volle trouw LOYALTY.first (-50), anders nobleHit(Adelshof van de aanvaller) (-30, of -35 met
+// Adelshof 3); daarna herstelt de trouw LOYALTY.unrestMs (12 u) niet (onrust, s.unrest). Per aanval telt hooguit
+// LOYALTY.perAttack (1) edelman (sinds 17/12; /march weigert er meer): verder verlagen = een nieuwe aanval.
 // Wie de trouw op 0 brengt, maakt de stad zijn vazal (ook als anderen het meeste deden):
 //   - ze stuurt om de VASSAL.tributeMs een karavaan met schatting (VASSAL.tribute = de helft van haar productie) naar haar heer;
 //   - ze kan haar heer en diens clanleden niet aanvallen (en de heer haar niet);
@@ -10,7 +11,7 @@
 // Vrij komen: vanzelf na VASSAL.ms (3 dagen, `until`), eerder als een clanlid van de vazal de heer verslaat (liberateByAttack),
 // of als de heer of de vazal het spel verlaat. Daarna is de stad LOYALTY.shieldMs beschermd tegen edelmannen.
 // (Vazallen van 3/12/2026 zonder einddatum (until = 0) kregen er een via migratie 0018: since + 3 dagen.)
-import { LOYALTY, VASSAL, RES, nobleHit } from '../../public/shared/rules.js';
+import { LOYALTY, VASSAL, RES, nobleHit, loyaltyAfterNobles } from '../../public/shared/rules.js';
 import { rates, isVassal, loyalty, loyaltyRegen, bLevel } from '../../public/shared/sim.js';
 import { mutateTown, addReport, travelMs } from './game.js';
 import { hillPlayerGone } from './hill.js';
@@ -27,20 +28,19 @@ export function nobleBlock(s, t, lordCount) {
 
 // Pas de trouw aan na een gewonnen aanval (in de mutateTown van de verdediger). Geeft een samenvatting terug.
 // att = { playerId, name, townId, town, court } (court = niveau van het Adelshof van de aanvaller)
+// Hoeveel edelmannen er ook meekwamen (een leger dat vóór 17/12 vertrok), de trouw daalt één keer: één edelman per aanval.
 export function applyNobles(s, t, nobles, att, lordCount) {
   if (!nobles) return null;
   const why = nobleBlock(s, t, lordCount);
   const before = Math.floor(loyalty(s));
   if (why) return { nobles, before, after: before, blocked: why };
   const hit = nobleHit(att.court);
-  let v = loyalty(s);
-  let first = false;
-  for (let i = 0; i < nobles && v > 0; i++) {
-    if (v >= LOYALTY.max) { v -= LOYALTY.first; first = true; } else v -= hit;
-  }
-  const after = Math.max(0, v);
+  const v = loyalty(s);
+  const first = v >= LOYALTY.max;
+  const after = loyaltyAfterNobles(v, nobles, att.court);
   s.loy = after;
-  const out = { nobles, before, after: Math.floor(after), hit, first, conquered: after < 1 }; // (de trouw herstelde intussen een fractie)
+  // nobles = hoeveel er meekwamen, used = hoeveel er de trouw verlaagden (1); (de trouw herstelde intussen een fractie)
+  const out = { nobles, used: Math.min(nobles, LOYALTY.perAttack), before, after: Math.floor(after), hit, first, conquered: after < 1 };
   // onrust: de trouw herstelt LOYALTY.unrestMs niet (elke nieuwe edelman begint opnieuw)
   if (!out.conquered) out.unrest = s.unrest = Math.max(s.unrest || 0, t + LOYALTY.unrestMs);
   if (out.conquered) {

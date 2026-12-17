@@ -22,7 +22,7 @@ import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/bat
 import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
 import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow, relicIntel } from './hill.js';
-import { HILL, HILL_TECH, seasonRules } from '../../public/shared/rules.js';
+import { HILL, HILL_TECH, seasonRules, LOYALTY } from '../../public/shared/rules.js';
 import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget, catchUpBoost, catchUp } from './botbrain.js';
 
 export const BOT_MAX = 12;
@@ -496,7 +496,7 @@ async function military(db, world, bot, town, now, ctx) {
     }
     const best = pickWeighted(cands);
     if (best) {
-      if (best.conquer) send.noble = nob;
+      if (best.conquer) send.noble = Math.min(nob, LOYALTY.perAttack); // één edelman per aanval (de volgende komt met een nieuwe aanval)
       take(s, send);
       out.marches.push({ kind: 'attack', tkind: 'town', target: { id: best.t.id, x: best.t.x, y: best.t.y, team: best.t.team_id }, units: send, dur: best.dur });
       mem.hit[best.t.id] = now + (best.conquer ? 2 : 10) * H; // niet steeds dezelfde stad (behalve om ze te onderwerpen)
