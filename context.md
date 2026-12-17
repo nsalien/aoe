@@ -1746,7 +1746,8 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       minuten), `odd_ua` en `odd_log` (migratie `0027`: laatste 40 verzoeken, een GET hooguit 1×/min, acties altijd); zo'n verzoek
       telt geen speeltijd. `/admin/status` en `/admin.html` tonen per speler de speeltijd en
       een waarschuwing 'LET OP: … verzoeken niet uit een gewone browser'. Een autoclicker in een gewone browser valt hier niet onder.
-    - De speeltijd tot 15/12 (vanaf `world.play_from` 14/12 11:42) bleef staan, ook de opgeblazen uren. Test: `tests/stats.test.js`.
+    - De speeltijd tot 15/12 (vanaf `world.play_from` 14/12 11:42) bleef staan, ook de opgeblazen uren (op 17/12 voor dat ene account
+      rechtgezet, zie punt 138). Test: `tests/stats.test.js`.
 
 131. **Menscontrole tegen het script: enkel browsers, 'Speel je nog?' om de 30 minuten** (gevraagd 15/12: "Hij lijkt scores bij te
     houden om te weten wie aangevallen heeft en wie niet, wellicht om te weten wie leger heeft … Ik denk misschien om een sessie
@@ -1866,6 +1867,17 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Teksten: `UNITS.noble.desc`, Adelshof, stadspaneel, Vertrekken ('als je leger wint (verlies je, dan sneuvelt je edelman)'),
       wiki, hulp (Edelmannen en vazallen). Tests: `tests/nobles.test.js` (helpers, automatisch, live slagveld, echte routes met een
       verloren automatische slag en een nipt gewonnen verlaten live slag) en de priestertest in `tests/game.test.js`. Nieuwsartikel nr. 59.
+
+138. **Speeltijd van het script-account rechtgezet** (gevraagd 17/12: "Zet Zeels speeltijd terug naar een eerlijke waarde. Geen online
+    artikel" → **geen nieuwsartikel**; enkel een wijziging in de database, geen code).
+    - Het account uit punt 130 (`players.id = 12`) stond op 35 u 34 min, waarvan ±33 u 14 min geteld vóór de oplossing (live
+      15/12 21:26; `odd_n` = 369 minuten met het script, elke 2 min, tot 16/12 09:42, dus het script draaide al vanaf de oplossing).
+      Na de oplossing telde het spel eerlijk ±2 u 20 min.
+    - Schatting van de echte tijd vóór de oplossing uit eigen activiteit (chat, privéberichten, zelf bestuurde slagen; groepjes met
+      < 10 min ertussen), geijkt op de eerlijk getelde tijd erna: 24 groepjes ervoor, 15 erna → 3¾–5¼ u (zelfde tempo als erna: ±1¾ u,
+      maar het account was ervoor duidelijk actiever). Gekozen: 4 u 30 min. Dus 28 u 44 min (103 440 000 ms) afgetrokken van
+      `stats.play` (relatieve UPDATE, de tijd erna bleef staan): 35 u 35 min → 6 u 51 min. Terugdraaien: dezelfde waarde optellen.
+    - Andere spelers niet aangepast (ook bij hen telde vóór 15/12 een verborgen tabblad mee, zie punt 130).
 
 ## 8. Bekende beperkingen en ideeën
 
