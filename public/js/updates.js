@@ -13,6 +13,30 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 60,
+    at: '2026-12-17T19:00:00+01:00',
+    tag: 'Vazallen',
+    icon: 'crown',
+    title: 'Eén edelman per aanval',
+    intro: 'Rechtgezet: meer edelmannen in hetzelfde leger verlaagden de trouw meer dan één keer. Dat klopt niet. '
+      + 'Een aanval verlaagt de trouw nu weer <b>één keer</b>. Wil je de trouw verder verlagen, dan stuur je een <b>aparte aanval</b> met je volgende edelman.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'crown',
+        ul: [
+          'Je stuurt nog maar <b>één edelman per aanval</b> mee. In het venster <b>Vertrekken</b> kies je er hooguit één.',
+          'Wint je leger, dan daalt de trouw één keer: de eerste aanval op een stad met volle trouw <b>−50</b>, elke volgende <b>−30</b> '
+            + '(<b>−35</b> met een Adelshof op niveau 3).',
+          'Om een trouwe stad je <b>vazal</b> te maken, heb je dus <b>3 gewonnen aanvallen</b> met een edelman nodig (100 → 50 → 20 → 0). '
+            + 'Ze mogen vlak na elkaar aankomen, of later: na elke aanval herstelt de trouw 12 uur niet (onrust).',
+          'Je edelman blijft achter de linies: wint je leger, dan overleeft hij en kan hij opnieuw mee. Verliest je leger, dan sneuvelt hij.',
+          'Dit geldt ook voor de computerspelers. Een leger dat al onderweg was met meer edelmannen, verlaagt de trouw ook maar één keer; '
+            + 'de andere edelmannen keren gewoon mee terug.',
+        ],
+      },
+    ],
+  },
+  {
     id: 59,
     at: '2026-12-17T17:15:00+01:00',
     tag: 'Vazallen',
