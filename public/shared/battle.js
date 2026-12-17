@@ -148,7 +148,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   // edelmannen blijven achter de linies: enkel de rest van het leger vecht (zie withoutNobles in rules.js)
   const fight = withoutNobles(attUnits);
   const att = attackPower(fight, attSmithy, composition(defAll), attTech);
-  // priesters: geloof geeft moed (tot +10%) en neemt de angst voor olifanten weg
+  // priesters: geloof geeft moed (tot +15%) en neemt de angst voor olifanten weg
   const fA = faith(fight); const fD = faith(defAll);
   const A0 = att.total * (1 + PRIEST.auto * fA);
   const shares = { inf: 1, cav: 0, rng: 0 };

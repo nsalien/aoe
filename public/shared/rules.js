@@ -430,7 +430,8 @@ export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight
 // van een levende priester moed: ze verliezen minder moed (`moLoss`), slaan pas onder `rout` op de vlucht (normaal 30)
 // en krijgen hun moed sneller terug (`regen`). In een automatisch uitgerekende slag: `faith` = priesters × `per` / soldaten
 // (hooguit 1) geeft tot `auto` extra aanval of verdediging en neemt evenveel van de angst (olifanten) weg.
-export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 15, auto: 0.1 };
+// Sinds 17/12 per 30 soldaten en tot +15% (was 15 en +10%: spelers namen 1-5 priesters mee, ±+1,6% in de praktijk).
+export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 30, auto: 0.15 };
 
 // Troepen onderweg terugroepen (turnBack in game.js): deze soorten legers kunnen omkeren zolang ze niet aankwamen of vechten.
 export const RECALL_KINDS = ['attack', 'scout', 'support', 'intercept'];
