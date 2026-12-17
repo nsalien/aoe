@@ -3675,9 +3675,11 @@ import { PRIEST, faith, UNITS as UP } from '../public/shared/rules.js';
 
 test('priester: geloof in de automatische slag (aanval, verdediging, angst) en trainen in de kathedraal', () => {
   assert.equal(faith({ sword: 30 }), 0);
-  assert.equal(faith({ sword: 30, priest: 1 }), 0.5);
-  assert.equal(faith({ sword: 30, priest: 5 }), 1, 'hooguit volle steun');
-  assert.equal(faith({ sword: 30, noble: 3, priest: 1 }), 0.5, 'edelmannen vechten niet: tellen niet mee');
+  assert.equal(PRIEST.per, 30); assert.equal(PRIEST.auto, 0.15);
+  assert.equal(faith({ sword: 60, priest: 1 }), 0.5);
+  assert.equal(faith({ sword: 30, priest: 1 }), 1);
+  assert.equal(faith({ sword: 60, priest: 5 }), 1, 'hooguit volle steun');
+  assert.equal(faith({ sword: 30, noble: 3, priest: 1 }), 1, 'edelmannen vechten niet: tellen niet mee');
   assert.equal(faith({ priest: 3 }), 0, 'zonder soldaten geen steun');
   const g = (u) => [{ key: 'home', units: u }];
   const a0 = rbP({ attUnits: { sword: 30 }, groups: g({ spear: 20 }) });
