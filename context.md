@@ -94,7 +94,10 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
   priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
   tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
-  Een gewonnen aanval met levende edelmannen (`applyNobles` in `functions/lib/vassal.js`): de eerste op een stad met volle trouw
+  Sinds 17/12 (§7 punt 137): één priester per **30** soldaten geeft tot **+15%** (was 15 en +10%); edelmannen tellen niet als soldaat.
+  **Edelmannen blijven achter de linies** (sinds 17/12, punt 137): ze vechten niet mee (niet in de kracht, niet op het slagveld),
+  wint het leger dan leven ze allemaal, verliest het dan sneuvelen ze allemaal.
+  Een gewonnen aanval met edelmannen (`applyNobles` in `functions/lib/vassal.js`): de eerste op een stad met volle trouw
   −50, elke volgende −30/−35. Wie de trouw op 0 brengt (ook als anderen het meeste deden), maakt de stad zijn **vazal** (tabel
   `vassals` + `s.vas`, **3 dagen**, `VASSAL.ms`, punt 86): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
   zijn heer en diens clanleden niet aan (de heer hem ook niet; helpen mag), de heer krijgt 20% van de punten van de vazal, een
@@ -1843,7 +1846,24 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       edelmannen mee met de verliezen (1 overleeft vanaf 1,6× sterker, 2 vanaf 2,5×, 3 vanaf 3,3×); van 95 aanvallen speler tegen speler
       werden er 22 gewonnen, maar 6 met ≥ 3,3×. Samen 12 edelmannen gesneuveld (7 in een gewonnen aanval). Schatting van een bot-vazal:
       68.000–91.000 in 3 dagen. Priesters: 1-5 per leger van 150-400 → mediaan +1,6% in de automatische slag (max. 8%); 61 van 760 slagen
-      (8%) waren live. Voorgesteld (nog niet gebouwd): edelmannen achteraan in een gewonnen slag, priesters sterker in de automatische slag.
+      (8%) waren live. Daarna gebouwd: punt 137.
+
+137. **Edelmannen achter de linies, sterkere priesters** (gevraagd 17/12, na punt 136: "Edelmannen blijven achteraan. Pas als de slag
+    gewonnen is, komt de edelman de trouw verlagen. Wordt de slag verloren, dan gaat de edelman wel dood. Maak priesters sterker in
+    automatische veldslag").
+    - Edelmannen: `withoutNobles`/`noblesAfter` (rules.js). `resolveBattle` rekent kracht, geloof, muur en samenstelling met het leger
+      zonder edelmannen en zet daarna `attLeft.noble` = alle (gewonnen) of 0 (verloren); dus ook open veldslag, kamp en heuvelstad.
+      `createBattle` zet de edelmannen van de aanvaller niet op het slagveld (ook niet in een replay of vriendschappelijke slag);
+      `fieldResult` (game.js) en `finishFriendly` zetten ze terug met `noblesAfter`. Enkel edelmannen sturen = altijd verloren (A = 0;
+      live: niemand op het slagveld); het venster Vertrekken waarschuwt daarvoor. Een edelman thuis verdedigt gewoon mee.
+      Gevolg op de echte cijfers (punt 136): elke gewonnen aanval verlaagt nu de trouw (was 12 van de 20); in één keer vazal met
+      3 edelmannen bij elke overwinning op een trouwe stad (was 6 van de 20, vanaf 3,3×). Bots met edelmannen (sterke bots) profiteren mee.
+    - Priesters: `PRIEST.per` 15 → 30, `auto` 0,1 → 0,15; `faith` telt edelmannen niet als soldaat. Met de priesters die spelers nu
+      meenemen: mediaan ±+5% in plaats van +1,6%. Live slag ongewijzigd.
+    - `CAL.v` 2 → 3 (replays van vóór de wijziging met edelmannen hebben minder figuren aan de kant van de aanvaller).
+    - Teksten: `UNITS.noble.desc`, Adelshof, stadspaneel, Vertrekken ('als je leger wint (verlies je, dan sneuvelt je edelman)'),
+      wiki, hulp (Edelmannen en vazallen). Tests: `tests/nobles.test.js` (helpers, automatisch, live slagveld, echte routes met een
+      verloren automatische slag en een nipt gewonnen verlaten live slag) en de priestertest in `tests/game.test.js`. Nieuwsartikel nr. 59.
 
 ## 8. Bekende beperkingen en ideeën
 
