@@ -177,7 +177,7 @@ export async function botTick(db, world, now) {
     }
   }
   const row = await db.prepare(
-    'SELECT p.id, p.name, p.team_id, p.created_at, p.bot_next, t.id AS tid FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 1 AND p.bot_next <= ? ORDER BY p.bot_next LIMIT 1',
+    'SELECT p.id, p.name, p.team_id, p.created_at, p.peace_until, p.bot_next, t.id AS tid FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 1 AND p.bot_next <= ? ORDER BY p.bot_next LIMIT 1',
   ).bind(now).first();
   if (!row) return null;
   const lock = await db.prepare('UPDATE players SET bot_next = ? WHERE id = ? AND bot_next = ?').bind(now + 45000, row.id, row.bot_next).run();
@@ -190,7 +190,7 @@ export async function botTick(db, world, now) {
   const speed = world.speed || 1;
   const L = botLevel(world.bot_level);
   const T = now;
-  const pe = peaceEnd(world, row.created_at);
+  const pe = peaceEnd(world, row);
   const did = [];
   // sterkte (zwak, gemiddeld of sterk) en doelscore t.o.v. de echte spelers
   if (!BOT_TIERS[mem.tier]) mem.tier = tierOf((await db.prepare('SELECT COUNT(*) AS c FROM players WHERE bot = 1 AND id < ?').bind(row.id).first()).c);
@@ -407,7 +407,7 @@ async function military(db, world, bot, town, now, ctx) {
   // Ook hier weet hij niet wat er in de stad staat: wie genoeg leger heeft, doet mee.
   if (clan && clan.wave && Array.isArray(clan.waves) && clan.waves.length && now < clan.until && clan.t !== myLord
     && !clan.waves.some((w) => w.p === bot.id)) {
-    const tr = await db.prepare('SELECT t.id, t.x, t.y, t.state, p.created_at, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
+    const tr = await db.prepare('SELECT t.id, t.x, t.y, t.state, p.created_at, p.peace_until, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
       .bind(clan.t).first();
     if (tr && tr.team_id !== bot.team_id && !(lordTeam && tr.team_id === lordTeam)) {
       const ts = JSON.parse(tr.state);
@@ -416,7 +416,7 @@ async function military(db, world, bot, town, now, ctx) {
       const at = Math.max(now + travelMs(world, home, tr, slowestSpeed(send, s.tech)), last + BOT_WAR.step * H);
       const ratio = seenScore(ts) / Math.max(1, myScore);
       const own = isVassal(ts, now) && ts.vas.lord === bot.id;
-      if (!own && at <= clan.waves[0].at + BOT_WAR.late * H && !peaceBlock(world, bot.created_at, tr.created_at, now, at)
+      if (!own && at <= clan.waves[0].at + BOT_WAR.late * H && !peaceBlock(world, bot, tr, now, at)
         && ratio <= BOT_WAR.waveMax) {
         const nv = JSON.stringify({ ...clan, waves: [...clan.waves, { p: bot.id, at, u: send }] });
         const u = await db.prepare('UPDATE config SET v = ? WHERE k = ? AND v = ?').bind(nv, clanKey, cr.v).run();
@@ -447,7 +447,7 @@ async function military(db, world, bot, town, now, ctx) {
     // steden die net door een bot aangevallen werden, laten alle bots even met rust
     const prey = new Map((await db.prepare("SELECT k, v FROM config WHERE k LIKE 'prey:%'").all()).results.map((r) => [Number(r.k.slice(5)), Number(r.v)]));
     const rows = (await db.prepare(
-      'SELECT t.id, t.x, t.y, t.state, p.created_at, p.team_id, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id != ?',
+      'SELECT t.id, t.x, t.y, t.state, p.created_at, p.peace_until, p.team_id, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id != ?',
     ).bind(bot.team_id).all()).results;
     // de legers van de andere bots in de clan (voor een gezamenlijke aanval in golven)
     const mateList = (await db.prepare('SELECT t.x, t.y, t.state FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ? AND p.bot = 1 AND t.id != ?')
@@ -473,7 +473,7 @@ async function military(db, world, bot, town, now, ctx) {
       if (now < (mem.hit[t.id] || 0)) continue;
       if (now < (prey.get(t.id) || 0)) continue;
       const dur = travelMs(world, home, t, slowestSpeed(send, s.tech));
-      if (peaceBlock(world, bot.created_at, t.created_at, now, now + dur)) continue;
+      if (peaceBlock(world, bot, t, now, now + dur)) continue;
       const ts = JSON.parse(t.state);
       ensureTerritory(ts, t.id);
       if (isVassal(ts, now) && ts.vas.lord === bot.id) continue; // zijn eigen vazal

@@ -1722,7 +1722,7 @@ export function worldPanelHtml(app, sel) {
     const mine = now < d.me.peaceEnd;
     const theirs = now < (t.peaceEnd || 0);
     if (mine) html += `<p class="req">${icon('dove')} Je hebt nog vrede (nog ${timer(d.me.peaceEnd)}): tot dan kan je geen spelers aanvallen, en zij jou niet.</p>`;
-    else if (theirs) html += `<p class="req">${icon('dove')} ${esc(t.player)} is net begonnen en heeft nog vrede (nog ${timer(t.peaceEnd)}, tot ${clockTime(t.peaceEnd - (app.offset || 0))}). Je leger mag pas daarna aankomen.</p>`;
+    else if (theirs) html += `<p class="req">${icon('dove')} ${esc(t.player)} heeft nog vrede (nog ${timer(t.peaceEnd)}, tot ${clockTime(t.peaceEnd - (app.offset || 0))}). Je leger mag pas daarna aankomen.</p>`;
     // als vazal val je ook de clanleden van je heer niet aan
     const lordTown = app.live && vasOn(app.live.vas, now) && app.map ? app.map.towns.find((x) => x.id === app.live.vas.ltown) : null;
     const lordClan = !!(lordTown && lordTown.teamId && lordTown.teamId === t.teamId);

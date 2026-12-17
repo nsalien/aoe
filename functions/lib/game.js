@@ -28,8 +28,12 @@ export function worldTimes(w) {
   return { startAt: w.start_at, peaceMs: w.prep_ms };
 }
 
-// einde van de vrede van een speler (aangemeld vóór de start: vanaf de start van het seizoen)
-export const peaceEnd = (w, playerCreatedAt) => Math.max(playerCreatedAt || 0, w.start_at) + w.prep_ms;
+// einde van de vrede van een speler (aangemeld vóór de start: vanaf de start van het seizoen). p = de rij uit players
+// (created_at, peace_until: extra vrede die de beheerder gaf) of enkel created_at.
+export const peaceEnd = (w, p) => {
+  const row = typeof p === 'object' && p ? p : { created_at: p };
+  return Math.max(Math.max(row.created_at || 0, w.start_at) + w.prep_ms, row.peace_until || 0);
+};
 
 export const fmtLeft = (ms) => {
   const m = Math.max(1, Math.ceil(ms / 60000));
@@ -38,14 +42,16 @@ export const fmtLeft = (ms) => {
 
 // Een aanval of verkenning op een speler mag pas aankomen als de vrede van beide spelers voorbij is.
 // Geeft de foutmelding terug, of null als het mag.
-export function peaceBlock(w, attackerCreatedAt, targetCreatedAt, now, arriveAt) {
-  const mine = peaceEnd(w, attackerCreatedAt);
-  const theirs = peaceEnd(w, targetCreatedAt);
+// attacker/target: de rij uit players (zie peaceEnd) of enkel created_at.
+export function peaceBlock(w, attacker, target, now, arriveAt) {
+  const mine = peaceEnd(w, attacker);
+  const theirs = peaceEnd(w, target);
   if (arriveAt >= Math.max(mine, theirs)) return null;
   if (arriveAt < mine) {
     return `Je hebt nog vrede (nog ${fmtLeft(mine - now)}): tot dan kan je geen spelers aanvallen. Rovers mag je altijd aanvallen!`;
   }
-  return `Die speler is net begonnen en heeft nog vrede (nog ${fmtLeft(theirs - now)}). Je leger zou te vroeg aankomen.`;
+  const extra = theirs > peaceEnd(w, typeof target === 'object' && target ? target.created_at : target);
+  return `Die speler ${extra ? 'heeft' : 'is net begonnen en heeft'} nog vrede (nog ${fmtLeft(theirs - now)}). Je leger zou te vroeg aankomen.`;
 }
 
 // 'lobby' voor de start, daarna 'war' (zonder einde)
