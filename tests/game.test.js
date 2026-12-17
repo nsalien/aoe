@@ -1783,19 +1783,27 @@ test('edelman: in het Adelshof, één tegelijk, 2 op niveau 1 en 3 vanaf niveau 
   assert.equal(loyaltyRegen(m), LOYALTY.regen + 3 * BLD.cathedral.loyalty + 4 * BLD.monument.loyalty);
 });
 
-test('edelmannen: de eerste op een trouwe stad -50, daarna -30 (-35 met Adelshof 3)', () => {
+test('edelmannen: één per aanval; de eerste aanval op een trouwe stad -50, daarna -30 (-35 met Adelshof 3)', () => {
   const att = (court) => ({ playerId: 7, name: 'Anna', townId: 70, town: 'Annastad', score: 100, court });
   const hit = (loy, nobles, court) => { const s = bigTown(5); if (loy < 100) s.loy = loy; const r = applyNobles(s, 0, nobles, att(court), 0); return { r, s }; };
   assert.deepEqual([LOYALTY.first, ...LOYALTY.hit], [50, 30, 30, 35]);
+  assert.equal(LOYALTY.perAttack, 1);
   assert.deepEqual(BLD.court.nobles, [2, 3, 3]);
   let { r, s } = hit(100, 1, 1);
-  assert.equal(r.after, 50); assert.ok(r.first && !r.conquered && s.loy === 50);
-  ({ r } = hit(100, 2, 1)); assert.equal(r.after, 20, 'Adelshof 1: 2 edelmannen = -80');
-  ({ r } = hit(100, 2, 3)); assert.equal(r.after, 15, 'Adelshof 3: -50 en -35');
-  ({ r, s } = hit(100, 3, 2)); assert.ok(r.conquered && s.vas.lord === 7 && s.vas.until === VASSAL.ms && s.loy === 0, 'Adelshof 2: 3 edelmannen = in één keer vazal (3 dagen)');
+  assert.equal(r.after, 50); assert.ok(r.first && !r.conquered && s.loy === 50 && r.used === 1);
+  // meer edelmannen in hetzelfde leger (een leger van vóór de regel) tellen niet: de trouw daalt één keer
+  ({ r } = hit(100, 2, 1)); assert.equal(r.after, 50, 'Adelshof 1: 2 edelmannen in één aanval = nog altijd -50');
+  assert.equal(r.nobles, 2); assert.equal(r.used, 1);
+  ({ r, s } = hit(100, 3, 2)); assert.ok(!r.conquered && r.after === 50 && !s.vas, 'Adelshof 2: 3 edelmannen in één aanval = geen vazal');
   ({ r } = hit(99, 1, 1)); assert.equal(r.after, 69); assert.ok(!r.first, 'geen -50 als de trouw niet vol is');
-  ({ r } = hit(99, 3, 2)); assert.equal(r.after, 9, 'niet vol: 3 x 30');
-  ({ r } = hit(99, 3, 3)); assert.ok(r.conquered, 'niet vol, Adelshof 3: 3 x 35');
+  ({ r } = hit(99, 3, 2)); assert.equal(r.after, 69, 'niet vol: één keer -30');
+  ({ r } = hit(50, 1, 3)); assert.equal(r.after, 15, 'Adelshof 3: -35');
+  ({ r, s } = hit(20, 1, 1)); assert.ok(r.conquered && s.vas.lord === 7 && s.vas.until === VASSAL.ms && s.loy === 0, 'tot 0 = vazal (3 dagen)');
+  // drie aparte aanvallen op een trouwe stad: 100 → 50 → 20 → 0
+  s = bigTown(5);
+  const steps = [1, 2, 3].map(() => applyNobles(s, 0, 1, att(1), 0));
+  assert.deepEqual(steps.map((x) => x.after), [50, 20, 0]);
+  assert.ok(steps[2].conquered && s.vas.lord === 7);
 });
 
 import { publicSummary } from '../public/shared/sim.js';
@@ -1827,7 +1835,8 @@ test('onrust: na een edelman herstelt de trouw 12 uur niet, een nieuwe edelman b
   assert.ok(Math.abs(loyOf(s2) - (20 + loyaltyRegen(s2))) < 1e-6);
   // onderworpen: geen onrust (een vazal herstelt sowieso niet)
   const s3 = bigTown(5);
-  const r3 = applyNobles(s3, 0, 3, { ...att, court: 2 }, 0);
+  s3.loy = 20;
+  const r3 = applyNobles(s3, 0, 1, { ...att, court: 2 }, 0);
   assert.ok(r3.conquered && !r3.unrest && s3.unrest === undefined);
   // de kaart ziet het ook
   assert.equal(publicSummary(s2).unrest, 0, 'voorbij = 0');
@@ -1869,14 +1878,22 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
     const land = async () => { sql("UPDATE marches SET arrive_at = ? WHERE status IN ('out', 'back')", clock - 1); sql("UPDATE players SET last_seen = 0 WHERE name != 'Dirk'"); clock += 1000; await call('GET', '/state', null, D); };
     const attack = async (units, cookie = A, target = bert) => call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: target, units }, cookie);
 
-    // 1. Eva (Adelshof 1) met 2 edelmannen: de eerste -50 (volle trouw), de tweede -30 → 20
+    // 1. Eva (Adelshof 1): 2 edelmannen in één aanval mag niet (één per aanval); twee aparte aanvallen: -50 (volle trouw), dan -30 → 20
     clock += 120000; // niemand meer online: automatische slag
-    assert.equal((await attack({ knight: 100, noble: 2 }, E)).status, 200);
+    assert.match((await attack({ knight: 100, noble: 2 }, E)).data.error, /één edelman per aanval/);
+    assert.equal((await attack({ knight: 100, noble: 1 }, E)).status, 200);
+    await land();
+    assert.equal(JSON.parse(town('Bert').state).loy, 50);
+    let rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Eva').pid).data);
+    assert.equal(rep.noble.after, 50);
+    assert.ok(rep.noble.first, 'de eerste edelman deed -50');
+    await land(); // terug naar huis
+    assert.equal(JSON.parse(town('Eva').state).units.noble, 2, 'de edelman overleefde de overwinning en is weer thuis');
+    assert.equal((await attack({ knight: 100, noble: 1 }, E)).status, 200);
     await land();
     assert.equal(JSON.parse(town('Bert').state).loy, 20);
-    let rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Eva').pid).data);
-    assert.equal(rep.noble.after, 20);
-    assert.ok(rep.noble.first, 'de eerste edelman deed -50');
+    rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Eva').pid).data);
+    assert.ok(!rep.noble.first && rep.noble.before === 50 && rep.noble.after === 20, 'de tweede aanval: -30');
     assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0);
     await land(); // terug naar huis
     // 2. Anna komt als laatste met één edelman (-35): zij brengt de trouw op 0, dus Bert wordt háár vazal
@@ -1929,17 +1946,23 @@ test('vazallen: wie de trouw op 0 brengt, wint; schatting, geen aanvallen op de 
     await land();
     // 7. beschermd: edelmannen doen niets
     put('Anna', (s) => { s.units = { knight: 400, noble: 3 }; });
-    assert.equal((await attack({ knight: 200, noble: 3 })).status, 200);
+    assert.equal((await attack({ knight: 200, noble: 1 })).status, 200);
     await land();
     rep = JSON.parse(get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC", town('Anna').pid).data);
     assert.match(rep.noble.blocked, /bevrijd/);
     assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 0);
     await land();
-    // 8. na de bescherming (trouw is weer vol): 3 edelmannen in één aanval = meteen vazal
+    // 8. na de bescherming (trouw is weer vol): 3 edelmannen in één aanval mag niet; 3 aparte aanvallen die samen aankomen
+    //    (Adelshof 3: -50, -35, -35) = vazal
     clock += LOYALTY.shieldMs + 1000;
-    assert.equal((await attack({ knight: 200, noble: 3 })).status, 200);
+    assert.equal((await attack({ knight: 200, noble: 3 })).status, 400);
+    for (let i = 0; i < 3; i++) assert.equal((await attack({ knight: 100, noble: 1 })).status, 200);
     await land();
+    await call('GET', '/state', null, D); // (hooguit zoveel aankomsten per verzoek)
+    assert.equal(JSON.parse(town('Bert').state).loy, 0);
     assert.equal(get('SELECT COUNT(*) AS c FROM vassals').c, 1);
+    const last3 = get("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack' ORDER BY id DESC LIMIT 3", town('Anna').pid);
+    assert.ok(JSON.parse(last3.data).noble.conquered, 'de derde aanval maakte Bert vazal');
     // 9. na 3 dagen vanzelf vrij (met een rapport en de gewone bescherming)
     clock += VASSAL.ms + 1000;
     for (let i = 0; i < 3; i++) await call('GET', '/state', null, D);
@@ -2152,7 +2175,7 @@ test('eenmalig: Brabantse Wacht (Hertog Jan) alsnog vazal van MyHeroic', async (
   }
 });
 
-test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelfde regels als de server)', async () => {
+test('verzendvenster: met een edelman zie je vooraf of hij de trouw verlaagt (zelfde regels als de server)', async () => {
   const { nobleWhy, sendSummaryHtml } = await import('../public/js/ui.js');
   const live = bigTown(5);
   live.buildings.push({ id: 90, type: 'court', x: 6, y: 6, level: 1 });
@@ -2164,16 +2187,27 @@ test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelf
   const app = { now: () => now, live, map: { towns: [t] }, data: { town: { id: 1, x: 0, y: 0 }, me: { peaceEnd: 0 }, world: { speed: 1 }, vassals: [] } };
   assert.equal(nobleWhy(app, t), null);
   const sum = (units) => sendSummaryHtml(app, live, { kind: 'town', id: 2, x: 5, y: 5 }, 'attack', units, {});
-  assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/);
-  assert.match(sum({ noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/, 'ook met enkel de edelmannen');
-  assert.match(sum({ noble: 2 }), /Edelmannen vechten niet mee: stuur ook soldaten/, 'enkel edelmannen: waarschuwing');
-  assert.doesNotMatch(sum({ knight: 300, noble: 2 }), /vechten niet mee/);
+  // twee edelmannen in één aanval: waarschuwing (de server weigert), en de trouw daalt maar één keer
+  assert.match(sum({ knight: 300, noble: 2 }), /Eén edelman per aanval/);
+  assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>50<\/b>/);
+  assert.doesNotMatch(sum({ knight: 300, noble: 1 }), /Eén edelman per aanval/);
+  assert.match(sum({ noble: 1 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>50<\/b>/, 'ook met enkel de edelman');
+  assert.match(sum({ noble: 1 }), /Edelmannen vechten niet mee: stuur ook soldaten/, 'enkel een edelman: waarschuwing');
+  assert.doesNotMatch(sum({ knight: 300, noble: 1 }), /vechten niet mee/);
+  // in het venster Vertrekken kan je hooguit één edelman kiezen
+  const { sendHtml } = await import('../public/js/ui.js');
+  const win = (kind) => sendHtml({ ...app, data: { ...app.data, team: { color: '#c33' } } }, live, { kind: 'town', id: 2, x: 5, y: 5, name: 'Brabantse Wacht' }, kind);
+  live.units = { knight: 300, noble: 2 };
+  assert.match(win('attack'), /max="1" value="0" data-send-unit="noble">\s*<button class="btn small" data-action="sendall" data-unit="noble" data-n="1">één<\/button>/);
+  assert.match(win('support'), /max="2" value="0" data-send-unit="noble"/, 'als versterking mogen ze samen mee');
   live.units = { knight: 300, noble: 1 };
   assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je leger wint \(verlies je, dan sneuvelt je edelman\); daarna 12 uur geen herstel/);
   assert.doesNotMatch(sum({ noble: 1 }), /kleiner/);
   assert.doesNotMatch(sum({ knight: 300 }), /edelm/i, 'zonder edelman geen uitleg');
   t.loyalty = 40;
-  assert.match(sum({ knight: 300, noble: 2 }), /40<\/b> → <b>0<\/b> = je vazal/);
+  assert.match(sum({ knight: 300, noble: 1 }), /40<\/b> → <b>10<\/b>/);
+  t.loyalty = 20;
+  assert.match(sum({ knight: 300, noble: 1 }), /20<\/b> → <b>0<\/b> = je vazal/);
   t.shield = now + 1000;
   assert.match(sum({ knight: 300, noble: 1 }), /net bevrijd/);
   t.shield = 0; t.vassal = { lord: 9, lname: 'Eva', until: now + 1000 };

@@ -32,7 +32,7 @@ import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../
 import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
-  seasonRules, SEASON_V,
+  seasonRules, SEASON_V, LOYALTY,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -689,6 +689,10 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
     if (kind === 'scout' && Object.keys(units).some((k) => k !== 'scout')) throw new GameError('Op verkenning stuur je enkel verkenners.');
   }
   if (units.noble && kind !== 'attack' && kind !== 'support') throw new GameError('Een edelman gaat enkel mee met een aanval of als versterking.');
+  // één edelman per aanval: de trouw nog eens verlagen kan enkel met een nieuwe aanval (applyNobles telt er ook maar één)
+  if (kind === 'attack' && units.noble > LOYALTY.perAttack) {
+    throw new GameError('Stuur maar één edelman per aanval: elke aanval verlaagt de trouw één keer. Wil je de trouw verder verlagen, stuur dan een aparte aanval met je volgende edelman.');
+  }
   const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units, homeTech);
   const dur = travelMs(world, home, target, speed);
   if ((kind === 'attack' || kind === 'scout') && tkind === 'town') {

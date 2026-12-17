@@ -205,7 +205,7 @@ export const UNITS = {
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 4000, wood: 3000, stone: 2000, gold: 5000 },
     time: 4 * 3600, atk: 8, def: { inf: 20, cav: 20, rng: 20 }, speed: 6, carry: 0, pop: 5, noble: true,
-    desc: 'Blijft achter de linies en vecht niet mee. Wint je leger, dan komt hij de stad in en daalt de trouw: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal. Verliest je leger, dan sneuvelt hij.',
+    desc: 'Blijft achter de linies en vecht niet mee. Wint je leger, dan komt hij de stad in en daalt de trouw: de eerste aanval met een edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Eén edelman per aanval: om de trouw verder te verlagen, stuur je een nieuwe aanval. Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal. Verliest je leger, dan sneuvelt hij.',
   },
 };
 
@@ -692,11 +692,17 @@ export const LOYALTY = {
   max: 100, regen: 2, // trouw per uur (bij snelheid 1)
   first: 50, // de eerste edelman op een stad met volle trouw zorgt voor extra veel onrust
   hit: [30, 30, 35], // elke volgende edelman, volgens het niveau van het Adelshof van de aanvaller (1, 2, 3)
+  perAttack: 1, // zoveel edelmannen mogen mee met één aanval (en tellen): de trouw verder verlagen = een nieuwe aanval
   shieldMs: 24 * 3600000, // na een bevrijding: zo lang geen edelmannen tegen die stad
   unrestMs: 12 * 3600000, // onrust: na elke edelman die de trouw verlaagt, herstelt ze zo lang niet (echte tijd, s.unrest)
 };
 // trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)
 export const nobleHit = (court) => LOYALTY.hit[Math.max(1, Math.min(LOYALTY.hit.length, court || 1)) - 1];
+// trouw na een gewonnen aanval met n edelmannen: hooguit LOYALTY.perAttack telt (de eerste op volle trouw −50, anders nobleHit)
+export function loyaltyAfterNobles(v, n, court) {
+  for (let i = 0; i < Math.min(n, LOYALTY.perAttack) && v > 0; i++) v -= v >= LOYALTY.max ? LOYALTY.first : nobleHit(court);
+  return Math.max(0, v);
+}
 // Een vazal komt vanzelf vrij na VASSAL.ms (3 dagen, echte tijd), of eerder als een clanlid hem bevrijdt door de heer te
 // verslaan. Vrijkopen kan niet.
 export const VASSAL = {

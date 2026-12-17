@@ -86,7 +86,7 @@ test('live slag: de edelmannen van de aanvaller staan niet op het slagveld, die 
   assert.equal(st2.units.filter((u) => u.s === 0).length, 0);
 });
 
-test('echte routes: nipt gewonnen = alle edelmannen leven en verlagen de trouw (ook in een live slag); verloren = dood', async () => {
+test('echte routes: nipt gewonnen = de edelman leeft en verlaagt de trouw (ook in een live slag); verloren = dood; één per aanval', async () => {
   const db = await memoryD1();
   const env = { DB: db, ADMIN_KEY: 'k' };
   const realNow = Date.now;
@@ -127,10 +127,12 @@ test('echte routes: nipt gewonnen = alle edelmannen leven en verlagen de trouw (
     await land();
     assert.equal(JSON.parse(town('Anna').state).units.noble, 2, 'Anna heeft er nog 2');
 
-    // 2. live slag (Anna bestuurt zelf, verlaat de slag), nipt gewonnen: beide edelmannen leven → 100 - 50 - 30 = 20
+    // 2. live slag (Anna bestuurt zelf, verlaat de slag), nipt gewonnen: de edelman leeft → 100 - 50 = 50
+    //    (één edelman per aanval: twee in hetzelfde leger weigert de server)
     put('Bert', (s) => { s.units = { spear: 50 }; });
     put('Anna', (s) => { s.units = { sword: 200, noble: 2 }; });
-    assert.equal((await attack({ sword: 40, noble: 2 })).status, 200);
+    assert.equal((await attack({ sword: 40, noble: 2 })).status, 400);
+    assert.equal((await attack({ sword: 40, noble: 1 })).status, 200);
     sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", clock - 600000, clock - 1);
     sql("UPDATE players SET last_seen = ? WHERE name = 'Anna'", clock);
     sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
@@ -149,11 +151,11 @@ test('echte routes: nipt gewonnen = alle edelmannen leven en verlagen de trouw (
     assert.equal(rep.live, true);
     assert.equal(rep.attWins, true, JSON.stringify(rep.attLost));
     assert.ok(rep.attLost.sword > 10, `nipt gewonnen: ${rep.attLost.sword} zwaardvechters verloren`);
-    assert.equal(rep.attLost.noble, 0, 'de edelmannen stonden achteraan');
-    assert.equal(rep.noble.nobles, 2);
-    assert.equal(JSON.parse(town('Bert').state).loy, 100 - LOYALTY.first - 30);
+    assert.equal(rep.attLost.noble, 0, 'de edelman stond achteraan');
+    assert.equal(rep.noble.nobles, 1);
+    assert.equal(JSON.parse(town('Bert').state).loy, 100 - LOYALTY.first);
     const back = get("SELECT units FROM marches WHERE player_id = ? AND status = 'back'", town('Anna').pid);
-    assert.equal(JSON.parse(back.units).noble, 2, 'ze keren mee naar huis');
+    assert.equal(JSON.parse(back.units).noble, 1, 'hij keert mee naar huis');
   } finally {
     Date.now = realNow;
   }
