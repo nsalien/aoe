@@ -13,6 +13,40 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 59,
+    at: '2026-12-17T17:15:00+01:00',
+    tag: 'Vazallen',
+    icon: 'crown',
+    title: 'Edelmannen blijven achter de linies, priesters geven meer moed',
+    intro: 'Een edelman vecht niet meer mee: hij wacht achteraan tot de slag beslist is. <b>Win je</b>, dan komen al je edelmannen '
+      + 'de stad in en daalt de trouw. <b>Verlies je</b>, dan sneuvelen ze. En priesters helpen je leger nu veel meer, ook als je de slag '
+      + 'niet zelf bestuurt.',
+    body: [
+      {
+        h: 'Edelmannen: winnen is genoeg', icon: 'crown',
+        ul: [
+          'Vroeger sneuvelden edelmannen mee met de rest van je leger, ook als je de slag nipt won. Daardoor lukte het bijna nooit '
+            + 'om een speler vazal te maken.',
+          'Nu blijven ze <b>achter de linies</b>. Wint je leger, ook al is het nipt, dan leven <b>al</b> je edelmannen en verlaagt elke edelman de trouw. '
+            + 'Met 3 edelmannen is een trouwe stad zo in één gewonnen aanval je <b>vazal</b>.',
+          'Verliest je leger, dan sneuvelen al je edelmannen.',
+          'Edelmannen vechten zelf niet: stuur je enkel edelmannen, dan verlies je altijd. Het venster <b>Vertrekken</b> waarschuwt je daarvoor.',
+          'In een slag die je zelf bestuurt, staan je edelmannen niet op het slagveld. Ze komen pas na de overwinning.',
+          'Let op: dit geldt ook voor de computerspelers. Een sterk leger thuis, muren en torens blijven de beste bescherming.',
+        ],
+      },
+      {
+        h: 'Priesters: meer moed in de automatische slag', icon: 'swords',
+        ul: [
+          'Eén priester geeft nu steun aan <b>30</b> soldaten (was 15), en volle steun is <b>+15%</b> kracht (was +10%).',
+          'Een leger van 300 soldaten heeft dus 10 priesters nodig voor de volle steun. Met 3 à 5 priesters krijg je al +5 à 7%.',
+          'Genoeg priesters nemen ook de angst voor olifanten weg, zoals vroeger.',
+          'In een slag die je <b>zelf bestuurt</b> verandert er niets: soldaten bij een priester verliezen minder moed en vluchten later.',
+        ],
+      },
+    ],
+  },
+  {
     id: 58,
     at: '2026-12-17T16:45:00+01:00',
     tag: 'Vazallen',
