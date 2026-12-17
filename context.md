@@ -193,6 +193,8 @@ Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast
 - **Vrede** (`peaceEnd`/`peaceBlock` in `functions/lib/game.js`): een aanval of verkenning op een speler mag pas
   **aankomen** als de vrede van beide spelers voorbij is (vertrekken mag al eerder). `/state` geeft `me.peaceEnd`,
   `/map` per stad `peaceEnd`; de balk bovenaan toont "Vrede · nog …", op de kaart staat "· vrede" bij de stad.
+  **Extra vrede voor één speler**: `players.peace_until` (ms; 0 = enkel de gewone vrede), `peaceEnd` neemt het maximum.
+  Zetten gaat met een nieuwe migratie (zie `0029_peace_until.sql`: Matthy777 kreeg op 17/12 zo 7 dagen extra, zonder nieuwsartikel).
 - Tik je een stad of kamp aan, dan zie je **"Onderweg hierheen"**: elke mars ernaartoe met klokuur en aftelling.
 - **Wat er gebeurt als een aanval aankomt** (`resolveMarch` → `maybeOfferBattle` in `functions/lib/game.js`):
   1. Er draait geen server op de achtergrond: een aankomst wordt verwerkt bij het eerstvolgende verzoek van **eender

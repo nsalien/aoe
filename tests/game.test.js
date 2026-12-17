@@ -1084,6 +1084,14 @@ test('vrede: 24 uur per speler vanaf zijn start, daarna kan je eender wanneer aa
   assert.match(peaceBlock(w, old, nieuw, 1110 * H, 1111 * H), /net begonnen/);
   assert.equal(peaceBlock(w, old, nieuw, 1110 * H, 1124 * H), null, 'mag vertrekken als het na de vrede aankomt');
   assert.match(peaceBlock(w, nieuw, old, 1110 * H, 1123.9 * H), /Je hebt nog vrede/, 'ook wie zelf nog vrede heeft');
+  // extra vrede van de beheerder (players.peace_until): telt enkel als het later is dan de gewone vrede
+  const extra = { created_at: old, peace_until: 1200 * H };
+  assert.equal(peaceEnd(w, extra), 1200 * H);
+  assert.equal(peaceEnd(w, { created_at: nieuw, peace_until: 0 }), 1124 * H);
+  assert.equal(peaceEnd(w, { created_at: nieuw, peace_until: 1050 * H }), 1124 * H, 'geen kortere vrede');
+  assert.match(peaceBlock(w, old, extra, 1100 * H, 1150 * H), /Die speler heeft nog vrede/);
+  assert.match(peaceBlock(w, extra, old, 1100 * H, 1150 * H), /Je hebt nog vrede/);
+  assert.equal(peaceBlock(w, { created_at: old }, extra, 1100 * H, 1200 * H), null);
 });
 
 test('vrede: de migratie zet de vrede per speler op 24 uur (en houdt de oude lengte van het seizoen bij)', async () => {

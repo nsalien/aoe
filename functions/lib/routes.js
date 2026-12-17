@@ -330,7 +330,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   if (myHill) away += unitsPop(myHill.units);
   return json({
     now, world: worldInfo(world, now),
-    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player.created_at) },
+    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
     awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, battles, vassals, myHill, relics, hill,
@@ -360,14 +360,14 @@ route('POST', '/human', { auth: true, anyHuman: true, process: false }, async ({
 
 route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
   const towns = (await db.prepare(
-    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
+    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.peace_until, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
   ).all()).results.map((r) => {
     // geen volledige advance() per stad (te veel rekentijd): enkel afgewerkte bouwwerken (tijdperk, niveaus, punten)
     const s = settleBuilds(JSON.parse(r.state), now);
     return {
       id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, teamId: r.team_id, civ: s.civ,
       online: !r.bot && now - r.last_seen < 5 * 60000, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null,
-      peaceEnd: peaceEnd(world, r.created_at), ...publicSummary(s),
+      peaceEnd: peaceEnd(world, r), ...publicSummary(s),
     };
   });
   // roverskampen: de browser rekent zelf de groei uit (campNow met born); hurt = sinds een afgeslagen aanval nog niet hersteld
@@ -660,7 +660,7 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
     target = await db.prepare('SELECT id, x, y, state FROM camps WHERE id = ?').bind(int(body.targetId)).first();
     if (!target || JSON.parse(target.state).dead) throw new GameError('Dit roverskamp is er niet meer: iemand versloeg het al. Kijk op de kaart waar nieuwe rovers opdoken.');
   } else {
-    target = await db.prepare('SELECT t.id, t.x, t.y, t.player_id, p.team_id, p.created_at, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
+    target = await db.prepare('SELECT t.id, t.x, t.y, t.player_id, p.team_id, p.created_at, p.peace_until, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
       .bind(int(body.targetId)).first();
     if (target) targetTeam = target.team_id;
   }
@@ -692,7 +692,7 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units, homeTech);
   const dur = travelMs(world, home, target, speed);
   if ((kind === 'attack' || kind === 'scout') && tkind === 'town') {
-    const why = peaceBlock(world, player.created_at, target.created_at, now, now + dur);
+    const why = peaceBlock(world, player, target, now, now + dur);
     if (why) throw new GameError(why);
   }
 
@@ -742,7 +742,7 @@ async function marchToHill(ctx, body, kind, home, homeTech) {
   const empty = !h.bot && !h.holder_team;
   if (kind === 'attack' && mine) throw new GameError('Je clan houdt de heuvelstad al: stuur versterking.');
   if (kind === 'support' && !mine && !empty) throw new GameError('Versterking kan enkel als je clan de heuvelstad houdt (of als ze leeg staat).');
-  if (kind === 'attack' && now < peaceEnd(world, player.created_at)) throw new GameError('Je hebt nog vrede: tot dan kan je de heuvelstad niet aanvallen.');
+  if (kind === 'attack' && now < peaceEnd(world, player)) throw new GameError('Je hebt nog vrede: tot dan kan je de heuvelstad niet aanvallen.');
   // hooguit HILL.maxAttacks aanvallen tegelijk onderweg (insertHillAttack controleert het nog eens, atomair)
   if (kind === 'attack') { const full = await hillAttackLimit(db, h, player.id, now); if (full) throw new GameError(full, 409); }
   const units = {};
