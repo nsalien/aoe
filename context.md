@@ -76,7 +76,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   (groot schild, gouden pluim, vuurpijlen, lange boog, kleed, lans, ...) en de Academie zelf (variant = afgewerkte soorten).
   Soort **Handel** (2 rijen, zie §7 punt 117): Grote karren en Ossenwagens, elk +50% per karavaan (`ship`, `shipMax` in `rules.js`).
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
-  edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding). Trouw 0–100 (`s.loy`, herstelt 2/u +
+  edelmannen in het Adelshof (2 op niveau 1, 3 vanaf niveau 2, één tegelijk in opleiding; kost 4000 voedsel, 3000 hout, 2000 steen,
+  5000 goud = 14.000, sinds 17/12, zie §7 punt 136). Trouw 0–100 (`s.loy`, herstelt 2/u +
   kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
   schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3). Een vazal is na **3 dagen**
   vanzelf vrij (punt 86). Sinds 6/12 (punt 96): na elke edelman die de trouw verlaagt **12 uur onrust** (geen herstel; `s.unrest`).
@@ -1116,7 +1117,7 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - De server mat de punten van de verdediger **na** de slag, zonder zijn net gesneuvelde troepen, terwijl de kaart (en dus de
       speler) die van vóór de slag toont. Een stad net boven de 45% viel zo na een gewonnen slag eronder en de edelman deed niets.
       Nu `defScore` (vóór de slag) in `attackTown` → `applyNobles(…, defScore)` → `nobleBlock`. De aanvaller telt zoals voorheen
-      zonder de troepen die meegaan (die zijn niet thuis). Let op: een edelman telt 190 punten mee in je stad.
+      zonder de troepen die meegaan (die zijn niet thuis). Let op: een edelman telt mee in je stad (190 punten, sinds punt 136: 140).
     - Het venster **Vertrekken** toont met edelmannen meteen of ze er iets kunnen doen (rode uitleg met de punten) of hoeveel trouw
       het kost ("Trouw van X: 100 → 20", "= je vazal"): `nobleWhy`/`loyaltyAfter` in `ui.js`, ook gebruikt door de hint in het
       stadspaneel (die rekent met je hele leger mee; het venster precies met wat je kiest). De reden in het rapport noemt de punten.
@@ -1831,6 +1832,18 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     seconden ergens een lamp wisselen. Ramen die net wisselen, krijgen elk hun eigen `fill`, de rest blijft één pad per tint.
     Kleine gebouwen branden niet meer altijd (ook een huisje kan 's nachts helemaal donker zijn). Nagekeken op de gsm om 21:00, 23:30 en
     03:30 en live (twee beelden 45 s na elkaar: een raam ging uit). Tests in `tests/nightlights.test.js`. Nieuwsartikel nr. 57 (samen met punt 134).
+
+136. **Edelman goedkoper** (gevraagd 17/12, na een analyse van de echte wereld op de vraag "zijn priesters sterk genoeg; waarom is nog
+    niemand vazal gemaakt: te moeilijk of niet de moeite?"). Edelman 5000/4000/3000/7000 (19.000) → **4000/3000/2000/5000 (14.000)**,
+    −26%; opleiding (4 u) en de rest blijven. Hij telt nu 140 punten mee in je stad (was 190, `unitValue / 100`). Bots rekenen met
+    `UNITS.noble.cost`. Nieuwsartikel nr. 58.
+    - Analyse (D1 van de echte wereld, enkel gelezen, 17/12): bots werden 3× vazal via Zeel (Lindenhof 2×, Ravenstein) en 1× via beheer,
+      een echte speler nooit. Pogingen op spelers: WongSneeWong → Zeel (100 → 20, niemand werkte af binnen de onrust), Andy → Jasonvdw
+      (100 → 50, daarna sneuvelde de edelman in een gewonnen aanval), Andy → Lisa 2× verloren. Oorzaak: in de automatische slag sneuvelen
+      edelmannen mee met de verliezen (1 overleeft vanaf 1,6× sterker, 2 vanaf 2,5×, 3 vanaf 3,3×); van 95 aanvallen speler tegen speler
+      werden er 22 gewonnen, maar 6 met ≥ 3,3×. Samen 12 edelmannen gesneuveld (7 in een gewonnen aanval). Schatting van een bot-vazal:
+      68.000–91.000 in 3 dagen. Priesters: 1-5 per leger van 150-400 → mediaan +1,6% in de automatische slag (max. 8%); 61 van 760 slagen
+      (8%) waren live. Voorgesteld (nog niet gebouwd): edelmannen achteraan in een gewonnen slag, priesters sterker in de automatische slag.
 
 ## 8. Bekende beperkingen en ideeën
 
