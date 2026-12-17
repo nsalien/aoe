@@ -1,7 +1,39 @@
 // Sfeer en effecten: dag/nacht, lichtgloed, deeltjes, vogels, wolken, vlinders en vuurvliegjes.
 // Alles in wereldcoördinaten tenzij anders vermeld.
 
-export const LOW_POWER = typeof window !== 'undefined' && (window.innerWidth < 800 || (navigator.hardwareConcurrency || 8) <= 4);
+// Android-gsm's melden 8 kernen en hebben vaak een scherm van 90/120 Hz, maar zijn per kern veel trager dan een iPhone:
+// ze krijgen altijd de lichte instellingen (ook liggend, ook op een groot scherm).
+export const ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+export const LOW_POWER = typeof window !== 'undefined' && (window.innerWidth < 800 || (navigator.hardwareConcurrency || 8) <= 4 || ANDROID);
+
+// ---------- beeldsnelheid ----------
+// Hooguit ±60 beelden per seconde. Chrome op een Android-gsm met een scherm van 90/120/144 Hz roept
+// requestAnimationFrame zo vaak op: dat is 1,5-2,4x zoveel werk (warm, haperen, lege batterij). Safari op een iPhone
+// begrenst dat zelf al. Pacer meet het ritme van het scherm en tekent dan elk 2e (of 3e) tikje.
+// frameMs = de tijd tussen twee getekende beelden als alles vlot loopt (voor adaptQuality).
+export let frameMs = 1000 / 60;
+export class Pacer {
+  constructor() { this.raw = 0; this.d = []; this.n = 1; this.k = 0; }
+  // true = dit tikje tekenen
+  ok(t) {
+    if (this.raw) {
+      const d = t - this.raw;
+      if (d > 2 && d < 60) {
+        this.d.push(d);
+        if (this.d.length >= 40) {
+          this.d.sort((a, b) => a - b);
+          const med = this.d[20];
+          this.n = Math.max(1, Math.ceil(15.5 / med - 0.15));
+          frameMs = med * this.n;
+          this.d.length = 0;
+        }
+      }
+    }
+    this.raw = t;
+    this.k = (this.k + 1) % this.n;
+    return this.k === 0;
+  }
+}
 
 // ---------- dag en nacht ----------
 
@@ -108,6 +140,113 @@ export function drawGlow(ctx, x, y, r, color = WARM, alpha = 1) {
   ctx.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = prev;
+}
+
+// ---------- verlichte ramen ('s nachts) ----------
+// lights = spr.lights van een gebouw: [x, y, r] (getekende versie) of [x, y, 1, ux, vh, zicht] (3D, zie render3d.js).
+// Een 3D-raam dat de kijker helemaal ziet, krijgt warm licht achter het glas: vier ruitjes binnen het kozijn en het kruis
+// (zelfde verdeling als het materiaal 'win' in render3d.js), plus een kleine zachte gloed. De gloed telt op ('lighter'):
+// samen hooguit zoveel als maxGlow ramen, anders wordt een gevel met veel ramen één gele vlek.
+// x, y = ankerpunt van het gebouw; kx, k = schaal (kx < 0: gespiegeld); seed = vast per gebouw (id).
+const PANES = [[-0.68, -0.1, -0.74, 0.02], [0.1, 0.68, -0.74, 0.02], [-0.68, -0.1, 0.18, 0.74], [0.1, 0.68, 0.18, 0.74]];
+const PANE_COL = ['rgba(255,178,92,', 'rgba(255,192,104,', 'rgba(255,206,122,'];
+const hash01 = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+// geheel-getal-hash (0..1), ook voor grote getallen (periodes sinds 1970) exact en overal gelijk
+const ihash = (a, b, c) => {
+  let x = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x2c1b3c6d);
+  x = Math.imul(x ^ (x >>> 15), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+};
+
+// Wie is er wakker? Het deel van de ramen dat brandt, volgens het uur: 's avonds bijna alle, na middernacht gaan de meeste
+// mensen slapen (om 4 uur nog een derde), tegen de ochtend worden ze weer wakker.
+export function litShare(h) {
+  if (h >= 22) return 0.85 - ((h - 22) / 2) * 0.3; // 22 u 0,85 → middernacht 0,55
+  if (h < 4) return 0.55 - (h / 4) * 0.25; // → 4 u 0,3
+  if (h < 6.5) return 0.3 + ((h - 4) / 2.5) * 0.55; // wakker worden → 6.30 u 0,85
+  return 0.85;
+}
+// Elk raam heeft zijn eigen ritme: om de 2,5 tot 10 minuten (per raam anders) beslist het opnieuw of het brandt, met de
+// kans van litShare op dat moment. Gaat het aan of uit, dan gebeurt dat in WIN_FADE s (een lamp die aangestoken wordt,
+// flakkert even). Enkel afhankelijk van de klok: na herladen brandt hetzelfde, op elk toestel.
+// sec = klok in seconden, hour = uur van de dag nu, fixed = vast uur (knop dag/nacht). Geeft 0 (donker) .. 1 (brandt).
+export const WIN_FADE = 1.4;
+export function windowLit(seed, i, sec, hour, fixed = false) {
+  const P = 150 + ihash(seed, i, 11) * 450;
+  const s = sec + ihash(seed, i, 12) * P;
+  const kk = Math.floor(s / P);
+  const since = s - kk * P;
+  const h0 = fixed ? hour : (hour - since / 3600 + 24) % 24; // het uur bij het begin van deze periode
+  const on = ihash(seed * 31 + 7, i, kk) < litShare(h0);
+  if (since >= WIN_FADE) return on ? 1 : 0;
+  const h1 = fixed ? hour : (h0 - P / 3600 + 24) % 24;
+  const was = ihash(seed * 31 + 7, i, kk - 1) < litShare(h1);
+  if (on === was) return on ? 1 : 0;
+  const f = since / WIN_FADE; const e = f * f * (3 - 2 * f);
+  return on ? e * (0.8 + 0.2 * Math.sin(since * 37)) : 1 - e;
+}
+let clk = { at: -1e9, hour: 20, fixed: false };
+function clockNow() {
+  const now = Date.now();
+  if (now - clk.at > 500) { const d = daylight(); clk = { at: now, hour: d.hour, fixed: lightMode !== 'auto' }; }
+  return now / 1000;
+}
+
+const paneQ = [[], [], []];
+const litF = [];
+function panePath(ctx, px, py, ux, vh) {
+  const uy = Math.abs(ux) / 2;
+  for (const [u0, u1, v0, v1] of PANES) {
+    ctx.moveTo(px + u0 * ux, py + u0 * uy - v0 * vh);
+    ctx.lineTo(px + u1 * ux, py + u1 * uy - v0 * vh);
+    ctx.lineTo(px + u1 * ux, py + u1 * uy - v1 * vh);
+    ctx.lineTo(px + u0 * ux, py + u0 * uy - v1 * vh);
+    ctx.closePath();
+  }
+}
+export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow, t = 0) {
+  if (!lights || !lights.length || night <= 0.02) return;
+  const n = lights.length;
+  const sec = clockNow();
+  // welke ramen branden er nu (en hoe fel, als ze net aan- of uitgaan)?
+  let lit = 0;
+  for (let i = 0; i < n; i++) { litF[i] = windowLit(seed, i, sec, clk.hour, clk.fixed); lit += litF[i]; }
+  if (lit <= 0.01) return;
+  const dens = Math.min(1, maxGlow / Math.max(1, lit));
+  const pane = Math.min(1, night * 0.88);
+  for (const q of paneQ) q.length = 0;
+  for (let i = 0; i < n; i++) {
+    const on = litF[i];
+    if (on <= 0.01) continue;
+    const L = lights[i];
+    const b = hash01(seed + 7, i); // helderheid van dit raam
+    const px = x + L[0] * kx; const py = y + L[1] * k;
+    const ux = (L[3] || 0) * kx; const vh = (L[4] || 0) * k; const vis = L[5] ?? 1;
+    const fl = 0.9 + Math.sin(t * 0.003 + i * 1.7 + seed) * 0.08;
+    if (vh > 0) {
+      if (vis >= 0.8) {
+        const c = b < 0.33 ? 0 : b < 0.66 ? 1 : 2;
+        if (on >= 0.999) paneQ[c].push(px, py, ux, vh);
+        else { // gaat net aan of uit: apart, met zijn eigen sterkte
+          ctx.beginPath(); panePath(ctx, px, py, ux, vh);
+          ctx.fillStyle = `${PANE_COL[c]}${(pane * on).toFixed(3)})`; ctx.fill();
+        }
+      }
+      const R = Math.min(14, Math.max(5, Math.max(Math.abs(ux), vh) * 2.2));
+      drawGlow(ctx, px, py, R, WARM, night * (0.24 + 0.1 * b) * fl * dens * vis * on);
+    } else {
+      drawGlow(ctx, px, py, 8 * (L[2] || 1) * Math.abs(k), WARM, night * (0.45 + 0.15 * b) * fl * dens * on);
+    }
+  }
+  // de ruitjes die gewoon branden: per helderheid één pad
+  for (let c = 0; c < 3; c++) {
+    const q = paneQ[c];
+    if (!q.length) continue;
+    ctx.beginPath();
+    for (let j = 0; j < q.length; j += 4) panePath(ctx, q[j], q[j + 1], q[j + 2], q[j + 3]);
+    ctx.fillStyle = `${PANE_COL[c]}${pane.toFixed(3)})`;
+    ctx.fill();
+  }
 }
 
 // ---------- deeltjes ----------
