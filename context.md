@@ -81,6 +81,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
   schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3). Een vazal is na **3 dagen**
   vanzelf vrij (punt 86). Sinds 6/12 (punt 96): na elke edelman die de trouw verlaagt **12 uur onrust** (geen herstel; `s.unrest`).
+  **Eén edelman per aanval** (sinds 17/12, §7 punt 139, gevraagd): een aanval verlaagt de trouw één keer; verder verlagen = een aparte
+  aanval. Een trouwe stad onderwerpen = 3 gewonnen aanvallen met een edelman (100 → 50 → 20/15 → 0).
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
   320 hout, 80 steen, 160 goud, 3 bevolking, heel traag (wereldkaart 4, slag 0,5 tegel/s). Schiet van **10 tegels** op muren, poorten
   en torens (sinds 30/11, gevraagd: "katapulten moeten van ver muren kunnen beschadigen zonder zelf op afstand geraakt te worden"):
@@ -97,8 +99,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   Sinds 17/12 (§7 punt 137): één priester per **30** soldaten geeft tot **+15%** (was 15 en +10%); edelmannen tellen niet als soldaat.
   **Edelmannen blijven achter de linies** (sinds 17/12, punt 137): ze vechten niet mee (niet in de kracht, niet op het slagveld),
   wint het leger dan leven ze allemaal, verliest het dan sneuvelen ze allemaal.
-  Een gewonnen aanval met edelmannen (`applyNobles` in `functions/lib/vassal.js`): de eerste op een stad met volle trouw
-  −50, elke volgende −30/−35. Wie de trouw op 0 brengt (ook als anderen het meeste deden), maakt de stad zijn **vazal** (tabel
+  Een gewonnen aanval met een edelman (`applyNobles` in `functions/lib/vassal.js`): op een stad met volle trouw −50, anders
+  −30/−35, **één keer per aanval** (`LOYALTY.perAttack` = 1, `loyaltyAfterNobles` in `rules.js`; `/march` weigert een aanval met meer). Wie de trouw op 0 brengt (ook als anderen het meeste deden), maakt de stad zijn **vazal** (tabel
   `vassals` + `s.vas`, **3 dagen**, `VASSAL.ms`, punt 86): schatting (50% van de productie om de 6 u, karavaan `kind = 'tribute'`), de vazal valt
   zijn heer en diens clanleden niet aan (de heer hem ook niet; helpen mag), de heer krijgt 20% van de punten van de vazal, een
   bot-vazal stuurt zijn heer versterking. Vrij na 3 dagen, of eerder als een clanlid van de vazal de heer verslaat (of iemand stopt);
@@ -1878,6 +1880,21 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       maar het account was ervoor duidelijk actiever). Gekozen: 4 u 30 min. Dus 28 u 44 min (103 440 000 ms) afgetrokken van
       `stats.play` (relatieve UPDATE, de tijd erna bleef staan): 35 u 35 min → 6 u 51 min. Terugdraaien: dezelfde waarde optellen.
     - Andere spelers niet aangepast (ook bij hen telde vóór 15/12 een verborgen tabblad mee, zie punt 130).
+
+139. **Eén edelman per aanval** (gemeld 17/12, na punt 137: "Je hebt een fout geïmplementeerd mbt vazal denk ik? Een edelman sturen
+    doet steeds dezelfde percentage af van de trouw. Meerdere edelmannen in hetzelfde leger sturen heeft geen nut. Moet aparte aanval
+    zijn om terug percentage te verlagen zoals dat altijd is geweest"). Sinds punt 84 telde elke edelman in hetzelfde leger
+    (100 → 20 met 2, in één keer vazal met 3); sinds punt 137 overleven ze elke overwinning, dus was 3 edelmannen = altijd meteen vazal.
+    - Nu: `LOYALTY.perAttack` = 1. `applyNobles` verlaagt de trouw één keer (op volle trouw −50, anders `nobleHit`), via
+      `loyaltyAfterNobles` (rules.js, ook gebruikt door het venster Vertrekken). Het rapport krijgt `used` (= 1) naast `nobles`
+      (hoeveel er meekwamen); bij een oud leger met meer edelmannen zegt het rapport dat de andere terugkeren.
+    - `/march` weigert een aanval met meer dan één edelman (versterking mag er meer meenemen). Vertrekken: bij een aanval max. 1,
+      knop 'één' in plaats van 'alle', waarschuwing bij meer. Bots sturen er één per aanval (`bots.js`; ze komen na 2 u terug).
+    - Een trouwe stad onderwerpen = 3 gewonnen aanvallen (100 → 50 → 20 of 15 → 0); ze mogen samen aankomen (elk een eigen rapport).
+      Op het moment van de wijziging was er één leger onderweg met 2 edelmannen (een bot): dat telt één keer.
+    - Teksten: `UNITS.noble.desc`, Adelshof (paneel + hulp), stadspaneel, Vertrekken, rapport, hulp (Edelmannen en vazallen),
+      verbetering van het Adelshof. Tests: `tests/game.test.js` (trouw per aanval, vazalcyclus met aparte aanvallen en geweigerde
+      aanval met 2/3 edelmannen, verzendvenster) en `tests/nobles.test.js`. Nieuwsartikel nr. 60.
 
 ## 8. Bekende beperkingen en ideeën
 
