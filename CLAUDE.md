@@ -155,7 +155,11 @@ Daarom:
   (nog) geen havenhuis; `doAssign` zonder `fish` laat de vissers staan.
 - **Edelmannen en vazallen** (`functions/lib/vassal.js`, tabel `vassals`, migratie `0007`): trouw `s.loy` (ontbreekt = 100,
   herstelt in `accrue`, niet als vazal), `LOYALTY`/`VASSAL` in `rules.js`. Adelshof: `BUILDINGS.court.nobles` = [2, 3, 3]
-  edelmannen per niveau (`noblesMax`). `attackTown` roept `applyNobles` op met het Adelshofniveau van de aanvaller
+  edelmannen per niveau (`noblesMax`). **Edelmannen blijven achter de linies** (sinds 17/12, `withoutNobles`/`noblesAfter` in
+  `rules.js`): ze tellen niet mee in de kracht van `resolveBattle` (ook niet in `faith`) en `createBattle` zet die van de aanvaller
+  niet op het slagveld; wint de aanvaller, dan leven ze allemaal (`resolveBattle` zet `attLeft.noble`, live `fieldResult` en
+  `finishFriendly` via `noblesAfter`), verliest hij, dan sneuvelen ze allemaal. Een edelman thuis verdedigt wel gewoon mee.
+  `attackTown` roept `applyNobles` op met het Adelshofniveau van de aanvaller
   (`participants` → `court`): de eerste edelman op een stad met volle trouw `LOYALTY.first` (−50), elke volgende `nobleHit(court)`
   (−30, −35 op niveau 3), daarna **onrust**: `s.unrest = t + LOYALTY.unrestMs` (12 u echte tijd, elke nieuwe edelman opnieuw; `accrue`
   herstelt pas vanaf `s.unrest`; `publicSummary.unrest` → 'onrust nog …' op de kaart); `nobleBlock` (punten van de verdediger van vóór

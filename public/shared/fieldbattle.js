@@ -12,7 +12,7 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as townAge } from './sim.js';
@@ -109,7 +109,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 2, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 3, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -953,7 +953,9 @@ export function createBattle(o) {
     const sgFigs = Math.ceil(sg / ss);
     return { ss, s: Math.max(1, Math.ceil(groups.reduce((a, g) => a + total(g, false), 0) / Math.max(FB.maxPerSide / 2, FB.maxPerSide - sgFigs))) };
   };
-  const sA = scales([o.att]);
+  // edelmannen blijven achter de linies: ze staan niet op het slagveld (zie withoutNobles; na een overwinning komen ze mee)
+  const att = withoutNobles(o.att);
+  const sA = scales([att]);
   const sD = scales(o.defGroups.map((g) => g.units));
   const face0 = (side) => (side ? { x: st.dir.x, y: st.dir.y } : { x: -st.dir.x, y: -st.dir.y });
   const add = (side, units, g, sc) => {
@@ -977,7 +979,7 @@ export function createBattle(o) {
       }
     }
   };
-  add(0, o.att, 'att', sA);
+  add(0, att, 'att', sA);
   for (const grp of o.defGroups) add(1, grp.units, grp.key, sD);
   // had de verdediger een leger? (dan is de slag gewonnen zodra dat verslagen is; torens slopen hoeft niet)
   st.d0 = st.units.filter((u) => u.s === 1).length;

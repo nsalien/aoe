@@ -2158,8 +2158,10 @@ test('verzendvenster: met edelmannen zie je vooraf of ze de trouw verlagen (zelf
   const sum = (units) => sendSummaryHtml(app, live, { kind: 'town', id: 2, x: 5, y: 5 }, 'attack', units, {});
   assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/);
   assert.match(sum({ noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>20<\/b>/, 'ook met enkel de edelmannen');
+  assert.match(sum({ noble: 2 }), /Edelmannen vechten niet mee: stuur ook soldaten/, 'enkel edelmannen: waarschuwing');
+  assert.doesNotMatch(sum({ knight: 300, noble: 2 }), /vechten niet mee/);
   live.units = { knight: 300, noble: 1 };
-  assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je wint en je edelman overleeft; daarna 12 uur geen herstel/);
+  assert.match(sum({ knight: 300, noble: 1 }), /100<\/b> → <b>50<\/b> als je leger wint \(verlies je, dan sneuvelt je edelman\); daarna 12 uur geen herstel/);
   assert.doesNotMatch(sum({ noble: 1 }), /kleiner/);
   assert.doesNotMatch(sum({ knight: 300 }), /edelm/i, 'zonder edelman geen uitleg');
   t.loyalty = 40;
@@ -3667,6 +3669,7 @@ test('priester: geloof in de automatische slag (aanval, verdediging, angst) en t
   assert.equal(faith({ sword: 30 }), 0);
   assert.equal(faith({ sword: 30, priest: 1 }), 0.5);
   assert.equal(faith({ sword: 30, priest: 5 }), 1, 'hooguit volle steun');
+  assert.equal(faith({ sword: 30, noble: 3, priest: 1 }), 0.5, 'edelmannen vechten niet: tellen niet mee');
   assert.equal(faith({ priest: 3 }), 0, 'zonder soldaten geen steun');
   const g = (u) => [{ key: 'home', units: u }];
   const a0 = rbP({ attUnits: { sword: 30 }, groups: g({ spear: 20 }) });
