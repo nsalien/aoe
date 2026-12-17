@@ -203,7 +203,7 @@ export const UNITS = {
     desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, verliest minder moed en slaat pas veel later op de vlucht.',
   },
   noble: {
-    name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 5000, wood: 4000, stone: 3000, gold: 7000 },
+    name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 4000, wood: 3000, stone: 2000, gold: 5000 },
     time: 4 * 3600, atk: 8, def: { inf: 20, cav: 20, rng: 20 }, speed: 6, carry: 0, pop: 5, noble: true,
     desc: 'Overleeft hij een gewonnen aanval, dan daalt de trouw van die stad: de eerste edelman op een trouwe stad doet −50, elke volgende −30 (−35 met een Adelshof op niveau 3). Daarna 12 uur onrust: de trouw herstelt dan niet. Bij 0 wordt de stad je vazal.',
   },
