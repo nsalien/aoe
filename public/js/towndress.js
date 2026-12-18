@@ -19,6 +19,17 @@ const MID = N / 2;
 const PLAZA = 3.3;
 const ISO = [A.TW / 2, A.TH / 2, -A.TW / 2, A.TH / 2, 0, 0];
 
+// Straatversiering per volk: lamp = soort lantaarn langs de straten, well = wat aan de rand van het plein staat,
+// plaza = vaste stukken rond het plein [soort, dx, dy, variant, schaal] (vanaf het midden), house/store = soms bij
+// huizen of de opslag. Enkel uitzicht.
+const CIV_DRESS = {
+  yamato: { lamp: 'slantern', plaza: [['torii', 0, 3.0], ['slantern', -0.75, 2.85], ['slantern', 0.75, 2.85], ['torii', 3.0, 0]] },
+  egypt: { plaza: [['obelisk', -2.75, -0.95], ['obelisk', -0.95, -2.75], ['sphinx', 2.75, 0.95], ['sphinx', 0.95, 2.75]], store: 'amphorae' },
+  greek: { plaza: [['cstatue', -2.8, 0.9, 0], ['cstatue', 0.9, -2.8, 1], ['cstatue', 2.8, -0.9, 1]], house: 'amphorae', store: 'amphorae' },
+  babylon: { plaza: [['lamassu', -2.8, 0.9], ['lamassu', -2.8, -0.9], ['lamassu', 0.9, -2.8], ['lamassu', -0.9, -2.8]] },
+  persia: { well: 'fountainp', plaza: [['fountainp', 2.75, 0.95]], store: 'tent', house: 'tent' },
+};
+
 const onRoad = (gx, gy) => Math.abs(gx - MID) < 0.62 || Math.abs(gy - MID) < 0.62;
 const inPlaza = (gx, gy) => Math.hypot(gx - MID, gy - MID) < PLAZA + 0.2;
 
@@ -59,14 +70,19 @@ function propSprite(kind, v, PS) {
   return out;
 }
 
+// spullen van een volk die (nog) geen getekende versie hebben: zolang hun 3D-model niet klaar is, de getekende van
+// een gewone soort (of niets)
+const FALLBACK = { slantern: 'lamp', fountainp: 'well', amphorae: 'barrels', tent: 'crates' };
 export function drawProp(ctx, p) {
   const m = ctx.getTransform();
   const s = p.s || 1;
   // 3D-model (zelfde stijl als de gebouwen), anders de getekende versie
   const w0 = toWorld(p.gx, p.gy);
   if (A.prop3d(ctx, p.kind, p.v || 0, w0.x, w0.y, s)) return;
-  const cv = propSprite(p.kind, p.v || 0, resFor(Math.hypot(m.a, m.b) * s));
-  const [x0, y0, x1, y1] = BOXES[p.kind] || BOX;
+  const kind = PROPS[p.kind] ? p.kind : FALLBACK[p.kind];
+  if (!kind) return;
+  const cv = propSprite(kind, p.v || 0, resFor(Math.hypot(m.a, m.b) * s));
+  const [x0, y0, x1, y1] = BOXES[kind] || BOX;
   const w = toWorld(p.gx, p.gy);
   ctx.drawImage(cv, w.x + x0 * s, w.y + y0 * s, (x1 - x0) * s, (y1 - y0) * s);
 }
@@ -277,7 +293,7 @@ export function doorOf(b, size) {
 export function dressKey(s, extra) {
   const parts = [];
   for (const b of s.buildings) if (b.type !== 'wall' && !b.rp) parts.push(`${b.type}${b.x},${b.y},${b.level}${b.r ? 'r' + b.r : ''}`);
-  return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${extra}`;
+  return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${s.civ || ''}#${extra}`;
 }
 
 // o: { state, seed, shadows(ctx) }
@@ -594,6 +610,10 @@ export function buildDress(o) {
     take.add(k);
     return true;
   };
+  // straatversiering van het volk (lantaarn langs de straat, wat er rond het plein staat, bij huizen en opslag)
+  const CD = CIV_DRESS[s.civ] || {};
+  const lampKind = CD.lamp || 'lamp';
+  for (const [kind, gx, gy, v, sc] of CD.plaza || []) add(kind, MID + gx, MID + gy, v || 0, sc || 1);
   // lantaarns langs de straten
   if (age >= 2) {
     for (let t = -ring; t < N + ring; t += 2) {
@@ -603,14 +623,14 @@ export function buildDress(o) {
           const gx = horiz ? a : MID + side; const gy = horiz ? MID + side : a;
           if (inPlaza(gx, gy) || !inTown(gx, gy)) continue;
           if (hashInt(Math.round(gx * 3), Math.round(gy * 3), seed + 21) < 0.35) continue;
-          if (add('lamp', gx, gy, age >= 3 ? 1 : 0, 0.95)) lamps.push({ gx, gy });
+          if (add(lampKind, gx, gy, age >= 3 ? 1 : 0, 0.95) && lampKind === 'lamp') lamps.push({ gx, gy });
         }
       }
     }
   }
   // een put aan de rand van het plein, banken eromheen
   for (const [gx, gy] of [[MID - 2.4, MID + 2.4], [MID + 2.4, MID - 2.4], [MID + 2.5, MID + 2.1], [MID - 2.5, MID - 2.1]]) {
-    if (add('well', gx, gy, 0, 1)) break;
+    if (add(CD.well || 'well', gx, gy, 0, 1)) break;
   }
   if (age >= 2) for (const [gx, gy] of [[MID - 3.05, MID + 1.2], [MID + 1.2, MID - 3.05]]) add('bench', gx, gy);
   // tussen de gebouwen
@@ -636,12 +656,13 @@ export function buildDress(o) {
         const [type, dx, dy] = near[Math.floor(h2 * near.length)];
         const [gx, gy] = at(dx, dy);
         if (type === 'house') {
-          if (h < 0.22) add('fruit', gx, gy, Math.floor(h2 * 3), 0.9);
+          if (CD.house && h > 0.86) add(CD.house, gx, gy, Math.floor(h2 * 3), 0.9);
+          else if (h < 0.22) add('fruit', gx, gy, Math.floor(h2 * 3), 0.9);
           else if (h < 0.42) add('flowers', gx, gy, Math.floor(h2 * 4));
           else if (h < 0.55) add('bush', gx, gy, Math.floor(h2 * 3));
           else if (h < 0.62) add('barrels', gx, gy, 0);
         } else if (type === 'farm') { if (h < 0.45) add('hay', gx, gy, Math.floor(h2 * 2)); }
-        else if (type === 'store') { if (h < 0.3) add('crates', gx, gy, Math.floor(h2 * 2)); else if (h < 0.5) add('barrels', gx, gy, 1); else if (h < 0.62) add('cart', gx, gy, Math.floor(h2 * 3)); }
+        else if (type === 'store') { if (CD.store && h > 0.82) add(CD.store, gx, gy, Math.floor(h2 * 2)); else if (h < 0.3) add('crates', gx, gy, Math.floor(h2 * 2)); else if (h < 0.5) add('barrels', gx, gy, 1); else if (h < 0.62) add('cart', gx, gy, Math.floor(h2 * 3)); }
         else if (type === 'wood') { if (h < 0.5) add('logs', gx, gy); }
         else if (type === 'stable') { if (h < 0.5) add('hay', gx, gy, 1); }
         else if (type === 'army') { if (h < 0.35) add('barrels', gx, gy, 0); else if (h < 0.5) add('crates', gx, gy, 0); }

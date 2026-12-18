@@ -28,6 +28,10 @@ const LEAF = {
   birch: ['#4f7f2c', '#7aae42', '#b2da6e'],
   pine: ['#1f4a30', '#2e6b3e', '#4f9150'],
   spruce: ['#1b3f33', '#285e48', '#3f8063'],
+  cherry: ['#c98aa0', '#eab0c4', '#fbd8e4'], cherryW: ['#d49aae', '#f2c4d2', '#fff0f4'],
+  maple: ['#8a1c14', '#c0281c', '#e8583a'], olive: ['#5a6a42', '#7f8f5f', '#b0ba92'],
+  palm: ['#3a6a22', '#5d9a32', '#8cc24f'], acacia: ['#5f7a30', '#8aa244', '#b6c66a'],
+  dark: ['#1f3a22', '#2c4e2c', '#3e6a38'], pom: ['#244f22', '#356a2c', '#4f8a3a'],
 };
 
 function trunk(c, x, y, s, h, col = '#6b4423') {
@@ -165,7 +169,45 @@ const CLUMPS = [
   (c, x, y, k) => { conifer(c, x - 11, y - 8, 0.85, LEAF.spruce, 5, 10, 36); roundTree(c, x + 11, y - 6, 0.8, LEAF.oakY, k + 3); oak(c, x, y, 1.0, LEAF.oakY, k); },
   (c, x, y, k) => { birch(c, x - 10, y - 7, 0.85, LEAF.birch, k + 4); oak(c, x + 10, y - 8, 0.8, LEAF.oakD, k + 5); roundTree(c, x, y, 1.0, LEAF.oak, k); },
 ];
-const ALL = [...KINDS.map((f) => [f, false]), ...CLUMPS.map((f) => [f, true])];
+// bomen per volk (16 en verder, zelfde nummers als in propmodels.js): de getekende versie is de reservetekening
+// zolang de 3D-boom niet klaar is
+function pads(c, x, y, s, pal) { // gesnoeide den: platte wolken naalden
+  trunk(c, x, y, s, 16, '#4a3428');
+  canopy(c, x, y, s, [[-7, -14, 5.5], [6, -19, 5], [-2, -26, 6], [4, -11, 4]], pal, 77);
+}
+function palm(c, x, y, s, pal) {
+  c.strokeStyle = '#7a5c3a'; c.lineWidth = 2.2 * s; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 1 * s, y - 16 * s, x + 4 * s, y - 30 * s); c.stroke();
+  for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; disc(c, x + 4 * s + Math.cos(a) * 7 * s, y - 30 * s + Math.sin(a) * 3 * s, 3.4 * s, pal[k % 3]); }
+}
+function stalks(c, x, y, s, col, tip, n, h) {
+  for (let k = 0; k < n; k++) { const dx = (k - n / 2) * 1.6 * s; c.strokeStyle = col; c.lineWidth = 0.9 * s; c.beginPath(); c.moveTo(x + dx, y); c.lineTo(x + dx * 1.3, y - h * s); c.stroke(); disc(c, x + dx * 1.3, y - h * s, 2.2 * s, tip); }
+}
+const NEW = [
+  (c, x, y, k) => roundTree(c, x, y, 1.05, LEAF.cherry, k), (c, x, y, k) => roundTree(c, x, y, 0.95, LEAF.cherryW, k), (c, x, y, k) => oak(c, x, y, 1.0, LEAF.cherry, k),
+  (c, x, y) => pads(c, x, y, 1, LEAF.pine), (c, x, y, k) => roundTree(c, x, y, 0.9, LEAF.maple, k), (c, x, y) => stalks(c, x, y, 1, '#6b9440', '#7fb048', 6, 30),
+  (c, x, y) => { disc(c, x, y - 4, 6, '#3e6a2c'); disc(c, x - 2, y - 6, 3.4, '#e0459a'); disc(c, x + 3, y - 5, 3, '#f070b8'); },
+  (c, x, y) => palm(c, x, y, 1, LEAF.palm), (c, x, y, k) => canopy(c, x, y, 1, [[-6, -24, 5], [5, -25, 5], [0, -27, 6]], LEAF.acacia, k),
+  (c, x, y) => stalks(c, x, y, 1, '#4f7a2c', '#8fbf4a', 6, 16), (c, x, y, k) => roundTree(c, x, y, 0.95, LEAF.olive, k),
+  (c, x, y, k) => poplar(c, x, y, 0.9, LEAF.dark, k), (c, x, y, k) => poplar(c, x, y, 0.95, LEAF.birch, k), (c, x, y, k) => roundTree(c, x, y, 0.8, LEAF.pom, k),
+];
+const NEW_CLUMPS = [
+  (c, x, y, k) => { roundTree(c, x - 12, y - 7, 0.8, LEAF.cherryW, k + 1); roundTree(c, x + 11, y - 9, 0.78, LEAF.cherry, k + 2); roundTree(c, x, y, 1.05, LEAF.cherry, k); },
+  (c, x, y) => { stalks(c, x - 10, y - 6, 1, '#6b9440', '#7fb048', 5, 28); stalks(c, x + 9, y - 8, 1, '#6b9440', '#7fb048', 5, 30); stalks(c, x, y, 1, '#6b9440', '#7fb048', 6, 32); },
+  (c, x, y) => { palm(c, x - 11, y - 7, 0.85, LEAF.palm); palm(c, x + 10, y - 9, 0.9, LEAF.palm); palm(c, x, y, 1, LEAF.palm); },
+  (c, x, y, k) => { roundTree(c, x - 12, y - 7, 0.8, LEAF.olive, k + 1); roundTree(c, x + 11, y - 9, 0.78, LEAF.olive, k + 2); roundTree(c, x, y, 1.0, LEAF.olive, k); },
+  (c, x, y, k) => { poplar(c, x - 10, y - 6, 0.85, LEAF.dark, k + 1); poplar(c, x + 9, y - 8, 0.9, LEAF.dark, k + 2); poplar(c, x, y, 1.0, LEAF.dark, k); },
+  (c, x, y, k) => { pads(c, x - 12, y - 7, 0.85, LEAF.pine); roundTree(c, x + 11, y - 9, 0.8, LEAF.maple, k + 2); roundTree(c, x, y, 1.0, LEAF.cherry, k); },
+];
+const ALL = [...KINDS.map((f) => [f, false]), ...CLUMPS.map((f) => [f, true]), ...NEW.map((f) => [f, false]), ...NEW_CLUMPS.map((f) => [f, true])];
+// welke bomen rond de stad van elk volk groeien (in plaats van eiken en sparren); zonder volk de gewone lijsten
+export const CIV_TREES = {
+  yamato: { leafy: [16, 17, 18, 16, 17, 18, 20, 22], conifer: [19, 19, 21], autumn: [20], clump: { leafy: [30], conifer: [31], mixed: [35] } },
+  egypt: { leafy: [23, 23, 24, 25], conifer: [23, 24], autumn: [25], clump: { leafy: [32], conifer: [32], mixed: [32] } },
+  greek: { leafy: [26, 26, 27, 26], conifer: [27, 27, 26], autumn: [26], clump: { leafy: [33], conifer: [34], mixed: [33] } },
+  babylon: { leafy: [23, 24, 23, 25], conifer: [24, 23], autumn: [24], clump: { leafy: [32], conifer: [32], mixed: [32] } },
+  persia: { leafy: [27, 28, 29, 23], conifer: [27, 28], autumn: [29], clump: { leafy: [32], conifer: [34], mixed: [34] } },
+};
+export const CHERRIES = new Set([16, 17, 18, 30, 35]);
 export const TREE_COUNT = ALL.length;
 export const CONIFERS = [8, 9, 10, 11];
 export const LEAFY = [0, 1, 2, 4, 6, 7, 0, 1, 2, 7];
