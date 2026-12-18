@@ -864,17 +864,11 @@ export function fmtDuration(ms) {
 export const HILL = {
   kickoff: Date.parse('2026-12-03T17:00:00+01:00'), // de eerste heuvelstad in de lopende wereld
   firstMs: 10 * 86400000, // een nieuwe wereld: de eerste heuvelstad na 10 dagen
-  // Vanaf 13/12/2026: 2 heuvelsteden per week, tot een clan HILL.relics relikwieën heeft (er komen er dus meer dan 4).
-  // Elke week (vanaf maandag 0u, Belgische tijd) heeft 2 helften van 3,5 dag; in elke helft verschijnt er één op een
-  // willekeurig moment overdag (hours), minstens spreadMs na de vorige (nextHillAt in functions/lib/hill.js).
-  perWeek: 2,
-  weekStart: Date.parse('2026-12-07T00:00:00+01:00'), // een maandag, 0u Belgische tijd
-  hours: [9, 22], // enkel tussen 9 en 22 uur (Belgische tijd): niet midden in de nacht (iedereen krijgt een melding)
-  spreadMs: 36 * 3600000, // minstens 36 uur tussen twee heuvelsteden
-  // was het moment al voorbij terwijl er nog een heuvelstad stond: de nieuwe komt op een willekeurig moment (overdag)
-  // tussen gapMs en gapMs + lateMs na het einde van die ronde
-  gapMs: 3600000,
-  lateMs: 12 * 3600000,
+  // Wanneer de volgende verschijnt (sinds 18/12/2026, voor elke wereld): afterRelicMs nadat de relikwie van de vorige ronde
+  // in het monument van haar eigenaar aankwam (ging ze verloren: na het einde van die ronde). Tot dan 2 per week (seizoen 2:
+  // 3 per week) op een willekeurig moment overdag. Zie afterRelic() in functions/lib/hill.js.
+  afterRelicMs: 24 * 3600000,
+  gapMs: 3600000, // geen plek gevonden voor een nieuwe heuvelstad: een uur later opnieuw proberen
   edge: 2, // zo ver van de rand van de kaart
   holdMs: 24 * 3600000, // zo lang moet een clan de stad in totaal houden (echte tijd)
   attackGapMs: 15 * 60000, // hooguit één aanval per 15 minuten (de rest schuift op in de wachtrij)
@@ -899,9 +893,9 @@ export const HILL = {
   level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
   names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
   // Seizoen 2 (elke wereld die na 14/12/2026 via /admin.html gemaakt wordt): de eerste heuvelstad verschijnt zodra de eerste
-  // (echte) speler een monument heeft (meteen, ook 's nachts), daarna 3 per week; verplaatsen van een relikwie: 4 uur
+  // (echte) speler een monument heeft (meteen, ook 's nachts); verplaatsen van een relikwie: 4 uur
   // aangekondigd (en dan niet meer af te blazen), en daarna kan ze al na 24 uur weer verder. Zie seasonRules() hieronder.
-  season2: { perWeek: 3, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000 },
+  season2: { relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000 },
 };
 
 // Regels die per seizoen (wereld) verschillen. world.opts (JSON, migratie 0024) bewaart ze: { v, hiddenRelics }.
@@ -919,7 +913,6 @@ export function seasonRules(w) {
   return {
     v,
     hiddenRelics: !!o.hiddenRelics,
-    perWeek: s2 ? s2.perWeek : HILL.perWeek,
     relicPrepMs: s2 ? s2.relicPrepMs : HILL.relicPrepMs,
     relicStayMs: s2 ? s2.relicStayMs : HILL.relicStayMs,
     firstOnMonument: !!s2, // de eerste heuvelstad wacht op het eerste monument (in plaats van HILL.kickoff / HILL.firstMs)

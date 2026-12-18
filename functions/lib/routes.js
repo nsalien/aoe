@@ -10,7 +10,7 @@ import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanI
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
   hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
-  hillFirstAt,
+  hillNext,
 } from './hill.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, renewSession, sessionCookie, clearCookie, getSessionPlayer,
@@ -323,7 +323,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const hill = hs && hs.id
     ? { id: hs.id, name: hs.name, x: hs.x, y: hs.y, bot: !!hs.bot, king: hs.king || null, team: hs.team || null, color: hs.color || null, teamId: hs.holder_team || null,
       endAt: hillEndAt({ holder_team: hs.holder_team, held_since: hs.held_since, times: JSON.parse(hs.times || '{}') }) }
-    : world.ended_at ? null : { next: hillFirstAt(world), monument: !world.hill_next && seasonRules(world).firstOnMonument };
+    : world.ended_at ? null : hillNext(world, now);
   let away = 0;
   for (const m of marches) if (m.own && m.units) away += unitsPop(m.units);
   for (const s of mySupport) away += unitsPop(s.units);
@@ -1212,7 +1212,7 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
   // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt zodra de eerste
-  // speler een monument heeft (hill_next = 0 tot dan, zie hillTick), daarna 3 per week. 'Relikwieën verborgen' kiest de beheerder.
+  // speler een monument heeft (hill_next = 0 tot dan, zie hillTick), daarna telkens 24 uur nadat de relikwie aankwam. 'Relikwieën verborgen' kiest de beheerder.
   const opts = { v: SEASON_V, hiddenRelics: body.hiddenRelics === true || body.hiddenRelics === 1 || body.hiddenRelics === '1' };
   stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level, hill_next, opts) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level,

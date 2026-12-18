@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { HILL, BUILDINGS } from '../public/shared/rules.js';
-import { hillTown, hillSpot, halfOf, slotAfter, hillTick, activeHill, botUnitsAt, nextHillAt, afterRoundAt, brusselsOffset } from '../functions/lib/hill.js';
+import { hillTown, hillSpot, halfOf, slotAfter, hillTick, activeHill, botUnitsAt, brusselsOffset, HILL_WAIT } from '../functions/lib/hill.js';
 import { processDue, getWorld } from '../functions/lib/game.js';
 import { wallEnclosed, insideSet, unitsPop } from '../public/shared/sim.js';
 import { createBattle, stepTo } from '../public/shared/fieldbattle.js';
@@ -127,43 +127,126 @@ test('heuvelstad: eender waar, telkens in de andere helft van de kaart (links/re
   assert.deepEqual(hillSpot(w, terrain, towns, [], 5, 0), hillSpot(w, terrain, towns, [], 5, 0));
 });
 
-test('heuvelstad: 2 per week op een willekeurig moment overdag (Belgische tijd), minstens 36 uur na elkaar', () => {
-  const DAY = 86400000; const P = 7 * DAY / HILL.perWeek;
-  const localHour = (t) => new Date(t + brusselsOffset(t)).getUTCHours() + new Date(t + brusselsOffset(t)).getUTCMinutes() / 60;
+test('Belgische tijd: winter +1, zomer +2', () => {
   assert.equal(brusselsOffset(Date.parse('2026-12-13T16:00:00Z')), 3600000, 'winter: +1');
   assert.equal(brusselsOffset(Date.parse('2027-07-01T12:00:00Z')), 7200000, 'zomer: +2');
   assert.equal(brusselsOffset(Date.parse('2027-03-28T00:59:00Z')), 3600000);
   assert.equal(brusselsOffset(Date.parse('2027-03-28T01:00:00Z')), 7200000, 'laatste zondag van maart');
   assert.equal(brusselsOffset(Date.parse('2027-10-31T01:00:00Z')), 3600000, 'laatste zondag van oktober');
-  assert.equal(new Date(HILL.weekStart + brusselsOffset(HILL.weekStart)).getUTCDay(), 1, 'een week begint op maandag');
-  const seed = 912076310;
-  let t = Date.parse('2026-12-13T17:00:00+01:00');
-  const perWeek = new Map(); const hours = new Set();
-  for (let i = 0; i < 120; i++) {
-    const n = nextHillAt(seed, t);
-    assert.ok(n >= t + HILL.spreadMs, 'minstens 36 uur na de vorige');
-    assert.ok(n < t + 2 * P + 1, 'hooguit een week later');
-    assert.equal(Math.floor((n - HILL.weekStart) / P), Math.floor((t - HILL.weekStart) / P) + 1, 'in de volgende helft van de week');
-    const h = localHour(n);
-    assert.ok(h >= HILL.hours[0] && h < HILL.hours[1], `overdag: ${new Date(n).toISOString()} = ${h} uur`);
-    assert.equal(nextHillAt(seed, t), n, 'vast (de cron kan het opnieuw uitrekenen)');
-    const wk = Math.floor((n - HILL.weekStart) / (7 * DAY));
-    perWeek.set(wk, (perWeek.get(wk) || 0) + 1);
-    hours.add(Math.floor(h));
-    t = n;
+});
+
+// de heuvelstad die er staat, wordt over een minuut gewonnen door de clan van n (koning n)
+const endSoon = (w, h, n) => w.sql('UPDATE hills SET bot = 0, bot_units = ?, holder_team = ?, holder_player = ?, held_since = ? WHERE id = ?',
+  '{}', w.id(n).team_id, w.id(n).id, Date.now() - HILL.holdMs + 60000, h.id);
+
+test('de volgende heuvelstad verschijnt 24 uur nadat de relikwie bij haar eigenaar aankwam (de koning heeft een monument)', async () => {
+  const w = await world();
+  await w.tick();
+  const h = await activeHill(w.d1);
+  assert.ok(h);
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, HILL_WAIT, 'zolang de heuvelstad er staat: wachten op haar relikwie');
+  w.monument('Anna');
+  endSoon(w, h, 'Anna');
+  await w.tick(2 * 60000);
+  assert.equal(await activeHill(w.d1), null, 'de ronde is voorbij');
+  const rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'moving');
+  assert.ok(rel.arrive_at > Date.now() + 60000, 'de relikwie is nog onderweg');
+  const next = rel.arrive_at + HILL.afterRelicMs;
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, next, 'meteen bekend: aankomst + 24 uur');
+  const st = await w.call('GET', '/state', null, w.P.Cas);
+  assert.deepEqual(st.data.hill, { next, monument: false, relic: false }, 'de balk telt af');
+  assert.equal((await w.call('GET', '/map', null, w.P.Cas)).data.hill.next, next);
+  await w.tick(rel.arrive_at - Date.now() + 1000);
+  assert.equal(w.one('SELECT status FROM relics').status, 'stored');
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, next, 'blijft');
+  await w.tick(next - Date.now() - 60000);
+  assert.equal(await activeHill(w.d1), null, 'een minuut voor de 24 uur om zijn: nog niet');
+  await w.tick(61000);
+  const h2 = await activeHill(w.d1);
+  assert.ok(h2 && h2.round === 2, 'ronde 2, 24 uur na de aankomst');
+  assert.ok(h2.created_at >= next && h2.created_at < next + 2 * 60000);
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, HILL_WAIT, 'en de volgende wacht weer op de relikwie');
+});
+
+test('de volgende heuvelstad: de koning kiest nog wie de relikwie krijgt (wachten), of ze gaat verloren (24 uur na het einde)', async () => {
+  const w = await world();
+  await w.tick();
+  let h = await activeHill(w.d1);
+  // Bert (koning) heeft geen monument, Anna (clanlid) wel: Bert kiest binnen het uur
+  w.monument('Anna');
+  endSoon(w, h, 'Bert');
+  await w.tick(2 * 60000);
+  assert.equal(w.one('SELECT status FROM relics').status, 'choose');
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, HILL_WAIT, 'nog niet bekend');
+  let st = await w.call('GET', '/state', null, w.P.Cas);
+  assert.deepEqual(st.data.hill, { next: null, monument: false, relic: true }, 'balk: 24 u na aankomst van de relikwie');
+  await w.tick(30 * 60000);
+  assert.equal(await activeHill(w.d1), null);
+  // niemand koos: na het uur naar het grootste monument (Anna)
+  await w.tick(HILL.chooseMs);
+  let rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'moving');
+  assert.equal(rel.to_player, w.id('Anna').id);
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, rel.arrive_at + HILL.afterRelicMs);
+  st = await w.call('GET', '/state', null, w.P.Cas);
+  assert.equal(st.data.hill.next, rel.arrive_at + HILL.afterRelicMs);
+  await w.tick(rel.arrive_at + HILL.afterRelicMs - Date.now() + 1000);
+  h = await activeHill(w.d1);
+  assert.ok(h && h.round === 2);
+  // ronde 2: Cas (koning) en Dirk hebben geen monument: de relikwie gaat verloren, de volgende komt 24 uur na het einde
+  endSoon(w, h, 'Cas');
+  await w.tick(2 * 60000);
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM relics WHERE round = 2').c, 0, 'verloren');
+  const end = w.one('SELECT ended_at FROM hills WHERE round = 2').ended_at;
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, end + HILL.afterRelicMs);
+  await w.tick(end + HILL.afterRelicMs - Date.now() + 1000);
+  assert.equal((await activeHill(w.d1)).round, 3);
+});
+
+test('relikwieën verborgen: de aftelling naar de volgende heuvelstad verschijnt pas als de relikwie aangekomen is', async () => {
+  const w = await world({ v: 2, hiddenRelics: true });
+  await w.tick();
+  const h = await activeHill(w.d1);
+  w.monument('Anna');
+  endSoon(w, h, 'Anna');
+  await w.tick(2 * 60000);
+  const rel = w.one('SELECT * FROM relics');
+  assert.equal(rel.status, 'moving');
+  const next = rel.arrive_at + HILL.afterRelicMs;
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, next);
+  // onderweg: niemand ziet wanneer (dat zou verraden hoe ver ze reist, en dus naar welk monument)
+  for (const n of ['Cas', 'Anna']) {
+    assert.deepEqual((await w.call('GET', '/state', null, w.P[n])).data.hill, { next: null, monument: false, relic: true }, n);
+    const m = (await w.call('GET', '/map', null, w.P[n])).data.hill;
+    assert.equal(m.next, null);
+    assert.equal(m.relic, true);
   }
-  for (const [wk, c] of perWeek) if (wk > Math.min(...perWeek.keys())) assert.equal(c, 2, `week ${wk}: 2 heuvelsteden`);
-  assert.ok(hours.size >= 10, `willekeurige uren (${[...hours].sort((a, b) => a - b)})`);
-  // een ronde eindigt: een moment dat nog komt, blijft; was het al voorbij, dan kort na het einde (overdag)
-  const end = Date.parse('2026-12-15T15:00:00+01:00');
-  assert.equal(afterRoundAt(seed, end + 2 * DAY, end), end + 2 * DAY);
-  const late = afterRoundAt(seed, end - DAY, end);
-  assert.ok(late >= end + HILL.gapMs && late <= end + HILL.gapMs + HILL.lateMs, 'tussen 1 en 13 uur na het einde');
-  assert.ok(localHour(late) >= HILL.hours[0] && localHour(late) < HILL.hours[1]);
-  const night = Date.parse('2026-12-15T03:35:00+01:00');
-  const n2 = afterRoundAt(seed, night - DAY, night);
-  assert.ok(localHour(n2) >= HILL.hours[0] && localHour(n2) < HILL.hours[1], 'ronde eindigt om 3u35: pas overdag');
-  assert.ok(n2 < night + DAY);
+  await w.tick(rel.arrive_at - Date.now() + 1000);
+  assert.deepEqual((await w.call('GET', '/state', null, w.P.Cas)).data.hill, { next, monument: false, relic: false }, 'aangekomen: de aftelling');
+});
+
+test('migratie 0030: een wereld zonder heuvelstad krijgt de volgende 24 uur na de aankomst van de laatste relikwie', async () => {
+  const w = await world();
+  const arrived = Date.now() - 4 * 3600000;
+  const old = Date.now() + 3 * 86400000; // het oude moment (2 per week)
+  w.sql("INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_start, bot_at, times, last_at, created_at, ended_at) VALUES (1, 'oud', 5, 5, 'greek', 'done', 0, '{}', '{}', 0, '{}', 0, ?, ?)",
+    Date.now() - 3 * 86400000, Date.now() - 2 * 86400000);
+  w.sql("INSERT INTO relics (round, status, player_id, town_id, created_at, arrive_at, stored_at) VALUES (1, 'stored', ?, ?, ?, ?, ?)",
+    w.id('Anna').id, w.town('Anna').id, Date.now() - 2 * 86400000, arrived, arrived);
+  w.sql('UPDATE world SET hill_next = ?', old);
+  w.db.raw.exec(readFileSync(new URL('../migrations/0030_hill_after_relic.sql', import.meta.url), 'utf8'));
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, HILL_WAIT);
+  await w.tick();
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, arrived + HILL.afterRelicMs, 'aankomst + 24 uur, niet het oude moment');
+  assert.equal(await activeHill(w.d1), null);
+  await w.tick(arrived + HILL.afterRelicMs - Date.now() + 1000);
+  assert.equal((await activeHill(w.d1)).round, 2);
+  // een wereld zonder heuvelstad houdt haar moment
+  const w2 = await world();
+  w2.sql('UPDATE world SET hill_next = ?', old);
+  w2.db.raw.exec(readFileSync(new URL('../migrations/0030_hill_after_relic.sql', import.meta.url), 'utf8'));
+  assert.equal(w2.one('SELECT hill_next FROM world').hill_next, old);
 });
 
 test('wachtrij: aanvallen komen minstens 15 minuten na elkaar aan', () => {
@@ -365,7 +448,7 @@ test('hooguit 2 aanvallen tegelijk per speler naar de heuvelstad; wat al onderwe
   assert.equal(st.marches.filter((m) => m.own && m.kind === 'attack' && m.to.kind === 'hill' && m.to.id === h.id && m.status === 'out').length, 2);
 });
 
-test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koning; de volgende in de andere helft, op haar eigen moment', async () => {
+test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koning; de volgende in de andere helft, 24 uur na de relikwie', async () => {
   const w = await world();
   await w.tick();
   let h = await activeHill(w.d1);
@@ -433,8 +516,8 @@ test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koni
   assert.ok(map.data.hill.hill || map.data.hill.next, 'een nieuwe heuvelstad, of een countdown ernaartoe');
   const next = w.one('SELECT hill_next FROM world').hill_next;
   const h1 = w.one('SELECT * FROM hills WHERE round = 1');
-  assert.ok(next >= h1.ended_at + HILL.gapMs, 'niet vóór het einde van de ronde + 1 uur');
-  assert.equal(next, afterRoundAt(w.one('SELECT seed FROM world').seed, nextHillAt(w.one('SELECT seed FROM world').seed, h1.created_at), h1.ended_at), 'haar moment werd gekozen toen ronde 1 verscheen');
+  assert.ok(h1.ended_at > 0);
+  assert.equal(next, rel.arrive_at + HILL.afterRelicMs, '24 uur nadat de relikwie bij Anna aankwam');
   if (next > Date.now() + 60000) {
     await w.tick(next - Date.now() - 60000);
     assert.equal(await activeHill(w.d1), null, 'nog niet');
@@ -789,7 +872,7 @@ test('nieuw seizoen via het beheer: regels van seizoen 2, keuze "relikwieën ver
   const w = await world();
   let r = await w.call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0, hiddenRelics: true });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.rules, { v: 2, hiddenRelics: true, perWeek: 3, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000, firstOnMonument: true, relicCancel: false });
+  assert.deepEqual(r.data.rules, { v: 2, hiddenRelics: true, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000, firstOnMonument: true, relicCancel: false });
   const row = w.one('SELECT hill_next, opts FROM world');
   assert.equal(row.hill_next, 0, 'nog geen moment: eerst een monument');
   assert.deepEqual(JSON.parse(row.opts), { v: 2, hiddenRelics: true });
@@ -798,18 +881,18 @@ test('nieuw seizoen via het beheer: regels van seizoen 2, keuze "relikwieën ver
   assert.equal(r.data.rules.v, 2, 'maar wel de regels van seizoen 2');
   const p = await w.call('POST', '/register', { name: 'Eva', password: 'geheim123', civ: 'greek' });
   const st = await w.call('GET', '/state', null, p.cookie);
-  assert.equal(st.data.world.rules.perWeek, 3, 'de browser kent de regels');
-  assert.deepEqual(st.data.hill, { next: null, monument: true }, 'balk: wacht op het eerste monument');
+  assert.equal(st.data.world.rules.firstOnMonument, true, 'de browser kent de regels');
+  assert.deepEqual(st.data.hill, { next: null, monument: true, relic: false }, 'balk: wacht op het eerste monument');
   const map = await w.call('GET', '/map', null, p.cookie);
   assert.equal(map.data.hill.next, null);
   assert.equal(map.data.hill.monument, true);
   // de lopende wereld (zonder opts) houdt de oude regels
   w.sql("UPDATE world SET opts = '{}'");
   const old = await w.call('GET', '/state', null, p.cookie);
-  assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, perWeek: 2, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true });
+  assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true });
 });
 
-test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monument heeft (niet een computerspeler), daarna 3 per week', async () => {
+test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monument heeft (niet een computerspeler), daarna 24 uur na de relikwie', async () => {
   const w = await world({ v: 2 });
   w.sql('UPDATE world SET hill_next = 0');
   await w.tick(nextLocal(Date.now(), 14) - Date.now()); // 14u, Belgische tijd
@@ -833,25 +916,9 @@ test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monu
   const log = w.all('SELECT kind, text FROM hill_log ORDER BY id');
   assert.match(log.find((x) => x.kind === 'monument').text, /Anna bouwde het eerste monument van de wereld/);
   assert.ok(log.some((x) => x.kind === 'spawn'));
-  // de volgende: 3 per week
-  const seed = w.one('SELECT seed FROM world').seed;
-  const next = w.one('SELECT hill_next FROM world').hill_next;
-  assert.equal(next, nextHillAt(seed, h.created_at, 3));
-  const P = 7 * DAYMS / 3;
-  assert.equal(Math.floor((next - HILL.weekStart) / P), Math.floor((h.created_at - HILL.weekStart) / P) + 1, 'in het volgende derde van de week');
-  // 3 per week, overdag, minstens 36 uur na elkaar
-  let t = h.created_at; const perWeek = new Map();
-  for (let i = 0; i < 90; i++) {
-    const n = nextHillAt(seed, t, 3);
-    assert.ok(n >= t + HILL.spreadMs);
-    const hr = new Date(n + brusselsOffset(n)).getUTCHours();
-    assert.ok(hr >= HILL.hours[0] && hr < HILL.hours[1]);
-    const wk = Math.floor((n - HILL.weekStart) / (7 * DAYMS));
-    perWeek.set(wk, (perWeek.get(wk) || 0) + 1);
-    t = n;
-  }
-  const weeks = [...perWeek.keys()].sort((a, b) => a - b).slice(1, -1);
-  for (const wk of weeks) assert.equal(perWeek.get(wk), 3, `week ${wk}: 3 heuvelsteden`);
+  // de volgende: 24 uur nadat de relikwie van deze ronde bij haar eigenaar aankomt
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, HILL_WAIT);
+  assert.deepEqual((await w.call('GET', '/state', null, w.P.Cas)).data.hill.monument, undefined, 'de heuvelstad staat er');
 });
 
 test('seizoen 2: is het eerste monument klaar in de nacht, dan verschijnt de heuvelstad toch meteen', async () => {
