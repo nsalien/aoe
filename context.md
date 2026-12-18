@@ -268,9 +268,10 @@ gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten v
 minuut een bot aan de beurt als niemand online is.
 
 **Koning van de Heuvel** (gevraagd 3/12, zie §7 punt 85): een volledig uitgebouwde **heuvelstad** verschijnt (eerste: 3/12 17u;
-sinds 13/12 17u **2 per week** op een willekeurig moment overdag (9–22u), **eender waar** maar telkens in de **andere helft** van de
-kaart (links/rechts) dan de vorige, ≥ 6 tegels van elke stad, zie §7 punt 116; tot dan 1 uur na het einde van een ronde, elk kwart om
-beurten), bezet door de **Wachters**
+sinds 18/12 voor elke wereld **24 uur nadat de relikwie van de vorige ronde in het monument van haar eigenaar aankwam** (verloren:
+24 uur na het einde van de ronde), zie §7 punt 141; van 13/12 tot 18/12 2 per week op een willekeurig moment overdag, daarvoor 1 uur
+na het einde van een ronde), **eender waar** maar telkens in de **andere helft** van de kaart (links/rechts) dan de vorige, ≥ 6 tegels
+van elke stad (§7 punt 116), bezet door de **Wachters**
 (**400 bevolking** aan soldaten = 350 troepen = een volle stad met stadscentrum 5, sinds 4/12 ook in de heuvelstad die er al was,
 zie §7 punt 91; tot dan 800 bevolking = 700 troepen; muur/torens/smidse/onderzoek maximaal; groeien 1%/u terug tot het begin
 van die heuvelstad; hoeveel er nog
@@ -286,7 +287,7 @@ iedereen), maar pas als ze **48 u in dat monument ligt** (na elke aankomst: verd
 koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
 **Nieuw seizoen** (gevraagd 14/12, zie §7 punt 125; geldt voor elke wereld die via het beheer start, de lopende wereld houdt de regels
 hierboven): de eerste heuvelstad verschijnt **meteen** als de **eerste echte speler een monument** heeft (niveau 1 af; ook 's nachts),
-daarna **3 per week**; een relikwie verplaatsen = **4 u** aankondiging (niet af te blazen), daarna **24 u** blijven. Vinkje **Relikwieën verborgen** (standaard
+daarna 24 uur na de relikwie zoals elke wereld (tot 18/12: 3 per week); een relikwie verplaatsen = **4 u** aankondiging (niet af te blazen), daarna **24 u** blijven. Vinkje **Relikwieën verborgen** (standaard
 aan): enkel je eigen clan ziet waar haar relikwieën liggen en reizen; andere clans ontdekken een relikwie door een stad aan te vallen of te
 verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming;
 bij een diefstal noemt de heraut enkel de clan van de dief.
@@ -1908,6 +1909,21 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Effect in de naspeling: verdediger verliest 32 i.p.v. 0 (plein) en 131 i.p.v. 13 (poort); de aanvaller verliest nog steeds
       alles. Een bestorming met de hand blijft veel zwaarder dan automatisch (rammen achteraan houden, eerst de bres). Niet aangepast.
     - Geen nieuwsartikel (gevraagd). Tests: `tests/siege.test.js` (2 nieuwe).
+141. **Nieuwe heuvelstad 24 uur na de relikwie** (gevraagd 18/12: "Bij alle heuvelsteden: een nieuwe heuvelstad verschijnt 24u nadat
+    de relikwie bij de eigenaar is geraakt."). Vervangt het schema van 2 (seizoen 2: 3) per week, voor elke wereld.
+    - `world.hill_next = HILL_WAIT` (-1, `hill.js`): er was al een heuvelstad en de volgende wacht op haar relikwie. `spawnHill` en
+      `endRound` zetten het; `afterRelic(db, world)` (aan het einde van `endRound` en in `hillTick` zolang het -1 is) kijkt naar de
+      relikwie van de laatste ronde: reist ze naar haar eerste monument → `arrive_at` + `HILL.afterRelicMs` (24 u, meteen bekend);
+      al opgeslagen → `stored_at` + 24 u; geen relikwie meer (verloren) → `ended_at` + 24 u; de koning kiest nog (`choose`) → wachten.
+      0 blijft 'eerste heuvelstad nog niet gepland' (seizoen 2: wacht op het eerste monument).
+    - Browser: `hillNext(world, now)` geeft `{ next, monument, relic }` (in `/state` en `/map`); `relic` = balk "Nieuwe heuvelstad:
+      24 u na aankomst van de relikwie". Met verborgen relikwieën verschijnt de aftelling pas als de relikwie aangekomen is
+      (aankomst + 24 u verraadt anders hoe ver ze reist, dus naar welk monument; keuze van Claude).
+    - Weg: `nextHillAt`, `afterRoundAt`, `pickMoment`, `dayWindows`, `HILL.perWeek/weekStart/hours/spreadMs/lateMs`, `perWeek` in
+      `seasonRules`. Hulp, kaartje op de wereldkaart, paneel van de heuvelstad en het beheer aangepast.
+    - Migratie `0030`: `hill_next = -1` in een wereld die al een heuvelstad had. In de echte wereld: relikwie van ronde 6 (De
+      Sterrenburcht) kwam 18/12 10.06 u aan bij de Orde van de Valk → ronde 7 op za 19/12 10.06 u (was zo 20/12 20.52 u).
+    - Nieuwsartikel nr. 61. Tests in `tests/hill.test.js` (meteen bekend, koning kiest, verloren, verborgen, migratie).
 
 ## 8. Bekende beperkingen en ideeën
 
