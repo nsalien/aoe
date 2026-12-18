@@ -119,6 +119,8 @@ export const isRangedK = (k) => k === 'tower' || !!K(k).ranged;
 const isSiege = (k) => k === 'ram' || !!K(k).siege;
 // geschut: katapult en stenenwerper schieten van op afstand op muren, poorten en torens
 const isArt = (k) => !!K(k).artillery;
+// schutters (bogen, werpsperen, kruisbogen, buksen, schutters te paard), geen geschut
+const shooter = (k) => !!K(k).ranged && !isSiege(k);
 const isCav = (k) => K(k).type === 'cav';
 // geschut dat muren van ver beschiet en afstand houdt: de katapult (CATAPULT) en de bombarde (wallRange, afstand 1,6 minder)
 const farGun = (k) => (k === 'catapult' ? CATAPULT : K(k).wallRange ? { range: K(k).wallRange, keep: K(k).wallRange - 1.6 } : null);
@@ -2076,6 +2078,9 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
         if (!e && (st.n + u.id) % 3 === 0) e = pickEnemy(st, nv, u, alive, FB.melee + 0.25);
         if (e) { u.tg = e.id; fightUnit(st, nv, u, e, Infinity, bt, spd); return; }
       }
+      // schutters aan een muur of poort schieten liever op de verdedigers binnen bereik (op de muur, aan de poort) dan op
+      // de stenen: anders stonden ze minutenlang onder vuur zonder terug te schieten
+      if (shooter(u.k) && shoot(st, nv, u, alive, byId, bt, r, M)) return;
       u.tg = null;
       fightWall(st, nv, u, w, bt, spd, r);
       return;
@@ -2335,7 +2340,9 @@ function regTick(st, nv, r, list, M, alive, byId) {
       r.st = 'hold';
       const po = r.po; r.po = 0; // aangekomen: het bevel is uitgevoerd
       if (r.res && r.s === 0 && st.walls.some((w) => w.hp > 0)) {
-        const k = breachWall(st, nv, nearestTo(list, { x: r.x, y: r.y }), { x: r.rgx, y: r.rgy });
+        // schutters slaan geen bres (pijlen op steen doen bijna niets, zoals bij chase en een stormloop): ze blijven staan
+        // en schieten op wie op de muur staat. Voetvolk, ruiters en belegeringstuig beuken op de muur.
+        const k = shooter(r.k) ? -1 : breachWall(st, nv, nearestTo(list, { x: r.x, y: r.y }), { x: r.rgx, y: r.rgy });
         if (k >= 0) { regWall(r, k, 0); r.po = po; } else r.res = 0;
       }
     }
