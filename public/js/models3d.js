@@ -2919,7 +2919,7 @@ const palm = (s, x, y, h = 0.7) => {
   s.ell(x + 0.04, y + 0.02, h + 0.02, 0.05, 0.05, 0.04, { k: 'leaf', c: rgb('#6fa33a') });
 };
 const cypress = (s, x, y, h = 0.6) => { s.cyl(x, y, 0.015, 0, 0.08, mat.wood('#5a3a1e')); s.ell(x, y, 0.06 + h * 0.5, 0.06, 0.06, h * 0.5, { k: 'leaf', c: rgb('#3d5f2a') }); };
-const water = (s, x0, y0, x1, y1, z = 0.05, rim = '#cfc6b4') => { s.box(x0, y0, 0, x1, y1, z, mat.stone(rim)); s.box(x0 + 0.04, y0 + 0.04, z - 0.012, x1 - 0.04, y1 - 0.04, z - 0.004, { k: 'water' }); };
+const water = (s, x0, y0, x1, y1, z = 0.05, rim = '#cfc6b4') => { s.box(x0, y0, 0, x1, y1, z, mat.stone(rim)); s.box(x0 + 0.04, y0 + 0.04, z - 0.012, x1 - 0.04, y1 - 0.04, z + 0.003, { k: 'water' }); }; // water net boven de rand, anders verdwijnt het in de stenen bak
 
 // Grieken: een tempel met een zuilengang. 1 de cella met een dak en aan beide uiteinden twee zuilen; 2 de zuilengang
 // helemaal rond; 3 een beschilderde fries en een blauw fronton; 4 beelden in beide frontons, acroteria, drievoeten en
