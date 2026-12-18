@@ -730,4 +730,487 @@ function tc(s, st, L) {
   return A;
 }
 
-export const YAMATO = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc };
+// ---------- havenhuis (minato) ----------
+// u wijst naar het water (variant = de kant van het water). 1 houten visschuur met riet en een korte steiger; 2 pleister
+// op planken, pannen, een langere steiger en een bootje; 3 een stenen kade, een hijsbalk, een lantaarn en een boot met
+// een zeil; 4 een opslag (kura) opzij en wimpels; 5 een stenen vuurbaken (joyato) en gouden vissen op de nok.
+function harbor(s, st, L, variant = 0) {
+  const side = ((variant % 4) + 4) % 4;
+  const dx = [1, 0, -1, 0][side]; const dy = [0, 1, 0, -1][side];
+  const U = (u, v) => [dx * u - dy * v, dy * u + dx * v];
+  const R = (u0, v0, u1, v1) => { const [a, b] = U(u0, v0); const [c, d] = U(u1, v1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]; };
+  const BX = (u0, v0, z0, u1, v1, z1, m) => { const r = R(u0, v0, u1, v1); s.box(r[0], r[1], z0, r[2], r[3], z1, m); };
+  const CY = (u, v, r, z0, z1, m) => { const [x, y] = U(u, v); s.cyl(x, y, r, z0, z1, m); };
+  // iets op een gevel: (u, v) = midden, (nu, nv) = naar buiten, w = halve breedte; fn(face, c, a0, a1, z0, z1, voorkant)
+  const face = (u, v, nu, nv, w, z0, z1, fn) => {
+    const [x, y] = U(u, v); const [nx, ny] = U(nu, nv);
+    const f = nx ? 'x' : 'y'; const out = nx || ny; const c = (f === 'x' ? x : y) - (out < 0 ? 0.012 : 0); const a = f === 'x' ? y : x;
+    fn(f, c, a - w, a + w, z0, z1, out > 0);
+  };
+  const alongV = dx ? 'y' : 'x'; const alongU = dx ? 'x' : 'y';
+  const plank = wood('#8a6038'); const post = K.mat.logs('#5e4027');
+  const hu0 = -0.44; const hu1 = 0.06; const hv = L >= 3 ? 0.24 : 0.2;
+  const [x0, y0, x1, y1] = R(hu0, -hv, hu1, hv);
+  const H = L <= 1 ? 0.3 : L === 2 ? 0.36 : 0.4;
+  const { top, zb } = hall(s, L, x0, y0, x1, y1, H, { along: alongV, kind: L >= 3 ? 'irimoya' : 'gable', rh: 0.3, f: 0.5, fish: L >= 5, zb: L <= 1 ? 0.03 : undefined });
+  face(hu1, 0, 1, 0, 0.07, zb, zb + 0.24, (f, c, a0, a1, z0, z1, fr) => door(s, f, c, a0, a1, z0, z1, L >= 2 && fr ? C.indigo : null));
+  face(hu0, 0, -1, 0, 0.06, zb + 0.12, zb + 0.22, (f, c, a0, a1, z0, z1, fr) => mado(s, f, c, a0, a1, z0, z1, fr));
+  for (const sv of [-1, 1]) face(-0.2, sv * hv, 0, sv, 0.07, zb + 0.12, zb + 0.22, (f, c, a0, a1, z0, z1, fr) => mado(s, f, c, a0, a1, z0, z1, fr));
+  // kade (vanaf 3) en steiger het water in
+  if (L >= 3) BX(0.3, -0.5, 0, 0.5, 0.5, 0.07, { k: 'stone', c: K.rgb('#9a958b'), row: 0.035, bw: 0.09 });
+  const jl = [0, 0.75, 1.0, 1.15, 1.25, 1.35][L]; const jw = L >= 3 ? 0.13 : 0.1; const dz = 0.09;
+  BX(hu1, -jw, dz - 0.025, hu1 + jl, jw, dz, plank);
+  for (let u = hu1 + 0.5; u <= hu1 + jl; u += 0.3) for (const v of [-jw + 0.02, jw - 0.02]) CY(u, v, 0.02, -0.12, dz - 0.02, post);
+  for (const v of (L >= 2 ? [-jw - 0.03, jw + 0.03] : [jw + 0.03])) { CY(hu1 + jl - 0.04, v, 0.024, -0.1, dz + 0.12, post); CY(hu1 + jl - 0.04, v, 0.028, dz + 0.04, dz + 0.07, plain('#c9b48a')); }
+  // netten op een rek aan de landkant
+  const nv = -hv - 0.16;
+  for (const u of [-0.34, -0.08]) CY(u, nv, 0.012, 0, 0.26, post);
+  BX(-0.34, nv - 0.006, 0.24, -0.08, nv + 0.006, 0.26, post);
+  BX(-0.32, nv - 0.004, 0.12, -0.1, nv + 0.004, 0.24, K.mat.cloth('#6f6a55', '#56523f'));
+  { const [bx, by] = U(hu1 + 0.1, hv + 0.14); K.barrel(s, bx, by); }
+  if (L >= 2) { // manden met vis en een bootje naast de steiger
+    const [fx, fy] = U(0.2, jw + 0.16);
+    s.cyl(fx, fy, 0.055, 0, 0.07, wood('#9c7a4c'));
+    for (let k = 0; k < 3; k++) s.ell(fx - 0.025 + k * 0.025, fy, 0.075, 0.022, 0.012, 0.01, K.mat.metal('#a9b4bd'));
+    boat(s, U, dx, dy, hu1 + jl * 0.6, jw + 0.13, L >= 3);
+  }
+  if (L >= 3) { // hijsbalk op de kade en een lantaarn aan het eind van de steiger
+    const [kx, ky] = U(0.38, -jw - 0.1); K.hoist(s, kx, ky, 0.62, 'sack', dx || 1);
+    const [lx, ly] = U(hu1 + jl - 0.1, jw - 0.02); K.lampPost(s, lx, ly, 0.42);
+  }
+  if (L >= 4) { // opslag (kura) opzij, aan de landkant
+    const [a0, b0, a1, b1] = R(-0.44, hv + 0.04, -0.12, 0.49);
+    kiso(s, a0, b0, a1, b1, 0.05);
+    kuraWall(s, a0 + 0.01, b0 + 0.01, a1 - 0.01, b1 - 0.01, 0.05, 0.38);
+    face(-0.12, hv + 0.26, 1, 0, 0.06, 0.05, 0.27, (f, c, p0, p1, z0, z1) => s.win(f, c, p0, p1, z0, z1, K.mat.door('#3a3a3a')));
+    jpRoof(s, a0, b0, a1, b1, 0.38, 0.18, roofOpts({ along: alongU, kind: 'gable', oh: 0.04 }));
+    const [nx, ny] = U(0.24, -hv - 0.1); nobori(s, nx, ny, 0.6, C.red, alongU === 'x' ? 'y' : 'x');
+    const [tx, ty] = U(0.2, hv + 0.2); tawara(s, tx, ty, 3);
+  }
+  if (L >= 5) { // vuurbaken (joyato): stenen voet, witte schacht, brandend licht onder een pannendak
+    const [rx, ry] = U(0.36, -0.36);
+    batter(s, rx - 0.1, ry - 0.1, rx + 0.1, ry + 0.1, 0, 0.14, 0.02, 0.02, { k: 'stone', c: K.rgb('#a8a398'), row: 0.05, bw: 0.1 });
+    s.box(rx - 0.055, ry - 0.055, 0.14, rx + 0.055, ry + 0.055, 0.66, M.white(C.white, 0.14, 0.66));
+    s.box(rx - 0.07, ry - 0.07, 0.64, rx + 0.07, ry + 0.07, 0.67, wood(C.dark));
+    s.box(rx - 0.05, ry - 0.05, 0.67, rx + 0.05, ry + 0.05, 0.8, plain('#ffd27a'));
+    for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.box(rx + px * 0.055 - 0.01, ry + py * 0.055 - 0.01, 0.67, rx + px * 0.055 + 0.01, ry + py * 0.055 + 0.01, 0.8, wood(C.dark));
+    s.hip(rx - 0.1, ry - 0.1, rx + 0.1, ry + 0.1, 0.8, 0.11, M.kawara(C.roof), 0);
+    s.ell(rx, ry, 0.93, 0.022, 0.022, 0.035, gold());
+    return { glow: [rx, ry, 0.74] };
+  }
+  return {};
+}
+// houten boot (wasen) langs u; zeil = mast met een wit vierkant zeil
+function boat(s, U, dx, dy, cu, cv, sail) {
+  const lu = 0.2; const w = 0.06; const z0 = -0.03; const z1 = 0.07;
+  const [cx, cy] = U(cu, cv); const eu = U(1, 0); const ev = U(0, 1);
+  const pl = (n, d0, a) => [n[0], n[1], -a, n[0] * cx + n[1] * cy + d0];
+  const hull = (lu2, w2, zt, m) => s.poly([
+    [0, 0, -1, -z0], [0, 0, 1, zt],
+    pl(eu, lu2, 1.2), pl([-eu[0], -eu[1]], lu2, 1.2), pl(ev, w2, 0.35), pl([-ev[0], -ev[1]], w2, 0.35),
+  ], [cx - lu2 - 0.1, cy - lu2 - 0.1, z0, cx + lu2 + 0.1, cy + lu2 + 0.1, zt], m);
+  hull(lu, w, z1, wood('#7a5a3a'));
+  hull(lu - 0.03, w - 0.02, z1 + 0.003, plain('#3a2a1e'));
+  if (sail) {
+    s.cyl(cx, cy, 0.008, 0, 0.42, wood(C.dark));
+    const [a, b] = U(cu + 0.012, cv - 0.1); const [c, d] = U(cu + 0.02, cv + 0.1);
+    s.box(Math.min(a, c), Math.min(b, d), 0.16, Math.max(a, c), Math.max(b, d), 0.4, K.mat.cloth('#efe8d8', '#d8cfbc'));
+  }
+}
+
+// ---------- molen: watermolen (mizuguruma) ----------
+// een maalhuisje naast een waterloop met een rad. 1 hout en riet, een klein rad; 2 pannen, een goot (kakehi) die het
+// water bovenop het rad brengt; 3 stenen voet, een stenen waterloop, een maalsteen en een dakje boven de deur; 4 een
+// opslag (kura) vooraan en een wimpel; 5 gouden vissen op de nok, een groot rad, een den en een brandende lantaarn.
+function mill(s, st, L) {
+  const x0 = -0.44; const x1 = 0.1; const y0 = -0.36; const y1 = 0.18;
+  const h = L <= 1 ? 0.34 : L <= 3 ? 0.42 : 0.46;
+  { // waterloop langs de rechterkant, de tegel door
+    const rm = L >= 3 ? { k: 'stone', c: K.rgb(C.stoneD), row: 0.03, bw: 0.08 } : wood('#5a4030');
+    s.box(0.16, -0.5, 0, 0.2, 0.5, 0.06, rm); s.box(0.4, -0.5, 0, 0.44, 0.5, 0.06, rm);
+    s.box(0.2, -0.5, 0, 0.4, 0.5, 0.03, { k: 'water' });
+  }
+  const { top, zb } = hall(s, L, x0, y0, x1, y1, h, { along: 'y', kind: L >= 3 ? 'irimoya' : 'gable', rh: 0.36, f: 0.5, fish: L >= 5 });
+  door(s, 'y', y1, -0.12, 0.04, zb, zb + 0.24, L >= 2 ? C.indigo : null);
+  mado(s, 'y', y1, -0.36, -0.24, zb + 0.12, zb + 0.22);
+  mado(s, 'x', x0 - 0.012, -0.2, -0.06, zb + 0.12, zb + 0.22, false); mado(s, 'y', y0 - 0.012, -0.3, -0.16, zb + 0.12, zb + 0.22, false);
+  // het rad
+  const r = [0, 0.19, 0.21, 0.23, 0.24, 0.26][L]; const wy = -0.1; const wz = r - 0.02; const wa = 0.22; const wb = 0.31;
+  const rim = wood('#6b4a30');
+  s.hcyl('x', wy, wz, 0.028, x1 - 0.01, wb + 0.03, wood(C.dark));
+  s.hcyl('x', wy, wz, r, wa, wb, rim);
+  s.hcyl('x', wy, wz, r - 0.035, wa - 0.003, wb + 0.003, plain('#2a2016'));
+  s.box(wa - 0.008, wy - r + 0.03, wz - 0.012, wb + 0.008, wy + r - 0.03, wz + 0.012, rim);
+  s.box(wa - 0.008, wy - 0.012, wz - r + 0.03, wb + 0.008, wy + 0.012, wz + r - 0.03, rim);
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + 0.3; const py = wy + Math.cos(a) * r; const pz = wz + Math.sin(a) * r;
+    if (pz < 0.05) continue;
+    s.box(wa - 0.014, py - 0.022, pz - 0.022, wb + 0.014, py + 0.022, pz + 0.022, wood('#8a6440'));
+  }
+  if (L >= 2) { // goot op palen: het water valt bovenop het rad
+    const gz = wz + r + 0.01;
+    s.box(0.225, -0.52, gz, 0.305, wy - 0.06, gz + 0.04, wood('#6b4a30'));
+    s.box(0.235, -0.52, gz + 0.04, 0.295, wy - 0.06, gz + 0.046, plain('#4f7fa8'));
+    for (const x of [0.225, 0.29]) s.box(x, -0.46, 0, x + 0.015, -0.445, gz, wood(C.dark));
+  }
+  if (L >= 2 && L < 4) tawara(s, -0.36, 0.34, 3);
+  if (L >= 3) { // maalsteen en een dakje boven de deur
+    s.cyl(-0.02, 0.36, 0.09, 0, 0.05, stone('#9a958b')); s.cyl(-0.02, 0.36, 0.08, 0.05, 0.1, stone('#b5b0a5'));
+    s.box(-0.025, 0.36, 0.1, -0.015, 0.47, 0.11, wood(C.dark));
+    s.gable(-0.16, y1 - 0.01, 0.08, y1 + 0.09, zb + 0.3, 0.05, 'y', M.kawara(C.roof), 0.02);
+    K.sacks(s, 0.04, 0.26);
+  }
+  if (L >= 4) { // opslag (kura) vooraan links
+    kiso(s, -0.49, 0.25, -0.17, 0.49, 0.05);
+    kuraWall(s, -0.48, 0.26, -0.18, 0.48, 0.05, 0.36);
+    s.win('x', -0.18, 0.31, 0.43, 0.05, 0.26, K.mat.door('#3a3a3a'));
+    jpRoof(s, -0.48, 0.26, -0.18, 0.48, 0.36, 0.16, roofOpts({ along: 'y', kind: 'gable', oh: 0.04 }));
+    nobori(s, 0.47, 0.46, 0.6, C.red, 'x');
+  }
+  if (L >= 5) { pine(s, -0.46, -0.44, 0.08); toro(s, 0.13, 0.44, 0.24, true); }
+  return {};
+}
+
+// ---------- academie: tempelschool (terakoya) ----------
+// 1 een leerzaal met pannen en schuifwanden, een hek; 2 stenen voet, een veranda, een klokkenhuis (shoro), een
+// schriftenhuis (kyozo) achteraan en een witte erfmuur; 3 gouden vissen, een gevel boven de ingang, een kersenboom,
+// brandende lantaarns en wimpels. Wat onderzocht is, staat op het erf (variant: bits 1, 2, 4, 8 zoals de gewone).
+function academy(s, st, L, v = 0) {
+  yard(s, -0.98, -0.98, 0.98, 0.98, '#cfc4a8');
+  K.paving(s, -0.5, -0.16, -0.2, 0.97, '#bdb4a2');
+  const x0 = -0.9; const x1 = 0.3; const y0 = -0.9; const y1 = -0.18; const h = L >= 3 ? 0.54 : 0.5;
+  const { top, zb } = hall(s, L + 1, x0, y0, x1, y1, h, { along: 'x', rh: L >= 3 ? 0.56 : 0.5, f: 0.3, fish: L >= 3, oh: 0.12 });
+  door(s, 'y', y1, -0.45, -0.25, zb, zb + 0.3, '#4a2a5a');
+  shoji(s, 'y', y1, -0.84, -0.54, zb + 0.05, h - 0.06); shoji(s, 'y', y1, -0.16, 0.2, zb + 0.05, h - 0.06);
+  shoji(s, 'x', x1, -0.8, -0.3, zb + 0.05, h - 0.06);
+  mado(s, 'y', y0 - 0.012, -0.5, -0.3, zb + 0.16, zb + 0.28, false); mado(s, 'x', x0 - 0.012, -0.64, -0.44, zb + 0.16, zb + 0.28, false);
+  if (L >= 2) { // veranda (engawa)
+    s.box(x0 - 0.02, y1, zb - 0.02, x1 + 0.1, y1 + 0.12, zb, wood('#6b4a30'));
+    s.box(x1, y0 + 0.1, zb - 0.02, x1 + 0.1, y1, zb, wood('#6b4a30'));
+  }
+  if (L >= 3) chidori(s, 'y', y1 + 0.1, -0.35, 0.4, h + 0.04, 0.17, 0.26);
+  K.fig(s, -0.05, 0.4, { body: '#3a3a4a', hat: '#d8c8a0' }, 'walk', 2);
+  if (L >= 2) { // klokkenhuis (shoro)
+    const bx = 0.62; const by = -0.12;
+    kiso(s, bx - 0.17, by - 0.17, bx + 0.17, by + 0.17, 0.08);
+    s.box(bx - 0.13, by - 0.13, 0.08, bx + 0.13, by + 0.13, 0.2, M.clap(C.dark, 0.08));
+    for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.box(bx + px * 0.1 - 0.015, by + py * 0.1 - 0.015, 0.2, bx + px * 0.1 + 0.015, by + py * 0.1 + 0.015, 0.52, wood(C.dark));
+    s.cyl(bx, by, 0.065, 0.28, 0.44, K.mat.metal('#6b5a3a')); s.ell(bx, by, 0.44, 0.065, 0.065, 0.035, K.mat.metal('#6b5a3a'));
+    jpRoof(s, bx - 0.14, by - 0.14, bx + 0.14, by + 0.14, 0.52, 0.24, roofOpts({ kind: 'irimoya', along: 'x', oh: 0.08 }));
+    // schriftenhuis (kyozo) rechts achteraan, op een hoge voet
+    kiso(s, 0.48, -0.92, 0.92, -0.5, 0.12);
+    s.box(0.5, -0.9, 0.12, 0.9, -0.52, 0.42, M.clap(C.wood, 0.12));
+    s.win('y', -0.52, 0.62, 0.76, 0.12, 0.34, K.mat.door('#2c2018'));
+    const kt = jpRoof(s, 0.5, -0.9, 0.9, -0.52, 0.42, 0.2, roofOpts({ along: 'x', kind: 'hip', oh: 0.06 }));
+    if (L >= 3) goldEnds(s, [[0.56, -0.71], [0.84, -0.71]], kt - 0.02);
+    K.fig(s, -0.62, 0.3, { body: '#5a2a22', hat: '#2a2a2a' });
+  }
+  yardWall(s, [0, 1, 3, 5][L], -0.95, -0.95, 0.95, 0.95, -0.5, -0.2);
+  if (L >= 3) {
+    plant.cherry(s, -0.75, 0.55, 0.15);
+    for (const x of [-0.6, -0.1]) toro(s, x, 0.22, 0.26, true);
+    nobori(s, -0.62, 0.86, 0.62, '#4a2a5a'); nobori(s, -0.08, 0.86, 0.62, '#4a2a5a');
+  }
+  // wat al onderzocht is
+  if (v & 1) K.weaponRack(s, 0.86, 0.45);
+  if (v & 2) K.target(s, 0.5, 0.78);
+  if (v & 4) { s.cyl(0.18, 0.72, 0.01, 0, 0.3, wood(C.dark)); s.ell(0.18, 0.72, 0.24, 0.055, 0.045, 0.08, plain('#2a2a32')); s.ell(0.18, 0.72, 0.33, 0.04, 0.04, 0.03, K.mat.metal('#3a3c40')); s.box(0.12, 0.71, 0.3, 0.24, 0.73, 0.31, gold()); }
+  const A = { flag: K.flagPole(s, x0 + 0.24, (y0 + y1) / 2, top - 0.06, 0.4) };
+  if (v & 8) { s.box(0.26, 0.2, 0, 0.42, 0.34, 0.06, stone('#8f8a80')); s.ell(0.34, 0.27, 0.09, 0.06, 0.06, 0.05, K.mat.metal('#3a3c40')); A.smoke = [0.34, 0.27, 0.15]; }
+  return A;
+}
+
+// ---------- gildehuis: koopmanshuis (odana) met opslagen ----------
+// 1 een houten winkel met pannen, noren en goederen; 2 pleister op planken, een stenen voet en een opslag (kura);
+// 3 een verdieping met latjesramen, een uithangbord en een kar; 4 een tweede opslag, brandmuurtjes (udatsu), een
+// hijsbalk en wimpels; 5 gouden vissen, een gouden bord en brandende lantaarns.
+function guild(s, st, L) {
+  yard(s, -0.98, -0.98, 0.98, 0.98, '#c4b28c');
+  const x0 = -0.92; const x1 = 0.3; const y0 = -0.92; const y1 = -0.22;
+  const two = L >= 3;
+  let zb; let top; let h1;
+  if (!two) {
+    h1 = 0.5;
+    ({ top, zb } = hall(s, 2, x0, y0, x1, y1, h1, { along: 'x', kind: 'gable', rh: 0.42, f: 0.5, wall: L <= 1 ? 'wood' : undefined, zb: L >= 2 ? 0.07 : 0.04 }));
+  } else {
+    h1 = 0.42; zb = 0.08;
+    kiso(s, x0 - 0.02, y0 - 0.02, x1 + 0.02, y1 + 0.02, zb);
+    kabe(s, x0, y0, x1, y1, zb, h1, 0.75);
+    s.hip(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, h1 - 0.01, 0.12, M.kawara(C.roof), 0);
+    const u0 = x0 + 0.05; const u1 = x1 - 0.05; const v0 = y0 + 0.05; const v1 = y1 - 0.05; const h2 = h1 + 0.34;
+    kabe(s, u0, v0, u1, v1, h1 + 0.05, h2, 0);
+    for (const a of [-0.78, -0.48, -0.18, 0.06]) mado(s, 'y', v1, a, a + 0.16, h1 + 0.15, h1 + 0.25);
+    mado(s, 'x', u1, -0.7, -0.5, h1 + 0.15, h1 + 0.25); mado(s, 'x', u1, -0.42, -0.26, h1 + 0.15, h1 + 0.25, false);
+    mado(s, 'y', v0 - 0.012, -0.5, -0.3, h1 + 0.15, h1 + 0.25, false); mado(s, 'x', u0 - 0.012, -0.64, -0.48, h1 + 0.15, h1 + 0.25, false);
+    top = jpRoof(s, u0, v0, u1, v1, h2, 0.36, roofOpts({ along: 'x', kind: 'irimoya', oh: 0.1, fish: L >= 5 }));
+    if (L >= 4) for (const x of [x0 + 0.03, x1 - 0.03]) { // brandmuurtjes (udatsu) naast de bovenverdieping
+      s.box(x - 0.022, y1 - 0.16, h1 - 0.02, x + 0.022, y1 + 0.02, h1 + 0.2, M.white(C.white, h1, h1 + 0.2));
+      s.gable(x - 0.03, y1 - 0.18, x + 0.03, y1 + 0.04, h1 + 0.2, 0.04, 'y', M.kawara(C.roof), 0.015);
+    }
+  }
+  // winkelpui: latjesvensters, noren boven de deur en een bord
+  door(s, 'y', y1, -0.5, -0.32, zb, zb + 0.27, C.indigo);
+  for (const a of [-0.84, -0.12]) s.win('y', y1, a, a + 0.26, zb + 0.04, zb + 0.26, M.bars('#3a2a1e'));
+  s.win('y', y1 + 0.004, -0.86, -0.56, zb + 0.2, zb + 0.29, plain(C.indigo), 0.016);
+  s.win('y', y1 + 0.004, -0.14, 0.16, zb + 0.2, zb + 0.29, plain('#5a2a22'), 0.016);
+  mado(s, 'x', x1, -0.7, -0.5, zb + 0.12, zb + 0.24); mado(s, 'x', x0 - 0.012, -0.7, -0.5, zb + 0.12, zb + 0.24, false);
+  mado(s, 'y', y0 - 0.012, -0.3, -0.1, zb + 0.12, zb + 0.24, false);
+  if (L >= 2) { // uithangbord (kanban)
+    const bz = two ? h1 + 0.03 : h1 - 0.16;
+    s.box(-0.44, y1 + 0.02, bz, -0.08, y1 + 0.05, bz + 0.11, wood(C.dark));
+    s.box(-0.42, y1 + 0.05, bz + 0.015, -0.1, y1 + 0.058, bz + 0.095, L >= 5 ? gold() : plain('#e8dcc0'));
+  }
+  // goederen op het erf
+  tawara(s, -0.62, 0.12, 3); K.barrel(s, -0.85, 0.3); K.barrel(s, -0.74, 0.36); K.crate(s, 0.1, 0.16, 0.06); K.sacks(s, -0.1, 0.12);
+  K.fig(s, -0.3, 0.4, { body: '#5a3a2a', hat: '#2a2a2a' }, 'walk', 1);
+  if (L >= 2) { // opslag (kura) rechts achteraan
+    kiso(s, 0.46, -0.94, 0.94, -0.48, 0.06);
+    kuraWall(s, 0.48, -0.92, 0.92, -0.5, 0.06, 0.52);
+    s.win('y', -0.5, 0.62, 0.78, 0.06, 0.32, K.mat.door('#3a3a3a'));
+    s.win('x', 0.92, -0.76, -0.66, 0.38, 0.46, K.mat.door('#3a3a3a'));
+    const kt = jpRoof(s, 0.48, -0.92, 0.92, -0.5, 0.52, 0.24, roofOpts({ along: 'x', kind: 'gable', oh: 0.05 }));
+    if (L >= 5) goldEnds(s, [[0.54, -0.71], [0.86, -0.71]], kt - 0.02);
+  }
+  if (L >= 3) { K.cart(s, -0.2, 0.62, 'sacks'); K.fig(s, 0.3, 0.42, { body: '#2e4a5a', skin: 1, carry: L >= 5 ? 'gold' : undefined }); }
+  if (L >= 4) { // tweede opslag vooraan rechts, hijsbalk en wimpels
+    kiso(s, 0.5, -0.32, 0.94, 0.12, 0.06);
+    kuraWall(s, 0.52, -0.3, 0.92, 0.1, 0.06, 0.46);
+    s.win('x', 0.92, -0.18, -0.02, 0.06, 0.3, K.mat.door('#3a3a3a'));
+    jpRoof(s, 0.52, -0.3, 0.92, 0.1, 0.46, 0.22, roofOpts({ along: 'y', kind: 'gable', oh: 0.05 }));
+    K.hoist(s, 0.4, -0.4, 0.62, 'sack', 1);
+    nobori(s, 0.42, 0.86, 0.62, C.indigo); nobori(s, 0.9, 0.5, 0.62, C.red, 'x');
+  }
+  yardWall(s, L, -0.95, -0.95, 0.95, 0.95, -0.55, -0.15);
+  if (L >= 5) for (const x of [-0.72, 0.02]) toro(s, x, 0.78, 0.26, true);
+  return { flag: K.flagPole(s, x0 + 0.2, (y0 + y1) / 2, top - 0.06, 0.4) };
+}
+
+// ---------- bouwloods ----------
+// links achteraan de loods, rechts vooraan een tempel in aanbouw in de steigers.
+// 1 een open loods met riet, palen voor de nieuwe hal en balken; 2 pannen op de loods, de hal met balken en een
+// stelling van bamboe, stapels dakpannen en een hijsbalk; 3 een dichte werkplaats met gouden nok, het dak half gelegd,
+// het nokfeest (gouden sier en witte vlaggetjes op de nok), wimpels en een vlag.
+function lodge(s, st, L) {
+  yard(s, -0.98, -0.98, 0.98, 0.98, '#b0976a');
+  const x0 = -0.92; const x1 = -0.2; const y0 = -0.92; const y1 = -0.36; const h = 0.42;
+  let top;
+  if (L >= 3) {
+    const r = hall(s, 3, x0, y0, x1, y1, h, { along: 'x', kind: 'irimoya', rh: 0.36, f: 0.5 });
+    top = r.top;
+    door(s, 'y', y1, -0.62, -0.44, r.zb, r.zb + 0.26, null);
+    mado(s, 'y', y1, -0.36, -0.24, r.zb + 0.14, r.zb + 0.24); mado(s, 'x', x1, -0.72, -0.56, r.zb + 0.14, r.zb + 0.24);
+    mado(s, 'y', y0 - 0.012, -0.6, -0.44, r.zb + 0.14, r.zb + 0.24, false); mado(s, 'x', x0 - 0.012, -0.72, -0.56, r.zb + 0.14, r.zb + 0.24, false);
+    goldEnds(s, [[x0 + 0.1, (y0 + y1) / 2], [x1 - 0.1, (y0 + y1) / 2]], top - 0.01);
+  } else {
+    for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, y1]]) s.box(x - 0.02, y - 0.02, 0, x + 0.02, y + 0.02, h, wood(C.dark));
+    s.box(x0, y0 - 0.02, 0, x1, y0 + 0.01, L >= 2 ? h : h * 0.5, L >= 2 ? M.clap(C.dark, 0) : wood('#5a4030'));
+    if (L >= 2) s.box(x0 - 0.02, y0, 0, x0 + 0.01, y1, h, M.clap(C.dark, 0));
+    s.box(x0 - 0.02, y0 - 0.02, h - 0.03, x1 + 0.02, y1 + 0.02, h, wood(C.dark));
+    top = L <= 1
+      ? jpRoof(s, x0 - 0.02, y0 - 0.02, x1 + 0.02, y1 + 0.02, h, 0.26, { along: 'x', kind: 'gable', oh: 0.06, m: thatch(), ridge: wood(C.dark), flare: 0.2 })
+      : jpRoof(s, x0 - 0.02, y0 - 0.02, x1 + 0.02, y1 + 0.02, h, 0.28, roofOpts({ along: 'x', kind: 'gable', oh: 0.06 }));
+    K.logPile(s, -0.56, -0.66, 3);
+  }
+  // voorraad: balken, planken, steenblokken en dakpannen
+  K.logPile(s, 0.0, -0.78, 3); K.planks(s, 0.5, -0.78, 3 + L);
+  K.blocks(s, -0.8, -0.05, 2 + L * 2);
+  if (L >= 2) for (const [x, y, n] of [[-0.48, -0.08, 3], [-0.32, -0.08, 2], [-0.48, 0.06, 2]]) s.box(x - 0.06, y - 0.05, 0, x + 0.06, y + 0.05, 0.03 * n, M.kawara(C.roof));
+  // de hal in aanbouw
+  const fx0 = 0.16; const fx1 = 0.84; const fy0 = 0.08; const fy1 = 0.68;
+  const nw = wood('#b8925e');
+  kiso(s, fx0 - 0.04, fy0 - 0.04, fx1 + 0.04, fy1 + 0.04, 0.07);
+  const ph = L <= 1 ? 0.3 : 0.5;
+  for (const x of [fx0, (fx0 + fx1) / 2, fx1]) for (const y of [fy0, fy1]) s.box(x - 0.025, y - 0.025, 0.07, x + 0.025, y + 0.025, ph, nw);
+  if (L <= 1) s.box(fx0, fy1 - 0.025, ph - 0.03, (fx0 + fx1) / 2, fy1 + 0.025, ph, nw);
+  else {
+    for (const y of [fy0, fy1]) s.box(fx0 - 0.04, y - 0.03, ph - 0.04, fx1 + 0.04, y + 0.03, ph, nw);
+    for (const x of [fx0, fx1]) s.box(x - 0.03, fy0, ph - 0.04, x + 0.03, fy1, ph, nw);
+    // stelling van bamboe vooraan en rechts
+    const bam = plain('#c9b06a');
+    for (const [x, y] of [[fx0 - 0.08, fy1 + 0.09], [(fx0 + fx1) / 2, fy1 + 0.09], [fx1 + 0.09, fy1 + 0.09], [fx1 + 0.09, fy0 - 0.06]]) s.cyl(x, y, 0.01, 0, ph + 0.3, bam);
+    for (const z of [0.28, ph + 0.02]) { s.box(fx0 - 0.1, fy1 + 0.06, z, fx1 + 0.11, fy1 + 0.12, z + 0.015, wood('#a8875a')); s.box(fx1 + 0.06, fy0 - 0.08, z, fx1 + 0.12, fy1 + 0.12, z + 0.015, wood('#a8875a')); }
+    K.hoist(s, -0.06, 0.62, 0.86, 'crate', 1);
+  }
+  if (L >= 3) { // het dak: half met pannen, de rest nog kale latten; nokfeest
+    const mx = (fx0 + fx1) / 2;
+    s.gable(fx0 - 0.02, fy0 - 0.02, mx, fy1 + 0.02, ph, 0.28, 'x', M.kawara(C.roof), 0.06);
+    s.gable(mx, fy0 - 0.02, fx1 + 0.02, fy1 + 0.02, ph, 0.28, 'x', wood('#c9a26a'), 0.06);
+    const rz = ph + 0.28 + 0.06 * 0.28 / ((fy1 - fy0) / 2 + 0.08);
+    s.box(fx0 - 0.04, (fy0 + fy1) / 2 - 0.02, rz - 0.03, fx1 + 0.04, (fy0 + fy1) / 2 + 0.02, rz + 0.01, nw);
+    s.ell(mx, (fy0 + fy1) / 2, rz + 0.04, 0.025, 0.025, 0.04, gold());
+    for (const x of [fx0 + 0.04, fx1 - 0.04]) { s.cyl(x, (fy0 + fy1) / 2, 0.006, rz, rz + 0.2, wood(C.dark)); s.box(x + 0.006, (fy0 + fy1) / 2 - 0.003, rz + 0.1, x + 0.07, (fy0 + fy1) / 2 + 0.003, rz + 0.19, plain('#f4f0e6')); }
+    nobori(s, -0.1, 0.88, 0.62); nobori(s, 0.92, 0.88, 0.62, C.red, 'x');
+  }
+  // werkers
+  K.fig(s, 0.5, 0.86, { body: '#5a4a3a', hat: '#c9b48a', weapon: 'tool', tool: 'hammer' }, 'work', 2);
+  if (L >= 2) K.fig(s, -0.45, 0.4, { body: '#3a4a5a', hat: '#c9b48a', weapon: 'tool', tool: 'pick' }, 'work', 5);
+  if (L >= 3) K.fig(s, 0.0, 0.25, { body: '#6a5a3a', carry: 'wood' }, 'walk', 3);
+  yardWall(s, L >= 3 ? 3 : 1, -0.95, -0.95, 0.95, 0.95, -0.72, -0.36);
+  return L >= 3 ? { flag: K.flagPole(s, x0 + 0.1, y0 + 0.1, top - 0.12, 0.4) } : {};
+}
+
+// vijver: een rand van stenen en water (K.water verstopt het water onder zijn rand)
+function pond(s, x0, y0, x1, y1, w = 0.035) {
+  const m = stone('#8f8a80');
+  s.box(x0, y0, 0, x1, y0 + w, 0.04, m); s.box(x0, y1 - w, 0, x1, y1, 0.04, m);
+  s.box(x0, y0 + w, 0, x0 + w, y1 - w, 0.04, m); s.box(x1 - w, y0 + w, 0, x1, y1 - w, 0.04, m);
+  s.box(x0 + w, y0 + w, 0, x1 - w, y1 - w, 0.025, { k: 'water' });
+}
+// ---------- adelshof: residentie van een edele (shinden/shoin) ----------
+// 1 een lage hal met een groot irimoya-dak, een droge tuin en een witte erfmuur met poort; 2 een tweede vleugel met een
+// gang, een vijver met een rode brug en karpers, een wacht; 3 het gouden paviljoen (kinkaku) aan de vijver, gouden
+// vissen, een poort met een gebogen dakje (karahafu) en goud, brandende lantaarns.
+function court(s, st, L) {
+  yard(s, -0.98, -0.98, 0.98, 0.98, '#ddd5c2');
+  K.paving(s, -0.56, -0.2, -0.2, 0.97, '#bdb4a2');
+  const x0 = -0.92; const x1 = 0.18; const y0 = -0.92; const y1 = -0.28; const h = 0.48;
+  const { top, zb } = hall(s, L + 2, x0, y0, x1, y1, h, { along: 'x', rh: 0.56, f: 0.18, oh: 0.14, fish: L >= 3 });
+  // veranda met leuning rondom voor en rechts
+  s.box(x0 - 0.02, y1, zb - 0.02, x1 + 0.1, y1 + 0.12, zb, wood('#6b4a30'));
+  s.box(x1, y0 + 0.06, zb - 0.02, x1 + 0.1, y1, zb, wood('#6b4a30'));
+  s.box(x0 - 0.02, y1 + 0.1, zb + 0.1, -0.56, y1 + 0.12, zb + 0.12, wood(C.red)); s.box(-0.2, y1 + 0.1, zb + 0.1, x1 + 0.1, y1 + 0.12, zb + 0.12, wood(C.red));
+  s.box(x1 + 0.08, y0 + 0.06, zb + 0.1, x1 + 0.1, y1 + 0.12, zb + 0.12, wood(C.red));
+  for (const a of [-0.88, -0.2]) shoji(s, 'y', y1, a, a + 0.32, zb + 0.04, h - 0.05);
+  door(s, 'y', y1, -0.48, -0.28, zb, zb + 0.3, '#4a2a5a');
+  shoji(s, 'x', x1, -0.86, -0.36, zb + 0.04, h - 0.05);
+  mado(s, 'y', y0 - 0.012, -0.5, -0.3, zb + 0.14, zb + 0.26, false); mado(s, 'x', x0 - 0.012, -0.7, -0.5, zb + 0.14, zb + 0.26, false);
+  s.box(-0.5, y1 + 0.12, 0, -0.26, y1 + 0.24, zb * 0.5, wood('#6b4a30')); // trapje
+  K.fig(s, -0.38, 0.02, { body: '#5a2a5a', look: 'noble' });
+  const A = {};
+  if (L >= 2) { // tweede vleugel rechts achteraan met een gang
+    const r = hall(s, L + 1, 0.42, -0.92, 0.92, -0.46, 0.4, { along: 'y', kind: 'irimoya', rh: 0.36, f: 0.18 });
+    shoji(s, 'y', -0.46, 0.5, 0.84, r.zb + 0.04, 0.35); shoji(s, 'x', 0.92, -0.84, -0.54, r.zb + 0.04, 0.35);
+    s.box(x1 + 0.1, -0.74, 0.04, 0.42, -0.62, 0.3, M.white(C.white, 0.04, 0.3));
+    s.gable(x1 + 0.08, -0.78, 0.44, -0.58, 0.3, 0.07, 'x', M.kawara(C.roof), 0.02);
+    // vijver met een rode brug, een eilandje en karpers
+    pond(s, -0.14, 0.22, 0.58, 0.8);
+    s.ell(0.1, 0.51, 0.0, 0.06, 0.33, 0.1, wood(C.red), 0);
+    s.ell(0.38, 0.62, 0.03, 0.09, 0.08, 0.04, stone('#8f8a80'));
+    for (const [x, y, c] of [[0.3, 0.36, '#ff8a2a'], [-0.04, 0.66, '#f4f0e6'], [0.44, 0.44, '#ff8a2a']]) s.ell(x, y, 0.037, 0.035, 0.014, 0.006, plain(c));
+    K.fig(s, -0.66, 0.82, { body: '#2a2a32', leg: '#2a2a32', look: 'samurai', armor: L >= 3, team: C.red });
+  } else { // droge tuin: stenen in geharkt grind
+    for (const [x, y, r] of [[0.2, 0.4, 0.08], [0.34, 0.5, 0.05], [0.02, 0.62, 0.06]]) s.ell(x, y, 0.0, r, r * 0.8, r * 0.7, stone('#8f8a80'), 0);
+  }
+  pine(s, 0.75, -0.25, 0.1);
+  yardWall(s, L + 2, -0.95, -0.95, 0.95, 0.95, -0.56, -0.2);
+  if (L >= 3) {
+    // karahafu: een gebogen dakje boven de poort, met goud
+    s.hcyl('x', 0.95, 0.36, 0.07, -0.62, -0.14, M.kawara(C.roof));
+    s.ell(-0.38, 0.95, 0.44, 0.03, 0.03, 0.03, gold());
+    // gouden paviljoen (kinkaku)
+    const kx = 0.74; const ky = 0.44;
+    s.box(kx - 0.16, ky - 0.16, 0, kx + 0.16, ky + 0.16, 0.05, stone());
+    s.box(kx - 0.12, ky - 0.12, 0.05, kx + 0.12, ky + 0.12, 0.2, M.white('#efe6d0', 0.05, 0.2));
+    s.hip(kx - 0.18, ky - 0.18, kx + 0.18, ky + 0.18, 0.19, 0.05, M.kawara('#3e3a36'), 0);
+    s.box(kx - 0.11, ky - 0.11, 0.22, kx + 0.11, ky + 0.11, 0.36, gold());
+    s.hip(kx - 0.17, ky - 0.17, kx + 0.17, ky + 0.17, 0.35, 0.05, M.kawara('#3e3a36'), 0);
+    s.box(kx - 0.08, ky - 0.08, 0.38, kx + 0.08, ky + 0.08, 0.5, gold());
+    s.hip(kx - 0.14, ky - 0.14, kx + 0.14, ky + 0.14, 0.49, 0.12, M.kawara('#3e3a36'), 0);
+    s.ell(kx, ky, 0.64, 0.02, 0.03, 0.035, gold());
+    for (const x of [-0.66, -0.1]) toro(s, x, 0.3, 0.26, true);
+    A.glow = [-0.1, 0.3, 0.2];
+    K.fig(s, -0.1, 0.82, { body: '#2a2a32', leg: '#2a2a32', look: 'samurai', armor: true, team: C.red });
+  } else toro(s, 0.5, -0.1, 0.26);
+  A.flag = K.flagPole(s, x0 + 0.24, (y0 + y1) / 2, top - 0.08, 0.4);
+  return A;
+}
+
+// ---------- kathedraal: grote Boeddhahal (daibutsuden), ontworpen op -1..1 ----------
+// 1 de hal met een groot schilddak op een stenen terras, een lemen omheining met een poort en een wierookvat;
+// 2 een tweede dakrand (mokoshi) rond de hal, een overdekte omgang (kairo), een poortgebouw met twee lagen, een
+// bronzen lantaarn en dennen; 3 gouden staartvissen (shibi) op de nok, een gebogen gevel (karahafu) met het venster
+// waarachter de Boeddha zit (brandt 's nachts), twee pagodes en gouden nokken.
+function smallPagoda(s, x, y, tiers, b, g) {
+  s.box(x - b - 0.04, y - b - 0.04, 0, x + b + 0.04, y + b + 0.04, 0.05, stone('#bdb7aa'));
+  let z = 0.05;
+  for (let k = 0; k < tiers; k++) {
+    const bb = b * (1 - k * 0.12); const hh = k === 0 ? 0.14 : 0.1;
+    s.box(x - bb, y - bb, z, x + bb, y + bb, z + hh, k === 0 ? wood(C.red) : M.white(C.white, z, z + hh));
+    s.hip(x - bb - 0.07, y - bb - 0.07, x + bb + 0.07, y + bb + 0.07, z + hh - 0.005, 0.07, M.kawara(C.roof), 0);
+    z += hh + 0.035;
+  }
+  const sm = g ? gold() : K.mat.metal('#4d4f54');
+  s.cyl(x, y, 0.012, z - 0.04, z + 0.22, sm);
+  for (const dz of [0.04, 0.09, 0.14]) s.cyl(x, y, 0.03, z + dz, z + dz + 0.012, sm);
+}
+function cathedral(s, st, L) {
+  K.paving(s, -0.99, -0.99, 0.99, 0.99, '#cdc7b8', 0.012);
+  // omgang (kairo); vooraan onderbroken door de poort
+  const kd = L >= 2 ? 0.12 : 0.05; const kh = L >= 2 ? 0.24 : 0.18; const E = 0.95; const G = 0.22;
+  const seg = (a0, b0, a1, b1, along) => {
+    if (L >= 2) s.box(a0, b0, 0, a1, b1, 0.06, M.clap(C.dark, 0));
+    s.box(a0, b0, L >= 2 ? 0.06 : 0, a1, b1, kh, M.white(C.white, 0, kh));
+    s.gable(a0, b0, a1, b1, kh, L >= 2 ? 0.08 : 0.05, along, M.kawara(C.roof), L >= 2 ? 0.05 : 0.025);
+  };
+  seg(-E, -E, E, -E + kd, 'x'); seg(-E, -E + kd, -E + kd, E, 'y'); seg(E - kd, -E + kd, E, E, 'y');
+  seg(-E + kd, E - kd, -G, E, 'x'); seg(G, E - kd, E - kd, E, 'x');
+  // poort (chumon)
+  const gy0 = E - 0.16; const gy1 = E + 0.03;
+  for (const x of [-G + 0.02, G - 0.02]) s.box(x - 0.03, gy0, 0, x + 0.03, gy1, L >= 2 ? 0.3 : 0.28, wood(C.red));
+  s.box(-G, gy0, 0.26, G, gy1, 0.31, wood(C.red));
+  if (L >= 2) {
+    s.hip(-G - 0.08, gy0 - 0.07, G + 0.08, gy1 + 0.07, 0.3, 0.08, M.kawara(C.roof), 0);
+    kabe(s, -G + 0.05, gy0 + 0.03, G - 0.05, gy1 - 0.03, 0.36, 0.5, 0);
+    const gt = jpRoof(s, -G + 0.05, gy0 + 0.03, G - 0.05, gy1 - 0.03, 0.5, 0.2, roofOpts({ along: 'x', kind: 'irimoya', oh: 0.08 }));
+    if (L >= 3) goldEnds(s, [[-G + 0.12, (gy0 + gy1) / 2], [G - 0.12, (gy0 + gy1) / 2]], gt - 0.01);
+  } else s.gable(-G - 0.06, gy0 - 0.06, G + 0.06, gy1 + 0.06, 0.31, 0.12, 'x', M.kawara(C.roof), 0.04);
+  // de hal op een stenen terras
+  const x0 = -0.56; const x1 = 0.56; const y0 = -0.72; const y1 = 0.08;
+  const sm = { k: 'stone', c: K.rgb('#c9c4b7'), row: 0.05, bw: 0.12 };
+  s.box(x0 - 0.12, y0 - 0.12, 0, x1 + 0.12, y1 + 0.12, 0.05, sm);
+  if (L >= 2) s.box(x0 - 0.06, y0 - 0.06, 0.05, x1 + 0.06, y1 + 0.06, 0.09, sm);
+  const zp = L >= 2 ? 0.09 : 0.05;
+  s.box(-0.2, y1 + 0.06, 0, 0.2, y1 + 0.2, zp * 0.5, sm); // trap
+  let top; let A;
+  if (L <= 1) {
+    kabe(s, x0, y0, x1, y1, zp, 0.5, 0.0);
+    for (const a of [-0.36, -0.1, 0.16]) s.win('y', y1, a, a + 0.2, zp, zp + 0.3, K.mat.door('#3a2418'));
+    for (const a of [-0.5, -0.2]) mado(s, 'x', x1, a, a + 0.16, 0.24, 0.36);
+    mado(s, 'y', y0 - 0.012, -0.1, 0.1, 0.24, 0.36, false); mado(s, 'x', x0 - 0.012, -0.4, -0.2, 0.24, 0.36, false);
+    top = jpRoof(s, x0, y0, x1, y1, 0.5, 0.48, roofOpts({ along: 'x', kind: 'hip', oh: 0.16 }));
+    // wierookvat
+    s.cyl(0, 0.42, 0.07, 0, 0.06, stone('#8f8a80')); s.ell(0, 0.42, 0.1, 0.08, 0.08, 0.05, K.mat.metal('#5a4a32'));
+    A = { glow: [0, 0.42, 0.14] };
+  } else {
+    // benedenverdieping met een eigen dakrand (mokoshi)
+    kabe(s, x0, y0, x1, y1, zp, 0.36, 0.0);
+    for (const a of [-0.44, -0.1, 0.24]) s.win('y', y1, a, a + 0.2, zp, zp + 0.24, K.mat.door('#3a2418'));
+    for (const a of [-0.58, -0.32, -0.06]) mado(s, 'x', x1, a, a + 0.16, 0.18, 0.28);
+    mado(s, 'y', y0 - 0.012, -0.1, 0.1, 0.18, 0.28, false); mado(s, 'x', x0 - 0.012, -0.4, -0.2, 0.18, 0.28, false);
+    s.hip(x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, 0.35, 0.13, M.kawara(C.roof), 0);
+    s.box(x0 - 0.15, y0 - 0.15, 0.33, x1 + 0.15, y1 + 0.15, 0.355, plain('#2a2c30'));
+    // bovenverdieping en het grote schilddak (yosemune)
+    const u0 = x0 + 0.08; const u1 = x1 - 0.08; const v0 = y0 + 0.08; const v1 = y1 - 0.08;
+    kabe(s, u0, v0, u1, v1, 0.44, 0.74, 0.0);
+    for (const a of [-0.4, 0.22]) mado(s, 'y', v1, a, a + 0.18, 0.54, 0.66);
+    for (const a of [-0.5, -0.18]) mado(s, 'x', u1, a, a + 0.16, 0.54, 0.66);
+    mado(s, 'y', v0 - 0.012, -0.1, 0.1, 0.54, 0.66, false); mado(s, 'x', u0 - 0.012, -0.4, -0.2, 0.54, 0.66, false);
+    top = jpRoof(s, u0, v0, u1, v1, 0.74, 0.5, roofOpts({ along: 'x', kind: 'hip', oh: 0.18, flare: 0.3 }));
+    // staartvissen (shibi) op de nokuiteinden
+    const ins = Math.min(u1 - u0, v1 - v0) * 0.06;
+    for (const x of [u0 + ins + 0.04, u1 - ins - 0.04]) s.ell(x, (v0 + v1) / 2, top + 0.02, 0.03, 0.045, 0.07, L >= 3 ? gold() : plain('#2e3238'));
+    // bronzen lantaarn voor de hal
+    s.cyl(0, 0.46, 0.05, 0, 0.05, stone('#a8a398'));
+    s.cyl(0, 0.46, 0.018, 0.05, 0.22, K.mat.metal('#5a4a32'));
+    s.cyl(0, 0.46, 0.045, 0.22, 0.32, L >= 3 ? plain('#ffd27a') : K.mat.metal('#6b5a3a'));
+    s.hip(-0.065, 0.395, 0.065, 0.525, 0.32, 0.07, K.mat.metal('#4a3e2a'), 0);
+    s.ell(0, 0.46, 0.41, 0.018, 0.018, 0.025, L >= 3 ? gold() : K.mat.metal('#4a3e2a'));
+    A = { glow: [0, 0.46, 0.27] };
+    for (const [x, y] of [[-0.78, -0.72], [0.78, -0.72], [-0.74, 0.2], [0.74, 0.2]]) pine(s, x, y, 0.08);
+    if (L >= 3) {
+      // gebogen gevel (karahafu) boven de ingang, met het venster van de Boeddha erboven
+      s.hcyl('x', y1 + 0.13, 0.36, 0.09, -0.2, 0.2, M.kawara(C.roof));
+      s.box(-0.2, y1 + 0.06, 0.3, 0.2, y1 + 0.2, 0.36, wood(C.dark));
+      s.win('y', v1, -0.12, 0.12, 0.46, 0.66);
+      s.ell(0, v1 + 0.004, 0.58, 0.06, 0.01, 0.07, gold());
+      for (const x of [-0.12, 0.12]) s.ell(x, y1 + 0.2, 0.36, 0.02, 0.02, 0.025, gold());
+      smallPagoda(s, -0.64, 0.56, 3, 0.1, true); smallPagoda(s, 0.64, 0.56, 3, 0.1, true);
+      A.glow = [0, v1 + 0.02, 0.56];
+    }
+  }
+  K.fig(s, 0.3, 0.38, { body: '#2a2624', hat: '#c9b48a' }, 'walk', 4);
+  if (L >= 2) K.fig(s, -0.3, 0.5, { body: '#8a5a2a' });
+  return A;
+}
+
+export const YAMATO = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc, harbor, mill, academy, guild, lodge, court, cathedral };
