@@ -13,6 +13,32 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 62,
+    at: '2026-12-18T18:15:00+01:00',
+    tag: 'Grafisch',
+    icon: 'castle',
+    title: 'Geen zwarte grond meer na een pauze',
+    intro: 'Stond het spel een paar uur op de achtergrond (vooral de app op je gsm), dan was de grond van je stad soms <b>zwart</b> '
+      + 'als je terugkwam: enkel de straten, gebouwen en bomen stonden er nog. Dat is opgelost.',
+    body: [
+      {
+        h: 'Wat was er mis?', icon: 'magnifier',
+        p: 'Het spel tekent de grond, de texturen, de wereldkaart en heel wat gebouwen en figuren één keer en bewaart ze in het geheugen '
+          + 'van de grafische chip. Staat de app lang op de achtergrond, dan maakt je gsm dat geheugen soms vrij, zonder het te zeggen. '
+          + 'Het spel tekende daarna met lege afbeeldingen.',
+      },
+      {
+        h: 'Wat doet het spel nu?', icon: 'check',
+        ul: [
+          'Als je terugkomt naar het spel (en verder om de halve minuut) kijkt het na of die afbeeldingen er nog zijn.',
+          'Zijn ze leeg, dan tekent het alles opnieuw: de grond, de wereldkaart, muren, bomen, figuren en de 3D-beelden. '
+            + 'Dat duurt hooguit een paar tellen; je hoeft niets te doen.',
+          'Loopt het tekenen van één beeld toch op een fout, dan tekent het spel gewoon verder in plaats van stil te blijven staan.',
+        ],
+      },
+    ],
+  },
+  {
     id: 61,
     at: '2026-12-18T15:30:00+01:00',
     tag: 'Heuvelstad',
