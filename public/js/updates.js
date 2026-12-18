@@ -13,6 +13,32 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 61,
+    at: '2026-12-18T15:30:00+01:00',
+    tag: 'Heuvelstad',
+    icon: 'crown',
+    title: 'Nieuwe heuvelstad 24 uur na de relikwie',
+    intro: 'Een nieuwe heuvelstad komt niet meer op een willekeurig moment. Ze verschijnt <b>24 uur nadat de relikwie</b> van de vorige '
+      + 'heuvelstad in het monument van haar eigenaar aankomt. Zo weet iedereen ruim op voorhand wanneer de volgende strijd begint.',
+    body: [
+      {
+        h: 'Hoe werkt het?', icon: 'hourglass',
+        ul: [
+          'Houdt een clan de heuvelstad 24 uur, dan verdient ze een relikwie en verdwijnt de stad. De relikwie reist naar een monument van de clan.',
+          'Zodra ze vertrekt, staat de aftelling bovenaan: <b>aankomst van de relikwie + 24 uur</b>. Kiest de koning nog wie de relikwie krijgt, '
+            + 'dan zie je even "24 u na aankomst van de relikwie".',
+          'Gaat de relikwie verloren (niemand van de clan heeft een monument), dan verschijnt de nieuwe heuvelstad 24 uur na het einde van de ronde.',
+          'De plaats blijft een verrassing: eender waar op de kaart, telkens in de andere helft dan de vorige.',
+        ],
+      },
+      {
+        h: 'De volgende heuvelstad', icon: 'crown',
+        p: 'De relikwie van De Sterrenburcht kwam vandaag om 10.06 uur aan. De volgende heuvelstad verschijnt dus '
+          + '<b>zaterdag 19 december om 10.06 uur</b> (en niet meer zondagavond).',
+      },
+    ],
+  },
+  {
     id: 60,
     at: '2026-12-17T19:00:00+01:00',
     tag: 'Vazallen',
