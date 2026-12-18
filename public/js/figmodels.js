@@ -39,21 +39,24 @@ const DARK = '#1c1410';
 // dorpeling, arch = van een boogschutter, helm = helm, shield = vorm van het schild ('' = rond bij een speer, een
 // puntschild bij een zwaard), foot = schoeisel, bare = blote benen, long = kleed tot op de schenen, fringe = franje aan de
 // zoom, kilt = linnen schort, chest = blote borst (de helft van de dorpelingen), emb = embleem op het schild (zoals de vaandels).
+// archer = kleur van het kleed van de boogschutter, bow = vorm van de boog ('comp' = korte, teruggebogen boog, 'yumi' = lange
+// Japanse boog, greep onder het midden), quiver = 'ebira' (open rek op de rug) of 'gorytos' (boog- en pijlenkoker aan de
+// heup), tack = paardentuig van verkenner, ruiter en ridder (zie horseTack).
 const CIV_P = {
   none: { head: 'straw', helm: 'nasal', shield: '', foot: 'boot', emb: 1 },
-  egypt: { vill: ['#efe9da', '#e2d6bc', '#f2ede2', '#d9cba8'], kilt: true, chest: true, bare: true, head: 'khat', arch: 'khat', helm: 'khat', shield: 'arch', foot: 'sandal', collar: true, hair: '#1f1a16', shave: true, emb: 2 },
-  greek: { vill: ['#e9dfc8', '#b85a3a', '#d6c49a', '#6f86a8'], hem: '#2c5fae', bare: true, head: 'petasos', arch: 'petasos', helm: 'corinth', shield: 'aspis', foot: 'sandal', greaves: true, emb: 3 },
-  yamato: { vill: ['#2b4a7a', '#3a5a6a', '#5a4a3a', '#33405f'], sash: '#e9e1cc', lapel: '#e9e1cc', leg: '#2a2a30', head: 'kasa', arch: 'jingasa', helm: 'jingasa', shield: 'tate', foot: 'zori', hair: '#1f1a16', shave: true, emb: 4 },
-  babylon: { vill: ['#a8642e', '#8a3a2a', '#c9a24a', '#6b4a2b'], long: true, fringe: true, bare: true, head: 'band', arch: 'band', helm: 'cone', shield: 'round', foot: 'sandal', beard: true, hair: '#1f1a16', emb: 5 },
-  persia: { vill: ['#7a2b5a', '#1f7a7a', '#a8642e', '#3a4a8a'], leg: '#c9a24a', trim: '#e0b23a', head: 'cap', arch: 'cap', helm: 'tiara', shield: 'spara', foot: 'shoe', emb: 6 },
+  egypt: { vill: ['#efe9da', '#e2d6bc', '#f2ede2', '#d9cba8'], kilt: true, chest: true, bare: true, head: 'khat', arch: 'khat', helm: 'khat', shield: 'arch', foot: 'sandal', collar: true, hair: '#1f1a16', shave: true, emb: 2, archer: '#efe9da', bow: 'comp', tack: 'egypt' },
+  greek: { vill: ['#e9dfc8', '#b85a3a', '#d6c49a', '#6f86a8'], hem: '#2c5fae', bare: true, head: 'petasos', arch: 'petasos', helm: 'corinth', shield: 'aspis', foot: 'sandal', greaves: true, emb: 3, archer: '#d6c49a', tack: 'greek' },
+  yamato: { vill: ['#2b4a7a', '#3a5a6a', '#5a4a3a', '#33405f'], sash: '#e9e1cc', lapel: '#e9e1cc', leg: '#2a2a30', head: 'kasa', arch: 'jingasa', helm: 'jingasa', shield: 'tate', foot: 'zori', hair: '#1f1a16', shave: true, emb: 4, archer: '#33405f', bow: 'yumi', quiver: 'ebira', tack: 'yamato' },
+  babylon: { vill: ['#a8642e', '#8a3a2a', '#c9a24a', '#6b4a2b'], long: true, fringe: true, bare: true, head: 'band', arch: 'band', helm: 'cone', shield: 'round', foot: 'sandal', beard: true, hair: '#1f1a16', emb: 5, archer: '#a8642e', tack: 'babylon' },
+  persia: { vill: ['#7a2b5a', '#1f7a7a', '#a8642e', '#3a4a8a'], leg: '#c9a24a', trim: '#e0b23a', head: 'cap', arch: 'cap', helm: 'tiara', shield: 'spara', foot: 'shoe', emb: 6, archer: '#7a2b5a', bow: 'comp', quiver: 'gorytos', tack: 'persia' },
   // Chinezen: katoen in indigo en blauw met een overslag, kegelhoed van bamboe (douli), haarknot, ronde helm met een rode
   // kwast, gelakte lamellen (lam) en een rond schild van rotan
-  chinese: { vill: ['#2f5f8f', '#4a6a7a', '#7a4a3a', '#3a4a6a'], lapel: '#e9e1cc', leg: '#2a2a30', head: 'douli', arch: 'cnhelm', helm: 'cnhelm', shield: 'round', foot: 'shoe', hair: '#1f1a16', bun: true, lam: true, emb: 11 },
+  chinese: { vill: ['#2f5f8f', '#4a6a7a', '#7a4a3a', '#3a4a6a'], lapel: '#e9e1cc', leg: '#2a2a30', head: 'douli', arch: 'cnhelm', helm: 'cnhelm', shield: 'round', foot: 'shoe', hair: '#1f1a16', bun: true, lam: true, emb: 11, archer: '#2f5f8f', bow: 'comp', tack: 'chinese' },
   // Turken: tulband, een brede sjerp om het middel, snor (mous), spitse helm met een tulband errond (chichak), rond schild
-  turks: { vill: ['#a8322a', '#2a64a8', '#d9cba8', '#6a4a2c'], sash: '#c9a24a', head: 'turban', arch: 'turban', helm: 'chichak', shield: 'round', foot: 'boot', mous: true, hair: '#1f1a16', emb: 12 },
+  turks: { vill: ['#a8322a', '#2a64a8', '#d9cba8', '#6a4a2c'], sash: '#c9a24a', head: 'turban', arch: 'turban', helm: 'chichak', shield: 'round', foot: 'boot', mous: true, hair: '#1f1a16', emb: 12, archer: '#2a64a8', bow: 'comp', quiver: 'gorytos', tack: 'turks' },
   // Vikingen: wol, een muts met een punt, beenwindsels (wraps), volle baarden en blond of rossig haar (hairs),
   // ronde helm met een brilvormig gezichtsscherm (spangen, geen hoorns) en een beschilderd rond schild
-  vikings: { vill: ['#6a7a5a', '#8a6a4a', '#5a6a8a', '#9a8a6a'], head: 'woolcap', arch: 'woolcap', helm: 'spangen', shield: 'round', foot: 'shoe', wraps: '#8a7a5a', fullBeard: true, hairs: ['#c8a060', '#a8642e', '#6b4a2b', '#d8b878'], emb: 13 },
+  vikings: { vill: ['#6a7a5a', '#8a6a4a', '#5a6a8a', '#9a8a6a'], head: 'woolcap', arch: 'woolcap', helm: 'spangen', shield: 'round', foot: 'shoe', wraps: '#8a7a5a', fullBeard: true, hairs: ['#c8a060', '#a8642e', '#6b4a2b', '#d8b878'], emb: 13, archer: '#7a6a4a', tack: 'vikings' },
 };
 const LOOK_C = {
   hoplite: { ...CIV_P.greek, shield: 'aspis' },
@@ -605,6 +608,51 @@ function head(s, L, hz, skin, capped = false) {
   else for (const side of [1, -1]) s.ell(0.002, side * 0.035, hz - 0.002, 0.008, 0.005, 0.011, plain(shade(skin, -0.06))); // oren
 }
 
+// boog in rust (punten t.o.v. de greep, x = naar voren): gewoon (één boog), 'comp' (kort, de tippen buigen terug naar
+// voren), 'yumi' (Japans: lang, de greep onder het midden)
+function bowPts(kind, bl, mid, grip) {
+  if (kind === 'yumi') return [[0.0, 0, 0.27 * bl], [0.026, 0, 0.14 * bl], [grip, 0, 0], [0.026, 0, -0.07 * bl], [0.0, 0, -0.12 * bl]];
+  if (kind === 'comp') return [[0.03, 0, 0.115 * bl], [0.006, 0, 0.1 * bl], [mid, 0, 0.05 * bl], [grip, 0, 0], [mid, 0, -0.05 * bl], [0.006, 0, -0.1 * bl], [0.03, 0, -0.115 * bl]];
+  return [[0.0, 0, 0.13 * bl], [mid, 0, 0.06 * bl], [grip, 0, 0], [mid, 0, -0.06 * bl], [0.0, 0, -0.13 * bl]];
+}
+// pijlkoker van een boogschutter, per volk (kit: Q = twee kokers, F = vuurpijlen)
+function quiverOf(s, C, kit, hipZ, shZ) {
+  const fire = kit.includes('F');
+  const tips = (x, y, z) => { // de pijlen die uit de koker steken (of vuurpijlen)
+    if (fire) { s.ell(x, y, z + 0.015, 0.016, 0.016, 0.018, plain('#ff8a1e', true)); return; }
+    for (const [dx, dy, col] of [[-0.006, -0.006, '#efe7d6'], [0.006, 0.004, '#d24a3a'], [-0.004, 0.008, '#efe7d6']]) s.cap([x + dx, y + dy, z], [x + dx * 1.4, y + dy * 1.4, z + 0.035], 0.0045, plain(col));
+  };
+  if (C.quiver === 'gorytos') { // Perzen, Turken: platte koker voor boog en pijlen aan de linkerheup, met goud beslagen
+    s.cap([0.04, 0.05, hipZ + 0.02], [-0.03, 0.06, hipZ + 0.02], 0.005, leather('#3a2414')); // aan de gordel
+    const g0 = [-0.05, 0.074, hipZ + 0.03]; const g1 = [0.01, 0.074, hipZ - 0.1];
+    s.rcone(g0, g1, 0.03, 0.016, leather('#7a4a22'), [1, 0.36, 1]);
+    s.rcone(lerp3(g0, g1, 0.12), lerp3(g0, g1, 0.8), 0.02, 0.011, { k: 'gold' }, [1, 0.36, 1.0]);
+    s.rcone(lerp3(g0, g1, 0.18), lerp3(g0, g1, 0.74), 0.016, 0.009, leather('#5a3018'), [1, 0.42, 1]);
+    tips(-0.06, 0.072, hipZ + 0.05);
+    if (kit.includes('Q')) { s.cyl(-0.05, -0.02, 0.018, hipZ + 0.06, hipZ + 0.2, leather('#5a3a1e')); tips(-0.05, -0.02, hipZ + 0.2); }
+    return;
+  }
+  s.cap([0.04, -0.05, shZ + 0.01], [-0.04, 0.05, hipZ + 0.01], 0.006, leather('#4a2e18')); // riem van de pijlkoker
+  if (C.quiver === 'ebira') { // Yamato: open rek op de rug, de pijlen staan in een waaier omhoog
+    s.box(-0.072, -0.012, hipZ + 0.04, -0.046, 0.042, hipZ + 0.072, wood('#241a14'));
+    for (const y of [-0.008, 0.038]) s.cap([-0.06, y, hipZ + 0.072], [-0.064, y, hipZ + 0.16], 0.003, wood('#241a14'));
+    s.cap([-0.064, -0.008, hipZ + 0.15], [-0.064, 0.038, hipZ + 0.15], 0.003, wood('#241a14'));
+    for (let k = 0; k < 5; k++) {
+      const y = -0.004 + k * 0.01; const top = [-0.07 - k * 0.002, y + (k - 2) * 0.006, hipZ + 0.22 + (k % 2) * 0.01];
+      s.cap([-0.058, y, hipZ + 0.06], top, 0.0028, wood('#c9a26a'));
+      if (!fire) s.cap(top, add(top, [-0.002, 0, 0.03]), 0.005, plain(k % 2 ? '#2a2a2a' : '#efe7d6'));
+    }
+    if (fire) s.ell(-0.068, 0.016, hipZ + 0.235, 0.022, 0.022, 0.018, plain('#ff8a1e', true));
+    return;
+  }
+  for (const q of kit.includes('Q') ? [0, 1] : [0]) { // pijlkoker (pijlenregen: twee)
+    const qx = -0.05 - q * 0.01; const qy = 0.02 - q * 0.04;
+    s.cyl(qx, qy, 0.018, hipZ + 0.06, hipZ + 0.2, leather(q ? '#5a3a1e' : '#6b4523'));
+    s.cyl(qx, qy, 0.0195, hipZ + 0.185, hipZ + 0.2, leather('#3a2414')); // rand
+    tips(qx, qy, hipZ + 0.2);
+  }
+}
+
 // kledij, wapens en houding volgens de opties van de getekende figuur (zelfde namen)
 export function person(s, L, mode, f, seated = null) {
   const a = (f / 8) * TAU;
@@ -613,7 +661,8 @@ export function person(s, L, mode, f, seated = null) {
   const bob = walk ? Math.abs(Math.cos(a)) * 0.012 : 0;
   const skin = SKIN[L.skin || 0];
   const C = civOf(L); const vill = isVill(L);
-  const body = (vill && C.vill ? C.vill[(L.skin || 0) % C.vill.length] : L.body) || '#8b6a43';
+  const archer = L.weapon === 'bow' && !L.look && !L.barb && C.archer; // gewone boogschutter: het kleed van zijn volk
+  const body = (vill && C.vill ? C.vill[(L.skin || 0) % C.vill.length] : archer ? (L.armor ? shade(C.archer, -0.12) : C.archer) : L.body) || '#8b6a43';
   const pants = L.leg || C.leg || shade(body, -0.42);
   const bare = !!C.bare; const shoe = C.foot || 'boot';
   const chest = (vill && C.chest && (L.skin || 0) % 2 === 0) || L.look === 'berserker'; // blote borst (Egypte, berserker)
@@ -849,9 +898,10 @@ export function person(s, L, mode, f, seated = null) {
     armTo(s, shL, B, sleeve, skin, [-0.3, 0.8, -0.6]);
     const dr = BOW_DRAW[f];
     const bend = 0.035 + dr * 0.03;
-    const top = add(B, [-0.012 - dr * 0.025, 0, 0.13 * bl]); const bot = add(B, [-0.012 - dr * 0.025, 0, -0.13 * bl]);
-    const p = [top, add(B, [bend * 0.85 - 0.005, 0, 0.065 * bl]), add(B, [bend, 0, 0]), add(B, [bend * 0.85 - 0.005, 0, -0.065 * bl]), bot];
-    for (let k = 0; k < 4; k++) s.cap(p[k], p[k + 1], 0.006, wood(kit.includes('L') ? '#4a2e18' : '#6b4523'));
+    const yu = !L.look && C.bow === 'yumi';
+    const top = add(B, [-0.012 - dr * 0.025, 0, (yu ? 0.24 : 0.13) * bl]); const bot = add(B, [-0.012 - dr * 0.025, 0, (yu ? -0.11 : -0.13) * bl]);
+    const p = [top, add(B, [bend * 0.85 - 0.005, 0, (yu ? 0.12 : 0.065) * bl]), add(B, [bend, 0, 0]), add(B, [bend * 0.85 - 0.005, 0, (yu ? -0.055 : -0.065) * bl]), bot];
+    for (let k = 0; k < 4; k++) s.cap(p[k], p[k + 1], 0.006, wood(yu ? '#241a14' : !L.look && C.bow === 'comp' ? '#5a3a1e' : kit.includes('L') ? '#4a2e18' : '#6b4523'));
     s.cap(add(B, [bend - 0.002, 0, -0.012]), add(B, [bend - 0.002, 0, 0.012]), 0.008, leather('#3a2414')); // greep
     const nock = add(B, [-0.012, -0.002, 0.0]);
     const anchor = [0.02, -0.012, shZ + 0.035];
@@ -870,33 +920,21 @@ export function person(s, L, mode, f, seated = null) {
       s.cap(add(tip, mul(dir, -0.012)), add(tip, mul(dir, 0.012)), 0.006, fire ? plain('#ff8a1e', true) : metal('#9aa3ad'));
       s.cap(add(R, mul(dir, 0.0)), add(R, mul(dir, 0.035)), 0.007, plain('#d24a3a')); // veren
     }
-    s.cap([0.04, -0.05, shZ + 0.01], [-0.04, 0.05, hipZ + 0.01], 0.006, leather('#4a2e18')); // riem van de pijlkoker
-    for (const q of kit.includes('Q') ? [0, 1] : [0]) {
-      const qx = -0.05 - q * 0.01; const qy = 0.02 - q * 0.04;
-      s.cyl(qx, qy, 0.018, hipZ + 0.06, hipZ + 0.2, leather(q ? '#5a3a1e' : '#6b4523'));
-      s.cyl(qx, qy, 0.0195, hipZ + 0.185, hipZ + 0.2, leather('#3a2414'));
-      if (fire) s.ell(qx, qy, hipZ + 0.215, 0.016, 0.016, 0.018, plain('#ff8a1e', true));
-      else for (const [dx, dy, col] of [[-0.006, -0.006, '#efe7d6'], [0.006, 0.004, '#d24a3a'], [-0.004, 0.008, '#efe7d6']]) s.cap([qx + dx, qy + dy, hipZ + 0.2], [qx + dx * 1.4, qy + dy * 1.4, hipZ + 0.235], 0.0045, plain(col));
-    }
+    quiverOf(s, C, kit, hipZ, shZ);
   } else if (L.weapon === 'bow') {
     const hand = arm(s, shL, 1.45, sleeve, skin, 0.05);
     // boog: drie stukjes in een boog voor de hand
     const c = add(hand, [0.012, 0, 0]);
     const kit = L.kit || ''; const bl = kit.includes('L') ? 1.4 : 1; // taxusboog: langer
-    const p = [[0.0, 0, 0.13 * bl], [0.03, 0, 0.06 * bl], [0.035, 0, 0], [0.03, 0, -0.06 * bl], [0.0, 0, -0.13 * bl]];
-    for (let k = 0; k < 4; k++) s.cap(add(c, p[k]), add(c, p[k + 1]), 0.006, wood(kit.includes('L') ? '#4a2e18' : '#6b4523'));
-    s.cap(add(c, p[0]), add(c, p[4]), 0.002, plain('#eee6d0'));
+    const bk = L.look ? null : C.bow;
+    const p = bowPts(bk, bl, 0.03, 0.035);
+    const bw = bk === 'yumi' ? '#241a14' : bk === 'comp' ? '#5a3a1e' : kit.includes('L') ? '#4a2e18' : '#6b4523';
+    for (let k = 0; k < p.length - 1; k++) s.cap(add(c, p[k]), add(c, p[k + 1]), 0.006, wood(bw));
+    if (bk === 'comp') for (const k of [0, p.length - 1]) s.ell(c[0] + p[k][0], c[1], c[2] + p[k][2], 0.005, 0.005, 0.005, plain('#e8dcc0')); // hoornen tippen
+    if (bk === 'yumi') s.cap(add(c, [0.035, 0, -0.012]), add(c, [0.035, 0, 0.012]), 0.0075, plain('#e9e1cc')); // witte greep
+    s.cap(add(c, p[bk === 'comp' ? 1 : 0]), add(c, p[p.length - (bk === 'comp' ? 2 : 1)]), 0.002, plain('#eee6d0'));
     s.cap(add(c, [0.035, 0, -0.012]), add(c, [0.035, 0, 0.012]), 0.008, leather('#3a2414')); // greep
-    s.cap([0.04, -0.05, shZ + 0.01], [-0.04, 0.05, hipZ + 0.01], 0.006, leather('#4a2e18')); // riem van de pijlkoker
-    for (const q of kit.includes('Q') ? [0, 1] : [0]) { // pijlkoker (pijlenregen: twee)
-      const qx = -0.05 - q * 0.01; const qy = 0.02 - q * 0.04;
-      s.cyl(qx, qy, 0.018, hipZ + 0.06, hipZ + 0.2, leather(q ? '#5a3a1e' : '#6b4523'));
-      s.cyl(qx, qy, 0.0195, hipZ + 0.185, hipZ + 0.2, leather('#3a2414')); // rand
-      if (kit.includes('F')) s.ell(qx, qy, hipZ + 0.215, 0.016, 0.016, 0.018, plain('#ff8a1e', true)); // vuurpijlen
-      else for (const [dx, dy, col] of [[-0.006, -0.006, '#efe7d6'], [0.006, 0.004, '#d24a3a'], [-0.004, 0.008, '#efe7d6']]) {
-        s.cap([qx + dx, qy + dy, hipZ + 0.2], [qx + dx * 1.4, qy + dy * 1.4, hipZ + 0.235], 0.0045, plain(col)); // veren van de pijlen
-      }
-    }
+    quiverOf(s, C, kit, hipZ, shZ);
   } else if (twoHand) {
     // (de linkerhand houdt de kruisboog of het roer vast: zie hieronder)
   } else if (L.look === 'berserker') { // een tweede bijl in de linkerhand
@@ -1114,9 +1152,12 @@ export function horse(s, L, mode, f) {
     s.ell(0.186, 0, bz + 0.282 + nod, 0.014, 0.012, 0.022, cloth(shade(team, 0.2)));
     return { bit, bz };
   }
+  // tuig per volk (verkenner, ruiter, ridder): zie horseTack. Anders het gewone kleed in de teamkleur.
+  const tack = !L.look && !L.barb && L.team ? civOf(L).tack : null;
+  if (tack) horseTack(s, tack, L, bz, nod);
   // kleed: banen in de teamkleur en een lichtere tint, gouden stippen en zoom (materiaal 'caparison')
   const capM = (c) => ({ k: 'caparison', c: rgb(c), c2: rgb(shade(c, 0.5)) });
-  if (L.armor && L.team) { // kleed over de rug dat recht naar beneden hangt tot op de knieën, met kwasten, en over de hals
+  if (tack) { /* al getekend */ } else if (L.armor && L.team) { // kleed over de rug dat recht naar beneden hangt tot op de knieën, met kwasten, en over de hals
     s.rcone([0.13, 0, bz + 0.005], [-0.14, 0, bz + 0.018], 0.082, 0.085, capM(L.team), [1, 0.9, 1], bz + 0.004);
     s.frustum(-0.005, 0, 0.1, 0.098, bz - 0.118, bz + 0.012, capM(L.team), [2.12, 0.77, 1]);
     for (let i = 0; i < 8; i++) { // kwasten langs de zoom (aan de kant van de kijker)
@@ -1125,8 +1166,8 @@ export function horse(s, L, mode, f) {
     }
     s.rcone([0.15, 0, bz + 0.045], [0.226, 0, bz + 0.162 + nod], 0.06, 0.036, capM(L.team), [1, 0.74, 1]);
   } else if (hk.includes('B') && L.team) s.rcone([0.05, 0, bz + 0.006], [-0.1, 0, bz + 0.014], 0.08, 0.082, capM(L.team), [1, 0.9, 1], bz - 0.04); // hoefijzers: kleed
-  if (hk.includes('H') && L.team) s.cap([0.21, 0, bz + 0.215 + nod], [0.16, 0, bz + 0.3 + nod], 0.014, cloth(L.team)); // flankrit: pluim
-  if (L.armor && L.plate) {
+  if (hk.includes('H') && L.team && !tack) s.cap([0.21, 0, bz + 0.215 + nod], [0.16, 0, bz + 0.3 + nod], 0.014, cloth(L.team)); // flankrit: pluim
+  if (L.armor && L.plate && !tack) {
     s.rcone([0.158, 0, bz + 0.098], [0.222, 0, bz + 0.192 + nod], 0.026, 0.018, metal('#c3cad3'), [1, 0.86, 1]); // halsstuk langs de manen
     s.rcone([0.236, 0, bz + 0.178 + nod], [0.31, 0, bz + 0.108 + nod], 0.0295, 0.019, metal('#d3d9e0'), [1, 0.8, 1]); // hoofdplaat
     s.ell(0.262, 0, bz + 0.17 + nod, 0.01, 0.01, 0.01, { k: 'gold' });
@@ -1142,6 +1183,83 @@ export function horse(s, L, mode, f) {
   // ruiter (niet bij een paard in de wei)
   if (!L.noRider) person(s, { ...L, horse: undefined }, mode === 'atk' ? 'atk' : 'idle', mode === 'atk' ? f : 0, bz + 0.05);
   return { bit, bz };
+}
+
+// Paardentuig per volk. Drie zwaartes: verkenner (geen wapen: licht, zonder teamkleur behalve een kwast of pluim),
+// ruiter (een kleed of tuig in de teamkleur) en ridder (L.heavy, zie troops.js): pantser voor het paard in de stijl van zijn
+// volk. Zo zie je meteen of het een ruiter of een ridder is, en van welk volk.
+function horseTack(s, tack, L, bz, nod) {
+  const team = L.team; const scout = !L.weapon; const heavy = !scout && !!L.heavy;
+  const G = { k: 'gold' };
+  // dekkleed over de rug (tot drop onder de rug), met een zoom (zelfde vorm, net kleiner en lager: je ziet hem enkel onder het kleed)
+  const back = (m, drop, hem = null, x0 = 0.05, x1 = -0.075) => { // (de uiteinden blijven binnen borst en achterhand)
+    s.rcone([x0, 0, bz + 0.006], [x1, 0, bz + 0.014], 0.0812, 0.0832, m, [1, 0.9, 1], bz - drop);
+    if (hem) s.rcone([x0, 0, bz + 0.006], [x1, 0, bz + 0.014], 0.08, 0.082, hem, [1, 0.9, 1], bz - drop - 0.01);
+  };
+  // volledig pantser of kleed: rug, flanken tot op de knieën en de hals (zoals het gewone kleed)
+  const full = (m, drop = 0.118, neck = true) => {
+    s.rcone([0.13, 0, bz + 0.005], [-0.14, 0, bz + 0.018], 0.082, 0.085, m, [1, 0.9, 1], bz + 0.004);
+    s.frustum(-0.005, 0, 0.1, 0.098, bz - drop, bz + 0.012, m, [2.12, 0.77, 1]);
+    if (neck) s.rcone([0.15, 0, bz + 0.045], [0.226, 0, bz + 0.162 + nod], 0.06, 0.036, m, [1, 0.74, 1]);
+  };
+  const chamfron = (m) => s.rcone([0.24, 0, bz + 0.186 + nod], [0.304, 0, bz + 0.124 + nod], 0.019, 0.012, m, [1, 1.02, 1]); // hoofdplaat (smal, over de voorkant van de kop)
+  const peytral = (m) => s.ell(0.15, 0, bz + 0.006, 0.066, 0.067, 0.074, m, bz - 0.045); // borstplaat (over de borst)
+  const breast = (disc = G) => { // borstriem met een schijf
+    s.rcone([0.15, 0, bz + 0.002], [0.16, 0, bz + 0.012], 0.066, 0.066, leather('#4a2e18'), [0.5, 1, 0.3]);
+    s.ell(0.198, 0.03, bz + 0.0, 0.012, 0.012, 0.012, disc);
+  };
+  const plume = (c, h = 0.05) => { // pluim tussen de oren
+    s.ell(0.205, 0, bz + 0.212 + nod, 0.009, 0.009, 0.008, G);
+    s.cap([0.204, 0, bz + 0.22 + nod], [0.19, 0, bz + 0.22 + h + nod], 0.009, cloth(c));
+    s.ell(0.186, 0, bz + 0.232 + h + nod, 0.014, 0.012, 0.022, cloth(shade(c, 0.2)));
+  };
+  const tassels = (c, n, x0, x1, y, z, len = 0.03) => { for (let i = 0; i < n; i++) { const x = x0 + ((x1 - x0) * i) / Math.max(1, n - 1); s.rcone([x, y, z], [x, y + 0.002, z - len], 0.004, 0.0065, cloth(c)); } };
+  const strip = (c, c2, sw = 0.012) => ({ k: 'cloth', c: rgb(c), c2: rgb(c2), sw, zs: true }); // dwarse banen
+  if (tack === 'egypt') { // kort kleed met een gouden zoom, borstriem en een pluim, zoals de strijdwagenpaarden
+    back(cloth(scout ? '#efe6d2' : team), scout ? 0.04 : 0.065, G);
+    breast();
+    plume(scout ? '#efe6d2' : team, scout ? 0.03 : 0.05);
+    if (heavy) { s.rcone([0.15, 0, bz + 0.045], [0.222, 0, bz + 0.15 + nod], 0.06, 0.036, { k: 'scale', c: rgb('#c8963e') }, [1, 0.74, 1], bz + 0.07); }
+  } else if (tack === 'greek') { // luipaardvel als zadeldek (ruiter: met een kleed in de teamkleur eronder), ridder: brons
+    if (!scout) back(cloth(team), heavy ? 0.1 : 0.075, heavy ? G : cloth(shade(team, -0.3)));
+    back({ k: 'fur', c: rgb('#c99a4a') }, 0.045);
+    for (const [x, z] of [[0.03, -0.01], [-0.02, 0.01], [-0.07, -0.015], [0.0, -0.03], [-0.05, -0.035]]) s.ell(x, 0.078, bz + z, 0.007, 0.004, 0.007, plain('#3a2614'));
+    if (heavy) { chamfron(metal('#a8803a')); s.rcone([0.15, 0, bz + 0.045], [0.215, 0, bz + 0.14 + nod], 0.0605, 0.04, metal('#a8803a'), [1, 0.74, 1], bz + 0.09); } // bronzen hoofd- en halsplaat
+  } else if (tack === 'yamato') { // zwart gelakt zadel, een riem om de achterhand met rode kwasten; ridder: gelakte lamellen
+    const tc = scout ? '#a8322a' : team;
+    s.rcone([-0.03, 0.0, bz + 0.07], [-0.2, 0.0, bz + 0.02], 0.074, 0.074, leather('#2a1a12'), [0.12, 1.05, 0.25]); // riem (shirigai)
+    tassels(tc, scout ? 3 : 6, -0.04, -0.19, 0.078, bz + 0.02, 0.045);
+    tassels(tc, scout ? 0 : 3, 0.12, 0.17, 0.062, bz - 0.0, 0.035); // borst
+    if (!scout) back(cloth(shade(team, -0.25)), 0.03, null, 0.04, -0.06);
+    if (heavy) { const lm = { k: 'lamellar', c: rgb('#1e1d22'), c2: rgb(team) }; peytral(lm); chamfron(lm); s.ell(0.27, 0, bz + 0.17 + nod, 0.008, 0.02, 0.012, G); }
+  } else if (tack === 'babylon') { // kleed met gouden franje; kwasten onder de hals; ridder: bronzen schubben
+    if (heavy) full({ k: 'scale', c: rgb('#b88a3a') }, 0.1);
+    back(cloth(scout ? '#244e8f' : team), scout ? 0.05 : 0.075, { k: 'cloth', c: rgb('#e0b23a'), c2: rgb('#8a6a1e'), sw: 0.0032 });
+    if (!scout) { s.rcone([0.15, 0, bz + 0.03], [0.2, 0, bz + 0.13 + nod], 0.062, 0.042, leather('#3a2414'), [0.4, 1.02, 0.3]); tassels(team, 4, 0.16, 0.2, 0.03, bz + 0.04 + nod * 0.5, 0.06); }
+    breast(G);
+  } else if (tack === 'persia') { // kleed met een gouden boord; ridder (katafrakt): schubben van ijzer over lijf, hals en kop
+    if (heavy) { full({ k: 'scale', c: rgb('#a7aeb6') }, 0.13); chamfron({ k: 'scale', c: rgb('#a7aeb6') }); }
+    back(cloth(scout ? '#c9a24a' : team), heavy ? 0.04 : 0.07, G);
+    if (!heavy) breast(G);
+    if (!scout) plume(team, 0.035);
+  } else if (tack === 'chinese') { // kleed en een grote rode kwast onder de hals; ridder: ijzeren lamellen met koord in de teamkleur
+    if (heavy) { const lm = { k: 'lamellar', c: rgb('#4a4e58'), c2: rgb(team) }; full(lm, 0.11); chamfron(lm); }
+    back(cloth(scout ? '#2f5f8f' : team), heavy ? 0.035 : 0.065, cloth('#1e1c20'));
+    s.ell(0.205, 0, bz + 0.02 + nod * 0.3, 0.024, 0.026, 0.03, cloth(scout ? '#b8322a' : team)); // kwast onder de hals
+    s.cap([0.198, 0, bz + 0.07 + nod * 0.4], [0.205, 0, bz + 0.045 + nod * 0.3], 0.004, leather('#3a2414'));
+  } else if (tack === 'turks') { // puntig zadeldek met een gouden rand; ridder: maliën over lijf en hals, een hoofdplaat
+    if (heavy) { full(mail('#a3abb5'), 0.1); chamfron(metal('#8e959f')); }
+    const sc = scout ? '#2a64a8' : team;
+    back(cloth(sc), 0.085, G, 0.04, -0.075);
+    s.ell(-0.035, 0.07, bz - 0.06, 0.034, 0.014, 0.03, cloth(sc), bz - 0.1); // punt van het dek
+    s.ell(-0.035, 0.0735, bz - 0.064, 0.03, 0.012, 0.026, G, bz - 0.1);
+    s.ell(-0.035, 0.075, bz - 0.06, 0.026, 0.012, 0.022, cloth(sc), bz - 0.1);
+    breast(G);
+  } else if (tack === 'vikings') { // schapenvacht; ruiter: een geweven deken met banen; ridder: maliën over hals en borst
+    if (!scout) back(strip(team, '#e9e1cc', 0.014), 0.07, cloth('#3a2a1c'));
+    if (heavy) { s.rcone([0.15, 0, bz + 0.045], [0.226, 0, bz + 0.162 + nod], 0.061, 0.037, mail('#a3abb5'), [1, 0.74, 1]); peytral(mail('#a3abb5')); }
+    back({ k: 'fur', c: rgb('#d8ccb2') }, 0.025, null, 0.03, -0.045);
+  }
 }
 
 // schaap: wollen lijf uit plukjes, donkere kop, dunne poten; graast met de kop omlaag

@@ -29,7 +29,7 @@ function baseOpts(kind, look) {
     case 'archer': return { fig: 'p', body: '#4f7a3a', hat: ['#3f5a2a', '#6d7680', '#a7afb9'][g], armor: g >= 2, plate, weapon: 'bow', kit: RNG_KIT[L.rng] || undefined };
     case 'scout': return { fig: 'h', s: 0.8, body: '#8a6a43', horse: '#a0703c', hat: '#6b4a2b', kit: L.cav ? 'B' : undefined };
     case 'rider': return { fig: 'h', s: 0.85, body: '#7a2b2b', helmet: HELM[g], armor: g >= 1, plate, weapon: L.cav >= 2 ? 'lance' : 'spear', horse: '#7b4f2c', kit: CAV_KIT[L.cav] || undefined };
-    case 'knight': return { fig: 'h', s: 0.9, body: '#9aa1ab', helmet: g >= 2 ? '#e8ecf0' : '#c9ced6', armor: true, plate, weapon: L.cav >= 2 ? 'lance' : 'spear', horse: '#3d3530', kit: CAV_KIT[L.cav] || undefined };
+    case 'knight': return { fig: 'h', s: 0.9, heavy: 1, body: '#9aa1ab', helmet: g >= 2 ? '#e8ecf0' : '#c9ced6', armor: true, plate, weapon: L.cav >= 2 ? 'lance' : 'spear', horse: '#3d3530', kit: CAV_KIT[L.cav] || undefined };
     case 'noble': return { fig: 'h', s: 0.92, body: '#5b2a7a', look: 'noble', armor: g >= 1, horse: '#efe6d6', kit: 'B' };
     case 'priest': return { fig: 'p', body: '#ece4d0', look: 'priest', weapon: 'staff' };
     default: return null;

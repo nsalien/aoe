@@ -6,6 +6,10 @@ import { generateTerrain } from '../shared/worldgen.js';
 import { roverGrowth, CAMP } from '../shared/rules.js';
 import { bakeWorldGen, WTW, WTH } from './worldmap.js';
 import * as CL from './canvasloss.js';
+import * as S3 from './sprite3d.js';
+
+// grootte van een stad op de kaart (de 3D-stad uit townmini.js; 1 = zoals de gebouwen in de stad zelf)
+const TOWN_K = 0.32;
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
@@ -107,7 +111,8 @@ export class WorldView {
   bakeGen() {
     const small = window.innerWidth < 800;
     return bakeWorldGen({
-      seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns, camps: this.camps,
+      // omgeving per volk (worldmap.js CIV_LAND) enkel in een seizoen met eigen uitzicht per volk (sprite3d.js lookCiv)
+      seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns.map((t) => ({ ...t, civ: S3.lookCiv(t.civ) })), camps: this.camps,
       scale: small ? 1 : 1.5, R: small ? 6 : FX.LOW_POWER ? 7 : 9,
     });
   }
@@ -418,6 +423,16 @@ export class WorldView {
       ctx.lineWidth = 0.09; ctx.stroke();
       ctx.restore();
     }
+    // de stad in 3D: één beeld met het stadscentrum, huizen, monument en de muur van het volk (townmini.js)
+    const t3 = S3.getTown(this.townLook(tw), this.cam.zoom * (window.devicePixelRatio || 1) * TOWN_K);
+    if (t3) {
+      ctx.drawImage(t3.cv, p.x - t3.ax * TOWN_K, p.y - t3.ay * TOWN_K, t3.w * TOWN_K, t3.h * TOWN_K);
+      const fa = t3.anchors && t3.anchors.flag;
+      if (tw.age >= 2) A.smoke(ctx, p.x - 6, p.y - 26, t, tw.id, 0.55);
+      if (fa) A.flag(ctx, p.x + fa[0] * TOWN_K, p.y + fa[1] * TOWN_K, 13, col, t + tw.id * 500, 0.8);
+      return;
+    }
+    // (zolang de 3D-stad niet klaar is: de losse getekende stukken)
     // stadsmuur
     if (tw.wall > 0) {
       ctx.save(); ctx.translate(p.x, p.y);
@@ -431,6 +446,11 @@ export class WorldView {
     if (tw.age >= 2) A.smoke(ctx, p.x - 6, p.y - 26, t, tw.id, 0.55);
     const fz = [0, 21, 33, 39, 41][tw.age] || 24;
     A.flag(ctx, p.x, p.y - fz, 13, col, t + tw.id * 500, 0.8);
+  }
+
+  // wat de 3D-stad op de kaart toont (sleutel van het beeld)
+  townLook(tw) {
+    return { civ: tw.civ || null, age: Math.max(1, Math.min(5, tw.age || 1)), houses: Math.min(9, Math.floor((tw.buildings || 0) / 2)), wall: tw.wall || 0, monument: tw.monument || 0 };
   }
 
   // de stukjes waaruit een stad op de kaart bestaat (stadscentrum, huizen, torens, monument)

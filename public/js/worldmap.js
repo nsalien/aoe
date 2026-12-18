@@ -30,6 +30,31 @@ const K = {
   dirt: hex('#a58b5c'), skirt: hex('#16406b'),
 };
 
+// Omgeving per volk: rond elke stad krijgt het land de kleur, de bomen en de akkers van haar volk (zoals in de stad zelf,
+// zie GROUND_PAL in town.js), en dat vloeit over een paar tegels over in het gewone landschap. A/B = gras (zoals grassA/B),
+// dry = droge plekken, forest = bos, open = hoeveel minder bos er groeit (woestijnvolken haast geen), crops = akkers
+// (paddy = rijstvelden onder water), trees = boomsoorten (nummers van nature.js) in bossen en los in het landschap.
+const CIV_LAND = {
+  egypt: { A: [196, 168, 112], B: [216, 190, 134], dry: [226, 206, 156], forest: [116, 128, 62], open: 0.9, dirt: '196,170,118',
+    crops: ['#6f9a3a', '#86ae42', '#5f8a34', '#c9b45a', '#d9c46a'], trees: { leafy: [23, 23, 24, 25], conifer: [23, 24], clump: [32] } },
+  persia: { A: [204, 178, 128], B: [224, 202, 154], dry: [234, 218, 182], forest: [124, 138, 76], open: 0.9, dirt: '210,186,140',
+    crops: ['#6f8f3a', '#8fa848', '#c8a860', '#7a9a44', '#b09a58'], trees: { leafy: [27, 28, 29, 23], conifer: [27, 28], clump: [34, 32] } },
+  babylon: { A: [170, 146, 92], B: [192, 168, 110], dry: [214, 192, 134], forest: [104, 120, 60], open: 0.8, dirt: '182,156,104',
+    crops: ['#7a9e3e', '#a8b44a', '#c9a84a', '#8aa848', '#b8a45a'], trees: { leafy: [23, 24, 23, 25], conifer: [24, 23], clump: [32] } },
+  greek: { A: [128, 134, 76], B: [158, 162, 96], dry: [196, 190, 148], forest: [86, 102, 54], open: 0.45, dirt: '196,184,150',
+    crops: ['#7a8a3e', '#6a7a3a', '#9a8a4a', '#b0a060', '#8a9a4a'], trees: { leafy: [26, 26, 27, 26], conifer: [27, 27, 26], clump: [33, 34] } },
+  yamato: { A: [74, 118, 58], B: [100, 146, 72], dry: [124, 154, 66], forest: [44, 84, 42], open: 0, dirt: '176,160,120', paddy: true,
+    crops: ['#6f9e4a', '#5f9254', '#7fae52', '#68a066', '#86ae4e'], trees: { leafy: [16, 17, 18, 20, 22, 16], conifer: [19, 19, 21], clump: [30, 31, 35] } },
+  chinese: { A: [80, 126, 62], B: [108, 152, 78], dry: [140, 160, 80], forest: [42, 86, 48], open: 0.1, dirt: '170,150,112', paddy: true,
+    crops: ['#6f9e4a', '#7fae52', '#68a066', '#a0b05a', '#86ae4e'], trees: { leafy: [20, 21, 4, 19], conifer: [19, 21, 8], clump: [31, 35] } },
+  turks: { A: [150, 150, 84], B: [178, 172, 102], dry: [204, 190, 130], forest: [84, 104, 56], open: 0.55, dirt: '186,164,116',
+    crops: ['#d9b64a', '#c9a53c', '#a7a04b', '#e2c766', '#b9b05a'], trees: { leafy: [27, 28, 29, 26], conifer: [27, 27, 28], clump: [34] } },
+  vikings: { A: [76, 116, 72], B: [104, 138, 86], dry: [140, 150, 104], forest: [36, 72, 52], open: 0, dirt: '150,134,104',
+    crops: ['#b8a84a', '#8a9a4a', '#6f8a3f', '#a08a50', '#9aa858'], trees: { leafy: [6, 6, 10, 1], conifer: [8, 9, 10, 11], clump: [13] } },
+};
+const CIV_KEYS = Object.keys(CIV_LAND);
+const LAND_R0 = 3.2; const LAND_R1 = 7.4; // in tegels: tot r0 helemaal het volk, bij r1 weer het gewone landschap
+
 // lichtrichting zoals in de stad: zon links op het scherm (in tegelruimte -x), schaduw valt naar rechts
 const LX = -0.62; const LY = 0.06; const LZ = 0.75;
 const LN = Math.hypot(LX, LY, LZ);
@@ -119,7 +144,7 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
     }
   }
   const places = [
-    ...towns.map((t) => ({ x: t.x + 0.5, y: t.y + 0.5, r0: 1.05, r1: 2.0, town: true, id: t.id })),
+    ...towns.map((t) => ({ x: t.x + 0.5, y: t.y + 0.5, r0: 1.05, r1: 2.0, town: true, id: t.id, civ: CIV_LAND[t.civ] ? t.civ : null })),
     ...camps.map((c) => ({ x: c.x + 0.5, y: c.y + 0.5, r0: 0.55, r1: 1.2, town: false, id: c.id })),
   ];
   // steden en kampen staan altijd op droog land
@@ -134,6 +159,24 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
         const i = v * N + u;
         if (E[i] < 0.45) E[i] += (0.45 - E[i]) * w;
         if (p.town && E[i] > 0.7) E[i] += (0.7 - E[i]) * w;
+      }
+    }
+  }
+
+  // omgeving per volk: per texel het volk dat er het zwaarst doorweegt (CI) en hoeveel (CW, 0..1); de rand golft wat
+  const CW = new Float32Array(N * N); const CI = new Uint8Array(N * N);
+  for (const p of places) {
+    if (!p.town || !p.civ) continue;
+    if ((++pk & 3) === 0) yield;
+    const ci = CIV_KEYS.indexOf(p.civ);
+    const rr = LAND_R1 + 1;
+    for (let v = Math.max(0, Math.floor((p.y - rr) * R)); v < Math.min(N, Math.ceil((p.y + rr) * R)); v++) {
+      for (let u = Math.max(0, Math.floor((p.x - rr) * R)); u < Math.min(N, Math.ceil((p.x + rr) * R)); u++) {
+        const gx = (u + 0.5) / R; const gy = (v + 0.5) / R;
+        const d = Math.hypot(gx - p.x, gy - p.y) + (fbm(gx * 0.7, gy * 0.7, seed + 140, 2) - 0.5) * 3.2;
+        const w = 1 - sstep(LAND_R0, LAND_R1, d);
+        const i = v * N + u;
+        if (w > CW[i]) { CW[i] = w; CI[i] = ci; }
       }
     }
   }
@@ -211,8 +254,9 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
         if (e < 0.425 || e > 0.7) continue;
         if (places.some((q) => !q.town && Math.hypot(q.x - cx, q.y - cy) < 1.3)) continue;
         const w = cell * (0.84 + hash2(i, j, seed + p.id) * 0.14); const h = cell * (0.84 + hash2(j, i, seed + p.id) * 0.14);
-        const col = CROPS[Math.floor(hash2(p.id + i * 3, j * 5, seed + 9) * CROPS.length)];
-        const f = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, col, along: hash2(i, j, seed + 7 + p.id) < 0.5 };
+        const crops = p.civ ? CIV_LAND[p.civ].crops : CROPS;
+        const col = crops[Math.floor(hash2(p.id + i * 3, j * 5, seed + 9) * crops.length)];
+        const f = { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, col, along: hash2(i, j, seed + 7 + p.id) < 0.5, paddy: !!(p.civ && CIV_LAND[p.civ].paddy) };
         fields.push(f);
         oc.fillStyle = col; oc.globalAlpha = 0.75;
         oc.fillRect(f.x0, f.y0, w, h);
@@ -242,7 +286,7 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
   for (const p of places) {
     const rr = p.town ? 1.0 : 0.62;
     const gr = oc.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr);
-    const c = p.town ? '165,139,92' : '128,104,70';
+    const c = p.town ? (p.civ ? CIV_LAND[p.civ].dirt : '165,139,92') : '128,104,70';
     gr.addColorStop(0, `rgba(${c},0.92)`); gr.addColorStop(0.65, `rgba(${c},0.7)`); gr.addColorStop(1, `rgba(${c},0)`);
     oc.fillStyle = gr; oc.beginPath(); oc.arc(p.x, p.y, rr, 0, Math.PI * 2); oc.fill();
   }
@@ -281,12 +325,22 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
         set(K.grassA); mixc(K.grassB, (n1 - 0.32) * 2.1);
         mixc(K.dry, sstep(0.6, 0.74, n2) * 0.55);
         mixc(K.lush, sstep(0.55, 0.7, 1 - n1) * 0.5);
+        // omgeving van een volk: zijn eigen grond (zelfde vlekken), naar de rand toe overvloeiend
+        const cw = CW[i]; const cl = cw > 0 ? CIV_LAND[CIV_KEYS[CI[i]]] : null;
+        if (cl) {
+          const k0 = c[0]; const k1 = c[1]; const k2 = c[2];
+          set(cl.A); mixc(cl.B, (n1 - 0.32) * 2.1); mixc(cl.dry, sstep(0.6, 0.74, n2) * 0.55);
+          const t = cw * (1 - sstep(0.68, 0.76, e)); // heuvels en bergen houden hun eigen kleur
+          c[0] = k0 + (c[0] - k0) * t; c[1] = k1 + (c[1] - k1) * t; c[2] = k2 + (c[2] - k2) * t;
+        }
         // bos
         const m = M[i];
         let fw = sstep(0.535, 0.575, m + (n2 - 0.5) * 0.04) * (1 - sstep(0.69, 0.74, e)) * sstep(0.41, 0.44, e);
         fw *= CLR[i];
+        if (cl) fw *= 1 - cl.open * cw; // woestijnvolken: (haast) geen bos
         FW[i] = fw;
-        mixc(K.forest, fw * 0.9); mixc(K.forestB, fw * n2 * 0.4);
+        mixc(cl ? [K.forest[0] + (cl.forest[0] - K.forest[0]) * cw, K.forest[1] + (cl.forest[1] - K.forest[1]) * cw, K.forest[2] + (cl.forest[2] - K.forest[2]) * cw] : K.forest, fw * 0.9);
+        mixc(K.forestB, fw * n2 * 0.4);
         // heuvels en bergen
         mixc(K.hill, sstep(0.7, 0.76, e) * 0.85);
         mixc(K.hillB, sstep(0.74, 0.8, e) * n2 * 0.6);
@@ -429,6 +483,10 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
     const u = Math.min(N - 1, Math.max(0, Math.floor(gx * R))); const v = Math.min(N - 1, Math.max(0, Math.floor(gy * R)));
     return E[v * N + u];
   };
+  const civAt = (gx, gy) => { // [gewicht, omgeving] van het volk op dit punt (of [0, null])
+    const u = Math.min(N - 1, Math.max(0, Math.floor(gx * R))); const v = Math.min(N - 1, Math.max(0, Math.floor(gy * R)));
+    const w = CW[v * N + u]; return w > 0 ? [w, CIV_LAND[CIV_KEYS[CI[v * N + u]]]] : [0, null];
+  };
   const ovA = (gx, gy) => {
     const u = Math.min(N - 1, Math.max(0, Math.floor(gx * R))); const v = Math.min(N - 1, Math.max(0, Math.floor(gy * R)));
     return ovd[(v * N + u) * 4 + 3] / 255;
@@ -482,9 +540,10 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
     const g = ctx.createLinearGradient(c00[0], c00[1], c11[0], c11[1]);
     g.addColorStop(0, A.shade(f.col, 0.08)); g.addColorStop(1, A.shade(f.col, -0.08));
     ctx.fillStyle = g; ctx.fill();
-    // voren
+    // voren (rijstvelden: weerkaatsend water in plaats van voren)
     ctx.save(); ctx.clip();
-    ctx.strokeStyle = A.shade(f.col, -0.18); ctx.lineWidth = 0.5;
+    if (f.paddy) { const wg = ctx.createLinearGradient(c00[0], c00[1], c11[0], c11[1]); wg.addColorStop(0, 'rgba(170,215,225,0.22)'); wg.addColorStop(1, 'rgba(90,150,170,0.08)'); ctx.fillStyle = wg; ctx.fill(); }
+    ctx.strokeStyle = f.paddy ? 'rgba(90,140,70,0.55)' : A.shade(f.col, -0.18); ctx.lineWidth = 0.5;
     ctx.beginPath();
     const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
     for (let t = 0.08; t < 1; t += 0.11) {
@@ -494,8 +553,8 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
     }
     ctx.stroke();
     ctx.restore();
-    // haag
-    ctx.strokeStyle = 'rgba(60,92,34,0.55)'; ctx.lineWidth = 0.6;
+    // haag (rijstvelden: een licht dijkje)
+    ctx.strokeStyle = f.paddy ? 'rgba(150,170,96,0.8)' : 'rgba(60,92,34,0.55)'; ctx.lineWidth = f.paddy ? 0.7 : 0.6;
     ctx.beginPath(); ctx.moveTo(...c00); ctx.lineTo(...c10); ctx.lineTo(...c11); ctx.lineTo(...c01); ctx.closePath(); ctx.stroke();
   }
   // wegen: scherp getekend op het reliëf, niet achter heuvels
@@ -536,12 +595,16 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
       const r = hash2(k1, k2, seed + 63);
       const fw = fwAt(jx, jy);
       const h = hAt(jx, jy);
+      const [cw, cl] = civAt(jx, jy);
+      const ct = cl && hash2(k1, k2, seed + 69) < cw * 1.15 ? cl.trees : null; // bomen van het volk (naar de rand toe gemengd)
       if (r < fw * 0.92) {
         const conif = hash2(k1, k2, seed + 64) < 0.3 + (e - 0.5) * 2;
-        const list = conif ? NAT.CONIFERS : hash2(k1, k2, seed + 66) < 0.06 ? NAT.AUTUMN : NAT.LEAFY;
+        const list = ct ? (hash2(k1, k2, seed + 66) < 0.16 ? ct.clump : conif ? ct.conifer : ct.leafy)
+          : conif ? NAT.CONIFERS : hash2(k1, k2, seed + 66) < 0.06 ? NAT.AUTUMN : NAT.LEAFY;
         deco.push({ gx: jx, gy: jy, h, kind: 'tree', spr: list[Math.floor(hash2(k1, k2, seed + 65) * list.length)], s: 0.36 + hash2(k2, k1, seed + 67) * 0.14 });
-      } else if (e > 0.43 && e < 0.7 && r < 0.012) {
-        deco.push({ gx: jx, gy: jy, h, kind: 'tree', spr: NAT.LEAFY[Math.floor(hash2(k1, k2, seed + 65) * NAT.LEAFY.length)], s: 0.4 + hash2(k2, k1, seed + 67) * 0.12 });
+      } else if (e > 0.43 && e < 0.7 && r < 0.012 + (ct ? (0.025 + cl.open * 0.035) * cw : 0)) { // losse bomen (meer in open land van een volk)
+        const list = ct ? ct.leafy : NAT.LEAFY;
+        deco.push({ gx: jx, gy: jy, h, kind: 'tree', spr: list[Math.floor(hash2(k1, k2, seed + 65) * list.length)], s: 0.4 + hash2(k2, k1, seed + 67) * 0.12 });
       } else if (e > 0.43 && e < 0.7 && r < 0.03) {
         deco.push({ gx: jx, gy: jy, h, kind: 'bush', s: 0.45 + r * 10 });
       } else if (e >= 0.72 && e < 0.86 && r < 0.09 && h < 34) {
