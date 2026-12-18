@@ -700,7 +700,7 @@ const MAT = {
     const hue = hash(c, r, 35) - 0.5; // gebakken klei: elke pan een tikje anders
     alb[0] = base[0] * k * (1 + hue * 0.1); alb[1] = base[1] * k * (1 - hue * 0.06); alb[2] = base[2] * k;
     // verweerd: hier en daar wat korstmos (grijsgroen), meer in de holtes tussen de pannen
-    const mo = sstep(0.64, 0.78, fbm(u * 7 + vnoise(v * 5, u * 5, 15) * 0.6, v * 7, 14, 4) + (1 - Math.sin(fu * Math.PI)) * 0.08) * 0.4;
+    const mo = m.nomoss ? 0 : sstep(0.64, 0.78, fbm(u * 7 + vnoise(v * 5, u * 5, 15) * 0.6, v * 7, 14, 4) + (1 - Math.sin(fu * Math.PI)) * 0.08) * 0.4; // nomoss: nieuwe, propere pannen
     if (mo > 0.01) {
       const g = 0.8 + 0.4 * vnoise(u * 70, v * 70, 36);
       alb[0] += (0.36 * g * k - alb[0]) * mo; alb[1] += (0.37 * g * k - alb[1]) * mo; alb[2] += (0.22 * g * k - alb[2]) * mo;
@@ -1024,11 +1024,101 @@ const MAT = {
     const ay = m.ax === 'y';
     const d = Math.hypot(ay ? p[0] - (m.cx || 0) : p[1] - (m.cy || 0), p[2] - (m.cz || 0)) / (m.r || 0.1);
     const ring = Math.floor(d * 5);
-    const c = ring >= 4 ? [0.85, 0.8, 0.65] : ring % 2 ? [0.95, 0.93, 0.85] : [0.78, 0.15, 0.12];
+    // bw: Japanse schijf (kasumi-mato), zwarte en witte ringen
+    const c = m.bw ? (ring >= 5 ? [0.9, 0.88, 0.82] : ring % 2 ? [0.92, 0.91, 0.88] : [0.08, 0.08, 0.09])
+      : ring >= 4 ? [0.85, 0.8, 0.65] : ring % 2 ? [0.95, 0.93, 0.85] : [0.78, 0.15, 0.12];
     if (Math.abs(ay ? n[1] : n[0]) < 0.5) { alb[0] = 0.75; alb[1] = 0.6; alb[2] = 0.35; return 1; }
     alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return 1;
   },
   metal(m, p, n, u, v) { const c = m.c || [0.55, 0.57, 0.6]; const k = 0.85 + 0.2 * vnoise(u * 30, v * 30, 23); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 3; },
+  // kawara: Japanse dakpannen. Rijen ronde dekpannen die langs de helling naar beneden lopen (v = langs de helling),
+  // met holle pannen ertussen; de onderste rand van elke pan geeft een fijne naad. Grijs gebakken, zonder mos.
+  kawara(m, p, n, u, v) {
+    const base = m.c || [0.3, 0.32, 0.36];
+    const tw = m.tw || 0.05; const uu = u / tw; const c = Math.floor(uu); const fu = uu - c;
+    const rh = m.rh || 0.06; const r = Math.floor(v / rh + hash(c, 3, 51) * 0.3); const fv = v / rh - r;
+    let k;
+    if (fu < 0.38) { // ronde dekpan (bol), helder op de rug
+      const t = fu / 0.38; k = 0.86 + 0.3 * Math.sin(t * Math.PI); bmp[0] = Math.cos(t * Math.PI) * 1.1;
+    } else { // holle pan ertussen, in de schaduw van de dekpannen
+      const t = (fu - 0.38) / 0.62; k = 0.62 + 0.12 * Math.sin(t * Math.PI); bmp[0] = -Math.cos(t * Math.PI) * 0.35;
+    }
+    if (fv < 0.12) { k *= 0.75 + fv * 2; bmp[1] = -0.35; }
+    k *= 0.92 + 0.14 * hash(c, r, 52);
+    k *= 0.95 + 0.08 * vnoise(u * 140, v * 140, 53);
+    alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k * 1.02;
+    return 4;
+  },
+  // clap: liggende zwarte planken (shitami-ita), elke plank overlapt de onderste: schaduwlijn onder elke rand
+  clap(m, p, n, u, v) {
+    const base = m.c || [0.13, 0.11, 0.1];
+    const bh = m.bh || 0.04; const zl = p[2] - (m.z0 || 0); const r = Math.floor(zl / bh); const fv = zl / bh - r;
+    let k = 0.85 + 0.25 * fv; // naar onder toe wat donkerder: de plank kantelt naar buiten
+    bmp[1] = 0.5;
+    if (fv < 0.12) { k *= 0.5; bmp[1] = -0.8; }
+    k *= 0.9 + 0.2 * vnoise(u * 50, r * 3.1, 54);
+    k *= 0.93 + 0.1 * Math.sin(u * 700 + vnoise(u * 20, r, 55) * 6); // nerf
+    alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
+    return 1;
+  },
+  // namako: grijze vierkante tegels op hun punt met een opstaand wit voegenraster (schuine lijnen in beide richtingen)
+  namako(m, p, n, u, v) {
+    const base = m.c || [0.36, 0.37, 0.4];
+    const S = m.s || 0.07; const zl = p[2] - (m.z0 || 0);
+    const a = (u + zl) / S; const b = (u - zl) / S;
+    const da = Math.abs(a - Math.round(a)); const db = Math.abs(b - Math.round(b));
+    const d = Math.min(da, db);
+    if (d < 0.1) { // witte, bolle kalkvoeg
+      const t = d / 0.1; const k = 0.9 + 0.1 * (1 - t);
+      alb[0] = 0.9 * k; alb[1] = 0.89 * k; alb[2] = 0.86 * k;
+      bmp[0] = (da < db ? (a - Math.round(a)) : (b - Math.round(b))) > 0 ? -0.6 : 0.6;
+      return 1;
+    }
+    const k = (0.85 + 0.2 * hash(Math.floor(a), Math.floor(b), 56)) * (0.94 + 0.1 * vnoise(u * 120, zl * 120, 57));
+    alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
+    return 1;
+  },
+  // bars: raam met staande latjes (Japans renji-mado, ook een houten rooster elders): donker erachter, geen lichtpunt
+  bars(m, p, n, u, v, prim) {
+    const bb = prim.bb;
+    const along = Math.abs(n[1]) > Math.abs(n[0]);
+    if (Math.abs(n[2]) > 0.5) { const c = m.frame || [0.22, 0.16, 0.12]; alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return 1; }
+    const fu = along ? (p[0] - bb[0]) / (bb[3] - bb[0]) : (p[1] - bb[1]) / (bb[4] - bb[1]);
+    const fz = (p[2] - bb[2]) / (bb[5] - bb[2]);
+    const c = m.c || [0.26, 0.19, 0.13];
+    if (fu < 0.08 || fu > 0.92 || fz < 0.1 || fz > 0.9) { alb[0] = c[0] * 0.8; alb[1] = c[1] * 0.8; alb[2] = c[2] * 0.8; return 1; }
+    const nb = m.n || 6; const t = ((fu - 0.08) / 0.84) * nb; const ft = t - Math.floor(t);
+    if (ft < 0.42) { const k = 0.85 + 0.3 * Math.sin((ft / 0.42) * Math.PI); bmp[0] = Math.cos((ft / 0.42) * Math.PI) * 0.9; alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 1; }
+    alb[0] = 0.05; alb[1] = 0.05; alb[2] = 0.06; return 1;
+  },
+  // blossom: bloesemkruin (kers). Ruis maakt trosjes; roze met witte en dieproze stipjes, bobbelig reliëf
+  blossom(m, p, n, u, v) {
+    const c = m.c || [0.95, 0.72, 0.8];
+    const F = m.f || 26; const x = p[0] * F; const y = p[1] * F; const z = p[2] * F;
+    const h0 = vnoise(x + z * 0.7, y - z * 0.5, 58); const e = 0.35;
+    bmp[0] = (vnoise(x + e + z * 0.7, y - z * 0.5, 58) - h0) * 1.6; bmp[1] = (vnoise(x + z * 0.7, y + e - z * 0.5, 58) - h0) * 1.6;
+    let k = 0.72 + 0.4 * h0;
+    const sp = hash(Math.floor(p[0] * 220), Math.floor(p[1] * 220), Math.floor(p[2] * 220));
+    if (sp > 0.93) { alb[0] = 1; alb[1] = 0.97; alb[2] = 0.96; return 1; } // witte bloempjes
+    if (sp < 0.05) k *= 0.8;
+    if (h0 < 0.28) k *= 0.78; // diepte tussen de trosjes
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 1;
+  },
+  // foliage: bladerkruin uit ruis: klompjes met lichte toppen en donkere holtes (dennen, olijf, esdoorn, palm)
+  foliage(m, p, n, u, v) {
+    const c = m.c || [0.3, 0.45, 0.22];
+    const F = m.f || 22; const x = p[0] * F; const y = p[1] * F; const z = p[2] * F;
+    const h0 = fbm(x + z * 0.6, y - z * 0.4, 59, 2); const e = 0.3;
+    bmp[0] = (fbm(x + e + z * 0.6, y - z * 0.4, 59, 2) - h0) * 2; bmp[1] = (fbm(x + z * 0.6, y + e - z * 0.4, 59, 2) - h0) * 2;
+    let k = 0.62 + 0.55 * h0;
+    k *= 0.9 + 0.16 * hash(Math.floor(p[0] * 160), Math.floor(p[1] * 160), Math.floor(p[2] * 160));
+    if (h0 < 0.3) k *= 0.7;
+    const c2 = m.c2; // tweede tint (rood blad, zilveren olijf)
+    if (c2) { const w = sstep(0.4, 0.7, vnoise(x * 0.4, y * 0.4, 60)); alb[0] = (c[0] + (c2[0] - c[0]) * w) * k; alb[1] = (c[1] + (c2[1] - c[1]) * w) * k; alb[2] = (c[2] + (c2[2] - c[2]) * w) * k; return 1; }
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 1;
+  },
   // venster: houten kozijn, donker glas met weerspiegeling en een kruis
   win(m, p, n, u, v, prim) {
     const bb = prim.bb;
