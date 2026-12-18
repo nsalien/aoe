@@ -3,6 +3,7 @@
 // Coördinaten: (x, y) in tegels t.o.v. het midden van het grondvlak, z in pixels omhoog.
 import { groundTexture } from './nature.js';
 import * as S3 from './sprite3d.js';
+import { onLost } from './canvasloss.js';
 import { ram3d, catapult3d, bombard3d } from './figures.js';
 
 // een 3D-model van een stuk aankleding (propmodels.js) tekenen met zijn voet op (x, y); false = nog niet klaar
@@ -2233,6 +2234,8 @@ const cache = new Map();
 // variant: huizen krijgen per gebouw een iets andere tint van muur en dak (minder eentonig)
 // need = schermpixels per wereldpixel: bij inzoomen tekenen we het gebouw op een hogere resolutie (4 of 6)
 const hiSprites = [];
+// bewaarde tekeningen leeg (zie canvasloss.js): alles opnieuw tekenen
+onLost(() => { cache.clear(); hiSprites.length = 0; rockCache.clear(); FLAGS.clear(); grainTex = null; });
 export function buildingSprite(type, level, team = '#c0392b', civ = null, id = 0, need = 0) {
   const st = STYLES[civ] || null;
   const variant = type === 'house' ? Math.abs(id) % 3 : 0;

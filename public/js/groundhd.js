@@ -4,6 +4,8 @@
 // tekenfunctie (alles staat op vaste, gehashte plaatsen) plus fijne texturen die enkel van dichtbij zin hebben.
 // Hier: die fijne texturen, het tekenen van één steen, en de cache van stukken.
 
+import { onLost } from './canvasloss.js';
+
 const TAU = Math.PI * 2;
 
 // resolutie (pixels per wereldpixel) en breedte van een stuk in wereldpixels: op een pc is elk stuk ±512-576 pixels breed.
@@ -50,6 +52,7 @@ const LAYERS = {
   grain: [[64, 0.3, 41]],
 };
 const texCache = new Map();
+onLost(() => texCache.clear()); // bewaarde tekeningen leeg (zie canvasloss.js); de stukken zelf wist town.js
 
 function makeTex(kind, P, S, seed) {
   const n = Math.max(8, Math.round(P * S));

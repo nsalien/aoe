@@ -19,6 +19,7 @@ import { buildDress, drawProp, dressKey } from './towndress.js';
 import * as S3 from './sprite3d.js';
 import { SHADOW as SUN_SHADOW } from './render3d.js';
 import * as GH from './groundhd.js';
+import * as CL from './canvasloss.js';
 import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
 
 const N = TOWN_GRID;
@@ -69,6 +70,7 @@ function facing(ctx, x, dir, fn) {
 
 // ---------- het barbarendorp (één keer getekend: achterkant en voorkant van de palissade) ----------
 let CAMP_SPR = null;
+CL.onLost(() => { CAMP_SPR = null; });
 function campSprites() {
   if (CAMP_SPR) return CAMP_SPR;
   const W = 156; const H = 124; const AY = 84; const K = 2;
@@ -269,6 +271,10 @@ export class TownView {
     this.fogIsoCtx = this.fogIso.getContext('2d');
     this.fogOrigin = { x: toWorld(T_MIN - 1, T_MAX + 1).x, y: toWorld(T_MIN - 1, T_MIN - 1).y };
     this.groundComp = null; // grond + boomschaduwen als één laag
+    // bewaarde tekeningen leeg (gsm lang op de achtergrond, zie canvasloss.js): bij het volgende beeld alles opnieuw
+    this.gfxLost = false;
+    CL.onLost(() => { this.gfxLost = true; });
+    CL.addProbe(() => this.gfxBlank());
     this.frameAvg = 0;
     this.frameN = 0;
     this.explored = null;
@@ -440,6 +446,37 @@ export class TownView {
       }
     }
     this.prevLevels = now;
+  }
+
+  // ---------- verloren tekeningen (zie canvasloss.js) ----------
+
+  // Is een bewaard stuk dat vol hoort te zijn nu leeg? Het midden van de grond (het plein) is altijd gekleurd, de
+  // bodemkleur en de texturen overal. Niet nog eens melden zolang het opnieuw maken nog moet gebeuren.
+  gfxBlank() {
+    if (this.gfxLost || !this.ground) return false;
+    const o = this.groundOrigin;
+    const c = toWorld(T_MIN + T_W / 2, T_MIN + T_W / 2);
+    const x = (c.x - o.x) * BAKE; const y = (c.y - o.y) * BAKE;
+    const L = this.groundComp;
+    return CL.blank(this.ground.cv, x, y) || (L && CL.blank(L.cv, x, y))
+      || CL.blank(this.groundBase, 1, 1) || (this.tex && CL.blank(this.tex.grass, 1, 1));
+  }
+
+  // alles wat deze weergave als afbeelding bewaart opnieuw maken: grond (bodem, meren, texturen), aankleding, de laag met
+  // boomschaduwen, scherpe grondstukken, getekende bomen, muurstukken en poorten, en de mist
+  renewGfx() {
+    this.gfxLost = false;
+    this.tex = null;
+    this.treeSprites = [];
+    this.gateSprites = null;
+    this.wallSprites = null;
+    this.dress = null;
+    this.dressState = null;
+    this.groundComp = null;
+    this.fogPrev = null;
+    this.fogAt = 0;
+    if (this.hdg) this.hdg.clear();
+    if (this.terr) this.bakeGround();
   }
 
   // ---------- grond en decor (één keer per stad) ----------
@@ -922,6 +959,7 @@ export class TownView {
     g.setTransform(BAKE, 0, 0, BAKE, -this.groundOrigin.x * BAKE, -this.groundOrigin.y * BAKE);
     this.paintGround(g, { x0: this.groundOrigin.x, y0: this.groundOrigin.y, x1: this.groundOrigin.x + W, y1: this.groundOrigin.y + H }, 0);
     this.ground = { cv, W, H };
+    this.groundBase = base;
     this.groundComp = null;
     if (this.hdg) this.hdg.clear();
 
@@ -2535,7 +2573,12 @@ export class TownView {
 
   draw(t, dt, now) {
     const w0 = performance.now();
+    // Liep het vorige beeld halverwege op een fout (bv. een afbeelding die onbruikbaar werd, zie canvasloss.js), dan kan de
+    // tekenstand blijven hangen (een clip, doorzichtigheid, een save zonder restore): opnieuw beginnen met een schone stand.
+    if (this.midFrame) CL.resetCtx(this.ctx);
+    this.midFrame = true;
     this.drawFrame(t, dt, now);
+    this.midFrame = false;
     this.workMs = performance.now() - w0;
   }
 
@@ -2546,6 +2589,7 @@ export class TownView {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#12181c';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (this.gfxLost) this.renewGfx();
     if (!this.state || !this.ground) return;
     this.now = now;
     this.frameT = t;

@@ -11,6 +11,7 @@ import { BUILDINGS, TOWN_GRID } from '../shared/rules.js';
 import { ringOf, ringForAge } from '../shared/territory.js';
 import * as S3 from './sprite3d.js';
 import { stone } from './groundhd.js';
+import { onLost } from './canvasloss.js';
 
 const { toWorld } = isoFns(A.TW, A.TH);
 const N = TOWN_GRID;
@@ -31,6 +32,7 @@ const BOXES = {
 };
 const BOX = [-26, -58, 26, 10];
 const propCache = new Map();
+onLost(() => propCache.clear()); // bewaarde tekeningen leeg (zie canvasloss.js)
 const resFor = (sc) => (sc <= 1.1 ? 1 : sc <= 1.7 ? 1.6 : sc <= 2.6 ? 2.4 : 3.2);
 
 function propSprite(kind, v, PS) {

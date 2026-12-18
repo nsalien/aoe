@@ -5,6 +5,7 @@ import { Camera, isoFns, hashInt, lastInput } from './iso.js';
 import { generateTerrain } from '../shared/worldgen.js';
 import { roverGrowth, CAMP } from '../shared/rules.js';
 import { bakeWorldGen, WTW, WTH } from './worldmap.js';
+import * as CL from './canvasloss.js';
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
@@ -25,6 +26,15 @@ export class WorldView {
     this.hover = null;
     this.onSelect = null;
     this.bakedKey = null;
+    // de gebakken kaart leeg (gsm lang op de achtergrond, zie canvasloss.js): opnieuw bakken en de stadjes opnieuw
+    // samenstellen. Het midden van de kaart is altijd gekleurd (land of zee); niet nog eens melden zolang er al een
+    // nieuwe gebakken wordt.
+    CL.onLost(() => {
+      if (this.bakeInfo || this.job) this.bakeLater();
+      for (const tw of this.towns || []) tw._partsKey = null; // de stadjes verwijzen naar getekende gebouwen
+      this._hillKey = null;
+    });
+    CL.addProbe(() => !this.job && !!this.bakeInfo && CL.blank(this.bakeInfo.cv, this.bakeInfo.cv.width / 2, this.bakeInfo.cv.height / 2));
     this.cam.onClick = (sx, sy) => {
       const hit = this.pick(sx, sy);
       this.selected = hit;
@@ -180,6 +190,14 @@ export class WorldView {
   }
 
   draw(t, dt, now) {
+    // vorig beeld halverwege op een fout gelopen: schone tekenstand (zie TownView.draw)
+    if (this.midFrame) CL.resetCtx(this.ctx);
+    this.midFrame = true;
+    this.drawFrame(t, dt, now);
+    this.midFrame = false;
+  }
+
+  drawFrame(t, dt, now) {
     this.lastNow = now;
     const ctx = this.ctx;
     const cam = this.cam;

@@ -9,6 +9,7 @@
 import { HAS_3D, GATE_STATES } from './models3d.js';
 export { GATE_STATES };
 import { HAS_PROP } from './propmodels.js';
+import { onLost, addProbe, blank } from './canvasloss.js';
 
 const SCALE = typeof window !== 'undefined' && (window.devicePixelRatio || 1) > 1.5 && window.innerWidth > 900 ? 3 : 2;
 const cache = new Map();
@@ -72,11 +73,13 @@ function outlined(cv, scale) {
 }
 
 // img = canvas of ImageBitmap (beide gaan rechtstreeks in drawImage)
-function finish(key, img, meta) {
+// stored: uit Cache Storage (in het gewone geheugen gedecodeerd); anders deze sessie gemaakt door een werker (of hier)
+function finish(key, img, meta, stored = false) {
   const sc = meta.sc || SCALE;
   // lichtpunten: [x, y, 1, ux, vh, zicht] (zie render3d.js); ramen die de kijker niet ziet, vallen weg
   const lights = meta.lights.filter((l) => !(l[4] < 0.2)).map(([x, y, ux = 0, vh = 0, v = 1]) => [x, y, 1, ux, vh, v]);
-  cache.set(key, { cv: img, w: img.width / sc, h: img.height / sc, ax: -meta.ox, ay: -meta.oy, lights, anchors: meta.anchors, d3: true });
+  cache.set(key, { cv: img, w: img.width / sc, h: img.height / sc, ax: -meta.ox, ay: -meta.oy, lights, anchors: meta.anchors, d3: true, stored });
+  if (!stored) addWitness(key, img, meta);
   if (key.includes('@')) {
     hiKeys.add(key);
     hiUse.set(key, performance.now());
@@ -92,9 +95,35 @@ async function loadStored(c, key) {
   if (!r) return false;
   const meta = JSON.parse(r.headers.get('x-meta'));
   const bmp = await createImageBitmap(await r.blob());
-  finish(key, bmp, meta);
+  finish(key, bmp, meta, true);
   return true;
 }
+
+// ---------- verloren beelden (zie canvasloss.js) ----------
+// Wat een werker deze sessie maakte, kan op de GPU staan en dan leeg raken als de gsm het spel lang op de achtergrond
+// hield. Twee 'getuigen' (gebouwen of muren met een pixel die zeker gekleurd is: net boven het ankerpunt staat de gevel)
+// tonen of dat gebeurd is. Dan laden we al die beelden opnieuw (uit Cache Storage, waar de werker ze bewaarde).
+// Beelden die uit Cache Storage kwamen, blijven goed.
+let witnesses = [];
+let witnessTries = 0;
+function addWitness(key, img, meta) {
+  if (witnesses.length >= 2 || witnessTries >= 12 || key.startsWith('f|') || key.includes('@')) return;
+  witnessTries++;
+  const sc = meta.sc || SCALE;
+  const x = -meta.ox * sc; const y = (-meta.oy - 3) * sc;
+  if (!blank(img, x, y)) witnesses.push({ key, img, x, y });
+}
+const witnessGone = () => witnesses.some((w) => cache.get(w.key) && cache.get(w.key).cv === w.img && blank(w.img, w.x, w.y));
+addProbe(witnessGone);
+onLost(() => {
+  if (!witnessGone()) return;
+  witnesses = []; witnessTries = 0;
+  for (const [k, v] of [...cache]) {
+    if (!v || v.stored) continue;
+    cache.delete(k);
+    if (hiKeys.delete(k)) { hiUse.delete(k); hiPx -= v.cv.width * v.cv.height; }
+  }
+});
 
 async function fromStore(key) {
   if (!hasStore) return false;
@@ -318,4 +347,4 @@ export function getProp(kind, v = 0, need = 0) {
 }
 
 // voor metingen in de console: wat er klaar is en wat nog wacht
-export const stats = () => ({ ready, cached: cache.size, hi: hiKeys.size, hiMpx: Math.round(hiPx / 1e5) / 10, full: hiFull > performance.now(), pending: pending.size, queued: queue.size, workers: workers.length, scale: SCALE, low: LOW });
+export const stats = () => ({ ready, cached: cache.size, hi: hiKeys.size, hiMpx: Math.round(hiPx / 1e5) / 10, full: hiFull > performance.now(), pending: pending.size, queued: queue.size, workers: workers.length, scale: SCALE, low: LOW, witnesses: witnesses.map((w) => w.key), witnessTries });

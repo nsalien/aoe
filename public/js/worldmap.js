@@ -5,6 +5,7 @@
 import { fieldAt, teamRegions, fbm, hash2, T } from '../shared/worldgen.js';
 import * as NAT from './nature.js';
 import * as A from './art.js';
+import { onLost } from './canvasloss.js';
 
 export const WTW = 40;
 export const WTH = 20;
@@ -93,6 +94,7 @@ function chaikin(pts, it) {
 
 // bomen van de stadsweergave, klein op de kaart
 let treeSprites = null;
+onLost(() => { treeSprites = null; }); // bewaarde tekeningen leeg (zie canvasloss.js)
 const trees = () => (treeSprites ||= Array.from({ length: NAT.TREE_COUNT }, (_, k) => NAT.treeSprite(k)));
 
 // Wordt in stukjes uitgevoerd (generator: `yield` = even pauzeren), zodat de kaart op de achtergrond kan voorbereid
