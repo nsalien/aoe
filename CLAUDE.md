@@ -480,6 +480,11 @@ Daarom:
   (grote bombarde: geschut zoals de katapult via `farGun`, `artillery`, `walls` 3, `CATAPULT.safe` bij een gewonnen aanval). Huiskarel:
   schild (Schilddak) en `bonus.rng`. Balans: `tests/elite.test.js` (gelijke waarde tegen elke andere elite en de gewone troepen).
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
+  **Eigen uitzicht per volk** (PR #1 van een medespeler, 18/12/2026): `civkit.js` + een bestand per volk (`yamato3d.js`, `egypt3d.js`,
+  `greek3d.js`, `babylon3d.js`, `persia3d.js`), `civwalls.js` (muren/poorten), `civfields.js` (akkers), bomen per volk (`CIV_TREES` in
+  `nature.js`/`propmodels.js`), grond (`GROUND_PAL` in `town.js`) en straatversiering (`CIV_DRESS` in `towndress.js`). Staat **enkel aan
+  in een seizoen met `seasonRules(world).civLook`** (v >= 3 = elke wereld die na 18/12 via /admin.html gemaakt wordt). `main.js` zet
+  `S3.setCivLook()`; alles gaat via `S3.lookCiv(civ)` (null = gewoon uitzicht) en `build(..., own)`. Uit = dezelfde beelden als vroeger.
   **Figuren per volk** (`figmodels.js`): figuuroptie `civ` (in `FIG_KEYS`) kiest uit `CIV_P` kledij en uitrusting: hoofddeksel voor
   dorpelingen (`head`), schutters (`arch`) en soldaten (`helm`: neushelm, khat, Korinthische helm, jingasa/kabuto, kegelhelm, tiara),
   schildvorm (`shield`: heater, `arch`, `aspis`, `tate`, `round`, `spara`), schoeisel (`foot`: laars, sandaal, zori, schoen), blote

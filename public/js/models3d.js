@@ -3431,7 +3431,8 @@ const FIT = { monument: 0.75, cathedral: 1.5 };
 const TALL = { cathedral: 1.4, monument: 1.75, monumentNone: 1.3, court: 1.2, tc: 1.15 };
 
 // stijl + kleine variatie per huis (muur- en dakkleur), zodat een straat niet eentonig is
-export function build(type, level, civ = null, variant = 0, rot = 0) {
+// own = het eigen ontwerp van het volk gebruiken (civkit.js, yamato3d.js, ...); enkel in een seizoen met civLook (sprite3d.js)
+export function build(type, level, civ = null, variant = 0, rot = 0, own0 = false) {
   const base = STYLES[civ] || STYLES.none;
   const L0 = Math.max(1, level);
   const st = { ...base, civ: STYLES[civ] ? civ : 'none', L: L0, type }; // L: muren en daken kiezen er materiaal en versiering mee
@@ -3444,7 +3445,7 @@ export function build(type, level, civ = null, variant = 0, rot = 0) {
   const kz = fit * ((type === 'monument' && !WONDER[st.civ] ? TALL.monumentNone : TALL[type]) || 1);
   const s = fit === 1 && kz === 1 ? s0 : xf(s0, fit, 0, 0, kz);
   let anchors;
-  const own = (CIV_BUILD[st.civ] && CIV_BUILD[st.civ][type]) || (type === 'farm' && CIV_FARMS[st.civ]);
+  const own = own0 && ((CIV_BUILD[st.civ] && CIV_BUILD[st.civ][type]) || (type === 'farm' && CIV_FARMS[st.civ]));
   if (own) {
     anchors = own(s, st, L, variant) || {}; // eigen ontwerp van het volk (yamato3d.js, ...), op het hele grondvlak
   } else if (type === 'monument' && WONDER[st.civ]) {

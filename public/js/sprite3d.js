@@ -227,6 +227,13 @@ export const readyCount = () => ready;
 // (scherpe versies bij het inzoomen tellen niet mee: die komen er tijdens het spelen voortdurend bij)
 export const busy = () => basePending > 0 && enabled();
 
+// Eigen uitzicht per volk (gebouwen, muren, poorten, grond, bomen, straatversiering): enkel als het seizoen het zegt
+// (seasonRules(world).civLook, main.js zet het). Uit = alles zoals vroeger: dezelfde sleutels en dezelfde beelden.
+let civLook = false;
+export function setCivLook(on) { civLook = !!on; }
+// het volk waarvan het eigen uitzicht getoond wordt (null = het gewone uitzicht)
+export const lookCiv = (civ) => (civLook && civ) || null;
+
 // v: variant voor gebouwen die er anders uitzien volgens de stad (Academie: welke soorten onderzoek klaar zijn)
 // need = schermpixels per wereldpixel: bij inzoomen een scherpere versie (zoals bij de figuren)
 // rot = richting (0-3 kwartslagen met de klok mee, b.r): elk een eigen beeld
@@ -234,7 +241,8 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   if (!has(type) || level < 1) return null;
   const variant = type === 'house' ? Math.abs(id) % 3 : v || 0;
   const r = rot & 3;
-  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}`, { type, level, civ, variant, rot: r }, need);
+  const own = !!lookCiv(civ); // eigen gebouwen van het volk (civkit.js) of de gewone stijl van het volk
+  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' : ''}`, { type, level, civ, variant, rot: r, own }, need);
 }
 
 // Wachtrij: gebouwen en gewone figuren eerst (pri 0), scherpe figuren daarna (pri 1). Hooguit 2 opdrachten per werker
@@ -273,8 +281,9 @@ function request(key, job, scale = SCALE, pri = 0) {
 
 // stuk stadsmuur: anker = midden van het stuk op de grond
 // civ = volk van de stad: elk volk heeft zijn eigen muur (civwalls.js)
-export function getWall(seg, level, hPx, need = 0, civ = null) {
+export function getWall(seg, level, hPx, need = 0, civ0 = null) {
   if (!enabled()) return null;
+  const civ = lookCiv(civ0);
   const dx = Math.round((seg.x1 - seg.x0) * 100) / 100; const dy = Math.round((seg.y1 - seg.y0) * 100) / 100;
   const h = Math.round((hPx / 39.19) * 100) / 100;
   return tiered(`wall|${level}|${dx}|${dy}|${h}|${seg.tower ? 1 : 0}${civ ? '|' + civ : ''}`, { wall: { dx, dy, h, level, tower: !!seg.tower, civ } }, need);
@@ -282,12 +291,14 @@ export function getWall(seg, level, hPx, need = 0, civ = null) {
 
 // poortgebouw in de muur (models3d.js gateScene): niveau van de muur, richting van de muur, stand van de deuren
 // (0 dicht .. GATE_STATES open). peekGate geeft enkel wat al klaar is (zonder iets te laten renderen).
-export function getGate(level, ax, st, need = 0, civ = null) {
+export function getGate(level, ax, st, need = 0, civ0 = null) {
   if (!enabled()) return null;
+  const civ = lookCiv(civ0);
   return tiered(`gate|${level}|${ax}|${st}${civ ? '|' + civ : ''}`, { gate: { level, ax, st, civ } }, need);
 }
-export function peekGate(level, ax, st, civ = null) {
+export function peekGate(level, ax, st, civ0 = null) {
   if (!enabled()) return null;
+  const civ = lookCiv(civ0);
   return cache.get(`gate|${level}|${ax}|${st}${civ ? '|' + civ : ''}`) || null;
 }
 

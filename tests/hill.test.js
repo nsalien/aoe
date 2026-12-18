@@ -868,17 +868,17 @@ const nextLocal = (t, hour) => {
   return at > t ? at : at + DAYMS;
 };
 
-test('nieuw seizoen via het beheer: regels van seizoen 2, keuze "relikwieën verborgen", de heuvelstad wacht op een monument', async () => {
+test('nieuw seizoen via het beheer: regels van seizoen 2 (+ seizoen 3: eigen uitzicht per volk), keuze "relikwieën verborgen", de heuvelstad wacht op een monument', async () => {
   const w = await world();
   let r = await w.call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0, hiddenRelics: true });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.rules, { v: 2, hiddenRelics: true, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000, firstOnMonument: true, relicCancel: false });
+  assert.deepEqual(r.data.rules, { v: 3, hiddenRelics: true, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000, firstOnMonument: true, relicCancel: false, civLook: true });
   const row = w.one('SELECT hill_next, opts FROM world');
   assert.equal(row.hill_next, 0, 'nog geen moment: eerst een monument');
-  assert.deepEqual(JSON.parse(row.opts), { v: 2, hiddenRelics: true });
+  assert.deepEqual(JSON.parse(row.opts), { v: 3, hiddenRelics: true });
   r = await w.call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0 });
   assert.equal(r.data.rules.hiddenRelics, false, 'zonder vinkje: zichtbaar');
-  assert.equal(r.data.rules.v, 2, 'maar wel de regels van seizoen 2');
+  assert.equal(r.data.rules.v, 3, 'maar wel de regels van het nieuwste seizoen');
   const p = await w.call('POST', '/register', { name: 'Eva', password: 'geheim123', civ: 'greek' });
   const st = await w.call('GET', '/state', null, p.cookie);
   assert.equal(st.data.world.rules.firstOnMonument, true, 'de browser kent de regels');
@@ -889,7 +889,7 @@ test('nieuw seizoen via het beheer: regels van seizoen 2, keuze "relikwieën ver
   // de lopende wereld (zonder opts) houdt de oude regels
   w.sql("UPDATE world SET opts = '{}'");
   const old = await w.call('GET', '/state', null, p.cookie);
-  assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true });
+  assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true, civLook: false });
 });
 
 test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monument heeft (niet een computerspeler), daarna 24 uur na de relikwie', async () => {
