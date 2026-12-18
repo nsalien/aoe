@@ -5,6 +5,12 @@
 import { Scene, rgb, rotateScene } from './render3d.js';
 import { rockShape } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
+import { setKit } from './civkit.js';
+import { YAMATO } from './yamato3d.js';
+import { EGYPT } from './egypt3d.js';
+import { GREEK } from './greek3d.js';
+import { BABYLON } from './babylon3d.js';
+import { PERSIA } from './persia3d.js';
 
 const mat = {
   stone: (c = '#bdb5a6') => ({ k: 'stone', c: rgb(c) }),
@@ -2340,6 +2346,7 @@ function xf(s, k, dx = 0, dy = 0, kz = k) {
   const M = (m) => {
     if (!m || typeof m !== 'object') return m;
     if (m.k === 'plaster' && (m.z0 !== undefined || m.z1 !== undefined)) return { ...m, z0: (m.z0 || 0) * kz, z1: (m.z1 ?? 1) * kz };
+    if ((m.k === 'clap' || m.k === 'namako') && m.z0 !== undefined) return { ...m, z0: m.z0 * kz };
     if (m.k === 'glaze') return { ...m, cx: (m.cx || 0) * k + dx, cy: (m.cy || 0) * k + dy };
     if (m.k === 'target') return { ...m, cx: (m.cx || 0) * k + dx, cy: (m.cy || 0) * k + dy, cz: (m.cz || 0) * kz, r: (m.r || 0.1) * k };
     return m;
@@ -3395,6 +3402,9 @@ const BIG = {
   court: { k: 1.4, dx: -0.3, dy: -0.3, yard: courtYard },
 };
 
+// Eigen gebouwen per volk (een bestand per volk); wat er niet in staat, komt uit de code hieronder
+const CIV_BUILD = { yamato: YAMATO, egypt: EGYPT, greek: GREEK, babylon: BABYLON, persia: PERSIA };
+
 const BUILD = { house, farm, lumber, quarry, goldmine, storage, barracks, range, stable, smithy, market, tower, workshop, monument, tc, mill, academy, guild, lodge, court, cathedral, harbor };
 export const HAS_3D = new Set(Object.keys(BUILD));
 const SIZE = { tc: 2, monument: 3, barracks: 2, range: 2, stable: 2, market: 2, workshop: 2, academy: 2, guild: 2, lodge: 2, court: 2, cathedral: 3 };
@@ -3421,7 +3431,10 @@ export function build(type, level, civ = null, variant = 0, rot = 0) {
   const kz = fit * ((type === 'monument' && !WONDER[st.civ] ? TALL.monumentNone : TALL[type]) || 1);
   const s = fit === 1 && kz === 1 ? s0 : xf(s0, fit, 0, 0, kz);
   let anchors;
-  if (type === 'monument' && WONDER[st.civ]) {
+  const own = CIV_BUILD[st.civ] && CIV_BUILD[st.civ][type];
+  if (own) {
+    anchors = own(s, st, L, variant) || {}; // eigen ontwerp van het volk (yamato3d.js, ...), op het hele grondvlak
+  } else if (type === 'monument' && WONDER[st.civ]) {
     anchors = WONDER[st.civ](s, st, L) || {}; // het wereldwonder van het volk (ontworpen op 4x4)
   } else if (type === 'cathedral') {
     anchors = greatCathedral(s, st, L) || {};
@@ -3467,3 +3480,11 @@ export const GALLERY = [
   ['adelshof', () => build('court', 3), { apron: 1.05 }],
   ['kathedraal', () => build('cathedral', 3), { apron: 1.55 }],
 ];
+
+// hulpfuncties voor de gebouwen per volk (civkit.js K)
+setKit({
+  mat, rgb, tint, xf, xfPoint, figXf, fig, ground, paving, walls, roof, door, window2, barrel, crate, sacks, logPile, planks,
+  blocks, hoist, lampPost, goldVane, fenceLine, trainingDummy, weaponRack, target, trough, stallAt, cart, fountain, statue,
+  brazier, water, pyramid, bannerPlate, bannerCloth, wallBanner, flagPole, crown, dressHigh, rocks,
+  person: figPerson, horse: figHorse,
+});
