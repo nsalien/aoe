@@ -392,6 +392,7 @@ function applyState(data, first = false) {
     setTimeout(() => loadMap(true), 0);
   }
   app.serverState = data.town.state;
+  S3.setCivLook(UI.rulesOf(app).civLook); // eigen uitzicht per volk: enkel als dit seizoen het zegt (seasonRules)
   UI.setCiv(data.town.state.civ);
   if (fieldQueue.length) setBaseState(data.town.state);
   const off = data.now - Date.now();

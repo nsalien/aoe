@@ -135,6 +135,7 @@ Wild: everzwijn (75), barbaar (32).
 
 **Volkeren**: 8 volkeren met elk een eigen bouwstijl (Egypte, Griekenland, Yamato, Babylon, Perzië, en sinds 13/12 China,
 Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast willekeurig volk uit de eerste vijf (`LEGACY_CIVS`).
+Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebouwen, muren, grond, bomen en akkers (PR #1).
 
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
@@ -1927,6 +1928,17 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Migratie `0030`: `hill_next = -1` in een wereld die al een heuvelstad had. In de echte wereld: relikwie van ronde 6 (De
       Sterrenburcht) kwam 18/12 10.06 u aan bij de Orde van de Valk → ronde 7 op za 19/12 10.06 u (was zo 20/12 20.52 u).
     - Nieuwsartikel nr. 61. Tests in `tests/hill.test.js` (meteen bekend, koning kiest, verloren, verborgen, migratie).
+142. **Eigen uitzicht per volk, pas vanaf het volgende seizoen** (18/12: pull request #1 van medespeler DhollanderJonas,
+    "Eigen uitzicht per volk: gebouwen, muren, grond, bomen en akkers"; de gebruiker: "Deze change moet pas actief komen bij
+    volgend seizoen."). De 18 commits van de PR staan ongewijzigd op main (auteur behouden); daarbovenop een schakelaar:
+    - `seasonRules(world).civLook` = `v >= 3`; `SEASON_V` = 3, dus elke nieuwe wereld via /admin.html heeft het. De lopende
+      wereld (v 1 of 2) niet. Seizoen 3 houdt verder de regels van seizoen 2. Het beheer toont het bij "Regels".
+    - Browser: `main.js` → `S3.setCivLook(rulesOf(app).civLook)`. `S3.lookCiv(civ)` geeft het volk enkel als het aan staat
+      (anders null = gewoon uitzicht): muren/poorten (`getWall`/`getGate`), grond, bomen (`refreshTrees`, sleutel met volk),
+      straatversiering (`CIV_DRESS`, `dressKey`). Gebouwen: `S3.get` geeft `own` mee (sleutel `|own`) → `build(..., own)` in de werker.
+    - Uit = dezelfde 3D-scènes als vroeger (vergeleken voor alle gebouwen × volken × niveaus), op één bugfix van de PR na:
+      water in de vijvers van wereldwonderen ligt boven de stenen rand. Sprite-`VERSION` 21: alles wordt één keer opnieuw gerenderd.
+    - Tests: `tests/civlook.test.js`; `tests/hill.test.js` verwacht nu v 3.
 
 ## 8. Bekende beperkingen en ideeën
 

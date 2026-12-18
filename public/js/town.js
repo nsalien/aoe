@@ -328,7 +328,7 @@ export class TownView {
 
   setState(state) {
     this.state = state;
-    if (this.terr && this.ground && ((state && state.civ) || null) !== this.groundCiv) { this.bakeGround(); this.dress = null; } // ander volk: andere grond
+    if (this.terr && this.ground && S3.lookCiv(state && state.civ) !== this.groundCiv) { this.bakeGround(); this.dress = null; } // ander volk (of ander seizoen): andere grond
     if (state.terr && this.terr && state.terr.seed !== this.terr.seed) { this.terr = territory(state.terr.seed); this.bakeGround(); }
     this.refreshTrees();
     this.trackHarvests();
@@ -381,7 +381,8 @@ export class TownView {
     if (!s || !this.terr) return;
     const k = buildRing(s);
     const cl = s.terr ? s.terr.cl : [];
-    const key = `${k}|${cl.length}|${s.buildings.length}|${(s.terr && s.terr.lots || []).length}`;
+    const lc = S3.lookCiv(s.civ); // bomen van het volk (enkel in een seizoen met eigen uitzicht per volk)
+    const key = `${k}|${cl.length}|${s.buildings.length}|${(s.terr && s.terr.lots || []).length}|${lc}`;
     if (key === this.treeKey) return;
     this.treeKey = key;
     const set = clearedSet(s);
@@ -389,18 +390,18 @@ export class TownView {
     // boomsoort: naaldbossen en loofbossen in grote vlekken, hier en daar een herfstboom
     const sd = this.seed;
     for (const t of this.visTrees) {
-      if (t.kind !== undefined && t.kindSeed === sd && t.kindCiv === s.civ) continue;
+      if (t.kind !== undefined && t.kindSeed === sd && t.kindCiv === lc) continue;
       const zone = fbm(t.i / 9, t.j / 9, sd + 301, 2);
       const h = hashInt(t.i, t.j, sd + 302);
       const forest = this.terr.tiles[tileIndex(t.i, t.j)] === TILE.FOREST;
       const clump = forest && hashInt(t.i, t.j, sd + 304) < 0.55;
       // elk volk zijn eigen bomen (kersen en dennen, palmen, olijven, ...): enkel het uitzicht, het bos blijft bos
-      const ct = NAT.CIV_TREES[s.civ];
+      const ct = NAT.CIV_TREES[lc];
       const CL = ct ? ct.clump : NAT.CLUMP; const LF = ct ? ct.leafy : NAT.LEAFY; const CO = ct ? ct.conifer : NAT.CONIFERS; const AU = ct ? ct.autumn : NAT.AUTUMN;
       const list = clump ? (zone < 0.42 ? CL.conifer : zone > 0.56 ? CL.leafy : CL.mixed)
         : h < 0.06 ? AU : zone < 0.42 ? (h < 0.8 ? CO : LF) : zone > 0.56 ? (h < 0.85 ? LF : CO) : (h < 0.5 ? LF : CO);
       t.kind = list[Math.floor(hashInt(t.j, t.i, sd + 303) * list.length)];
-      t.kindSeed = sd; t.kindCiv = s.civ;
+      t.kindSeed = sd; t.kindCiv = lc;
     }
     const mid = N / 2;
     this.forestEdge = [...this.visTrees].sort((a, b) => Math.hypot(a.gx - mid, a.gy - mid) - Math.hypot(b.gx - mid, b.gy - mid)).slice(0, 12);
@@ -499,7 +500,7 @@ export class TownView {
   bakeGround() {
     const sd = this.seed;
     const terr = this.terr;
-    this.groundCiv = (this.state && this.state.civ) || null;
+    this.groundCiv = S3.lookCiv(this.state && this.state.civ); // enkel in een seizoen met eigen uitzicht per volk
     const GP = GROUND_PAL[this.groundCiv] || GROUND_PAL.none;
     const W = T_W * A.TW; const H = T_W * A.TH + 20;
     const origin = toWorld(T_MIN, T_MIN); // bovenste hoek
@@ -1490,7 +1491,7 @@ export class TownView {
       const w = toWorld(seg.cx, seg.cy);
       A.drawSprite(ctx, g3, w.x, w.y, 1);
       // de andere standen alvast laten maken (dan gaan de deuren vloeiend open)
-      const pk = `${level}|${seg.ax}|${civ}`;
+      const pk = `${level}|${seg.ax}|${S3.lookCiv(civ)}`;
       if (!this.gatePre) this.gatePre = new Set();
       if (!this.gatePre.has(pk)) { this.gatePre.add(pk); for (let k = 0; k <= S3.GATE_STATES; k++) S3.getGate(level, seg.ax, k, 0, civ); }
       const a = g3.anchors && g3.anchors.flag;

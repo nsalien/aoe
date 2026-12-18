@@ -900,10 +900,12 @@ export const HILL = {
 
 // Regels die per seizoen (wereld) verschillen. world.opts (JSON, migratie 0024) bewaart ze: { v, hiddenRelics }.
 // v = versie van de regels: zonder v (de wereld van december 2026) gelden de oude regels van HILL; v >= 2 = HILL.season2.
+// v >= 3 (elke wereld die na 18/12/2026 via /admin.html gemaakt wordt): civLook = elk volk zijn eigen uitzicht (gebouwen,
+// muren en poorten, grond, bomen, akkers, straatversiering; civkit.js en een bestand per volk). Enkel uitzicht in de browser.
 // hiddenRelics = 'Relikwieën verborgen' (keuze bij het maken van de wereld): een vijandelijke clan ziet een relikwie pas als
 // ze de stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt (relic_intel). Werkt ook in de browser
 // (worldInfo stuurt het resultaat mee als world.rules; opts mag dus ook al een object zijn).
-export const SEASON_V = 2;
+export const SEASON_V = 3;
 export function seasonRules(w) {
   if (w && w.rules && typeof w.rules === 'object') return w.rules; // de wereld zoals de browser ze krijgt
   let o = (w && w.opts) || {};
@@ -917,6 +919,7 @@ export function seasonRules(w) {
     relicStayMs: s2 ? s2.relicStayMs : HILL.relicStayMs,
     firstOnMonument: !!s2, // de eerste heuvelstad wacht op het eerste monument (in plaats van HILL.kickoff / HILL.firstMs)
     relicCancel: !s2, // een aangekondigde verplaatsing afblazen (seizoen 2: niet meer)
+    civLook: v >= 3, // eigen uitzicht per volk (seizoen 3)
   };
 }
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af

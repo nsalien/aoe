@@ -8,7 +8,7 @@
 # - Cloudflare Turnstile (menscontrole 'Speel je nog?', public/js/humancheck.js): enkel challenges.cloudflare.com mag een
 #   script en een frame leveren; het script wordt pas geladen als de server een Turnstile-sleutel heeft.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'sha256-tRODPUG7G2U0WKzcN3XBvgU8Avi7vWmrhtaBH/UA1Ek=' 'sha256-IoDlSm151pwYJrW/crxppL+Y48ZC2kdjpqJWJm8zTSw=' 'sha256-lfZ2Rq7vE8CUhx/44XcUCN0lEdiPkHWGC4shKBLnZK4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'sha256-tRODPUG7G2U0WKzcN3XBvgU8Avi7vWmrhtaBH/UA1Ek=' 'sha256-Iwzr7kOygpAJRAHhpa82ZjezUvVZJ1gIlqvQ/iy3EkM=' 'sha256-lfZ2Rq7vE8CUhx/44XcUCN0lEdiPkHWGC4shKBLnZK4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin

@@ -293,7 +293,7 @@ export function doorOf(b, size) {
 export function dressKey(s, extra) {
   const parts = [];
   for (const b of s.buildings) if (b.type !== 'wall' && !b.rp) parts.push(`${b.type}${b.x},${b.y},${b.level}${b.r ? 'r' + b.r : ''}`);
-  return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${s.civ || ''}#${extra}`;
+  return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${S3.lookCiv(s.civ) || ''}#${extra}`;
 }
 
 // o: { state, seed, shadows(ctx) }
@@ -611,7 +611,7 @@ export function buildDress(o) {
     return true;
   };
   // straatversiering van het volk (lantaarn langs de straat, wat er rond het plein staat, bij huizen en opslag)
-  const CD = CIV_DRESS[s.civ] || {};
+  const CD = CIV_DRESS[S3.lookCiv(s.civ)] || {}; // enkel in een seizoen met eigen uitzicht per volk
   const lampKind = CD.lamp || 'lamp';
   for (const [kind, gx, gy, v, sc] of CD.plaza || []) add(kind, MID + gx, MID + gy, v || 0, sc || 1);
   // lantaarns langs de straten
