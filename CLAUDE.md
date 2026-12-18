@@ -514,6 +514,10 @@ Daarom:
   het opstarten met een dynamische `import()` (`checkNews`: getal + één melding per nieuw artikel; localStorage `rvs-news-seen` en
   `rvs-news-told`; artikels van vóór de start van de speler tellen niet als nieuw). Los, zonder aanmelden: `/updates` (link op het
   aanmeldscherm; `/updates#update-3` opent één artikel). `tests/updates.test.js` controleert de artikels.
+- `public/js/canvasloss.js` — **bewaarde canvassen kunnen leeg raken** (gsm uren op de achtergrond: Android maakt het GPU-geheugen
+  vrij; zo werd de grond zwart). Het kijkt bij terugkomen en om de 30 s één pixel na van een proefcanvas en van wat weergaven opgeven
+  (`addProbe`), en roept dan alle `onLost`-functies op (caches weg, grond en wereldkaart opnieuw bakken). Wie tekenwerk in een canvas
+  bewaart, meldt zich aan met `onLost` (test in `tests/canvasloss.test.js`).
 - `public/js/dom.js` — `setHTML()` werkt panelen bij zonder ze te vervangen. Gebruik dit (geen `innerHTML`) voor alles
   wat periodiek ververst, anders flitst het en gaan klikken verloren.
 - `functions/lib/routes.js` — alle API-routes; `game.js` — legers, gevechten, rapporten; `auth.js` — sessies.
