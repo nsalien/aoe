@@ -1895,6 +1895,19 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Teksten: `UNITS.noble.desc`, Adelshof (paneel + hulp), stadspaneel, Vertrekken, rapport, hulp (Edelmannen en vazallen),
       verbetering van het Adelshof. Tests: `tests/game.test.js` (trouw per aanval, vazalcyclus met aparte aanvallen en geweigerde
       aanval met 2/3 edelmannen, verzendvenster) en `tests/nobles.test.js`. Nieuwsartikel nr. 60.
+140. **Schutters hakken niet meer op de muur** (gevraagd 18/12 met een rapport: "Aanvaller dik verloren? Verdediger amper iets kwijt?").
+    Rapport 2405 in de echte database: Litaros (Mount valley) tegen Yu Bi Foek (muur 5, 4 torens, 163 boogschutters), live slag
+    (`marches.pref_mode` = manual), 328 van 331 verloren, 34 gedood. De slag zelf was al gewist (`battles` wordt opgeruimd).
+    Nagespeeld (scratch, echte steden): automatisch had de aanvaller nipt gewonnen (A 20357 tegen D 18535: 2 rammen + 2 katapulten
+    heffen de hele muur op); computer tegen computer verliest hij maar doodt hij ±300. "Alles naar het plein" of "alles op de poort"
+    gaf bijna exact het rapport: rammen en katapulten liepen mee in het vuur (kapot na ±30 s), daarna hakte iedereen op de muur,
+    **ook de schutters** (pijlen op steen, ×0,02), en wie op bevel hakt, verweert zich niet: de schutters op de muur schoten hen af.
+    - Aangepast in `fieldbattle.js` (enkel zelf besturen; de computer zet nooit schutters op een muur): een bevel achter de muur
+      laat schutters (`shooter`: `ranged` en geen geschut) op het dichtste punt staan en schieten (geen `regWall`, zoals al in
+      `chase` en een stormloop); schutters in de staat `wall` (bevel op een poort) schieten eerst op vijanden binnen bereik.
+    - Effect in de naspeling: verdediger verliest 32 i.p.v. 0 (plein) en 131 i.p.v. 13 (poort); de aanvaller verliest nog steeds
+      alles. Een bestorming met de hand blijft veel zwaarder dan automatisch (rammen achteraan houden, eerst de bres). Niet aangepast.
+    - Geen nieuwsartikel (gevraagd). Tests: `tests/siege.test.js` (2 nieuwe).
 
 ## 8. Bekende beperkingen en ideeën
 
