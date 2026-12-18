@@ -111,7 +111,8 @@ export class WorldView {
   bakeGen() {
     const small = window.innerWidth < 800;
     return bakeWorldGen({
-      seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns, camps: this.camps,
+      // omgeving per volk (worldmap.js CIV_LAND) enkel in een seizoen met eigen uitzicht per volk (sprite3d.js lookCiv)
+      seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns.map((t) => ({ ...t, civ: S3.lookCiv(t.civ) })), camps: this.camps,
       scale: small ? 1 : 1.5, R: small ? 6 : FX.LOW_POWER ? 7 : 9,
     });
   }
