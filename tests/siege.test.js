@@ -135,3 +135,31 @@ test('belegeringstuig: elke ram en katapult is een eigen figuur en regiment, ook
   assert.ok(big.units.filter((u) => u.k === 'ram').length <= FB.siegeSolo);
   assert.equal(big.units.filter((u) => u.k === 'ram').reduce((a, u) => a + u.n, 0), 40);
 });
+
+// Gezien op 18/12: een leger dat de speler achter de muur stuurde (of op een poort), stond minutenlang op de muur te hakken,
+// ook de schutters (pijlen op steen), terwijl de schutters op de muur hen neerschoten: 328 verloren, 34 gedood.
+const defHp = (st) => st.units.filter((u) => u.s === 1 && u.k !== 'tower').reduce((a, u) => a + Math.max(0, u.hp), 0);
+test('zelf besturen: schutters die achter de muur gestuurd worden, slaan geen bres maar schieten op de muur', () => {
+  const st = siege({ archer: 24, sword: 12 }, { archer: 30 });
+  start(st);
+  const ids = st.units.filter((u) => u.s === 0).map((u) => u.id);
+  giveOrder(st, 0, ids, { x: st.plaza.x, y: st.plaza.y }); // onbereikbaar: achter de muur
+  const regs = st.regs.filter((r) => r.s === 0);
+  const arch = regs.filter((r) => r.k === 'archer');
+  for (let k = 0; k < 600 && regs.some((r) => r.st === 'move'); k++) stepTo(st, st.t + 100);
+  assert.ok(arch.every((r) => r.st !== 'wall'), `schutters hakken niet op de muur: ${arch.map((r) => r.st)}`);
+  assert.ok(regs.some((r) => r.k === 'sword' && r.st === 'wall'), 'het voetvolk slaat wel een bres');
+  const hp0 = defHp(st);
+  stepTo(st, st.t + 15000);
+  assert.ok(defHp(st) < hp0, 'de verdedigers op de muur worden geraakt');
+});
+
+test('zelf besturen: schutters die op een poort afgestuurd worden, schieten op de verdedigers binnen bereik', () => {
+  const st = siege({ archer: 24 }, { archer: 30 });
+  start(st);
+  const gi = st.walls.findIndex((w) => w.g && w.i < 0);
+  giveOrder(st, 0, st.units.filter((u) => u.s === 0).map((u) => u.id), { wall: gi });
+  const hp0 = defHp(st);
+  stepTo(st, st.t + 30000);
+  assert.ok(defHp(st) < hp0, 'de verdedigers bij de poort worden geraakt');
+});
