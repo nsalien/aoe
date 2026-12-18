@@ -1522,8 +1522,13 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
       </div></div>`;
   }
   html += '</div>';
-  const q = live.queues[b.type];
-  if (q && q.length) html += trainQueueHtml(app, { [b.type]: q });
+  // de wachtrij(en) van deze eenheden: elite van je volk staat in de rij van het kasteel, niet in die van het stadscentrum
+  const qs = {};
+  for (const k of units) {
+    const key = UNITS[k].queue || UNITS[k].building;
+    if ((live.queues[key] || []).length) qs[key] = live.queues[key];
+  }
+  if (Object.keys(qs).length) html += trainQueueHtml(app, qs);
   return html;
 }
 
