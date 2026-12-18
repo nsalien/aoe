@@ -206,6 +206,17 @@ function lakeLUT() {
   return L;
 }
 // resolutie van getekende (2D) stukken die als afbeelding bewaard worden: scherper als je inzoomt
+// Grond per volk: de bodem onder en rond de stad (licht C1, donker C0, vlekken DRY; RGB). none = het gewone groen.
+// tex = textuur over de bodem, tufts/clumps/flowers = hoeveel gras en bloemen (deel van het gewone), ripple = duinribbels
+const GROUND_PAL = {
+  none: { C0: [92, 152, 56], C1: [147, 189, 84], DRY: [185, 183, 100], OUT: [85, 127, 51], FOR: [60, 102, 40], MOSS: [93, 111, 44], SAND: [205, 187, 133], LUSH: [70, 127, 44], SUN: [179, 201, 94], COOL: [46, 94, 60], tex: 'grass', tufts: 1, tuftC: ['#3a7424', '#6fae3e', '#6fa23c', '#b9de74'], clumps: 1, flowers: 1, spots: ['rgba(200,230,120,0.13)', 'rgba(40,80,20,0.12)'], ripple: 0 },
+  yamato: { C0: [70, 112, 56], C1: [96, 140, 70], DRY: [120, 150, 62], OUT: [62, 102, 50], FOR: [46, 84, 42], MOSS: [84, 108, 46], SAND: [178, 168, 126], LUSH: [58, 104, 48], SUN: [132, 166, 86], COOL: [40, 82, 58], tex: 'grass', tufts: 1, tuftC: ['#36682a', '#5e9a3e', '#5a8f3a', '#9cc866'], clumps: 1, flowers: 0.6, spots: ['rgba(170,210,110,0.12)', 'rgba(30,70,30,0.13)'], ripple: 0 },
+  egypt: { C0: [192, 162, 106], C1: [214, 186, 128], DRY: [226, 204, 150], OUT: [184, 154, 100], FOR: [118, 132, 66], MOSS: [140, 140, 80], SAND: [112, 146, 64], LUSH: [200, 170, 114], SUN: [232, 212, 160], COOL: [150, 126, 96], tex: 'dirt', tufts: 0.2, tuftC: ['#8a7a3c', '#b8a860', '#a09048', '#d8c888'], clumps: 0.15, flowers: 0.05, spots: ['rgba(250,235,190,0.14)', 'rgba(120,90,50,0.1)'], ripple: 0 },
+  greek: { C0: [128, 132, 76], C1: [156, 160, 94], DRY: [204, 196, 166], OUT: [118, 120, 70], FOR: [88, 104, 56], MOSS: [110, 110, 68], SAND: [200, 190, 150], LUSH: [112, 124, 64], SUN: [184, 184, 118], COOL: [80, 92, 70], tex: 'grass', tufts: 0.7, tuftC: ['#5f6a32', '#8f9850', '#7a843f', '#b8bc7c'], clumps: 0.6, flowers: 0.4, spots: ['rgba(225,220,180,0.13)', 'rgba(60,70,30,0.12)'], ripple: 0 },
+  babylon: { C0: [166, 140, 88], C1: [190, 164, 108], DRY: [124, 140, 74], OUT: [156, 130, 82], FOR: [104, 120, 60], MOSS: [120, 120, 70], SAND: [118, 140, 68], LUSH: [150, 124, 78], SUN: [214, 190, 132], COOL: [120, 104, 80], tex: 'dirt', tufts: 0.3, tuftC: ['#7a7038', '#a89a58', '#8f8a44', '#c8bc78'], clumps: 0.25, flowers: 0.08, spots: ['rgba(230,210,160,0.13)', 'rgba(90,100,40,0.12)'], ripple: 0 },
+  persia: { C0: [204, 176, 126], C1: [224, 200, 152], DRY: [234, 216, 180], OUT: [196, 168, 120], FOR: [128, 140, 80], MOSS: [150, 140, 90], SAND: [196, 178, 128], LUSH: [206, 176, 126], SUN: [240, 224, 182], COOL: [160, 140, 110], tex: 'dirt', tufts: 0.12, tuftC: ['#9a8a4c', '#c8b878', '#b0a060', '#e0d098'], clumps: 0.1, flowers: 0.04, spots: ['rgba(255,245,215,0.14)', 'rgba(140,110,70,0.1)'], ripple: 1 },
+};
+
 const spriteQ = (need) => (need > 4.5 ? 6 : need > 3 ? 4 : 2.5);
 
 export class TownView {
@@ -317,6 +328,7 @@ export class TownView {
 
   setState(state) {
     this.state = state;
+    if (this.terr && this.ground && ((state && state.civ) || null) !== this.groundCiv) { this.bakeGround(); this.dress = null; } // ander volk: andere grond
     if (state.terr && this.terr && state.terr.seed !== this.terr.seed) { this.terr = territory(state.terr.seed); this.bakeGround(); }
     this.refreshTrees();
     this.trackHarvests();
@@ -377,15 +389,18 @@ export class TownView {
     // boomsoort: naaldbossen en loofbossen in grote vlekken, hier en daar een herfstboom
     const sd = this.seed;
     for (const t of this.visTrees) {
-      if (t.kind !== undefined && t.kindSeed === sd) continue;
+      if (t.kind !== undefined && t.kindSeed === sd && t.kindCiv === s.civ) continue;
       const zone = fbm(t.i / 9, t.j / 9, sd + 301, 2);
       const h = hashInt(t.i, t.j, sd + 302);
       const forest = this.terr.tiles[tileIndex(t.i, t.j)] === TILE.FOREST;
       const clump = forest && hashInt(t.i, t.j, sd + 304) < 0.55;
-      const list = clump ? (zone < 0.42 ? NAT.CLUMP.conifer : zone > 0.56 ? NAT.CLUMP.leafy : NAT.CLUMP.mixed)
-        : h < 0.06 ? NAT.AUTUMN : zone < 0.42 ? (h < 0.8 ? NAT.CONIFERS : NAT.LEAFY) : zone > 0.56 ? (h < 0.85 ? NAT.LEAFY : NAT.CONIFERS) : (h < 0.5 ? NAT.LEAFY : NAT.CONIFERS);
+      // elk volk zijn eigen bomen (kersen en dennen, palmen, olijven, ...): enkel het uitzicht, het bos blijft bos
+      const ct = NAT.CIV_TREES[s.civ];
+      const CL = ct ? ct.clump : NAT.CLUMP; const LF = ct ? ct.leafy : NAT.LEAFY; const CO = ct ? ct.conifer : NAT.CONIFERS; const AU = ct ? ct.autumn : NAT.AUTUMN;
+      const list = clump ? (zone < 0.42 ? CL.conifer : zone > 0.56 ? CL.leafy : CL.mixed)
+        : h < 0.06 ? AU : zone < 0.42 ? (h < 0.8 ? CO : LF) : zone > 0.56 ? (h < 0.85 ? LF : CO) : (h < 0.5 ? LF : CO);
       t.kind = list[Math.floor(hashInt(t.j, t.i, sd + 303) * list.length)];
-      t.kindSeed = sd;
+      t.kindSeed = sd; t.kindCiv = s.civ;
     }
     const mid = N / 2;
     this.forestEdge = [...this.visTrees].sort((a, b) => Math.hypot(a.gx - mid, a.gy - mid) - Math.hypot(b.gx - mid, b.gy - mid)).slice(0, 12);
@@ -484,6 +499,8 @@ export class TownView {
   bakeGround() {
     const sd = this.seed;
     const terr = this.terr;
+    this.groundCiv = (this.state && this.state.civ) || null;
+    const GP = GROUND_PAL[this.groundCiv] || GROUND_PAL.none;
     const W = T_W * A.TW; const H = T_W * A.TH + 20;
     const origin = toWorld(T_MIN, T_MIN); // bovenste hoek
     this.groundOrigin = { x: origin.x - W / 2, y: origin.y };
@@ -535,10 +552,7 @@ export class TownView {
       const bc = base.getContext('2d');
       const img = bc.createImageData(NW, NW);
       const px = img.data;
-      const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-      const C0 = hex('#5c9838'); const C1 = hex('#93bd54'); const DRY = hex('#b9b764'); const OUT = hex('#557f33');
-      const FOR = hex('#3c6628'); const MOSS = hex('#5d6f2c'); const SAND = hex('#cdbb85'); const LUSH = hex('#467f2c');
-      const SUN = hex('#b3c95e'); const COOL = hex('#2e5e3c');
+      const { C0, C1, DRY, OUT, FOR, MOSS, SAND, LUSH, SUN, COOL } = GP;
       const lerp = (c, d, t) => { c[0] += (d[0] - c[0]) * t; c[1] += (d[1] - c[1]) * t; c[2] += (d[2] - c[2]) * t; };
       const c = [0, 0, 0];
       // zacht glooiend land: hoogte uit ruis, belicht van linksboven (de kant die naar -i kijkt krijgt licht)
@@ -571,7 +585,8 @@ export class TownView {
           const flat = Math.min(1, 0.3 + ringOf(i, j) / 7);
           const sh = Math.max(-0.2, Math.min(0.2, (hu * 1.5 - hv * 0.9) * flat)); // zon van links (-x, +y), zoals de 3D-beelden
           if (sh > 0) lerp(c, SUN, sh * 1.3); else lerp(c, COOL, -sh * 1.1);
-          const lv = 1 + sh * 0.6 - (hc < 0.42 ? (0.42 - hc) * 0.3 * flat : 0);
+          let lv = 1 + sh * 0.6 - (hc < 0.42 ? (0.42 - hc) * 0.3 * flat : 0);
+          if (GP.ripple) lv *= 1 + 0.045 * Math.sin((gx * 0.8 + gy * 1.6) * 5.2 + fbm(gx / 3, gy / 3, sd + 715, 2) * 7) * flat; // duinribbels
           const o = (v * NW + u) * 4;
           px[o] = c[0] * lv; px[o + 1] = c[1] * lv; px[o + 2] = c[2] * lv; px[o + 3] = 255;
         }
@@ -643,19 +658,19 @@ export class TownView {
     }
     const tuftList = [];
     const tuftHD = [];
-    for (let k = 0; k < (FX.LOW_POWER ? 4200 : 9500); k++) {
+    for (let k = 0; k < (FX.LOW_POWER ? 4200 : 9500) * GP.tufts; k++) {
       const i = T_MIN + hashInt(k, 3, sd) * T_W; const j = T_MIN + hashInt(k, 4, sd) * T_W;
       if (!okGround(i, j)) continue;
       const r = hashInt(k, 5, sd);
       const p = toWorld(i, j);
       const dark = fAt(i, j) > 0.45 || r < 0.45;
-      tuftList.push({ x: p.x, y: p.y, s: 0.75 + r * 0.55, col: dark ? 'rgba(40,88,22,0.62)' : 'rgba(150,200,92,0.62)', tip: r > 0.82 ? 'rgba(232,240,170,0.7)' : null });
-      tuftHD.push({ x: p.x, y: p.y, s: (0.75 + r * 0.55) * 0.95, d: dark ? '#3a7424' : '#6fa23c', l: dark ? '#6fae3e' : '#b9de74', h: hashInt(k, 6, sd) });
+      tuftList.push({ x: p.x, y: p.y, s: 0.75 + r * 0.55, col: GP.tex !== 'grass' ? (dark ? GP.tuftC[0] : GP.tuftC[3]) + '9e' : dark ? 'rgba(40,88,22,0.62)' : 'rgba(150,200,92,0.62)', tip: r > 0.82 ? 'rgba(232,240,170,0.7)' : null });
+      tuftHD.push({ x: p.x, y: p.y, s: (0.75 + r * 0.55) * 0.95, d: dark ? GP.tuftC[0] : GP.tuftC[2], l: dark ? GP.tuftC[1] : GP.tuftC[3], h: hashInt(k, 6, sd) });
     }
     // wilde bloemen in groepjes (kleur per plek) en stenen met mos, buiten de bouwgrond
     const WILD = ['#ffffff', '#f6e05a', '#c9a2f0', '#f2a0c0', '#9ec2f5', '#ffd27a', '#ffffff'];
     const wildFlowers = [];
-    for (let k = 0; k < (FX.LOW_POWER ? 5000 : 10000); k++) {
+    for (let k = 0; k < (FX.LOW_POWER ? 5000 : 10000) * GP.flowers; k++) {
       const i = T_MIN + hashInt(k, 731, sd) * T_W; const j = T_MIN + hashInt(k, 732, sd) * T_W;
       if (ringOf(Math.floor(i), Math.floor(j)) === 0 || !okGround(i, j) || fAt(i, j) > 0.4) continue;
       const m = fbm(i / 3.5, j / 3.5, sd + 733, 2);
@@ -666,12 +681,13 @@ export class TownView {
     }
     // extra fijne grasplukjes, enkel van dichtbij (dicht, sappig gras)
     const fineClumps = [];
-    for (let k = 0; k < (FX.LOW_POWER ? 7000 : 14000); k++) {
+    for (let k = 0; k < (FX.LOW_POWER ? 7000 : 14000) * GP.clumps; k++) {
       const i = T_MIN + hashInt(k, 751, sd) * T_W; const j = T_MIN + hashInt(k, 752, sd) * T_W;
       if (!okGround(i, j)) continue;
       const p = toWorld(i, j);
       const f = fAt(i, j); const h = hashInt(k, 753, sd);
-      const pal = f > 0.45 ? ['#2f5f20', '#5a8f36'] : h < 0.5 ? ['#4b8a2c', '#8cc24f'] : h < 0.85 ? ['#5e9a34', '#a8d264'] : ['#7d9a3a', '#cbd884'];
+      const pal = GP.tex !== 'grass' ? (h < 0.5 ? [GP.tuftC[0], GP.tuftC[1]] : [GP.tuftC[2], GP.tuftC[3]])
+        : f > 0.45 ? ['#2f5f20', '#5a8f36'] : h < 0.5 ? ['#4b8a2c', '#8cc24f'] : h < 0.85 ? ['#5e9a34', '#a8d264'] : ['#7d9a3a', '#cbd884'];
       fineClumps.push({ x: p.x, y: p.y, s: 0.55 + hashInt(k, 754, sd) * 0.35, d: pal[0], l: pal[1], h });
     }
     const rockList = [];
@@ -710,7 +726,7 @@ export class TownView {
       if (S) g.imageSmoothingQuality = 'high';
       g.drawImage(base, T_MIN, T_MIN, T_W, T_W);
       g.restore();
-      texture('grass', 0.62, () => g.rect(T_MIN, T_MIN, T_W, T_W));
+      texture(GP.tex, GP.tex === 'grass' ? 0.62 : 0.45, () => g.rect(T_MIN, T_MIN, T_W, T_W));
       texture('forest', 0.75, () => {
         for (let j = T_MIN; j < T_MAX; j++) {
           for (let i = T_MIN; i < T_MAX; i++) {
@@ -740,7 +756,7 @@ export class TownView {
         if (!vis(p.x, p.y, r)) continue;
         const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
         const light = k % 2 === 0;
-        gr.addColorStop(0, light ? 'rgba(200,230,120,0.13)' : 'rgba(40,80,20,0.12)');
+        gr.addColorStop(0, light ? GP.spots[0] : GP.spots[1]);
         gr.addColorStop(1, 'rgba(0,0,0,0)');
         g.fillStyle = gr; g.beginPath(); g.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2); g.fill();
       }
