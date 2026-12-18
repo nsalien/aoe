@@ -1,23 +1,23 @@
 // Koning van de Heuvel (zie HILL in public/shared/rules.js en context.md).
 //
 // - Op een willekeurige plek (eender waar op land, telkens in de andere helft van de kaart dan de vorige, minstens HILL.minDist
-//   van elke stad; hillSpot) en 2 keer per week op een willekeurig moment overdag (nextHillAt) verschijnt een volledig
-//   uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 bevolking aan soldaten,
+//   van elke stad; hillSpot) verschijnt een volledig uitgebouwde stad, de heuvelstad (tabel hills), bezet door de Wachters (een bot: HILL.garrison = 400 bevolking aan soldaten,
 //   groeit traag terug tot het begin van die heuvelstad, hills.bot_start). Muur, torens, smidse en onderzoek staan op het maximum, ook als een speler ze houdt.
 // - Aanvallen komen hooguit om de HILL.attackGapMs aan (wachtrij: insertHillAttack, atomair in één INSERT), en elke speler heeft
 //   er hooguit HILL.maxAttacks tegelijk onderweg (hillAttackLimit). Wie het laatste leger in de stad verslaat, wordt koning:
 //   zijn overlevenden blijven als garnizoen (hill_troops). Clanleden sturen versterking.
 // - Elke clan krijgt tijd zolang ze de stad houdt (hills.times + held_since). In totaal HILL.holdMs in één ronde = een relikwie:
 //   in het monument van de koning, of een clanlid met een monument dat hij kiest (anders verdwijnt de relikwie). Dan verdwijnt
-//   de heuvelstad. De volgende komt op haar eigen moment (world.hill_next), of kort na het einde als dat al voorbij was
-//   (afterRoundAt). Zo gaat het door tot een clan HILL.relics relikwieën heeft (er kunnen er dus meer bestaan).
+//   de heuvelstad. De volgende komt HILL.afterRelicMs (24 uur) nadat die relikwie bij haar eigenaar aankwam (afterRelic;
+//   world.hill_next = HILL_WAIT tot dat moment bekend is; tot 18/12/2026: 2 of 3 per week op een willekeurig moment overdag).
+//   Zo gaat het door tot een clan HILL.relics relikwieën heeft (er kunnen er dus meer bestaan).
 // - Relikwieën (tabel relics) kan je verplaatsen naar een clanlid met een monument (eerst 2 uur aangekondigd, iedereen krijgt
 //   een melding), en stelen door een aanval op de stad te winnen (enkel met een eigen monument). Een clan met 4 wint het spel.
 //   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (48 uur) voor ze weer verplaatst kan worden.
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
 // - Seizoen 2 (seasonRules(world), world.opts): de eerste heuvelstad verschijnt zodra de eerste echte speler een monument heeft
-//   (firstMonumentAt; meteen, ook 's nachts), daarna 3 per week; verplaatsen = 4 uur aangekondigd (niet af te blazen),
+//   (firstMonumentAt; meteen, ook 's nachts); verplaatsen = 4 uur aangekondigd (niet af te blazen),
 //   daarna 24 uur blijven.
 //   Met 'Relikwieën verborgen' (hiddenRelics) ziet enkel de eigen clan waar haar relikwieën liggen; een andere clan ziet een
 //   relikwie pas na een aanval of verkenning van die stad (relic_intel, noteRelicIntel) en blijft ze daar zien tot ze die stad
@@ -356,9 +356,9 @@ export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
   return null;
 }
 
-// ---------- wanneer: 2 per week, op een willekeurig moment overdag ----------
+// ---------- wanneer: 24 uur nadat de relikwie van de vorige ronde bij haar eigenaar aankwam ----------
 
-const HOUR = 3600000; const DAY = 24 * HOUR;
+const HOUR = 3600000;
 
 // Belgische tijd: UTC+1, in de zomer UTC+2 (van de laatste zondag van maart tot de laatste zondag van oktober, 1u UTC)
 export function brusselsOffset(t) {
@@ -367,61 +367,45 @@ export function brusselsOffset(t) {
   return t >= lastSunday(2) && t < lastSunday(9) ? 2 * HOUR : HOUR;
 }
 
-// de stukken overdag (HILL.hours, Belgische tijd) tussen lo en hi: [[van, tot), ...]
-export function dayWindows(lo, hi) {
-  const out = [];
-  const toUtc = (local) => local - brusselsOffset(local - 2 * HOUR); // 9u en 22u liggen ver van een uurwissel (1u UTC)
-  for (let day = Math.floor((lo + brusselsOffset(lo)) / DAY) * DAY - DAY; ; day += DAY) {
-    const a = toUtc(day + HILL.hours[0] * HOUR); const b = toUtc(day + HILL.hours[1] * HOUR);
-    if (a >= hi) break;
-    const from = Math.max(a, lo); const to = Math.min(b, hi);
-    if (to > from) out.push([from, to]);
-  }
-  return out;
+// world.hill_next = HILL_WAIT: er was al een heuvelstad en de volgende wacht op haar relikwie (de heuvelstad staat er nog,
+// of de relikwie is nog niet in een monument aangekomen). 0 = de eerste heuvelstad (nog) niet gepland, > 0 = het moment.
+export const HILL_WAIT = -1;
+
+// Sinds 18/12/2026 (gevraagd): een nieuwe heuvelstad verschijnt HILL.afterRelicMs (24 uur) nadat de relikwie van de vorige
+// ronde in het monument van haar eigenaar aankwam. Reist ze nog, dan staat haar aankomst al vast (arrive_at). Ging ze
+// verloren (niemand van de clan had een monument), dan telt het einde van die ronde. Kiest de koning nog wie ze krijgt,
+// of staat de heuvelstad er nog: 0 (nog niet bekend). Zet het moment in world.hill_next zodra het bekend is.
+export async function afterRelic(db, world) {
+  const r = await db.prepare(
+    `SELECT h.status AS hs, h.ended_at, r.status, r.arrive_at, r.stored_at FROM hills h LEFT JOIN relics r ON r.round = h.round
+     WHERE h.id = (SELECT MAX(id) FROM hills)`,
+  ).first();
+  if (!r) return 0;
+  if (r.hs === 'active' || r.status === 'choose') return 0;
+  let at;
+  if (!r.status) at = (r.ended_at || 0) + HILL.afterRelicMs; // verloren
+  else if (r.status === 'moving' && !r.stored_at) at = r.arrive_at + HILL.afterRelicMs; // nog op weg naar haar eerste monument
+  else at = (r.stored_at || r.arrive_at || r.ended_at || 0) + HILL.afterRelicMs;
+  const u = await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1 AND hill_next = ?').bind(at, HILL_WAIT).run();
+  if (!u.meta.changes) at = ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || 0;
+  if (world) world.hill_next = at;
+  return at === HILL_WAIT ? 0 : at;
 }
 
-// een willekeurig moment overdag tussen lo en hi (null als er geen is)
-export function pickMoment(lo, hi, rnd) {
-  const wins = dayWindows(lo, hi);
-  const total = wins.reduce((a, [f, t]) => a + t - f, 0);
-  if (total <= 0) return null;
-  let r = Math.floor(rnd() * total);
-  for (const [f, t] of wins) {
-    if (r < t - f) return f + r;
-    r -= t - f;
-  }
-  return wins[wins.length - 1][0];
-}
-
-// De heuvelstad na een die verscheen op tijdstip after: in de volgende helft van de week (HILL.perWeek per week, vanaf
-// HILL.weekStart), minstens HILL.spreadMs later, op een willekeurig moment overdag. Vast per wereld en helft van de week.
-export function nextHillAt(seed, after, perWeek = HILL.perWeek) {
-  const P = 7 * DAY / perWeek;
-  const k = Math.floor((after - HILL.weekStart) / P) + 1;
-  for (let i = k; i < k + 4; i++) {
-    const rnd = mulberry32(((seed ^ 0x51ed) + i * 7919) >>> 0);
-    const t = pickMoment(Math.max(HILL.weekStart + i * P, after + HILL.spreadMs), HILL.weekStart + (i + 1) * P, rnd);
-    if (t != null) return t;
-  }
-  return after + P;
-}
-
-// Een ronde eindigde op endAt. Stond het volgende moment (next) nog verder dan HILL.gapMs, dan blijft het; was het al
-// (bijna) voorbij, dan komt de nieuwe op een willekeurig moment overdag tussen gapMs en gapMs + lateMs na het einde.
-export function afterRoundAt(seed, next, endAt) {
-  const lo = endAt + HILL.gapMs;
-  if (next && next >= lo) return next;
-  const rnd = mulberry32(((seed ^ 0x2f9b) + Math.floor(endAt / 60000)) >>> 0);
-  for (let hi = lo + HILL.lateMs; hi < lo + 8 * DAY; hi += DAY) {
-    const t = pickMoment(lo, hi, rnd);
-    if (t != null) return t;
-  }
-  return lo;
+// Wat de browser toont over de volgende heuvelstad (als er geen staat): next = moment (of null), monument = de eerste wacht op
+// het eerste monument (seizoen 2), relic = de volgende wacht op de relikwie. Met verborgen relikwieën verschijnt het moment pas
+// als de relikwie aangekomen is: anders verraadt het (aankomst + 24 uur) hoe ver ze reist, en dus naar welk monument.
+export function hillNext(world, now) {
+  if (world.hill_next === HILL_WAIT) return { next: null, monument: false, relic: true };
+  const next = hillFirstAt(world);
+  if (next && seasonRules(world).hiddenRelics && now < next - HILL.afterRelicMs) return { next: null, monument: false, relic: true };
+  return { next, monument: !world.hill_next && seasonRules(world).firstOnMonument, relic: false };
 }
 
 // Wanneer de volgende heuvelstad verschijnt (zoals de browser het toont). null = nog niet bekend: in seizoen 2 wacht de eerste
 // heuvelstad op het eerste monument.
 export function hillFirstAt(world) {
+  if (world.hill_next === HILL_WAIT) return null;
   if (world.hill_next) return world.hill_next;
   if (seasonRules(world).firstOnMonument) return null;
   return world.start_at < HILL.kickoff ? HILL.kickoff : world.start_at + HILL.firstMs;
@@ -471,10 +455,9 @@ async function spawnHill(db, world, now) {
      SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
   ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now).run();
   if (!r.meta.changes) return null;
-  // de volgende: in de volgende helft van de week, op een willekeurig moment overdag
-  const next = nextHillAt(world.seed, now, seasonRules(world).perWeek);
-  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(next).run();
-  world.hill_next = next;
+  // de volgende: 24 uur nadat de relikwie van deze ronde bij haar eigenaar aankwam (afterRelic)
+  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(HILL_WAIT).run();
+  world.hill_next = HILL_WAIT;
   await herald(db, now, 'spawn', `${name} is verschenen op (${spot.x}, ${spot.y})! De Wachters verdedigen de stad met een enorm leger. `
     + `Wie hun laatste leger verslaat, wordt koning. Een clan die de stad in totaal 24 uur houdt, verdient een relikwie.`, true);
   return round;
@@ -519,11 +502,10 @@ async function endRound(db, world, h, endAt) {
   // legers die nog onderweg waren naar deze heuvelstad, keren om
   await db.prepare(`UPDATE marches SET status = 'back', arrive_at = ? + MAX(1000, MIN(?, arrive_at) - depart_at), depart_at = ?, lock_until = 0
     WHERE status = 'out' AND target_kind = 'hill' AND target_id = ?`).bind(endAt, endAt, endAt, h.id).run();
-  // de volgende heuvelstad: haar moment blijft, tenzij het al (bijna) voorbij was (dan kort na het einde, overdag)
-  const wrow = await db.prepare('SELECT seed, hill_next, opts FROM world WHERE id = 1').first();
-  const next = afterRoundAt(wrow.seed, wrow.hill_next, endAt);
-  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(next).run();
-  if (world) world.hill_next = next;
+  // de volgende heuvelstad: 24 uur nadat de relikwie bij haar eigenaar aankomt (hieronder, afterRelic)
+  const wrow = await db.prepare('SELECT opts FROM world WHERE id = 1').first();
+  await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(HILL_WAIT).run();
+  if (world) world.hill_next = HILL_WAIT;
   // de relikwie
   const kp = king ? await playerRow(db, king) : null;
   const mons = await clanMonuments(db, team, endAt);
@@ -553,6 +535,7 @@ async function endRound(db, world, h, endAt) {
     msg = `${tname} hield ${h.name} 24 uur, maar niemand van de clan heeft een monument: de relikwie gaat verloren.`;
   }
   await herald(db, endAt, 'round', msg, true);
+  await afterRelic(db, world); // reist de relikwie al (of ging ze verloren), dan staat het moment van de volgende nu vast
   return true;
 }
 
@@ -644,7 +627,11 @@ export async function hillTick(db, world, now) {
     world.hill_next = ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || world.hill_next;
   }
   let next = world.hill_next || 0;
-  if (!next && seasonRules(world).firstOnMonument) {
+  if (next === HILL_WAIT) {
+    // de volgende wacht op de relikwie van de vorige ronde (de koning kiest nog, of het moment werd nog niet gezet)
+    next = await afterRelic(db, world);
+    if (!next) return null;
+  } else if (!next && seasonRules(world).firstOnMonument) {
     // seizoen 2: de eerste heuvelstad wacht op het eerste monument van een echte speler
     next = await waitForMonument(db, world, now);
     if (!next) return null;
@@ -1085,8 +1072,8 @@ export async function hillPublic(db, world, player, now) {
   out.relicTowns = [...towns];
   if (!h) {
     if (!world.ended_at) {
-      out.next = hillFirstAt(world);
-      out.monument = !world.hill_next && seasonRules(world).firstOnMonument; // de eerste heuvelstad wacht op het eerste monument
+      // wanneer de volgende verschijnt; monument = de eerste wacht op het eerste monument, relic = de volgende op de relikwie
+      Object.assign(out, hillNext(world, now));
     }
     return out;
   }
