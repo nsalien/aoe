@@ -7,6 +7,7 @@ import { rockShape } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
 import { setKit, batter, dome } from './civkit.js';
 import { CIV_WALLS, CIV_GATES } from './civwalls.js';
+import { CIV_FARMS } from './civfields.js';
 import { YAMATO } from './yamato3d.js';
 import { EGYPT } from './egypt3d.js';
 import { GREEK } from './greek3d.js';
@@ -3443,7 +3444,7 @@ export function build(type, level, civ = null, variant = 0, rot = 0) {
   const kz = fit * ((type === 'monument' && !WONDER[st.civ] ? TALL.monumentNone : TALL[type]) || 1);
   const s = fit === 1 && kz === 1 ? s0 : xf(s0, fit, 0, 0, kz);
   let anchors;
-  const own = CIV_BUILD[st.civ] && CIV_BUILD[st.civ][type];
+  const own = (CIV_BUILD[st.civ] && CIV_BUILD[st.civ][type]) || (type === 'farm' && CIV_FARMS[st.civ]);
   if (own) {
     anchors = own(s, st, L, variant) || {}; // eigen ontwerp van het volk (yamato3d.js, ...), op het hele grondvlak
   } else if (type === 'monument' && WONDER[st.civ]) {
