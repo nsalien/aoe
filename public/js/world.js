@@ -9,7 +9,7 @@ import * as CL from './canvasloss.js';
 import * as S3 from './sprite3d.js';
 
 // grootte van een stad op de kaart (de 3D-stad uit townmini.js; 1 = zoals de gebouwen in de stad zelf)
-const TOWN_K = 0.36;
+const TOWN_K = 0.32;
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
