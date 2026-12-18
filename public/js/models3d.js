@@ -5,7 +5,8 @@
 import { Scene, rgb, rotateScene } from './render3d.js';
 import { rockShape } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
-import { setKit } from './civkit.js';
+import { setKit, batter, dome } from './civkit.js';
+import { CIV_WALLS, CIV_GATES } from './civwalls.js';
 import { YAMATO } from './yamato3d.js';
 import { EGYPT } from './egypt3d.js';
 import { GREEK } from './greek3d.js';
@@ -2049,6 +2050,8 @@ function dressHigh(s, st, L, type) {
 // stuk stadsmuur (midden op 0,0): houten palissade (niveau 1-2) of stenen muur met kantelen; torens apart
 export function wallScene(p) {
   const s = new Scene();
+  const own = p.civ && CIV_WALLS[p.civ];
+  if (own) { own(s, p); return s; } // muur van het volk (civwalls.js)
   const hx = p.dx / 2; const hy = p.dy / 2; const h = p.h;
   const along = p.dx >= p.dy ? 'x' : 'y';
   const len = along === 'x' ? p.dx : p.dy;
@@ -2232,7 +2235,16 @@ export function gateScene(p) {
     }
   };
   let flagZ;
-  if (!stone) {
+  const own = p.civ && CIV_GATES[p.civ];
+  if (own) { // poort van het volk (civwalls.js); de deuren blijven dezelfde
+    const G = {
+      B, C, K, E, Cap, Hip, Gable, Win, L, tc, tu, tv, hu, doorH,
+      batter: (u0, v0, u1, v1, z0, z1, a, b, m) => { const [x0, y0] = xy(u0, v0); const [x1, y1] = xy(u1, v1); const [ta, tb] = X ? [b, a] : [a, b]; batter(s, Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), z0, z1, ta, tb, m); },
+      dome: (u, v, r, z, h, m) => { const [x, y] = xy(u, v); dome(s, x, y, r, z, h, m); },
+    };
+    flagZ = own(G);
+    leaves(p.civ === 'yamato' ? '#2a201a' : p.civ === 'persia' ? '#5a3a22' : '#6b4224', '#2f2c29');
+  } else if (!stone) {
     const H = (30 + 5 * L) / 39.19;
     for (const sg of [-1, 1]) {
       const u = sg * tc;
