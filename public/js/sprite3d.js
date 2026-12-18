@@ -24,7 +24,7 @@ let ready = 0;
 const LOW = typeof window !== 'undefined' && (window.innerWidth < 800 || (navigator.hardwareConcurrency || 8) <= 4 || /Android/i.test(navigator.userAgent || ''));
 // eenmaal gerenderde gebouwen bewaren in de browser (Cache Storage), zodat dat maar één keer gebeurt.
 // Verhoog VERSION als de modellen of de renderer veranderen. (10: figuren worden mét hun rand bewaard; 11: grotere gebouwen)
-const VERSION = 21; // 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk
+const VERSION = 22; // 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: troepen per volk en steden op de wereldkaart in 3D
 const STORE = 'rvs-3d-v' + VERSION;
 const hasStore = typeof caches !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
 const urlOf = (key) => `/__3d/${VERSION}/${SCALE}/${encodeURIComponent(key)}`;
