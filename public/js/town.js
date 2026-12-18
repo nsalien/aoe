@@ -1467,15 +1467,16 @@ export class TownView {
     // dichtstbijzijnde die er al is. Nog niets: de getekende poort hieronder.
     const open3 = this.gateOpenness(seg, this.now);
     const st = Math.round(open3 * S3.GATE_STATES);
-    let g3 = S3.getGate(level, seg.ax, st, this.treeNeed);
-    for (let d = 1; !g3 && d <= S3.GATE_STATES; d++) g3 = S3.peekGate(level, seg.ax, st - d) || S3.peekGate(level, seg.ax, st + d);
+    const civ = this.state.civ || null;
+    let g3 = S3.getGate(level, seg.ax, st, this.treeNeed, civ);
+    for (let d = 1; !g3 && d <= S3.GATE_STATES; d++) g3 = S3.peekGate(level, seg.ax, st - d, civ) || S3.peekGate(level, seg.ax, st + d, civ);
     if (g3) {
       const w = toWorld(seg.cx, seg.cy);
       A.drawSprite(ctx, g3, w.x, w.y, 1);
       // de andere standen alvast laten maken (dan gaan de deuren vloeiend open)
-      const pk = `${level}|${seg.ax}`;
+      const pk = `${level}|${seg.ax}|${civ}`;
       if (!this.gatePre) this.gatePre = new Set();
-      if (!this.gatePre.has(pk)) { this.gatePre.add(pk); for (let k = 0; k <= S3.GATE_STATES; k++) S3.getGate(level, seg.ax, k); }
+      if (!this.gatePre.has(pk)) { this.gatePre.add(pk); for (let k = 0; k <= S3.GATE_STATES; k++) S3.getGate(level, seg.ax, k, 0, civ); }
       const a = g3.anchors && g3.anchors.flag;
       if (a) A.flag(ctx, w.x + a[0], w.y + a[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7, A.civEmb(this.state.civ));
       return;
@@ -1502,7 +1503,7 @@ export class TownView {
     };
     // achterste toren eerst (verder weg in de isometrie); torens en boog als afbeelding (enkel de deuren bewegen)
     const [back, front] = t1.x + t1.y <= t2.x + t2.y ? [t1, t2] : [t2, t1];
-    const t3 = (p) => S3.getWall({ x0: p.x - tw, y0: p.y - tw, x1: p.x + tw, y1: p.y + tw, tower: true }, level, th, this.treeNeed);
+    const t3 = (p) => S3.getWall({ x0: p.x - tw, y0: p.y - tw, x1: p.x + tw, y1: p.y + tw, tower: true }, level, th, this.treeNeed, civ);
     const tb = t3(back); const tf = t3(front);
     const use3d = tb && tf;
     if (use3d) { const w = toWorld(back.x, back.y); A.drawSprite(ctx, tb, w.x, w.y, 1); }
@@ -1581,7 +1582,7 @@ export class TownView {
   // muurstukken één keer tekenen en daarna als afbeelding hergebruiken (stenen textuur is duur)
   drawWallPiece(ctx, seg, level) {
     if (seg.gateTile) { this.drawGate(ctx, seg, Math.max(1, level)); return; }
-    const w3 = S3.getWall(seg, level, this.wallHeight(seg, level), this.treeNeed);
+    const w3 = S3.getWall(seg, level, this.wallHeight(seg, level), this.treeNeed, this.state.civ || null);
     if (w3) {
       const c = toWorld((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2);
       A.drawSprite(ctx, w3, c.x, c.y, 1);
