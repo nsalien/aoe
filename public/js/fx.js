@@ -1,5 +1,6 @@
 // Sfeer en effecten: dag/nacht, lichtgloed, deeltjes, vogels, wolken, vlinders en vuurvliegjes.
 // Alles in wereldcoördinaten tenzij anders vermeld.
+import { onLost } from './canvasloss.js';
 
 // Android-gsm's melden 8 kernen en hebben vaak een scherm van 90/120 Hz, maar zijn per kern veel trager dan een iPhone:
 // ze krijgen altijd de lichte instellingen (ook liggend, ook op een groot scherm).
@@ -395,6 +396,8 @@ export class Birds {
 // ---------- wolken ----------
 
 const cloudSprites = [];
+// bewaarde tekeningen leeg (zie canvasloss.js): kleurverloop, gloed en wolken opnieuw maken
+onLost(() => { gradeCv = null; glowCache.clear(); cloudSprites.length = 0; });
 function makeCloud(seed, dark) {
   const cv = document.createElement('canvas');
   cv.width = 400; cv.height = 220;

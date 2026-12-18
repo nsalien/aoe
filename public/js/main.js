@@ -1294,12 +1294,15 @@ let lastT = performance.now();
 let modalEl = null;
 const pacer = new FX.Pacer();
 function frame(t) {
+  // het volgende beeld eerst aanvragen: een fout in één beeld (bv. een afbeelding die onbruikbaar werd) mag het spel niet
+  // voorgoed stilleggen
+  requestAnimationFrame(frame);
   // hooguit ±60 beelden per seconde, ook op een scherm van 90/120 Hz (zie FX.Pacer)
-  if (!pacer.ok(t)) { requestAnimationFrame(frame); return; }
+  if (!pacer.ok(t)) return;
   // achter een open venster (vervaagd) is 60 beelden per seconde verspilling: 5 per seconde volstaat
   if (!modalEl) modalEl = $('#modal');
   const behind = !!(modalEl && !modalEl.hidden);
-  if (behind && t - lastT < 200) { requestAnimationFrame(frame); return; }
+  if (behind && t - lastT < 200) return;
   const dt = t - lastT; lastT = t;
   if (town) town.throttled = behind; // dan zegt de beeldsnelheid niets over het toestel
   if (battle && battle.open) {
@@ -1314,7 +1317,6 @@ function frame(t) {
     if (authWorld.cam.x > 900) authWorld.cam.x = -500;
     authWorld.draw(t, dt, Date.now());
   }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

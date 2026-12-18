@@ -24,12 +24,14 @@ function shade(hex, amt) {
 }
 
 import * as S3 from './sprite3d.js';
+import { onLost } from './canvasloss.js';
 import { SWORD_ARM, SWORD_ROT, SPEAR_X } from './figmodels.js';
 
 // ---------- cache ----------
 
 const cache = new Map();
 const MAX_SPRITES = 2400;
+onLost(() => cache.clear()); // bewaarde tekeningen leeg (zie canvasloss.js)
 
 // resolutie van de sprite afstemmen op hoe groot de figuur nu op het scherm staat
 // hoeveel schermpixels per wereldpixel krijgt een figuur met grootte s nu (zoom x pixeldichtheid x s)
