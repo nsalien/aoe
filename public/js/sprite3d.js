@@ -296,6 +296,13 @@ export function getGate(level, ax, st, need = 0, civ0 = null) {
   const civ = lookCiv(civ0);
   return tiered(`gate|${level}|${ax}|${st}${civ ? '|' + civ : ''}`, { gate: { level, ax, st, civ } }, need);
 }
+// stad in het klein voor de wereldkaart (townmini.js): p = { civ, age, houses, wall, monument }
+// own = het eigen uitzicht van het volk (gebouwen, muur en poort), enkel in een seizoen met civLook (zoals get)
+export function getTown(p, need = 0) {
+  if (!enabled()) return null;
+  const own = !!lookCiv(p.civ);
+  return tiered(`town|${p.civ || ''}|${p.age}|${p.houses}|${p.wall}|${p.monument}${own ? '|own' : ''}`, { town: { ...p, own } }, need);
+}
 export function peekGate(level, ax, st, civ0 = null) {
   if (!enabled()) return null;
   const civ = lookCiv(civ0);
