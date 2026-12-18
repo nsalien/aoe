@@ -710,4 +710,511 @@ function tc(s, st, L) {
   return { flag: pennant(s, -0.66, -0.82, topZ, 0.45, C.blue, gold) };
 }
 
-export const EGYPT = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc };
+// ---------- vormen voor de latere gebouwen ----------
+// pyloon: schuine toren met een kroonlijst, een beschilderde band en een reliëfveld op beide brede gevels
+function pylon(s, x0, y0, x1, y1, z, H, gold = false, m = sand('#e2cda2')) {
+  const tx = (x1 - x0) * 0.09; const ty = Math.min(0.05, (y1 - y0) * 0.12);
+  batter(s, x0, y0, x1, y1, z, z + H, tx, ty, m);
+  s.box(x0 + tx - 0.025, y0 + ty - 0.025, z + H, x1 - tx + 0.025, y1 - ty + 0.025, z + H + 0.055, m);
+  paint(s, x0 + tx, y0 + ty, x1 - tx, y1 - ty, z + H - 0.04, gold);
+  const zr0 = z + H * 0.24; const zr1 = z + H * 0.64; const ins = (ty * (zr0 - z)) / H;
+  s.box(x0 + (x1 - x0) * 0.22, y0 + ins - 0.007, zr0, x1 - (x1 - x0) * 0.22, y1 - ins + 0.007, zr1, pl('#cdb58a'));
+  return z + H + 0.055;
+}
+// sfinx op een sokkel, de kop naar (dx, dy); k = grootte, ram = ramskop
+function sphinx(s, x, y, dx, dy, k = 1, gold = false, ram = false) {
+  const P = (u, v) => [x + (dx * u - dy * v) * k, y + (dy * u + dx * v) * k];
+  const B = (u0, v0, z0, u1, v1, z1, m) => { const [a, b] = P(u0, v0); const [c, d] = P(u1, v1); s.box(Math.min(a, c), Math.min(b, d), z0 * k, Math.max(a, c), Math.max(b, d), z1 * k, m); };
+  const E = (u, v, z, ru, rv, rz, m, zmin) => { const [px, py] = P(u, v); const ax = dx !== 0; s.ell(px, py, z * k, (ax ? ru : rv) * k, (ax ? rv : ru) * k, rz * k, m, zmin * k); };
+  const sm = sand('#d9bd85');
+  B(-0.2, -0.08, 0, 0.2, 0.08, 0.06, sand());
+  E(-0.05, 0, 0.06, 0.15, 0.065, 0.09, sm, 0.06);
+  B(0.05, -0.05, 0.06, 0.14, 0.05, 0.2, sm);
+  E(0.11, 0, 0.25, 0.06, 0.055, 0.065, ram ? sand('#c8b48a') : pl(gold ? '#d4a017' : C.blue), 0);
+  if (ram) for (const sg of [-1, 1]) E(0.1, sg * 0.05, 0.24, 0.025, 0.03, 0.03, pl('#8a7a5e'), 0);
+}
+// shadoef: hefboom op twee palen, de emmer aan de kant (dx, dy), een leemklomp als tegengewicht
+function shaduf(s, x, y, dx, dy, z0 = 0, k = 1) {
+  const w = K.mat.wood('#6b4523');
+  const px = -dy * 0.06; const py = dx * 0.06;
+  for (const sg of [-1, 1]) s.box(x + sg * px - 0.012, y + sg * py - 0.012, z0, x + sg * px + 0.012, y + sg * py + 0.012, z0 + 0.4 * k, w);
+  s.cap([x - px, y - py, z0 + 0.37 * k], [x + px, y + py, z0 + 0.37 * k], 0.01, w);
+  const a = [x - dx * 0.22 * k, y - dy * 0.22 * k, z0 + 0.22 * k]; const b = [x + dx * 0.42 * k, y + dy * 0.42 * k, z0 + 0.6 * k];
+  s.cap(a, b, 0.011, w);
+  s.ell(a[0], a[1], a[2] - 0.02, 0.045, 0.045, 0.045, mud(C.mud));
+  s.cap(b, [b[0], b[1], z0 + 0.15 * k], 0.003, pl('#cdbb92'));
+  s.cyl(b[0], b[1], 0.03, z0 + 0.09 * k, z0 + 0.15 * k, pl(C.clay));
+}
+// paviljoen (kiosk) op vier papyruszuilen met een plat dak; geeft de bovenkant terug
+function kiosk(s, x0, y0, x1, y1, z, h, gold = false, roofM = null) {
+  for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) papyrus(s, x, y, z, h, 0.024, gold ? C.capG : C.cap);
+  s.box(x0 - 0.04, y0 - 0.04, z + h, x1 + 0.04, y1 + 0.04, z + h + 0.05, roofM || wm(z, z + h + 0.1));
+  paint(s, x0 - 0.04, y0 - 0.04, x1 + 0.04, y1 + 0.04, z + h + 0.02, gold);
+  return z + h + 0.05;
+}
+// zittend kolossaal beeld van de farao, het gezicht naar +y
+function colossus(s, x, y, h = 0.5, gold = false) {
+  const m = sand('#d9bd85');
+  s.box(x - 0.08, y - 0.1, 0, x + 0.08, y + 0.1, h * 0.12, sand());
+  s.box(x - 0.065, y - 0.08, h * 0.12, x + 0.065, y + 0.02, h * 0.68, m); // troon + romp
+  s.box(x - 0.06, y + 0.02, h * 0.12, x + 0.06, y + 0.09, h * 0.4, m); // knieën
+  s.ell(x, y - 0.025, h * 0.8, 0.05, 0.045, h * 0.13, pl(gold ? '#d4a017' : C.blue)); // hoofddoek
+  if (gold) s.cyl(x, y - 0.025, 0.02, h * 0.9, h * 0.98, K.mat.gold());
+}
+// weegschaal van de koopman op een paal
+function scales(s, x, y, gold = false) {
+  const m = gold ? K.mat.gold() : K.mat.metal('#8a6a3a');
+  s.cyl(x, y, 0.01, 0, 0.3, K.mat.wood('#6b4523'));
+  s.box(x - 0.12, y - 0.006, 0.29, x + 0.12, y + 0.006, 0.305, m);
+  for (const d of [-0.11, 0.11]) { s.cap([x + d, y, 0.29], [x + d, y, 0.17], 0.003, pl('#cdbb92')); s.cyl(x + d, y, 0.04, 0.16, 0.175, m); }
+}
+// vijver met een stenen rand; het water ligt onder de rand (K.water legt het water in het blok van de rand)
+function pool(s, x0, y0, x1, y1, z = 0.05, r = 0.035) {
+  const m = sand('#cfc0a0');
+  s.box(x0, y0, 0, x1, y1, 0.01, m);
+  s.box(x0, y0, 0, x1, y0 + r, z, m); s.box(x0, y1 - r, 0, x1, y1, z, m);
+  s.box(x0, y0 + r, 0, x0 + r, y1 - r, z, m); s.box(x1 - r, y0 + r, 0, x1, y1 - r, z, m);
+  s.box(x0 + r, y0 + r, 0.01, x1 - r, y1 - r, z - 0.012, { k: 'water' });
+}
+// rij lemen tichels die op de grond drogen (één blok met een bakstenen patroon)
+function brickRows(s, x0, y0, x1, y1, n) {
+  const step = (y1 - y0) / n;
+  for (let k = 0; k < n; k++) s.box(x0, y0 + k * step + 0.012, 0, x1, y0 + (k + 1) * step - 0.012, 0.035, mud(C.mudL));
+}
+
+// Havenhuis (1x1; variant = de kant van het water). 1 een lemen hutje, een plankensteiger en een rieten bootje;
+// 2 gekalkt op een stenen voet, een afdak, meerpalen en manden vis; 3 een stenen kade, een papyrusportiek, een shadoef
+// en een visser; 4 een viskraam en een Nijlboot met een zeil, vaandels; 5 een vuurtoren met een gouden vuurschaal.
+function harbor(s, st, L, variant = 0) {
+  const side = ((variant % 4) + 4) % 4;
+  const dx = [1, 0, -1, 0][side]; const dy = [0, 1, 0, -1][side];
+  const U = (u, v) => [dx * u - dy * v, dy * u + dx * v];
+  const R = (u0, v0, u1, v1) => { const [a, b] = U(u0, v0); const [c, d] = U(u1, v1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]; };
+  const BX = (u0, v0, z0, u1, v1, z1, m) => { const [a, b, c, d] = R(u0, v0, u1, v1); s.box(a, b, z0, c, d, z1, m); };
+  const CY = (u, v, r, z0, z1, m) => { const [x, y] = U(u, v); s.cyl(x, y, r, z0, z1, m); };
+  const EL = (u, v, z, ru, rv, rz, m) => { const [x, y] = U(u, v); s.ell(x, y, z, dx ? ru : rv, dx ? rv : ru, rz, m); };
+  const CP = (a, b, r, m) => { const [x0, y0] = U(a[0], a[1]); const [x1, y1] = U(b[0], b[1]); s.cap([x0, y0, a[2]], [x1, y1, b[2]], r, m); };
+  const wSide = ['+x', '+y', '-x', '-y'][side];
+  const [g0, g1, g2, g3] = R(-0.48, -0.47, 0.42, 0.47); ground(s, g0, g1, g2, g3);
+  // het huis, iets van het water af
+  const hu0 = -0.42; const hu1 = L >= 3 ? 0.06 : 0.02; const hv = L >= 3 ? 0.3 : 0.24;
+  const H = [0, 0.32, 0.38, 0.44, 0.46, 0.48][L];
+  const [x0, y0, x1, y1] = R(hu0, -hv, hu1, hv - 0.06);
+  const z0 = L >= 2 ? 0.05 : 0;
+  if (L >= 2) s.box(x0 - 0.03, y0 - 0.03, 0, x1 + 0.03, y1 + 0.03, z0, sand());
+  const b = blk(s, x0, y0, x1, y1, z0, H, L >= 2 ? wm(z0, H, L >= 3 ? C.white : C.grey) : mud(C.mudL), 0.015);
+  roofOn(s, b, L >= 2 ? wm(0, H + 0.1) : mud(C.mudL));
+  if (L >= 3) paint(s, b.x0 + b.t, b.y0 + b.t, b.x1 - b.t, b.y1 - b.t, H - 0.045, L >= 5);
+  hole(s, b, wSide, (side % 2 ? (x0 + x1) / 2 : (y0 + y1) / 2) - 0.05, (side % 2 ? (x0 + x1) / 2 : (y0 + y1) / 2) + 0.05, z0, z0 + 0.22, doorM());
+  windows(s, b, H - 0.16, 0.06, 0.05, wSide);
+  const [sx, sy] = U(-0.24, -0.06);
+  if (L <= 2) shade(s, sx - 0.08, sy - 0.08, sx + 0.08, sy + 0.08, H + 0.02, H + 0.16);
+  else vent(s, sx, sy, H + 0.045, 0.9);
+  // afdak of portiek voor de deur (aan de waterkant)
+  if (L === 2) { const [a, c, e, f] = R(hu1, -0.14, hu1 + 0.14, 0.1); shade(s, a, c, e, f, 0, 0.3, [U(hu1 + 0.13, -0.13), U(hu1 + 0.13, 0.09)]); }
+  if (L >= 3) {
+    for (const v of [-0.16, 0.1]) { const [px, py] = U(hu1 + 0.14, v); papyrus(s, px, py, 0.05, 0.3, 0.022, L >= 5 ? C.capG : C.cap); }
+    BX(hu1 - 0.01, -0.2, 0.35, hu1 + 0.18, 0.14, 0.39, wm(0.3, 0.45));
+  }
+  // steiger het water in
+  const jl = [0, 0.75, 0.95, 1.1, 1.2, 1.3][L]; const jw = L >= 3 ? 0.13 : 0.1; const ju = 0.2; const dz = 0.1;
+  BX(ju, -jw, dz - 0.025, ju + jl, jw, dz, K.mat.wood('#8a6038'));
+  for (let u = ju + 0.12; u <= ju + jl; u += 0.26) for (const v of [-jw + 0.02, jw - 0.02]) CY(u, v, 0.02, -0.12, dz - 0.02, K.mat.logs('#5e4027'));
+  if (L >= 3) BX(0.42, -0.47, -0.12, 0.5, 0.47, 0.07, sand('#cdb68a')); // stenen kade
+  for (const v of (L >= 2 ? [-jw - 0.03, jw + 0.03] : [jw + 0.03])) { CY(ju + jl - 0.04, v, 0.024, -0.1, dz + 0.12, K.mat.logs('#5e4027')); CY(ju + jl - 0.04, v, 0.028, dz + 0.04, dz + 0.07, pl('#c9b48a')); }
+  // bootje naast de steiger: 1-3 een rieten bootje, 4-5 een Nijlboot met een mast en een zeil
+  const bu = ju + jl * 0.62; const bv = -(jw + 0.13);
+  if (L <= 3) {
+    EL(bu, bv, 0.03, 0.22, 0.06, 0.045, reed());
+    for (const sg of [-1, 1]) CP([bu + sg * 0.19, bv, 0.04], [bu + sg * 0.27, bv, 0.12], 0.022, reed());
+  } else {
+    EL(bu, bv, 0.03, 0.3, 0.085, 0.06, K.mat.wood('#8a5f33'));
+    for (const sg of [-1, 1]) CP([bu + sg * 0.26, bv, 0.05], [bu + sg * 0.34, bv, 0.14], 0.024, K.mat.wood('#8a5f33'));
+    CY(bu, bv, 0.012, 0.05, 0.75, K.mat.wood('#6b4523'));
+    BX(bu - 0.004, bv - 0.2, 0.28, bu + 0.004, bv + 0.2, 0.7, K.mat.cloth('#efe6d2'));
+    CP([bu, bv - 0.22, 0.71], [bu, bv + 0.22, 0.71], 0.008, K.mat.wood('#6b4523'));
+  }
+  // vis en kruiken
+  const [jx, jy] = U(-0.36, hv + 0.06); jars(s, jx, jy, L >= 2 ? 3 : 2);
+  if (L >= 2) { const [fx, fy] = U(ju + 0.12, jw + 0.12); basket(s, fx, fy); for (let k = 0; k < 3; k++) s.ell(fx - 0.03 + k * 0.03, fy, 0.065, 0.025, 0.012, 0.012, K.mat.metal('#a9b4bd')); }
+  if (L >= 3) {
+    const [qx, qy] = U(0.3, -0.36); shaduf(s, qx, qy, dx, dy, 0.07, 0.85);
+    const [mx, my] = U(0.3, 0.2); K.fig(s, mx, my, { body: '#efe6d2', weapon: 'tool', tool: 'hoe' }, 'idle', 0);
+  }
+  if (L >= 4) {
+    const [kx, ky] = U(-0.22, 0.36); stall(s, kx, ky, 0, true);
+    const [ax, ay] = U(-0.46, 0.44); const [bx, by] = U(-0.46, -0.36);
+    banners(s, L, [[ax, ay, dx ? 'y' : 'x'], [bx, by, dx ? 'y' : 'x']]);
+  }
+  if (L >= 5) {
+    const [tx, ty] = U(0.32, 0.36);
+    const top = mudTower(s, tx, ty, 0.085, 0.92, 4, sand(C.sandL));
+    s.cyl(tx, ty, 0.07, top, top + 0.05, K.mat.gold());
+    s.ell(tx, ty, top + 0.09, 0.05, 0.05, 0.08, pl('#ff9d2e', true));
+    return { glow: [tx, ty, top + 0.08], flag: pennant(s, ...U(hu0 + 0.07, -hv + 0.07), H + 0.045, 0.3, C.blue, true) };
+  }
+  return L >= 2 ? { flag: pennant(s, ...U(hu0 + 0.07, -hv + 0.07), H + 0.045, 0.28, C.blue) } : {};
+}
+
+// Molen (1x1): een maalsteen die een ezel rondtrekt. 1 de maalsteen, een rieten scherm en een vrouw aan de handmolen;
+// 2 een lemen maalhuis; 3 gekalkt op een stenen voet, een graanschuur en een shadoef bij een bekken; 4 een bakkerij met
+// een broodoven en vaandels; 5 een duiventoren met een gouden top, een gouden band en vuurschalen.
+function mill(s, st, L) {
+  ground(s, -0.47, -0.47, 0.47, 0.47, '#c4a676');
+  const qx = L >= 2 ? 0.2 : 0.1; const qy = L >= 2 ? 0.22 : 0.14;
+  // maalsteen met een trekboom en een ezel
+  s.cyl(qx, qy, 0.13, 0, 0.06, sand('#b9a582'));
+  s.cyl(qx, qy, 0.085, 0.06, 0.13, sand('#9a8a70'));
+  s.cyl(qx, qy, 0.012, 0.13, 0.3, K.mat.wood('#6b4523'));
+  s.cap([qx, qy, 0.26], [qx - 0.3, qy, 0.2], 0.01, K.mat.wood('#6b4523'));
+  K.horse(K.figXf(s, qx - 0.3, qy + 0.03, 0.62), { horse: '#8b8178', noRider: true }, 'walk', 2);
+  K.sacks(s, qx + 0.12, qy + 0.18);
+  let smoke = null;
+  if (L <= 1) {
+    shade(s, -0.4, -0.4, 0.0, -0.06, 0, 0.36);
+    s.box(-0.3, -0.24, 0, -0.14, -0.16, 0.05, sand('#9a8a70'));
+    K.fig(s, -0.22, -0.12, { body: '#efe6d2', skin: 2 }, 'work', 1);
+    basket(s, -0.3, 0.3); jars(s, 0.3, -0.3, 2);
+    return {};
+  }
+  const z0 = L >= 3 ? 0.05 : 0; const H = 0.42 + L * 0.03;
+  if (L >= 3) s.box(-0.46, -0.46, 0, 0.1, 0.0, z0, sand());
+  const b = blk(s, -0.44, -0.44, 0.08, -0.04, z0, H, L >= 3 ? wm(z0, H) : mud(C.mud), 0.018);
+  roofOn(s, b, L >= 3 ? wm(0, H + 0.1) : mud(C.mud));
+  if (L >= 3) paint(s, b.x0 + b.t, b.y0 + b.t, b.x1 - b.t, b.y1 - b.t, H - 0.045, L >= 5);
+  hole(s, b, '+y', -0.12, 0.0, z0, z0 + 0.25, doorM());
+  windows(s, b, H - 0.16, 0.06, 0.05, '+y');
+  if (L === 2) shade(s, -0.38, -0.38, -0.1, -0.12, H + 0.04, H + 0.18);
+  else vent(s, -0.12, -0.32, H + 0.045, 0.9);
+  if (L >= 3) {
+    pool(s, -0.46, 0.2, -0.16, 0.46);
+    shaduf(s, -0.36, 0.06, 0, 1, 0, 0.75);
+  }
+  if (L === 3) granary(s, 0.3, -0.28, 0.12, 0.42, null, false);
+  if (L >= 4) { // bakkerij met een koepeloven op het dak
+    const a = blk(s, 0.12, -0.46, 0.46, -0.1, 0, 0.36, wm(0, 0.36, C.grey), 0.012);
+    roofOn(s, a, wm(0, 0.42, C.grey), 0.025, 0.04);
+    hole(s, a, '+x', -0.36, -0.24, 0, 0.22, doorM());
+    hole(s, a, '+y', 0.24, 0.32, 0.18, 0.26);
+    s.ell(0.36, -0.36, 0.4, 0.07, 0.07, 0.08, mud(C.mud), 0.4);
+    s.cyl(0.36, -0.36, 0.02, 0.44, 0.52, mud(C.mudL));
+    smoke = [0.36, -0.36, 0.53];
+    banners(s, L, [[0.47, 0.0, 'x'], [-0.12, 0.47, 'y']]);
+  }
+  if (L >= 5) { // duiventoren op het dak
+    const tx = -0.32; const ty = -0.3; const zt = H + 0.04;
+    s.frustum(tx, ty, 0.09, 0.055, zt, zt + 0.42, wm(zt, zt + 0.42));
+    for (const z of [zt + 0.14, zt + 0.26]) s.cyl(tx, ty, 0.08 - (z - zt) * 0.07, z, z + 0.03, pl('#7a5a3a'));
+    s.ell(tx, ty, zt + 0.42, 0.06, 0.06, 0.06, K.mat.gold(), zt + 0.42);
+    K.brazier(s, 0.44, 0.02); K.brazier(s, 0.02, 0.45);
+  }
+  return smoke ? { smoke } : {};
+}
+
+// Academie (2x2): het Huis van het Leven, een schrijversschool. 1 een gekalkte hal met een papyrusportiek, een vijver
+// en een schrijver; 2 een bibliotheekvleugel rechts, een sterrenkijkersplatform op het dak, palmen en leerlingen;
+// 3 een pyloonpoort vooraan, twee obelisken, goud en vuurschalen.
+// variant: welk onderzoek klaar is (1 voetvolk: wapenrek, 2 boogschutters: schijf, 4 ruiters: strijdwagen, 8 stad: wierook)
+function academy(s, st, L, v = 0) {
+  const gold = L >= 3;
+  ground(s, -0.98, -0.98, 0.98, 0.98, '#d2bb8c');
+  K.paving(s, -0.62, -0.1, -0.38, 0.98, '#e2d2aa', 0.015);
+  const z0 = 0.06; const H = 0.62 + L * 0.05;
+  s.box(-0.92, -0.94, 0, 0.46, -0.04, z0, sand());
+  const b = blk(s, -0.9, -0.92, 0.44, -0.24, z0, H, wm(z0, H), 0.02);
+  roofOn(s, b, wm(0, H + 0.1));
+  paint(s, b.x0 + b.t, b.y0 + b.t, b.x1 - b.t, b.y1 - b.t, H - 0.045, gold);
+  // portiek op papyruszuilen
+  for (let k = 0; k < 5; k++) papyrus(s, -0.84 + k * 0.31, -0.08, z0, H * 0.78, 0.03, gold ? C.capG : C.cap);
+  s.box(-0.9, -0.26, z0 + H * 0.78, 0.44, -0.04, z0 + H * 0.78 + 0.05, wm(0.3, H));
+  paint(s, -0.9, -0.26, 0.44, -0.04, z0 + H * 0.78 + 0.02, gold);
+  hole(s, b, '+y', -0.58, -0.42, z0, z0 + 0.34, doorM());
+  for (const x of [-0.8, -0.2, 0.14]) hole(s, b, '+y', x, x + 0.08, z0 + 0.2, z0 + 0.3, pl(C.dark));
+  windows(s, b, H - 0.2, 0.08, 0.06, '+y');
+  let flag = pennant(s, -0.84, -0.86, H + 0.045, 0.4, C.blue, gold);
+  if (L <= 1) shade(s, -0.3, -0.8, 0.2, -0.45, H + 0.045, H + 0.2);
+  // vijver met papyrus
+  pool(s, -0.28, 0.24, 0.3, 0.6);
+  for (const [x, y] of [[-0.24, 0.28], [0.26, 0.56]]) plant.bush(s, x, y, 0.045, '#6f9a3a');
+  K.fig(s, -0.2, 0.08, { body: '#efe6d2', hat: C.blue }, 'idle', 0);
+  if (L >= 2) {
+    // bibliotheek rechts met rollenkasten
+    const a = blk(s, 0.48, -0.92, 0.92, 0.12, 0, 0.5, wm(0, 0.5, C.grey), 0.015);
+    roofOn(s, a, wm(0, 0.56, C.grey), 0.025, 0.04);
+    hole(s, a, '+x', -0.5, -0.36, 0, 0.28, doorM());
+    for (const y of [-0.8, -0.2]) hole(s, a, '+x', y, y + 0.07, 0.3, 0.38, pl(C.dark));
+    hole(s, a, '+y', 0.62, 0.78, 0.26, 0.36, pl(C.dark));
+    vent(s, 0.7, -0.7, 0.545, 1);
+    // sterrenkijkersplatform op het dak
+    kiosk(s, -0.2, -0.78, 0.2, -0.42, H + 0.045, 0.28, gold, gold ? K.mat.gold() : null);
+    plant.palm(s, -0.86, 0.42, 0.72); plant.palm(s, 0.72, 0.36, 0.66);
+    K.fig(s, 0.05, 0.12, { body: '#e8dcc0', skin: 2 }, 'idle', 0);
+    K.fig(s, -0.05, 0.74, { body: '#efe6d2' }, 'walk', 2);
+  }
+  if (L >= 3) { // pyloonpoort vooraan links, obelisken en vuurschalen
+    pylon(s, -0.96, 0.74, -0.66, 0.97, 0, 0.62, true);
+    pylon(s, -0.34, 0.74, -0.04, 0.97, 0, 0.62, true);
+    s.box(-0.68, 0.79, 0.44, -0.32, 0.92, 0.52, sand('#e2cda2'));
+    paint(s, -0.68, 0.79, -0.32, 0.92, 0.5, true);
+    obelisk(s, 0.2, 0.86, 0.85, 0.04, true);
+    obelisk(s, 0.55, 0.86, 0.85, 0.04, true);
+    for (const x of [-0.72, -0.28]) K.brazier(s, x, 0.62);
+    flag = pennant(s, -0.81, 0.86, 0.675, 0.45, C.red, true);
+  }
+  // wat er al onderzocht is
+  const A = {};
+  if (v & 1) { K.weaponRack(s, 0.86, 0.3, 0.18); s.ell(0.78, 0.42, 0.12, 0.012, 0.04, 0.06, pl(C.blue)); }
+  if (v & 2) K.target(s, 0.88, 0.9);
+  if (v & 4) chariot(s, 0.55, 0.6, true);
+  if (v & 8) { s.cyl(0.42, 0.42, 0.05, 0, 0.18, sand('#c8ad78')); s.cyl(0.42, 0.42, 0.06, 0.18, 0.22, K.mat.metal('#8a6a3a')); A.smoke = [0.42, 0.42, 0.24]; }
+  A.flag = flag;
+  return A;
+}
+
+// Gildehuis (2x2): hal van kooplieden en ambachtslui. 1 een leemhal, een rieten afdak, een pottenbakkersoven en
+// kruiken; 2 gekalkt op een stenen voet met een bovenverdieping, een weegschaal en een weefgetouw; 3 een zuilengang
+// op papyruszuilen, een beschilderde band, een kar en kooplieden; 4 een pakhuis rechts met graanschuren en vaandels;
+// 5 een dakpaviljoen met goud, een gouden weegschaal en vuurschalen.
+function guild(s, st, L) {
+  ground(s, -0.98, -0.98, 0.98, 0.98, '#c9ad7c');
+  if (L >= 2) ground(s, -0.8, -0.1, 0.6, 0.9, '#dcc89c');
+  const gold = L >= 5;
+  const z0 = L >= 2 ? 0.06 : 0; const H = 0.5 + L * 0.05;
+  if (L >= 2) s.box(-0.94, -0.94, 0, 0.34, -0.22, z0, sand());
+  const b = blk(s, -0.92, -0.92, 0.32, -0.26, z0, H, L >= 2 ? wm(z0, H) : mud(C.mud), 0.02);
+  roofOn(s, b, L >= 2 ? wm(0, H + 0.1) : mud(C.mud));
+  if (L >= 3) paint(s, b.x0 + b.t, b.y0 + b.t, b.x1 - b.t, b.y1 - b.t, H - 0.045, gold);
+  hole(s, b, '+y', -0.42, -0.22, z0, z0 + 0.34, doorM());
+  for (const x of [-0.8, -0.62, 0.0, 0.18]) hole(s, b, '+y', x, x + 0.08, z0 + 0.18, z0 + 0.3, pl(C.dark));
+  windows(s, b, H - 0.18, 0.08, 0.06, '+y');
+  // bovenverdieping achteraan links
+  if (L >= 2) {
+    const u = blk(s, -0.88, -0.88, -0.3, -0.5, H + 0.02, H + 0.3, wm(H, H + 0.3), 0.015);
+    roofOn(s, u, wm(H, H + 0.4));
+    windows(s, u, H + 0.14, 0.07, 0.06);
+    vent(s, -0.45, -0.78, H + 0.345, 1);
+  }
+  // afdak (1-2) of zuilengang (3-5) langs de voorkant
+  if (L <= 2) shade(s, -0.9, -0.26, 0.3, 0.02, 0, 0.36, [[-0.88, 0.02], [-0.3, 0.02], [0.28, 0.02]]);
+  else {
+    for (let k = 0; k < 5; k++) papyrus(s, -0.86 + k * 0.29, 0.0, z0, H * 0.72, 0.028, gold ? C.capG : C.cap);
+    s.box(-0.92, -0.26, z0 + H * 0.72, 0.32, 0.04, z0 + H * 0.72 + 0.045, wm(0.3, H));
+    paint(s, -0.92, -0.26, 0.32, 0.04, z0 + H * 0.72 + 0.015, gold);
+  }
+  // pottenbakkersoven en kruiken
+  s.cyl(0.62, 0.1, 0.11, 0, 0.18, mud(C.mud));
+  s.frustum(0.62, 0.1, 0.1, 0.05, 0.18, 0.36, mud(C.mud), null, true);
+  s.box(0.58, 0.2, 0.04, 0.66, 0.215, 0.12, pl('#ff8a2a'));
+  const smoke = [0.62, 0.1, 0.37];
+  jars(s, 0.42, 0.42, 3); jars(s, -0.86, 0.3, 2); K.sacks(s, -0.7, 0.62);
+  K.fig(s, 0.45, 0.2, { body: '#efe6d2', skin: 2, weapon: 'tool', tool: 'hammer' }, 'work', 1);
+  if (L >= 2) {
+    scales(s, -0.1, 0.38, gold);
+    // weefgetouw
+    for (const x of [-0.62, -0.38]) s.box(x - 0.012, 0.3 - 0.012, 0, x + 0.012, 0.3 + 0.012, 0.32, K.mat.wood('#6b4523'));
+    s.box(-0.6, 0.296, 0.06, -0.4, 0.304, 0.3, K.mat.cloth('#efe6d2', C.blue));
+  }
+  if (L >= 3) {
+    K.cart(s, 0.2, 0.74, 'crates');
+    K.fig(s, -0.1, 0.56, { body: '#efe6d2', hat: C.blue }, 'idle', 0);
+    K.fig(s, -0.4, 0.7, { body: '#e8dcc0', carry: 'gold' }, 'walk', 3);
+  }
+  if (L >= 4) { // pakhuis rechts met twee graanschuren
+    const a = blk(s, 0.36, -0.94, 0.94, -0.4, 0, 0.42, wm(0, 0.42, C.grey), 0.015);
+    roofOn(s, a, wm(0, 0.5, C.grey), 0.025, 0.04);
+    hole(s, a, '+x', -0.76, -0.58, 0, 0.28, doorM());
+    hole(s, a, '+y', 0.5, 0.62, 0, 0.26, doorM());
+    for (const x of [0.52, 0.78]) granary(s, x, -0.68, 0.1, 0.3, null, gold, 0.45);
+    banners(s, L, [[0.96, -0.2, 'x'], [-0.96, 0.96, 'y']]);
+  }
+  if (L >= 5) {
+    kiosk(s, -0.1, -0.78, 0.22, -0.46, H + 0.045, 0.3, true, K.mat.gold());
+    for (const x of [-0.5, 0.0]) K.brazier(s, x, 0.94);
+  }
+  return { flag: pennant(s, -0.84, -0.84, L >= 2 ? H + 0.345 : H + 0.045, 0.38, C.blue, gold), smoke };
+}
+
+// Bouwloods (2x2): 1 een rieten loods op palen, tichels die drogen, steenblokken en een tichelaar; 2 een lemen opslag,
+// een half gebouwde muur in de steigers, een slede met een blok en een hijsbalk; 3 een gekalkt kantoor met een
+// beschilderde band, een liggende obelisk die gladgemaakt wordt, een gouden piramidion en vaandels.
+function lodge(s, st, L) {
+  ground(s, -0.98, -0.98, 0.98, 0.98, '#c4a676');
+  const gold = L >= 3;
+  let flag = null;
+  if (L >= 2) {
+    const z0 = L >= 3 ? 0.05 : 0;
+    if (L >= 3) s.box(-0.94, -0.94, 0, -0.36, -0.46, z0, sand());
+    const b = blk(s, -0.92, -0.92, -0.38, -0.48, z0, 0.5, L >= 3 ? wm(z0, 0.5) : mud(C.mud), 0.018);
+    roofOn(s, b, L >= 3 ? wm(0, 0.6) : mud(C.mud));
+    if (L >= 3) { paint(s, b.x0 + b.t, b.y0 + b.t, b.x1 - b.t, b.y1 - b.t, 0.455, true); vent(s, -0.8, -0.8, 0.545, 1); }
+    hole(s, b, '+y', -0.76, -0.62, z0, z0 + 0.28, doorM());
+    hole(s, b, '+x', -0.75, -0.65, 0.3, 0.38);
+    windows(s, b, 0.3, 0.06, 0.05, '+y+x');
+    flag = pennant(s, -0.46, -0.86, 0.545, 0.4, C.blue, gold);
+  }
+  // rieten loods met hout en gereedschap eronder
+  shade(s, -0.34, -0.92, 0.3, -0.48, 0, 0.44 + L * 0.03);
+  K.planks(s, -0.2, -0.7, 4);
+  const logM = K.mat.logs('#8a6a44');
+  for (let k = 0; k < 3; k++) s.hcyl('x', -0.82 + k * 0.07, 0.035, 0.034, 0.02, 0.26, logM);
+  if (L <= 1) K.blocks(s, -0.7, -0.66, 4, '#e2cc96');
+  // tichels drogen op het veld; stapels gebakken tichels
+  brickRows(s, 0.42, -0.92, 0.94, -0.42, 4);
+  s.box(0.5, -0.32, 0, 0.7, -0.18, 0.14, mud(C.mud)); if (L >= 2) s.box(0.74, -0.32, 0, 0.92, -0.18, 0.1, mud(C.mudL));
+  K.fig(s, 0.68, -0.05, { body: '#efe6d2', skin: 2, weapon: 'tool', tool: 'hammer' }, 'work', 2);
+  K.blocks(s, -0.8, 0.0, L >= 2 ? 6 : 4, '#e2cc96');
+  if (L >= 2) {
+    // half gebouwde muur in de steigers
+    s.box(-0.2, 0.58, 0, 0.36, 0.7, 0.34, mud(C.mudL)); s.box(0.36, 0.58, 0, 0.6, 0.7, 0.22, mud(C.mudL));
+    for (const x of [-0.22, 0.18, 0.58]) for (const y of [0.54, 0.74]) s.box(x - 0.01, y - 0.01, 0, x + 0.01, y + 0.01, 0.56, K.mat.wood('#6b4523'));
+    s.box(-0.24, 0.52, 0.36, 0.6, 0.76, 0.38, K.mat.wood('#8a5f33'));
+    K.fig(s, 0.1, 0.64, { body: '#efe6d2', weapon: 'tool', tool: 'hammer' }, 'work', 4);
+    // slede met een steenblok, getrokken aan een touw
+    s.box(-0.62, 0.3, 0, -0.32, 0.42, 0.03, K.mat.wood('#7a5129'));
+    s.box(-0.6, 0.31, 0.03, -0.38, 0.41, 0.17, sand('#e2cc96'));
+    s.cap([-0.32, 0.36, 0.04], [-0.1, 0.36, 0.1], 0.004, pl('#cdbb92'));
+    K.fig(s, -0.08, 0.36, { body: '#e8dcc0', skin: 2 }, 'walk', 1);
+    K.hoist(s, 0.86, 0.4, 0.7, 'crate', -1);
+  }
+  if (L >= 3) { // liggende obelisk en een gouden piramidion op een bok
+    s.box(-0.72, 0.84, 0, 0.3, 0.94, 0.02, K.mat.wood('#7a5129'));
+    batter(s, -0.7, 0.82, 0.2, 0.96, 0.02, 0.14, 0, 0.0, sand('#e8d5a2'));
+    s.poly([[0, 0, -1, -0.02], [0, -1, 0, -0.82], [0, 1, 0, 0.96], [-1, 0, 0, -0.2], [1, 0, 1, 0.34]], [0.2, 0.82, 0.02, 0.32, 0.96, 0.14], sand('#e8d5a2'));
+    s.box(0.46, 0.84, 0, 0.62, 0.96, 0.1, K.mat.wood('#7a5129'));
+    s.hip(0.47, 0.85, 0.61, 0.95, 0.1, 0.12, K.mat.gold(), 0);
+    banners(s, 4, [[0.96, 0.0, 'x'], [-0.96, 0.6, 'y']]);
+  }
+  return flag ? { flag } : {};
+}
+
+// Adelshof (2x2): een Egyptische villa in een ommuurde tuin. 1 een gekalkt huis op een stenen voet met een verhoogde
+// middenhal (lichtspleten), een loggia op papyruszuilen, een vijver met palmen en een lage tuinmuur; 2 een vrouwenvleugel
+// rechts, een dakpaviljoen, windvangers, een pyloonpoort in een hogere muur, vaandels en wachters; 3 goud: kapitelen,
+// banden en een gouden paviljoen, obelisken bij de poort, sfinxen langs het pad en vuurschalen.
+function court(s, st, L) {
+  const gold = L >= 3;
+  ground(s, -0.98, -0.98, 0.98, 0.98, '#cdb486');
+  ground(s, -0.9, 0.0, 0.88, 0.9, '#a8a060');
+  K.paving(s, -0.3, -0.06, 0.02, 0.96, '#e6d6ae', 0.015);
+  // tuinmuur langs de voorkant (poort bij x -0.3..0.02) en de rechterkant
+  const wh = L >= 2 ? 0.26 : 0.16; const wmM = L >= 2 ? wm(0, 0.3, C.grey) : mud(C.mudL);
+  s.box(-0.97, 0.91, 0, -0.3, 0.97, wh, wmM); s.box(0.02, 0.91, 0, 0.97, 0.97, wh, wmM); s.box(0.91, -0.3, 0, 0.97, 0.91, wh, wmM);
+  if (L >= 2) { for (const [x0, x1] of [[-0.97, -0.3], [0.02, 0.97]]) paint(s, x0, 0.91, x1, 0.97, wh - 0.01, gold); paint(s, 0.91, -0.3, 0.97, 0.91, wh - 0.01, gold); }
+  // het huis
+  const z0 = 0.08; const H = 0.6 + L * 0.06;
+  s.box(-0.92, -0.94, 0, 0.42, -0.1, z0, sand());
+  const b = blk(s, -0.88, -0.9, 0.38, -0.3, z0, H, wm(z0, H), 0.02);
+  roofOn(s, b, wm(0, H + 0.1));
+  paint(s, b.x0 + b.t, b.y0 + b.t, b.x1 - b.t, b.y1 - b.t, H - 0.045, gold);
+  // verhoogde middenhal met lichtspleten
+  const c = blk(s, -0.6, -0.78, 0.0, -0.44, H + 0.02, H + 0.2, wm(H, H + 0.2), 0.01);
+  roofOn(s, c, wm(H, H + 0.3), 0.02, 0.035);
+  for (const x of [-0.5, -0.36, -0.22, -0.08]) { hole(s, c, '+y', x, x + 0.06, H + 0.07, H + 0.15, pl(C.dark)); hole(s, c, '-y', x, x + 0.06, H + 0.07, H + 0.15, pl(C.dark)); }
+  for (const y of [-0.68, -0.56]) { hole(s, c, '+x', y, y + 0.06, H + 0.07, H + 0.15, pl(C.dark)); hole(s, c, '-x', y, y + 0.06, H + 0.07, H + 0.15, pl(C.dark)); }
+  // loggia op papyruszuilen
+  for (let k = 0; k < 5; k++) papyrus(s, -0.82 + k * 0.29, -0.14, z0, H * 0.8 - z0, 0.03, gold ? C.capG : C.cap);
+  s.box(-0.88, -0.32, H * 0.8, 0.38, -0.1, H * 0.8 + 0.05, wm(0.3, H));
+  paint(s, -0.88, -0.32, 0.38, -0.1, H * 0.8 + 0.02, gold);
+  hole(s, b, '+y', -0.24, -0.08, z0, z0 + 0.34, doorM());
+  for (const x of [-0.72, -0.5, 0.08, 0.24]) hole(s, b, '+y', x, x + 0.08, z0 + 0.2, z0 + 0.32, pl(C.dark));
+  windows(s, b, H - 0.2, 0.08, 0.06, '+y');
+  // vijver met palmen
+  pool(s, 0.26, 0.18, 0.78, 0.62);
+  plant.palm(s, 0.12, 0.72, 0.7); plant.palm(s, 0.82, 0.1, 0.66);
+  if (L <= 1) plant.bush(s, -0.6, 0.5, 0.07);
+  let flag = pennant(s, -0.8, -0.82, H + 0.045, 0.42, C.blue, gold);
+  const A = {};
+  if (L >= 2) {
+    // vrouwenvleugel rechts
+    const a = blk(s, 0.42, -0.92, 0.88, -0.36, 0, 0.5, wm(0, 0.5, C.grey), 0.015);
+    roofOn(s, a, wm(0, 0.58, C.grey), 0.025, 0.04);
+    shade(s, 0.5, -0.84, 0.8, -0.56, 0.54, 0.68);
+    hole(s, a, '+x', -0.7, -0.56, 0, 0.28, doorM());
+    hole(s, a, '+y', 0.56, 0.64, 0.24, 0.34, pl(C.dark)); hole(s, a, '+y', 0.72, 0.8, 0.24, 0.34, pl(C.dark));
+    vent(s, 0.2, -0.82, H + 0.045, 1.1); vent(s, -0.8, -0.5, H + 0.045, 1.1);
+    // pyloonpoort
+    pylon(s, -0.5, 0.86, -0.3, 0.98, 0, 0.5, gold);
+    pylon(s, 0.02, 0.86, 0.22, 0.98, 0, 0.5, gold);
+    s.box(-0.32, 0.88, 0.38, 0.04, 0.96, 0.44, sand('#e2cda2'));
+    plant.palm(s, -0.75, 0.4, 0.72);
+    for (const x of [-0.42, 0.14]) K.fig(s, x, 0.76, { body: '#efe6d2', weapon: 'spear', armor: true, team: C.blue }, 'idle', 0);
+    const bx = b.at('+x', z0 + 0.3) + 0.004;
+    K.wallBanner(s, 'x', bx, -0.8, 0.12, z0 + 0.12, H - 0.08, C.blue, '#d9ad3c');
+    K.wallBanner(s, 'y', b.at('+y', z0 + 0.3) + 0.004, -0.42, 0.1, z0 + 0.1, H * 0.8 - 0.04, C.red, '#d9ad3c');
+    // dakpaviljoen
+    const kt = kiosk(s, 0.06, -0.8, 0.3, -0.42, H + 0.045, 0.26, gold, gold ? K.mat.gold() : reed());
+    if (gold) { A.glow = [0.18, -0.61, kt - 0.12]; s.ell(0.18, -0.61, kt - 0.13, 0.04, 0.04, 0.05, pl('#ffd27a', true)); }
+    flag = pennant(s, -0.8, -0.82, H + 0.045, 0.5, C.blue, gold);
+  }
+  if (L >= 3) {
+    obelisk(s, -0.62, 0.8, 0.8, 0.035, true); obelisk(s, 0.34, 0.8, 0.8, 0.035, true);
+    for (const y of [0.22, 0.5]) { sphinx(s, -0.4, y, 1, 0, 0.55, true); sphinx(s, 0.1, y, -1, 0, 0.55, true); }
+    for (const x of [-0.36, 0.08]) K.brazier(s, x, 0.02);
+  }
+  A.flag = flag;
+  return A;
+}
+
+// Kathedraal (3x3, ontworpen op -1..1): een tempel zoals Karnak. Vooraan een grote pyloon met een poort, daarachter een
+// zuilenzaal (hypostyle) met een verhoogd middenschip en lichtspleten, achteraan het heiligdom. 1 kleiner, twee
+// vlaggenmasten, steenblokken van de bouw; 2 hoger, vier masten, twee obelisken, ramsfinxen, een heilig meer en palmen;
+// 3 goud op banden, kapitelen en obelisken, zittende kolossen bij de poort, meer sfinxen, vaandels en vuurschalen.
+function cathedral(s, st, L) {
+  const gold = L >= 3;
+  K.paving(s, -0.99, -0.99, 0.99, 0.99, '#d9c69a', 0.015);
+  const stoneM = sand('#dcc59a'); const pyM = sand('#e2cda2');
+  const z = 0.05;
+  s.box(-0.9, -0.98, 0, 0.9, 0.46, z, sand('#c8ad78'));
+  // heiligdom achteraan
+  const Hs = 0.5 + L * 0.04;
+  const sa = blk(s, -0.48, -0.96, 0.48, -0.44, z, z + Hs, stoneM, 0.025);
+  s.box(-0.5, -0.98, z + Hs, 0.5, -0.42, z + Hs + 0.045, stoneM);
+  paint(s, -0.48, -0.96, 0.48, -0.44, z + Hs - 0.03, gold);
+  hole(s, sa, '-y', -0.06, 0.06, z, z + 0.3, pl('#1e1a16'));
+  for (const y of [-0.85, -0.6]) { hole(s, sa, '+x', y, y + 0.05, z + Hs - 0.2, z + Hs - 0.1, pl(C.dark)); hole(s, sa, '-x', y, y + 0.05, z + Hs - 0.2, z + Hs - 0.1, pl(C.dark)); }
+  // zuilenzaal: schermmuren, zuilen rondom, een donkere binnenkant, het dak en het verhoogde middenschip
+  const Ha = 0.62 + L * 0.06; const Hn = Ha + 0.2 + L * 0.03;
+  const X = 0.86; const Y0 = -0.44; const Y1 = 0.44;
+  s.box(-X + 0.1, Y0 + 0.06, z, X - 0.1, Y1 - 0.02, Ha, pl('#3a2e22'));
+  for (const sx of [-1, 1]) s.box(sx > 0 ? X - 0.05 : -X, Y0 + 0.02, z, sx > 0 ? X : -X + 0.05, Y1, z + 0.26, stoneM);
+  s.box(-X, Y0, z, -0.48, Y0 + 0.05, z + 0.26, stoneM); s.box(0.48, Y0, z, X, Y0 + 0.05, z + 0.26, stoneM);
+  const capC = gold ? C.capG : C.cap;
+  for (let k = 0; k < 5; k++) { const y = Y0 + 0.08 + k * ((Y1 - Y0 - 0.16) / 4); for (const sx of [-1, 1]) papyrus(s, sx * (X - 0.02), y, z, Ha - z, 0.045, capC); }
+  for (const sx of [-1, 1]) papyrus(s, sx * 0.62, Y0 - 0.0, z, Ha - z, 0.045, capC);
+  s.box(-X - 0.04, Y0 - 0.04, Ha, X + 0.04, Y1, Ha + 0.06, stoneM);
+  paint(s, -X - 0.04, Y0 - 0.04, X + 0.04, Y1, Ha + 0.03, gold);
+  const n = blk(s, -0.32, Y0 + 0.02, 0.32, Y1 - 0.02, Ha + 0.06, Hn, stoneM, 0.015);
+  s.box(-0.34, Y0, Hn, 0.34, Y1, Hn + 0.045, stoneM);
+  paint(s, -0.32, Y0 + 0.02, 0.32, Y1 - 0.02, Hn - 0.02, gold);
+  for (let k = 0; k < 4; k++) { const y = Y0 + 0.1 + k * 0.2; hole(s, n, '+x', y, y + 0.1, Ha + 0.1, Hn - 0.06, pl(C.dark)); hole(s, n, '-x', y, y + 0.1, Ha + 0.1, Hn - 0.06, pl(C.dark)); }
+  // de grote pyloon met de poort
+  const PH = [0, 0.95, 1.15, 1.25][L];
+  pylon(s, -0.96, 0.42, -0.15, 0.76, 0, PH, gold, pyM);
+  pylon(s, 0.15, 0.42, 0.96, 0.76, 0, PH, gold, pyM);
+  const GH = PH * 0.68;
+  const gate = blk(s, -0.16, 0.46, 0.16, 0.72, 0, GH, pyM, 0);
+  s.box(-0.19, 0.44, GH, 0.19, 0.74, GH + 0.06, pyM);
+  paint(s, -0.16, 0.46, 0.16, 0.72, GH + 0.02, gold);
+  hole(s, gate, '+y', -0.08, 0.08, 0, GH * 0.72, doorM());
+  hole(s, gate, '-y', -0.08, 0.08, 0, GH * 0.72, doorM());
+  if (gold) s.box(-0.1, 0.72, GH * 0.72, 0.1, 0.735, GH * 0.72 + 0.04, K.mat.gold());
+  // vlaggenmasten in de nissen van de pyloon
+  const masts = L >= 2 ? [-0.78, -0.36, 0.36, 0.78] : [-0.5, 0.5];
+  masts.forEach((x, i) => pennant(s, x, 0.79, 0, PH + 0.4, i % 2 ? C.blue : C.red, gold));
+  if (L <= 1) { K.blocks(s, 0.62, -0.72, 6, '#e2cc96'); K.blocks(s, -0.72, -0.72, 4, '#e2cc96'); K.fig(s, 0.7, -0.5, { body: '#efe6d2', weapon: 'tool', tool: 'hammer' }, 'work', 1); }
+  if (L >= 2) {
+    obelisk(s, -0.38, 0.88, PH + 0.15, 0.05, gold); obelisk(s, 0.38, 0.88, PH + 0.15, 0.05, gold);
+    pool(s, -0.98, -0.98, -0.56, -0.56);
+    plant.palm(s, 0.72, -0.62, 0.72); plant.palm(s, 0.88, -0.86, 0.66);
+    for (const x of L >= 3 ? [-0.62, -0.86, 0.62, 0.86] : [-0.66, 0.66]) sphinx(s, x, 0.86, 0, 1, 0.55, gold, true);
+  }
+  if (L >= 3) {
+    for (const x of [-0.2, 0.2]) colossus(s, x, 0.86, 0.55, true);
+    K.wallBanner(s, 'y', 0.76 - 0.01, -0.62, 0.14, PH * 0.3, PH * 0.82, C.blue, '#d9ad3c');
+    K.wallBanner(s, 'y', 0.76 - 0.01, 0.48, 0.14, PH * 0.3, PH * 0.82, C.red, '#d9ad3c');
+    for (const [x, y] of [[-0.94, 0.0], [0.94, 0.0]]) K.brazier(s, x, y);
+  }
+  return { glow: [0, 0.74, GH * 0.45] };
+}
+
+export const EGYPT = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc, harbor, mill, academy, guild, lodge, court, cathedral };
