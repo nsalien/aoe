@@ -364,6 +364,9 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
 - **Geen `100vh` voor de hoogte van een venster**: in Safari op een iPhone is `100vh` de hoogte zonder adres- en werkbalk. Een vast
   (`position: fixed; inset: 0`) scherm is wél enkel het zichtbare stuk. Zo viel het venster (`.modal-card`, `.auth-card`) erbuiten.
   Gebruik `max-height: 100%` in een raster met `grid-template-rows: minmax(0, 1fr)` (zoals `.modal`), of `100dvh`.
+- **Bewaarde canvassen kunnen leeg raken** (gsm lang op de achtergrond, GPU vrijgemaakt): wie tekenwerk in een canvas bewaart
+  (cache, gebakken laag), meldt zich aan bij `canvasloss.js` (`onLost`: cache weggooien; voor een groot gebakken beeld ook
+  `addProbe` met een pixel die altijd gekleurd is). `tests/canvasloss.test.js` controleert dat. Zie §7 punt 142.
 - **Oude code in een open spel**: wie het spel lang open laat (tabblad op de pc, app op de gsm), draait de code van toen.
   `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
   als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
