@@ -13,6 +13,31 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 64,
+    at: '2026-12-19T12:40:00+01:00',
+    tag: 'Grafisch',
+    icon: 'move',
+    title: 'Elk mannetje kijkt waar het naartoe loopt',
+    intro: 'Soldaten, dorpelingen, ruiters, olifanten, rammen en zelfs de schapen en everzwijnen kijken nu in <b>8 richtingen</b>. '
+      + 'Vroeger liepen ze altijd schuin naar voren, naar links of naar rechts, ook als ze naar boven of opzij gingen.',
+    body: [
+      {
+        h: 'Wat zie je?', icon: 'people',
+        ul: [
+          'Wie naar boven loopt, zie je op de <b>rug</b>; wie naar je toe komt, van <b>voren</b>; wie opzij gaat, van <b>opzij</b>.',
+          'In een veldslag kijken soldaten naar hun <b>doelwit</b>: boogschutters mikken echt op wie ze beschieten, een ram staat met zijn kop naar de poort.',
+          'Het licht van de zon valt altijd van dezelfde kant als bij de gebouwen, en het schild blijft aan de juiste arm.',
+          'Paarden, olifanten, wagens en belegeringstuig hebben een schaduw die meedraait.',
+        ],
+      },
+      {
+        h: 'De eerste keer', icon: 'hourglass',
+        p: 'Je toestel maakt elke nieuwe richting één keer aan en bewaart ze daarna. Zolang een richting nog niet klaar is, '
+          + 'zie je even de oude versie; dat duurt hooguit een paar tellen.',
+      },
+    ],
+  },
+  {
     id: 63,
     at: '2026-12-19T11:57:00+01:00',
     tag: 'Gevechten',
