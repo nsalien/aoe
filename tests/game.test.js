@@ -1706,6 +1706,47 @@ test('Academie: onderzoek telt in een automatische slag', () => {
   assert.ok(walls({ ironbound: 1, pitch: 1 }).D > walls(null).D, 'pek en ijzerbeslag: de muur houdt beter');
 });
 
+test('Academie: elk onderzoek voor de strijd werkt in beide soorten slag en zegt wat het doet', () => {
+  const pct = (v) => `${Math.round(Math.abs(v) * 100)}%`;
+  for (const [id, T] of Object.entries(TECHS)) {
+    if (T.line === 'trade') { assert.ok(T.desc && !T.live, `${id}: handel zegt enkel wat het doet`); continue; }
+    assert.ok(T.live && T.autoTxt, `${id}: tekst voor de live en de automatische slag`);
+    const a = T.auto || {};
+    const nums = [...Object.values(a.atk || {}), ...Object.values(a.def || {}).flatMap((d) => Object.values(d)), ...Object.values(a.burn || {}),
+      ...(a.towers ? [a.towers] : []), ...(a.siegeWalls ? [a.siegeWalls] : [])];
+    for (const v of nums) assert.ok(T.autoTxt.includes(pct(v)), `${id}: ${pct(v)} staat in de tekst (${T.autoTxt})`);
+    assert.ok(nums.length || a.wall || a.rams || id === 'catapult', `${id}: doet iets in een automatische slag`);
+  }
+});
+
+test('Academie: in een automatische slag helpt het onderzoek aanvaller en verdediger', () => {
+  // flankrit (aanval) helpt nu ook de verdediger
+  const cav = [{ key: 'home', units: { knight: 40 } }];
+  const d0 = resolveBattle({ attUnits: { sword: 100 }, groups: cav });
+  const d1 = resolveBattle({ attUnits: { sword: 100 }, groups: cav, defTech: { flank: 1 } });
+  assert.ok(Math.abs(d1.D / d0.D - 1.1) < 1e-3, 'flankrit: verdedigende ruiterij 10% sterker');
+  // schildmuur (verdediging) helpt nu ook de aanvaller tegen schutters, en tegen de torens
+  const arch = [{ key: 'home', units: { archer: 60 } }];
+  const a0 = resolveBattle({ attUnits: { sword: 80 }, groups: arch, towerDef: 200 });
+  const a1 = resolveBattle({ attUnits: { sword: 80 }, groups: arch, towerDef: 200, attTech: { shieldwall: 1 } });
+  assert.ok(Math.abs(a1.A / a0.A - 1.3) < 1e-3, 'schildmuur: aanvallend voetvolk 30% sterker tegen enkel schutters');
+  assert.ok(a1.D < a0.D, 'schildmuur: de torens doen minder');
+  // hoefijzers: ook iets in de automatische slag
+  const h0 = resolveBattle({ attUnits: { knight: 50 }, groups: arch });
+  const h1 = resolveBattle({ attUnits: { knight: 50 }, groups: arch, attTech: { horseshoes: 1 } });
+  assert.ok(Math.abs(h1.A / h0.A - 1.05) < 1e-3);
+  // vuurpijlen maken torens enkel zwakker als er schutters meevechten; brandende projectielen enkel met geschut
+  const sw = (t) => resolveBattle({ attUnits: { sword: 80 }, groups: arch, towerDef: 200, attTech: t }).D;
+  assert.equal(sw({ firearrows: 1 }), sw(null), 'vuurpijlen zonder schutters: de torens blijven even sterk');
+  assert.equal(sw({ firestones: 1 }), sw(null), 'brandende projectielen zonder geschut: idem');
+  const ar = (t) => resolveBattle({ attUnits: { archer: 80 }, groups: arch, towerDef: 200, attTech: t }).D;
+  assert.ok(ar({ firearrows: 1 }) < ar(null));
+  // belegeringstuig krijgt geen onderzoek (zoals in de live slag)
+  const r0 = resolveBattle({ attUnits: { ram: 10 }, groups: arch });
+  const r1 = resolveBattle({ attUnits: { ram: 10 }, groups: arch, attTech: { warcry: 1 } });
+  assert.equal(r1.A, r0.A);
+});
+
 test('Academie: vuurpijlen, taxusboog, schildmuur, lansen en kokende pek in de live slag', () => {
   const mk = (techA, techD, att = { archer: 4 }, def = { sword: 4 }) => createBattle({
     kind: 'town', att, defGroups: [{ key: 'home', units: def }], town: siegeTown(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0, techA, techD,

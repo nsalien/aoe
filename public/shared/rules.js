@@ -628,10 +628,17 @@ export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merch
 
 // ---------- Academie: onderzoek ----------
 // Een raster van 4 soorten x 3 rijen. Rij r vraagt Academie niveau r (= tijdperk r + 2) en het onderzoek ervoor
-// in dezelfde soort. Geen ruwe kracht (dat doet de smidse): elk onderzoek verandert hoe je troepen vechten.
-// auto = wat het betekent in een automatisch uitgerekende slag (battle.js).
+// in dezelfde soort. Geen ruwe kracht (dat doet de smidse): elk onderzoek verandert hoe je troepen vechten. In een automatische
+// slag (waar niemand beweegt) wordt dat een beetje meer kracht voor die soort troepen, of voor je muur en torens.
+// Elk onderzoek voor de strijd werkt in beide soorten slag:
+// - live = wat het doet in een live slag (fieldbattle.js, TK()), autoTxt = wat het doet in een automatisch uitgerekende slag;
+//   beide staan bij het onderzoek in de Academie (ui.js). note = iets buiten de slag (hoefijzers op de wereldkaart).
+// - auto = de getallen voor de automatische slag (techMods in battle.js): atk = soort sterker tegen iedereen, def = soort sterker
+//   tegen één soort vijand, voor aanvaller en verdediger even veel; burn = torens van de vijand zwakker als je aanvalt met die
+//   troepen (rng = schutters, art = geschut); towers/wall/rams = torens, muur en poorten van de verdediger; siegeWalls = geschut
+//   breekt muren sneller af. Pas je een getal aan, pas dan ook autoTxt aan (een test controleert de percentages).
 // Belegering heeft 2 rijen: de katapult (belegwerkplaats) en daarna brandende projectielen.
-// Handel heeft 2 rijen: grotere karavanen (ship = extra deel bovenop MARKET.shipPerLevel, zie shipMax).
+// Handel heeft 2 rijen: grotere karavanen (ship = extra deel bovenop MARKET.shipPerLevel, zie shipMax); desc = wat het doet.
 export const TECH_LINES = {
   inf: { name: 'Voetvolk' }, rng: { name: 'Schutters' }, cav: { name: 'Ruiterij' }, town: { name: 'Stad' }, siege: { name: 'Belegering' },
   trade: { name: 'Handel' },
@@ -642,34 +649,49 @@ const T2 = { food: 2400, wood: 2000, gold: 3200 };
 const T3 = { food: 6000, wood: 5000, stone: 2000, gold: 8000 };
 export const TECHS = {
   shieldwall: { line: 'inf', row: 1, name: 'Schildmuur', cost: T1, time: 2 * 3600, auto: { def: { inf: { rng: 0.3 } } },
-    desc: 'Voetvolk in blok of linie sluit de schilden: 30% minder schade van pijlen en torens.' },
+    live: 'Voetvolk in blok of linie sluit de schilden: 30% minder schade van pijlen en torens.',
+    autoTxt: 'Voetvolk 30% sterker tegen schutters, als aanvaller en als verdediger. Valt je voetvolk aan, dan doen de torens ook minder (tot 30%).' },
   drill: { line: 'inf', row: 2, name: 'Krijgsdrill', cost: T2, time: 5 * 3600, auto: { def: { inf: { inf: 0.08, cav: 0.08 } } },
-    desc: 'Voetvolk staat sneller in formatie en verliest een kwart minder moed.' },
+    live: 'Voetvolk staat 20% sneller in formatie en verliest een kwart minder moed.',
+    autoTxt: 'Voetvolk 8% sterker tegen voetvolk en ruiterij, als aanvaller en als verdediger.' },
   warcry: { line: 'inf', row: 3, name: 'Strijdkreet', cost: T3, time: 10 * 3600, auto: { atk: { inf: 0.1 } },
-    desc: 'Een stormloop van je voetvolk kost de vijand moed.' },
-  firearrows: { line: 'rng', row: 1, name: 'Vuurpijlen', cost: { wood: 900, food: 600, gold: 800 }, time: 2 * 3600, auto: { atk: { rng: 0.05 }, towers: -0.25 },
-    desc: 'Brandende pijlen: 60% meer schade tegen rammen, torens, muren en poorten.' },
+    live: 'Elke stormloop van je voetvolk kost de vijand moed.',
+    autoTxt: 'Voetvolk 10% sterker, als aanvaller en als verdediger.' },
+  firearrows: { line: 'rng', row: 1, name: 'Vuurpijlen', cost: { wood: 900, food: 600, gold: 800 }, time: 2 * 3600, auto: { atk: { rng: 0.05 }, burn: { rng: 0.25 } },
+    live: 'Brandende pijlen: 60% meer schade tegen rammen, torens, muren en poorten.',
+    autoTxt: 'Schutters 5% sterker, als aanvaller en als verdediger. Val je aan met schutters, dan zijn de torens van de vijand 25% zwakker.' },
   yew: { line: 'rng', row: 2, name: 'Taxusboog', cost: T2, time: 5 * 3600, auto: { atk: { rng: 0.1 } },
-    desc: 'Schutters schieten een tegel verder.' },
+    live: 'Schutters schieten een tegel verder.',
+    autoTxt: 'Schutters 10% sterker, als aanvaller en als verdediger.' },
   volley: { line: 'rng', row: 3, name: 'Pijlenregen', cost: T3, time: 10 * 3600, auto: { atk: { rng: 0.15 } },
-    desc: 'Schutters schieten 15% sneller.' },
-  horseshoes: { line: 'cav', row: 1, name: 'Hoefijzers', cost: { food: 1000, wood: 300, gold: 900 }, time: 2 * 3600, auto: {},
-    desc: 'Ruiterij is 10% sneller: op de wereldkaart en in de slag.' },
+    live: 'Schutters schieten 15% sneller.',
+    autoTxt: 'Schutters 15% sterker, als aanvaller en als verdediger.' },
+  horseshoes: { line: 'cav', row: 1, name: 'Hoefijzers', cost: { food: 1000, wood: 300, gold: 900 }, time: 2 * 3600, auto: { atk: { cav: 0.05 } },
+    live: 'Ruiterij is 10% sneller in de slag.',
+    autoTxt: 'Ruiterij 5% sterker, als aanvaller en als verdediger.',
+    note: 'Op de wereldkaart rijdt ruiterij 10% sneller (een leger gaat zo snel als zijn traagste soldaat).' },
   lances: { line: 'cav', row: 2, name: 'Lansen', cost: T2, time: 5 * 3600, auto: { atk: { cav: 0.1 } },
-    desc: 'De stormloop van je ruiterij is 25% sterker.' },
+    live: 'De stormloop van je ruiterij is 25% sterker.',
+    autoTxt: 'Ruiterij 10% sterker, als aanvaller en als verdediger.' },
   flank: { line: 'cav', row: 3, name: 'Flankrit', cost: T3, time: 10 * 3600, auto: { atk: { cav: 0.1 } },
-    desc: 'Ruiterij die in de flank of de rug aanvalt, doet 50% meer extra schade.' },
+    live: 'Ruiterij die in de flank of de rug aanvalt, doet 50% meer extra schade: in de rug +75% in plaats van +50%, in de flank +30% in plaats van +20%.',
+    autoTxt: 'Ruiterij 10% sterker, als aanvaller en als verdediger.' },
   pitch: { line: 'town', row: 1, name: 'Kokende pek', cost: { food: 500, wood: 900, stone: 800, gold: 500 }, time: 2 * 3600, auto: { wall: 0.5 },
-    desc: 'Wie aan je poort staat, krijgt kokende pek over zich heen.' },
+    live: 'Wie aan je poort staat, krijgt om de 2 seconden kokende pek over zich heen (4 schade per soldaat).',
+    autoTxt: 'Als verdediger: je muur telt een half niveau hoger (als je een muur hebt).' },
   xbow: { line: 'town', row: 2, name: 'Torenkruisbogen', cost: { food: 1500, wood: 2500, stone: 3000, gold: 2500 }, time: 5 * 3600, auto: { towers: 0.2 },
-    desc: 'Wachttorens schieten een tegel verder en 20% harder.' },
+    live: 'Wachttorens schieten een tegel verder en 20% harder.',
+    autoTxt: 'Als verdediger: je wachttorens zijn 20% sterker.' },
   catapult: { line: 'siege', row: 1, name: 'Katapult', cost: { wood: 1400, stone: 700, gold: 900 }, time: 3 * 3600, auto: {},
-    desc: 'Je belegwerkplaats bouwt katapulten: ze schieten van op afstand muren, poorten en torens kapot.' },
+    live: 'Je belegwerkplaats bouwt katapulten: ze schieten van op afstand muren, poorten en torens kapot.',
+    autoTxt: 'Katapulten vechten mee en breken de muur af (een katapult telt als 2 rammen). Win je tegen een muur, dan verliezen ze minder dan de rest.' },
   firestones: { line: 'siege', row: 2, name: 'Brandende projectielen', cost: { food: 1200, wood: 3000, stone: 1500, gold: 2500 }, time: 5 * 3600,
-    auto: { towers: -0.15, siegeWalls: 0.5 },
-    desc: 'Katapulten slingeren brandende keien: 50% meer schade aan muren, poorten en torens, en de vlammen raken ook wie ernaast staat.' },
+    auto: { burn: { art: 0.15 }, siegeWalls: 0.5 },
+    live: 'Katapulten slingeren brandende keien: 50% meer schade aan muren, poorten en torens, en de vlammen raken ook wie ernaast staat.',
+    autoTxt: 'Als aanvaller met geschut: het breekt de muur 50% sneller af en de torens van de vijand zijn 15% zwakker.' },
   ironbound: { line: 'town', row: 3, name: 'IJzerbeslag', cost: { food: 3000, wood: 5000, stone: 8000, gold: 6000 }, time: 10 * 3600, auto: { rams: 0.67 },
-    desc: 'Poorten houden 50% langer stand tegen rammen en soldaten.' },
+    live: 'Poorten hebben 50% meer levens: ze houden langer stand tegen rammen en soldaten.',
+    autoTxt: 'Als verdediger: je muur houdt 50% langer stand tegen rammen, geschut en voetvolk.' },
   carts: { line: 'trade', row: 1, name: 'Grote karren', cost: { food: 600, wood: 1200, gold: 600 }, time: 2 * 3600, auto: {}, ship: 0.5,
     desc: 'Je karavanen rijden met grotere karren: 50% meer grondstoffen per karavaan.' },
   oxwagons: { line: 'trade', row: 2, name: 'Ossenwagens', cost: { food: 1800, wood: 3000, stone: 600, gold: 2000 }, time: 5 * 3600, auto: {}, ship: 0.5,
