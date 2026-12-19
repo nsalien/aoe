@@ -1184,6 +1184,9 @@ body.in-battle #toasts { top: 74px; }
 .tech.locked { opacity: 0.62; }
 .tech .btn { align-self: flex-start; }
 .tech .req { margin: 2px 0 0; }
+.tech .tfx { font-size: 11.5px; line-height: 1.35; }
+.tech .tfx-k { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: #5a3a1e; margin-right: 2px; }
+.tech .tfx-k svg { width: 12px; height: 12px; }
 .loybar { position: relative; display: inline-block; width: 110px; max-width: 100%; height: 12px; border-radius: 6px; background: #4a3a28; overflow: hidden; vertical-align: middle; border: 1px solid #2e2418; }
 .loybar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#f2c95a, #c9932e); }
 .loybar.low i { background: linear-gradient(#e8735e, #b2372a); }

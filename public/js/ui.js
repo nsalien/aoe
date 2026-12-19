@@ -884,13 +884,20 @@ const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', 
 const lineTechs = (line) => TECH_IDS.filter((id) => TECHS[id].line === line).sort((a, b) => TECHS[a].row - TECHS[b].row);
 // namen van de onderzoeken in rij 'row' (enkel de soorten die zo'n rij hebben)
 const rowNames = (row) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter(Boolean).map((id) => TECHS[id].name).join(', ');
+// wat een onderzoek doet: in een live slag en in een automatisch uitgerekende slag (en soms daarbuiten); handel: enkel desc
+const techFx = (T) => (T.live
+  ? `<div class="tfx"><span class="tfx-k">${icon('swords')} Live slag</span> ${T.live}</div>
+    <div class="tfx"><span class="tfx-k">${icon('scales')} Automatisch</span> ${T.autoTxt}</div>
+    ${T.note ? `<div class="tfx"><span class="tfx-k">${icon('map')} Wereldkaart</span> ${T.note}</div>` : ''}`
+  : `<div class="small">${T.desc}</div>`);
 
 function academyHtml(app, live, b) {
   const d = app.data;
   const L = b.level;
   let html = `<div class="card"><h3>${icon('book')} Onderzoek <span class="right">${Object.keys(live.tech || {}).length}/${Object.keys(TECHS).length}</span></h3>
     <p class="small muted" style="margin:0 0 8px">Eén onderzoek tegelijk. Elke rij vraagt een hoger niveau van de Academie; per soort werk je van links naar rechts.
-    Wat je onderzoekt, zie je aan je troepen (en aan de Academie).</p><div class="techgrid">`;
+    Wat je onderzoekt, zie je aan je troepen (en aan de Academie). Elk onderzoek voor de strijd werkt in een live slag én in een
+    automatisch uitgerekende slag: bij elk onderzoek staat wat het in beide doet.</p><div class="techgrid">`;
   for (const line of TECH_LINE_IDS) {
     const ids = lineTechs(line);
     html += `<div class="techline${ids.length < 3 ? ' short' : ''}"><div class="tl-head">${icon(LINE_ICON[line] || 'book')} ${TECH_LINES[line].name}</div>`;
@@ -902,7 +909,7 @@ function academyHtml(app, live, b) {
       const locked = !done && !busy && err && !/grondstoffen|loopt al/.test(err);
       html += `<div class="tech ${done ? 'done' : busy ? 'busy' : locked ? 'locked' : ''}">
         <div class="tn">${done ? icon('star') : ''}${T.name} <span class="muted small">rij ${row}</span></div>
-        <div class="small">${T.desc}</div>
+        ${techFx(T)}
         ${done ? '<div class="small ok">Onderzocht</div>' : busy ? `${bar(live.research.start, live.research.end)}<div class="small">klaar over ${timer(live.research.end)}</div>`
         : `${costHtml(T.cost, live.res)}<div class="small muted">${icon('clock')} ${fmtDuration(researchTime(id, d.world.speed))}</div>
           ${locked ? `<p class="req">${err}</p>` : `<button class="btn small primary" data-action="research" data-id="${id}" ${!app.canAct || err ? 'disabled' : ''}>Onderzoeken</button>`}`}
@@ -2645,7 +2652,7 @@ function buildingWiki() {
       een visser vangt ${FISH.rate} voedsel per uur, een boer ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.`,
     workshop: `Bouw <b>stormrammen</b> (slaan bressen in muren en poorten en beschadigen monumenten) en, na onderzoek in de Academie, <b>katapulten</b> die van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens schieten.`,
     academy: `Onderzoek in zes soorten (voetvolk, schutters, ruiterij, stad, belegering, handel): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer, en grotere karavanen (<b>${TECHS.carts.name}</b>, <b>${TECHS.oxwagons.name}</b>).
-      Elk niveau (in het IJzer, de Gilden en de Kroon) opent een nieuwe rij onderzoek.`,
+      Elk onderzoek voor de strijd werkt in een live slag én in een automatische slag (daar als wat extra kracht). Elk niveau (in het IJzer, de Gilden en de Kroon) opent een nieuwe rij onderzoek.`,
     guild: `Werkt vanzelf (je maakt er niets): +${pctW(B.guild.boost.food)} van alle grondstoffen per niveau.`,
     lodge: `${B.lodge.builders === 1 ? 'Eén bouwer' : `${B.lodge.builders} bouwers`} extra (je bouwt één ding meer tegelijk) en elk niveau bouwt ${pctW(B.lodge.buildSpeed)} sneller.`,
     monument: `Een wereldwonder: ${fmt(B.monument.score)} punten per niveau, en de trouw van je volk herstelt per niveau ${dec(B.monument.loyalty)} per uur sneller. Duur, maar wint seizoenen. Rammen kunnen het beschadigen.`,
@@ -2700,7 +2707,7 @@ export function helpHtml(w, peaceEnd) {
     <h3 id="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</h3>
     <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>
     ${buildingWikiHtml()}
-    <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen.
+    <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen. Elk onderzoek voor de strijd werkt in een live slag én in een automatische slag; in de Academie staat bij elk onderzoek wat het in beide doet.
     <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.</p>
     <h3>Edelmannen en vazallen</h3>
     <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur er <b>één per aanval</b> mee op een speler.

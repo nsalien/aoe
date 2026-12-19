@@ -19,14 +19,15 @@ export function composition(units) {
 // bonus van een eenheid tegen een tegenstander met deze samenstelling (0 = geen)
 const bonusVs = (u, comp) => (u.bonus && comp ? Object.keys(u.bonus).reduce((a, t) => a + u.bonus[t] * (comp[t] || 0), 0) : 0);
 
-// wat het onderzoek van de Academie betekent in een automatisch uitgerekende slag
+// wat het onderzoek van de Academie betekent in een automatisch uitgerekende slag (zie auto bij TECHS in rules.js)
 export function techMods(tech) {
-  const m = { atk: { inf: 0, cav: 0, rng: 0 }, def: { inf: {}, cav: {}, rng: {} }, towers: 0, wall: 0, rams: 1, siegeWalls: 0 };
+  const m = { atk: { inf: 0, cav: 0, rng: 0 }, def: { inf: {}, cav: {}, rng: {} }, towers: 0, burn: { rng: 0, art: 0 }, wall: 0, rams: 1, siegeWalls: 0 };
   for (const id of Object.keys(tech || {})) {
     const a = TECHS[id] && TECHS[id].auto;
     if (!a) continue;
     for (const t of Object.keys(a.atk || {})) m.atk[t] += a.atk[t];
     for (const t of Object.keys(a.def || {})) for (const v of Object.keys(a.def[t])) m.def[t][v] = (m.def[t][v] || 0) + a.def[t][v];
+    for (const t of Object.keys(a.burn || {})) m.burn[t] += a.burn[t];
     if (a.towers) m.towers += a.towers;
     if (a.wall) m.wall += a.wall;
     if (a.rams) m.rams *= a.rams;
@@ -35,6 +36,14 @@ export function techMods(tech) {
   return m;
 }
 
+// Het onderzoek geldt niet voor belegeringstuig, priesters en edelmannen (zoals in de live slag).
+const techFits = (u) => !u.siege && !u.support && !u.noble;
+// Hoeveel sterker het onderzoek een eenheid maakt, voor aanvaller en verdediger even veel: atk = tegen iedereen (flankrit:
+// ruiterij +10%), def = tegen één soort vijand (schildmuur: voetvolk +30% tegen schutters). Dat laatste weegt als aanvaller
+// mee naar de samenstelling van de verdediger (foe), als verdediger naar het aandeel van elke soort in de aanval (unitDefense).
+const techAtk = (u, tm) => (tm && techFits(u) ? tm.atk[u.type] || 0 : 0);
+const techVs = (u, tm, t) => (tm && techFits(u) ? (tm.def[u.type] || {})[t] || 0 : 0);
+
 export function attackPower(units, smithy = 0, foe = null, tech = null) {
   const byType = { inf: 0, cav: 0, rng: 0 };
   const tm = tech ? techMods(tech) : null;
@@ -42,7 +51,9 @@ export function attackPower(units, smithy = 0, foe = null, tech = null) {
   for (const k of Object.keys(units || {})) {
     const u = UNITS[k];
     if (!u || !u.atk) continue;
-    const a = u.atk * (units[k] || 0) * (1 + bonusVs(u, foe)) * (tm ? 1 + tm.atk[u.type] : 1);
+    let tk = 1 + techAtk(u, tm);
+    if (foe) for (const t of TYPES) tk += techVs(u, tm, t) * (foe[t] || 0);
+    const a = u.atk * (units[k] || 0) * (1 + bonusVs(u, foe)) * tk;
     byType[u.type] += a;
     if (u.fear) fear += u.fear * a;
     if (u.pierce) pierce += u.pierce * a;
@@ -60,9 +71,8 @@ export function unitDefense(units, shares, foe = null, tm = null) {
     const u = UNITS[k];
     if (!u || !u.def) continue;
     let per = 0;
-    const tb = tm ? tm.def[u.type] || {} : {};
-    for (const t of TYPES) per += shares[t] * u.def[t] * (1 + (tb[t] || 0));
-    per *= (u.defMult || 1) * (1 + bonusVs(u, foe) * 0.5);
+    for (const t of TYPES) per += shares[t] * u.def[t] * (1 + techVs(u, tm, t));
+    per *= (u.defMult || 1) * (1 + bonusVs(u, foe) * 0.5) * (1 + techAtk(u, tm));
     d += per * (units[k] || 0);
   }
   return d;
@@ -154,7 +164,12 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const shares = { inf: 1, cav: 0, rng: 0 };
   if (A0 > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
   if (wall > 0 && td.wall) wall += td.wall; // kokende pek
-  const tDef = towerDef * Math.max(0, 1 + td.towers + Math.min(0, ta.towers)); // torenkruisbogen / vuurpijlen
+  // torens: torenkruisbogen van de verdediger maken ze sterker; vuurpijlen (met schutters) en brandende projectielen (met
+  // geschut) van de aanvaller zwakker, en voetvolk met schildmuur heeft er minder last van (naar zijn aandeel in de aanval)
+  const has = (f) => Object.keys(fight).some((k) => (fight[k] || 0) > 0 && UNITS[k] && f(UNITS[k]));
+  const burn = (has((u) => u.type === 'rng' && !u.siege) ? ta.burn.rng : 0) + (has((u) => u.artillery) ? ta.burn.art : 0);
+  const shield = TYPES.reduce((a, t) => a + shares[t] * (ta.def[t].rng || 0), 0);
+  const tDef = towerDef * Math.max(0, 1 + td.towers - burn - shield);
   // wat het belegeringstuig niet opheft, maakt de verdediging sterker en de aanval zwakker (zonder rammen: veel)
   const wallEff = wallLeft(fight, wall, ta, td);
   const wallPen = wallPenalty(fight, wallEff);
