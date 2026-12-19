@@ -1,6 +1,6 @@
 // Procedurele wereldkaart. Volledig bepaald door de "seed", zodat de server
 // niets van het terrein hoeft op te slaan: de browser genereert dezelfde kaart.
-import { MAX_TEAMS } from './rules.js';
+import { MAX_TEAMS, CAMP } from './rules.js';
 
 export const T = { DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, FOREST: 4, HILL: 5, MOUNTAIN: 6 };
 export const T_NAMES = ['Diepe zee', 'Ondiep water', 'Strand', 'Grasland', 'Bos', 'Heuvels', 'Bergen'];
@@ -169,4 +169,37 @@ export function generateCamps(seed, size, terrain, extra) {
     added++;
   }
   return camps;
+}
+
+// Waar slaan nieuwe rovers hun tenten op (nadat een kamp verslagen werd)? Een willekeurige plek op land, niet te dicht bij
+// steden, andere kampen en de heuvelstad. Zwakke kampen (niveau 1-2) komen bij een van de zwakste steden (rovers zoeken
+// zwakke prooien: zo hebben nieuwe spelers altijd iets om te plunderen), sterke ver van de steden: hoe sterker, hoe dichter
+// bij het midden. Lukt dat niet, dan eender waar het mag. towns: [{ x, y, score }], camps/hills: [{ x, y }], rnd() in [0, 1).
+export function campSpot({ terrain, size, level, towns, camps, hills = [], rnd = Math.random }) {
+  const half = size / 2;
+  const free = (x, y) => x >= 2 && y >= 2 && x < size - 2 && y < size - 2 && isBuildable(terrain.tiles[y * size + x])
+    && !towns.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minTown)
+    && !camps.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minCamp)
+    && !hills.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minHill);
+  const nearest = (x, y) => towns.reduce((m, p) => Math.min(m, Math.hypot(p.x - x, p.y - y)), Infinity);
+  let zone;
+  if (CAMP.near[level] && towns.length) {
+    // de zwakste helft van de steden (minstens één)
+    const weak = [...towns].sort((a, b) => (a.score || 0) - (b.score || 0)).slice(0, Math.max(1, Math.ceil(towns.length / 2)));
+    const [lo, hi] = CAMP.near[level];
+    zone = (x, y) => weak.some((p) => { const d = Math.hypot(p.x - x, p.y - y); return d >= lo && d <= hi; });
+  } else {
+    const c = CAMP.center[level] ?? 1;
+    zone = (x, y) => nearest(x, y) >= CAMP.farTown && Math.hypot(x - half, y - half) <= c * half;
+  }
+  const inZone = []; const anywhere = [];
+  for (let y = 2; y < size - 2; y++) {
+    for (let x = 2; x < size - 2; x++) {
+      if (!free(x, y)) continue;
+      anywhere.push({ x, y });
+      if (zone(x, y)) inZone.push({ x, y });
+    }
+  }
+  const list = inZone.length ? inZone : anywhere;
+  return list.length ? list[Math.min(list.length - 1, Math.floor(rnd() * list.length))] : null;
 }
