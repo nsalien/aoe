@@ -72,7 +72,10 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   (voetvolk, schutters, ruiterij, stad) × 3 rijen. Geen ruwe kracht maar vaardigheden: schildmuur, krijgsdrill, strijdkreet,
   vuurpijlen, taxusboog, pijlenregen, hoefijzers, lansen, flankrit, kokende pek, torenkruisbogen, ijzerbeslag. Eén onderzoek
   tegelijk (`s.research`, klaar in `advance()`), voorgoed (`s.tech`). Werkt in de live slag (`st.tk`, `TK()` in
-  `fieldbattle.js`) en als kleine bonus in de automatische slag (`auto` → `techMods` in `battle.js`). Zichtbaar: `troops.js`
+  `fieldbattle.js`) en als kleine bonus in de automatische slag (`auto` → `techMods` in `battle.js`). Elk onderzoek voor de
+  strijd doet iets in **beide** soorten slag, en in de Academie staat bij elk wat (`live`, `autoTxt`, `note` in `TECHS`; een
+  test controleert dat de percentages in `autoTxt` kloppen met `auto`). Automatisch geldt een bonus voor aanvaller én
+  verdediger (sinds 19/12, zie §7 punt 143), niet voor belegeringstuig, priesters en edelmannen. Zichtbaar: `troops.js`
   (groot schild, gouden pluim, vuurpijlen, lange boog, kleed, lans, ...) en de Academie zelf (variant = afgewerkte soorten).
   Soort **Handel** (2 rijen, zie §7 punt 117): Grote karren en Ossenwagens, elk +50% per karavaan (`ship`, `shipMax` in `rules.js`).
 - **Edelman, trouw en vazallen** (gevraagd: "edelmannen zoals Tribal Wars, maar toegankelijk; ook bij andere spelers"):
@@ -1939,6 +1942,20 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Uit = dezelfde 3D-scènes als vroeger (vergeleken voor alle gebouwen × volken × niveaus), op één bugfix van de PR na:
       water in de vijvers van wereldwonderen ligt boven de stenen rand. Sprite-`VERSION` 21: alles wordt één keer opnieuw gerenderd.
     - Tests: `tests/civlook.test.js`; `tests/hill.test.js` verwacht nu v 3.
+143. **Onderzoek in live én automatische slag, en het voordeel van beide in de Academie** (gevraagd 19/12 met een screenshot
+    van Flankrit: "Hebben zaken als dit invloed op automatische veldslagen? Of is het nutteloos?" en daarna: "Ga voor alle upgrades
+    na of er zowel een upgrade is voor manuele aanval als automatisch. Vermeld ook telkens hun voordeel voor beide types van gevecht.").
+    - Nagekeken: elk onderzoek deed al iets in de live slag. Automatisch telden de aanvalsonderzoeken (strijdkreet, vuurpijlen,
+      taxusboog, pijlenregen, lansen, flankrit) enkel voor de aanvaller, schildmuur en krijgsdrill enkel voor de verdediger,
+      en hoefijzers niets (enkel sneller op de wereldkaart). Vuurpijlen/brandende projectielen maakten torens zwakker, ook
+      zonder schutters of geschut.
+    - Nu (`battle.js`): `techAtk`/`techVs` geven aanvaller en verdediger dezelfde bonus. Als aanvaller weegt een bonus 'tegen
+      een soort' (schildmuur, drill) mee naar de samenstelling van de verdediger; voetvolk met schildmuur heeft in de aanval ook
+      minder last van torens (naar zijn aandeel). Hoefijzers: ruiterij +5%. Torens zwakker (`burn`): vuurpijlen enkel met
+      schutters, brandende projectielen enkel met geschut. Belegeringstuig, priesters en edelmannen krijgen geen onderzoek.
+      Kokende pek, torenkruisbogen en ijzerbeslag bleven zoals ze waren (enkel als verdediger, in beide soorten slag).
+    - Academie (`ui.js`, `techFx`): per onderzoek "Live slag", "Automatisch" en bij hoefijzers "Wereldkaart"; handel enkel `desc`.
+    - Tests: `tests/game.test.js` (elk onderzoek heeft beide teksten en de percentages kloppen; aanvaller en verdediger).
 
 ## 8. Bekende beperkingen en ideeën
 
