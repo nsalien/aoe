@@ -4,7 +4,7 @@
 import { groundTexture } from './nature.js';
 import * as S3 from './sprite3d.js';
 import { onLost } from './canvasloss.js';
-import { ram3d, catapult3d, bombard3d } from './figures.js';
+import { ram3d, catapult3d, bombard3d, sideOf } from './figures.js';
 
 // een 3D-model van een stuk aankleding (propmodels.js) tekenen met zijn voet op (x, y); false = nog niet klaar
 export function prop3d(ctx, kind, v, x, y, s = 1) {
@@ -1628,10 +1628,13 @@ const TC_CIV = { egypt: tcEgypt, greek: tcGreek, yamato: tcYamato, babylon: tcBa
 
 // ---------- mensen, dieren en machines (in schermruimte) ----------
 
-// o = { team, walking, phase, attack }: eerst het 3D-model (figures.js ram3d), anders deze tekening
+// getekende versie gespiegeld als de figuur naar links kijkt (o.face, zie figures.js)
+const flipOf = (o) => (o && o.face != null && sideOf(o.face) < 0 ? -1 : 1);
+
+// o = { team, walking, phase, attack, face }: eerst het 3D-model (figures.js ram3d), anders deze tekening
 export function ram(ctx, x, y, s = 1, o = null) {
   if (o && ram3d(ctx, x, y, s, o)) return true;
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.save(); ctx.translate(x, y); ctx.scale(flipOf(o) * s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
   // wielen achteraan
   for (const wx of [-7, 6]) { ctx.fillStyle = '#3a2716'; ctx.beginPath(); ctx.arc(wx + 1.5, -3.2, 3, 0, Math.PI * 2); ctx.fill(); }
@@ -1669,7 +1672,7 @@ export { person, horseman } from './figures.js';
 export function catapult(ctx, x, y, s = 1, o = {}) {
   if (o && !o.thumb && catapult3d(ctx, x, y, s, o)) return true;
   const team = (o && o.team) || '#c0392b';
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.save(); ctx.translate(x, y); ctx.scale(flipOf(o) * s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
   // onderstel
   ctx.fillStyle = '#6b4826'; ctx.fillRect(-12, -7.5, 24, 3.6);
@@ -1699,7 +1702,7 @@ export function catapult(ctx, x, y, s = 1, o = {}) {
 export function bombard(ctx, x, y, s = 1, o = {}) {
   if (o && !o.thumb && bombard3d(ctx, x, y, s, o)) return true;
   const team = (o && o.team) || '#c0392b';
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.save(); ctx.translate(x, y); ctx.scale(flipOf(o) * s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
   // bed met een staart op de grond
   ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-13, -1.6); ctx.lineTo(8, -7.8); ctx.stroke();

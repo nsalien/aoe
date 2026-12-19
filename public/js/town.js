@@ -1216,7 +1216,7 @@ export class TownView {
         else { w.phase = 'out'; w.wait = 600 + Math.random() * 1200; }
       } else {
         w.gx += (dx / d) * sp; w.gy += (dy / d) * sp;
-        w.dir = dx - dy >= 0 ? 1 : -1;
+        w.face = FIG.octant(dx, dy, w.face);
       }
     }
   }
@@ -1230,7 +1230,7 @@ export class TownView {
       }
       const dx = s.tx - s.gx; const dy = s.ty - s.gy; const d = Math.hypot(dx, dy);
       const sp = 0.00025 * dt;
-      if (d <= sp) { s.tx = null; s.wait = 2500 + Math.random() * 6000; } else { s.gx += (dx / d) * sp; s.gy += (dy / d) * sp; s.dir = dx - dy >= 0 ? 1 : -1; }
+      if (d <= sp) { s.tx = null; s.wait = 2500 + Math.random() * 6000; } else { s.gx += (dx / d) * sp; s.gy += (dy / d) * sp; s.face = FIG.octant(dx, dy, s.face); }
     }
     for (const d of this.ducks) d.a += d.sp * dt * d.dir;
   }
@@ -1302,21 +1302,23 @@ export class TownView {
   drawSoldier(ctx, s, x, y, t) {
     const team = this.team;
     const bob = s.walking ? 0 : Math.sin(t * 0.004 + s.gx * 3 + s.gy * 5) * 0.3;
-    const o = { s: 1.05, team, phase: t * 0.012, walking: !!s.walking, attack: s.attack };
+    // s.face = richting (0..7, zie figures.js octant); zonder: zoals vroeger (de oproeper spiegelt zelf)
+    const face = s.face;
+    const o = { s: 1.05, team, phase: t * 0.012, walking: !!s.walking, attack: s.attack, face };
     const sl = this.sel;
     if (sl && !s.walking && ((sl.type === 'soldier' && sl.kind === s.kind && Math.abs(sl.gx - s.gx) < 0.01 && Math.abs(sl.gy - s.gy) < 0.01)
       || ((sl.type === 'soldiers' || sl.type === 'kind') && sl.kind === s.kind) || sl.type === 'army')) {
       ctx.strokeStyle = 'rgba(255,225,90,0.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y, 9, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    if (s.kind === 'stonethrower') { A.stoneThrower(ctx, x, y, 0.8, t); return; }
+    if (s.kind === 'stonethrower') { facing(ctx, x, face == null ? 1 : FIG.sideOf(face), () => A.stoneThrower(ctx, x, y, 0.8, t)); return; }
     if (FIG.uniqueUnit(ctx, s.kind, x, y + bob, o)) return;
-    if (s.kind === 'ram') { A.ram(ctx, x, y, 0.9, { team, walking: o.walking, phase: o.phase, attack: o.attack }); return; }
-    if (s.kind === 'catapult') { A.catapult(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, fire: !!(this.state.tech || {}).firestones }); return; }
-    if (s.kind === 'bombard') { A.bombard(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack }); return; }
+    if (s.kind === 'ram') { A.ram(ctx, x, y, 0.9, { team, walking: o.walking, phase: o.phase, attack: o.attack, face }); return; }
+    if (s.kind === 'catapult') { A.catapult(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, face, fire: !!(this.state.tech || {}).firestones }); return; }
+    if (s.kind === 'bombard') { A.bombard(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, face }); return; }
     // uitrusting volgens de smidse en het onderzoek van de Academie
     const look = soldierOpts(s.kind, this.troopLook(), this.state.civ);
-    if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: o.walking, phase: o.phase, attack: o.attack });
+    if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: o.walking, phase: o.phase, attack: o.attack, face });
     else if (look) A.person(ctx, x, y + bob, { ...o, ...look });
     else A.person(ctx, x, y, o);
   }
@@ -1332,19 +1334,19 @@ export class TownView {
     const walk = Math.max(1, (D - BONUS.gatherMs) / 2);
     const el = Math.max(0, now - hv.start);
     const lerp = (a, b, f) => ({ gx: a.gx + (b.gx - a.gx) * f, gy: a.gy + (b.gy - a.gy) * f });
-    const dirOf = (a, b) => ((b.gx - a.gx) - (b.gy - a.gy) >= 0 ? 1 : -1);
-    if (el < walk) return { ...lerp(from, at, el / walk), phase: 'out', node, dir: dirOf(from, at) };
-    if (el < walk + BONUS.gatherMs) return { ...at, phase: 'work', node, dir: 1 };
-    return { ...lerp(at, door, Math.min(1, (el - walk - BONUS.gatherMs) / walk)), phase: 'back', node, dir: dirOf(at, door) };
+    const dirOf = (a, b) => FIG.octant(b.gx - a.gx, b.gy - a.gy);
+    if (el < walk) return { ...lerp(from, at, el / walk), phase: 'out', node, face: dirOf(from, at) };
+    if (el < walk + BONUS.gatherMs) return { ...at, phase: 'work', node, face: dirOf(from, at) };
+    return { ...lerp(at, door, Math.min(1, (el - walk - BONUS.gatherMs) / walk)), phase: 'back', node, face: dirOf(at, door) };
   }
 
   drawHarvester(ctx, hv, pos, t, emit) {
     const p = toWorld(pos.gx, pos.gy);
     const work = pos.phase === 'work';
-    facing(ctx, p.x, pos.dir, () => A.person(ctx, p.x, p.y, {
+    A.person(ctx, p.x, p.y, {
       s: 0.95, walking: !work, working: work, phase: work ? t * 0.009 : t * 0.012, body: '#8b6a43', hat: '#d8ae52', civ: this.state.civ,
-      weapon: pos.phase === 'back' ? null : 'tool', tool: TOOL[pos.node.res], carry: pos.phase === 'back' ? pos.node.res : null,
-    }));
+      weapon: pos.phase === 'back' ? null : 'tool', tool: TOOL[pos.node.res], carry: pos.phase === 'back' ? pos.node.res : null, face: pos.face,
+    });
     if (work && emit) {
       const n = toWorld(pos.node.gx, pos.node.gy);
       if (pos.node.kind === 'stone' || pos.node.kind === 'gold') this.particles.sparks(n.x + 6, n.y - 8, 3);
@@ -1414,7 +1416,7 @@ export class TownView {
     const p = toWorld(s.gx, s.gy);
     const moving = !this.calm && s.tx !== null && s.wait <= 0;
     const graze = !this.calm && !moving && Math.sin(t * 0.002 + s.ph) > 0.2;
-    facing(ctx, p.x, s.dir || 1, () => FIG.sheep(ctx, p.x, p.y, { walking: moving, graze, phase: t * 0.012 + s.ph, black: s.black }));
+    FIG.sheep(ctx, p.x, p.y, { walking: moving, graze, phase: t * 0.012 + s.ph, black: s.black, face: s.face || 0 });
   }
 
   // ---------- muur ----------
@@ -2913,8 +2915,10 @@ export class TownView {
     const p = toWorld(bp.x, bp.y);
     const { tau, moving } = this.boarWalk(b);
     const vx = Math.cos(tau * 0.00035 + b.id * 1.7) * 0.55 * 0.00035; const vy = -Math.sin(tau * 0.00028 + b.id) * 0.4 * 0.00028;
-    const dir = vx - vy >= 0 ? 1 : -1;
-    facing(ctx, p.x, dir, () => FIG.boar(ctx, p.x, p.y, { s: 1.15, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0021 + b.id }));
+    if (!this.boarFace) this.boarFace = new Map();
+    const face = moving ? FIG.octant(vx, vy, this.boarFace.get(b.id)) : this.boarFace.get(b.id) ?? FIG.octant(vx, vy);
+    this.boarFace.set(b.id, face);
+    FIG.boar(ctx, p.x, p.y, { s: 1.15, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0021 + b.id, face });
   }
 
   drawDeposit(ctx, d, t) {
@@ -2991,8 +2995,8 @@ export class TownView {
         [12, 18, 1], [-22, -12, 2], [44, 6, 4], [-48, 10, 3], [0, 4, 5], [20, -4, 0]];
       for (let i = 0; i < n; i++) {
         const [dx, dy, ph] = spots[i];
-        const dir = dx < 0 ? 1 : -1;
-        facing(ctx, p.x + dx, dir, () => A.person(ctx, p.x + dx, p.y + dy + Math.sin(t * 0.004 + ph) * 0.4, { s: 1.05, body: ph % 2 ? '#4f3a2a' : '#5b4636', weapon: ph === 2 || ph === 5 ? 'spear' : 'sword', barb: true, skin: 1 + (ph % 3) }));
+        // kijken naar het midden van het kamp
+        A.person(ctx, p.x + dx, p.y + dy + Math.sin(t * 0.004 + ph) * 0.4, { s: 1.05, body: ph % 2 ? '#4f3a2a' : '#5b4636', weapon: ph === 2 || ph === 5 ? 'spear' : 'sword', barb: true, skin: 1 + (ph % 3), face: FIG.octantScreen(-dx, -dy) });
       }
     }
     if (b3 && f3) ctx.drawImage(f3.cv, -f3.ax, -f3.ay, f3.w, f3.h);
@@ -3075,14 +3079,15 @@ export class TownView {
 
   drawFighter(ctx, u, sc, t, now) {
     const p = toWorld(u.x, u.y);
-    const dir = u.ux - u.uy >= 0 ? 1 : -1;
+    const face = FIG.octant(u.ux, u.uy); // (ux, uy) = richting naar de vijand, in tegels
+    const dir = FIG.sideOf(face);
     const dead = u.died != null && u.died <= now;
     if (dead) {
       // gesneuveld: valt om en vervaagt
       const age = Math.min(1, (now - u.died) / 4500);
       ctx.save(); ctx.globalAlpha = 1 - age * 0.85;
       ctx.translate(p.x, p.y); ctx.rotate(-dir * Math.min(1.45, (now - u.died) / 250));
-      this.drawFightFigure(ctx, u, 0, 0, t, false, dir);
+      this.drawFightFigure(ctx, u, 0, 0, t, false, face);
       ctx.restore();
       return;
     }
@@ -3092,7 +3097,7 @@ export class TownView {
     // aanvalsbeweging: fase tussen twee slagen (0 = de slag of het schot), daarvoor in de aanslag
     const R = (UNITS[u.k] && UNITS[u.k].rate) || 1500;
     const atk = !u.charging && FIG.hasAttackAnim(u.k) ? (ls != null && now - ls < R ? (now - ls) / R : FIG.attackReady(u.k)) : null;
-    this.drawFightFigure(ctx, u, q.x, q.y, t, (swing > 0 && atk == null) || u.charging, dir, ls != null ? (now - ls) / 340 : t * 0.004, atk);
+    this.drawFightFigure(ctx, u, q.x, q.y, t, (swing > 0 && atk == null) || u.charging, face, ls != null ? (now - ls) / 340 : t * 0.004, atk);
     // levensbalk (pas na de eerste treffer, anders wordt het te druk)
     if (u.hp >= u.max) return;
     const tall = u.k === 'elephant' ? 50 : UNITS[u.k] && UNITS[u.k].type === 'cav' ? 38 : u.k === 'boar' ? 22 : 30;
@@ -3124,13 +3129,12 @@ export class TownView {
     }
   }
 
-  drawFightFigure(ctx, u, x, y, t, swinging, dir, sp = 0, atk = null) {
-    facing(ctx, x, dir, () => {
-      if (u.k === 'barbarian') A.person(ctx, x, y, { s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3), walking: swinging, phase: sp * Math.PI, attack: atk });
-      else if (u.k === 'boar') FIG.boar(ctx, x, y, { s: 1.15, walking: swinging, phase: sp * 6, attack: atk });
-      else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk, civ: this.state.civ });
-      else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, walking: swinging, attack: atk }, x, y, t);
-    });
+  // face = richting (0..7, zie figures.js octant)
+  drawFightFigure(ctx, u, x, y, t, swinging, face, sp = 0, atk = null) {
+    if (u.k === 'barbarian') A.person(ctx, x, y, { s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3), walking: swinging, phase: sp * Math.PI, attack: atk, face });
+    else if (u.k === 'boar') FIG.boar(ctx, x, y, { s: 1.15, walking: swinging, phase: sp * 6, attack: atk, face });
+    else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk, civ: this.state.civ, face });
+    else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, walking: swinging, attack: atk, face }, x, y, t);
   }
 
   // barbaren op weg naar je stad: eerst verzamelen ze voor hun kamp, de laatste anderhalve minuut trekken ze naar je stad
@@ -3144,7 +3148,7 @@ export class TownView {
     const ws = raid.at - walk;
     const f = now < ws ? 0.12 : 0.12 + (0.88 * (now - ws)) / walk;
     const d = tcDoor(); const c = this.terr.camp;
-    return { x: c.x + (d.gx - c.x) * f, y: c.y + (d.gy - c.y) * f, n: raid.n, walking: now >= ws, dir: d.gx - d.gy - (c.x - c.y) >= 0 ? 1 : -1 };
+    return { x: c.x + (d.gx - c.x) * f, y: c.y + (d.gy - c.y) * f, n: raid.n, walking: now >= ws, face: FIG.octant(d.gx - c.x, d.gy - c.y) };
   }
 
   drawRaid(ctx, raid, t) {
@@ -3153,7 +3157,7 @@ export class TownView {
     const offs = [[0, 0], [0.35, -0.1], [-0.1, 0.35], [0.4, 0.3], [-0.35, 0.05], [0.1, -0.4], [0.5, -0.4], [-0.4, 0.4]];
     for (let i = n - 1; i >= 0; i--) {
       const q = toWorld(offs[i][0], offs[i][1]);
-      facing(ctx, p.x + q.x, raid.dir, () => A.person(ctx, p.x + q.x, p.y + q.y, { s: 1, walking: raid.walking, phase: t * 0.014 + i, body: '#5b4636', weapon: i % 2 ? 'sword' : 'spear', barb: true, skin: 1 + (i % 3) }));
+      A.person(ctx, p.x + q.x, p.y + q.y, { s: 1, walking: raid.walking, phase: t * 0.014 + i, body: '#5b4636', weapon: i % 2 ? 'sword' : 'spear', barb: true, skin: 1 + (i % 3), face: raid.face });
     }
     A.flag(ctx, p.x + 4, p.y - 2, 28, '#7a1b12', t, 0.9);
   }
@@ -3191,14 +3195,15 @@ export class TownView {
     const figs = kinds.slice(0, 7);
     const offs = [[0, 0], [0.34, -0.06], [-0.06, 0.34], [0.36, 0.3], [-0.32, 0.04], [0.04, -0.34], [0.38, -0.4]];
     const working = !!g.work;
+    // richting (8 richtingen): die van het stuk dat de groep nu loopt; stilstaand blijft ze zo kijken
     if (!this.groupDir) this.groupDir = new Map();
-    if (moving) this.groupDir.set(g.id, (g.x1 - g.x0) - (g.y1 - g.y0) >= 0 ? 1 : -1);
-    const dir = this.groupDir.get(g.id) || 1;
+    if (moving) this.groupDir.set(g.id, FIG.octant(g.x1 - g.x0, g.y1 - g.y0, this.groupDir.get(g.id)));
+    const face = this.groupDir.get(g.id) || 0;
     const order = figs.map((k, i) => ({ k, o: offs[i] })).sort((a, b) => a.o[0] + a.o[1] - (b.o[0] + b.o[1]));
     for (const { k, o } of order) {
       const q = toWorld(o[0], o[1]);
       const fx = p.x + q.x;
-      facing(ctx, fx, dir, () => this.drawFigure(ctx, k, fx, p.y + q.y, t, moving, working, this.groupTool(g)));
+      this.drawFigure(ctx, k, fx, p.y + q.y, t, moving, working, this.groupTool(g), face);
     }
     if (part) {
       // gouden pijltje boven de gekozen troep
@@ -3244,12 +3249,12 @@ export class TownView {
     return 'axe';
   }
 
-  drawFigure(ctx, kind, x, y, t, moving, working, toolKind) {
+  drawFigure(ctx, kind, x, y, t, moving, working, toolKind, face = 0) {
     if (kind === 'villager') {
-      A.person(ctx, x, y, { s: 0.95, walking: moving, working: working && !moving, phase: working && !moving ? t * 0.009 + x : t * 0.012, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: toolKind, civ: this.state.civ });
+      A.person(ctx, x, y, { s: 0.95, walking: moving, working: working && !moving, phase: working && !moving ? t * 0.009 + x : t * 0.012, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: toolKind, civ: this.state.civ, face });
       return;
     }
-    this.drawSoldier(ctx, { kind, gx: x * 0.01, gy: y * 0.01, walking: moving }, x, y, t);
+    this.drawSoldier(ctx, { kind, gx: x * 0.01, gy: y * 0.01, walking: moving, face }, x, y, t);
   }
 
   // gouden ring waar je ingedrukt hield (hele leger gekozen)
@@ -3876,11 +3881,11 @@ export class TownView {
     const walking = !!w.target && w.wait <= 0;
     const working = w.phase === 'work' && w.wait > 0 && w.job !== 'idle';
     const idle = w.job === 'idle';
-    facing(ctx, p.x, w.dir || 1, () => A.person(ctx, p.x, p.y, {
+    A.person(ctx, p.x, p.y, {
       s: 0.9, walking, working, phase: working ? w.t * 0.009 + w.gx : w.t * 0.012, skin: w.skin, civ: this.state.civ,
       body: idle ? '#a08560' : ['#8b6a43', '#7a5a3a', '#6f7f4a', '#8a5a4a'][w.skin % 4], hat: idle ? null : '#d8ae52',
-      weapon: idle || w.phase === 'back' ? null : 'tool', tool: TOOL[w.job], carry: w.phase === 'back' && !idle ? w.job : null,
-    }));
+      weapon: idle || w.phase === 'back' ? null : 'tool', tool: TOOL[w.job], carry: w.phase === 'back' && !idle ? w.job : null, face: w.face || 0,
+    });
   }
 
   // schermvak (wereldpixels) van het getekende gebouw
@@ -3938,7 +3943,7 @@ export class TownView {
       const p = job ? Math.min(1, Math.max(0, (now - job.start) / (job.end - job.start))) : 0;
       A.scaffold(ctx, c.x, c.y, size, p);
       if (!this.calm) {
-        facing(ctx, c.x + 14, -1, () => A.person(ctx, c.x + 14, c.y + 6, { s: 0.9, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer', working: true, phase: t * 0.01, civ: this.state.civ }));
+        A.person(ctx, c.x + 14, c.y + 6, { s: 0.9, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer', working: true, phase: t * 0.01, civ: this.state.civ, face: FIG.octantScreen(-14, -6) });
         if (emit) { this.particles.dust(c.x, c.y + 4, 2); if (Math.random() < 0.5) this.particles.sparks(c.x + 18, c.y - 6, 3); }
       }
     } else {
