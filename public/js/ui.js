@@ -1505,6 +1505,23 @@ export function maxTrain(live, unit, away) {
 // is de bevolking te vol voor nog één van deze eenheid?
 const popFull = (app, live, u) => homePop(live) + (app.data.awayPop || 0) + u.pop > popCap(live);
 
+// De cijfers van een soldaat, elk met een woord erbij (een tooltip zie je niet op een gsm).
+// Verdediging krijgt een eigen regel: één getal per soort vijand.
+function unitStatsHtml(u) {
+  const st = (ic, label, val, tip) => `<span class="us" title="${tip}">${icon(ic)} ${label} <b>${val}</b></span>`;
+  const df = (label, val) => `<span class="us">${label} <b>${val}</b></span>`;
+  return `<div class="stats">
+    ${st('heart', 'Leven', u.hp, 'Levenspunten: zoveel schade kan hij hebben voor hij valt')}
+    ${st('swords', 'Aanval', u.atk, 'Hoe hard hij toeslaat')}
+    ${st('horse', 'Snelheid', u.speed, 'Vakjes per uur op de wereldkaart: hoe hoger, hoe sneller')}
+    ${st('cart', 'Draagt', u.carry, 'Zoveel grondstoffen draagt hij na een gewonnen aanval mee naar huis')}
+    ${u.pop > 1 ? st('people', 'Bevolking', u.pop, 'Zoveel plaatsen van je bevolking neemt hij in') : ''}
+    <div class="us-def" title="Hoe goed hij zich verweert tegen elk soort vijand: hoe hoger, hoe minder verlies">
+      <span class="us">${icon('shield')} Verdediging tegen:</span>
+      <span class="us-vs">${df('voetvolk', u.def.inf)}<i>·</i>${df('ruiters', u.def.cav)}<i>·</i>${df('schutters', u.def.rng)}</span></div>
+  </div>`;
+}
+
 function trainHtml(app, live, b, units, title = null, cls = '') {
   const d = app.data;
   const canAct = app.canAct;
@@ -1518,7 +1535,7 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
     const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed);
     html += `<div class="urow"><img src="${unitThumb(k, d.team.color)}" alt="">
       <div><div class="nm">${u.name}${u.unique ? ` <span class="elite-tag">${icon('star')} elite</span>` : ''}</div>
-      ${u.atk !== undefined && ARMY_UNITS.includes(k) ? `<div class="stats"><span title="Levenspunten">${icon('heart')} ${u.hp}</span><span title="Aanval">${icon('swords')} ${u.atk}</span><span title="Verdediging tegen voetvolk / ruiters / schutters">${icon('shield')} ${u.def.inf}/${u.def.cav}/${u.def.rng}</span><span title="Snelheid (tegels per uur)">${icon('horse')} ${u.speed}</span><span title="Draagvermogen">${icon('cart')} ${u.carry}</span>${u.pop > 1 ? `<span title="Bevolking">${icon('people')} ${u.pop}</span>` : ''}</div>` : ''}
+      ${u.atk !== undefined && ARMY_UNITS.includes(k) ? unitStatsHtml(u) : ''}
       ${u.desc ? `<div class="small muted">${u.desc}</div>` : ''}
       <div class="row small" style="margin-top:3px">${costHtml(u.cost, live.res)}<span class="muted">${icon('clock')} ${fmtDuration(t * 1000)}</span></div>
       ${locked ? `<p class="req">${err}</p>` : `<div class="trainrow">

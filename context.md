@@ -1972,6 +1972,12 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
     - Keuze van Claude: 8 echte richtingen i.p.v. 5 + spiegelen (mooier licht); ook stilstaand en bij aanvallen in hun richting.
     - Nieuwsartikel nr. 64. Tests: `tests/facing.test.js` (hoek 0 = oud beeld, kwartslag = zelfde silhouet als `rotateScene`,
       alle figuren in 8 richtingen, `octant`). Nagekeken in de oefenslag (pc en gsm rechtop) en in de stad.
+145. **Cijfers van troepen met woorden erbij** (gevraagd 19/12 met een screenshot van "♥ 80 ⚔ 30 🛡 48/58/30 🐴 8 🛒 40":
+    "Niemand kan hieruit begrijpen wat het betekent"). De uitleg zat enkel in een tooltip, en die zie je niet op een gsm.
+    - `unitStatsHtml(u)` in `ui.js` (trainkaart van kazerne, stal, werkplaats, kasteel): rooster van 2 kolommen met
+      "Leven / Aanval / Snelheid / Draagt (/ Bevolking)" + getal, daaronder "Verdediging tegen:" met
+      "voetvolk 48 · ruiters 58 · schutters 30". Tooltips op pc leggen elk cijfer nog iets verder uit.
+    - Nagekeken op pc, gsm rechtop en liggend (het paneel is overal ±250 px breed: alles past zonder rommelig af te breken).
 
 ## 8. Bekende beperkingen en ideeën
 
