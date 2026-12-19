@@ -1956,6 +1956,22 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       Kokende pek, torenkruisbogen en ijzerbeslag bleven zoals ze waren (enkel als verdediger, in beide soorten slag).
     - Academie (`ui.js`, `techFx`): per onderzoek "Live slag", "Automatisch" en bij hoefijzers "Wereldkaart"; handel enkel `desc`.
     - Tests: `tests/game.test.js` (elk onderzoek heeft beide teksten en de percentages kloppen; aanvaller en verdediger).
+144. **Figuren in 8 richtingen** (gevraagd 19/12: "Is het veel werk om alle characters mooi te laten stappen? Nu bewegen de benen en
+    het mannetje diagonaal, maar ik wil dat het mannetje mee wandelt welke direction er ook gegaan wordt. Nu kent deze maar 2
+    richtingen. Indien niet, go"). Vroeger één 3D-beeld (naar rechtsonder) en gespiegeld naar linksonder.
+    - Renderer: `yawScene(scene, hoek)` met een draaiing per vorm (`p.yaw`), de straal draait in `hitPrim` naar de eigen ruimte van
+      de vorm; materialen rekenen in die ruimte (`shade`, `p.lbb`). Werkt voor elke vorm (ook `hcyl`, geschaalde `rcone`, `zmin`).
+      Niet-gedraaide beelden zijn byte voor byte gelijk aan vroeger (nagekeken voor figuren en gebouwen), dus geen nieuwe `VERSION`.
+    - Elke figuur (mensen, elite, ruiters, kameel, strijdwagen, olifant, ram, katapult, bombarde, schaap, zwijn) neemt `o.face`;
+      volledige 8 eigen beelden (geen spiegeling): het zonlicht klopt en het schild blijft links. Kost: per richting 8 loopbeelden
+      extra (±20-50 ms per beeld in een werker), enkel voor wat echt in beeld komt, daarna in Cache Storage.
+    - Richting: live slag = uitgevlakte verplaatsing (`vels`), anders doelwit, muur of front van het regiment; slag in je gebied =
+      `(ux, uy)`; groepen in het veld = het stuk dat ze lopen; dorpelingen, schapen, zwijnen, barbaren op weg, verzamelaars, bouwer
+      (kijkt naar de steiger) en barbaren in hun kamp (kijken naar het midden). Wereldkaart: de stoet blijft gespiegeld, de figuren
+      krijgen de gespiegelde richting (`mirrorOct`). Uitval naar voren bij een slag in de richting (`faceVec`).
+    - Keuze van Claude: 8 echte richtingen i.p.v. 5 + spiegelen (mooier licht); ook stilstaand en bij aanvallen in hun richting.
+    - Nieuwsartikel nr. 64. Tests: `tests/facing.test.js` (hoek 0 = oud beeld, kwartslag = zelfde silhouet als `rotateScene`,
+      alle figuren in 8 richtingen, `octant`). Nagekeken in de oefenslag (pc en gsm rechtop) en in de stad.
 
 ## 8. Bekende beperkingen en ideeën
 

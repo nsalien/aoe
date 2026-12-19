@@ -578,7 +578,15 @@ Daarom:
   Zachte schaduwranden: enkel waar licht en schaduw wisselen 8 stralen rond de zon (`SOFT_DIRS`). Zon `SUN` = late namiddag, van
   links (linkergevels in de zon); `SHADOW` = de richting van een slagschaduw op het scherm: `town.js` tekent schaduwen van muren en
   bomen in dezelfde richting (`SUN_SHADOW`). `models3d.js` = gebouwen (per volk een stijl), muurstukken en poorttorens; `figmodels.js` =
-  mensen en ruiters (8 beelden per loop-/werkcyclus). Figuuroptie `roof` (formatie Schilddak): de linkerarm houdt hetzelfde schild
+  mensen en ruiters (8 beelden per loop-/werkcyclus). **8 richtingen**: elke figuur kijkt in richting `o.face` (0..7, achtsten van een
+  draai in de tegelruimte: 0 = +x = rechtsonder, 1 = onder, 2 = linksonder, 3 = links, 4 = linksboven, 5 = boven, 6 = rechtsboven,
+  7 = rechts). `yawScene` (render3d.js) draait een scène over een willekeurige hoek zonder de vormen aan te passen: elke vorm krijgt
+  `p.yaw` en `hitPrim` draait de straal naar zijn eigen ruimte (normaal terug); `shade` rekent materialen in die eigen ruimte (texturen en
+  emblemen draaien mee; `p.lbb` = eigen doos voor schild/vaandel). Hoek 0 = exact het oude beeld, dus richting 0 heeft de oude
+  sleutel; andere krijgen `|d=N` (`getFig(…, d)`). Nog niet klaar: eerst het spiegelbeeld (`mirrorOct`), een buur of richting 0
+  (`S3.figFace` zegt welke; `drawFaced` spiegelt als dat dichterbij komt). Richting uit een verplaatsing: `FIG.octant(dx, dy, vorige)`
+  (tegels) of `octantScreen` (wereldpixels), met speling tegen flikkeren. Lange lichamen krijgen een meedraaiende schaduw
+  (`footShadow`). Zonder `o.face` blijft alles zoals vroeger (oproeper spiegelt met `facing`). Figuuroptie `roof` (formatie Schilddak): de linkerarm houdt hetzelfde schild
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
