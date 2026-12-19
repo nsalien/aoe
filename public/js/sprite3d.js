@@ -304,24 +304,43 @@ export function peekGate(level, ax, st, civ0 = null) {
 
 // figuur (mens of ruiter) in 3D; L = de opties van de getekende figuur, mode = idle/walk/work, f = beeld 0..7
 // need = hoeveel schermpixels per wereldpixel de figuur nu krijgt (zoom x pixeldichtheid x grootte): bepaalt de resolutie
+// d = richting waarin de figuur kijkt (0..7, achtsten van een draai in de tegelruimte, zie figures.js octant):
+// 0 = +x (rechtsonder op het scherm, de oude richting: zelfde sleutel als vroeger), 1 = naar beneden, 2 = linksonder, ...
+// Zolang de gevraagde richting niet klaar is, komt een andere terug die er al is (eerst het spiegelbeeld, dan een buur,
+// dan richting 0): figFace zegt welke richting het beeld heeft (figures.js spiegelt het als dat dichter bij d komt).
 const FIG_KEYS = ['body', 'leg', 'armor', 'skin', 'helmet', 'hat', 'weapon', 'tool', 'carry', 'team', 'barb', 'look', 'horse', 'plate', 'kit', 'fire', 'roof', 'civ'];
-export function getFig(kind, o, mode, f, need = 0) {
+export let figFace = 0;
+export function getFig(kind, o, mode, f, need = 0, d = 0) {
   if (!enabled() || o.thumb) return null;
   let rest = '';
   const L = {};
   for (const k of FIG_KEYS) { const v = o[k]; if (v !== undefined && v !== null && v !== false && v !== '') { L[k] = v; rest += `|${k}=${v}`; } }
+  d = ((d | 0) % 8 + 8) % 8;
   const head = `f|${kind}|`;
-  const key = head + mode + f + rest;
-  const got = tiered(key, { fig: { kind, L, mode, f } }, need);
+  const dk = d ? `|d=${d}` : '';
+  figFace = d;
+  const got = tiered(head + mode + f + rest + dk, { fig: { kind, L, mode, f, d } }, need);
   if (got) return got;
   // nog niet klaar: een ander beeld van dezelfde figuur (eerst dezelfde beweging, dan stilstaand), zo hoeft het spel
-  // de figuur niet eerst in 2D te tekenen
-  for (let d = 1; d < 4; d++) {
-    const a = cache.get(head + mode + ((f + d) & 7) + rest) || cache.get(head + mode + ((f + 8 - d) & 7) + rest);
-    if (a) return a;
+  // de figuur niet eerst in 2D te tekenen; daarna hetzelfde in de oude richting (0)
+  const near = (sfx) => {
+    for (let dd = 1; dd < 4; dd++) {
+      const a = cache.get(head + mode + ((f + dd) & 7) + rest + sfx) || cache.get(head + mode + ((f + 8 - dd) & 7) + rest + sfx);
+      if (a) return a;
+    }
+    if (mode !== 'idle') return cache.get(head + 'idle0' + rest + sfx) || cache.get(head + mode + ((f + 4) & 7) + rest + sfx) || null;
+    return null;
+  };
+  const a = near(dk);
+  if (a || !d) return a;
+  for (const e of [(10 - d) % 8, (d + 1) % 8, (d + 7) % 8, 0]) {
+    if (e === d) continue;
+    const sfx = e ? `|d=${e}` : '';
+    const b = cache.get(head + mode + f + rest + sfx);
+    if (b) { figFace = e; return b; }
   }
-  if (mode !== 'idle') return cache.get(head + 'idle0' + rest) || cache.get(head + mode + ((f + 4) & 7) + rest) || null;
-  return null;
+  figFace = 0;
+  return near('');
 }
 
 // Tijdens een gebaar (knijpen, slepen) op een gsm geen nieuwe scherpe versies aanvragen: bij elke tussenstap van het

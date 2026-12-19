@@ -95,6 +95,57 @@ function blit(ctx, cv, box, x, y, s) {
   ctx.drawImage(cv, x + x0 * s, y + y0 * s, (x1 - x0) * s, (y1 - y0) * s);
 }
 
+// ---------- richting ----------
+// Een figuur kijkt in één van 8 richtingen (o.face): achtsten van een draai in de tegelruimte, zoals de 3D-modellen
+// gedraaid worden (render3d.js yawScene). 0 = +x (rechtsonder op het scherm, de richting van de getekende figuren),
+// 1 = +x+y (recht naar beneden), 2 = +y (linksonder), 3 = links, 4 = linksboven (-x), 5 = naar boven, 6 = rechtsboven (-y),
+// 7 = rechts. Elke richting is een eigen 3D-beeld (met het licht van de stad en het schild aan de juiste arm); de getekende
+// figuren en een 3D-beeld dat nog niet klaar is, worden zoals vroeger gespiegeld als de figuur naar links kijkt.
+// Zonder o.face: zoals vroeger (richting 0, de oproeper spiegelt zelf).
+const OCT = Math.PI / 4;
+// richting van een verplaatsing in tegels (dx, dy); prev = de vorige richting: die blijft tot de beweging er duidelijk
+// van afwijkt (anders flikkert een figuur die net op de grens tussen twee richtingen loopt)
+export function octant(dx, dy, prev = null) {
+  if (!(dx * dx + dy * dy > 1e-12)) return prev == null ? 0 : prev;
+  const a = Math.atan2(dy, dx);
+  if (prev != null) {
+    let d = a - prev * OCT; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+    if (Math.abs(d) < OCT * 0.5 + 0.14) return prev;
+  }
+  return ((Math.round(a / OCT) % 8) + 8) % 8;
+}
+// zelfde voor een verplaatsing op het scherm (wereldpixels: x = (gx - gy) * 32, y = (gx + gy) * 16)
+export const octantScreen = (sx, sy, prev = null) => octant(sx / 64 + sy / 32, sy / 32 - sx / 64, prev);
+// links (-1) of rechts (1) op het scherm, voor wat gespiegeld getekend wordt
+export const sideOf = (d) => (d >= 2 && d <= 4 ? -1 : 1);
+// spiegelbeeld links-rechts op het scherm (x en y wisselen)
+export const mirrorOct = (d) => (10 - d) % 8;
+// eenheidsvector op het scherm in richting d (bv. om een figuur bij een slag naar voren te laten gaan)
+export function faceVec(d) {
+  const c = Math.cos(d * OCT); const s = Math.sin(d * OCT);
+  const x = (c - s) * 32; const y = (c + s) * 16; const l = Math.hypot(x, y) || 1;
+  return [x / l, y / l];
+}
+
+// 3D-beeld (f3, met S3.figFace = zijn richting) of anders de getekende versie (flat), in richting face. Is de gevraagde
+// richting nog niet gerenderd, dan een andere (zie sprite3d.js getFig), gespiegeld als dat er dichter bij komt.
+const octDist = (a, b) => { const d = (((a - b) % 8) + 8) % 8; return Math.min(d, 8 - d); };
+function drawFaced(ctx, x, y, s3, face, f3, flat) {
+  const got = S3.figFace;
+  const mir = face != null && (f3 ? got !== face && octDist(mirrorOct(got), face) < octDist(got, face) : sideOf(face) < 0);
+  if (mir) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+  if (f3) ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); else flat();
+  if (mir) ctx.restore();
+}
+// schaduw onder een lang lichaam (paard, olifant, wagen): een ellips op de grond in de tegelruimte, die meedraait met
+// de richting (cx = midden langs het lichaam, a = halve lengte, b = halve breedte, in tegels; zon van links)
+function footShadow(ctx, x, y, s, face, cx, a, b, col) {
+  ctx.fillStyle = col;
+  ctx.save(); ctx.translate(x + 0.8 * s, y); ctx.transform(32 * s, 16 * s, -32 * s, 16 * s, 0, 0); ctx.rotate(face * OCT);
+  ctx.beginPath(); ctx.ellipse(cx, 0, a, b, 0, 0, TAU);
+  ctx.restore(); ctx.fill();
+}
+
 const frameOf = (phase) => {
   const p = ((phase || 0) % TAU + TAU) % TAU;
   return Math.floor((p / TAU) * FR) % FR;
@@ -532,11 +583,12 @@ export function person(ctx, x, y, o = {}) {
   ctx.fillStyle = 'rgba(0,0,0,0.24)';
   ctx.beginPath(); ctx.ellipse(x + 0.4 * s, y, 4.4 * s, 1.9 * s, 0, 0, TAU); ctx.fill();
   const [mode, f] = modeOf(o);
-  const f3 = S3.getFig('p', o, mode, f, needOf(ctx, s));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
-  const R = resFor(ctx, s);
-  const key = `p|${mode}${f}|${R}|${o.body || ''}|${o.leg || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.tool || ''}|${o.carry || ''}|${o.team || ''}|${o.barb ? 1 : 0}|${o.plate ? 1 : 0}|${o.kit || ''}|${o.look || ''}|${o.roof ? 1 : 0}`;
-  blit(ctx, sprite(key, R, P_BOX, (c) => drawPerson(c, o, mode, f), [-4.6, 4.4]), P_BOX, x, y, s);
+  const f3 = S3.getFig('p', o, mode, f, needOf(ctx, s), o.face);
+  drawFaced(ctx, x, y, s, o.face, f3, () => {
+    const R = resFor(ctx, s);
+    const key = `p|${mode}${f}|${R}|${o.body || ''}|${o.leg || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.tool || ''}|${o.carry || ''}|${o.team || ''}|${o.barb ? 1 : 0}|${o.plate ? 1 : 0}|${o.kit || ''}|${o.look || ''}|${o.roof ? 1 : 0}`;
+    blit(ctx, sprite(key, R, P_BOX, (c) => drawPerson(c, o, mode, f), [-4.6, 4.4]), P_BOX, x, y, s);
+  });
 }
 
 // ---------- paard met ruiter ----------
@@ -692,14 +744,15 @@ function drawHorse(c, o, mode, f) {
 
 export function horseman(ctx, x, y, o = {}) {
   const s = sz(o);
-  ctx.fillStyle = 'rgba(0,0,0,0.24)';
-  ctx.beginPath(); ctx.ellipse(x + 0.8 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill();
+  if (o.face != null) footShadow(ctx, x, y, s, o.face, -0.04, 0.3, 0.1, 'rgba(0,0,0,0.24)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 0.8 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill(); }
   const [mode, f] = modeOf(o);
-  const f3 = S3.getFig('h', o, mode, f, needOf(ctx, s));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
-  const R = resFor(ctx, s);
-  const key = `h|${mode}${f}|${R}|${o.body || ''}|${o.horse || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.team || ''}|${o.look || ''}|${o.plate ? 1 : 0}|${o.kit || ''}`;
-  blit(ctx, sprite(key, R, H_BOX, (c) => drawHorse(c, o, mode, f), [-9, 11]), H_BOX, x, y, s);
+  const f3 = S3.getFig('h', o, mode, f, needOf(ctx, s), o.face);
+  drawFaced(ctx, x, y, s, o.face, f3, () => {
+    const R = resFor(ctx, s);
+    const key = `h|${mode}${f}|${R}|${o.body || ''}|${o.horse || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.team || ''}|${o.look || ''}|${o.plate ? 1 : 0}|${o.kit || ''}`;
+    blit(ctx, sprite(key, R, H_BOX, (c) => drawHorse(c, o, mode, f), [-9, 11]), H_BOX, x, y, s);
+  });
 }
 
 // ---------- dieren ----------
@@ -732,15 +785,16 @@ function drawSheepFig(c, o, mode, f) {
 
 export function sheep(ctx, x, y, o = {}) {
   const s = o.s || 1;
-  ctx.fillStyle = 'rgba(20,35,10,0.24)';
-  ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 7 * s, 2.4 * s, 0, 0, TAU); ctx.fill();
+  if (o.face != null) footShadow(ctx, x, y, s, o.face, 0, 0.21, 0.13, 'rgba(20,35,10,0.24)');
+  else { ctx.fillStyle = 'rgba(20,35,10,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 7 * s, 2.4 * s, 0, 0, TAU); ctx.fill(); }
   const mode = o.walking ? 'walk' : o.graze ? 'graze' : 'idle';
   const f = mode === 'walk' ? frameOf(o.phase) : 0;
-  const f3 = S3.getFig('s', { body: o.black ? '#4f4844' : '#f2eee6', thumb: o.thumb }, mode, f, needOf(ctx, s));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
-  const R = resFor(ctx, s);
-  const key = `s|${mode}${f}|${R}|${o.black ? 1 : 0}`;
-  blit(ctx, sprite(key, R, S_BOX, (c) => drawSheepFig(c, o, mode, f)), S_BOX, x, y, s);
+  const f3 = S3.getFig('s', { body: o.black ? '#4f4844' : '#f2eee6', thumb: o.thumb }, mode, f, needOf(ctx, s), o.face);
+  drawFaced(ctx, x, y, s, o.face, f3, () => {
+    const R = resFor(ctx, s);
+    const key = `s|${mode}${f}|${R}|${o.black ? 1 : 0}`;
+    blit(ctx, sprite(key, R, S_BOX, (c) => drawSheepFig(c, o, mode, f)), S_BOX, x, y, s);
+  });
 }
 
 const B_BOX = [-12, -16, 17, 2];
@@ -797,16 +851,17 @@ function drawBoarFig(c, mode, f) {
 // o.walking = draf, o.attack = kopstoot (0..1, 0 = de stoot), anders wroeten (o.phase laat de snuit bewegen)
 export function boar(ctx, x, y, o = {}) {
   const s = o.s || 1;
-  ctx.fillStyle = 'rgba(15,25,8,0.3)';
-  ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9.5 * s, 3 * s, 0, 0, TAU); ctx.fill();
+  if (o.face != null) footShadow(ctx, x, y, s, o.face, 0.03, 0.29, 0.12, 'rgba(15,25,8,0.3)');
+  else { ctx.fillStyle = 'rgba(15,25,8,0.3)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9.5 * s, 3 * s, 0, 0, TAU); ctx.fill(); }
   let [mode, f] = modeOf(o);
   if (mode === 'idle') f = frameOf(o.phase);
   // 'z' (zwijn): het nieuwe model; de oude beelden ('b') blijven zo niet in de cache van de browser hangen
-  const f3 = S3.getFig('z', { thumb: o.thumb }, mode, f, needOf(ctx, s));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
-  const R = resFor(ctx, s);
-  const m2 = mode === 'idle' ? 'idle' : mode; const f2 = mode === 'idle' ? 0 : f;
-  blit(ctx, sprite(`b2|${m2}${f2}|${R}`, R, B_BOX, (c) => drawBoarFig(c, m2, f2)), B_BOX, x, y, s);
+  const f3 = S3.getFig('z', { thumb: o.thumb }, mode, f, needOf(ctx, s), o.face);
+  drawFaced(ctx, x, y, s, o.face, f3, () => {
+    const R = resFor(ctx, s);
+    const m2 = mode === 'idle' ? 'idle' : mode; const f2 = mode === 'idle' ? 0 : f;
+    blit(ctx, sprite(`b2|${m2}${f2}|${R}`, R, B_BOX, (c) => drawBoarFig(c, m2, f2)), B_BOX, x, y, s);
+  });
 }
 
 // ---------- eenheden van de volkeren ----------
@@ -1041,10 +1096,11 @@ export function elite(ctx, x, y, o = {}) {
   const [mode, f] = modeOf(o);
   const lk = LOOK[o.look] || {};
   const roof = o.roof && !NO_SHIELD.has(o.look) ? 1 : undefined;
-  const f3 = S3.getFig('p', { body: lk.body, leg: lk.leg, look: o.look, team: o.team, skin: eSkin(o), roof, thumb: o.thumb }, mode, f, needOf(ctx, s));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s, y - f3.ay * s, f3.w * s, f3.h * s); return; }
-  const R = resFor(ctx, s);
-  blit(ctx, sprite(`e|${o.look}|${mode}${f}|${R}|${o.team || ''}|${o.skin || 0}|${roof ? 1 : 0}`, R, P_BOX, (c) => drawElite(c, o, mode, f), [-4.8, 4.4]), P_BOX, x, y, s);
+  const f3 = S3.getFig('p', { body: lk.body, leg: lk.leg, look: o.look, team: o.team, skin: eSkin(o), roof, thumb: o.thumb }, mode, f, needOf(ctx, s), o.face);
+  drawFaced(ctx, x, y, s, o.face, f3, () => {
+    const R = resFor(ctx, s);
+    blit(ctx, sprite(`e|${o.look}|${mode}${f}|${R}|${o.team || ''}|${o.skin || 0}|${roof ? 1 : 0}`, R, P_BOX, (c) => drawElite(c, o, mode, f), [-4.8, 4.4]), P_BOX, x, y, s);
+  });
 }
 
 // ---------- kameel, strijdwagen en olifant ----------
@@ -1168,34 +1224,40 @@ function drawElephant(c, o, mode, f) {
 const K3D = 1.05; const C3D = 0.95;
 export function camel(ctx, x, y, o = {}) {
   const s = sz(o);
-  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill();
-  const [m3, f3i] = modeOf(o);
   const s3 = s * C3D;
-  const f3 = S3.getFig('k', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); return; }
-  const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
-  blit(ctx, sprite(`k|${mode}${f}|${R}|${o.team || ''}`, R, C_BOX, (c) => drawCamel(c, o, mode, f), [-11, 12]), C_BOX, x, y, s);
+  if (o.face != null) footShadow(ctx, x, y, s3, o.face, 0, 0.3, 0.1, 'rgba(0,0,0,0.22)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill(); }
+  const [m3, f3i] = modeOf(o);
+  const f3 = S3.getFig('k', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3), o.face);
+  drawFaced(ctx, x, y, s3, o.face, f3, () => {
+    const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
+    blit(ctx, sprite(`k|${mode}${f}|${R}|${o.team || ''}`, R, C_BOX, (c) => drawCamel(c, o, mode, f), [-11, 12]), C_BOX, x, y, s);
+  });
 }
 export function chariot(ctx, x, y, o = {}) {
   const s = sz(o);
-  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x, y, 13 * s, 3 * s, 0, 0, TAU); ctx.fill();
-  const [m3, f3i] = modeOf(o);
   const s3 = s * K3D;
-  const f3 = S3.getFig('w', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); return; }
-  const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
-  blit(ctx, sprite(`w|${mode}${f}|${R}|${o.team || ''}`, R, W_BOX, (c) => drawChariot(c, o, mode, f), [-14, 14]), W_BOX, x, y, s);
+  if (o.face != null) footShadow(ctx, x, y, s3, o.face, -0.07, 0.42, 0.22, 'rgba(0,0,0,0.22)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x, y, 13 * s, 3 * s, 0, 0, TAU); ctx.fill(); }
+  const [m3, f3i] = modeOf(o);
+  const f3 = S3.getFig('w', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3), o.face);
+  drawFaced(ctx, x, y, s3, o.face, f3, () => {
+    const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
+    blit(ctx, sprite(`w|${mode}${f}|${R}|${o.team || ''}`, R, W_BOX, (c) => drawChariot(c, o, mode, f), [-14, 14]), W_BOX, x, y, s);
+  });
 }
 export function elephant(ctx, x, y, o = {}) {
   const s = sz(o);
-  ctx.fillStyle = 'rgba(0,0,0,0.26)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 13 * s, 3.6 * s, 0, 0, TAU); ctx.fill();
   // 3D-model (figmodels.js), iets groter dan de getekende versie: een olifant torent boven het voetvolk uit
-  const [m3, f3i] = modeOf(o);
   const s3 = s * E3D;
-  const f3 = S3.getFig('e', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3));
-  if (f3) { ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); return; }
-  const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
-  blit(ctx, sprite(`o|${mode}${f}|${R}|${o.team || ''}`, R, E_BOX, (c) => drawElephant(c, o, mode, f), [-15, 17]), E_BOX, x, y, s);
+  if (o.face != null) footShadow(ctx, x, y, s3, o.face, -0.01, 0.34, 0.2, 'rgba(0,0,0,0.26)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.26)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 13 * s, 3.6 * s, 0, 0, TAU); ctx.fill(); }
+  const [m3, f3i] = modeOf(o);
+  const f3 = S3.getFig('e', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3), o.face);
+  drawFaced(ctx, x, y, s3, o.face, f3, () => {
+    const mode = o.walking ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
+    blit(ctx, sprite(`o|${mode}${f}|${R}|${o.team || ''}`, R, E_BOX, (c) => drawElephant(c, o, mode, f), [-15, 17]), E_BOX, x, y, s);
+  });
 }
 
 const E3D = 1.12;
@@ -1206,10 +1268,11 @@ const E3D = 1.12;
 export function ram3d(ctx, x, y, s, o = {}) {
   const s3 = s * 0.82;
   const [mode, f] = modeOf(o);
-  const f3 = S3.getFig('r', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3));
+  const f3 = S3.getFig('r', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3), o.face);
   if (!f3) return false;
-  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 2 * s, y - 1 * s, 15 * s, 4.4 * s, 0, 0, TAU); ctx.fill();
-  ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
+  if (o.face != null) footShadow(ctx, x, y, s3, o.face, 0, 0.42, 0.22, 'rgba(0,0,0,0.24)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 2 * s, y - 1 * s, 15 * s, 4.4 * s, 0, 0, TAU); ctx.fill(); }
+  drawFaced(ctx, x, y, s3, o.face, f3, null);
   return true;
 }
 
@@ -1217,10 +1280,11 @@ export function ram3d(ctx, x, y, s, o = {}) {
 export function catapult3d(ctx, x, y, s, o = {}) {
   const s3 = s * 0.82;
   const [mode, f] = modeOf(o);
-  const f3 = S3.getFig('c', { team: o.team, fire: o.fire ? 1 : undefined, thumb: o.thumb }, mode, f, needOf(ctx, s3));
+  const f3 = S3.getFig('c', { team: o.team, fire: o.fire ? 1 : undefined, thumb: o.thumb }, mode, f, needOf(ctx, s3), o.face);
   if (!f3) return false;
-  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y - 1 * s, 14 * s, 4.2 * s, 0, 0, TAU); ctx.fill();
-  ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
+  if (o.face != null) footShadow(ctx, x, y, s3, o.face, -0.11, 0.5, 0.21, 'rgba(0,0,0,0.24)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y - 1 * s, 14 * s, 4.2 * s, 0, 0, TAU); ctx.fill(); }
+  drawFaced(ctx, x, y, s3, o.face, f3, null);
   return true;
 }
 
@@ -1228,16 +1292,17 @@ export function catapult3d(ctx, x, y, s, o = {}) {
 export function bombard3d(ctx, x, y, s, o = {}) {
   const s3 = s * 0.82;
   const [mode, f] = modeOf(o);
-  const f3 = S3.getFig('g', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3));
+  const f3 = S3.getFig('g', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3), o.face);
   if (!f3) return false;
-  ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y - 1 * s, 13 * s, 4 * s, 0, 0, TAU); ctx.fill();
-  ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
+  if (o.face != null) footShadow(ctx, x, y, s3, o.face, -0.07, 0.42, 0.2, 'rgba(0,0,0,0.24)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y - 1 * s, 13 * s, 4 * s, 0, 0, TAU); ctx.fill(); }
+  drawFaced(ctx, x, y, s3, o.face, f3, null);
   return true;
 }
 
 // eenheid van een volk tekenen (geeft false terug als het geen eenheid van een volk is)
 export function uniqueUnit(ctx, kind, x, y, o = {}) {
-  const base = { s: o.s || 1, team: o.team, walking: o.walking, phase: o.phase, thumb: o.thumb, attack: o.attack, roof: o.roof };
+  const base = { s: o.s || 1, team: o.team, walking: o.walking, phase: o.phase, thumb: o.thumb, attack: o.attack, roof: o.roof, face: o.face };
   switch (kind) {
     case 'hoplite': case 'peltast': case 'samurai': case 'lionguard': case 'immortal':
     case 'chukonu': case 'janissary': case 'berserker': case 'huskarl':

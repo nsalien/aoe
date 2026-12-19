@@ -188,6 +188,32 @@ export function rotateScene(scene, q) {
   return scene;
 }
 
+// Een hele scène over een willekeurige hoek draaien rond de verticale as door (0, 0): figuren in 8 richtingen.
+// Anders dan rotateScene blijven de vormen zelf zoals ze zijn: elke vorm krijgt een draaiing (p.yaw = [cos, sin]) en
+// hitPrim draait de straal naar de eigen ruimte van de vorm (en de normaal terug). Zo werkt het voor elke vorm (ook
+// liggende cilinders en geschaalde vormen) en blijft het exact. Materialen rekenen in die eigen ruimte (zie shade), zodat
+// stof, maliën en emblemen meedraaien. p.bb wordt de omhullende doos in de wereld; de eigen doos blijft in p.lbb
+// (schild en vaandel kleuren volgens hun doos). ang = hoek in radialen: +x draait naar (cos, sin).
+export function yawScene(scene, ang) {
+  if (!ang) return scene;
+  const c = Math.cos(ang); const s = Math.sin(ang);
+  const R = (x, y) => [c * x - s * y, s * x + c * y];
+  for (const p of scene.prims) {
+    const b = p.bb;
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    for (const [x, y] of [[b[0], b[1]], [b[3], b[1]], [b[0], b[4]], [b[3], b[4]]]) {
+      const [rx, ry] = R(x, y);
+      if (rx < x0) x0 = rx; if (rx > x1) x1 = rx; if (ry < y0) y0 = ry; if (ry > y1) y1 = ry;
+    }
+    p.lbb = b;
+    p.bb = [x0, y0, b[2], x1, y1, b[5]];
+    p.yaw = [c, s];
+  }
+  scene.lights = scene.lights.map((a) => { const [x, y] = R(a[0], a[1]); const o = a.slice(); o[0] = x; o[1] = y; return o; });
+  if (scene.anchors) for (const k of Object.keys(scene.anchors)) { const a = scene.anchors[k]; if (Array.isArray(a)) { const [x, y] = R(a[0], a[1]); scene.anchors[k] = [x, y, a[2]]; } }
+  return scene;
+}
+
 const THIN = 0.0045;
 // een vorm geschaald rond so (sc = [sx, sy, sz]): de straal wordt in de ongeschaalde vorm gerekend (zie hitPrim)
 function scaled(p, bb, sc, so) {
@@ -214,6 +240,15 @@ function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
       if (t0 > t1) return -1;
     }
   }
+  if (p.yaw) { // gedraaide vorm (yawScene): de straal naar de eigen ruimte van de vorm (zelfde t), de normaal terug
+    const c = p.yaw[0]; const s = p.yaw[1];
+    const t = hitLocal(p, c * ox + s * oy, c * oy - s * ox, oz, c * dx + s * dy, c * dy - s * dx, dz, tmax, out);
+    if (t > 0 && out) { const nx = out[0]; const ny = out[1]; out[0] = c * nx - s * ny; out[1] = s * nx + c * ny; }
+    return t;
+  }
+  return hitLocal(p, ox, oy, oz, dx, dy, dz, tmax, out);
+}
+function hitLocal(p, ox, oy, oz, dx, dy, dz, tmax, out) {
   if (p.sc) { // geschaalde vorm: de straal ongeschaald (zelfde t), de normaal terug geschaald
     const S = p.sc; const o = p.so;
     const t = hitShape(p, o[0] + (ox - o[0]) / S[0], o[1] + (oy - o[1]) / S[1], o[2] + (oz - o[2]) / S[2], dx / S[0], dy / S[1], dz / S[2], tmax, out);
@@ -1202,7 +1237,7 @@ export function render(scene, scale = 2, opts = {}) {
   const W = Math.ceil((x1 - x0) * scale); const H = Math.ceil((y1 - y0) * scale);
   const data = new Uint8ClampedArray(W * H * 4);
   const ZT = zTop + 0.5;
-  const nrm = [0, 0, 0]; const pt = [0, 0, 0]; const nb = [0, 0, 0];
+  const nrm = [0, 0, 0]; const pt = [0, 0, 0]; const nb = [0, 0, 0]; const ln = [0, 0, 0];
   const AO_N = opts.ao === undefined ? 5 : opts.ao;
   const AO_L = Math.min(AO_R * 0.7, opts.aoLen || 0.22); // lengte van de straaltjes (figuren: korter, anders vlekken)
   const FILL = opts.fill === undefined ? 0.16 : opts.fill;
@@ -1211,29 +1246,36 @@ export function render(scene, scale = 2, opts = {}) {
   // zon op het laatst gekleurde punt: 0..1 (zichtbaarheid), of -1 als het vlak van de zon af staat
   let lastVis = -1;
   const shade = (px, py, pz, n, mat, prim, out, sft = false) => {
+    // gedraaide vorm (yawScene): textuur en reliëf in de eigen ruimte van de vorm, zodat ze meedraaien
+    const Y = prim && prim.yaw;
+    let qx = px; let qy = py; let l0 = n[0]; let l1 = n[1]; const l2 = n[2];
+    if (Y) { qx = Y[0] * px + Y[1] * py; qy = Y[0] * py - Y[1] * px; l0 = Y[0] * n[0] + Y[1] * n[1]; l1 = Y[0] * n[1] - Y[1] * n[0]; }
+    ln[0] = l0; ln[1] = l1; ln[2] = l2;
     // textuurcoördinaten op het vlak, met hun richting in de ruimte (voor het reliëf)
     let u; let v; let gux; let guy; let guz; let gvx; let gvy; let gvz;
-    if (Math.abs(n[2]) > 0.94) { u = px + py * 0.37; v = py - px * 0.37; gux = 1; guy = 0.37; guz = 0; gvx = -0.37; gvy = 1; gvz = 0; }
+    if (Math.abs(l2) > 0.94) { u = qx + qy * 0.37; v = qy - qx * 0.37; gux = 1; guy = 0.37; guz = 0; gvx = -0.37; gvy = 1; gvz = 0; }
     else {
-      let tx = n[1]; let ty = -n[0]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-      u = px * tx + py * ty; gux = tx; guy = ty; guz = 0;
-      if (Math.abs(n[2]) < 0.25) { v = pz; gvx = 0; gvy = 0; gvz = 1; }
+      let tx = l1; let ty = -l0; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+      u = qx * tx + qy * ty; gux = tx; guy = ty; guz = 0;
+      if (Math.abs(l2) < 0.25) { v = pz; gvx = 0; gvy = 0; gvz = 1; }
       else { // dakvlak: afstand langs de helling
-        const bx = -n[2] * ty; const by = n[2] * tx; const bz = n[0] * ty - n[1] * tx;
-        v = -(px * bx + py * by + pz * bz); gvx = -bx; gvy = -by; gvz = -bz;
+        const bx = -l2 * ty; const by = l2 * tx; const bz = l0 * ty - l1 * tx;
+        v = -(qx * bx + qy * by + pz * bz); gvx = -bx; gvy = -by; gvz = -bz;
       }
     }
-    pt[0] = px; pt[1] = py; pt[2] = pz;
+    pt[0] = qx; pt[1] = qy; pt[2] = pz;
     bmp[0] = 0; bmp[1] = 0;
     const fn = MAT[mat.k] || MAT.plain;
-    const kind = fn(mat, pt, n, u, v, prim);
+    let kind;
+    if (Y) { const wb = prim.bb; prim.bb = prim.lbb; kind = fn(mat, pt, ln, u, v, prim); prim.bb = wb; } else kind = fn(mat, pt, ln, u, v, prim);
     // reliëf: de normaal kantelen volgens de helling van het materiaal
     nb[0] = n[0]; nb[1] = n[1]; nb[2] = n[2];
     if (bmp[0] || bmp[1]) {
       let gx = bmp[0] * gux + bmp[1] * gvx; let gy = bmp[0] * guy + bmp[1] * gvy; let gz = bmp[0] * guz + bmp[1] * gvz;
-      const d = gx * n[0] + gy * n[1] + gz * n[2]; gx -= d * n[0]; gy -= d * n[1]; gz -= d * n[2];
-      nb[0] = n[0] - gx; nb[1] = n[1] - gy; nb[2] = n[2] - gz;
-      const l = Math.hypot(nb[0], nb[1], nb[2]) || 1; nb[0] /= l; nb[1] /= l; nb[2] /= l;
+      const d = gx * l0 + gy * l1 + gz * l2; gx -= d * l0; gy -= d * l1; gz -= d * l2;
+      let b0 = l0 - gx; let b1 = l1 - gy; const b2 = l2 - gz;
+      if (Y) { const r0 = Y[0] * b0 - Y[1] * b1; b1 = Y[1] * b0 + Y[0] * b1; b0 = r0; } // terug naar de wereld
+      const l = Math.hypot(b0, b1, b2) || 1; nb[0] = b0 / l; nb[1] = b1 / l; nb[2] = b2 / l;
       if (nb[0] * VX + nb[1] * VY + nb[2] * VZ < 0.02) { nb[0] = n[0]; nb[1] = n[1]; nb[2] = n[2]; }
     }
     // zon (de schaduwstraal vertrekt van het echte vlak; het reliëf bepaalt hoeveel licht er valt)

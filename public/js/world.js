@@ -6,6 +6,7 @@ import { generateTerrain } from '../shared/worldgen.js';
 import { roverGrowth, CAMP } from '../shared/rules.js';
 import { bakeWorldGen, WTW, WTH } from './worldmap.js';
 import * as CL from './canvasloss.js';
+import * as FIG from './figures.js';
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
@@ -365,7 +366,8 @@ export class WorldView {
     const a = m.status === 'back' ? m.to : m.from;
     const b = m.status === 'back' ? m.from : m.to;
     const gx = a.x + 0.5 + (b.x - a.x) * p; const gy = a.y + 0.5 + (b.y - a.y) * p;
-    return { gx, gy, dir: b.x - a.x - (b.y - a.y) >= 0 ? 1 : -1 };
+    const face = FIG.octant(b.x - a.x, b.y - a.y);
+    return { gx, gy, dir: FIG.sideOf(face), face };
   }
 
   drawMarch(ctx, m, pos, t) {
@@ -376,6 +378,9 @@ export class WorldView {
     ctx.save();
     ctx.translate(w.x, y);
     if (pos.dir < 0) ctx.scale(-1, 1);
+    // de stoet wordt gespiegeld als ze naar links trekt: de figuren krijgen dan de gespiegelde richting, zodat ze na het
+    // spiegelen in de echte richting kijken
+    const face = pos.face == null ? undefined : pos.dir < 0 ? FIG.mirrorOct(pos.face) : pos.face;
     if (m.kind === 'trade' || m.kind === 'tribute') {
       // een volle karavaan (grote markt, onderzoek Handel) krijgt extra wagens: één per begonnen 2500, hooguit 3
       const load = m.res ? Object.values(m.res).reduce((a, b) => a + (+b || 0), 0) : 0;
@@ -387,18 +392,18 @@ export class WorldView {
         ctx.fillStyle = '#3a2716'; ctx.beginPath(); ctx.arc(x - 4, -2.5, 2.4, 0, 7); ctx.arc(x + 4, -2.5, 2.4, 0, 7); ctx.fill();
         if (i) { ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 6, -5); ctx.lineTo(x + 9, -5); ctx.stroke(); }
       }
-      A.horseman(ctx, 11, 0, { s: 0.5, walking: true, phase: ph, body: '#8b6a43', hat: '#d8ae52' });
+      A.horseman(ctx, 11, 0, { s: 0.5, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' });
     } else if (m.kind === 'scout') {
-      A.horseman(ctx, 0, 0, { s: 0.6, walking: true, phase: ph, team: col, body: '#8a6a43', hat: '#6b4a2b' });
+      A.horseman(ctx, 0, 0, { s: 0.6, walking: true, phase: ph, face, team: col, body: '#8a6a43', hat: '#6b4a2b' });
     } else {
       const units = m.units || {};
       const cav = (units.rider || 0) + (units.knight || 0);
-      if (units.ram) A.ram(ctx, -12, 2, 0.55, { team: col, walking: true, phase: ph });
-      else if (units.catapult) A.catapult(ctx, -12, 2, 0.5, { team: col, walking: true, phase: ph });
-      else if (units.bombard) A.bombard(ctx, -12, 2, 0.5, { team: col, walking: true, phase: ph });
-      A.person(ctx, -6, 1, { s: 0.65, walking: true, phase: ph + 1, team: col, body: '#7b5a3a', helmet: '#8e959f', weapon: 'spear' });
-      if (cav) A.horseman(ctx, 5, 3, { s: 0.6, walking: true, phase: ph, team: col, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' });
-      else A.person(ctx, 5, 3, { s: 0.65, walking: true, phase: ph + 2, team: col, body: '#5b6b85', helmet: '#aab1bb', weapon: 'sword' });
+      if (units.ram) A.ram(ctx, -12, 2, 0.55, { team: col, walking: true, phase: ph, face });
+      else if (units.catapult) A.catapult(ctx, -12, 2, 0.5, { team: col, walking: true, phase: ph, face });
+      else if (units.bombard) A.bombard(ctx, -12, 2, 0.5, { team: col, walking: true, phase: ph, face });
+      A.person(ctx, -6, 1, { s: 0.65, walking: true, phase: ph + 1, face, team: col, body: '#7b5a3a', helmet: '#8e959f', weapon: 'spear' });
+      if (cav) A.horseman(ctx, 5, 3, { s: 0.6, walking: true, phase: ph, face, team: col, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' });
+      else A.person(ctx, 5, 3, { s: 0.65, walking: true, phase: ph + 2, face, team: col, body: '#5b6b85', helmet: '#aab1bb', weapon: 'sword' });
       A.flag(ctx, 0, -2, 22, col, t, 0.7);
     }
     ctx.restore();
