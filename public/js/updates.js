@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 63,
+    at: '2026-12-19T11:57:00+01:00',
+    tag: 'Gevechten',
+    icon: 'book',
+    title: 'Onderzoek telt in elke slag, en de Academie zegt hoe',
+    intro: 'Elk onderzoek uit de Academie dat met vechten te maken heeft, helpt je nu in een <b>live slag</b> én in een '
+      + '<b>automatisch uitgerekende slag</b>, als aanvaller en als verdediger. Bij elk onderzoek zie je voortaan wat het in beide doet.',
+    body: [
+      {
+        h: 'Waar zie je het?', icon: 'book',
+        p: 'Open je <b>Academie</b>. Onder elk onderzoek staan twee regels: <b>Live slag</b> (als je zelf bestuurt of de computer je '
+          + 'troepen leidt) en <b>Automatisch</b> (als de slag in één keer uitgerekend wordt). Bij Hoefijzers staat ook wat het op de '
+          + 'wereldkaart doet.',
+      },
+      {
+        h: 'Wat verandert er in een automatische slag?', icon: 'scales',
+        ul: [
+          'Onderzoek voor de aanval (Strijdkreet, Vuurpijlen, Taxusboog, Pijlenregen, Lansen, Flankrit) telde enkel als je aanviel. '
+            + 'Nu helpt het ook als je <b>verdedigt</b>. Flankrit maakt je ruiterij bijvoorbeeld altijd 10% sterker.',
+          '<b>Schildmuur</b> en <b>Krijgsdrill</b> telden enkel als je verdedigde. Nu helpen ze ook in de aanval. Met Schildmuur '
+            + 'heeft je voetvolk in de aanval ook minder last van de torens van de vijand.',
+          '<b>Hoefijzers</b> deed niets in de slag zelf. Nu is je ruiterij er 5% sterker door.',
+          '<b>Vuurpijlen</b> en <b>Brandende projectielen</b> maken de torens van de vijand enkel nog zwakker als je echt schutters '
+            + 'of katapulten meestuurt.',
+          'Rammen, katapulten, priesters en edelmannen krijgen geen bonus van onderzoek, net zoals in een live slag.',
+        ],
+      },
+      {
+        h: 'Wat blijft hetzelfde?', icon: 'castle',
+        p: 'Kokende pek, Torenkruisbogen en IJzerbeslag helpen je stad zoals vroeger, in beide soorten slag: met pek telt je muur '
+          + 'een half niveau hoger, je wachttorens zijn 20% sterker en je muur houdt langer stand tegen rammen. In een live slag '
+          + 'verandert er niets.',
+      },
+    ],
+  },
+  {
     id: 62,
     at: '2026-12-18T18:15:00+01:00',
     tag: 'Grafisch',
