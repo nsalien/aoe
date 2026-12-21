@@ -1978,6 +1978,13 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       "Leven / Aanval / Snelheid / Draagt (/ Bevolking)" + getal, daaronder "Verdediging tegen:" met
       "voetvolk 48 · ruiters 58 · schutters 30". Tooltips op pc leggen elk cijfer nog iets verder uit.
     - Nagekeken op pc, gsm rechtop en liggend (het paneel is overal ±250 px breed: alles past zonder rommelig af te breken).
+146. **Bevolking van elk clanlid in het Team-venster** (gevraagd 21/12: "toon onder de troepen ook wat hun capaciteit van volk
+    is en hoeveel ze hebben, bv. 400/400 als alles vol zit, of 10/400 als ze net een oorlog verloren").
+    - `/team` geeft per lid `pop: { used, cap, away }`: `used` = `homePop` (dorpelingen, soldaten, opleiding, groepen in het veld)
+      + troepen buiten de stad (legers onderweg, versterking bij een ander, troepen op de heuvel), net als de balk bovenaan in
+      zijn eigen stad; `cap` = `popCap`. Troepen buiten de stad van de hele clan in één query (`awayPops` in `game.js`, UNION ALL).
+    - Lidkaart (`memberPopHtml` in `ui.js`): "Bevolking 101/130 · 10 buiten de stad" met een balkje (vol = groen, onder 25% = rood).
+    - Test in `tests/clan.test.js`; nagekeken op pc, gsm rechtop en liggend.
 
 ## 8. Bekende beperkingen en ideeën
 
