@@ -17,7 +17,7 @@ import {
   destroySession, validateName, validatePassword,
 } from './auth.js';
 import {
-  getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo,
+  getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo, awayPops,
   battleView, setBattleMode, battleOrder, myBattles, startPractice, startRaid,
   freshCampState, loadReplay, turnBack, takeSupport,
 } from './game.js';
@@ -25,7 +25,7 @@ import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
   townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
-  doRepairWall,
+  doRepairWall, homePop, popCap,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
@@ -388,15 +388,19 @@ route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
   const rows = (await db.prepare(
     'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?',
   ).bind(player.team_id).all()).results;
+  const away = await awayPops(db, rows.map((r) => r.pid));
   const members = rows.map((r) => {
     const s = JSON.parse(r.state);
     ensureTerritory(s, r.id);
     advance(s, now, world.speed);
     const res = {};
     for (const k of RES) res[k] = Math.floor(s.res[k]);
+    // bevolking zoals bovenaan in zijn eigen stad: thuis + onderweg/elders, tegen de ruimte (stadscentrum + huizen)
+    const out = away[r.pid] || 0;
+    const pop = { used: homePop(s) + out, cap: popCap(s), away: out };
     return {
       townId: r.id, town: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, me: r.pid === player.id,
-      lastSeen: r.last_seen, killPts: r.kill_pts, res, units: s.units, villagers: totalVillagers(s), bot: !!r.bot,
+      lastSeen: r.last_seen, killPts: r.kill_pts, res, units: s.units, villagers: totalVillagers(s), bot: !!r.bot, pop,
       // viel de laatste dagen een clanlid aan: de clan kan hem buitenzetten
       traitor: !!(r.traitor_at && now - r.traitor_at < CLAN.traitorMs),
       ...publicSummary(s),

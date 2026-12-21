@@ -2428,6 +2428,16 @@ const agoText = (t) => {
 };
 const clanPill = (t) => (t ? `<span class="pill" style="background:${t.color || '#888'}">${esc(t.name)}</span>` : '');
 
+// bevolking van een clanlid: gebruikt / ruimte (vol = 400/400; net een oorlog verloren = bv. 10/400)
+function memberPopHtml(p) {
+  if (!p || !p.cap) return '';
+  const pct = Math.max(0, Math.min(100, (p.used / p.cap) * 100));
+  const tip = `Bevolking: ${p.used} van ${p.cap} plaatsen gebruikt${p.away ? `, waarvan ${p.away} buiten de stad (onderweg of als versterking)` : ''}`;
+  return `<div class="mpop${pct < 25 ? ' low' : ''}${p.used >= p.cap ? ' full' : ''}" title="${tip}">
+    <div class="small">${icon('people')} Bevolking <b>${fmt(p.used)}/${fmt(p.cap)}</b>${p.away ? ` <span class="muted">· ${fmt(p.away)} buiten de stad</span>` : ''}</div>
+    <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
+}
+
 export function teamHtml(app, team, chan, clan) {
   const d = app.data;
   const c = clan || { clans: [], invites: [], requests: [], sent: [], max: 4, alone: (team || []).length <= 1, switchAt: 0 };
@@ -2440,6 +2450,7 @@ export function teamHtml(app, team, chan, clan) {
       <div class="small">${esc(m.town)} · (${m.x}, ${m.y}) · ${AGES[m.age].short}tijd · ${fmt(m.score + m.killPts)} ptn</div>
       ${costHtml(m.res)}
       <div class="small muted" style="margin-top:4px">${m.villagers} dorpelingen · ${unitsText(m.units)}</div>
+      ${memberPopHtml(m.pop)}
       <div class="actions wrapbtns">${m.me ? '' : `<button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button>
         <button class="btn small green" data-action="sendTo" data-kind="support" data-id="${m.townId}">Troepen</button>
         <button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button>
