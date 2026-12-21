@@ -15,7 +15,8 @@ vriendengroep. Live op https://rijken-van-de-vallei.pages.dev (Cloudflare Pages 
   eindigt na die tijd; het spel gaat gewoon door, het einde wordt later bepaald"): `phaseOf` = enkel `lobby`/`war`,
   `worldTimes` zonder `warEnd`, geen bevriezing van de tijd meer (`gameTime` is weg), geen 'Eindstand' of 'seizoen afgelopen',
   `world.war_ms` wordt niet meer gebruikt (kolom blijft, NOT NULL; nieuwe werelden krijgen 0). Bovenaan staat enkel nog
-  'Start over …' (lobby) of 'Vrede · nog …' (je eigen vrede); daarna geen balk. **Vrede is per speler**: de eerste
+  'Start over …' (lobby) of 'Vrede · nog …' (je eigen vrede); daarna geen balk. Het spel stopt enkel als een clan 4 relikwieën
+  heeft of als de spelleider het seizoen afsluit zonder winnaar (`/admin/end`, zie §7 punt 147; december 2026 eindigde zo op 21/12). **Vrede is per speler**: de eerste
   24 uur na zijn start (`world.prep_ms`; wie zich vóór de start inschreef: vanaf de start) kan niemand hem aanvallen en
   kan hij zelf geen spelers aanvallen. Daarna kan iedereen eender wanneer aanvallen. Rovers en barbaren altijd.
   (Vroeger: 3 weken vrede voor iedereen + 1 oorlogsweek; migratie `0004` zette het lopende seizoen om, zelfde einddatum.)
@@ -1985,6 +1986,18 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       zijn eigen stad; `cap` = `popCap`. Troepen buiten de stad van de hele clan in één query (`awayPops` in `game.js`, UNION ALL).
     - Lidkaart (`memberPopHtml` in `ui.js`): "Bevolking 101/130 · 10 buiten de stad" met een balkje (vol = groen, onder 25% = rood).
     - Test in `tests/clan.test.js`; nagekeken op pc, gsm rechtop en liggend.
+
+147. **Seizoen afsluiten zonder winnaar** (gevraagd 21/12: "Sluit het seizoen af, geen winnaars"). Het seizoen van december 2026
+    eindigde zo (geen clan had 4 relikwieën: de stand was 3, 2 en 2).
+    - `endSeason(db, world, t)` in `hill.js`: `world.ended_at = t`, `winner_team`/`winner_name` blijven leeg (NULL); de heraut meldt
+      het (wereldchat + `hill_log` soort `end`). Verder alles zoals bij een winnaar: het spel stopt (geen acties, geen bots/legers/cron),
+      iedereen ziet het eindscherm met het seizoensoverzicht. Beheer: knop 'Seizoen afsluiten' (`POST /admin/end`).
+    - Browser: `w.ended.name` leeg = geen winnaar → eindscherm 'Seizoen afgesloten' (icoon `scroll`), balk bovenaan, kaartje op de
+      wereldkaart en de ranglijst van de heuvel zonder naam. `/api`-acties geven "Het seizoen is afgesloten (zonder winnaar) …".
+    - Het lopende seizoen zelf werd afgesloten met migratie `0031_season_end.sql` (zelfde als `endSeason`, enkel als het nog liep).
+      Geen nieuwsartikel (het eindscherm verschijnt bij iedereen vanzelf). Test in `tests/stats.test.js`; nagekeken op pc en gsm.
+    - Let op: als het spel gedaan is, stopt de cron-worker vóór de meldingen, dus de heraut gaat (net als bij een winnaar) niet
+      als melding naar de gsm.
 
 ## 8. Bekende beperkingen en ideeën
 
