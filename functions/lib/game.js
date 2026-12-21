@@ -780,6 +780,22 @@ export async function awayPop(db, playerId) {
   return (await awayInfo(db, playerId)).pop;
 }
 
+// bevolking buiten de stad voor meerdere spelers tegelijk (Team-venster): één query voor de hele clan
+export async function awayPops(db, ids) {
+  const out = {};
+  for (const id of ids) out[id] = 0;
+  if (!ids.length) return out;
+  const q = ids.map(() => '?').join(',');
+  const rows = (await db.prepare(`SELECT player_id, units FROM marches WHERE player_id IN (${q})
+    UNION ALL SELECT player_id, units FROM support WHERE player_id IN (${q})
+    UNION ALL SELECT player_id, units FROM hill_troops WHERE player_id IN (${q})`).bind(...ids, ...ids, ...ids).all()).results;
+  for (const row of rows) {
+    const u = JSON.parse(row.units);
+    for (const k of Object.keys(u)) if (UNITS[k]) out[row.player_id] = (out[row.player_id] || 0) + UNITS[k].pop * (u[k] || 0);
+  }
+  return out;
+}
+
 // een nieuw roverskamp (bij het maken van een wereld)
 export function freshCampState(now) {
   return { born: now };

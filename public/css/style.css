@@ -469,6 +469,13 @@ table.bt td img { width: 24px; height: 24px; vertical-align: middle; margin-righ
 .chat form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid #d3bb8a; }
 .chat .tabs { padding: 8px 8px 0; margin: 0; }
 .members { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mpop { margin-top: 5px; }
+.mpop .small { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.mpop svg { width: 15px; height: 15px; }
+.mpop .bar { height: 5px; margin-top: 3px; }
+.mpop.full .bar > i { background: linear-gradient(90deg, #5d8a3a, #86b552); }
+.mpop.low .bar > i { background: linear-gradient(90deg, #a8382a, #d25a3e); }
+.mpop.low b { color: #a8382a; }
 /* clans: uitnodigingen, verzoeken, andere clans, verraad, privéberichten */
 .btn.tiny { padding: 2px 6px; font-size: 11.5px; border-radius: 5px; gap: 3px; }
 .btn.tiny svg { width: 13px; height: 13px; }

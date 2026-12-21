@@ -327,6 +327,30 @@ test('privéberichten: sturen, ongelezen tellen, lezen, gesprekken', async () =>
   assert.equal(r.status, 400);
 });
 
+test('team: bevolking van elk clanlid (gebruikt/ruimte), troepen buiten de stad tellen mee', async () => {
+  const w = await world();
+  const { call, P, sql, town, id } = w;
+  const { UNITS } = await import('../public/shared/rules.js');
+  const pop = (u) => Object.keys(u).reduce((a, k) => a + (UNITS[k] ? UNITS[k].pop * u[k] : 0), 0);
+  let t = await call('GET', '/team', null, P.Anna);
+  assert.equal(t.status, 200);
+  const bert = t.data.members.find((m) => m.player === 'Bert');
+  assert.ok(bert.pop.cap > 0, 'ruimte van stadscentrum en huizen');
+  assert.equal(bert.pop.away, 0);
+  assert.equal(bert.pop.used, bert.villagers + pop(bert.units), 'dorpelingen + soldaten thuis');
+  // Bert verliest zijn leger thuis en heeft 5 speerdragers als versterking bij Anna staan
+  sql("UPDATE towns SET state = json_set(state, '$.units', json('{}')) WHERE id = ?", town('Bert'));
+  sql('INSERT INTO support (player_id, from_town, host_town, units) VALUES (?, ?, ?, ?)', id('Bert').id, town('Bert'), town('Anna'), JSON.stringify({ spear: 5 }));
+  t = await call('GET', '/team', null, P.Anna);
+  const b2 = t.data.members.find((m) => m.player === 'Bert');
+  assert.equal(b2.pop.away, 5 * UNITS.spear.pop);
+  assert.equal(b2.pop.used, b2.villagers + b2.pop.away);
+  assert.ok(b2.pop.used < bert.pop.used, 'na een verloren leger minder bevolking');
+  assert.equal(b2.pop.cap, bert.pop.cap);
+  // Anna's eigen kaart: niets buiten de stad
+  assert.equal(t.data.members.find((m) => m.me).pop.away, 0);
+});
+
 test('clans: kleuren, namen en vrije plaatsen voor teams', () => {
   const c = pickColor(['#d64545', '#3f7fd9']);
   assert.ok(!['#d64545', '#3f7fd9'].includes(c));
