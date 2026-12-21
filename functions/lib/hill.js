@@ -615,6 +615,16 @@ export async function checkWinner(db, world, t) {
   return true;
 }
 
+// De spelleider sluit het seizoen af zonder winnaar (/admin/end): het spel stopt zoals bij een winnaar, maar winner_* blijft leeg.
+export const END_TEXT = 'Het seizoen is afgesloten, zonder winnaar. Bedankt om mee te spelen!';
+export async function endSeason(db, world, t) {
+  const r = await db.prepare('UPDATE world SET ended_at = ?, winner_team = NULL, winner_name = NULL WHERE id = 1 AND ended_at IS NULL').bind(t).run();
+  if (!r.meta.changes) return false;
+  if (world) Object.assign(world, { ended_at: t, winner_team: null, winner_name: null });
+  await herald(db, t, 'end', END_TEXT, true);
+  return true;
+}
+
 // elke minuut (cron) of bij verzoeken als de cron niet draait: licht (meestal 2-3 vragen)
 export async function hillTick(db, world, now) {
   if (!world || world.ended_at || now < world.start_at) return null;

@@ -254,3 +254,69 @@ test('statistieken: migratie 0023 vult het lopende seizoen aan uit de rapporten 
   raw.prepare("INSERT INTO players (id, name, pass_hash, salt, team_id, created_at) VALUES (9, 'Nieuw', '-', '-', 1, 0)").run();
   assert.equal(raw.prepare('SELECT stats FROM players WHERE id = 9').get().stats, '{}');
 });
+
+test('seizoen afsluiten zonder winnaar: /admin/end stopt het spel, niemand wint, het seizoensoverzicht is zichtbaar', async () => {
+  const w = await world();
+  const { call, P, one } = w;
+  let r = await call('POST', '/admin/end', {}, null, { 'x-admin-key': 'fout' });
+  assert.notEqual(r.status, 200, 'enkel de spelleider');
+  assert.equal(one('SELECT ended_at FROM world').ended_at, null);
+  r = await call('POST', '/admin/end');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const wr = one('SELECT ended_at, winner_team, winner_name FROM world');
+  assert.ok(wr.ended_at > 0);
+  assert.equal(wr.winner_team, null);
+  assert.equal(wr.winner_name, null);
+  assert.match(one("SELECT text FROM messages WHERE name = 'Heraut' ORDER BY id DESC").text, /zonder winnaar/);
+  assert.equal(one('SELECT kind FROM hill_log ORDER BY id DESC').kind, 'end');
+  // nog eens: al afgelopen
+  r = await call('POST', '/admin/end');
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /al afgelopen/);
+  // iedereen ziet het einde (zonder naam), niemand kan nog iets doen
+  const st = await call('GET', '/state?v=1', null, P.Anna);
+  assert.equal(st.status, 200);
+  assert.equal(st.data.world.ended.at, wr.ended_at);
+  assert.equal(st.data.world.ended.name, null);
+  r = await call('POST', '/train', { unit: 'spear', count: 1 }, P.Anna);
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /zonder winnaar/);
+  const lb = await call('GET', '/leaderboard', null, P.Anna);
+  assert.equal(lb.data.season.end, wr.ended_at);
+  assert.ok(lb.data.players.every((p) => p.stats), 'seizoensoverzicht');
+  // het eindscherm, de balk en het kaartje noemen geen winnaar
+  const UI = await import('../public/js/ui.js');
+  const app = { data: { ...st.data, me: { ...st.data.me, teamId: 1 } }, map: { hill: { ended: { at: wr.ended_at, name: null } } } };
+  const end = UI.endHtml(app, lb.data);
+  assert.match(end, /Seizoen afgesloten/);
+  assert.match(end, /geen winnaar/);
+  assert.doesNotMatch(end, /null|undefined| wint!/);
+  assert.match(UI.hillBarHtml(app).html, /zonder winnaar/);
+  assert.match(UI.hillCardHtml(app), /Seizoen afgesloten/);
+  assert.match(UI.hillBoardHtml(app, { rows: [], holdMs: 3600000, need: 4, ended: { at: wr.ended_at, name: null } }), /zonder winnaar/);
+});
+
+test('seizoen afsluiten zonder winnaar: migratie 0031 sluit de lopende wereld af (en doet niets zonder wereld of als ze al gedaan is)', async () => {
+  const run = async (setup) => {
+    const raw = await rawDb();
+    for (const f of migrations().filter((f) => f < '0031')) raw.exec(readFileSync(new URL(f, dir), 'utf8'));
+    setup(raw);
+    raw.exec(readFileSync(new URL('0031_season_end.sql', dir), 'utf8'));
+    return raw;
+  };
+  const before = Date.now() - 1000;
+  let raw = await run((d) => d.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, created_at) VALUES (1, 1, 56, 0, 0, 0, 0)').run());
+  const wr = raw.prepare('SELECT ended_at, winner_team, winner_name FROM world').get();
+  assert.ok(wr.ended_at >= before && wr.ended_at <= Date.now() + 1000, 'nu, in ms');
+  assert.equal(wr.winner_name, null);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS c FROM messages WHERE name = 'Heraut'").get().c, 1);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS c FROM hill_log WHERE kind = 'end'").get().c, 1);
+  // al gewonnen: niets verandert
+  raw = await run((d) => d.prepare("INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, created_at, ended_at, winner_team, winner_name) VALUES (1, 1, 56, 0, 0, 0, 0, 5, 2, 'Clan')").run());
+  assert.deepEqual({ ...raw.prepare('SELECT ended_at, winner_name FROM world').get() }, { ended_at: 5, winner_name: 'Clan' });
+  assert.equal(raw.prepare('SELECT COUNT(*) AS c FROM messages').get().c, 0);
+  // geen wereld (nieuwe database): niets
+  raw = await run(() => {});
+  assert.equal(raw.prepare('SELECT COUNT(*) AS c FROM world').get().c, 0);
+  assert.equal(raw.prepare('SELECT COUNT(*) AS c FROM hill_log').get().c, 0);
+});

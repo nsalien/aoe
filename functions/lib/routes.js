@@ -10,7 +10,7 @@ import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanI
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
   hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
-  hillNext,
+  hillNext, endSeason,
 } from './hill.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, renewSession, sessionCookie, clearCookie, getSessionPlayer,
@@ -112,7 +112,10 @@ export async function handle(context) {
       const phase = phaseOf(ctx.world, now);
       if (phase === 'lobby') throw new GameError('Het spel is nog niet begonnen.');
       // een clan heeft 4 relikwieën: het spel is gedaan
-      if (ctx.world.ended_at) throw new GameError(`Het spel is gedaan: ${ctx.world.winner_name || 'een clan'} won met ${HILL.relics} relikwieën.`);
+      if (ctx.world.ended_at) {
+        throw new GameError(ctx.world.winner_name ? `Het spel is gedaan: ${ctx.world.winner_name} won met ${HILL.relics} relikwieën.`
+          : 'Het seizoen is afgesloten (zonder winnaar): je kan nog rondkijken en chatten, maar niets meer doen.');
+      }
     }
     const res = await r.fn(ctx);
     // computerspelers: zonder cron-worker komt bij gewone verzoeken telkens één bot aan de beurt (na het antwoord)
@@ -1287,6 +1290,15 @@ route('POST', '/admin/remove', { admin: true }, async ({ db, request, now }) => 
   const r = await removePlayers(db, await getWorld(db), names, now);
   if (!r.removed.length) throw new GameError(`Niet gevonden${r.unclear.length ? ' (of niet eenduidig)' : ''}: ${names.join(', ')}.`);
   return json({ ok: true, ...r });
+});
+
+// het seizoen afsluiten zonder winnaar: het spel stopt (zoals bij een clan met 4 relikwieën) en iedereen ziet het seizoensoverzicht
+route('POST', '/admin/end', { admin: true }, async ({ db, now }) => {
+  const world = await getWorld(db);
+  if (!world) throw new GameError('Er is nog geen wereld.');
+  if (world.ended_at) throw new GameError('Het seizoen is al afgelopen.');
+  await endSeason(db, world, now);
+  return json({ ok: true, endedAt: now });
 });
 
 route('POST', '/admin/message', { admin: true }, async ({ db, request, now }) => {

@@ -208,7 +208,10 @@ export function phaseHtml(w, now, peaceEnd) {
 export function hillBarHtml(app) {
   const hs = app.data && app.data.hill;
   const w = app.data && app.data.world;
-  if (w && w.ended) return { cls: 'hill won', html: `${icon('trophy')} ${esc(w.ended.name)} won het spel met ${HILL.relics} relikwieën!`, action: 'hillEnd' };
+  if (w && w.ended) {
+    return w.ended.name ? { cls: 'hill won', html: `${icon('trophy')} ${esc(w.ended.name)} won het spel met ${HILL.relics} relikwieën!`, action: 'hillEnd' }
+      : { cls: 'hill won', html: `${icon('scroll')} Het seizoen is afgesloten, zonder winnaar`, action: 'hillEnd' };
+  }
   if (!hs) return null;
   if (hs.id) {
     const who = hs.bot ? 'de Wachters' : hs.king ? `koning ${esc(hs.king)}${hs.team ? ` (${esc(hs.team)})` : ''}` : 'leeg!';
@@ -2964,7 +2967,10 @@ function hillTimesHtml(app, h) {
 export function hillCardHtml(app) {
   const hs = app.map && app.map.hill;
   if (!hs) return '';
-  if (hs.ended) return `<div class="card hill-card"><h3>${icon('trophy')} ${esc(hs.ended.name)} won het spel!</h3><p class="small">Deze clan verzamelde ${HILL.relics} relikwieën.</p></div>`;
+  if (hs.ended) {
+    return hs.ended.name ? `<div class="card hill-card"><h3>${icon('trophy')} ${esc(hs.ended.name)} won het spel!</h3><p class="small">Deze clan verzamelde ${HILL.relics} relikwieën.</p></div>`
+      : `<div class="card hill-card"><h3>${icon('scroll')} Seizoen afgesloten</h3><p class="small">Geen enkele clan verzamelde ${HILL.relics} relikwieën: het seizoen is afgesloten zonder winnaar.</p></div>`;
+  }
   const h = hs.hill;
   if (!h) {
     return `<div class="card hill-card"><h3>${icon('crown')} Koning van de Heuvel</h3>
@@ -3096,7 +3102,7 @@ export function hillBoardHtml(app, hb) {
   const rows = hb.rows || [];
   const star = (n) => (n ? Array.from({ length: n }, () => icon('relic')).join('') : '<span class="muted">—</span>');
   return `<div class="card hill-board"><h3>${icon('crown')} Koning van de Heuvel</h3>
-    ${hb.ended ? `<p class="outcome win">${icon('trophy')} ${esc(hb.ended.name)} won het spel!</p>` : ''}
+    ${hb.ended ? (hb.ended.name ? `<p class="outcome win">${icon('trophy')} ${esc(hb.ended.name)} won het spel!</p>` : `<p class="small" style="margin:0 0 6px">${icon('scroll')} <b>Seizoen afgesloten, zonder winnaar.</b></p>`) : ''}
     ${hb.current ? `<p class="small" style="margin:0 0 6px">Nu: <b>${esc(hb.current.name)}</b> · ${hb.current.bot ? 'de Wachters' : hb.current.king ? `koning ${esc(hb.current.king)}` : 'leeg'}</p>` : ''}
     ${rows.length ? `<table class="lb"><tr><th>Clan</th><th>Relikwieën</th><th class="n">Deze ronde</th><th class="n">Alle rondes</th></tr>
     ${rows.map((r) => `<tr class="${r.id === app.data.me.teamId ? 'me' : ''}"><td><span class="pill" style="background:${r.color}">${esc(r.name)}</span></td>
@@ -3105,11 +3111,12 @@ export function hillBoardHtml(app, hb) {
     <p class="small muted" style="margin:6px 0 0">${hb.holdMs / 3600000} uur in één ronde = een relikwie. De clan met ${hb.need} relikwieën wint.</p></div>`;
 }
 
-// eindscherm: een clan heeft alle relikwieën
+// eindscherm: een clan heeft alle relikwieën, of de spelleider sloot het seizoen af zonder winnaar (ended.name leeg)
 export function endHtml(app, lb) {
   const w = app.data.world;
-  return `<div class="end-screen"><div class="end-crown">${icon('trophy')}</div><h2>${esc(w.ended.name)} wint!</h2>
-    <p>Deze clan verzamelde ${HILL.relics} relikwieën in haar monumenten. Het spel is gedaan: je kan nog rondkijken en chatten, maar niets meer bouwen of aanvallen.</p>
+  const won = !!w.ended.name;
+  return `<div class="end-screen"><div class="end-crown">${icon(won ? 'trophy' : 'scroll')}</div><h2>${won ? `${esc(w.ended.name)} wint!` : 'Seizoen afgesloten'}</h2>
+    <p>${won ? `Deze clan verzamelde ${HILL.relics} relikwieën in haar monumenten.` : `Er is geen winnaar: geen enkele clan verzamelde ${HILL.relics} relikwieën.`} Het spel is gedaan: je kan nog rondkijken en chatten, maar niets meer bouwen of aanvallen.</p>
     ${lb && lb.hill ? hillBoardHtml(app, lb.hill) : ''}
     ${lb && lb.season ? seasonHtml(app, lb) : lb ? '' : '<p class="empty">Seizoensoverzicht laden…</p>'}</div>`;
 }
