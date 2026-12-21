@@ -69,6 +69,12 @@
   </div>
 
   <div class="box">
+    <h2>Seizoen afsluiten (zonder winnaar)</h2>
+    <p class="note">Het spel stopt meteen, zoals wanneer een clan 4 relikwieën heeft, maar zonder winnaar. Iedereen kan nog rondkijken en chatten en ziet het seizoensoverzicht; niemand kan nog bouwen of aanvallen. Daarna kan je hierboven een nieuw seizoen starten. Dit kan je niet ongedaan maken.</p>
+    <div class="actions"><button class="btn danger" id="btnEnd">Seizoen afsluiten</button></div>
+  </div>
+
+  <div class="box">
     <h2>Clan verplaatsen</h2>
     <p class="note">Zet alle steden van een clan op een andere, willekeurige plek op de kaart, zo ver mogelijk van de andere steden (de steden zelf blijven zoals ze zijn).</p>
     <div class="row"><input id="relTeam" class="field grow" placeholder="naam van de clan, bv. Rozenwacht"><button class="btn" id="btnRelocate">Verplaatsen</button></div>
@@ -116,7 +122,7 @@ async function status() {
     if (!s.world) { $('#status').textContent = 'Er is nog geen wereld. Maak er hieronder een aan.'; return; }
     const w = s.world;
     $('#status').innerHTML = `<p><b>Fase:</b> ${w.phase} · <b>snelheid</b> ${w.speed} · <b>teams van</b> ${w.team_size} · <b>code</b> ${w.join_code || '—'} · <b>seed</b> ${w.seed} · <b>bots</b> ${w.bots} (${['', 'makkelijk', 'normaal', 'sterk'][w.bot_level] || '?'})</p>
-      <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: een clan met 4 relikwieën wint</p>
+      <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: ${w.ended ? `<b>afgelopen</b> op ${f(w.ended.at)} · ${w.ended.name ? `winnaar ${esc(w.ended.name)}` : 'zonder winnaar'}` : 'een clan met 4 relikwieën wint (of je sluit het seizoen hieronder af)'}</p>
       ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad na het eerste monument' : 'seizoen van december 2026'} · nieuwe heuvelstad 24 uur na aankomst van de relikwie · relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd${w.rules.relicCancel === false ? ' (niet af te blazen)' : ''}, daarna ${w.rules.relicStayMs / 3600000} uur blijven · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b> · ${w.rules.civLook ? 'eigen uitzicht per volk (gebouwen, muren, grond, bomen)' : 'gewoon uitzicht (eigen uitzicht per volk vanaf het volgende seizoen)'}</p>` : ''}
       <p><b>Menscontrole:</b> enkel browsers ${s.guard.strict ? 'aan' : 'UIT'} · 'Speel je nog?' ${s.guard.human ? 'aan' : 'UIT'} · Turnstile ${s.guard.turnstile ? 'ingesteld (niet te omzeilen door scripts)' : 'NIET ingesteld (een klik volstaat)'}</p>
       <p><b>${s.players.length} spelers</b>, ${s.marches} legers onderweg</p>
@@ -148,6 +154,10 @@ $('#btnUpdate').onclick = async () => {
 };
 $('#btnGuard').onclick = async () => {
   try { await call('POST', '/admin/guard', { strict: $('#g-strict').checked, human: $('#g-human').checked }); alert('Opgeslagen.'); status(); } catch (e) { alert('Fout: ' + e.message); }
+};
+$('#btnEnd').onclick = async () => {
+  if (!confirm('Het seizoen nu afsluiten, zonder winnaar? Niemand kan daarna nog bouwen of aanvallen.')) return;
+  try { await call('POST', '/admin/end'); alert('Het seizoen is afgesloten, zonder winnaar.'); status(); } catch (e) { alert('Fout: ' + e.message); }
 };
 $('#btnMsg').onclick = async () => {
   try { await call('POST', '/admin/message', { text: $('#msg').value }); $('#msg').value = ''; alert('Verstuurd.'); } catch (e) { alert('Fout: ' + e.message); }
