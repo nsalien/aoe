@@ -1253,8 +1253,8 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
     'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel', 'relic_points']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
-  // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt zodra de eerste
-  // speler een monument heeft (hill_next = 0 tot dan, zie hillTick), daarna telkens 24 uur nadat de relikwie aankwam. 'Relikwieën verborgen' kiest de beheerder.
+  // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt 24 uur nadat de
+  // eerste speler een monument heeft (hill_next = 0 tot dat monument er is, zie hillTick), daarna telkens 24 uur nadat de relikwie aankwam. 'Relikwieën verborgen' kiest de beheerder.
   // 'Twee vaste clans' idem (niets meegegeven = clans naar keuze).
   const on = (v) => v === true || v === 1 || v === '1';
   const opts = { v: SEASON_V, hiddenRelics: on(body.hiddenRelics), ...(on(body.fixedClans) ? { clans: 2 } : {}) };

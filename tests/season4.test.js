@@ -168,8 +168,9 @@ test('wachttorens doen altijd mee: bouwen, torenkruisbogen en 4 torens in de heu
   // de heuvelstad
   w.monument('Anna');
   await w.tick(60000);
+  await w.tick(HILL.afterMonumentMs);
   const h = await activeHill(w.d1);
-  assert.ok(h, 'verschijnt bij het eerste monument');
+  assert.ok(h, 'verschijnt 24 uur na het eerste monument');
   assert.equal(hillTown({ ...h, towers: 0 }).buildings.filter((b) => b.type === 'tower').length, 4);
   const { buildBarHtml } = await import('../public/js/ui.js');
   assert.ok(buildBarHtml({ data: { world: { opts: { v: 4, towers: false } } } }, newTownState(0), null, '#c0392b').includes('data-type="tower"'));
