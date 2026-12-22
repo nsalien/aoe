@@ -20,18 +20,13 @@ function rnd(seed) {
 // ---------- bomen ----------
 
 const LEAF = {
-  oak: ['#2f5e2a', '#4a8a35', '#7fbf4f'],
-  oakY: ['#3d632a', '#5e9638', '#9ccc5a'],
-  oakD: ['#284f26', '#3e7a33', '#69ad4c'],
-  autumn: ['#8a4a1c', '#c8742a', '#f0b04a'],
-  autumnR: ['#7a2e1c', '#b8482a', '#e8844a'],
-  birch: ['#4f7f2c', '#7aae42', '#b2da6e'],
-  pine: ['#1f4a30', '#2e6b3e', '#4f9150'],
-  spruce: ['#1b3f33', '#285e48', '#3f8063'],
-  cherry: ['#c98aa0', '#eab0c4', '#fbd8e4'], cherryW: ['#d49aae', '#f2c4d2', '#fff0f4'],
-  maple: ['#8a1c14', '#c0281c', '#e8583a'], olive: ['#5a6a42', '#7f8f5f', '#b0ba92'],
-  palm: ['#3a6a22', '#5d9a32', '#8cc24f'], acacia: ['#5f7a30', '#8aa244', '#b6c66a'],
-  dark: ['#1f3a22', '#2c4e2c', '#3e6a38'], pom: ['#244f22', '#356a2c', '#4f8a3a'],
+  oak: ['#22401f', '#456b2c', '#7d9a45'], oakY: ['#314c20', '#5d7d30', '#99ab50'], oakD: ['#1c361f', '#375a2b', '#647f3d'],
+  autumn: ['#6a3c1a', '#a9662a', '#d8a04a'], autumnR: ['#5c2719', '#96432a', '#c97648'], birch: ['#3f5f26', '#6b8c3b', '#a5b861'],
+  pine: ['#152f22', '#234a30', '#4a7048'], spruce: ['#142c28', '#22453b', '#456a5a'],
+  cherry: ['#a56a80', '#dda3b6', '#fbe3ea'], cherryW: ['#b07a8c', '#e6b4c3', '#fdeef2'],
+  maple: ['#6a1a14', '#a93322', '#dd6c3e'], olive: ['#3d482f', '#6d7a52', '#aab48e'],
+  palm: ['#37522a', '#56743a', '#8b9c52'], acacia: ['#434f25', '#727f3a', '#a9ae5e'],
+  dark: ['#14291a', '#264529', '#4d683c'], pom: ['#22401f', '#3c6230', '#6d8a45'],
 };
 
 function trunk(c, x, y, s, h, col = '#6b4423') {

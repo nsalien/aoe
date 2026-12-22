@@ -4,6 +4,7 @@
 import { groundTexture } from './nature.js';
 import * as S3 from './sprite3d.js';
 import { onLost } from './canvasloss.js';
+import { puff } from './fx.js';
 import { ram3d, catapult3d, bombard3d, sideOf } from './figures.js';
 
 // een 3D-model van een stuk aankleding (propmodels.js) tekenen met zijn voet op (x, y); false = nog niet klaar
@@ -1844,18 +1845,26 @@ export function tent(ctx, x, y, s, color) {
   ctx.restore();
 }
 
-export function fire(ctx, x, y, s, t) {
+// lite = heel klein in beeld (wereldkaart van ver): minder vlammen, geen vonken
+export function fire(ctx, x, y, s, t, lite = false) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.strokeStyle = '#5a3a1a'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(4, -2); ctx.moveTo(-4, -2); ctx.lineTo(4, 0); ctx.stroke();
-  const f = Math.sin(t * 0.012) * 1.2 + Math.sin(t * 0.031) * 0.8;
-  const g = ctx.createRadialGradient(0, -3, 0, 0, -3, 12);
-  g.addColorStop(0, 'rgba(255,190,80,0.45)'); g.addColorStop(1, 'rgba(255,120,30,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -3, 12, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ff8a1f';
-  ctx.beginPath(); ctx.moveTo(-3, -1); ctx.quadraticCurveTo(-2, -7 - f, 0, -10 - f); ctx.quadraticCurveTo(2, -7 + f, 3, -1); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#ffd34d';
-  ctx.beginPath(); ctx.moveTo(-1.5, -1); ctx.quadraticCurveTo(-1, -5, 0, -7 + f * 0.5); ctx.quadraticCurveTo(1, -5, 1.5, -1); ctx.closePath(); ctx.fill();
+  // kruislings gestapelde blokken in een kring van stenen, gloeiende kolen eronder
+  ctx.fillStyle = 'rgba(20,12,6,0.4)'; ctx.beginPath(); ctx.ellipse(0, 0.4, 7.5, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; ctx.fillStyle = k % 2 ? '#7d776c' : '#938c7e'; ctx.beginPath(); ctx.ellipse(Math.cos(a) * 6.2, 0.2 + Math.sin(a) * 2.8, 1.3, 1, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = `rgba(255,${110 + Math.sin(t * 0.009) * 30 | 0},30,0.85)`; ctx.beginPath(); ctx.ellipse(0, -0.2, 3.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineCap = 'round';
+  for (const [x0, y0, x1, y1] of [[-4.6, 0.6, 2.6, -2.2], [4.6, 0.6, -2.6, -2.2], [-0.6, 1.4, 0.4, -3]]) { ctx.strokeStyle = '#2e1c0f'; ctx.lineWidth = 2.1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.strokeStyle = '#6b4524'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(x0, y0 - 0.5); ctx.lineTo(x1, y1 - 0.5); ctx.stroke(); }
+  // vlammen: zachte tongen die opstijgen, smaller worden en doven; daarboven een paar vonken
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(0, -4, 0, 0, -4, 15);
+  g.addColorStop(0, 'rgba(255,170,70,0.38)'); g.addColorStop(1, 'rgba(255,110,30,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -4, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  for (let k = 0; k < 9; k += lite ? 2 : 1) {
+    const q = (t * 0.0011 * (0.8 + (k % 3) * 0.15) + k / 9) % 1; const sw = Math.sin(t * 0.006 + k * 2.1) * (0.6 + q * 1.4);
+    puff(ctx, 'fire', (k % 3 - 1) * 1.7 * (1 - q * 0.8) + sw, -1.5 - q * 9.5, 4.1 * (1 - q * 0.72), Math.min(1, q * 7) * (1 - q * q) * 0.95, k, k);
+  }
+  if (!lite) for (let k = 0; k < 3; k++) { const q = (t * 0.0006 + k * 0.37) % 1; ctx.fillStyle = `rgba(255,205,110,${(1 - q) * 0.8})`; ctx.fillRect(Math.sin(k * 5 + t * 0.002) * 3.2 - 0.3, -7 - q * 13, 0.6, 0.6); }
   ctx.restore();
 }
 
@@ -2045,8 +2054,7 @@ export function smoke(ctx, x, y, t, seed = 0, s = 1) {
     const p = (((t * 0.0004 + i / 4 + seed * 0.37) % 1) + 1) % 1; // ook bij een negatieve seed (puin op tegels links/boven)
     const px = x + Math.sin(p * 6 + seed) * 4 * s + p * 6 * s;
     const py = y - p * 30 * s;
-    ctx.fillStyle = `rgba(230,230,230,${0.45 * (1 - p)})`;
-    ctx.beginPath(); ctx.arc(px, py, (2 + p * 5) * s, 0, Math.PI * 2); ctx.fill();
+    puff(ctx, 'smoke', px, py, (3 + p * 8) * s, 0.62 * (1 - p) * Math.min(1, p * 8), i + Math.floor(seed), p * 1.5 + i);
   }
 }
 

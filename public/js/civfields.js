@@ -11,11 +11,11 @@ function yamatoFarm(s, st, L) {
   s.box(-0.48, -0.48, 0, 0.48, 0.48, 0.02, dirt('#6f5a3a'));
   const plots = [[-0.45, -0.45, -0.02, -0.02], [0.02, -0.45, 0.45, -0.02], [-0.45, 0.02, -0.02, 0.45], [0.02, 0.02, 0.45, 0.45]];
   const used = L >= 3 ? plots.slice(1) : plots;
-  const rice = M.foliage(L >= 4 ? '#8fc25a' : '#79b04c');
+  const rice = L >= 4 ? ['#5c7430', '#8fa650', '#c6c47a'] : ['#4a6b2c', '#76964a', '#a5b868'];
   for (const [x0, y0, x1, y1] of used) {
     s.box(x0, y0, 0.012, x1, y1, 0.024, water);
     const n = L >= 2 ? 5 : 3;
-    for (let i = 0; i < n; i++) { const y = y0 + (y1 - y0) * (i + 0.5) / n; s.box(x0 + 0.03, y - 0.011, 0.02, x1 - 0.03, y + 0.011, 0.055 + (L >= 4 ? 0.01 : 0), rice); }
+    for (let i = 0; i < n; i++) { const y = y0 + (y1 - y0) * (i + 0.5) / n; plant.crop(s, x0 + 0.03, x1 - 0.03, y, 0.02, 0.05 + (L >= 4 ? 0.012 : 0), rice, L >= 4, 0.016); }
   }
   // dijkjes tussen de velden
   s.box(-0.48, -0.02, 0, 0.48, 0.02, 0.04, dirt('#7d6a46')); s.box(-0.02, -0.48, 0, 0.02, 0.48, 0.04, dirt('#7d6a46'));
@@ -43,12 +43,12 @@ function irrigated(s, st, L, civ) {
   // kanaal langs de rand en dwars door het midden
   s.box(-0.48, 0.38, 0.004, 0.48, 0.46, 0.014, water);
   s.box(-0.04, -0.48, 0.004, 0.04, 0.38, 0.014, water);
-  const crop = M.foliage(L >= 3 ? '#5f9a34' : '#6fa63c');
+  const crop = ['#3f5f28', '#64853a', '#97a958'];
   const xs = L >= 2 ? [[-0.44, -0.07], [0.07, 0.44]] : [[0.07, 0.44]];
   for (const [x0, x1] of xs) for (let i = 0; i < 5; i++) {
     const y = -0.42 + i * 0.16;
     if (L >= 3 && x0 < 0 && y < -0.1) continue; // plaats voor het bouwsel
-    s.box(x0, y - 0.03, 0.016, x1, y + 0.03, 0.05 + (i % 2) * 0.01, crop);
+    plant.crop(s, x0, x1, y, 0.016, 0.06 + (i % 2) * 0.012, crop, false, 0.036);
   }
   const a = {};
   shaduf(s, 0.3, 0.42);
@@ -65,12 +65,11 @@ function irrigated(s, st, L, civ) {
 // ---------- Grieken: wijngaard aan paaltjes en een rij olijfbomen ----------
 function greekFarm(s, st, L) {
   s.box(-0.48, -0.48, 0, 0.48, 0.48, 0.014, dirt('#8a7048'));
-  const vine = M.foliage('#5a8436', '#7a9a44');
   const n = L >= 2 ? 5 : 3;
   for (let i = 0; i < n; i++) {
     const y = -0.4 + i * 0.16;
     const x0 = L >= 3 && y < -0.1 ? 0.02 : -0.42;
-    s.box(x0, y - 0.022, 0.06, 0.2, y + 0.022, 0.15, vine);
+    plant.crop(s, x0, 0.2, y, 0.05, 0.115, ['#33502a', '#5c7638', '#8c9c50'], false, 0.03);
     for (const x of [x0 + 0.02, 0.18]) s.box(x - 0.007, y - 0.007, 0, x + 0.007, y + 0.007, 0.15, K.mat.wood('#6b4a2a'));
   }
   for (const y of [-0.3, 0.05, 0.38]) plant.olive(s, 0.36, y, 0.09);
