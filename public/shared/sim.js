@@ -2344,9 +2344,26 @@ export function marketRate(s) {
   return L ? MARKET.rate + MARKET.ratePerLevel * (L - 1) : 0;
 }
 
+// Wat één dorpeling per uur opbrengt in deze stad (zonder tijdperk en snelheid: die zijn voor alles gelijk), met de molen en het
+// gildehuis: het minste en het meeste. Enkel bij voedsel verschillen die: een visser haalt meer dan een boer.
+export function villagerYield(s) {
+  const bo = boost(s); const min = {}; const max = {};
+  for (const r of RES) min[r] = max[r] = GATHER_RATE[r] * (1 + bo[r]);
+  if (boatsReady(s) > 0) max.food = Math.max(max.food, FISH.rate * (1 + bo.food) * fishMult(s));
+  return { min, max };
+}
+
+// Hoeveel 'get' je krijgt per 'give': het deel van de handelaars (marketRate) van wat je dorpelingen er zelf in dezelfde tijd van
+// gemaakt hadden. Wat je geeft, telt tegen de snelste manier om het te maken, wat je krijgt tegen de traagste: zo brengt een
+// dorpeling die X maakt om het te ruilen nooit evenveel Y op als een dorpeling die meteen Y maakt.
+export function tradeRate(s, give, get) {
+  const y = villagerYield(s);
+  return marketRate(s) * (y.min[get] / y.max[give]);
+}
+
 export function doTrade(s, give, get, amount) {
   if (!RES.includes(give) || !RES.includes(get) || give === get) throw new GameError('Ongeldige ruil.');
-  const rate = marketRate(s);
+  const rate = tradeRate(s, give, get);
   if (!rate) throw new GameError('Je hebt een markt nodig.');
   if (!Number.isInteger(amount) || amount < 10) throw new GameError('Ruil minstens 10.');
   if (s.res[give] < amount) throw new GameError('Niet genoeg grondstoffen.');

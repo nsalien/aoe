@@ -657,6 +657,8 @@ export const WORLD_SIZE = 56;
 export const CAMP_EXTRA = 12; // naast de 3 kampen rond elk startgebied
 
 // tradeGapMs: naar eenzelfde speler hooguit één karavaan per zoveel tijd (echte tijd, ook voor bots)
+// Handelaars rekenen in arbeid (tradeRate in sim.js): voor wat één dorpeling in een uur van X maakt, krijg je rate + ratePerLevel
+// per niveau van wat hij in dat uur zelf van Y gemaakt had. Altijd minder dan 1, dus zelf verzamelen loont altijd meer dan ruilen.
 export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merchantSpeed: 12, tradeGapMs: 8 * 3600000 };
 
 // ---------- Academie: onderzoek ----------

@@ -17,7 +17,7 @@ import {
 import {
   GameError, age, slots, popCap, capacity, homePop, totalVillagers, homeVillagers, bLevel, findType, canAfford,
   checkUpgrade, doBuild, doUpgrade, checkTrain, doTrain, doAssign, canPlaceAt, maxBuilds, doPlaceWalls,
-  doPlaceGate, gateList, marketRate, doTrade, unitsPop, tooBig, townScore, checkResearch, doResearch, noblesOwned, noblesMax,
+  doPlaceGate, gateList, marketRate, tradeRate, doTrade, unitsPop, tooBig, townScore, checkResearch, doResearch, noblesOwned, noblesMax,
   clearedSet, occupied, wallSet, isBuildable, checkBuyLot, doBuyLot, rates,
 } from '../../public/shared/sim.js';
 import { ringOf, ringForAge, tileIndex, T_MIN, T_MAX } from '../../public/shared/territory.js';
@@ -356,7 +356,7 @@ function rebalance(s, goal, out) {
   if (!short) return;
   const rich = RES.filter((r) => r !== short && s.res[r] - (goal[r] || 0) > 400).sort((a, b) => (s.res[b] - (goal[b] || 0)) - (s.res[a] - (goal[a] || 0)))[0];
   if (!rich) return;
-  const need = (goal[short] - s.res[short]) / marketRate(s);
+  const need = (goal[short] - s.res[short]) / tradeRate(s, rich, short);
   const amount = Math.floor(Math.min(need, s.res[rich] - (goal[rich] || 0) - 200, 1500) / 10) * 10;
   if (amount >= 50) attempt(out, `ruil ${amount} ${rich} → ${short}`, () => doTrade(s, rich, short, amount));
 }
