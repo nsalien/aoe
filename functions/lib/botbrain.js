@@ -8,7 +8,7 @@
 //   3. huizen, opslag en werkplekken bijbouwen
 //   4. militaire gebouwen, smidse, markt, wachttorens, een muur met vier poorten
 //   5. een leger trainen dat past bij zijn grootte en moeilijkheid
-//   6. vanaf het vierde tijdperk een monument (veel punten), en grond bijkopen als er geen plaats voor is
+//   6. in het laatste tijdperk een monument (veel punten), en grond bijkopen als er geen plaats voor is
 // Spaart hij (voor een tijdperk of het monument), dan geeft hij enkel uit wat hij daarboven heeft, met één bouwer vrij.
 // Gebouwen komen op een vast patroon: straten door het midden (naar de poorten) en ring 1 vrij voor de muur.
 import {
@@ -400,15 +400,15 @@ export function botEconomy(s, speed = 1, opt = {}) {
   const score = opt.cap ? townScore(s) : 0;
   const capOk = (pts) => !opt.cap || score + pts <= opt.cap * 1.2;
   const ageGoal = !ageing && a < MAX_AGE && capOk(costValue(AGE_UP[a + 1].cost) / 50) && vill >= AGE_AT[a] + style.age ? AGE_UP[a + 1].cost : null;
-  // het monument (veel punten): in het vierde tijdperk eerst niveau 1, daarna in het laatste tijdperk telkens het volgende
+  // het monument (veel punten): enkel in het laatste tijdperk (BUILDINGS.monument.age), telkens het volgende niveau
   const mon = findType(s, 'monument')[0];
   const monL = mon ? mon.level : 0;
   let monGoal = null;
-  if (!opt.rest && a >= 4 && vill >= 60 && !(mon && busy(s, mon.id)) && monL < (a >= MAX_AGE ? BUILDINGS.monument.maxLevel : 1)) {
+  if (!opt.rest && a >= BUILDINGS.monument.age && vill >= 60 && !(mon && busy(s, mon.id)) && monL < BUILDINGS.monument.maxLevel) {
     const c = levelCost('monument', monL + 1);
     if (capOk(costValue(c) / 50 + BUILDINGS.monument.score) && age(s) >= levelAge('monument', monL + 1) && (mon || monumentSpot(s, out))) monGoal = c;
   }
-  const goal = (a === 4 && monGoal) || ageGoal || monGoal;
+  const goal = ageGoal || monGoal;
   const goalOk = goal && canAfford(s.res, goal);
   const saving = goal && !goalOk && !opt.threat;
 
@@ -482,10 +482,10 @@ export function botEconomy(s, speed = 1, opt = {}) {
     if (a >= 2 && !findType(s, 'mill').length) grow(s, s.t, speed, out, 'mill', 1);
     if (a >= 3 && towers && findType(s, 'tower').length < 4) grow(s, s.t, speed, out, 'tower', 1, true);
     if (a >= 4 && !findType(s, 'guild').length) grow(s, s.t, speed, out, 'guild', 1);
-    if (a >= 5) { // sterke bots eerst het Adelshof (edelmannen), daarna de kathedraal
-      if (opt.nobles && !findType(s, 'court').length) grow(s, s.t, speed, out, 'court', 1);
-      if (!findType(s, 'cathedral').length && (!opt.nobles || findType(s, 'court').length)) grow(s, s.t, speed, out, 'cathedral', 1);
-    }
+    // in het laatste tijdperk zetten sterke bots eerst het Adelshof (edelmannen), daarna de kathedraal (als ze er nog geen hebben)
+    const court = a >= BUILDINGS.court.age && opt.nobles && !findType(s, 'court').length;
+    if (court) grow(s, s.t, speed, out, 'court', 1);
+    if (a >= BUILDINGS.cathedral.age && !court && !findType(s, 'cathedral').length) grow(s, s.t, speed, out, 'cathedral', 1);
     // onderzoek in de Academie
     if (bLevel(s, 'academy') && !s.research) {
       for (const id of TECH_ORDER) {
