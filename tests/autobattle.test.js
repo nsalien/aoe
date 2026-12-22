@@ -258,6 +258,20 @@ test('automatisch: extra troepen maken een leger nooit zwakker (ook geen verkenn
   }
 });
 
+test('automatisch: speerdragers hebben ook als aanvaller voordeel tegen ruiters, en enkel tegen ruiters', () => {
+  // +80% aanval tegen elke soort ruiter; tegen voetvolk en schutters niets
+  const cavA = Math.round(1200 * (1 + UNITS.spear.antiCav)); assert.equal(cavA, 2160);
+  for (const k of ['rider', 'knight', 'chariot', 'camel', 'elephant', 'firelancer']) assert.equal(auto({ spear: 100 }, { [k]: 20 }).A, cavA, k);
+  for (const k of ['spear', 'sword', 'archer', 'yabusame']) assert.equal(auto({ spear: 100 }, { [k]: 20 }).A, 1200, k);
+  assert.equal(auto({ spear: 140 }, { knight: 60 }).attWins, true);
+  // gemengde verdediging: ergens tussenin, en nooit tegen torens
+  const mix = auto({ spear: 100 }, { knight: 10, sword: 20 }).A;
+  assert.ok(mix > 1200 && mix < cavA, `${mix}`);
+  assert.equal(auto({ spear: 100 }, {}, { towerDef: 900 }).A, 1200);
+  // als verdediger verandert er niets: dat zit in zijn verdediging tegen ruiters
+  assert.equal(auto({ knight: 100 }, { spear: 200 }).D, 200 * UNITS.spear.def.cav);
+});
+
 test('automatisch: een bonus telt enkel tegen wie hij geldt, niet tegen torens, muren en dorpelingen', () => {
   const stad = { towerDef: 1200, baseDef: 700 };
   // tot 22/12 won dit leger zodra er één boogschutter thuis was

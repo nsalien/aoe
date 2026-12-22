@@ -3009,7 +3009,7 @@ export function helpHtml(w, peaceEnd) {
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
     <p>In een <b>automatische</b> slag weegt het spel soort tegen soort. Elke aanvaller telt met zijn aanval, elke verdediger met zijn verdediging tegen net dat soort vijand:
     200 speerdragers zijn ${fmt(200 * UNITS.spear.def.cav)} waard tegen ridders, maar ${fmt(200 * UNITS.spear.def.inf)} tegen zwaardvechters. In een gemengd leger levert elke soort haar deel.
-    Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Er is geen toeval.</p>
+    Vallen speerdragers zelf ruiters aan, dan telt hun aanval ${Math.round(UNITS.spear.antiCav * 100)}% zwaarder. Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Er is geen toeval.</p>
     <h3>Open veldslag</h3>
     <p>Komt er een aanval op je stad af, tik dan het leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval) en stuur
     troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of

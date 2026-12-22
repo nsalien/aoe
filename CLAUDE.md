@@ -180,7 +180,7 @@ Daarom:
   **Automatische slag, soort tegen soort** (`resolveBattle`, sinds 22/12): per soort aanvaller `deel = p / total(u, felt)` = haar kracht / de hele
   verdediging tegen dat soort (`defenseVs`: troepen met `def[type]`, onderzoek en bonussen; daarbij dorpelingen, torens, muur); som van de delen > 1 =
   aanvaller wint. Bonussen `bonus`/`techVs` van de aanvaller delen enkel de verdediging van de soorten voor wie ze gelden. Nooit terug naar gemiddelden over
-  het hele leger: dan maken extra troepen (of verkenners) een leger zwakker (`tests/autobattle.test.js` bewaakt dat). Uitslag: `A` = kracht met
+  het hele leger (speerdrager `antiCav: 0.8` = +80% aanval tegen ruiters, als aanvaller; niet aan elite geven, zie `tests/elite.test.js`): dan maken extra troepen (of verkenners) een leger zwakker (`tests/autobattle.test.js` bewaakt dat). Uitslag: `A` = kracht met
   bonussen, `D` = A / som van de delen, dus A > D blijft 'aanvaller wint'. `attackPower`/`averageDefense` = een leger op zich (verzendvenster).
 - `public/shared/territory.js` — het eigen gebied rond een stad (bomen, meren, bronnen, wilde dieren, barbarenkamp), puur uit
   de seed (= stad-id) en dus nooit opgeslagen. In `towns.state.terr` staat enkel wat veranderde: verkende tegels (bitset `ex`),

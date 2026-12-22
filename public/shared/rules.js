@@ -158,8 +158,11 @@ export const UNITS = {
   },
   spear: {
     name: 'Speerdrager', type: 'inf', building: 'barracks', bl: 1, age: 1, cost: { food: 40, wood: 25 }, time: 150,
-    atk: 12, def: { inf: 20, cav: 45, rng: 18 }, speed: 9, carry: 40, pop: 1,
-    desc: 'Goedkoop en sterk in de verdediging tegen ruiters.',
+    // antiCav: als aanvaller in de automatische slag +80% tegen ruiters (live: counter in fieldbattle.js, voor aanvaller en
+    // verdediger). Enkel de speerdrager: kregen hopliet en leeuwenwacht het ook, dan waren ze te sterk; bij +90% of meer zakt Egypte
+    // onder de grens (tests/elite.test.js).
+    atk: 12, def: { inf: 20, cav: 45, rng: 18 }, speed: 9, carry: 40, pop: 1, antiCav: 0.8,
+    desc: 'Goedkoop en sterk tegen ruiters: verdedigt goed tegen hen en doet +80% aanval tegen hen.',
   },
   sword: {
     name: 'Zwaardvechter', type: 'inf', building: 'barracks', bl: 2, age: 2, cost: { food: 60, gold: 30 }, time: 220,

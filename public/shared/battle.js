@@ -53,7 +53,8 @@ export function averageDefense(units) {
 
 // Wat deze verdedigers waard zijn tegen één soort aanvaller u: elke verdediger met zijn verdediging tegen dat soort (voetvolk,
 // ruiters, schutters), zijn onderzoek en zijn bonus. Geeft { full, felt }: felt = wat de aanvaller ervan voelt, want zijn eigen
-// bonus (kameel tegen ruiters) of onderzoek (schildmuur tegen schutters) telt enkel bij de verdedigers voor wie die geldt.
+// bonus (kameel tegen ruiters, speerdrager tegen ruiters: antiCav) of onderzoek (schildmuur tegen schutters) telt enkel bij
+// de verdedigers voor wie die geldt.
 function defenseVs(u, units, ta, td) {
   let full = 0; let felt = 0;
   const own = 1 + techAtk(u, ta);
@@ -62,7 +63,7 @@ function defenseVs(u, units, ta, td) {
     if (!v || !v.def || n <= 0) continue;
     const d = n * (v.def[u.type] || 0) * (1 + techVs(v, td, u.type)) * (v.defMult || 1) * (1 + bonusVs(v, u) * 0.5) * (1 + techAtk(v, td));
     full += d;
-    felt += d / ((1 + bonusVs(u, v)) * ((own + techVs(u, ta, v.type)) / own));
+    felt += d / ((1 + bonusVs(u, v) + (v.type === 'cav' ? u.antiCav || 0 : 0)) * ((own + techVs(u, ta, v.type)) / own));
   }
   return { full, felt };
 }
