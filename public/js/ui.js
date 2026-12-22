@@ -2771,7 +2771,7 @@ export function helpHtml(w, peaceEnd) {
     <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
     <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button>
     <button class="btn small" data-action="helpJump" data-to="help-heuvel">${icon('play')} Filmpje: Koning van de Heuvel</button></p>
-    <div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>
+    ${w.peaceMs > 0 ? `<div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>` : ''}
     ${sr.clans ? `<h3>Twee clans</h3>
     <p>Dit seizoen spelen <b>twee clans van ${w.teamSize || 4}</b> tegen elkaar. Wie inschrijft, komt willekeurig in een van beide (altijd in de kleinste), en
     alle steden liggen op een cirkel rond het midden: elke clan heeft haar eigen helft, zodat je bondgenoten dichtbij wonen. De clans liggen vast: van clan
@@ -2893,12 +2893,14 @@ export function helpHtml(w, peaceEnd) {
     <p>Af en toe duikt er rond je stad iets op: een <b>verdwaald schaap</b>, een <b>eik vol brandhout</b>, <b>losse rotsblokken</b> of een <b>goudader</b>
     (ze gloeien en hebben een icoontje). Klik op een dorpeling en daarna op de vondst — of tik gewoon op de vondst. De dorpeling legt even zijn werk neer,
     haalt de buit op en gaat daarna terug aan zijn vorige taak. Vondsten blijven liggen tot je ze ophaalt (maximaal 4 tegelijk).</p>
-    <h3>2. Vrede (je eerste ${pt})</h3>
+    ${w.peaceMs > 0 ? `<h3>2. Vrede (je eerste ${pt})</h3>
     <p>De eerste ${pt} nadat je begint, kan niemand je aanvallen en kan jij zelf geen spelers aanvallen. Gebruik die tijd om je economie op te bouwen,
-    een muur te zetten en troepen te trainen. <b>Roverskampen</b> mag je altijd aanvallen: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker. Hoe langer niemand een kamp verslaat, hoe groter en vooral hoe rijker het wordt (na een week tot ×${dec(CAMP.growMax)} troepen en ×${CAMP.lootMax} buit). Wie wint, neemt de hele schat mee; het kamp verdwijnt en elders duiken nieuwe rovers op. Zwakke kampen verschijnen bij de zwakste steden.</p>
+    een muur te zetten en troepen te trainen.` : `<h3>2. Geen vrede</h3>
+    <p>In deze wereld is er <b>geen vrede</b>: je mag meteen vijandelijke steden aanvallen, en zij jou. Zorg dus snel voor een muur en soldaten.`}
+    <b>Roverskampen</b> mag je altijd aanvallen: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker. Hoe langer niemand een kamp verslaat, hoe groter en vooral hoe rijker het wordt (na een week tot ×${dec(CAMP.growMax)} troepen en ×${CAMP.lootMax} buit). Wie wint, neemt de hele schat mee; het kamp verdwijnt en elders duiken nieuwe rovers op. Zwakke kampen verschijnen bij de zwakste steden.</p>
     <h3>3. Oorlog</h3>
-    <p>Na je vrede mag je op eender welk moment vijandelijke steden aanvallen en plunderen, en zij jou. Wie later begint, krijgt ook ${pt} vrede:
-    zo'n stad toont op de kaart hoelang nog. Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
+    <p>${w.peaceMs > 0 ? 'Na je vrede mag je' : 'Je mag'} op eender welk moment vijandelijke steden aanvallen en plunderen, en zij jou.${w.peaceMs > 0 ? ` Wie later begint, krijgt ook ${pt} vrede:
+    zo'n stad toont op de kaart hoelang nog.` : ''} Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
     <p><b>Aanvallen loont</b>: je troepen dragen meer buit naarmate je tijdperk stijgt (×${String(WAR.carry[1]).replace('.', ',')} in de Vuursteen tot ×${String(WAR.carry[MAX_AGE]).replace('.', ',')} in de Kroon: karren en lastdieren).
     Wie de slag wint, raapt de wapens en uitrusting van de gesneuvelde vijanden op: <b>krijgsbuit</b> = ${Math.round(WAR.bounty * 100)}% van hun waarde, bovenop de gewone buit.
     Ook een verdediger die standhoudt, krijgt die krijgsbuit. Verslagen vijanden en geplunderde grondstoffen leveren gevechtspunten op.</p>

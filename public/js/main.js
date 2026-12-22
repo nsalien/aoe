@@ -218,7 +218,7 @@ function showAuth(msg) {
   const f = (t) => new Date(t).toLocaleString('nl-BE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   let html = msg || '';
   if (w && !msg) {
-    const peace = `${UI.icon('dove')} Nieuwe spelers krijgen ${UI.peaceText(w.peaceMs)} vrede.`;
+    const peace = w.peaceMs > 0 ? `${UI.icon('dove')} Nieuwe spelers krijgen ${UI.peaceText(w.peaceMs)} vrede.` : 'Er is geen vrede: aanvallen kan meteen.';
     const phase = { lobby: `Het seizoen start op <b>${f(w.startAt)}</b>. ${peace}`, war: `${UI.icon('swords')} Het seizoen is bezig. ${peace}` }[w.phase];
     html = `${phase}<br>${app.info.players} heerser(s) in de vallei · teams van ${w.teamSize}`;
     $('#joinCodeRow').hidden = !w.needsCode;
