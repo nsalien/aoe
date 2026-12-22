@@ -191,8 +191,10 @@ export const UNITS = {
   },
   ram: {
     name: 'Stormram', type: 'inf', building: 'workshop', bl: 1, age: 3, cost: { wood: 220, gold: 100 }, time: 720,
-    atk: 35, def: { inf: 20, cav: 10, rng: 60 }, speed: 5, carry: 0, pop: 3, siege: true,
-    desc: 'Traag, maar beschadigt muren en monumenten na een gewonnen gevecht.',
+    // wallsOnly (gevraagd 22/12): vecht niet tegen soldaten, als aanvaller noch als verdediger; enkel muren, poorten en torens
+    // (en het monument na een gewonnen aanval). def telt enkel nog als pantser in een live slag.
+    atk: 0, def: { inf: 20, cav: 10, rng: 60 }, speed: 5, carry: 0, pop: 3, siege: true, wallsOnly: true,
+    desc: 'Traag, en slaat enkel op muren, poorten en torens. Hij vecht niet tegen soldaten: stuur altijd een leger mee.',
   },
   // katapult: vraagt het onderzoek 'Katapult' in de Academie (tech); schiet van op afstand op muren, poorten en torens
   catapult: {
@@ -275,7 +277,7 @@ export const towerRange = (L, xbow = false) => TOWER.range[Math.max(1, Math.min(
 // (fieldbattle.js, sterkte in ELITE hieronder):
 //   bonus { inf|cav|rng|unique: x }  extra aanval (en wat extra verdediging) tegen dat soort vijand
 //   tough x    verliest x minder manschappen     defMult x  sterker als verdediger
-//   walls n    telt als n stormrammen tegen muren  fear x  verlaagt de vijandelijke verdediging
+//   walls n    telt als n stormrammen tegen muren  fear x  maakt vijandelijke soldaten bang (niet: torens, muur, belegeringstuig)
 export const CASTLE_LEVEL = 3;
 export const CIVS = {
   egypt: {
@@ -361,7 +363,7 @@ Object.assign(UNITS, {
   elephant: castle('persia', {
     name: 'Oorlogsolifant', type: 'cav', cost: { food: 200, gold: 120 }, time: 600, pop: 3,
     atk: 100, def: { inf: 72, cav: 66, rng: 52 }, speed: 7, carry: 120, fear: 0.3,
-    desc: 'Een reus die angst zaait: verlaagt de vijandelijke verdediging (tot -30%).',
+    desc: 'Een reus die angst zaait: vijandelijke soldaten en ruiters vechten tot 30% zwakker. Torens en muren zijn niet bang.',
   }),
   immortal: castle('persia', {
     name: 'Onsterfelijke', type: 'inf', cost: { food: 70, gold: 60 }, time: 280, pop: 1,
@@ -483,7 +485,7 @@ export function faith(units) {
   const p = (units && units.priest) || 0;
   if (p <= 0) return 0;
   let n = 0;
-  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout && !UNITS[k].noble) n += units[k] || 0;
+  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout && !UNITS[k].noble && !UNITS[k].wallsOnly) n += units[k] || 0;
   return n > 0 ? Math.min(1, (p * PRIEST.per) / n) : 0;
 }
 

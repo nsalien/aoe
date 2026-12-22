@@ -1993,7 +1993,7 @@ export function doFieldOrder(s, id, to, target, now, pace = null) {
 
 function checkCanFight(g) {
   if (isVillagerGroup(g)) throw new GameError('Dorpelingen vechten niet. Stuur soldaten.');
-  if (attackPowerOf(g.units) <= 0) throw new GameError('Deze groep kan niet vechten (verkenners vechten niet).');
+  if (attackPowerOf(g.units) <= 0) throw new GameError('Deze groep kan niet vechten (verkenners en stormrammen vechten niet tegen soldaten).');
 }
 
 function attackPowerOf(units) {

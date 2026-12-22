@@ -46,26 +46,28 @@ export function averageDefense(units) {
   let d = 0;
   for (const k of Object.keys(units || {})) {
     const u = UNITS[k];
-    if (u && u.def) d += (TYPES.reduce((a, t) => a + (u.def[t] || 0), 0) / TYPES.length) * (u.defMult || 1) * (units[k] || 0);
+    if (u && u.def && !u.wallsOnly) d += (TYPES.reduce((a, t) => a + (u.def[t] || 0), 0) / TYPES.length) * (u.defMult || 1) * (units[k] || 0);
   }
   return d;
 }
 
 // Wat deze verdedigers waard zijn tegen één soort aanvaller u: elke verdediger met zijn verdediging tegen dat soort (voetvolk,
-// ruiters, schutters), zijn onderzoek en zijn bonus. Geeft { full, felt }: felt = wat de aanvaller ervan voelt, want zijn eigen
+// ruiters, schutters), zijn onderzoek en zijn bonus. Stormrammen vechten niet mee. fear = hoe bang de verdedigers zijn voor de
+// olifanten van de aanvaller (0..0,3; belegeringstuig niet). scare = het deel van olifanten, maal hun angst.
+// Geeft { full, felt, scare }: felt = wat de aanvaller ervan voelt, want zijn eigen
 // bonus (kameel tegen ruiters, speerdrager tegen ruiters: antiCav) of onderzoek (schildmuur tegen schutters) telt enkel bij
 // de verdedigers voor wie die geldt.
-function defenseVs(u, units, ta, td) {
-  let full = 0; let felt = 0;
+function defenseVs(u, units, ta, td, fear = 0) {
+  let full = 0; let felt = 0; let scare = 0;
   const own = 1 + techAtk(u, ta);
   for (const k of Object.keys(units || {})) {
     const v = UNITS[k]; const n = units[k] || 0;
-    if (!v || !v.def || n <= 0) continue;
-    const d = n * (v.def[u.type] || 0) * (1 + techVs(v, td, u.type)) * (v.defMult || 1) * (1 + bonusVs(v, u) * 0.5) * (1 + techAtk(v, td));
-    full += d;
+    if (!v || !v.def || v.wallsOnly || n <= 0) continue;
+    const d = n * (v.def[u.type] || 0) * (v.siege ? 1 : 1 - fear) * (1 + techVs(v, td, u.type)) * (v.defMult || 1) * (1 + bonusVs(v, u) * 0.5) * (1 + techAtk(v, td));
+    full += d; scare += d * (v.fear || 0);
     felt += d / ((1 + bonusVs(u, v) + (v.type === 'cav' ? u.antiCav || 0 : 0)) * ((own + techVs(u, ta, v.type)) / own));
   }
-  return { full, felt };
+  return { full, felt, scare };
 }
 
 // safe: de aanvaller won, dus zijn katapulten stonden buiten bereik: ze verliezen maar CATAPULT.safe van de rest
@@ -149,7 +151,8 @@ export function pickUnits(have, want) {
 //   deel = haar aanvalskracht / de hele verdediging tegen die soort (troepen, dorpelingen, torens en muur)
 // Alle delen samen meer dan 1 = de aanvaller wint. 60% van wat de ruiters nodig hebben + 50% van wat het voetvolk nodig heeft,
 // is dus genoeg. Zo maken extra troepen een leger nooit zwakker, en telt een bonus enkel tegen wie hij geldt, niet tegen torens
-// en muren (tot 22/12/2026 met gemiddelden: 20 strijdwagens verloren van een lege stad met torens, maar wonnen als er één
+// en muren. Angst voor olifanten idem: enkel soldaten en ruiters zijn bang, nooit torens, muren of dorpelingen, en het geldt aan
+// beide kanten (tot 22/12/2026 met gemiddelden: 20 strijdwagens verloren van een lege stad met torens, maar wonnen als er één
 // boogschutter thuis was). A en D in de uitslag: A = de aanvalskracht met de bonussen, D = A / alle delen samen.
 export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null, edge = null }) {
   const defAll = {};
@@ -179,20 +182,24 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     hitters.push({ u, p });
     sum += p; fear += (u.fear || 0) * p;
   }
-  // olifanten: angst volgens hun aandeel in de aanval
-  const brave = 1 - Math.min(0.3, (sum > 0 ? fear / sum : 0) * (1 - fD));
+  // aanvallende olifanten: de verdedigers zijn bang volgens hun aandeel in de aanval (geloof neemt de angst weg)
+  const fearD = Math.min(0.3, (sum > 0 ? fear / sum : 0) * (1 - fD));
   // de verdediging tegen één soort aanvaller, met zoveel verdediging van de troepen
   const total = (u, troops) => (troops * defMult * (1 - ELITE.pierceK * (u.pierce || 0)) // kogels door pantser (janitsaren)
     + baseDef + towerDef * Math.max(0, 1 + td.towers - burn - techVs(u, ta, 'rng')) + COMBAT.wallFlat * wallEff)
-    * (1 + COMBAT.wallBonus * wallEff) * brave;
+    * (1 + COMBAT.wallBonus * wallEff);
   let A = 0; let share = 0;
-  for (const { u, p } of hitters) {
-    const d = defenseVs(u, defAll, ta, td);
-    const felt = total(u, d.felt);
-    A += felt > 0 ? (p * total(u, d.full)) / felt : p;
+  for (const { u, p: p0 } of hitters) {
+    const d = defenseVs(u, defAll, ta, td, fearD);
+    const felt = total(u, d.felt); const full = total(u, d.full);
+    // verdedigende olifanten: de aanvallers zijn bang volgens hun aandeel in de hele verdediging (één olifant achter een muur
+    // met torens maakt dus geen heel leger bang)
+    const fearA = u.siege || !(full > 0) ? 0 : Math.min(0.3, ((full - total(u, d.full - d.scare)) / full) * (1 - fA));
+    const p = p0 * (1 - fearA);
+    A += felt > 0 ? (p * full) / felt : p;
     share += felt > 0 ? p / felt : Infinity;
   }
-  // geen aanvallers die kunnen slaan (enkel verkenners of edelmannen): de verdediging tegen voetvolk, voor het rapport
+  // geen aanvallers die kunnen slaan (enkel verkenners, edelmannen of stormrammen): de verdediging tegen voetvolk, voor het rapport
   const D = hitters.length ? A / share : total(UNITS.sword, defenseVs(UNITS.sword, defAll, null, td).full);
 
   const attWins = A > D;

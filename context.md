@@ -2138,6 +2138,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       (1,40) en leeuwenwacht (1,34) te sterk en zakte Egypte 8% (`tests/elite.test.js`: hooguit 1,30 en 5%).
       Omgekeerd zijn aanvallende boogschutters automatisch sterker tegen ruiters dan live (±50 tegenover ±140 per 60 ruiters).
     - Hulp (Gevechten) legt het uit, nieuwsartikel nr. 76, tests in `tests/autobattle.test.js`.
+161. **Rammen enkel tegen muren, angst enkel voor soldaten** (automatische slag; gevraagd 22/12: "Rammen hebben alleen effect op muren. Katapulten kunnen wel vechten of
+    aanvallen op leger." en "Torens en muren kunnen niet bang zijn. Enkel soldaten, ruiters, ..."). Live klopte dit al (een ram raakt enkel muren, poorten en torens;
+    torens hebben geen moed).
+    - Ram: `atk: 0`, `wallsOnly`. 22 rammen wonnen automatisch van 40 speerdragers; nu verliezen rammen zonder leger altijd (waarschuwing `ramNote` in het
+      verzendvenster, ook bij versterking) en tellen ze thuis niet mee als verdediger. Per ram nog altijd één muurniveau; monumentschade na een overwinning bleef.
+      Ook in je eigen gebied (`hitDamage` = 0).
+    - Olifant: 30 olifanten wonnen van een lege stad met muur 3 en torens omdat ook die 'bang' waren; nu niet meer. Verdedigende olifanten maken de aanvallers bang volgens
+      hun aandeel in de hele verdediging. Balans: olifant 1,18 (grens 1,30), Perzië +1%, alle volkeren binnen de grenzen; `fear` bleef 0,3.
+    - Nieuwsartikel nr. 78, tests in `tests/autobattle.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -2159,12 +2168,9 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
 - **Muren zonder belegeringstuig**: gebouwd op 15/12 (§7 punt 129). Mogelijke uitbreidingen: ladders/belegeringstorens (op de muur
   zonder bres), kokende olie tegen voetvolk dat aan de poort hakt.
-- Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt, en dan ook voor
-  torens, muur en dorpelingen (30 olifanten winnen zo van een lege stad met muur 3 en 1.900 torens + dorp: 2.325 tegen 1.820, zonder angst 2.600).
-- **Automatische slag, speciale gevallen die nog niet kloppen** (nagekeken 22/12, voorgelegd aan de gebruiker): (1) stormrammen en katapulten tellen als gewone
-  strijders: 22 rammen winnen van 40 speerdragers, live winnen rammen nooit van soldaten; (2) vuurpijlen maken torens 25% zwakker zodra er één schutter bij is
-  (100 zwaardvechters verliezen, met 1 boogschutter erbij winnen ze), brandende projectielen idem met één stuk geschut; (3) olifantenangst (hierboven);
-  (4) aanvallende schutters zijn te sterk tegen ruiters (54 boogschutters tegen 40 ridders, live ±155); (5) elke soort in een leger verliest hetzelfde
+- **Automatische slag, speciale gevallen die nog niet kloppen** (nagekeken 22/12, voorgelegd aan de gebruiker): (1) vuurpijlen maken torens 25% zwakker zodra er één schutter bij is
+  (100 zwaardvechters verliezen, met 1 boogschutter erbij winnen ze), brandende projectielen idem met één stuk geschut;
+  (2) aanvallende schutters zijn te sterk tegen ruiters (54 boogschutters tegen 40 ridders, live ±155); (3) elke soort in een leger verliest hetzelfde
   percentage, ook als één soort veel kwetsbaarder is. Bewuste regels: versterking vecht met de smidse en het onderzoek van de gastheer, soldaten op pad in je
   eigen gebied verdedigen niet mee, en legers van clanleden vechten elk apart, ook als ze samen aankomen.
 - Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
