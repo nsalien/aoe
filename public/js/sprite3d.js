@@ -34,26 +34,32 @@ let storeP = null;
 const openStore = () => storeP || (storeP = caches.open(STORE).catch(() => null));
 
 // Figuren in meerdere resoluties: eerst de gewone (SCALE), bij inzoomen een scherpere (HI). Zolang de scherpe niet
-// klaar is, tekent het spel de beste die er al is. Scherpe beelden nemen veel geheugen: hooguit HI_BUDGET pixels.
+// klaar is, tekent het spel de beste die er al is. Scherpe beelden nemen veel geheugen: hooguit HI_BIG en HI_FIG pixels.
 const HI = [4, 6].filter((x) => x > SCALE + 0.5);
-// geheugen voor scherpe beelden, in pixels (gebouwen op 6x zijn groot): de langst niet gebruikte gaan eerst weg.
+// Geheugen voor scherpe beelden, in pixels (gebouwen op 6x zijn groot): de langst niet gebruikte gaan eerst weg.
 // Wat de laatste HI_KEEP ms nog getekend werd, gaat nooit weg: anders zouden beelden die samen in beeld staan elkaar
 // blijven verdringen (telkens opnieuw laden, en ondertussen wazig). Is alles in gebruik en het geheugen vol, dan
-// worden er even geen nieuwe scherpe beelden aangevraagd (hiFull) en tekent het spel de beste die er al is.
-const HI_BUDGET = (LOW ? 26 : 56) * 1e6;
+// worden er even geen nieuwe scherpe beelden aangevraagd (full) en tekent het spel de beste die er al is.
+// Figuren hebben een eigen deel: zo verdringt een stad vol grote gebouwen de mannetjes niet.
 const HI_KEEP = 1500;
-const hiKeys = new Set();
+const pool = (mpx) => ({ budget: mpx * 1e6, keys: new Set(), px: 0, full: 0 }); // full = tot wanneer geen nieuwe
+const HI_BIG = pool(LOW ? 24 : 52);
+const HI_FIG = pool(LOW ? 12 : 24);
+const poolOf = (key) => (key.startsWith('f|') ? HI_FIG : HI_BIG);
 const hiUse = new Map(); // sleutel -> laatst getekend (performance.now)
-let hiPx = 0;
-let hiFull = 0; // tot wanneer er geen nieuwe scherpe beelden aangevraagd worden
-function trimHi() {
+const touch = (P, key, now) => { P.keys.delete(key); P.keys.add(key); hiUse.set(key, now); };
+function dropHi(P, key) {
+  if (!P.keys.delete(key)) return;
+  hiUse.delete(key);
+  const o = cache.get(key);
+  if (o && o.cv) P.px -= o.cv.width * o.cv.height;
+}
+function trimHi(P) {
   const now = performance.now();
-  while (hiPx > HI_BUDGET && hiKeys.size > 1) {
-    const old = hiKeys.values().next().value;
-    if (now - (hiUse.get(old) || 0) < HI_KEEP) { hiFull = now + 1000; return; }
-    hiKeys.delete(old); hiUse.delete(old);
-    const o = cache.get(old);
-    if (o && o.cv) hiPx -= o.cv.width * o.cv.height;
+  while (P.px > P.budget && P.keys.size > 1) {
+    const old = P.keys.values().next().value;
+    if (now - (hiUse.get(old) || 0) < HI_KEEP) { P.full = now + 1000; return; }
+    dropHi(P, old);
     cache.delete(old);
   }
 }
@@ -83,10 +89,10 @@ function finish(key, img, meta, stored = false) {
   cache.set(key, { cv: img, w: img.width / sc, h: img.height / sc, ax: -meta.ox, ay: -meta.oy, lights, anchors: meta.anchors, d3: true, stored });
   if (!stored) addWitness(key, img, meta);
   if (key.includes('@')) {
-    hiKeys.add(key);
-    hiUse.set(key, performance.now());
-    hiPx += img.width * img.height;
-    trimHi();
+    const P = poolOf(key);
+    P.px += img.width * img.height;
+    touch(P, key, performance.now());
+    trimHi(P);
   }
   ready++;
 }
@@ -122,8 +128,8 @@ onLost(() => {
   witnesses = []; witnessTries = 0;
   for (const [k, v] of [...cache]) {
     if (!v || v.stored) continue;
+    dropHi(poolOf(k), k);
     cache.delete(k);
-    if (hiKeys.delete(k)) { hiUse.delete(k); hiPx -= v.cv.width * v.cv.height; }
   }
 });
 
@@ -148,15 +154,19 @@ if (hasStore) caches.keys().then((ks) => ks.filter((k) => k.startsWith('rvs-3d-'
 // ---------- welke beelden gebruikt het spel? (om ze de volgende keer meteen voor te laden) ----------
 const USED_KEY = `rvs-3d-used-${VERSION}-${SCALE}`;
 const MAX_USED = 1400;
+const MAX_SHARP = 500; // zoveel scherpe beelden van figuren (de laatst gebruikte) onthouden voor de volgende keer
 let usedBefore = [];
 try { usedBefore = JSON.parse(localStorage.getItem(USED_KEY)) || []; } catch { /* privévenster */ }
 const usedNow = new Set();
+const sharpNow = new Set();
 let usedDirty = false;
 function saveUsed() {
   if (!usedDirty) return;
   usedDirty = false;
-  const list = [...usedNow];
-  for (const k of usedBefore) { if (list.length >= MAX_USED) break; if (!usedNow.has(k)) list.push(k); }
+  const list = [...sharpNow].slice(-MAX_SHARP);
+  if (sharpNow.size < MAX_SHARP) for (const k of usedBefore) { if (list.length >= MAX_SHARP) break; if (k.includes('@') && !sharpNow.has(k)) list.push(k); }
+  for (const k of usedNow) list.push(k);
+  for (const k of usedBefore) { if (list.length >= MAX_USED) break; if (!k.includes('@') && !usedNow.has(k)) list.push(k); }
   try { localStorage.setItem(USED_KEY, JSON.stringify(list.slice(0, MAX_USED))); } catch { /* vol of privévenster */ }
 }
 if (typeof window !== 'undefined') {
@@ -169,7 +179,7 @@ if (typeof window !== 'undefined') {
 
 // Bij het opstarten: alles wat vorige keer gebruikt werd in één keer uit de cache halen (een paar tegelijk; het
 // decoderen gebeurt buiten de hoofdthread). main.js wacht hier kort op voor het de stad toont.
-async function preloadAll(keys) {
+async function preloadAll(keys, par = 8) {
   const c = await openStore();
   if (!c) return;
   for (const k of keys) addPending(k);
@@ -181,11 +191,17 @@ async function preloadAll(keys) {
       delPending(k);
     }
   };
-  await Promise.all(Array.from({ length: 8 }, next));
+  await Promise.all(Array.from({ length: par }, next));
 }
 export const preloaded = hasStore && usedBefore.length
   ? preloadAll(usedBefore.filter((k) => typeof k === 'string' && !k.includes('@'))).catch(() => {})
   : Promise.resolve();
+// daarna rustig de scherpe figuren van vorige keer: wie meteen inzoomt, ziet ze dan ook meteen scherp
+preloaded.then(() => new Promise((ok) => { setTimeout(ok, 1500); })).then(() => {
+  const ks = usedBefore.filter((k) => typeof k === 'string' && k.startsWith('f|') && k.includes('@') && !cache.has(k) && !pending.has(k));
+  if (hasStore && ks.length) return preloadAll(ks, 2);
+  return null;
+}).catch(() => {});
 
 // een paar werkers naast elkaar (gebouwen en figuren tegelijk), elk met hun eigen wachtrij
 const POOL = typeof navigator !== 'undefined' ? Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)) : 1;
@@ -193,7 +209,7 @@ let workers = [];
 function onMsg(e) {
   const m = e.data;
   delPending(m.id);
-  if (e.target) e.target.busy = Math.max(0, (e.target.busy || 0) - 1);
+  if (e.target) { e.target.busy = Math.max(0, (e.target.busy || 0) - 1); e.target.heavy = false; }
   pump();
   if (m.error) { console.warn('3D-model mislukt', m.id, m.error); cache.set(m.id, false); return; }
   const meta = { ox: m.ox, oy: m.oy, lights: m.lights, anchors: m.anchors, sc: m.scale };
@@ -248,37 +264,55 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' : ''}`, { type, level, civ, variant, rot: r, own }, need);
 }
 
-// Wachtrij: gebouwen en gewone figuren eerst (pri 0), scherpe figuren daarna (pri 1). Hooguit 2 opdrachten per werker
-// tegelijk, zodat nieuwe dingen niet achter een lange rij scherpe beelden moeten wachten. Een scherp beeld dat al een
-// tijdje niet meer gevraagd werd (weer uitgezoomd), valt uit de rij.
+// Wachtrij. Voorrang: 0 = gewone beelden, 1 = scherpe figuren die nu in beeld zijn, 2 = scherpe gebouwen en spullen,
+// 3 = tussenbeelden. De eerste werker is er voor de figuren (gewoon en scherp): een groot gebouw op 6x kost op een gsm al
+// snel een paar seconden, en zolang mag een wandelaar niet wazig blijven. De laatste werker doet eerst de gebouwen: anders
+// blijven die wachten tot alle stappen van alle wandelaars klaar zijn. Hooguit 2 opdrachten per werker tegelijk (1 als er een
+// zwaar beeld bij zit). Een scherp beeld dat al een tijdje niet meer gevraagd werd (uitgezoomd), valt uit de rij.
 const queue = new Map();
-function pump() {
+let pumpT = 0;
+const isFig = (key) => key.startsWith('f|');
+function nextJob(n, held) {
   const now = performance.now();
-  for (const w of workers) {
-    while ((w.busy || 0) < 2 && queue.size) {
-      let best = null;
-      for (const q of queue.values()) {
-        if (q.pri && now - q.t > 2500) { queue.delete(q.key); delPending(q.key); continue; }
-        if (!best || q.pri < best.pri) best = q;
-        if (!best.pri) break;
-      }
-      if (!best) return;
-      queue.delete(best.key);
-      w.busy = (w.busy || 0) + 1;
-      w.postMessage({ id: best.key, scale: best.scale, low: LOW, store: hasStore ? STORE : null, url: urlOf(best.key), ...best.job });
-    }
+  const first = n === 0; const last = n > 0 && n === workers.length - 1;
+  let got = null; let gp = 9;
+  for (const q of queue.values()) {
+    if (q.pri && now - q.t > 2500) { queue.delete(q.key); delPending(q.key); continue; }
+    const fig = isFig(q.key);
+    if (held && q.pri && !(first && fig)) continue; // tijdens een gebaar op een gsm: enkel één werker, voor de figuren
+    if (first && workers.length > 1 && !fig && q.pri) continue;
+    const p = q.pri + (first && !fig ? 1.5 : last && fig && q.pri ? 1.5 : 0);
+    // even dringend: gewone beelden op volgorde, scherpe die nu getekend worden eerst
+    if (!got || p < gp || (p === gp && q.pri && q.t > got.t)) { got = q; gp = p; }
   }
+  return got;
+}
+function pump() {
+  const held = holdUntil > performance.now();
+  workers.forEach((w, n) => {
+    while ((w.busy || 0) < 2 && !w.heavy && queue.size) {
+      const q = nextJob(n, held);
+      if (!q) return;
+      const heavy = q.pri > 0 && !isFig(q.key);
+      if (heavy && w.busy) return;
+      queue.delete(q.key);
+      w.busy = (w.busy || 0) + 1; w.heavy = heavy;
+      w.postMessage({ id: q.key, scale: q.scale, low: LOW, store: hasStore ? STORE : null, url: urlOf(q.key), ...q.job });
+    }
+  });
 }
 
 function request(key, job, scale = SCALE, pri = 0) {
-  if (pending.has(key)) { const q = queue.get(key); if (q) q.t = performance.now(); return; }
+  if (pending.has(key)) { const q = queue.get(key); if (q) { q.t = performance.now(); if (pri < q.pri) q.pri = pri; } return; }
   ensureWorker();
   if (!worker) return;
   addPending(key);
+  const t = performance.now();
   fromStore(key).then((hit) => {
     if (hit) { delPending(key); return; }
-    queue.set(key, { key, job, scale, pri, t: performance.now() });
-    pump();
+    queue.set(key, { key, job, scale, pri, t });
+    // alles wat in dit beeld gevraagd wordt eerst verzamelen: dan pas telt de voorrang echt
+    if (!pumpT) pumpT = setTimeout(() => { pumpT = 0; pump(); }, 0);
   });
 }
 
@@ -324,48 +358,101 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   for (const k of FIG_KEYS) { const v = o[k]; if (v !== undefined && v !== null && v !== false && v !== '') { L[k] = v; rest += `|${k}=${v}`; } }
   d = ((d | 0) % 8 + 8) % 8;
   const head = `f|${kind}|`;
-  const dk = d ? `|d=${d}` : '';
-  figFace = d;
+  const sfx = (e) => rest + (e ? `|d=${e}` : '');
   const job = (n) => ({ fig: { kind, L, mode, f: n, d } });
   const f0 = mode === 'idle' ? 0 : Math.floor(f); // stilstaan: de ademhaling (1-7) is een extraatje
-  let got = null;
-  const main = tiered(head + mode + f0 + rest + dk, job(f0), need);
-  if (main) {
-    got = main;
-    // de scherpe versie van dit beeld is nog onderweg, maar die van een buur is er al: liever die (anders flikkert het)
-    if (mode !== 'idle' && mode !== 'die' && HI.length && need > SCALE * 1.2 && main.cv.width / main.w < SCALE + 0.5) {
-      const tier = HI.find((x) => x >= need * 0.85) || HI[HI.length - 1];
-      for (const n of [f0 + 7, f0 + 1]) { const q = cache.get(`${head}${mode}${n & 7}${rest}${dk}@${tier}`); if (q) return q; }
-    }
-    if (f !== f0) {
-      // tussenbeeld: enkel als het minstens zo scherp is als het gewone (anders flikkert de figuur tussen scherp en wazig)
-      const half = tiered(head + mode + f + rest + dk, job(f), need, true);
-      if (half && half.w && half.cv.width / half.w >= main.cv.width / main.w * 0.95) got = half;
+  const now = performance.now();
+  const tier = tierOf(need); // 0 = de gewone versie volstaat
+  const key = head + mode + f0 + sfx(d);
+  figFace = d;
+
+  const got = best(key, tier, now);
+  if (!usedNow.has(key) && (!tier || cache.has(key))) { usedNow.add(key); usedDirty = true; }
+  const sc = got ? got.cv.width / got.w : 0;
+  const cycle = mode !== 'idle' && mode !== 'die' && mode !== 'dead';
+  if (!tier) {
+    if (!cache.has(key) && !(got && sc < need * 2)) request(key, job(f0));
+  } else if (sc < tier - 0.5 && cache.get(`${key}@${tier}`) !== false && !(HI_FIG.full > now)) {
+    // scherpe versie: dit beeld eerst, en meteen ook de rest van de beweging in deze richting
+    const hk = `${key}@${tier}`;
+    if (!pending.has(hk) && cycle) for (let n = 1; n < 8; n++) { const k = `${head}${mode}${(f0 + n) & 7}${sfx(d)}`; if (!has3(k, tier)) request(`${k}@${tier}`, job((f0 + n) & 7), tier, 1); }
+    request(hk, job(f0), tier, 1);
+  }
+  if (got && (!tier || sc >= need * SHARP)) {
+    if (tier) { const k = `${key}@${Math.round(sc)}`; if (!sharpNow.has(k) && hiUse.has(k)) { sharpNow.add(k); usedDirty = true; } }
+    if (f !== f0) { // tussenbeeld: enkel als het minstens zo scherp is als het gewone (anders flikkert de figuur)
+      const hk = head + mode + f + sfx(d) + (tier ? `@${tier}` : '');
+      const half = cache.get(hk);
+      if (half) { if (tier) touch(HI_FIG, hk, now); if (half.cv.width / half.w >= sc * 0.95) return half; }
+      else if (half === undefined && sc >= tier - 0.5 && queue.size <= 60 && !(tier && HI_FIG.px > HI_FIG.budget * 0.65)) { if (!tier) soft.add(hk); request(hk, job(f), tier || SCALE, 3); }
     }
     return got;
   }
-  // nog niet klaar: een ander beeld van dezelfde figuur (eerst dezelfde beweging, dan stilstaand), zo hoeft het spel
-  // de figuur niet eerst in 2D te tekenen; daarna hetzelfde in de oude richting (0)
-  const near = (sfx) => {
-    if (mode === 'die') { for (let n = f0 - 1; n >= 0; n--) { const a = cache.get(head + 'die' + n + rest + sfx); if (a) return a; } return null; }
+
+  // Dit beeld is er nog niet (of enkel wazig). Liever een ander scherp beeld van dezelfde figuur: een buur in de beweging,
+  // het spiegelbeeld, of de richting ernaast (hij draait dan een tel later). Pas daarna het wazige.
+  const ok = (o) => o && (!tier || o.cv.width / o.w >= need * SHARP);
+  if (tier && mode !== 'die') {
+    for (const e of [d, (10 - d) % 8, (d + 1) % 8, (d + 7) % 8]) {
+      for (const dd of cycle ? [0, 1, 7, 2, 6, 3, 5, 4] : [0]) {
+        const o = best(head + mode + ((f0 + dd) & 7) + sfx(e), tier, now);
+        if (ok(o)) { figFace = e; return o; }
+      }
+    }
+  }
+  if (got) return got;
+  // er is nog niets van dit beeld: de gewone versie is het snelst klaar
+  if (tier && !cache.has(key)) request(key, job(f0));
+  const near = (e) => {
+    const x = sfx(e);
+    if (mode === 'die') { for (let n = f0 - 1; n >= 0; n--) { const a = best(head + 'die' + n + x, tier, now); if (a) return a; } return null; }
     for (let dd = 1; dd < 4; dd++) {
-      const a = cache.get(head + mode + ((f0 + dd) & 7) + rest + sfx) || cache.get(head + mode + ((f0 + 8 - dd) & 7) + rest + sfx);
+      const a = best(head + mode + ((f0 + dd) & 7) + x, tier, now) || best(head + mode + ((f0 + 8 - dd) & 7) + x, tier, now);
       if (a) return a;
     }
-    if (mode === 'run') { const a = cache.get(head + 'walk' + f0 + rest + sfx); if (a) return a; }
-    if (mode !== 'idle') return cache.get(head + 'idle0' + rest + sfx) || cache.get(head + mode + ((f0 + 4) & 7) + rest + sfx) || null;
+    if (mode === 'run') { const a = best(head + 'walk' + f0 + x, tier, now); if (a) return a; }
+    if (mode !== 'idle') return best(head + 'idle0' + x, tier, now) || best(head + mode + ((f0 + 4) & 7) + x, tier, now);
     return null;
   };
-  const a = near(dk);
+  const a = near(d);
   if (a || !d) return a;
   for (const e of [(10 - d) % 8, (d + 1) % 8, (d + 7) % 8, 0]) {
     if (e === d) continue;
-    const sfx = e ? `|d=${e}` : '';
-    const b = cache.get(head + mode + f0 + rest + sfx);
+    const b = best(head + mode + f0 + sfx(e), tier, now);
     if (b) { figFace = e; return b; }
   }
   figFace = 0;
-  return near('');
+  return near(0);
+}
+
+// Scherp genoeg om te tonen: minstens dit deel van de schermresolutie (4x op een scherm van 6 = nog altijd mooi).
+const SHARP = 0.6;
+// Een stilstaande kaart mag scherper getekend worden dan een bewegende (cam.quality en cam.qStill in iso.js). De resolutie van
+// de beelden volgt altijd de scherpste van de twee: anders zou elke veeg over het scherm andere versies laten maken.
+let needK = 1;
+export function setNeedScale(k) { needK = k > 0 ? k : 1; }
+// welke scherpe versie hoort bij deze grootte op het scherm? De kleinste die volstaat (anders de grootste); 0 = de gewone
+function tierOf(need) {
+  const n = need * needK;
+  if (!HI.length || !(n > SCALE * 1.2)) return 0;
+  return HI.find((x) => x >= n * 0.85) || HI[HI.length - 1];
+}
+const has3 = (key, tier) => HI.some((x) => x >= tier && cache.get(`${key}@${x}`));
+// het beste beeld dat er al is voor deze resolutie: de gevraagde versie, een scherpere, anders de scherpste daaronder
+function best(key, tier, now) {
+  if (tier) {
+    const i0 = HI.indexOf(tier);
+    for (let n = 0; n < HI.length; n++) {
+      const i = n < HI.length - i0 ? i0 + n : HI.length - 1 - n;
+      const k = `${key}@${HI[i]}`; const o = cache.get(k);
+      if (o) { touch(poolOf(k), k, now); return o; }
+    }
+    return cache.get(key) || null;
+  }
+  const o = cache.get(key);
+  if (o) return o;
+  for (const x of HI) { const k = `${key}@${x}`; const q = cache.get(k); if (q) { touch(poolOf(k), k, now); return q; } }
+  return null;
 }
 
 // Tijdens een gebaar (knijpen, slepen) op een gsm geen nieuwe scherpe versies aanvragen: bij elke tussenstap van het
@@ -373,28 +460,23 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
 // moet tekenen. Na het gebaar (hold weer false) vraagt het volgende beeld ze vanzelf aan.
 // (vervalt vanzelf na 400 ms als niemand het nog vraagt, bv. na een wissel naar de wereldkaart midden in een gebaar)
 let holdUntil = 0;
-export function setHold(on) { holdUntil = on ? performance.now() + 400 : 0; }
+export function setHold(on) {
+  const was = holdUntil;
+  holdUntil = on ? performance.now() + 400 : 0;
+  if (was && !on) pump(); // het gebaar is klaar: verder met wat wachtte
+}
 
-// de gewone versie, en bij inzoomen een scherpere (de beste die er al is, tot de gevraagde klaar is)
-// extra = een tussenbeeld: achteraan in de wachtrij, en niet mee in de lijst om bij de start voor te laden
-function tiered(key, job, need, extra = false) {
+// De gewone versie, en bij inzoomen een scherpere (de beste die er al is, tot de gevraagde klaar is).
+function tiered(key, job, need) {
   const s = cache.get(key);
-  if (s === undefined) { if (extra && !pending.has(key)) { if (queue.size > 60) return null; soft.add(key); } request(key, job, SCALE, extra ? 2 : 0); }
-  if (!extra && !usedNow.has(key)) { usedNow.add(key); usedDirty = true; }
-  if (!HI.length || !(need > SCALE * 1.2) || s === false || !s) return s || null;
-  // scherpere versie: de kleinste die volstaat (anders de grootste)
-  const tier = HI.find((x) => x >= need * 0.85) || HI[HI.length - 1];
-  const hk = `${key}@${tier}`;
-  const h = cache.get(hk);
+  if (s === undefined) request(key, job);
+  if (!usedNow.has(key)) { usedNow.add(key); usedDirty = true; }
+  const tier = tierOf(need);
+  if (!tier || !s) return s || null;
   const now = performance.now();
-  if (h) { hiKeys.delete(hk); hiKeys.add(hk); hiUse.set(hk, now); return h; }
-  if (h === false) return s;
-  if (h === undefined && !(holdUntil && now < holdUntil) && !(hiFull > now) && !(extra && (queue.size > 60 || hiPx > HI_BUDGET * 0.65))) request(hk, job, tier, extra ? 3 : 1);
-  for (let i = HI.indexOf(tier) - 1; i >= 0; i--) {
-    const lk = `${key}@${HI[i]}`; const lo = cache.get(lk);
-    if (lo) { hiKeys.delete(lk); hiKeys.add(lk); hiUse.set(lk, now); return lo; }
-  }
-  return s;
+  const hk = `${key}@${tier}`;
+  if (cache.get(hk) === undefined && !has3(key, tier) && !(holdUntil > now) && !(HI_BIG.full > now)) request(hk, job, tier, 2);
+  return best(key, tier, now);
 }
 
 // spullen in en rond de stad (propmodels.js): lantaarn, put, tonnen, kar, rots, stronk, ...; met hun eigen slagschaduw
@@ -404,4 +486,4 @@ export function getProp(kind, v = 0, need = 0) {
 }
 
 // voor metingen in de console: wat er klaar is en wat nog wacht
-export const stats = () => ({ ready, cached: cache.size, hi: hiKeys.size, hiMpx: Math.round(hiPx / 1e5) / 10, full: hiFull > performance.now(), pending: pending.size, queued: queue.size, workers: workers.length, scale: SCALE, low: LOW, witnesses: witnesses.map((w) => w.key), witnessTries });
+export const stats = () => ({ ready, cached: cache.size, hi: HI_BIG.keys.size, hiMpx: Math.round(HI_BIG.px / 1e5) / 10, full: HI_BIG.full > performance.now(), figs: HI_FIG.keys.size, figMpx: Math.round(HI_FIG.px / 1e5) / 10, figFull: HI_FIG.full > performance.now(), pending: pending.size, queued: queue.size, workers: workers.length, scale: SCALE, low: LOW, witnesses: witnesses.map((w) => w.key), witnessTries });

@@ -2584,6 +2584,7 @@ export class TownView {
     const night = light.dark;
     const calm = this.calm && !this.battleMode;
     // gsm: tijdens een gebaar (en 300 ms erna) geen scherpere 3D-beelden laten renderen (zie S3.setHold)
+    S3.setNeedScale(cam.stillDpr() / cam.dpr); // figuren en gebouwen altijd voor de scherpste (stilstaande) stand
     if (GH.SMALL) S3.setHold(cam.dragging || !!cam.pinch || performance.now() - cam.movedAt < 300);
     const ta = calm ? 0 : t; // tijd voor sfeerbeweging (water, bomen, vlaggen): stil in een rustige stad
     if (!calm) {
@@ -2614,6 +2615,8 @@ export class TownView {
 
     const v = this.viewRect();
     const inView = (p) => p.x > v.x0 && p.x < v.x1 && p.y > v.y0 && p.y < v.y1;
+    // figuren buiten beeld: niet tekenen, en dus ook geen (scherpe) beelden voor hen laten maken
+    const f0 = this.viewRect(24); const shown = (gx, gy) => { const x = (gx - gy) * 32; const y = (gx + gy) * 16; return x > f0.x0 && x < f0.x1 && y > f0.y0 && y < f0.y1 + 40; };
     this.treeMip = cam.zoom * cam.dpr < 0.95;
     this.treeNeed = cam.zoom * cam.dpr;
     if (this.battleMode) this.underlay(ctx, t, now, inView); // slagveld: opstelplaats en looplijnen op de grond
@@ -2647,7 +2650,7 @@ export class TownView {
     for (const n of nodes) items.push({ depth: n.gx + n.gy, kind: 'node', n });
     for (const hv of s.harvests || []) {
       const pos = this.harvesterPos(hv, now);
-      if (pos) items.push({ depth: gateDepth(gates, pos.gx, pos.gy), kind: 'harvester', hv, pos });
+      if (pos && shown(pos.gx, pos.gy)) items.push({ depth: gateDepth(gates, pos.gx, pos.gy), kind: 'harvester', hv, pos });
     }
     for (const b of s.buildings) {
       if (!isPlaced(b) || b.hide) continue;
@@ -2656,9 +2659,9 @@ export class TownView {
     }
     for (const seg of segs) items.push({ depth: (seg.x0 + seg.x1) / 2 + (seg.y0 + seg.y1) / 2 + 0.2, kind: 'wall', seg });
     if (dress) for (const p of dress.props) if (inView(toWorld(p.gx, p.gy))) items.push({ depth: p.depth, kind: 'prop', p });
-    if (!calm) for (const w of this.walkers) if (w.wait <= 0 || w.phase === 'work' || w.job === 'idle') items.push({ depth: gateDepth(gates, w.gx, w.gy), kind: 'walker', w });
-    if (this.showSoldiers()) for (const sol of this.soldierSpots()) items.push({ depth: gateDepth(gates, sol.gx, sol.gy), kind: 'soldier', sol });
-    for (const sh of this.sheep) items.push({ depth: sh.gx + sh.gy, kind: 'sheep', sh });
+    if (!calm) for (const w of this.walkers) if ((w.wait <= 0 || w.phase === 'work' || w.job === 'idle') && shown(w.gx, w.gy)) items.push({ depth: gateDepth(gates, w.gx, w.gy), kind: 'walker', w });
+    if (this.showSoldiers()) for (const sol of this.soldierSpots()) if (shown(sol.gx, sol.gy)) items.push({ depth: gateDepth(gates, sol.gx, sol.gy), kind: 'soldier', sol });
+    for (const sh of this.sheep) if (shown(sh.gx, sh.gy)) items.push({ depth: sh.gx + sh.gy, kind: 'sheep', sh });
     if (s.terr && !this.battleMode) {
       const terr = this.terr;
       for (const d of terr.deposits) {
@@ -2679,12 +2682,12 @@ export class TownView {
       if (terr.camp && this.isExplored(terr.camp.x, terr.camp.y)) items.push({ depth: terr.camp.x + terr.camp.y, kind: 'camp' });
       for (const bt of this.boatsNow(now)) if (this.isExplored(bt.gx, bt.gy) && inView(toWorld(bt.gx, bt.gy))) items.push({ depth: bt.gx + bt.gy, kind: 'boat', bt });
       const raid = this.raidParty(now);
-      if (raid && this.isExplored(raid.x, raid.y)) for (let i = 0; i < raid.q.figs.length; i++) { const f = raid.q.figs[i]; items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'raid', f, i }); }
+      if (raid && this.isExplored(raid.x, raid.y)) for (let i = 0; i < raid.q.figs.length; i++) { const f = raid.q.figs[i]; if (shown(f.x, f.y)) items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'raid', f, i }); }
       for (const g of s.field || []) {
         if (g.fight && scene.some((sc) => sc.f.id === g.fight)) continue;
         const q = this.squad(g, now);
         groups.push([g, q]);
-        for (const f of q.figs) items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'gfig', g, f, q });
+        for (const f of q.figs) if (shown(f.x, f.y)) items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'gfig', g, f, q });
       }
       this.fightEffects(scene, now);
     }

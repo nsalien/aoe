@@ -45,11 +45,17 @@ export class Camera {
   // beweegt de kaart (slepen, knijpen of net gezoomd)?
   moving(now = performance.now()) { return this.dragging || !!this.pinch || now - this.movedAt < 450; }
 
+  dprAt(q) {
+    const base = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    return Math.max(Math.min(base, 0.75), Math.round(base * q * 100) / 100);
+  }
+
+  // pixels per punt als de kaart stilstaat
+  stillDpr() { return this.dprAt(Math.max(this.quality, this.qStill)); }
+
   resize() {
     const c = this.canvas;
-    const base = Math.min(window.devicePixelRatio || 1, this.maxDpr);
-    const q = this.moving() ? this.quality : Math.max(this.quality, this.qStill);
-    this.dpr = Math.max(Math.min(base, 0.75), Math.round(base * q * 100) / 100);
+    this.dpr = this.moving() ? this.dprAt(this.quality) : this.stillDpr();
     const w = c.clientWidth; const h = c.clientHeight;
     if (c.width !== Math.round(w * this.dpr) || c.height !== Math.round(h * this.dpr)) {
       c.width = Math.round(w * this.dpr);
