@@ -1411,7 +1411,22 @@ const SOFT_DIRS = (() => {
 const bmp = [0, 0];
 
 // Geeft { w, h, ax, ay, data (RGBA), lights } terug. scale = pixels per wereldpixel.
+// opts.only(vorm): enkel die vormen tekenen (alsof de andere er niet staan; ze werpen wel hun schaduw).
+// opts.show(vorm): enkel de pixels waar zo'n vorm vooraan staat.
 // opts.apron: straal van de aangestampte aarde rond het gebouw (tegels), opts.size: grootte van de voet in tegels.
+// Een boom in twee lagen naast elkaar in één beeld (dubbel zo breed): links stam, takken en het blad dat stilstaat, rechts het
+// blad dat beweegt (materiaal met `w`). Op elkaar gelegd is het de hele boom; het spel verschuift enkel de rechterlaag.
+export function renderSway(scene, scale, opts) {
+  const a = render(scene, scale, { ...opts, only: (p) => !p.mat.w });
+  const b = render(scene, scale, { ...opts, show: (p) => !!p.mat.w });
+  const data = new Uint8ClampedArray(a.w * 2 * a.h * 4);
+  for (let j = 0; j < a.h; j++) {
+    data.set(a.data.subarray(j * a.w * 4, (j + 1) * a.w * 4), j * a.w * 8);
+    data.set(b.data.subarray(j * a.w * 4, (j + 1) * a.w * 4), j * a.w * 8 + a.w * 4);
+  }
+  return { ...a, w: a.w * 2, data };
+}
+
 export function render(scene, scale = 2, opts = {}) {
   const prims = scene.prims;
   // schermvak bepalen uit alle omhullende dozen (+ ruimte voor de schaduw rechts)
@@ -1594,6 +1609,7 @@ export function render(scene, scale = 2, opts = {}) {
   const gw = Math.max(1, Math.ceil((x1 - x0) / GS)); const gh = Math.max(1, Math.ceil((y1 - y0) / GS));
   const scr = new Array(gw * gh);
   for (const p of prims) {
+    if (opts.only && !opts.only(p)) continue; // enkel deze vormen zijn zichtbaar (de rest geeft wel schaduw)
     const b = accel.sb[p.id];
     const i0 = Math.max(0, Math.floor((b[0] - x0) / GS)); const i1 = Math.min(gw - 1, Math.floor((b[2] - x0) / GS));
     const j0 = Math.max(0, Math.floor((b[1] - y0) / GS)); const j1 = Math.min(gh - 1, Math.floor((b[3] - y0) / GS));
@@ -1611,6 +1627,7 @@ export function render(scene, scale = 2, opts = {}) {
     const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
     if (t > 0) {
       const hit = lastHit;
+      if (opts.show && !opts.show(hit)) { lastVis = -1; out[3] = 0; return -1; }
       let n0 = nrm[0]; let n1 = nrm[1]; let n2 = nrm[2];
       if (n0 * VX + n1 * VY + n2 * VZ < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
       const mat = hit.mat.side && Math.abs(n2) < 0.2 ? hit.mat.side : hit.mat;

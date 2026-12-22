@@ -56,7 +56,9 @@ const mix3 = (a, b, t) => { const p = rgb(a); const q = rgb(b); return p.map((x,
 // Een tros bladeren: een donkere kern met bolletjes blad errond, met een rafelige rand (`cut`, zie leafGap in render3d.js),
 // lichter bovenaan en naar de zon. pal = [donker, midden, licht]; n = aantal bolletjes; q = hun grootte t.o.v. de tros.
 const CUT = 34;
+// mat.w = dit blad beweegt in de wind (om de andere tros; de kern en de rest van de kruin blijven op hun plaats, zie `sway`)
 export function tuftOf(s, x, y, z, rx, rz, pal, R, n, q = 0.45, low = -0.5) {
+  const w = (s.tufts = (s.tufts || 0) + 1) & 1;
   s.ell(x, y, z, rx * 0.8, rx * 0.8, rz * 0.8, { k: 'leaf', c: rgb(pal[0]), cut: CUT });
   for (let k = 0; k < n; k++) {
     const t = (k + 0.5) / n; const sn = 1 - t * (1 - low); const c = Math.sqrt(Math.max(0, 1 - sn * sn)); // gelijkmatig over de bol (gulden hoek)
@@ -65,7 +67,7 @@ export function tuftOf(s, x, y, z, rx, rz, pal, R, n, q = 0.45, low = -0.5) {
     const r = rx * q * (0.8 + R() * 0.5);
     const lit = Math.max(0, Math.min(1, 0.44 + sn * 0.42 + ux * -0.2 + uy * 0.1 + (R() - 0.5) * 0.4));
     const col = lit < 0.5 ? mix3(pal[0], pal[1], lit * 2) : mix3(pal[1], pal[2], lit * 2 - 1);
-    s.ell(x + ux * rx * d, y + uy * rx * d, z + sn * rz * d, r, r, r * 0.78, { k: 'leaf', c: col, cut: CUT });
+    s.ell(x + ux * rx * d, y + uy * rx * d, z + sn * rz * d, r, r, r * 0.78, { k: 'leaf', c: col, cut: CUT, w });
   }
 }
 const pal3 = (c) => [mix3(c, '#1a2a16', 0.5), mix3(c, '#2a3a1c', 0.12), mix3(c, '#c8c878', 0.26)].map((v) => `#${v.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0')).join('')}`);
@@ -139,7 +141,7 @@ function conifer3(s, x, y, k, pal, tiers, width, height) {
       const lit = Math.max(0, Math.min(1, 0.36 + t * 0.3 - ca * 0.22 + sa * 0.08 + (R() - 0.5) * 0.4));
       const col = lit < 0.5 ? mix3(pal[0], pal[1], lit * 2) : mix3(pal[1], pal[2], lit * 2 - 1);
       // tak: een dunner wordende waaier van de stam naar buiten, het uiteinde hangt door
-      s.rcone([x + ca * l * 0.28, y + sa * l * 0.28, z + hh * 0.36], [x + ca * l, y + sa * l, z - hh * 0.06], w * 0.2 + 0.006 * k, w * 0.06 + 0.003 * k, { k: 'needle', c: col });
+      s.rcone([x + ca * l * 0.28, y + sa * l * 0.28, z + hh * 0.36], [x + ca * l, y + sa * l, z - hh * 0.06], w * 0.2 + 0.006 * k, w * 0.06 + 0.003 * k, { k: 'needle', c: col, w: (q + i) & 1 });
     }
   }
   s.cone(x, y, 0.02 * k, z0 + H * 0.95, z0 + H * 1.1, { k: 'needle', c: rgb(pal[1]) });
@@ -203,7 +205,7 @@ function bamboo3(s, x, y, k, seed) {
     for (let q = 1; q < 6; q++) { const t = q / 6; s.ell(bx + (tx - bx) * t, by + (ty - by) * t, h * t, 0.0105 * k, 0.0105 * k, 0.004 * k, plain('#5d7434')); }
     for (let q = 0; q < 11; q++) {
       const t = 0.5 + (q / 11) * 0.5; const b = q * 2.4 + R(); const l = (0.07 + R() * 0.05) * k; const px = bx + (tx - bx) * t; const py = by + (ty - by) * t;
-      s.rcone([px, py, h * t], [px + Math.cos(b) * l, py + Math.sin(b) * l, h * t - l * (0.15 + R() * 0.5)], 0.013 * k, 0.003 * k, { k: 'leaf', c: mix3(G[q % 2], G[1 + (q % 2)], R()) });
+      s.rcone([px, py, h * t], [px + Math.cos(b) * l, py + Math.sin(b) * l, h * t - l * (0.15 + R() * 0.5)], 0.013 * k, 0.003 * k, { k: 'leaf', c: mix3(G[q % 2], G[1 + (q % 2)], R()), w: q & 1 });
     }
   }
 }
@@ -224,7 +226,7 @@ function palm3(s, x, y, k, seed, h = 0.78) {
   for (let i = 0; i < 13; i++) {
     const up = i < 5 ? 0.95 : 0.42; const a = i * 2.4 + R() * 0.3; const l = (i < 5 ? 0.2 : 0.26) * k * (0.9 + R() * 0.2); const ca = Math.cos(a); const sa = Math.sin(a);
     const P = [0, 0.33, 0.66, 1].map((t) => [top[0] + ca * l * t, top[1] + sa * l * t, top[2] + (up * t - 0.95 * t * t) * l * 0.9 + 0.01 * k]);
-    const col = (R2) => ({ k: 'leaf', c: mix3(G[ca > 0.2 ? 0 : 1], G[ca > 0.2 ? 1 : 2], R2) });
+    const col = (R2) => ({ k: 'leaf', c: mix3(G[ca > 0.2 ? 0 : 1], G[ca > 0.2 ? 1 : 2], R2), w: i & 1 });
     for (let q = 0; q < 3; q++) s.rcone(P[q], P[q + 1], (0.008 - q * 0.002) * k, (0.006 - q * 0.002) * k, col(0.9));
     for (let q = 1; q < 10; q++) { // blaadjes aan weerszijden, naar buiten en omlaag
       const t = q / 9.5; const seg = Math.min(2, Math.floor(t * 3)); const f = t * 3 - seg; const b = P[seg].map((v, n) => v + (P[seg + 1][n] - v) * f); const w = (0.075 * Math.sin(Math.PI * (0.18 + t * 0.78)) + 0.012) * k;
@@ -245,7 +247,7 @@ function papyrus3(s, x, y, k, seed) {
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4 + R(); const d = (0.02 + R() * 0.07) * k; const h = (0.28 + R() * 0.2) * k; const bx = x + Math.cos(a) * d; const by = y + Math.sin(a) * d;
     s.rcone([x + Math.cos(a) * d * 0.3, y + Math.sin(a) * d * 0.3, 0], [bx, by, h], 0.006 * k, 0.004 * k, st);
-    for (let q = 0; q < 12; q++) { const b = q * 2.4; const l = (0.035 + (q % 3) * 0.008) * k; const u = 0.9 - (q / 12) * 1.1; s.rcone([bx, by, h], [bx + Math.cos(b) * l, by + Math.sin(b) * l, h + u * l], 0.0045 * k, 0.0022 * k, { k: 'leaf', c: mix3('#65803a', '#b3b768', R()) }); }
+    for (let q = 0; q < 12; q++) { const b = q * 2.4; const l = (0.035 + (q % 3) * 0.008) * k; const u = 0.9 - (q / 12) * 1.1; s.rcone([bx, by, h], [bx + Math.cos(b) * l, by + Math.sin(b) * l, h + u * l], 0.0045 * k, 0.0022 * k, { k: 'leaf', c: mix3('#65803a', '#b3b768', R()), w: i & 1 }); }
   }
 }
 // olijfboom: gedraaide grijze stam en een zilvergroene, losse kruin
@@ -606,6 +608,8 @@ const MODELS = {
   campfront(s) { campStakes(s, true); },
   // boom (v = soort 0..15, zelfde nummers als nature.js); zonder slagschaduw, die zit al in de grondlaag
   tree(s, v) { (TREES[v] || TREES[0])(s); },
+  // dezelfde boom in twee lagen naast elkaar (render-worker.js): links wat stilstaat, rechts het blad dat beweegt (mat.w)
+  sway(s, v) { (TREES[v] || TREES[0])(s); },
   // bessenstruik
   berry(s, v) {
     bushBlobs(s, ['#46662e', '#506f34', '#3c5a2e'][v % 3], v + 9);
