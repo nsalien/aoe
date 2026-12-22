@@ -13,6 +13,46 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 75,
+    at: '2026-12-22T18:45:00+01:00',
+    tag: 'Grafisch',
+    icon: 'home',
+    title: 'Elk volk bouwt nu echt in zijn eigen stijl',
+    intro: 'Geen zelfde gebouw met een ander kleur dak meer. <b>Chinezen</b> en <b>Turken</b> kregen een volledig nieuwe stad, en bij <b>elk volk</b> zijn er nu '
+      + '<b>drie soorten huizen</b> die echt van elkaar verschillen.',
+    body: [
+      {
+        h: 'Chinezen', icon: 'castle',
+        ul: [
+          'Echt <b>gebogen daken</b> met opwippende hoeken, rode zuilen en papieren ramen met traliewerk, die \'s nachts warm oplichten.',
+          'Huizen: een <b>hofhuis</b> van grijze baksteen, een <b>wit huis</b> met trapgevels en een ronde lemen <b>burcht</b> met een binnenplaats.',
+          'De Adelshof is een paleis zoals in de <b>Verboden Stad</b>, de kathedraal een tempel met een hoge <b>porseleinen pagode</b>, het monument de <b>Tempel van de Hemel</b>. Het gildehuis van de zijdekooplui heeft een erepoort.',
+        ],
+      },
+      {
+        h: 'Turken', icon: 'castle',
+        ul: [
+          'Je begint met <b>joerten</b> en tenten, en groeit naar vakwerkhuizen met erkers, rode houten huizen aan het water en stenen terrashuizen.',
+          'Het gildehuis is een <b>karavanserai</b> met kamelen op de binnenplaats, de Adelshof het <b>Topkapı-paleis</b> met een tulpentuin.',
+          'De kathedraal is een klooster met een <b>turkooizen kegel</b> en dansende derwisjen, het monument een moskee met vier slanke minaretten. En je wachttoren? De Galatatoren.',
+        ],
+      },
+      {
+        h: 'De andere volken', icon: 'home',
+        ul: [
+          '<b>Yamato</b>: hoge rieten boerderijen en een theehuis met een rode brug. <b>Grieken</b>: witte eilandhuizen met een blauwe koepel en een huis met een zuilenportiek.',
+          '<b>Egypte</b>: een villa met een lotusvijver en een hoog stadshuis. <b>Babylon</b>: het rieten huis van de moerassen en een patiohuis. <b>Perzen</b>: een zuilenpaviljoen in een tuin en koepelhuizen met windtorens.',
+          'De wonderen van Egypte (met een <b>sfinx</b>), Griekenland (een echte <b>gouden Athena</b>) en Perzië (het paleis van <b>Persepolis</b>) zijn vernieuwd, en elk gildehuis kreeg een eigen blikvanger.',
+        ],
+      },
+      {
+        h: 'Ook in het bouwmenu', icon: 'hammer',
+        p: 'De kaartjes in het bouwmenu en in de panelen tonen nu het echte gebouw van jouw volk, zoals het in je stad komt te staan. De eerste keer worden de nieuwe beelden op de achtergrond gemaakt: '
+          + 'je ziet ze dan één voor één verschijnen. Aan kosten, sterkte en opbrengst is niets veranderd.',
+      },
+    ],
+  },
+  {
     id: 74,
     at: '2026-12-22T16:45:00+01:00',
     tag: 'Seizoen',
