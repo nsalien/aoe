@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 71,
+    at: '2026-12-22T15:10:00+01:00',
+    tag: 'Grafisch',
+    icon: 'swords',
+    title: 'Al je troepen en dorpelingen opnieuw gemaakt',
+    intro: 'Paarden met echte benen en spieren, soldaten met maliën, plooien en een gezicht: <b>elke figuur in het spel is opnieuw gemaakt</b>. '
+      + 'Zoom eens goed in op je stad.',
+    body: [
+      {
+        h: 'Paarden en ruiters', icon: 'swords',
+        ul: [
+          'De <b>benen</b> hebben nu hun echte gewrichten, en de spieren lopen in elkaar over. Dat zie je het best als ze draven of galopperen.',
+          'Er zijn bruine paarden met zwarte benen, vossen met een bles en witte sokken, zwarte paarden en schimmels. Elk met manen, een zadel en stijgbeugels.',
+          'Ridders rijden op een paard met een <b>kleed in de kleur van je clan</b>. Met het beste harnas uit de smidse draagt het paard zelf ook platen.',
+        ],
+      },
+      {
+        h: 'Soldaten', icon: 'shield',
+        ul: [
+          'Een gewatteerde kiel, maliën of een blinkend harnas: je ziet beter wat je <b>smidse</b> waard is.',
+          'Mantels en wapenrokken hangen in plooien, helmen hebben klinknagels en pluimen, en een schild zit met een riem aan de arm.',
+          'Elk volk en elke <b>elite-eenheid</b> kreeg haar kledij, helm en wapens opnieuw. Kijk ook eens naar de olifant, de kameel en de stormram.',
+        ],
+      },
+      {
+        h: 'Dorpelingen', icon: 'home',
+        p: 'De een draagt een leren vest, de ander een halsdoek of een schort, en wie hard werkt, rolt zijn mouwen op. Ze sjouwen met echte boomstammen, stenen en manden fruit.',
+      },
+      {
+        h: 'Goed om te weten', icon: 'clock',
+        p: 'De eerste keer dat je het spel nu opent, maakt je toestel alle beelden opnieuw. Dat duurt even, en tot dan zie je hier en daar nog een eenvoudige tekening. '
+          + 'Daarna staan ze klaar. Aan de sterkte van je troepen is niets veranderd.',
+      },
+    ],
+  },
+  {
     id: 70,
     at: '2026-12-22T14:45:00+01:00',
     tag: 'Gevechten',
