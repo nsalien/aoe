@@ -2245,7 +2245,7 @@ export class TownView {
     for (const b of fighter ? terr.boars : []) {
       if (!boarAlive(s, b.id, now) || !this.isVisible(b.x, b.y)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
-      if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) return { type: 'boar', id: b.id };
+      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 6 && w.y > p.y - 30) return { type: 'boar', id: b.id };
     }
     for (const b of terr.boars) { // een gedood dier: elke groep kan het slachten
       if (!preyLies(s, b.id, now) || !this.isExplored(b.x, b.y)) continue;
@@ -2925,7 +2925,7 @@ export class TownView {
     if (!this.boarFace) this.boarFace = new Map();
     const face = moving ? FIG.octant(vx, vy, this.boarFace.get(b.id)) : this.boarFace.get(b.id) ?? FIG.octant(vx, vy);
     this.boarFace.set(b.id, face);
-    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.15, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0016 + b.id, face });
+    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.3, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0016 + b.id, face });
   }
 
   // een gedood dier dat nog geslacht moet worden: ligt op zijn zij, met een gouden ring en een kaartje erboven
@@ -2937,7 +2937,7 @@ export class TownView {
       ctx.strokeStyle = `rgba(255,220,110,${0.35 + pulse * 0.4})`; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(p.x, p.y, 20 + pulse * 3, 10 + pulse * 1.5, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.15, dead: true, face: (this.boarFace && this.boarFace.get(b.id)) ?? b.id % 8 });
+    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.3, dead: true, face: [0, 7, 2, 3][b.id % 4] });
     if (busy) return;
     const k = depScale(this.cam.zoom); const img = this.resImg.food;
     ctx.save(); ctx.translate(p.x, p.y - 22 + Math.sin(t * 0.004) * 1.5); ctx.scale(k, k);
@@ -3161,7 +3161,7 @@ export class TownView {
   // face = richting (0..7, zie figures.js octant)
   drawFightFigure(ctx, u, x, y, t, swinging, face, sp = 0, atk = null) {
     if (u.k === 'barbarian') A.person(ctx, x, y, { s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3), walking: swinging, phase: sp * Math.PI, attack: atk, face });
-    else if (u.k === 'boar') FIG.beast(ctx, x, y, { look: beastOf(this.state.civ).look, s: 1.15, walking: swinging, phase: sp * 6, attack: atk, face });
+    else if (u.k === 'boar') FIG.beast(ctx, x, y, { look: beastOf(this.state.civ).look, s: 1.3, walking: swinging, phase: sp * 6, attack: atk, face });
     else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk, civ: this.state.civ, face });
     else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, walking: swinging, attack: atk, face }, x, y, t);
   }
@@ -3389,12 +3389,12 @@ export class TownView {
     for (const b of this.terr.boars) {
       if (!boarAlive(s, b.id, this.now) || !this.isVisible(b.x, b.y)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
-      if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) { label = `${beastOf(s.civ).name} · dood het met soldaten (+${WILD.boar.loot.food} voedsel)`; at = p; y = null; }
+      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 6 && w.y > p.y - 30) { label = `${beastOf(s.civ).name} · +${WILD.boar.loot.food} voedsel`; at = p; y = null; }
     }
     for (const b of this.terr.boars) {
       if (!preyLies(s, b.id, this.now) || !this.isExplored(b.x, b.y)) continue;
       const p = toWorld(b.x, b.y);
-      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) { label = `${beastOf(s.civ).name} · tik met een groep om te slachten (+${WILD.boar.loot.food} voedsel)`; at = p; y = null; }
+      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) { label = `${beastOf(s.civ).name} · slachten: +${WILD.boar.loot.food} voedsel`; at = p; y = null; }
     }
     const c = this.terr.camp;
     if (c && this.isExplored(c.x, c.y)) {

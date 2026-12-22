@@ -1560,6 +1560,8 @@ function cutDone(s, g, t) {
     delete s.terr.prey[id];
     addRes(s, WILD.boar.loot);
     pushLog(s, t, 'boar', `${beastOf(s.civ).name} geslacht: +${resText(WILD.boar.loot)}.`);
+    // wie er nog mee bezig was, is ook klaar
+    for (const o of s.field.slice()) if (o !== g && o.work && o.work.type === 'cut' && o.work.id === id) { o.work = null; if (isVillagerGroup(o)) goHome(s, o, t); }
   }
   if (isVillagerGroup(g)) goHome(s, g, t);
 }

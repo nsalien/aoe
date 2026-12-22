@@ -272,7 +272,7 @@ function makeSpecialThumb(kind, level) {
   return cv;
 }
 
-export function buildBarHtml(live, placing, team) {
+export function buildBarHtml(app, live, placing, team) {
   const wallL = bLevel(live, 'wall');
   const wallCost = WALL_TILE.cost[Math.max(1, wallL)];
   const lots = ((live.terr && live.terr.lots) || []).length;
@@ -759,7 +759,7 @@ function preyHtml(app, live, now) {
   const B = beastOf(live.civ);
   return `<div class="field-deps"><div class="small muted">Gedood wild</div>${list.map((b) => {
     const g = (live.field || []).find((x) => (x.work && x.work.type === 'cut' && x.work.id === b.id) || (x.pending && x.order && x.order.type === 'prey' && x.order.id === b.id));
-    return `<div class="row small">${resImg('food')}<span class="grow"><b>${B.name}</b> · +${fmt(WILD.boar.loot.food)} voedsel<br><span class="muted">${g ? groupStatus(live, g, now) : 'nog te slachten'}</span></span>
+    return `<div class="row small dep-row">${resImg('food')}<span class="grow"><b>${B.name}</b> · +${fmt(WILD.boar.loot.food)} voedsel<br><span class="muted">${g ? groupStatus(live, g, now) : 'nog te slachten'}</span></span>
       ${g ? '' : `<button class="btn small green" data-action="preyCut" data-id="${b.id}" ${app.canAct ? '' : 'disabled'}>Slachten</button>`}
       <button class="btn small" data-action="preyShow" data-id="${b.id}" title="Toon op de kaart">${icon('target')}</button></div>`;
   }).join('')}</div>`;
@@ -2820,7 +2820,7 @@ export function helpHtml(w, peaceEnd) {
     <figure class="upd-video"><video controls playsinline preload="none" poster="/media/koning-van-de-heuvel.jpg">
       <source src="/media/koning-van-de-heuvel.mp4" type="video/mp4"></video>
       <figcaption>Uitleg in beeld (2½ min): de heuvelstad, relikwieën en vazallen. Gemaakt bij de start op 3 december:
-      sommige regels zijn intussen veranderd (zoals hoe vaak er een heuvelstad komt). De tekst hieronder klopt altijd.</figcaption></figure>
+      sommige regels zijn intussen veranderd (zoals wanneer er een heuvelstad komt en hoe je wint). De tekst hieronder klopt altijd.</figcaption></figure>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur${sr.towers ? ', torens' : ''} en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.
@@ -3050,7 +3050,7 @@ export function hillCardHtml(app) {
   }
   const who = h.bot ? '<b>De Wachters</b> houden de stad' : h.king ? `Koning <b>${esc(h.king.name)}</b>` : '<b>Leeg</b>: wie er eerst aankomt, wordt koning';
   return `${relics}<div class="card hill-card"><h3>${icon('crown')} ${esc(h.name)}</h3><p class="small" style="margin:0 0 6px">${who}${h.endAt ? ` · nog ${timer(h.endAt)} tot de relikwie` : ''}</p>
-    <div class="actions"><button class="btn primary" data-action="hillGo">${icon('map')} Toon op de kaart</button><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
+    <div class="actions"><button class="btn primary" data-action="hillGo">${icon('map')} Op de kaart</button><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;
 }
 
 // seizoen 4: de stand (vaste punten per clan) en, voor de eigen clan, waar haar relikwieën liggen en wanneer ze een punt worden

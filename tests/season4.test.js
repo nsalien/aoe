@@ -294,3 +294,12 @@ test('nieuw seizoen: de punten van het vorige zijn weg; zonder de keuzes werkt a
   assert.equal(w.one('SELECT COUNT(*) AS c FROM relic_points').c, 0);
   assert.equal(HILL.relics, 4);
 });
+
+test('bouwbalk: zonder wachttorens staat dat gebouw er niet in, met wel', async () => {
+  const { buildBarHtml } = await import('../public/js/ui.js');
+  const s = newTownState(0);
+  const bar = (opts) => buildBarHtml({ data: { world: { opts } } }, s, null, '#c0392b');
+  assert.ok(!bar({ v: 4, towers: false }).includes('data-type="tower"'));
+  assert.ok(bar({ v: 4 }).includes('data-type="tower"'));
+  assert.ok(bar({ v: 4, towers: false }).includes('data-type="barracks"'));
+});
