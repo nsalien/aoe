@@ -29,13 +29,17 @@ import {
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
 import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, pickUnits } from '../../public/shared/battle.js';
-import { generateTerrain, isBuildable, mulberry32 } from '../../public/shared/worldgen.js';
+import { generateTerrain, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
 import { addReport, travelMs } from './game.js';
 import { tally, shares } from './stats.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const clean = (u) => { const o = {}; for (const k of Object.keys(u || {})) if ((u[k] || 0) > 0) o[k] = u[k]; return o; };
 const addU = (a, b) => { const o = { ...(a || {}) }; for (const k of Object.keys(b || {})) o[k] = (o[k] || 0) + (b[k] || 0); return o; };
+
+// - Seizoen 4 (seasonRules(world).relicScoreMs): een relikwie die 24 uur onafgebroken in een stad van dezelfde clan ligt, verdwijnt en
+//   wordt een vast punt (scoreRelics, tabel relic_points); de eerste clan met HILL.relics punten wint. Verplaatsen kan niet meer.
+//   Met twee vaste clans verschijnt de heuvelstad om beurten in de helft van elke clan (halfFor); hills.towers = 0 zonder torens.
 
 // ---------- de heuvelstad zelf ----------
 
@@ -89,6 +93,8 @@ export const HILL_DEF = {
   baseDef: COMBAT.ageDef * 5 + COMBAT.villagerDef * 100,
   smithy: HILL.level,
 };
+// een seizoen zonder wachttorens: ook de heuvelstad heeft er geen (hills.towers = 0)
+export const hillTowerDef = (h) => (h && h.towers === 0 ? 0 : HILL_DEF.towerDef);
 
 // De stad zoals ze getekend wordt en waar een live slag in gebeurt: een volledig uitgebouwde stad met één muurring
 // (net buiten de bouwgrond van het Kroontijdperk), 4 poorten van 2 tegels en 4 torens. Altijd dezelfde voor een heuvel.
@@ -132,7 +138,7 @@ export function hillTown(h) {
   };
   const max = (type) => BUILDINGS[type].maxLevel;
   // torens in de hoeken
-  for (const [x, y] of [[lo, lo], [hi, lo], [lo, hi], [hi, hi]]) { take(x, y, 1); s.buildings.push({ id: id++, type: 'tower', x, y, level: HILL.level }); }
+  if (h.towers !== 0) for (const [x, y] of [[lo, lo], [hi, lo], [lo, hi], [hi, hi]]) { take(x, y, 1); s.buildings.push({ id: id++, type: 'tower', x, y, level: HILL.level }); }
   place('monument', max('monument'), 1);
   for (const type of ['barracks', 'range', 'stable', 'market', 'academy', 'guild', 'workshop', 'lodge']) place(type, max(type), 1);
   for (const type of ['smithy', 'court', 'cathedral', 'mill', 'storage', 'storage']) place(type, max(type), 0);
@@ -334,9 +340,11 @@ export async function insertHillAttack(db, h, v, natural) {
 // maar telkens in de andere helft van de kaart dan de vorige: links of rechts zoals je de kaart ziet (halfOf). Is daar
 // geen plek, dan in de eerste helft. Willekeurig, maar vast per wereld en ronde.
 export const halfOf = (x, y) => (x < y ? 0 : 1);
+// Twee vaste clans (seizoen 4): de helften zijn die van de clans, zodat de heuvelstad om beurten bij elke clan in de buurt ligt.
+export const halfFor = (world) => (seasonRules(world).clans ? (x, y) => clanSide(world.seed, world.size, x, y) : halfOf);
 
 export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
-  const size = world.size; const e = HILL.edge;
+  const size = world.size; const e = HILL.edge; const halfAt = halfFor(world);
   const pick = mulberry32(((world.seed ^ 0x6c3a) + round * 104729) >>> 0);
   const want = prevHalf === 0 || prevHalf === 1 ? 1 - prevHalf : (pick() < 0.5 ? 0 : 1);
   for (const half of [want, 1 - want]) {
@@ -344,7 +352,7 @@ export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
       const cands = [];
       for (let y = e; y < size - e; y++) {
         for (let x = e; x < size - e; x++) {
-          if (halfOf(x, y) !== half || !isBuildable(terrain.tiles[y * size + x])) continue;
+          if (halfAt(x, y) !== half || !isBuildable(terrain.tiles[y * size + x])) continue;
           if (towns.some((p) => Math.hypot(p.x - x, p.y - y) < minD)) continue;
           if (camps.some((p) => Math.hypot(p.x - x, p.y - y) < 2.5)) continue;
           cands.push({ x, y, half });
@@ -446,14 +454,14 @@ async function spawnHill(db, world, now) {
   const terrain = generateTerrain(world.seed, world.size);
   const towns = (await db.prepare('SELECT x, y FROM towns').all()).results;
   const camps = (await db.prepare('SELECT x, y FROM camps').all()).results;
-  const spot = hillSpot(world, terrain, towns, camps, round, last ? halfOf(last.x, last.y) : -1);
+  const spot = hillSpot(world, terrain, towns, camps, round, last ? halfFor(world)(last.x, last.y) : -1);
   if (!spot) { await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(now + HILL.gapMs).run(); return null; }
   const civ = CIV_IDS[(world.seed + round * 7) % CIV_IDS.length];
   const name = HILL.names[(round - 1) % HILL.names.length];
   const r = await db.prepare(
-    `INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_start, bot_at, times, last_at, created_at)
-     SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
-  ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now).run();
+    `INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_start, bot_at, times, last_at, created_at, towers)
+     SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
+  ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now, seasonRules(world).towers ? 1 : 0).run();
   if (!r.meta.changes) return null;
   // de volgende: 24 uur nadat de relikwie van deze ronde bij haar eigenaar aankwam (afterRelic)
   await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(HILL_WAIT).run();
@@ -513,7 +521,7 @@ async function endRound(db, world, h, endAt) {
   const ins = await db.prepare("INSERT INTO relics (round, status, player_id, from_x, from_y, created_at) VALUES (?, 'choose', ?, ?, ?, ?)")
     .bind(h.round, king, h.x, h.y, endAt).run();
   const rid = ins.meta.last_row_id;
-  const hidden = seasonRules(world || wrow).hiddenRelics;
+  const { hiddenRelics: hidden, relicScoreMs } = seasonRules(world || wrow);
   let msg;
   if (own || (mons.length && (!kp || kp.bot))) {
     // de koning heeft zelf een monument (of is een computerspeler / weg): meteen op weg
@@ -534,6 +542,7 @@ async function endRound(db, world, h, endAt) {
     await db.prepare('DELETE FROM relics WHERE id = ?').bind(rid).run();
     msg = `${tname} hield ${h.name} 24 uur, maar niemand van de clan heeft een monument: de relikwie gaat verloren.`;
   }
+  if (relicScoreMs && mons.length) msg += ` Ligt ze ${relicScoreMs / 3600000} uur onafgebroken in een stad van dezelfde clan, dan wordt ze een vast punt.`;
   await herald(db, endAt, 'round', msg, true);
   await afterRelic(db, world); // reist de relikwie al (of ging ze verloren), dan staat het moment van de volgende nu vast
   return true;
@@ -552,7 +561,7 @@ export async function settleHill(db, world, h, t) {
 
 // relikwieën die aan de beurt zijn: aangekondigde verplaatsingen vertrekken, onderweg komen ze aan, de koning koos niet
 async function relicsDue(db, world, now) {
-  const hidden = seasonRules(world).hiddenRelics; // verborgen: geen heraut bij vertrek of aankomst (niemand weet waarheen)
+  const { hiddenRelics: hidden, relicScoreMs } = seasonRules(world); // verborgen: geen heraut bij vertrek of aankomst (niemand weet waarheen)
   const rows = (await db.prepare(
     `SELECT * FROM relics WHERE (status = 'prep' AND until <= ?) OR (status = 'moving' AND arrive_at <= ?) OR (status = 'choose' AND until <= ?)
      ORDER BY id LIMIT 4`,
@@ -597,12 +606,46 @@ async function relicsDue(db, world, now) {
       if (!hidden) await herald(db, r.until, 'move', `De relikwie reist naar het monument van ${mons[0].name} (${mons[0].tname}).`, false);
     }
   }
+  if (relicScoreMs) await scoreRelics(db, world, now, relicScoreMs);
+}
+
+// Seizoen 4: een relikwie die ms onafgebroken in een stad van dezelfde clan lag (stored_at + ms), wordt een vast punt: de rij in
+// relics verdwijnt en relic_points krijgt er een (hooguit één per ronde). stored_at begint opnieuw bij elke aankomst, dus ook bij
+// een dief. Een aanval die vóór dat moment aankwam maar nog niet uitgevochten of verwerkt is, houdt het punt tegen: wint ze, dan
+// is de relikwie gestolen; anders volgt het punt meteen daarna (met het juiste tijdstip).
+async function scoreRelics(db, world, now, ms) {
+  const rows = (await db.prepare(
+    `SELECT r.id, r.round, r.town_id, r.stored_at, p.id AS player, p.name, p.team_id, t.name AS town, tm.name AS team
+     FROM relics r JOIN towns t ON t.id = r.town_id JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id
+     WHERE r.status = 'stored' AND r.stored_at <= ? AND NOT EXISTS (
+       SELECT 1 FROM marches m WHERE m.target_kind = 'town' AND m.target_id = r.town_id AND m.kind = 'attack'
+         AND m.status IN ('out', 'battle') AND m.arrive_at <= r.stored_at + ?)
+     ORDER BY r.stored_at, r.id LIMIT 4`,
+  ).bind(now - ms, ms).all()).results;
+  for (const r of rows) {
+    const at = r.stored_at + ms;
+    const still = "SELECT 1 FROM relics WHERE id = ? AND status = 'stored' AND stored_at = ?";
+    const [ins] = await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO relic_points (round, team_id, player_id, town, at) SELECT ?, ?, ?, ?, ? WHERE EXISTS (${still})`)
+        .bind(r.round, r.team_id, r.player, r.town, at, r.id, r.stored_at),
+      db.prepare("DELETE FROM relics WHERE id = ? AND status = 'stored' AND stored_at = ?").bind(r.id, r.stored_at),
+      // andere clans zagen hier een relikwie: die is er niet meer (tenzij er nog een ligt)
+      db.prepare('DELETE FROM relic_intel WHERE town_id = ? AND NOT EXISTS (SELECT 1 FROM relics WHERE town_id = ?)').bind(r.town_id, r.town_id),
+    ]);
+    if (!ins.meta.changes) continue;
+    const n = (await db.prepare('SELECT COUNT(*) AS c FROM relic_points WHERE team_id = ?').bind(r.team_id).first()).c;
+    await herald(db, at, 'point', `${r.team || 'Een clan'} hield een relikwie ${ms / 3600000} uur onafgebroken in ${r.town} (${r.name}) en verdient een vast punt! `
+      + `De relikwie verdwijnt uit het spel. Stand: ${n} van ${HILL.relics}.`, true);
+    if (await checkWinner(db, world, at)) return;
+  }
 }
 
 // Een clan met HILL.relics relikwieën in haar monumenten wint: het spel stopt.
+// (Seizoen 4: met HILL.relics vaste punten.)
 export async function checkWinner(db, world, t) {
-  const rows = (await db.prepare(
-    `SELECT p.team_id AS team, COUNT(*) AS c FROM relics r JOIN towns t ON t.id = r.town_id JOIN players p ON p.id = t.player_id
+  const points = !!seasonRules(world).relicScoreMs;
+  const rows = (await db.prepare(points ? 'SELECT team_id AS team, COUNT(*) AS c FROM relic_points GROUP BY team_id ORDER BY c DESC LIMIT 1'
+    : `SELECT p.team_id AS team, COUNT(*) AS c FROM relics r JOIN towns t ON t.id = r.town_id JOIN players p ON p.id = t.player_id
      WHERE r.status IN ('stored', 'prep') GROUP BY p.team_id ORDER BY c DESC LIMIT 1`,
   ).all()).results;
   const top = rows[0];
@@ -611,7 +654,7 @@ export async function checkWinner(db, world, t) {
   const r = await db.prepare('UPDATE world SET ended_at = ?, winner_team = ?, winner_name = ? WHERE id = 1 AND ended_at IS NULL').bind(t, top.team, name).run();
   if (!r.meta.changes) return false;
   if (world) Object.assign(world, { ended_at: t, winner_team: top.team, winner_name: name });
-  await herald(db, t, 'win', `${name} heeft ${HILL.relics} relikwieën en wint het spel! Proficiat!`, true);
+  await herald(db, t, 'win', `${name} heeft ${HILL.relics} ${points ? 'relikwiepunten' : 'relikwieën'} en wint het spel! Proficiat!`, true);
   return true;
 }
 
@@ -724,7 +767,7 @@ async function scoutHill(db, world, h, m, t) {
   await sendBackFn(db, m, m.units, {}, t);
   await addReport(db, m.player_id, t, 'scout', `Verkenning van ${h.name}`, {
     type: 'scout', success: true, target: h.name, sent: m.units.scout || 0, left: m.units.scout || 0,
-    units: units, support: null, res: null, levels: { wall: HILL.level, tower: HILL.level, smithy: HILL.level }, villagers: null, protect: null,
+    units: units, support: null, res: null, levels: { wall: HILL.level, tower: h.towers === 0 ? 0 : HILL.level, smithy: HILL.level }, villagers: null, protect: null,
     hill: { king: king ? king.name : h.bot ? 'De Wachters' : null, defenders: groups.map((g) => ({ name: g.pname || 'De Wachters', units: g.units })) },
   });
 }
@@ -740,7 +783,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
   const oldKing = h.holder_player; const oldTeam = h.holder_team;
   const bg = groups.map((g) => ({ key: g.key, units: g.units }));
   const bctx = {
-    attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
+    attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: hillTowerDef(h), baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
   };
   const b = override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg });
   const attLeft = clean(b.attLeft);
@@ -955,6 +998,7 @@ export async function dropCarried(db, marchId, t) {
 // Enkel een relikwie die al HILL.relicStayMs in je monument ligt (de langst aanwezige gaat eerst).
 export async function moveRelic(db, world, player, toPlayer, now) {
   const rules = seasonRules(world);
+  if (rules.relicScoreMs) throw new GameError(`Een relikwie verplaatsen kan niet meer: hou ze ${rules.relicScoreMs / 3600000} uur onafgebroken in die stad, dan wordt ze een vast punt.`);
   const me = await playerRow(db, player.id);
   const rel = await db.prepare("SELECT id, stored_at FROM relics WHERE town_id = ? AND status = 'stored' ORDER BY COALESCE(stored_at, 0), id LIMIT 1").bind(me.town).first();
   if (!rel) throw new GameError('Er ligt geen relikwie in je monument (of ze wordt al verplaatst).');
@@ -1054,11 +1098,11 @@ export async function relicIntel(db, teamId) {
 // relikwieën enkel die van de eigen clan (echt) en wat de clan bij aanvallen en verkenningen zag (seen: { stad: wanneer, wie }).
 export async function hillPublic(db, world, player, now) {
   const h = await activeHill(db);
-  const hidden = seasonRules(world).hiddenRelics;
+  const { hiddenRelics: hidden, relicScoreMs } = seasonRules(world);
   const myTeam = player ? player.team_id : null;
   const out = { next: null, hill: null, relicTowns: [], moves: [], inGame: 0, hidden, ended: world.ended_at ? { at: world.ended_at, team: world.winner_team, name: world.winner_name } : null };
   const rel = (await db.prepare(
-    `SELECT r.id, r.status, r.town_id, r.from_x, r.from_y, r.to_x, r.to_y, r.depart_at, r.arrive_at, r.until, r.march_id,
+    `SELECT r.id, r.status, r.town_id, r.stored_at, r.from_x, r.from_y, r.to_x, r.to_y, r.depart_at, r.arrive_at, r.until, r.march_id,
             m.from_x AS mfx, m.from_y AS mfy, m.to_x AS mtx, m.to_y AS mty, m.depart_at AS mdep, m.arrive_at AS marr, po.team_id AS team
      FROM relics r LEFT JOIN marches m ON m.id = r.march_id LEFT JOIN players po ON po.id = r.player_id`,
   ).all()).results;
@@ -1080,6 +1124,15 @@ export async function hillPublic(db, world, player, now) {
     }
   }
   out.relicTowns = [...towns];
+  // seizoen 4: de vaste punten per clan (openbaar) en wanneer een relikwie van de eigen clan een punt wordt (per stad)
+  if (relicScoreMs) {
+    out.points = Object.fromEntries((await db.prepare('SELECT team_id, COUNT(*) AS c FROM relic_points GROUP BY team_id').all()).results.map((r) => [r.team_id, r.c]));
+    out.scoreAt = {};
+    for (const r of rel) {
+      if (r.status !== 'stored' || !r.stored_at || !r.town_id || (hidden && r.team !== myTeam)) continue;
+      out.scoreAt[r.town_id] = Math.min(out.scoreAt[r.town_id] || Infinity, r.stored_at + relicScoreMs);
+    }
+  }
   if (!h) {
     if (!world.ended_at) {
       // wanneer de volgende verschijnt; monument = de eerste wacht op het eerste monument, relic = de volgende op de relikwie
@@ -1116,6 +1169,8 @@ export async function hillBoard(db, world, now) {
   const relics = (await db.prepare(
     'SELECT p.team_id AS team, COUNT(*) AS c FROM relics r JOIN players p ON p.id = r.player_id GROUP BY p.team_id',
   ).all()).results;
+  const scoring = seasonRules(world).relicScoreMs;
+  const points = scoring ? (await db.prepare('SELECT team_id AS team, COUNT(*) AS c FROM relic_points GROUP BY team_id').all()).results : [];
   const cur = hills.find((h) => h.status === 'active');
   const total = {}; const round = cur ? hillTimes(cur, now) : {};
   for (const h of hills) {
@@ -1124,11 +1179,11 @@ export async function hillBoard(db, world, now) {
   }
   const rows = teams.map((t) => ({
     id: t.id, name: t.name, color: t.color, round: round[t.id] || 0, total: total[t.id] || 0,
-    relics: (relics.find((r) => r.team === t.id) || {}).c || 0,
-  })).filter((r) => r.round || r.total || r.relics)
-    .sort((a, b) => b.relics - a.relics || b.round - a.round || b.total - a.total);
+    relics: (relics.find((r) => r.team === t.id) || {}).c || 0, points: (points.find((r) => r.team === t.id) || {}).c || 0,
+  })).filter((r) => r.round || r.total || r.relics || r.points)
+    .sort((a, b) => b.points - a.points || b.relics - a.relics || b.round - a.round || b.total - a.total);
   return {
-    rows, holdMs: HILL.holdMs, need: HILL.relics,
+    rows, holdMs: HILL.holdMs, need: HILL.relics, scoreMs: scoring,
     rounds: hills.map((h) => ({ round: h.round, name: h.name, status: h.status, winner: h.winner_name || null, endedAt: h.ended_at || null })),
     current: cur ? { name: cur.name, king: cur.holder_player ? ((await playerRow(db, cur.holder_player)) || {}).name || null : null, bot: !!cur.bot } : null,
     ended: world.ended_at ? { at: world.ended_at, name: world.winner_name } : null,

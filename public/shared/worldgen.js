@@ -107,6 +107,25 @@ export function teamRegion(seed, size, slot) {
   return { x: size / 2 + Math.cos(a) * R, y: size / 2 + Math.sin(a) * R };
 }
 
+// Twee vaste clans (seizoen 4): alle steden liggen op één cirkel rond het midden, elke clan op haar eigen helft. side = 0 of 1,
+// n = zoveel plaatsen per clan. Bij 4 per clan zijn dat de 8 startgebieden hierboven, iets naar het midden van de eigen helft
+// geschoven (SEAT_PULL): clanleden wonen zo dichter bij elkaar dan bij de vijand. De binnenste plaatsen eerst.
+const SEAT_PULL = 0.87;
+const sideAngle = (seed, side) => hash2(7, 7, seed) * Math.PI * 2 + ((MAX_TEAMS / 2 - 1) / MAX_TEAMS) * Math.PI + (side ? Math.PI : 0);
+export function clanSeats(seed, size, side, n = 4) {
+  const mid = sideAngle(seed, side);
+  const R = size * 0.31;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(((i + 0.5) / n - 0.5) * Math.PI * SEAT_PULL);
+  out.sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+  return out.map((o) => ({ x: size / 2 + Math.cos(mid + o) * R, y: size / 2 + Math.sin(mid + o) * R }));
+}
+// in welke helft (0 of 1) ligt dit punt, bij twee vaste clans
+export function clanSide(seed, size, x, y) {
+  const a = sideAngle(seed, 0);
+  return (x - size / 2) * Math.cos(a) + (y - size / 2) * Math.sin(a) >= 0 ? 0 : 1;
+}
+
 // zoek in een spiraal de dichtstbijzijnde geldige plek
 export function findSpot(terrain, cx, cy, taken, minDist) {
   const { size, tiles } = terrain;

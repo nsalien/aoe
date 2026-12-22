@@ -41,14 +41,16 @@
       <label>Startmoment<input id="r-start" class="field" type="datetime-local"></label>
       <label>Vrede per speler (uren)<input id="r-prep" class="field" type="number" step="0.01" min="0" value="24"></label>
       <label>Spelsnelheid<input id="r-speed" class="field" type="number" step="0.1" value="1"></label>
-      <label>Spelers per team<input id="r-team" class="field" type="number" min="1" max="8" value="2"></label>
-      <label>Computerspelers (bots)<input id="r-bots" class="field" type="number" min="0" max="12" value="4"></label>
+      <label>Spelers per clan<input id="r-team" class="field" type="number" min="1" max="8" value="4"></label>
+      <label>Computerspelers (bots)<input id="r-bots" class="field" type="number" min="0" max="12" value="0" disabled></label>
       <label>Niveau van de bots<select id="r-botlevel" class="field"><option value="1">Makkelijk</option><option value="2" selected>Normaal</option><option value="3">Sterk</option></select></label>
       <label>Deelnamecode (optioneel)<input id="r-code" class="field" placeholder="bv. vrienden2026"></label>
       <label>Seed (optioneel)<input id="r-seed" class="field" type="number" placeholder="willekeurig"></label>
     </div>
-    <label class="check"><input id="r-hidden" type="checkbox" checked> <span><b>Relikwieën verborgen</b>: een vijandelijke clan ziet pas waar een relikwie ligt als ze die stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt of verkent (ook als de relikwie al weg is). Een verplaatsing wordt aan iedereen gemeld, maar niet wie of waarheen.</span></label>
-    <p class="note"><b>Regels van het nieuwe seizoen</b> (altijd): de eerste heuvelstad verschijnt zodra de eerste speler een monument heeft gebouwd (meteen, ook 's nachts; computerspelers tellen niet). Elke volgende verschijnt 24 uur nadat de relikwie van de vorige in een monument aankwam. Een relikwie verplaatsen wordt 4 uur vooraf aangekondigd (niet af te blazen) en kan daarna om de 24 uur.</p>
+    <label class="check"><input id="r-clans" type="checkbox" checked> <span><b>Twee vaste clans</b> (4 tegen 4): wie inschrijft, komt willekeurig in de kleinste van de twee clans, tot ze allebei vol zijn. Alle steden liggen op een cirkel, elke clan in haar eigen helft van de kaart. Niemand kan van clan wisselen of een bondgenoot aanvallen. Er zijn dan geen computerspelers.</span></label>
+    <label class="check"><input id="r-towers" type="checkbox"> <span><b>Wachttorens</b>: spelers kunnen wachttorens bouwen (en torenkruisbogen onderzoeken), en ook de heuvelstad heeft er. Uit = geen wachttorens in dit seizoen.</span></label>
+    <label class="check"><input id="r-hidden" type="checkbox" checked> <span><b>Relikwieën verborgen</b>: een vijandelijke clan ziet pas waar een relikwie ligt als ze die stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt of verkent (ook als de relikwie al weg is). Bij een diefstal hoort iedereen welke clan ze stal, maar niet waar ze ligt.</span></label>
+    <p class="note"><b>Regels van het nieuwe seizoen</b> (altijd): de eerste heuvelstad verschijnt zodra de eerste speler een monument heeft gebouwd (meteen, ook 's nachts; computerspelers tellen niet). Elke volgende verschijnt 24 uur nadat de relikwie van de vorige in een monument aankwam. Een clan die de heuvelstad in totaal 24 uur houdt, krijgt de relikwie in een monument van de clan. Blijft ze daar 24 uur onafgebroken bij die clan, dan verdwijnt ze en krijgt de clan een <b>vast punt</b>; wordt ze gestolen, dan begint die tijd opnieuw. De eerste clan met 4 punten wint.</p>
     <p class="note">Snelheid 1 = normaal (bouwtijden van minuten tot uren). Elke speler heeft vrede vanaf zijn start (of de start van het seizoen): zo lang kan niemand hem aanvallen en kan hij zelf geen spelers aanvallen. Om te testen kan je bv. snelheid 50 met 0,1 uur vrede gebruiken. Het seizoen heeft geen vast einde.</p>
     <div class="actions"><button class="btn danger" id="btnReset">Wereld (opnieuw) aanmaken</button></div>
   </div>
@@ -70,7 +72,7 @@
 
   <div class="box">
     <h2>Seizoen afsluiten (zonder winnaar)</h2>
-    <p class="note">Het spel stopt meteen, zoals wanneer een clan 4 relikwieën heeft, maar zonder winnaar. Iedereen kan nog rondkijken en chatten en ziet het seizoensoverzicht; niemand kan nog bouwen of aanvallen. Daarna kan je hierboven een nieuw seizoen starten. Dit kan je niet ongedaan maken.</p>
+    <p class="note">Het spel stopt meteen, zoals wanneer een clan 4 punten heeft, maar zonder winnaar. Iedereen kan nog rondkijken en chatten en ziet het seizoensoverzicht; niemand kan nog bouwen of aanvallen. Daarna kan je hierboven een nieuw seizoen starten. Dit kan je niet ongedaan maken.</p>
     <div class="actions"><button class="btn danger" id="btnEnd">Seizoen afsluiten</button></div>
   </div>
 
@@ -122,8 +124,8 @@ async function status() {
     if (!s.world) { $('#status').textContent = 'Er is nog geen wereld. Maak er hieronder een aan.'; return; }
     const w = s.world;
     $('#status').innerHTML = `<p><b>Fase:</b> ${w.phase} · <b>snelheid</b> ${w.speed} · <b>teams van</b> ${w.team_size} · <b>code</b> ${w.join_code || '—'} · <b>seed</b> ${w.seed} · <b>bots</b> ${w.bots} (${['', 'makkelijk', 'normaal', 'sterk'][w.bot_level] || '?'})</p>
-      <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: ${w.ended ? `<b>afgelopen</b> op ${f(w.ended.at)} · ${w.ended.name ? `winnaar ${esc(w.ended.name)}` : 'zonder winnaar'}` : 'een clan met 4 relikwieën wint (of je sluit het seizoen hieronder af)'}</p>
-      ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad na het eerste monument' : 'seizoen van december 2026'} · nieuwe heuvelstad 24 uur na aankomst van de relikwie · relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd${w.rules.relicCancel === false ? ' (niet af te blazen)' : ''}, daarna ${w.rules.relicStayMs / 3600000} uur blijven · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b> · ${w.rules.civLook ? 'eigen uitzicht per volk (gebouwen, muren, grond, bomen)' : 'gewoon uitzicht (eigen uitzicht per volk vanaf het volgende seizoen)'}</p>` : ''}
+      <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: ${w.ended ? `<b>afgelopen</b> op ${f(w.ended.at)} · ${w.ended.name ? `winnaar ${esc(w.ended.name)}` : 'zonder winnaar'}` : `een clan met 4 ${w.rules && w.rules.relicScoreMs ? 'relikwiepunten' : 'relikwieën'} wint (of je sluit het seizoen hieronder af)`}</p>
+      ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad na het eerste monument' : 'seizoen van december 2026'} · nieuwe heuvelstad 24 uur na aankomst van de relikwie · ${w.rules.relicScoreMs ? `relikwie ${w.rules.relicScoreMs / 3600000} uur onafgebroken houden = een vast punt` : `relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd${w.rules.relicCancel === false ? ' (niet af te blazen)' : ''}, daarna ${w.rules.relicStayMs / 3600000} uur blijven`} · ${w.rules.clans ? '<b>twee vaste clans</b>' : 'clans naar keuze'} · <b>wachttorens ${w.rules.towers === false ? 'uit' : 'aan'}</b> · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b> · ${w.rules.civLook ? 'eigen uitzicht per volk (gebouwen, muren, grond, bomen)' : 'gewoon uitzicht (eigen uitzicht per volk vanaf het volgende seizoen)'}</p>` : ''}
       <p><b>Menscontrole:</b> enkel browsers ${s.guard.strict ? 'aan' : 'UIT'} · 'Speel je nog?' ${s.guard.human ? 'aan' : 'UIT'} · Turnstile ${s.guard.turnstile ? 'ingesteld (niet te omzeilen door scripts)' : 'NIET ingesteld (een klik volstaat)'}</p>
       <p><b>${s.players.length} spelers</b>, ${s.marches} legers onderweg</p>
       <pre>${s.players.map((p) => `${p.team || '?'} — ${esc(p.name)}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}, speeltijd ${hm(p.play)}, laatst bevestigd ${p.human_at ? f(p.human_at) : 'nog niet'}${p.hc_n ? `, ${p.hc_n} min. 'Speel je nog?' niet beantwoord` : ''}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}${p.odd_n ? `\n    LET OP: ${p.odd_n} min. verzoeken niet uit een gewone browser (script of gestuurde browser), laatst ${f(p.odd_at)}, user-agent: ${esc(p.odd_ua)}${(p.odd_log || []).slice(-15).reverse().map(([t, q, x]) => `\n      ${f(t)}  ${esc(q)}${x ? ` (${esc(x)})` : ''}`).join('')}` : ''}`).join('\n') || 'Nog geen spelers.'}</pre>`;
@@ -132,12 +134,14 @@ async function status() {
   } catch (e) { $('#status').textContent = 'Fout: ' + e.message; }
 }
 $('#btnStatus').onclick = status;
+// twee vaste clans = geen computerspelers
+$('#r-clans').onchange = () => { const on = $('#r-clans').checked; $('#r-bots').disabled = on; $('#r-bots').value = on ? 0 : 4; };
 $('#btnReset').onclick = async () => {
   if (!confirm('Alles wissen en een nieuw seizoen starten?')) return;
   try {
-    const body = { startAt: new Date($('#r-start').value).getTime(), peaceHours: $('#r-prep').value, speed: $('#r-speed').value, teamSize: $('#r-team').value, joinCode: $('#r-code').value, seed: $('#r-seed').value, bots: $('#r-bots').value, botLevel: $('#r-botlevel').value, hiddenRelics: $('#r-hidden').checked };
+    const body = { startAt: new Date($('#r-start').value).getTime(), peaceHours: $('#r-prep').value, speed: $('#r-speed').value, teamSize: $('#r-team').value, joinCode: $('#r-code').value, seed: $('#r-seed').value, bots: $('#r-bots').value, botLevel: $('#r-botlevel').value, hiddenRelics: $('#r-hidden').checked, fixedClans: $('#r-clans').checked, towers: $('#r-towers').checked };
     const r = await call('POST', '/admin/reset', body);
-    alert(`Nieuwe wereld aangemaakt (seed ${r.seed}, ${r.camps} roverskampen). Relikwieën: ${r.rules && r.rules.hiddenRelics ? 'verborgen' : 'zichtbaar'}.`);
+    alert(`Nieuwe wereld aangemaakt (seed ${r.seed}, ${r.camps} roverskampen). ${r.rules && r.rules.clans ? `Twee vaste clans van ${body.teamSize}` : 'Clans naar keuze'}, wachttorens ${r.rules && r.rules.towers ? 'aan' : 'uit'}, relikwieën ${r.rules && r.rules.hiddenRelics ? 'verborgen' : 'zichtbaar'}.`);
     status();
   } catch (e) { alert('Fout: ' + e.message); }
 };

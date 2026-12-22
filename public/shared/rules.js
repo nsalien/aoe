@@ -918,6 +918,10 @@ export const HILL = {
   // (echte) speler een monument heeft (meteen, ook 's nachts); verplaatsen van een relikwie: 4 uur
   // aangekondigd (en dan niet meer af te blazen), en daarna kan ze al na 24 uur weer verder. Zie seasonRules() hieronder.
   season2: { relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000 },
+  // Seizoen 4 (elke wereld die na 22/12/2026 via /admin.html gemaakt wordt): een relikwie die zo lang onafgebroken in een stad van
+  // dezelfde clan ligt, wordt een vast punt: ze verdwijnt uit het spel en het punt raakt die clan nooit meer kwijt. Wordt ze
+  // gestolen, dan begint de klok opnieuw (bij de dief). De eerste clan met HILL.relics punten wint. Verplaatsen kan niet meer.
+  season4: { relicScoreMs: 24 * 3600000 },
 };
 
 // Regels die per seizoen (wereld) verschillen. world.opts (JSON, migratie 0024) bewaart ze: { v, hiddenRelics }.
@@ -927,7 +931,11 @@ export const HILL = {
 // hiddenRelics = 'Relikwieën verborgen' (keuze bij het maken van de wereld): een vijandelijke clan ziet een relikwie pas als
 // ze de stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt (relic_intel). Werkt ook in de browser
 // (worldInfo stuurt het resultaat mee als world.rules; opts mag dus ook al een object zijn).
-export const SEASON_V = 3;
+// v >= 4 (elke wereld die na 22/12/2026 gemaakt wordt): relikwiepunten (HILL.season4). Daarnaast twee keuzes in het beheer:
+//   clans   2 = twee vaste clans die tegenover elkaar op een cirkel liggen (elk een helft van de kaart, clanSeats in worldgen.js):
+//           wie inschrijft, komt willekeurig in de kleinste clan; niemand wisselt van clan of valt een clanlid aan. 0 = zoals vroeger.
+//   towers  false = geen wachttorens in dit seizoen (niet te bouwen, geen torenkruisbogen, ook niet in de heuvelstad)
+export const SEASON_V = 4;
 export function seasonRules(w) {
   if (w && w.rules && typeof w.rules === 'object') return w.rules; // de wereld zoals de browser ze krijgt
   let o = (w && w.opts) || {};
@@ -942,7 +950,14 @@ export function seasonRules(w) {
     firstOnMonument: !!s2, // de eerste heuvelstad wacht op het eerste monument (in plaats van HILL.kickoff / HILL.firstMs)
     relicCancel: !s2, // een aangekondigde verplaatsing afblazen (seizoen 2: niet meer)
     civLook: v >= 3, // eigen uitzicht per volk (seizoen 3)
+    relicScoreMs: v >= 4 ? HILL.season4.relicScoreMs : 0, // zo lang onafgebroken bij een clan = een vast punt (0 = oude regels)
+    clans: Number(o.clans) === 2 ? 2 : 0, // vaste clans (0 = clans naar keuze)
+    towers: o.towers !== false, // wachttorens
   };
 }
+// Gebouwen en onderzoek die in dit seizoen niet bestaan (wachttorens uit): niet in de lijsten, en de server weigert ze.
+export const TOWER_TECHS = ['xbow'];
+export const buildingOn = (rules, type) => type !== 'tower' || !rules || rules.towers !== false;
+export const techOn = (rules, id) => !TOWER_TECHS.includes(id) || !rules || rules.towers !== false;
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af
 export const HILL_TECH = Object.fromEntries(Object.keys(TECHS).map((k) => [k, 1]));
