@@ -13,6 +13,50 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 67,
+    at: '2026-12-22T11:00:00+01:00',
+    tag: 'Grafisch',
+    icon: 'star',
+    title: 'De vallei in een nieuw kleed',
+    intro: 'Het hele spel is opnieuw getekend: de wereldkaart, je stad, de gebouwen, je soldaten en de veldslagen. En wie door je stad '
+      + 'wandelt, <b>stapt nu echt</b> en loopt niet meer door gebouwen.',
+    body: [
+      {
+        h: 'De wereldkaart', icon: 'map',
+        ul: [
+          'De vallei is nu een echt <b>eiland</b>: heldere kusten met branding, diepe zee met bootjes, ruige bergen met sneeuw en bossen van '
+            + 'losse bomen.',
+          'Elke stad staat er in het klein op, met haar eigen gebouwen, muren, poorten en wonder. Zo zie je meteen met welk volk je te maken hebt. '
+            + 'Rond Egyptische en Perzische steden wordt het land droger en zanderiger.',
+          'Legers trekken als een <b>stoet met een vaandel</b> over heuvels en dalen. Van een vijandelijk leger zie je nog altijd niet wat het meeheeft.',
+          'Nieuwe naambordjes. Uitgezoomd toont een roverskamp enkel een zegel met zijn niveau: een gouden rand betekent een rijke buit, een groen '
+            + 'puntje een nieuw kamp.',
+        ],
+      },
+      {
+        h: 'Je stad', icon: 'castle',
+        ul: [
+          'Dorpelingen en soldaten zetten <b>echte stappen</b>: hun voeten blijven op de grond staan, en wie haast heeft, loopt of galoppeert.',
+          'Iedereen neemt de <b>straat</b>, rond je gebouwen en door je poorten.',
+          'Mooiere daken, muren en akkers, nieuwe bomen, levend water en wolken van nevel over wat je nog niet verkend hebt.',
+        ],
+      },
+      {
+        h: 'De veldslagen', icon: 'swords',
+        ul: [
+          'Slagen, stoten en schoten zijn vloeiender, met stof, rook en brokstukken. Een zware inslag laat het beeld even schudden.',
+          'Gesneuvelden vallen en blijven liggen, pijlen steken in de grond en paarden galopperen bij een stormloop.',
+        ],
+      },
+      {
+        h: 'Goed om te weten', icon: 'clock',
+        p: 'Aan de regels verandert niets. De <b>eerste keer</b> maakt je toestel alle nieuwe beelden aan: dat duurt ongeveer een halve minuut, en '
+          + 'zolang zie je hier en daar nog een oude tekening. Daarna staan ze klaar. Wil je het rustiger? Dan is er nog altijd de knop '
+          + '<b>Rustige stad</b>.',
+      },
+    ],
+  },
+  {
     id: 66,
     at: '2026-12-22T09:45:00+01:00',
     tag: 'Balans',
