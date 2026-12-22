@@ -26,7 +26,7 @@ let ready = 0;
 const LOW = typeof window !== 'undefined' && (window.innerWidth < 800 || (navigator.hardwareConcurrency || 8) <= 4 || /Android/i.test(navigator.userAgent || ''));
 // eenmaal gerenderde gebouwen bewaren in de browser (Cache Storage), zodat dat maar één keer gebeurt.
 // Verhoog VERSION als de modellen of de renderer veranderen. (10: figuren worden mét hun rand bewaard; 11: grotere gebouwen)
-const VERSION = 25; // 25: Vikingen met een eigen bouwstijl (vikings3d.js), metselwerk dat rond een toren loopt; 24: 3D-bomen met blad en naalden, nieuwe daken, metselwerk en akkers; 23: mensen en dieren die echt stappen, lopen en vallen (gaits.js); 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: wild per volk
+const VERSION = 26; // 26: mensen, paarden, olifant, kameel en schaap als één vloeiende huid, met echte anatomie, kledij en wapens; 25: Vikingen met een eigen bouwstijl (vikings3d.js), metselwerk dat rond een toren loopt; 24: 3D-bomen met blad en naalden, nieuwe daken, metselwerk en akkers; 23: mensen en dieren die echt stappen, lopen en vallen (gaits.js); 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: wild per volk
 const STORE = 'rvs-3d-v' + VERSION;
 const hasStore = typeof caches !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
 const urlOf = (key) => `/__3d/${VERSION}/${SCALE}/${encodeURIComponent(key)}`;
@@ -70,11 +70,11 @@ function outlined(cv, scale) {
   const o = document.createElement('canvas');
   o.width = cv.width; o.height = cv.height;
   const g = o.getContext('2d');
-  const r = Math.max(1, Math.round(scale / 2));
+  const r = Math.max(1, Math.round(scale * 0.3));
   const dirs = r === 1 ? [[-1, 0], [1, 0], [0, -1], [0, 1]] : [[-r, 0], [r, 0], [0, -r], [0, r], [-r * 0.7, -r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, r * 0.7]];
   for (const [dx, dy] of dirs) g.drawImage(cv, dx, dy);
   g.globalCompositeOperation = 'source-in';
-  g.fillStyle = 'rgba(24,16,8,0.55)'; g.fillRect(0, 0, o.width, o.height);
+  g.fillStyle = 'rgba(24,16,8,0.5)'; g.fillRect(0, 0, o.width, o.height);
   g.globalCompositeOperation = 'source-over';
   g.drawImage(cv, 0, 0);
   return o;

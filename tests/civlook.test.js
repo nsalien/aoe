@@ -60,7 +60,8 @@ test('Vikingen: altijd hun eigen gebouwen, elk type, niveau en richting klopt', 
     for (let level = 1; level <= (max[type] || 5); level++) {
       for (let rot = 0; rot < 4; rot++) {
         const s = build(type, level, 'vikings', type === 'harbor' ? rot : 0, type === 'harbor' ? 0 : rot, true);
-        assert.ok(s.prims.length > 10 && s.prims.length < 800, `${type} ${level}: ${s.prims.length} vormen`);
+        const seen = s.prims.filter((p) => !p.px).length; // (px = deel van een huid: enkel voor de schaduw)
+        assert.ok(seen > 10 && seen < 800, `${type} ${level}: ${seen} vormen`);
         for (const p of s.prims) assert.ok(p.bb.every(Number.isFinite), `${type} ${level}: vorm zonder maat`);
         for (const [k, a] of Object.entries(s.anchors || {})) if (a) assert.ok(Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), `${type} ${level}: anker ${k}`);
         if (!rot) { const q = sig(s); assert.notEqual(q, prev, `${type} ${level}: zelfde als het vorige niveau`); prev = q; }

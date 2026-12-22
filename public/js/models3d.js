@@ -2,7 +2,7 @@
 // Het midden van de voet ligt op (0, 0); de deur zit aan de linkervoorkant (+y), de rechtervoorkant is +x.
 // Elk volk heeft een eigen stijl (muren, daken, kleuren); `build()` geeft een Scene met ankerpunten
 // (rook, vlag, gloed) die het spel gebruikt voor bewegende stukjes.
-import { Scene, rgb, rotateScene } from './render3d.js';
+import { Scene, rgb, rotateScene, mapSkin, mapClip } from './render3d.js';
 import { rockShape, plants } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
 import { setKit, batter, dome } from './civkit.js';
@@ -2390,6 +2390,7 @@ function xf(s, k, dx = 0, dy = 0, kz = k) {
     gable: (x0, y0, x1, y1, z0, h, along, m, oh = 0.05) => s.gable(x0 * k + dx, y0 * k + dy, x1 * k + dx, y1 * k + dy, z0 * kz, h * kz, along, M(m), oh * k),
     hip: (x0, y0, x1, y1, z0, h, m, oh = 0.05) => s.hip(x0 * k + dx, y0 * k + dy, x1 * k + dx, y1 * k + dy, z0 * kz, h * kz, M(m), oh * k),
     hcyl: (ax, c1, cz, r, a0, a1, m) => (ax === 'x' ? s.hcyl('x', c1 * k + dy, cz * kz, r * k, a0 * k + dx, a1 * k + dx, M(m)) : s.hcyl('y', c1 * k + dx, cz * kz, r * k, a0 * k + dy, a1 * k + dy, M(m))),
+    skin: (parts, m, q, o = {}) => s.skin(mapSkin(parts, P, (v) => v, k), M(m), (q ?? 0.012) * k, { ...o, clip: mapClip(o.clip, P, (v) => v), kc: (o.kc || 0.009) * k }),
     cap: (a, b, r, m) => s.cap(P(a), P(b), r * k, M(m)),
     rcone: (a, b, ra, rb, m, sc, zmin) => s.rcone(P(a), P(b), ra * k, rb * k, M(m), sc, zmin == null ? zmin : Z(zmin)),
     frustum: (cx, cy, r0, r1, z0, z1, m, sc, top) => s.frustum(cx * k + dx, cy * k + dy, r0 * k, r1 * k, z0 * kz, z1 * kz, M(m), sc, top),

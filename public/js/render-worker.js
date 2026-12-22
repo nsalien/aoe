@@ -14,11 +14,11 @@ let canvasOk = OC;
 function outlined(cv, scale) {
   const o = new OffscreenCanvas(cv.width, cv.height);
   const g = o.getContext('2d');
-  const r = Math.max(1, Math.round(scale / 2));
+  const r = Math.max(1, Math.round(scale * 0.3));
   const dirs = r === 1 ? [[-1, 0], [1, 0], [0, -1], [0, 1]] : [[-r, 0], [r, 0], [0, -r], [0, r], [-r * 0.7, -r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, r * 0.7]];
   for (const [dx, dy] of dirs) g.drawImage(cv, dx, dy);
   g.globalCompositeOperation = 'source-in';
-  g.fillStyle = 'rgba(24,16,8,0.55)'; g.fillRect(0, 0, o.width, o.height);
+  g.fillStyle = 'rgba(24,16,8,0.5)'; g.fillRect(0, 0, o.width, o.height);
   g.globalCompositeOperation = 'source-over';
   g.drawImage(cv, 0, 0);
   return o;

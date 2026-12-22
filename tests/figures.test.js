@@ -118,9 +118,9 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
           assert.ok(ratio > 0.85 && ratio < 1.2, `${name}: zelfde maat als opzij (${ratio.toFixed(2)})`);
           const cz = (box(po)[2] + box(po)[5]) / 2;
           assert.ok(cz > 0.44, `${name}: boven het hoofd (${cz})`);
-          // de linkerhand (een kleine huidkleurige vuist links van het lijf) zit net onder het schild
-          const hands = sc.prims.filter((p) => p.t === 3 && p.mat.k === 'plain' && p.rx > 0.009 && p.rx < 0.016 && p.cy > 0.01);
-          assert.ok(hands.some((h) => h.cz > cz - 0.05 && h.cz < cz), `${name}: hand onder het schild`);
+          // de linkerhand (p.hand = haar plaats in de ruimte van de romp) zit net onder het schild
+          const hands = sc.prims.filter((p) => p.t === 9 && p.hand && p.hand[1] > 0.01).map((p) => p.hand);
+          assert.ok(hands.some((h) => h[2] > cz - 0.05 && h[2] < cz), `${name}: hand onder het schild`);
         }
       }
     }
