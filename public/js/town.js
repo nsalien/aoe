@@ -20,6 +20,7 @@ import * as S3 from './sprite3d.js';
 import { SHADOW as SUN_SHADOW } from './render3d.js';
 import * as GH from './groundhd.js';
 import * as CL from './canvasloss.js';
+import * as OC from './occlude.js';
 import { lakeField, lakeHD, drawWater } from './water.js';
 import { Mist, MIST, MIST_LIGHT } from './mist.js';
 import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted, inGate, willPass, gateDepth } from './motion.js';
@@ -195,6 +196,7 @@ const GROUND_PAL = {
   persia: { C0: [204, 176, 126], C1: [224, 200, 152], DRY: [234, 216, 180], OUT: [196, 168, 120], FOR: [128, 140, 80], MOSS: [150, 140, 90], SAND: [196, 178, 128], LUSH: [206, 176, 126], SUN: [240, 224, 182], COOL: [160, 140, 110], tex: 'dirt', tufts: 0.12, tuftC: ['#9a8a4c', '#c8b878', '#b0a060', '#e0d098'], clumps: 0.1, flowers: 0.04, spots: ['rgba(255,245,215,0.14)', 'rgba(140,110,70,0.1)'], ripple: 1 },
 };
 
+const FLAG_CLOTH = OC.solid(16, 10, 0, 0.5); // het doek van een vlag (A.flag), voor de lichten 's nachts
 const spriteQ = (need) => (need > 4.5 ? 6 : need > 3 ? 4 : 2.5);
 
 export class TownView {
@@ -3614,10 +3616,44 @@ export class TownView {
     ctx.fill('nonzero');
   }
 
+  // Wat houdt 's nachts licht tegen: elk gebouw en elk muurstuk, met zijn silhouet (occlude.js). Enkel opnieuw als er iets
+  // veranderde (gebouwd, verplaatst, een beeld kwam binnen); nieuwe silhouetten hooguit ±4 ms per beeld, tot dan geldt de vorige
+  // stand. null = nog niet klaar (dan nog geen licht uit de ramen: beter dan even dwars door de gebouwen).
+  lightCover(segs, wallLevel) {
+    const L = this.coverState || (this.coverState = { at: -1e9, sig: [], cover: null, todo: null });
+    const now = performance.now();
+    if (!L.todo && now - L.at < 350) return L.cover;
+    L.at = now;
+    const items = []; const sig = [];
+    const add = (o) => { items.push(o); sig.push(o.spr, o.x, o.y, o.d, o.flip ? 1 : 0); };
+    this.state.buildings.forEach((b, k) => {
+      if (!isPlaced(b) || b.hide || b.level === 0 || b.type === 'wall' || (this.moveB && this.moveB.id === b.id)) return;
+      const c = this.footprintCenter(b);
+      const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), 0, b.r);
+      add({ spr: s3 || A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id), sc: s3 ? 1 : bScale(b), flip: !s3 && (b.r || 0) % 2 === 1, x: c.x, y: c.y, d: b.x + b.y + BUILDINGS[b.type].size, k });
+      const fl = s3 && s3.anchors && s3.anchors.flag; // de vlag hoort niet bij het beeld (ze wappert)
+      if (fl) add({ spr: FLAG_CLOTH, x: c.x + fl[0], y: c.y + fl[1] - (b.type === 'tower' ? 14 : 17), d: b.x + b.y + BUILDINGS[b.type].size, k });
+    });
+    const civ = this.state.civ || null;
+    segs.forEach((q, k) => {
+      const spr = q.gateTile ? S3.peekGate(Math.max(1, wallLevel), q.ax, 0, civ) : S3.getWall(q, wallLevel, this.wallHeight(q, wallLevel), 0, civ);
+      if (!spr) return;
+      const gx = q.gateTile ? q.cx : (q.x0 + q.x1) / 2; const gy = q.gateTile ? q.cy : (q.y0 + q.y1) / 2; const c = toWorld(gx, gy);
+      add({ spr, x: c.x, y: c.y, d: (q.x0 + q.x1) / 2 + (q.y0 + q.y1) / 2 + 0.2, k: 10000 + k });
+    });
+    if (!L.todo && L.cover && sig.length === L.sig.length && sig.every((v, i) => v === L.sig[i])) return L.cover;
+    L.todo = null;
+    for (const o of items) { if (OC.maskOf(o.spr, false)) continue; if (performance.now() - now > 4) { L.todo = true; return L.cover; } OC.maskOf(o.spr); }
+    L.sig = sig; L.cover = new OC.Cover(items);
+    this.winFree = new Map(); this.lampFree = null;
+    return L.cover;
+  }
+
   drawNightLights(ctx, t, night, segs, wallLevel) {
     const s = this.state;
-    for (const b of s.buildings) {
-      if (!isPlaced(b) || b.level === 0) continue;
+    const cover = this.lightCover(segs, wallLevel);
+    s.buildings.forEach((b, bk) => {
+      if (!isPlaced(b) || b.level === 0 || b.hide || !cover) return;
       const c = this.footprintCenter(b);
       const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), 0, b.r);
       const spr = s3 || A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id);
@@ -3626,20 +3662,32 @@ export class TownView {
       // verlichte ruitjes en een kleine gloed per raam (enkel de ramen die je echt ziet); de gloed telt op, dus samen hooguit
       // zoveel als NIGHT_WIN ramen per tegel (anders werd een gevel met veel ramen, zoals het Adelshof, één gele vlek)
       const tiles = (BUILDINGS[b.type].size || 1) ** 2;
-      FX.drawWindowLights(ctx, spr.lights, c.x, c.y, kx, k, night, b.id, NIGHT_WIN * tiles, t);
+      const d = b.x + b.y + BUILDINGS[b.type].size;
+      let wf = this.winFree.get(b.id); // wat zit er achter een ander gebouw of achter de muur? (één keer uitrekenen)
+      if (!wf || wf.lights !== spr.lights || wf.x !== c.x || wf.y !== c.y) {
+        const front = cover.front(d, bk, c.x - spr.w * k - 14, c.y - spr.ay * k - 14, c.x + spr.w * k + 14, c.y + spr.h * k + 14);
+        wf = { lights: spr.lights, x: c.x, y: c.y, free: OC.windowsFree(front, spr.lights, c.x, c.y, kx, k, FX.PANES, (ux, vh, l) => (vh > 0 ? FX.glowRadius(ux, vh) : 8 * (l[2] || 1) * Math.abs(k))) };
+        this.winFree.set(b.id, wf);
+      }
+      FX.drawWindowLights(ctx, spr.lights, c.x, c.y, kx, k, night, b.id, NIGHT_WIN * tiles, t, wf.free);
       if (b.type === 'smithy') {
         // het vuur van de smidse (op het anker van het 3D-model)
         const g = s3 && s3.anchors && s3.anchors.glow;
-        FX.drawGlow(ctx, c.x + (g ? g[0] : 4), c.y + (g ? g[1] : -2), 18, FX.FIRE, night * (0.45 + Math.sin(t * 0.02) * 0.1));
+        const gx = c.x + (g ? g[0] : 4); const gy = c.y + (g ? g[1] : -2);
+        FX.drawGlow(ctx, gx, gy, 18, FX.FIRE, night * (0.45 + Math.sin(t * 0.02) * 0.1) * cover.free(gx, gy, 18, d, bk));
       }
       if (b.type === 'tc') FX.drawGlow(ctx, c.x + 6, c.y + 24, 34, FX.WARM, night * 0.18);
-    }
-    if (this.dress && !this.battleMode) {
-      for (const l of this.dress.lamps) {
-        const p = toWorld(l.gx, l.gy);
-        FX.drawGlow(ctx, p.x + 7.1, p.y - 21.5, 16, FX.WARM, night * (0.85 + Math.sin(t * 0.004 + l.gx * 7) * 0.08));
-        FX.drawGlow(ctx, p.x + 4, p.y, 22, FX.WARM, night * 0.25);
+    });
+    if (this.dress && !this.battleMode && cover) {
+      const lamps = this.dress.lamps;
+      if (!this.lampFree || this.lampFree.lamps !== lamps) {
+        this.lampFree = { lamps, f: lamps.map((l) => { const p = toWorld(l.gx, l.gy); return [cover.free(p.x + 7.1, p.y - 21.5, 16, l.gx + l.gy), cover.free(p.x + 4, p.y, 22, l.gx + l.gy)]; }) };
       }
+      lamps.forEach((l, i) => {
+        const p = toWorld(l.gx, l.gy); const [f0, f1] = this.lampFree.f[i];
+        FX.drawGlow(ctx, p.x + 7.1, p.y - 21.5, 16, FX.WARM, night * (0.85 + Math.sin(t * 0.004 + l.gx * 7) * 0.08) * f0);
+        FX.drawGlow(ctx, p.x + 4, p.y, 22, FX.WARM, night * 0.25 * f1);
+      });
     }
     for (const seg of segs) {
       if (seg.gateTile) {
@@ -3669,7 +3717,7 @@ export class TownView {
     for (const w of this.walkers) {
       if (!(w.wait <= 0 || w.phase === 'work')) continue;
       const p = toWorld(w.gx, w.gy);
-      FX.drawGlow(ctx, p.x + 3, p.y - 8, 8, FX.WARM, night * 0.5);
+      if (cover) FX.drawGlow(ctx, p.x + 3, p.y - 8, 8, FX.WARM, night * 0.5 * cover.free(p.x + 3, p.y - 8, 8, w.gx + w.gy));
     }
   }
 
