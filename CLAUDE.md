@@ -678,7 +678,8 @@ Daarom:
   vogelverschrikker, hekjes), rotsen (`A.rock`, `A.bush`, `A.broadleaf` proberen eerst 3D), goudaders, stronken, brandhout,
   bessenstruiken, alle 16 boomsoorten (`tree`, zelfde nummers als `nature.js`; zonder slagschaduw, die zit in de grondlaag)
   en het barbarenkamp (`campback` + `campfront`, de barbaren ertussen). Schaap en wild zijn 3D-figuren (`figmodels.js`, `beastmodels.js`,
-  soort `s` en `b`). Nieuwe aankleding: eerst een model in `propmodels.js`, de getekende versie blijft als terugval.
+  soort `s` en `b`). Planten: `plants` in `propmodels.js` (materialen `leaf`, `needle`, `crop`; akkers = weinig
+  lange vormen met `crop`, nooit losse aren: veel te traag). Nieuwe aankleding: eerst een model in `propmodels.js`, de getekende versie blijft als terugval.
   Steengroeve en goudmijn gebruiken `rockShape` (gefacetteerde rotsen).
   Figuren in meerdere resoluties: `getFig(..., need)` (need = schermpixels per wereldpixel, `needOf` in `figures.js`) vraagt
   bij inzoomen een scherpe versie (`HI` = 4 of 6, sleutel `…@6`) en toont tot dan de beste die er is; wachtrij met voorrang
@@ -721,7 +722,19 @@ Daarom:
   zijn, bv. lang indrukken = leger), schapen/eendjes/vogels/wolken/vlinders, rook, vonken en stof, de bouwvakker op de steiger,
   draaiende wieken, wapperende vlaggen, bootjes (aan de steiger). Wel: vondsten en wie ze oogst, groepen in je gebied, gevechten,
   het barbarenkamp, overvallen, vuurwerk, licht en gloed. Nieuwe sfeerbeweging in de stad? Zet ze ook achter `this.calm`.
-  `worldmap.js` bakt de wereldkaart (hoogteveld uit `worldgen.fieldAt`, kolom per kolom getekend, bossen, akkers, wegen).
+  `worldmap.js` bakt de wereldkaart (hoogteveld uit `worldgen.fieldAt`, kolom per kolom getekend, bossen, akkers, wegen). Het land loopt
+  `PAD` tegels voorbij de kaart uit in zee; diep water is doorzichtig, `drawOcean` tekent de bewegende zee erachter en `bakeInfo.waves`
+  (lijnen per diepte) zijn de golven aan de kust. Streekkleuren per volk (`BIOME`, enkel met `S3.lookCiv`). Bomen zijn verkleinde 3D-bomen
+  (`tree3`); zijn die nog niet klaar (`bakeInfo.missing`), dan bakt `world.js` later één keer opnieuw op de achtergrond.
+  `worldtown.js` = de steden en kampen op de wereldkaart, samengesteld uit de echte 3D-gebouwen (`mini(tw, need, size)` → één beeld met
+  plaats voor vlag, rook en lichtjes; `camp()`), `null`/`false` zolang de beelden niet klaar zijn (dan de getekende versie).
+  Een vijandelijk leger is altijd dezelfde stoet (`drawMarch`): de tekening mag nooit verraden wat het meeheeft.
+- **Bewegen** (enkel beeld, `motion.js` + `gaits.js`): `gaits.js` = hoe benen bewegen en hoe ver een pas is (gedeeld met de 3D-modellen, zodat
+  de voet op de grond blijft staan). `Mover` telt de afgelegde weg → fase, lopen of rennen, draaien per achtste; geef nooit zelf een
+  fase uit de klok aan iemand die zich verplaatst. `WalkGrid`/`townGrid` = routes rond gebouwen, water en muren (`this.walkGrid()` in `town.js`),
+  `Squad` = een groep die achter elkaar stapt. De regels (wanneer een groep aankomt) blijven in `sim.js`. Tests: `tests/motion.test.js`.
+- `battlefx.js` (stof, rook, brokstukken, pijlen in de grond, schudden), `water.js` (meren in de stad: golven, glinstering),
+  `mist.js` (nevel over wat je niet verkende en aan de rand; `light` = lichte nevel rond een slagveld).
   Teken nooit `A.box` met textuur per beeld (duur): cache als afbeelding zoals `drawWallPiece`/`gatePart`.
 - `public/js/ui.js` — HTML-sjablonen (`gainsHtml` = wat een niveau hoger oplevert: rekent de stad uit met het gebouw +1 niveau;
   nieuwe effecten van gebouwen daar ook tonen; `unlocksHtml` = 'Nieuw in het …' bij het stadscentrum: nieuwe gebouwen en

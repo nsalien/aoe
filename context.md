@@ -2024,6 +2024,18 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Keuzes van Claude: alles behalve dorpelingen (ook priesters, edelmannen en belegeringstuig); ook wat al in de wachtrij staat, met behoud
       van wat al getraind was; geldt ook voor een vazal (trouw 0) en voor computerspelers.
     - Nieuwsartikel nr. 66, tests in `tests/loyaltytrain.test.js`.
+150. **Alle graphics vernieuwd** (gevraagd 22/12: "ga de graphics na van het hele spel, en verbeter de graphics op alle vlakken. Zowel voor
+    characters, als map, als stad, als gebouwen, als manier van vechten. Zorg dat het er HEEL mooi uit ziet. Ook qua bewegingen, de troepen in je
+    eigen stad lijken nu wat te zweven bewegen, alsook lopen in mijn eigen stad door gebouwen heen etc. Zorg dat het majestic is.").
+    - Bewegen: de fase van de benen volgt uit de afgelegde weg (`gaits.js`, `motion.js`), routes rond gebouwen (`WalkGrid`). Enkel beeld: de
+      regels en aankomsttijden veranderden niet.
+    - Stad: 3D-bomen met blad, nieuw riet/leien/pannen/metselwerk, akkers, water (`water.js`), nevel in plaats van zwarte mist (`mist.js`).
+    - Slag: `battlefx.js`, vallen en blijven liggen, galop, lichte nevel aan de rand van het slagveld.
+    - Wereldkaart: eiland in een bewegende zee, streekkleuren per volk, 3D-miniatuursteden (`worldtown.js`), stoeten, perkamenten naambordjes.
+    - Gemeten (nagebootste gsm, CPU 4x trager): tekentijd van de stad gelijk aan voordien; de wereldkaart bakken ±10% langer; alle beelden de
+      eerste keer 37 s in plaats van 33 s (op de achtergrond, daarna uit de cache). `VERSION` 24.
+    - Valkuil: proefprofielen van de browser bewaren oude beelden onder hetzelfde `VERSION`: gebruik een vers profiel na elke wijziging aan modellen.
+    - Nieuwsartikel nr. 67, tests in `tests/motion.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
