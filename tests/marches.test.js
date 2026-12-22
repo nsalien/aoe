@@ -377,3 +377,76 @@ test('versterking bij een clanlid: na een gedeeltelijke terugroeping verdedigt d
   assert.ok(sword < 20, 'de zwaardvechters van Anna vochten mee en verloren er');
   assert.ok(!left || !JSON.parse(left.units).spear, 'de teruggeroepen speerdragers zijn er niet meer');
 });
+
+// ---------- meldingen als een aanvaller zich terugtrekt (gevraagd 22/12/2026) ----------
+
+// een toestel met meldingen aan voor deze speler (echte sleutels: de melding wordt echt versleuteld)
+async function addDevice(sql, playerId, name) {
+  const b64 = (b) => Buffer.from(b).toString('base64url');
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  sql('INSERT INTO push_subs (player_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)', playerId, `https://fcm.googleapis.com/fcm/send/${name}`,
+    b64(await crypto.subtle.exportKey('raw', kp.publicKey)), b64(crypto.getRandomValues(new Uint8Array(16))), Date.now());
+}
+// vangt de verstuurde meldingen op: naar welke toestellen gingen ze?
+async function capture(fn) {
+  const old = globalThis.fetch; const to = [];
+  globalThis.fetch = async (u) => { to.push(String(u).split('/').pop()); return new Response('', { status: 201 }); };
+  try { await fn(); } finally { globalThis.fetch = old; }
+  return to.sort();
+}
+
+test('terugtocht: wie zijn aanval afblaast, dat horen de verdediger (rapport en gsm) en zijn clan', async () => {
+  const w = await world(); const { call, p, town, one, sql, settle } = w;
+  const pid = (n) => one('SELECT id FROM players WHERE name = ?', n).id;
+  for (const n of ['Anna', 'Bert', 'Cees', 'Dirk']) await addDevice(sql, pid(n), n);
+  const march = async (kind, units) => { await call('POST', '/march', { kind, targetKind: 'town', targetId: town('Bert'), units }, p.Anna.cookie); return one("SELECT * FROM marches WHERE status = 'out' ORDER BY id DESC"); };
+  await capture(settle);
+  let A;
+  assert.deepEqual(await capture(async () => { A = await march('attack', { sword: 10 }); await settle(); }), ['Bert', 'Cees'], 'vertrek: de verdediger en zijn clanlid');
+  const seen = async (n) => (await call('GET', '/state', null, p[n].cookie)).data.marches.find((m) => m.id === A.id);
+  assert.equal((await seen('Bert')).recalled, 0);
+  const unseen = async () => (await call('GET', '/state', null, p.Bert.cookie)).data.unseenReports;
+  const before = await unseen();
+  assert.deepEqual(await capture(async () => { assert.equal((await call('POST', '/march/turnback', { id: A.id }, p.Anna.cookie)).status, 200); await settle(); }), ['Bert', 'Cees'], 'terugtocht: dezelfde mensen');
+  for (const n of ['Bert', 'Cees', 'Dirk']) { const m = await seen(n); assert.equal(m.status, 'back'); assert.ok(m.recalled > 0, `${n} ziet dat het leger teruggeroepen werd`); }
+  assert.equal(await unseen(), before + 1);
+  const rep = one("SELECT * FROM reports WHERE player_id = ? ORDER BY id DESC", pid('Bert'));
+  assert.match(rep.title, /^Anna trok zich terug: geen aanval op /);
+  const d = JSON.parse(rep.data);
+  assert.equal(d.type, 'retreat'); assert.equal(d.attacker, 'Anna');
+  assert.ok(!('units' in d) && !/sword/.test(rep.data), 'het rapport verraadt niet welke troepen het waren');
+  // een verkenning die omkeert: geen rapport en niets op de gsm (die verkenners kende hij nog niet), wel te zien op de kaart
+  A = await march('scout', { scout: 2 });
+  assert.deepEqual(await capture(async () => { await call('POST', '/march/turnback', { id: A.id }, p.Anna.cookie); await settle(); }), []);
+  assert.equal(await unseen(), before + 1);
+  assert.ok((await seen('Bert')).recalled > 0);
+});
+
+test('terugtocht uit een live slag: rapporten zeggen wie zich terugtrok, en de andere kant krijgt een melding', async () => {
+  const w = await world(); const { call, p, town, one, sql, settle } = w;
+  const pid = (n) => one('SELECT id FROM players WHERE name = ?', n).id;
+  await addDevice(sql, pid('Bert'), 'Bert'); await addDevice(sql, pid('Anna'), 'Anna');
+  await capture(async () => { await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units: { sword: 20 } }, p.Anna.cookie); await settle(); });
+  const A = one("SELECT * FROM marches WHERE kind = 'attack'");
+  sql('UPDATE marches SET depart_at = ?, arrive_at = ?, notified = 2 WHERE id = ?', Date.now() - 600000, Date.now() - 500, A.id);
+  sql('UPDATE world SET cron_at = 0');
+  await call('GET', '/state', null, p.Anna.cookie);
+  const b = one('SELECT * FROM battles');
+  assert.ok(b, 'de aanvaller is online: een slag om uit te kiezen');
+  assert.equal((await call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, p.Anna.cookie)).status, 200);
+  sql('UPDATE battles SET choose_until = ?', Date.now() - 1); // Bert koos niet: de computer verdedigt
+  let r = await call('GET', `/battle?id=${b.id}`, null, p.Anna.cookie);
+  assert.equal(r.data.battle.status, 'live');
+  const to = await capture(async () => {
+    r = await call('POST', '/battle/order', { id: b.id, retreat: true, at: 0 }, p.Anna.cookie);
+    for (let k = 0; k < 40 && r.data.battle.status !== 'done'; k++) { await new Promise((ok) => { setTimeout(ok, 120); }); r = await call('GET', `/battle?id=${b.id}`, null, p.Anna.cookie); }
+    await settle();
+  });
+  assert.equal(r.data.battle.status, 'done');
+  assert.equal(r.data.battle.result.retreat, true);
+  assert.deepEqual(to, ['Bert']);
+  const last = (n) => one('SELECT * FROM reports WHERE player_id = ? ORDER BY id DESC', pid(n));
+  assert.match(last('Bert').title, /^Anna trok zich terug: .* hield stand$/);
+  assert.match(last('Anna').title, /^Teruggetrokken bij /);
+  assert.equal(JSON.parse(last('Bert').data).retreat, true);
+});

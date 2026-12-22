@@ -6,7 +6,7 @@
 //   3. meldingen (leger komt bijna aan, bouwer vrij, barbaren vallen je dorp aan)
 //   4. één computerspeler aan de beurt
 // Elke stap die iets deed, sluit de beurt af (CPU-limiet per beurt).
-import { notifyAll } from './push.js';
+import { notifyAll, tellNews } from './push.js';
 import { botTick } from './bots.js';
 import { getWorld, processDue } from './game.js';
 import { runOneOff } from './relocate.js';
@@ -22,6 +22,7 @@ export async function cronTick(db, now) {
   // Koning van de Heuvel: een nieuwe heuvelstad, het einde van een ronde, relikwieën onderweg (meestal 2-3 vragen)
   if (world) await hillTick(db, world, now).catch((e) => { console.error('heuvel', e && e.stack); });
   const marches = world ? await processDue(db, world, now, 24, { max: 3 }).catch((e) => { console.error('legers', e && e.stack); return 0; }) : 0;
+  if (db.ctx && db.ctx.news.length) await tellNews(db, db.ctx.news.splice(0), now).catch((e) => console.error('terugtocht', e && e.message)); // iemand trok zich terug
   if (marches) return { marches };
   const sent = await notifyAll(db, now, 8, world).catch((e) => { console.error('notify', e && e.stack); return 1; });
   // meldingen versleutelen kost CPU: een bot enkel als er deze minuut niets verstuurd werd

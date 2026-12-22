@@ -845,11 +845,15 @@ export class BattleView {
     const practice = this.b.kind === 'practice' || r.practice;
     const raid = this.b.kind === 'raid' || r.raid;
     if (this.b.kind === 'friendly' || r.friendly) { this.showFriendlyResult(won); return; }
+    // wie trok zich terug: jij, of de andere kant?
+    const att = this.b.role === 'att'; const mt = (this.state && this.state.meta) || (this.fixed && this.fixed.meta) || {};
+    const fled = (att ? r.retreat : r.dretreat) ? 'Je troepen trokken zich terug. '
+      : (att ? r.dretreat : r.retreat) ? `<b>${esc(((att ? mt.def : mt.att) || {}).name || (att ? 'De verdediger' : 'De aanvaller'))} trok zich terug.</b> ` : '';
     const text = raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
       : this.b.kind === 'field'
-        ? `${(this.b.role === 'att' ? r.retreat : r.dretreat) ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
-        : `${r.retreat ? 'Je troepen trokken zich terug. ' : ''}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
+        ? `${fled}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
+        : `${fled}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
       <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>

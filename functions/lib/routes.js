@@ -1,5 +1,5 @@
 import { json, readJson, int, wrapDb, GameError } from './http.js';
-import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, markChat, notifyChats } from './push.js';
+import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, markChat, notifyChats, tellNews } from './push.js';
 import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
@@ -118,6 +118,8 @@ export async function handle(context) {
       }
     }
     const res = await r.fn(ctx);
+    // iemand trok zich terug (onderweg of uit een live slag): de anderen krijgen een melding op hun gsm
+    if (db.ctx.news.length) later((d) => tellNews(d, db.ctx.news, now));
     // computerspelers: zonder cron-worker komt bij gewone verzoeken telkens één bot aan de beurt (na het antwoord)
     if (!cronOk && ctx.world && !ctx.world.ended_at && r.process !== false && db.ctx.count <= 18) {
       const bt = botTick(db, ctx.world, now).catch((e) => console.error('bot', e && e.stack));
@@ -302,7 +304,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
       to: { kind: m.target_kind, id: m.target_id, name: m.to_name, x: m.to_x, y: m.to_y },
       targetTeam: m.target_team, teamId: m.team_id,
       units: friendly ? JSON.parse(m.units) : null, res: friendly ? JSON.parse(m.res) : null,
-      departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null, fought: m.fought ? 1 : 0,
+      departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null, fought: m.fought ? 1 : 0, recalled: m.recalled || 0,
     };
   });
   // versterking van anderen in mijn stad, met hun thuisstad (voor de terugweg in het venster Versterking terugsturen)

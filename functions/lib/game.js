@@ -114,6 +114,9 @@ export async function mutateTown(db, world, id, t, fn) {
   throw new GameError('Het is druk, probeer opnieuw.', 409);
 }
 
+// iets dat iemand op zijn gsm moet horen (bv. een aanvaller trok zich terug): gaat na dit verzoek de deur uit (tellNews in push.js)
+function tell(db, n) { if (db.ctx && db.ctx.news) db.ctx.news.push(n); }
+
 export async function addReport(db, playerId, t, kind, title, data) {
   const r = await db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)')
     .bind(playerId, t, kind, title, JSON.stringify(data)).run();
@@ -552,6 +555,8 @@ async function attackTown(db, world, m, t, override = null) {
     ...(hidden ? { relicSeen: relicsHere > 0 } : {}), // verborgen relikwieën: lag er een (voor het rapport van de aanvaller)
   };
   data.live = !!(override && override.live);
+  const fled = !!(override && override.retreat && !b.attWins); // de aanvaller trok zich terug uit de live slag
+  if (fled) { data.retreat = true; tell(db, { type: 'retreat', march: m.id, live: true }); }
   // replay (enkel als er een echte speler bij is: computer tegen computer bekijkt niemand)
   const humans = [attacker && !attacker.bot ? m.player_id : 0, def.bot ? 0 : def.player_id, ...supRows.map((r) => (r.bot ? 0 : r.player_id))];
   if (look && humans.some((x) => x)) {
@@ -566,9 +571,9 @@ async function attackTown(db, world, m, t, override = null) {
   const conq = noble && noble.conquered;
   const tr = betray ? 'Verraad: ' : '';
   await addReport(db, m.player_id, t, 'attack',
-    tr + (conq ? `${def.name} is nu je vazal!` : b.attWins ? `Overwinning bij ${def.name}` : `Nederlaag bij ${def.name}`), data);
+    tr + (conq ? `${def.name} is nu je vazal!` : b.attWins ? `Overwinning bij ${def.name}` : fled ? `Teruggetrokken bij ${def.name}` : `Nederlaag bij ${def.name}`), data);
   await addReport(db, def.player_id, t, 'defense',
-    tr + (conq ? `${def.name} is nu vazal van ${data.attacker.name}` : b.attWins ? `${data.attacker.name} heeft ${def.name} geplunderd` : `${def.name} hield stand tegen ${data.attacker.name}`), data);
+    tr + (conq ? `${def.name} is nu vazal van ${data.attacker.name}` : b.attWins ? `${data.attacker.name} heeft ${def.name} geplunderd` : fled ? `${data.attacker.name} trok zich terug: ${def.name} hield stand` : `${def.name} hield stand tegen ${data.attacker.name}`), data);
   // de rest van de clan hoort het in de clanchat
   if (betray) {
     await db.prepare("INSERT INTO messages (channel, player_id, name, text, created_at) VALUES (?, 0, 'Clan', ?, ?)").bind(`team:${def.team_id}`,
@@ -980,6 +985,9 @@ async function fieldClash(db, world, A, I, t, override = null) {
     attacker: { name: attName, town: attacker ? attacker.town : '?' }, defender: { name: dt ? dt.pname : '?', town },
     attUnits: A.units, attLost: b.attLost, defUnits: I.units, defLost, bounty, cont: go ? { at: arriveAt, town } : null,
   };
+  // wie zich uit de live slag terugtrok (de andere kant krijgt er een melding van)
+  const fled = override && override.retreat && !b.attWins ? 'att' : override && override.dretreat && b.attWins ? 'def' : null;
+  if (fled) { data.fled = fled; tell(db, { type: 'retreat', march: A.id, live: true, by: fled, foe: dt ? dt.pname : '?' }); }
   // wat de verdediger te weten komt (enkel wie terugkeert, kan vertellen wat er gezien werd)
   const intel = fieldIntel(b.attWins, defLeft);
   // replay van een automatisch uitgerekende open slag (de verdediger enkel als zijn troepen het volledige leger zagen)
@@ -993,9 +1001,11 @@ async function fieldClash(db, world, A, I, t, override = null) {
       fate: fateOf(b, groups), res: { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty },
     }, t, humans);
   }
-  await addReport(db, A.player_id, t, 'attack', b.attWins ? `Open veldslag gewonnen bij ${town}` : `Open veldslag verloren bij ${town}`, data);
+  await addReport(db, A.player_id, t, 'attack', fled === 'def' ? `Open veldslag bij ${town}: ${dt ? dt.pname : '?'} trok zich terug` : fled ? `Open veldslag bij ${town}: je trok je terug`
+    : b.attWins ? `Open veldslag gewonnen bij ${town}` : `Open veldslag verloren bij ${town}`, data);
   const dData = intel === 'full' ? data : { ...data, intel, attUnits: intel === 'partial' ? glimpse(A.units) : null, attLost: null, replay: null };
-  if (dt) await addReport(db, I.player_id, t, 'defense', b.attWins ? `Open veldslag verloren tegen ${attName}` : `Open veldslag gewonnen tegen ${attName}`, dData);
+  if (dt) await addReport(db, I.player_id, t, 'defense', fled === 'att' ? `Open veldslag: ${attName} trok zich terug` : fled ? `Open veldslag: je trok je terug voor ${attName}`
+    : b.attWins ? `Open veldslag verloren tegen ${attName}` : `Open veldslag gewonnen tegen ${attName}`, dData);
   return { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, replay: data.replay || null };
 }
 
@@ -1010,9 +1020,18 @@ export async function turnBack(db, world, playerId, id, now) {
   const f = Math.min(1, Math.max(0, (now - A.depart_at) / Math.max(1, A.arrive_at - A.depart_at)));
   const total = A.arrive_at - A.depart_at;
   const back = now + Math.max(1000, Math.round(f * total));
-  const r = await db.prepare("UPDATE marches SET status = 'back', depart_at = ?, arrive_at = ?, lock_until = 0 WHERE id = ? AND status = 'out' AND arrive_at > ?")
-    .bind(now - Math.round((1 - f) * total), back, A.id, now).run();
+  const r = await db.prepare("UPDATE marches SET status = 'back', depart_at = ?, arrive_at = ?, lock_until = 0, recalled = ? WHERE id = ? AND status = 'out' AND arrive_at > ?")
+    .bind(now - Math.round((1 - f) * total), back, now, A.id, now).run();
   if (!r.meta.changes) throw new GameError('Dit leger is niet (meer) onderweg.');
+  // een aanval op een speler die afgeblazen wordt: hij krijgt een rapport (zonder de troepen) en een melding op zijn gsm
+  if (A.kind === 'attack' && A.target_kind === 'town') {
+    const q = await db.prepare(
+      `SELECT t.name AS town, t.player_id AS def, d.bot, a.name AS att, f.name AS from_town FROM towns t JOIN players d ON d.id = t.player_id
+       JOIN players a ON a.id = ? LEFT JOIN towns f ON f.id = ? WHERE t.id = ?`,
+    ).bind(A.player_id, A.from_town, A.target_id).first();
+    if (q && !q.bot) await addReport(db, q.def, now, 'defense', `${q.att} trok zich terug: geen aanval op ${q.town}`, { type: 'retreat', attacker: q.att, from: q.from_town, town: q.town, fought: !!A.fought });
+    tell(db, { type: 'retreat', march: A.id });
+  }
   return { arriveAt: back };
 }
 
@@ -1453,7 +1472,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
       const rr = resolveBattle({ ...restCtx(ctx, state), attUnits: part.attLeft, groups: part.groupsLeft.map((g) => ({ key: g.key, units: g.units })) });
       return { attWins: rr.attWins, attLeft: rr.attLeft, groupsLeft: rr.groupsLeft };
     } : null;
-    const override = { live: true, towersLost: o.towersLost, build: (groups, ctx) => fieldResult(o, state.meta, groups, finish && ((part) => finish(part, ctx))) };
+    const override = { live: true, retreat: o.retreat, dretreat: o.dretreat, towersLost: o.towersLost, build: (groups, ctx) => fieldResult(o, state.meta, groups, finish && ((part) => finish(part, ctx))) };
     if (b.target_kind === 'field') {
       const I = await loadIntercept(db, b.target_id);
       if (I) { I.units = state.meta.defInit.field || I.units; r = await fieldClash(db, world, m, I, now, override); }
