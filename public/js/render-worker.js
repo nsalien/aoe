@@ -3,7 +3,8 @@
 // (ImageBitmap, zonder kopie naar de hoofdthread) en het bewaren in Cache Storage. De hoofdthread hoeft dan niets meer
 // te tekenen of te coderen. Anders stuurt hij de ruwe pixels en doet sprite3d.js het zoals vroeger.
 import { render, renderSway, ZPX, yawScene } from './render3d.js';
-import { build, wallScene, gateScene } from './models3d.js';
+import { build, gateScene } from './models3d.js';
+import { wallTileScene, keepTile, keepFront, TILE_BOX } from './walls3d.js';
 import { figureScene } from './figmodels.js';
 import { propScene } from './propmodels.js';
 
@@ -33,9 +34,9 @@ self.onmessage = async (e) => {
   try {
     let sc; let r;
     if (prop) { sc = propScene(prop.kind, prop.v); r = (prop.kind === 'sway' ? renderSway : render)(sc, scale, { ao: low ? 3 : 4, aa: true, fill: 0.3, ground: prop.kind === 'tree' || prop.kind === 'sway' || prop.kind === 'campfront' ? false : undefined }); } else {
-      sc = fig ? yawScene(figureScene(fig.kind, fig.L, fig.mode, fig.f), (fig.d || 0) * Math.PI / 4) : gate ? gateScene(gate) : wall ? wallScene(wall) : build(type, level, civ, variant, rot || 0, !!own);
+      sc = fig ? yawScene(figureScene(fig.kind, fig.L, fig.mode, fig.f), (fig.d || 0) * Math.PI / 4) : gate ? gateScene(gate) : wall ? wallTileScene(wall) : build(type, level, civ, variant, rot || 0, !!own);
       // scherpe versies (scale > 3) van gebouwen en muren krijgen ook gladde randen
-      r = render(sc, scale, fig || wall || gate ? { ground: false, ao: fig ? 3 : low ? 3 : 5, aoLen: fig ? 0.09 : undefined, fill: fig ? 0.5 : 0.16, aa: true } : { apron: sc.apron, ao: low ? 3 : 5, aa: true });
+      r = render(sc, scale, fig || wall || gate ? { ground: false, ao: fig ? 3 : low ? 3 : 5, aoLen: fig ? 0.09 : undefined, fill: fig ? 0.5 : 0.16, aa: true, ...(wall ? { keep: wall.front ? keepFront(wall) : keepTile, box: TILE_BOX } : {}) } : { apron: sc.apron, ao: low ? 3 : 5, aa: true });
     }
     const anchors = {};
     for (const k of Object.keys(sc.anchors || {})) { const a = sc.anchors[k]; if (!Array.isArray(a)) continue; const [x, y, z] = a; anchors[k] = [(x - y) * 32, (x + y) * 16 - z * ZPX]; }

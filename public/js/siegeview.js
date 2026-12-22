@@ -3,6 +3,7 @@
 import * as A from './art.js';
 import * as FIG from './figures.js';
 import * as FX from './fx.js';
+import * as S3 from './sprite3d.js';
 import { TownView } from './town.js';
 import { Mist } from './mist.js';
 import { BattleFX, standard } from './battlefx.js';
@@ -19,7 +20,7 @@ const TAU = Math.PI * 2;
 const isCav = (k) => UNITS[k] && UNITS[k].type === 'cav';
 const EMPTY_V = { idle: 0, food: 0, wood: 0, stone: 0, gold: 0 };
 const DEAD_MS = 26000; // zo lang blijft een gevallene liggen
-const PAL_DROP = 5; // zoveel pixels staat wie op een palissade staat lager dan de punten van de palen
+const LEDGE_Z = 10; // niveau 1-2: de richel achter de palen waar je op staat (walls3d.js LEDGE)
 
 // de stad zoals TownView ze verwacht (zonder dorpelingen, soldaten of oorlogsmist)
 function fakeTown(v) {
@@ -209,7 +210,17 @@ export class SiegeView extends TownView {
     const c = cellOf(st, p.x, p.y);
     if (c < 0) return 0;
     const nv = nav(st);
-    return (u.s ? nv.p1 : nv.p0)[c] === 3 ? this.wallZ() : 0;
+    return (u.s ? nv.p1 : nv.p0)[c] === 3 ? this.walkZ() : 0;
+  }
+
+  // hoogte van de weergang (stenen muur) of van de richel achter de palen (niveau 1-2)
+  walkZ() { return (this.bv.state && this.bv.state.wallL >= 3) ? this.wallZ() : LEDGE_Z; }
+
+  // het getekende muurstuk op een tegel (wallring.js): welke kant is buiten, staat er een toren?
+  pieceAt(i, j) {
+    const segs = this.wallSegments();
+    if (this._pieces !== segs) { this._pieces = segs; this._pieceMap = new Map(segs.filter((q) => q.tile).map((q) => [`${q.i},${q.j}`, q])); }
+    return this._pieceMap.get(`${i},${j}`) || null;
   }
 
   // muur- en poorttegels die nog staan (per slag en per verandering aan de muren)
@@ -239,54 +250,31 @@ export class SiegeView extends TownView {
     const z = smooth ? this.zSmooth(u, p) : this.zOf(u, p);
     if (z <= 0) return { x: p.x, y: p.y, z: 0, ax: null, f: 0 };
     const sp = this.wallSpot(p.x, p.y);
-    const f = Math.min(1, z / this.wallZ());
+    const f = Math.min(1, z / this.walkZ());
+    // iets naar de binnenkant (achter de borstwering, of op de richel achter de palen); wie bij een muurtoren staat, staat ernaast
+    const q = this.pieceAt(sp.i, sp.j); let da = 0;
+    if (q) {
+      const X = sp.ax === 'x'; const out = q.o[X ? 0 : 1] || 0; const off = -out * ((this.bv.state.wallL || 1) >= 3 ? 0.035 : 0.09);
+      if (X) sp.y += off; else sp.x += off;
+      if (q.t) { const a = X ? p.x - sp.i - 0.5 : p.y - sp.j - 0.5; const lo = q.m[X ? 2 : 3]; const hi = q.m[X ? 0 : 1]; const sg = !lo ? 1 : !hi ? -1 : a < 0 ? -1 : 1; da = sg * (0.3 + Math.abs(a) * 0.4) - a; }
+      const o = smooth && this.zs && this.zs.get(u.id);
+      if (o) { const tn = performance.now(); const step = Math.min(0.2, (tn - (o.dat || tn)) / 1000) * 1.5; o.dat = tn; o.da = o.da === undefined ? da : o.da + Math.max(-step, Math.min(step, da - o.da)); da = o.da; }
+      if (X) sp.x += da; else sp.y += da;
+    }
     return { x: p.x + (sp.x - p.x) * f, y: p.y + (sp.y - p.y) * f, z, ax: sp.ax, f, i: sp.i, j: sp.j };
   }
 
-  // De voorste kantelen van een stenen muur staan vóór de benen van wie op de weergang staat: we tekenen de soldaat
-  // daar niet (gaten in het knipgebied), zodat de kantelen van het muurbeeld zichtbaar blijven. Zelfde maten als
-  // wallScene in models3d.js: kantelen 0,06 breed om de 0,12, 0,1 hoog (3,9 px), aan de rand van de 0,18 brede muur.
-  clipMerlons(ctx, d, x, y) {
-    const W = this.wallTiles();
-    const H = this.wallZ(); const top = H + 3.9;
-    const c = d.ax === 'x' ? d.j + 0.5 : d.i + 0.5; // midden van de muur (dwars)
-    const t = d.ax === 'x' ? d.i + 0.5 : d.j + 0.5; // midden van de tegel (langs)
-    const pos = d.ax === 'x' ? d.x : d.y;
-    const tile = (k) => (d.ax === 'x' ? W.get(`${d.i + k},${d.j}`) : W.get(`${d.i},${d.j + k}`));
-    // het muurstuk onder de soldaat: van het midden van deze tegel verder, of van het midden van de vorige tegel
-    let a0;
-    if (pos >= t) { if (!tile(1) || tile(1) === 2) return false; a0 = t; } else { const pv = tile(-1); if (!pv) return false; a0 = t - 1 + (pv === 2 ? 0.34 : 0); }
-    const f0 = c + 0.09 - 0.035; const f1 = c + 0.09 + 0.012; // de rij kantelen aan de voorkant
-    ctx.beginPath();
-    ctx.rect(x - 60, y - 90, 120, 110);
-    let any = false;
-    for (let k = 0; k < 10; k++) {
-      const m0 = a0 + k * 0.12; const m1 = m0 + 0.06;
-      if (m0 > pos + 0.4) break;
-      if (m1 < pos - 0.4) continue;
-      // omtrek van het blokje [x0,x1] x [y0,y1] x [H,top] zoals de camera het ziet (zeshoek)
-      const [x0, x1, y0, y1] = d.ax === 'x' ? [m0, m1, f0, f1] : [f0, f1, m0, m1];
-      const pts = [A.P(x0, y1, H), A.P(x1, y1, H), A.P(x1, y0, H), A.P(x1, y0, top), A.P(x0, y0, top), A.P(x0, y1, top)];
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let q = 1; q < pts.length; q++) ctx.lineTo(pts[q][0], pts[q][1]);
-      ctx.closePath();
-      any = true;
+  // De borstwering (kantelen, palen) aan de kant van de kijker staat vóór de benen van wie op de muur staat: na de soldaat tekenen
+  // we dat stuk van de muur er opnieuw overheen, enkel rond hem (S3.getWallTile met front). Werkt voor elke vorm van muur.
+  drawParapet(ctx, d, x, y) {
+    const L = this.bv.state.wallL || 1; const X = d.ax === 'x'; const a = (X ? d.x - d.i : d.y - d.j) - 0.5;
+    ctx.save(); ctx.beginPath(); ctx.rect(x - 15, y - 26, 30, 36); ctx.clip();
+    for (const k of a > 0.1 ? [0, 1] : a < -0.1 ? [-1, 0] : [0]) {
+      const i = d.i + (X ? k : 0); const j = d.j + (X ? 0 : k); const q = this.pieceAt(i, j); if (!q) continue;
+      const spr = S3.getWallTile(q, L, this.treeNeed, this.state.civ || null, true); if (!spr) continue;
+      const c = toWorld(i + 0.5, j + 0.5); A.drawSprite(ctx, spr, c.x, c.y, 1);
     }
-    if (any) ctx.clip('evenodd');
-    return any;
-  }
-
-  // Een houten palissade (muur niveau 1-2) is een rij puntige palen: wie erop staat, staat op een looprichel net onder
-  // de punten. We tekenen hem iets lager (PAL_DROP) en enkel boven de lijn van de palen, zodat zijn benen erachter zitten.
-  clipPalisade(ctx, d) {
-    const H = this.wallZ() - 1;
-    const pos = d.ax === 'x' ? d.x : d.y; const c = d.ax === 'x' ? d.j + 0.5 : d.i + 0.5;
-    const P = (a) => (d.ax === 'x' ? A.P(a, c, H) : A.P(c, a, H));
-    const a = P(pos - 1.2); const b = P(pos + 1.2);
-    ctx.beginPath();
-    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b[0], b[1] - 120); ctx.lineTo(a[0], a[1] - 120); ctx.closePath();
-    ctx.clip();
-    return true;
+    ctx.restore();
   }
 
   // hoogte op het scherm, vloeiend: wie de muur op- of afgaat, klimt zichtbaar (in plaats van te springen)
@@ -465,8 +453,7 @@ export class SiegeView extends TownView {
 
   drawUnit(ctx, u, p, w, z, t, bt, d = null) {
     const bv = this.bv;
-    const pal = !!(d && d.ax && d.f >= 0.95 && (bv.state.wallL || 1) < 3); // op een palissade: achter de punten
-    const x = w.x; const y = w.y - z + (pal ? PAL_DROP : 0);
+    const x = w.x; const y = w.y - z;
     const color = this.colors[u.s];
     // richting (8 richtingen, zie figures.js octant): waarheen hij loopt, anders naar zijn doelwit, de muur of zijn front.
     // De pas volgt uit de weg die hij aflegt (motion.js), dus niemand glijdt over de grond.
@@ -495,10 +482,6 @@ export class SiegeView extends TownView {
     const up = d && d.ax && d.f > 0.6;
     const rot = up ? (d.ax === 'x' ? 0.4636 : -0.4636) : 0; // richting van de muur op het scherm (atan(1/2))
     const ring = (rx, ry) => { ctx.beginPath(); if (up) ctx.ellipse(x, y + 0.3, rx * 1.05, Math.max(1.4, ry * 0.42), rot, 0, TAU); else ctx.ellipse(x, y + 0.5, rx, ry, 0, 0, TAU); };
-    // op een stenen muur staan de voorste kantelen vóór zijn voeten (en vóór de streep op de weergang); op een palissade
-    // de palen vóór zijn benen
-    let clip = up && d.f >= 0.95;
-    if (clip) { ctx.save(); if (!(pal ? this.clipPalisade(ctx, d) : this.clipMerlons(ctx, d, x, y))) { ctx.restore(); clip = false; } }
     if (up) { ctx.fillStyle = 'rgba(20,12,4,0.55)'; ctx.beginPath(); ctx.ellipse(x, y + 0.4, 4.2, 1.5, rot, 0, TAU); ctx.fill(); }
     ctx.fillStyle = color; ctx.globalAlpha = up ? 0.75 : 0.38;
     ring(cav ? 10 : 7, cav ? 4.6 : 3.4); ctx.fill();
@@ -525,7 +508,7 @@ export class SiegeView extends TownView {
     const flag = this.std && this.std.get(u.sq) === u.id && reg && reg.st !== 'rout' && gaitOf(u.k) !== 'c' && gaitOf(u.k) !== 'g' && gaitOf(u.k) !== 'r' && gaitOf(u.k) !== 'e' && !(UNITS[u.k] && UNITS[u.k].support);
     if (flag) standard(ctx, x, y, color, t + u.id * 70, A.civEmb(this.sideCiv(u.s)), cav);
     this.figure(ctx, u, x + lx, y + ly, t, o, color);
-    if (clip) ctx.restore();
+    if (up && d.f >= 0.95) this.drawParapet(ctx, d, x, y);
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
     const tall = u.k === 'elephant' ? 54 : cav ? 40 : u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' || u.k === 'bombard' ? 30 : 32;

@@ -965,15 +965,69 @@ function emb2(em, x, z) {
   return 0;
 }
 const alb = [0, 0, 0]; const TAU2 = Math.PI * 2;
+// Muren: materialen met `per` herhalen zich precies per tegel (stenen, planken en pannen tellen modulo het aantal per tegel), zodat
+// een muurstuk naadloos in het volgende overloopt. sv = een andere verdeling van de stenen, enkel in het midden van de tegel (|a| < 0,34).
+const wrapN = (i, n) => ((i % n) + n) % n;
+const inner = (m, a) => (m.sv && Math.abs(a) < 0.34 ? m.sv * 977 : 0);
+const LION = [
+  '................',
+  '............oo..',
+  '.o.........oooo.',
+  '.o........ooo##.',
+  '.oo.....ooooo##.',
+  '..o#########oo..',
+  '...##########o..',
+  '...##########...',
+  '...###...####...',
+  '...##.#...#.##..',
+  '..##..#...#..#..',
+  '..#...##..##.##.',
+  '................'];
+const FRIEZE = {
+  key: [['##########', '..........', '.########.', '.#......#.', '.#.####.#.', '.#.#....#.', '.#.######.', '.#........', '##########']], // meander
+  wave: [['..........', '...####...', '..##..##..', '.##....#..', '.#...###..', '.#.......#', '##......##', '##########', '##########']], // lopende hond
+  rose: [['.........', '...#.#...', '..#o#o#..', '.#ooooo#.', '..oo#oo..', '.#ooooo#.', '..#o#o#..', '...#.#...', '.........']], // rozet
+  lotus: [['.....#.....', '.#..###..#.', '.##.###.##.', '.###o#o###.', '..##o#o##..', '...##o##...', '.o..###..o.', '..o..#..o..', '...ooooo...']], // lotus
+  chevron: [['#...o...', '##.ooo..', '###ooooo', '.##..ooo', '..#...o.']],
+  glyph: [ // hiërogliefen: anch, oog, vogel, water, riet, zon, scarabee
+    ['..###..', '..#.#..', '..###..', '.#####.', '...#...', '...#...', '...#...'], ['.......', '.#####.', '#..o..#', '.#####.', '...#...', '..##...', '.......'],
+    ['.##....', '###....', '.####..', '..#####', '..###..', '...#...', '..##...'], ['.......', '#.#.#.#', '.#.#.#.', '.......', '#.#.#.#', '.#.#.#.', '.......'],
+    ['...#...', '..##...', '..###..', '..##...', '...#...', '...#...', '...#...'], ['.......', '..ooo..', '.ooooo.', '.ooooo.', '..ooo..', '.......', '.#####.'], ['#.###.#', '.#####.', '###o###', '.#####.', '#.###.#', '..###..', '.......']],
+  lion: [LION],
+  star: [['.....#.....', '....###....', '.##.#o#.##.', '.###ooo###.', '..#ooooo#..', '##oo.#.oo##', '..#ooooo#..', '.###ooo###.', '.##.#o#.##.', '....###....', '.....#.....']], // achtpuntige ster
+  tulip: [['.....#.....', '...#.#.#...', '...#####...', '...##o##...', '....###....', '.o...#...o.', '..oo.#.oo..', '....o#o....', '.....#.....']], // tulp (Iznik)
+  fret: [['##########', '#........#', '#.######.#', '#.#....#.#', '#.#.oo.#.#', '#.#.oo.#.#', '#.#....#.#', '#.######.#', '#........#', '##########']], // Chinees raster
+  cloud: [['............', '...###......', '..#..##.##..', '..#.#.##..#.', '...##..#.##.', '.####...##..', '##...####...', '............']], // wolkenband
+  guard: [ // wachters met een speer (Soesa)
+    ['..#....#..', '.###...#..', '.ooo...#..', '..o....#..', '.####..#..', '#####oo#..', '#.###..#..', '#o####.#..', '..####.#..', '..####.#..', '.#####.#..', '.##.##.#..', '.##.##.#..', '.oo.oo.#..']],
+  knot: [['..##....##..', '.#..#..#..#.', '#....##....#', '.....##.....', '#....##....#', '.#..#..#..#.', '..##....##..']], // vlechtwerk
+};
+// de tekeningen hierboven zijn klein: twee keer verdubbelen met afgeronde trapjes (Scale2x), dan zie je ingezoomd geen blokjes
+const smooth2 = (G) => {
+  const at = (i, j) => (j < 0 || j >= G.length || i < 0 || i >= G[0].length ? '.' : G[j][i]); const out = [];
+  for (let j = 0; j < G.length; j++) {
+    let r0 = ''; let r1 = '';
+    for (let i = 0; i < G[0].length; i++) {
+      const p = at(i, j); const a = at(i, j - 1); const b = at(i + 1, j); const c = at(i - 1, j); const d = at(i, j + 1);
+      r0 += (c === a && c !== d && a !== b ? a : p) + (a === b && a !== c && b !== d ? b : p); r1 += (d === c && d !== b && c !== a ? c : p) + (b === d && b !== a && d !== c ? d : p);
+    }
+    out.push(r0, r1);
+  }
+  return out;
+};
+for (const k of Object.keys(FRIEZE)) if (k !== 'key' && k !== 'fret') FRIEZE[k] = FRIEZE[k].map((g) => smooth2(smooth2(g)));
 const MAT = {
   stone(m, p, n, u, v) {
     const base = m.c || [0.74, 0.7, 0.63];
-    const rowH = m.row || 0.075; const row = Math.floor(v / rowH); let fv = v / rowH - row;
-    const bw = (m.bw || 0.14) * (0.8 + 0.4 * hash(row, 3, 9));
+    const rowH = m.row || 0.075; let row = Math.floor(v / rowH); let fv = v / rowH - row;
+    if (m.per && Math.abs(n[2]) > 0.94) row = wrapN(row, Math.round(1 / rowH));
+    let bw = (m.bw || 0.14) * (0.8 + 0.4 * hash(row, 3, 9)); let nb = 0;
+    if (m.per) { nb = Math.max(2, Math.round(1 / bw)); bw = 1 / nb; }
     const uu = u / bw + hash(row, 7, 1) * 3; let col = Math.floor(uu); let fu = uu - col;
+    if (nb) col = wrapN(col, nb) + inner(m, (col + 0.5 - hash(row, 7, 1) * 3) * bw);
     let bh = rowH; let bl = bw;
     // onregelmatig metselwerk: hier en daar twee dunne lagen of twee korte stenen in plaats van één blok
-    const cut = hash(col, row, 40);
+    const cut = m.reg ? 1 : hash(col, row, 40); // reg = regelmatige bakstenen
     if (cut < 0.24) { const q = fv < 0.5 ? 0 : 1; fv = fv * 2 - q; bh *= 0.5; col = col * 2 + 1000 + q; } else if (cut < 0.5) { const w = 0.36 + hash(col, row, 41) * 0.28; if (fu < w) { bl *= w; fu /= w; col = col * 2 + 3000; } else { bl *= 1 - w; fu = (fu - w) / (1 - w); col = col * 2 + 3001; } }
     const eu = Math.min(fu, 1 - fu) * bl; const ev = Math.min(fv, 1 - fv) * bh;
     // ronde hoeken
@@ -1035,7 +1089,8 @@ const MAT = {
   },
   wood(m, p, n, u, v) { // staande planken
     const base = m.c || [0.55, 0.37, 0.2];
-    const bw = m.bw || 0.045; const b = Math.floor(u / bw); const fu = u / bw - b;
+    const bw = m.bw || 0.045; let b = Math.floor(u / bw); const fu = u / bw - b;
+    if (m.per) b = wrapN(b, Math.round(1 / bw)) + inner(m, (b + 0.5) * bw);
     let k = 0.85 + 0.3 * hash(b, 1, 21);
     k *= 0.85 + 0.3 * vnoise(u * 40, v * 6 + b * 3, 5);
     k *= 0.9 + 0.14 * Math.sin(u * 900 + vnoise(u * 30, v * 9 + b * 5, 25) * 9); // nerf
@@ -1057,7 +1112,8 @@ const MAT = {
   tiles(m, p, n, u, v) { // dakpannen
     const base = m.c || [0.66, 0.3, 0.18];
     const rh = m.rh || 0.045; const r = Math.floor(v / rh); const fv = v / rh - r;
-    const tw = m.tw || 0.042; const uu = u / tw + (r % 2) * 0.5; const c = Math.floor(uu); const fu = uu - c;
+    const tw = m.tw || 0.042; const uu = u / tw + (r % 2) * 0.5; let c = Math.floor(uu); const fu = uu - c;
+    if (m.per) c = wrapN(c, Math.round(1 / tw)) + inner(m, u);
     let k = 0.8 + 0.24 * Math.sin(fu * Math.PI); // bolle pan
     bmp[0] = Math.cos(fu * Math.PI) * 0.8;
     if (fv < 0.22) { k *= 0.72 + fv * 1.27; bmp[1] = -0.3 * (1 - fv / 0.22); } // overlap: schaduw van de rij erboven
@@ -1077,7 +1133,8 @@ const MAT = {
   slate(m, p, n, u, v) {
     const base = m.c || [0.36, 0.39, 0.45];
     const rh = m.rh || 0.04; const r = Math.floor(v / rh); const fv = v / rh - r;
-    const tw = 0.05; const uu = u / tw + (r % 2) * 0.5; const c = Math.floor(uu); const fu = uu - c;
+    const tw = 0.05; const uu = u / tw + (r % 2) * 0.5; let c = Math.floor(uu); const fu = uu - c;
+    if (m.per) c = wrapN(c, 20);
     let k = 0.85 + 0.25 * hash(c, r, 15);
     if (fv < 0.2) { k *= 0.6 + fv * 2; bmp[1] = -0.45; }
     if (fu < 0.06) k *= 0.7;
@@ -1548,7 +1605,7 @@ const MAT = {
     return 4;
   },
   brick(m, p, n, u, v) { // leemstenen: kleine blokjes, warm van kleur
-    return MAT.stone({ c: m.c || [0.74, 0.58, 0.4], row: 0.045, bw: 0.09 }, p, n, u, v);
+    return MAT.stone({ c: m.c || [0.74, 0.58, 0.4], row: m.row || 0.045, bw: m.bw || 0.09, per: m.per, sv: m.sv, z0: m.z0, reg: m.reg }, p, n, u, v);
   },
   glaze(m, p, n, u, v) { // geglazuurde tegels (koepels)
     const c = m.c || [0.16, 0.62, 0.62];
@@ -1558,6 +1615,31 @@ const MAT = {
     if (rib > 0.96) k *= 1.25;
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 2;
+  },
+  // geglazuurde bakstenen (Isjtarpoort, Perzische en Turkse tegels): fijne voegen, elke steen een tikje anders, glanzend.
+  // (glaze hierboven is voor koepels: dat heeft ribben rondom.)
+  tilework(m, p, n, u, v) {
+    const c = m.c || [0.17, 0.37, 0.68]; const rh = m.row || 0.04; const n1 = Math.round(1 / (m.bw || 0.08));
+    const r = Math.floor(v / rh); const uu = u * n1 + (r & 1) * 0.5; let q = Math.floor(uu); const fu = uu - q; const fv = v / rh - r; q = wrapN(q, n1);
+    let k = 0.8 + 0.34 * hash(q, r, 61); k *= 0.94 + 0.12 * vnoise(u * 90, v * 90, 62);
+    const eu = Math.min(fu, 1 - fu) / n1; const ev = Math.min(fv, 1 - fv) * rh;
+    if (eu < 0.0028 || ev < 0.0028) { alb[0] = c[0] * 0.5 + 0.09; alb[1] = c[1] * 0.5 + 0.08; alb[2] = c[2] * 0.5 + 0.06; return 1; }
+    const t = hash(q, r, 63) - 0.5; bmp[0] = (hash(q, r, 64) - 0.5) * 0.12; bmp[1] = (hash(q, r, 65) - 0.5) * 0.12;
+    if (Math.abs(n[2]) < 0.25) k *= 0.86 + 0.14 * sstep(0, 0.25, p[2]);
+    alb[0] = c[0] * k * (1 + t * 0.2); alb[1] = c[1] * k * (1 + t * 0.08); alb[2] = c[2] * k; return 2;
+  },
+  // fries: een band met een patroon dat zich herhaalt (FRIEZE: meander, rozetten, leeuwen, hiërogliefen, ...), n keer per tegel,
+  // tussen z0 en z1. c = grond, c2 en c3 = de kleuren van # en o. gl = geglazuurd (glanst), re = hoe diep het reliëf is.
+  frieze(m, p, n, u) {
+    const F = FRIEZE[m.pat] || FRIEZE.key; const k0 = m.n || 8; const uu = (u + 100) * k0; const cell = Math.floor(uu); const x = uu - cell;
+    const G = F.length > 1 ? F[m.seq ? Math.floor(hash(wrapN(cell, k0), 5, 66) * F.length) : wrapN(cell, F.length)] : F[0];
+    const y = 1 - (p[2] - m.z0) / (m.z1 - m.z0); const H = G.length; const W = G[0].length;
+    const at = (a, b) => { const i = Math.floor(a * W); const j = Math.floor(b * H); return i < 0 || j < 0 || i >= W || j >= H ? '.' : G[j][i]; };
+    const ch = at(x, y); const c = m.c || [0.8, 0.76, 0.66]; const q = ch === '#' ? m.c2 || [0.18, 0.37, 0.66] : ch === 'o' ? m.c3 || m.c2 || [0.88, 0.7, 0.23] : c;
+    const ex = 0.02; const ey = 0.02; const on = (e) => (e === '.' ? 0 : 1); const re = m.re === undefined ? 0.8 : m.re;
+    bmp[0] = (on(at(x + ex, y)) - on(at(x - ex, y))) * re; bmp[1] = (on(at(x, y - ey)) - on(at(x, y + ey))) * re;
+    const k = 0.88 + 0.18 * vnoise(u * 70, p[2] * 70, 67); alb[0] = q[0] * k; alb[1] = q[1] * k; alb[2] = q[2] * k;
+    return m.gl ? 2 : ch === 'o' && m.g ? 3 : 1;
   },
   gold(m, p, n, u, v) { const c = m.c || [0.95, 0.72, 0.2]; const k = 0.85 + 0.2 * vnoise(u * 40, v * 40, 42); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 3; },
   hay(m, p, n, u, v) {
@@ -1582,7 +1664,8 @@ const MAT = {
   // met holle pannen ertussen; de onderste rand van elke pan geeft een fijne naad. Grijs gebakken, zonder mos.
   kawara(m, p, n, u, v) {
     const base = m.c || [0.3, 0.32, 0.36];
-    const tw = m.tw || 0.05; const uu = u / tw; const c = Math.floor(uu); const fu = uu - c;
+    const tw = m.tw || 0.05; const uu = u / tw; let c = Math.floor(uu); const fu = uu - c;
+    if (m.per) c = wrapN(c, Math.round(1 / tw));
     const rh = m.rh || 0.06; const r = Math.floor(v / rh + hash(c, 3, 51) * 0.3); const fv = v / rh - r;
     let k;
     if (fu < 0.38) { // ronde dekpan (bol), helder op de rug
@@ -1621,7 +1704,8 @@ const MAT = {
       bmp[0] = (da < db ? (a - Math.round(a)) : (b - Math.round(b))) > 0 ? -0.6 : 0.6;
       return 1;
     }
-    const k = (0.85 + 0.2 * hash(Math.floor(a), Math.floor(b), 56)) * (0.94 + 0.1 * vnoise(u * 120, zl * 120, 57));
+    const wa = m.per ? wrapN(Math.floor(a), Math.round(1 / S)) : Math.floor(a); const wb = m.per ? wrapN(Math.floor(b), Math.round(1 / S)) : Math.floor(b);
+    const k = (0.85 + 0.2 * hash(wa, wb, 56)) * (0.94 + 0.1 * vnoise(u * 120, zl * 120, 57));
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
     return 1;
   },
@@ -1796,6 +1880,8 @@ const bmp = [0, 0];
 // Geeft { w, h, ax, ay, data (RGBA), lights } terug. scale = pixels per wereldpixel.
 // opts.only(vorm): enkel die vormen tekenen (alsof de andere er niet staan; ze werpen wel hun schaduw).
 // opts.show(vorm): enkel de pixels waar zo'n vorm vooraan staat.
+// opts.keep(x, y, z): enkel de pixels waar het geraakte punt daaraan voldoet (een muurstuk: wat op haar eigen tegel ligt; de rest
+// van de scène geeft wel schaduw). opts.box = [x0, y0, z0, x1, y1, z1]: het beeld hoeft niet groter te zijn dan deze doos.
 // opts.apron: straal van de aangestampte aarde rond het gebouw (tegels), opts.size: grootte van de voet in tegels.
 // Een boom in twee lagen naast elkaar in één beeld (dubbel zo breed): links stam, takken en het blad dat stilstaat, rechts het
 // blad dat beweegt (materiaal met `w`). Op elkaar gelegd is het de hele boom; het spel verschuift enkel de rechterlaag.
@@ -1815,9 +1901,11 @@ export function render(scene, scale = 2, opts = {}) {
   // schermvak bepalen uit alle omhullende dozen (+ ruimte voor de schaduw rechts)
   let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity; let zTop = 0;
   const proj = (x, y, z) => [(x - y) * 32, (x + y) * 16 - z * ZPX];
+  const BX = opts.box;
   for (const p of prims) {
-    const b = p.bb;
+    let b = p.bb;
     zTop = Math.max(zTop, b[5]);
+    if (BX) { b = [Math.max(b[0], BX[0]), Math.max(b[1], BX[1]), Math.max(b[2], BX[2]), Math.min(b[3], BX[3]), Math.min(b[4], BX[4]), Math.min(b[5], BX[5])]; if (b[0] > b[3] || b[1] > b[4] || b[2] > b[5]) continue; }
     for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) {
       const [sx, sy] = proj(x, y, z); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
     }
@@ -1870,6 +1958,7 @@ export function render(scene, scale = 2, opts = {}) {
         v = -(qx * bx + qy * by + qz * bz); gvx = -bx; gvy = -by; gvz = -bz;
       }
     }
+    if (mat.per && Math.abs(l2) > 0.94) { u = qx; v = qy; guy = 0; gvx = 0; } // muur (naadloos): tegels en stenen recht langs de muur
     if (mat.rd && prim && prim.cx !== undefined && Math.abs(l2) < 0.94) { // ronde toren of kegeldak: stenen en spanen rondom, per rij verdeeld
       const dx = qx - prim.cx; const dy = qy - prim.cy; const an = Math.atan2(dy, dx); const R = prim.r || prim.r0; const f = Math.abs(l2);
       if (f < 0.25) u = an * R; else { const rh = mat.rh || 0.05; v = (R - Math.hypot(dx, dy)) / f; u = an * Math.max(rh * 0.5, R - (Math.floor(v / rh) + 0.5) * rh * f); }
@@ -1880,6 +1969,18 @@ export function render(scene, scale = 2, opts = {}) {
     const fn = MAT[mat.k] || MAT.plain;
     let kind;
     if (Y) { const wb = prim.bb; prim.bb = prim.lbb; kind = fn(mat, pt, ln, u, v, prim); prim.bb = wb; } else kind = fn(mat, pt, ln, u, v, prim);
+    // naadloos: naar de + rand van de tegel toe vloeit de ruis over in die van een tegel eerder (= het begin van het volgende stuk)
+    if (mat.per && (qx > 0.3 || qy > 0.3)) {
+      const wx = sstep(0.3, 0.5, qx); const wy = sstep(0.3, 0.5, qy); const w0 = (1 - wx) * (1 - wy);
+      const A = [alb[0] * w0, alb[1] * w0, alb[2] * w0, bmp[0] * w0, bmp[1] * w0];
+      for (const [dx, dy, w] of [[1, 0, wx * (1 - wy)], [0, 1, wy * (1 - wx)], [1, 1, wx * wy]]) {
+        if (w < 1e-4) continue;
+        pt[0] = qx - dx; pt[1] = qy - dy; bmp[0] = 0; bmp[1] = 0;
+        fn(mat, pt, ln, u - dx * gux - dy * guy, v - dx * gvx - dy * gvy, prim);
+        A[0] += alb[0] * w; A[1] += alb[1] * w; A[2] += alb[2] * w; A[3] += bmp[0] * w; A[4] += bmp[1] * w;
+      }
+      alb[0] = A[0]; alb[1] = A[1]; alb[2] = A[2]; bmp[0] = A[3]; bmp[1] = A[4];
+    }
     // reliëf: de normaal kantelen volgens de helling van het materiaal
     nb[0] = n[0]; nb[1] = n[1]; nb[2] = n[2];
     if (bmp[0] || bmp[1]) {
@@ -2044,6 +2145,7 @@ export function render(scene, scale = 2, opts = {}) {
     if (t > 0) {
       const hit = lastHit; lastT = t;
       if (opts.show && !opts.show(hit)) { lastVis = -1; out[3] = 0; return -1; }
+      if (opts.keep && !opts.keep(ox - VX * t, oy - VY * t, oz - VZ * t)) { lastVis = -1; out[3] = 0; return -1; }
       let n0 = nrm[0]; let n1 = nrm[1]; let n2 = nrm[2];
       if (n0 * VX + n1 * VY + n2 * VZ < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
       const mat = hit.mat.side && Math.abs(n2) < 0.2 ? hit.mat.side : hit.mat;

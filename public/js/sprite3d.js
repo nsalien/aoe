@@ -26,7 +26,7 @@ let ready = 0;
 const LOW = typeof window !== 'undefined' && (window.innerWidth < 800 || (navigator.hardwareConcurrency || 8) <= 4 || /Android/i.test(navigator.userAgent || ''));
 // eenmaal gerenderde gebouwen bewaren in de browser (Cache Storage), zodat dat maar één keer gebeurt.
 // Verhoog VERSION als de modellen of de renderer veranderen. (10: figuren worden mét hun rand bewaard; 11: grotere gebouwen)
-const VERSION = 26; // 26: mensen, paarden, olifant, kameel en schaap als één vloeiende huid, met echte anatomie, kledij en wapens; 25: Vikingen met een eigen bouwstijl (vikings3d.js), metselwerk dat rond een toren loopt; 24: 3D-bomen met blad en naalden, nieuwe daken, metselwerk en akkers; 23: mensen en dieren die echt stappen, lopen en vallen (gaits.js); 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: wild per volk
+const VERSION = 26; // (de nieuwe muren en poorten van 22/12 kregen eigen sleutels, wt| en gt|: zo moest geen enkel toestel de rest opnieuw maken) 26: mensen, paarden, olifant, kameel en schaap als één vloeiende huid, met echte anatomie, kledij en wapens; 25: Vikingen met een eigen bouwstijl (vikings3d.js), metselwerk dat rond een toren loopt; 24: 3D-bomen met blad en naalden, nieuwe daken, metselwerk en akkers; 23: mensen en dieren die echt stappen, lopen en vallen (gaits.js); 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: wild per volk
 const STORE = 'rvs-3d-v' + VERSION;
 const hasStore = typeof caches !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
 const urlOf = (key) => `/__3d/${VERSION}/${SCALE}/${encodeURIComponent(key)}`;
@@ -316,14 +316,12 @@ function request(key, job, scale = SCALE, pri = 0) {
   });
 }
 
-// stuk stadsmuur: anker = midden van het stuk op de grond
-// civ = volk van de stad: elk volk heeft zijn eigen muur (civwalls.js)
-export function getWall(seg, level, hPx, need = 0, civ0 = null) {
+// muurstuk op één tegel (wallring.js wallPieces → walls3d.js): anker = midden van de tegel op de grond. civ = volk van de stad.
+// front = enkel de borstwering vóór wie op de weergang staat (siegeview.js tekent ze over zijn benen).
+export function getWallTile(q, level, need = 0, civ0 = null, front = false) {
   if (!enabled()) return null;
-  const civ = lookCiv(civ0);
-  const dx = Math.round((seg.x1 - seg.x0) * 100) / 100; const dy = Math.round((seg.y1 - seg.y0) * 100) / 100;
-  const h = Math.round((hPx / 39.19) * 100) / 100;
-  return tiered(`wall|${level}|${dx}|${dy}|${h}|${seg.tower ? 1 : 0}${civ ? '|' + civ : ''}`, { wall: { dx, dy, h, level, tower: !!seg.tower, civ } }, need);
+  const civ = lookCiv(civ0); const v = LOW && q.v === 2 ? 1 : q.v || 0; // op een gsm één afwisseling minder
+  return tiered(`wt|${level}|${q.m.join('')}|${q.o.join(',')}|${q.t || 0}|${v}${civ ? '|' + civ : ''}${front ? '|f' : ''}`, { wall: { level, m: q.m, o: q.o, t: q.t || 0, v, civ, front } }, need);
 }
 
 // poortgebouw in de muur (models3d.js gateScene): niveau van de muur, richting van de muur, stand van de deuren
@@ -331,12 +329,12 @@ export function getWall(seg, level, hPx, need = 0, civ0 = null) {
 export function getGate(level, ax, st, need = 0, civ0 = null) {
   if (!enabled()) return null;
   const civ = lookCiv(civ0);
-  return tiered(`gate|${level}|${ax}|${st}${civ ? '|' + civ : ''}`, { gate: { level, ax, st, civ } }, need);
+  return tiered(`gt|${level}|${ax}|${st}${civ ? '|' + civ : ''}`, { gate: { level, ax, st, civ } }, need);
 }
 export function peekGate(level, ax, st, civ0 = null) {
   if (!enabled()) return null;
   const civ = lookCiv(civ0);
-  return cache.get(`gate|${level}|${ax}|${st}${civ ? '|' + civ : ''}`) || null;
+  return cache.get(`gt|${level}|${ax}|${st}${civ ? '|' + civ : ''}`) || null;
 }
 
 // figuur (mens of ruiter) in 3D; L = de opties van de getekende figuur

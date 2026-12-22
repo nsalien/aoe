@@ -5,10 +5,11 @@ import * as FX from './fx.js';
 import { Camera, isoFns, hashInt } from './iso.js';
 import { beastOf, BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, ARMY_UNITS, landCost, WALL_TILE, techTier, FISH, fmtDuration } from '../shared/rules.js';
 import { soldierOpts, lookOf } from './troops.js';
+import { wallPieces } from './wallring.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
   exploredNow, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
-  wallTileCost, gateAxis, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
+  wallTileCost, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
 import { ICON } from './ui.js';
@@ -1405,37 +1406,21 @@ export class TownView {
 
   // ---------- muur ----------
 
-  // muurstukken uit de muurtegels: een paal per tegel en een stuk muur naar elke buur; poorten als poortgebouw
-  wallSegments(level) {
+  // muurstukken uit de muurtegels: één per tegel (wallring.js), en elke poort als poortgebouw
+  wallSegments() {
     const s = this.state;
-    const list = s.walls || []; const gl = s.gates || [];
+    const list = s.walls || []; const gl = s.gates || []; const C = this.wallCache;
     if (!list.length && !gl.length) return [];
-    const key = `${list.length}:${list[0]}:${list[list.length - 1]}|${gl.join(',')}`;
-    if (this.wallCache && this.wallCache.key === key) return this.wallCache.segs;
-    const set = new Set([...list, ...gl]); const gates = new Set(gl);
-    const segs = [];
-    const th = 0.09; const pw = 0.14; const gt = 0.34; // gt: afstand van het midden van de poort tot een poorttoren
-    for (const idx of list) {
-      const { i, j } = tileOf(idx);
-      const cx = i + 0.5; const cy = j + 0.5;
-      const has = (a, b) => set.has(tileIndex(a, b));
-      const isG = (a, b) => gates.has(tileIndex(a, b));
-      const e = has(i + 1, j); const so = has(i, j + 1); const w = has(i - 1, j); const n = has(i, j - 1);
-      if (e) segs.push({ x0: cx, y0: cy - th, x1: cx + 1 - (isG(i + 1, j) ? gt : 0), y1: cy + th });
-      if (so) segs.push({ x0: cx - th, y0: cy, x1: cx + th, y1: cy + 1 - (isG(i, j + 1) ? gt : 0) });
-      if (w && isG(i - 1, j)) segs.push({ x0: cx - 1 + gt, y0: cy - th, x1: cx, y1: cy + th });
-      if (n && isG(i, j - 1)) segs.push({ x0: cx - th, y0: cy - 1 + gt, x1: cx + th, y1: cy });
-      if (!e && !so && !w && !n) segs.push({ x0: cx - 0.36, y0: cy - th, x1: cx + 0.36, y1: cy + th });
-      const corner = (e || w) && (n || so);
-      const end = (e ? 1 : 0) + (w ? 1 : 0) + (n ? 1 : 0) + (so ? 1 : 0) <= 1;
-      if (corner || end || (i + j) % 4 === 0) segs.push({ x0: cx - pw, y0: cy - pw, x1: cx + pw, y1: cy + pw, tower: true, gate: (corner || end) && (i * 7 + j * 3) % 3 === 0 });
-    }
+    if (C && C.list === list && C.gl === gl && C.n === list.length && C.g === gl.length) return C.segs;
+    const key = `${list.join(',')}|${gl.join(',')}`;
+    if (C && C.key === key) { C.list = list; C.gl = gl; C.n = list.length; C.g = gl.length; return C.segs; }
+    const segs = wallPieces(list, gl);
     // poorten (2 tegels breed; oude poorten 1 tegel): één stuk met een toren aan elke kant
     for (const g of gateList(s)) {
       const [a, b] = [g.tiles[0], g.tiles[g.tiles.length - 1]];
       segs.push({ gateTile: true, idx: g.idx, i: a[0], j: a[1], ax: g.ax, cx: g.cx, cy: g.cy, w: g.w, x0: a[0] + 0.1, y0: a[1] + 0.1, x1: b[0] + 0.9, y1: b[1] + 0.9 });
     }
-    this.wallCache = { key, segs };
+    this.wallCache = { key, segs, list, gl, n: list.length, g: gl.length };
     return segs;
   }
 
@@ -1525,11 +1510,7 @@ export class TownView {
     };
     // achterste toren eerst (verder weg in de isometrie); torens en boog als afbeelding (enkel de deuren bewegen)
     const [back, front] = t1.x + t1.y <= t2.x + t2.y ? [t1, t2] : [t2, t1];
-    const t3 = (p) => S3.getWall({ x0: p.x - tw, y0: p.y - tw, x1: p.x + tw, y1: p.y + tw, tower: true }, level, th, this.treeNeed, civ);
-    const tb = t3(back); const tf = t3(front);
-    const use3d = tb && tf;
-    if (use3d) { const w = toWorld(back.x, back.y); A.drawSprite(ctx, tb, w.x, w.y, 1); }
-    else this.gatePart(ctx, seg, level, 'b', th + 10, (c) => tower(c, back));
+    this.gatePart(ctx, seg, level, 'b', th + 10, (c) => tower(c, back));
     // deurvleugels: scharnier bij de torens, draaien naar binnen open
     const leaf = (hinge, toward) => {
       const L = gt - tw;
@@ -1560,12 +1541,7 @@ export class TownView {
       if (along) A.box(c, t1.x + tw, cy - 0.08, t2.x - tw, cy + 0.08, hDoor, hDoor + 8, wallC);
       else A.box(c, cx - 0.08, t1.y + tw, cx + 0.08, t2.y - tw, hDoor, hDoor + 8, wallC);
     };
-    if (use3d) {
-      this.gatePart(ctx, seg, level, 'l', th + 10, lintel);
-      const w = toWorld(front.x, front.y); A.drawSprite(ctx, tf, w.x, w.y, 1);
-    } else {
-      this.gatePart(ctx, seg, level, 'f', th + 10, (c) => { lintel(c); tower(c, front); });
-    }
+    this.gatePart(ctx, seg, level, 'f', th + 10, (c) => { lintel(c); tower(c, front); });
     // vlag bovenop
     const top = A.P(cx, cy, hDoor + 8);
     A.flag(ctx, top[0], top[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7, A.civEmb(this.state.civ));
@@ -1601,19 +1577,22 @@ export class TownView {
     return seg.tower ? (stone ? 30 + level * 3 : 26) : (stone ? 16 + level * 2 : 15);
   }
 
-  // muurstukken één keer tekenen en daarna als afbeelding hergebruiken (stenen textuur is duur)
   drawWallPiece(ctx, seg, level) {
     if (seg.gateTile) { this.drawGate(ctx, seg, Math.max(1, level)); return; }
-    const w3 = S3.getWall(seg, level, this.wallHeight(seg, level), this.treeNeed, this.state.civ || null);
-    if (w3) {
-      const c = toWorld((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2);
-      A.drawSprite(ctx, w3, c.x, c.y, 1);
-      if (seg.gate) this.drawTorch(ctx, seg, level);
-      return;
-    }
+    const c = toWorld(seg.i + 0.5, seg.j + 0.5);
+    if (c.x < this.wallView.x0 || c.x > this.wallView.x1 || c.y < this.wallView.y0 || c.y > this.wallView.y1) return; // buiten beeld
+    const w3 = S3.getWallTile(seg, level, this.treeNeed, this.state.civ || null);
+    if (!w3) { for (const b of seg.boxes) this.drawWallBox(ctx, b, level); return; }
+    A.drawSprite(ctx, w3, c.x, c.y, 1);
+    const a = w3.anchors && w3.anchors.flag; // een wimpel op de hoektorens (vanaf niveau 4)
+    if (a) A.flag(ctx, c.x + a[0], c.y + a[1], 13, this.team || '#c0392b', this.calm ? 0 : performance.now() + seg.idx * 97, 0.6, A.civEmb(this.state.civ));
+  }
+
+  // zolang het 3D-beeld nog niet klaar is: de getekende versie, één keer tekenen en daarna als afbeelding hergebruiken
+  drawWallBox(ctx, seg, level) {
     const Q = spriteQ(this.treeNeed);
     if (!this.wallSprites || this.wallSprites.level !== level || this.wallSprites.q !== Q) this.wallSprites = { level, q: Q, map: new Map() };
-    const key = `${seg.x0},${seg.y0},${seg.x1},${seg.y1},${seg.tower ? 1 : 0}${seg.gate ? 1 : 0}`;
+    const key = `${seg.x0},${seg.y0},${seg.x1},${seg.y1},${seg.tower ? 1 : 0}`;
     let spr = this.wallSprites.map.get(key);
     if (!spr) {
       const top = this.wallHeight(seg, level) + 14;
@@ -1633,16 +1612,6 @@ export class TownView {
       this.wallSprites.map.set(key, spr);
     }
     ctx.drawImage(spr.cv, spr.x, spr.y, spr.w, spr.h);
-  }
-
-  // fakkel op een muurtoren (bij 3D-muren apart getekend)
-  drawTorch(ctx, seg, level) {
-    const h = this.wallHeight(seg, level) + (level >= 3 ? 4 : 3);
-    const [px, py] = A.P((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2, h);
-    ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(px, py + 2); ctx.lineTo(px, py - 5); ctx.stroke();
-    ctx.fillStyle = '#ff9d2e'; ctx.beginPath(); ctx.ellipse(px, py - 7, 1.8, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.ellipse(px, py - 6.5, 0.9, 1.5, 0, 0, Math.PI * 2); ctx.fill();
   }
 
   drawWallPieceRaw(ctx, seg, level) {
@@ -1671,14 +1640,6 @@ export class TownView {
         if (lx >= ly) A.box(ctx, seg.x0 + lx * t0, seg.y0, seg.x0 + lx * t1, seg.y1, h, h + 4, '#a39a89');
         else A.box(ctx, seg.x0, seg.y0 + ly * t0, seg.x1, seg.y0 + ly * t1, h, h + 4, '#a39a89');
       }
-    }
-    if (seg.gate) {
-      // fakkel op de poorttoren
-      const [px, py] = A.P((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2, h + 4);
-      ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(px, py + 2); ctx.lineTo(px, py - 5); ctx.stroke();
-      ctx.fillStyle = '#ff9d2e'; ctx.beginPath(); ctx.ellipse(px, py - 7, 1.8, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.ellipse(px, py - 6.5, 0.9, 1.5, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
 
@@ -2659,7 +2620,9 @@ export class TownView {
       const size = BUILDINGS[b.type].size;
       items.push({ depth: b.x + b.y + size, kind: 'building', b });
     }
-    for (const seg of segs) items.push({ depth: (seg.x0 + seg.x1) / 2 + (seg.y0 + seg.y1) / 2 + 0.2, kind: 'wall', seg });
+    // een muurtegel staat precies tussen wat ervoor en wat erachter ligt (i + j + 1); een poort iets later (gateDepth in motion.js)
+    this.wallView = this.viewRect(90);
+    for (const seg of segs) items.push({ depth: (seg.x0 + seg.x1) / 2 + (seg.y0 + seg.y1) / 2 + (seg.tile ? 0.01 : 0.2), kind: 'wall', seg });
     if (dress) for (const p of dress.props) if (inView(toWorld(p.gx, p.gy))) items.push({ depth: p.depth, kind: 'prop', p });
     if (!calm) for (const w of this.walkers) if ((w.wait <= 0 || w.phase === 'work' || w.job === 'idle') && shown(w.gx, w.gy)) items.push({ depth: gateDepth(gates, w.gx, w.gy), kind: 'walker', w });
     if (this.showSoldiers()) for (const sol of this.soldierSpots()) if (shown(sol.gx, sol.gy)) items.push({ depth: gateDepth(gates, sol.gx, sol.gy), kind: 'soldier', sol });
@@ -3601,7 +3564,7 @@ export class TownView {
       if (b.type === 'farm') { cx = b.x + 0.18; cy = b.y + 0.18; }
       addShape(cx, cy, def[1], hgt);
     }
-    for (const seg of segs) {
+    for (const seg of segs.flatMap((q) => q.boxes || [q])) {
       const hgt = this.wallHeight(seg, wallLevel);
       const cx = (seg.x0 + seg.x1) / 2; const cy = (seg.y0 + seg.y1) / 2;
       const hx = (seg.x1 - seg.x0) / 2; const hy = (seg.y1 - seg.y0) / 2;
@@ -3635,10 +3598,10 @@ export class TownView {
     });
     const civ = this.state.civ || null;
     segs.forEach((q, k) => {
-      const spr = q.gateTile ? S3.peekGate(Math.max(1, wallLevel), q.ax, 0, civ) : S3.getWall(q, wallLevel, this.wallHeight(q, wallLevel), 0, civ);
+      const spr = q.gateTile ? S3.peekGate(Math.max(1, wallLevel), q.ax, 0, civ) : S3.getWallTile(q, wallLevel, 0, civ);
       if (!spr) return;
       const gx = q.gateTile ? q.cx : (q.x0 + q.x1) / 2; const gy = q.gateTile ? q.cy : (q.y0 + q.y1) / 2; const c = toWorld(gx, gy);
-      add({ spr, x: c.x, y: c.y, d: (q.x0 + q.x1) / 2 + (q.y0 + q.y1) / 2 + 0.2, k: 10000 + k });
+      add({ spr, x: c.x, y: c.y, d: (q.x0 + q.x1) / 2 + (q.y0 + q.y1) / 2 + (q.tile ? 0.01 : 0.2), k: 10000 + k });
     });
     if (!L.todo && L.cover && sig.length === L.sig.length && sig.every((v, i) => v === L.sig[i])) return L.cover;
     L.todo = null;
@@ -3698,10 +3661,11 @@ export class TownView {
         }
         continue;
       }
-      if (!seg.gate) continue;
-      const h = this.wallHeight(seg, wallLevel);
-      const [px, py] = A.P((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2, h + 10);
-      FX.drawGlow(ctx, px, py, 22, FX.FIRE, night * (0.75 + Math.sin(t * 0.015 + px) * 0.15));
+      if (seg.t !== 2) continue; // fakkels aan de hoektorens (ankers van walls3d.js)
+      const w3 = S3.getWallTile(seg, wallLevel, 0, s.civ || null); const an = w3 && w3.anchors;
+      if (!an) continue;
+      const c = toWorld(seg.i + 0.5, seg.j + 0.5); const d = seg.i + seg.j + 1.02;
+      for (const q of [an.torch0, an.torch1]) if (q) FX.drawGlow(ctx, c.x + q[0], c.y + q[1], 13, FX.FIRE, night * (0.55 + Math.sin(t * 0.015 + c.x + q[0]) * 0.12) * (cover ? cover.free(c.x + q[0], c.y + q[1], 15, d, 10000 + segs.indexOf(seg)) : 1));
     }
     // kampvuur van de barbaren en groepen in het veld
     if (s.terr && s.terr.camp && this.terr.camp && campAlive(s, this.now) && this.isExplored(this.terr.camp.x, this.terr.camp.y)) {
