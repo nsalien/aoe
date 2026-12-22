@@ -13,6 +13,43 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 72,
+    at: '2026-12-22T15:53:00+01:00',
+    tag: 'Balans',
+    icon: 'castle',
+    title: 'Wachttorens zijn terug, en muren kosten echt iets',
+    intro: 'Je kan weer <b>wachttorens</b> bouwen, ook in deze wereld. En een sterkere muur is nu een echte investering: je betaalt voor <b>elk muurstuk</b> dat er staat.',
+    body: [
+      {
+        h: 'Wachttorens doen altijd mee', icon: 'castle',
+        ul: [
+          'Vanaf het Tijdperk van het Brons bouw je weer tot <b>4 wachttorens</b>. Ze schieten op wie je stad aanvalt.',
+          'Ook het onderzoek <b>Torenkruisbogen</b> staat weer in de Academie.',
+          'De <b>heuvelstad</b> heeft haar 4 torens terug. Hou daar rekening mee als je ze aanvalt.',
+        ],
+      },
+      {
+        h: 'Je muur verbeteren', icon: 'up',
+        p: [
+          'Een niveau hoger maakt je hele muur in één keer sterker. Dat was belachelijk goedkoop. Voortaan betaal je voor elk muurstuk en elke poort die er staat.',
+          'Een volledige ring kost ongeveer 2.400 grondstoffen voor niveau 2, 5.400 voor niveau 3, 11.200 voor niveau 4 en 21.400 voor niveau 5. In het muurpaneel zie je de juiste prijs voor jouw stad.',
+        ],
+      },
+      {
+        h: 'Muurstukken en poorten', icon: 'hammer',
+        ul: [
+          'Een nieuw muurstuk kost nu <b>20 hout</b> op niveau 1, tot 200 steen, 50 hout en 40 goud op niveau 5. Muren afbreken en later terugplaatsen is dus niet goedkoper.',
+          'Een poort kost 150 hout en 80 steen.',
+          'Verplaatsen blijft <b>gratis</b>.',
+        ],
+      },
+      {
+        h: 'Verlies je een niveau in een slag?', icon: 'shield',
+        p: 'Dat niveau herbouw je voor <b>40% van de prijs</b>. De levens van je muur herstellen nog altijd vanzelf.',
+      },
+    ],
+  },
+  {
     id: 71,
     at: '2026-12-22T15:10:00+01:00',
     tag: 'Grafisch',
