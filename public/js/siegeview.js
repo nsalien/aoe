@@ -2,7 +2,12 @@
 // bomen, gebouwen, muren en poorten) met daarin de troepen van beide kanten, pijlen, puin en het plein.
 import * as A from './art.js';
 import * as FIG from './figures.js';
+import * as FX from './fx.js';
 import { TownView } from './town.js';
+import { Mist } from './mist.js';
+import { BattleFX, standard } from './battlefx.js';
+import { gaitOf } from './motion.js';
+import { onLost } from './canvasloss.js';
 import { isoFns } from './iso.js';
 import { UNITS } from '../shared/rules.js';
 import { soldierOpts, lookOf } from './troops.js';
@@ -13,6 +18,7 @@ const { toWorld, toGrid } = isoFns(A.TW, A.TH);
 const TAU = Math.PI * 2;
 const isCav = (k) => UNITS[k] && UNITS[k].type === 'cav';
 const EMPTY_V = { idle: 0, food: 0, wood: 0, stone: 0, gold: 0 };
+const DEAD_MS = 26000; // zo lang blijft een gevallene liggen
 const PAL_DROP = 5; // zoveel pixels staat wie op een palissade staat lager dan de punten van de palen
 
 // de stad zoals TownView ze verwacht (zonder dorpelingen, soldaten of oorlogsmist)
@@ -27,19 +33,52 @@ function fakeTown(v) {
     terr: { seed: v.seed, cl: v.cl || [], lots: v.lots || [], fights: [] } };
 }
 
+// hoop puin van een gesloopte muur, poort of toren (bewaard als afbeelding)
+const RUB = 3; const rubble = new Map();
+onLost(() => rubble.clear());
+function paintRubble(ctx, x, y, seed, s, stone, tower) {
+  let r = (((Math.floor(seed) * 9301 + 49297) % 233280) + 233280) % 233280; // ook voor negatieve tegels positief
+  const R = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.5); FX.puff(ctx, 'dust', 0, 0, 27 * s, 0.75, Math.floor(seed)); ctx.restore();
+  // stenen (of gebroken balken) met een lichte boven- en een donkere zijkant, van achter naar voor
+  const list = []; for (let i = 0; i < (tower ? 26 : 17); i++) { const a = R() * TAU; const d = Math.sqrt(R()); list.push([x + Math.cos(a) * d * 17 * s, y + Math.sin(a) * d * 7.5 * s, (2.4 + R() * 3.4) * s, R(), (1 - d) * 7 * s]); }
+  list.sort((a, b) => a[1] - b[1]);
+  for (const [x0, y0, q, v, up] of list) {
+    const px = x0; const py = y0 - up;
+    if (stone) {
+      const g = 128 + v * 60; const w = q * 1.15; const h = q * 0.75;
+      ctx.fillStyle = `rgb(${g * 0.62},${g * 0.58},${g * 0.5})`; ctx.beginPath(); ctx.moveTo(px - w, py - h * 0.2); ctx.lineTo(px, py + h * 0.5); ctx.lineTo(px + w, py - h * 0.1); ctx.lineTo(px + w * 0.9, py + h * 0.6); ctx.lineTo(px, py + h * 1.25); ctx.lineTo(px - w * 0.9, py + h * 0.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgb(${g * 0.86},${g * 0.81},${g * 0.71})`; ctx.beginPath(); ctx.moveTo(px - w, py - h * 0.2); ctx.lineTo(px, py + h * 0.5); ctx.lineTo(px, py + h * 1.25); ctx.lineTo(px - w * 0.9, py + h * 0.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgb(${g * 1.12},${g * 1.06},${g * 0.94})`; ctx.beginPath(); ctx.moveTo(px - w, py - h * 0.2); ctx.lineTo(px - w * 0.1, py - h * 0.75); ctx.lineTo(px + w, py - h * 0.1); ctx.lineTo(px, py + h * 0.5); ctx.closePath(); ctx.fill();
+    } else {
+      const a = v * 3.1; const l = q * 2.2; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#33210f'; ctx.lineWidth = q * 0.75; ctx.beginPath(); ctx.moveTo(px - Math.cos(a) * l, py - Math.sin(a) * l * 0.4); ctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l * 0.4); ctx.stroke();
+      ctx.strokeStyle = ['#8a5f34', '#6f4a27', '#a1743f'][Math.floor(v * 3)]; ctx.lineWidth = q * 0.5; ctx.stroke();
+    }
+  }
+}
+
 export class SiegeView extends TownView {
   constructor(canvas, bv) {
     super(canvas);
     this.battleMode = true;
+    this.mist = new Mist(FX.LOW_POWER, true); // rond het slagveld hangt lichte ochtendnevel
     this.bv = bv;
     this.key = null;
-    this.lastW = new Map();
-    this.dirs = new Map();
-    this.vels = new Map(); // uitgevlakte verplaatsing per soldaat (voor zijn richting)
+    this.fx = new BattleFX(this.particles); // rook, stof, brokstukken, pijlen in de grond (battlefx.js)
     this.cam.onClick = (sx, sy, e) => bv.click(sx, sy, e);
     this.cam.onRightClick = (sx, sy) => bv.command(sx, sy);
     this.cam.onLongPress = (sx, sy) => bv.longPress(sx, sy);
     this.cam.onHover = (sx, sy) => { this.hoverS = sx < 0 ? null : { x: sx, y: sy }; };
+  }
+
+  // een zware inslag of een instortende muur laat het beeld even schudden
+  drawFrame(t, dt, ...rest) {
+    this.dt = dt;
+    const q = this.fx.offset(dt); const { cam } = this;
+    if (!q) return super.drawFrame(t, dt, ...rest);
+    const { x, y } = cam; cam.x += q.x / cam.zoom; cam.y += q.y / cam.zoom;
+    try { return super.drawFrame(t, dt, ...rest); } finally { cam.x = x; cam.y = y; }
   }
 
   // de gewone stadsklikken doen hier niets
@@ -264,9 +303,16 @@ export class SiegeView extends TownView {
   }
 
   // ---------- onder de troepen: opstelplaats, plein, looplijnen ----------
-  underlay(ctx, t, now) {
+  underlay(ctx, t, now, inView) {
     const bv = this.bv; const st = bv.state;
     if (!st) return;
+    const bt = now - st.t0;
+    this.fx.update(st, bt, this.dt || 16, (u) => {
+      const p = u.k === 'tower' ? { x: u.x, y: u.y, z: 0 } : this.drawPos(u, bv.pos(u)); // op de muur: vanaf de weergang
+      const a = toWorld(p.x, p.y);
+      return { x: a.x, y: a.y - (u.k === 'tower' ? 70 : u.k === 'elephant' ? 44 : isCav(u.k) ? 26 : 16 + p.z) };
+    }, toWorld, isRangedK);
+    this.fx.ground(ctx, inView);
     const nv = nav(st);
     // opstelplaats tijdens de opstelling
     if (st.phase === 'deploy' && bv.manual) {
@@ -383,12 +429,16 @@ export class SiegeView extends TownView {
       const fp = toWorld(st.plaza.x, st.plaza.y);
       items.push({ depth: st.plaza.x + st.plaza.y - 0.5, kind: 'x', draw: (ctx) => A.fire(ctx, fp.x, fp.y, 1.6, t) });
     }
+    for (const b of this.fx.fires()) { const g = toGrid(b.x, b.y); items.push({ depth: g.gx + g.gy, kind: 'x', draw: (ctx) => this.fx.drawFire(ctx, b, t) }); }
+    // de vaandrig: de eerste man van elk regiment dat groot genoeg is
+    const std = this.std || (this.std = new Map()); std.clear();
+    if (st.regs) for (const u of st.units) if (u.hp > 0 && u.sq && !std.has(u.sq) && mobile(u)) std.set(u.sq, u.id);
     for (const u of st.units) {
       if (u.k === 'tower') {
         if (u.hp <= 0) items.push({ depth: u.x + u.y + 0.5, kind: 'x', draw: (ctx) => this.drawRubble(ctx, u.x, u.y, u.id * 7, 1.6, bt - (u.died || 0), true) });
         continue;
       }
-      if (u.hp <= 0 && (u.died == null || bt - u.died > 6000)) continue;
+      if (u.hp <= 0 && (u.died == null || bt - u.died > DEAD_MS)) continue;
       const p = bv.pos(u);
       if (!inView(toWorld(p.x, p.y))) continue;
       const d = this.drawPos(u, p, true);
@@ -400,13 +450,16 @@ export class SiegeView extends TownView {
 
   drawRubble(ctx, x, y, seed, s, age, tower = false) {
     const c = toWorld(x, y);
-    let r = (((Math.floor(seed) * 9301 + 49297) % 233280) + 233280) % 233280; // ook voor negatieve tegels positief
-    const R = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
     const stone = (this.bv.state.wallL || 1) >= 3 || tower;
-    for (let i = 0; i < 9; i++) {
-      ctx.fillStyle = stone ? ['#9b9282', '#b4ab98', '#7e766a'][i % 3] : ['#7a5129', '#5e3d1d', '#8f6436'][i % 3];
-      ctx.beginPath(); ctx.ellipse(c.x + (R() - 0.5) * 30 * s, c.y + (R() - 0.5) * 12 * s, (3 + R() * 4) * s, (2 + R() * 2) * s, R() * 3, 0, TAU); ctx.fill();
+    const key = `${seed}|${stone}|${s}`;
+    let cv = rubble.get(key);
+    if (!cv) {
+      cv = document.createElement('canvas'); cv.width = 100 * RUB; cv.height = 60 * RUB;
+      const g = cv.getContext('2d'); g.scale(RUB, RUB); paintRubble(g, 50, 36, seed, s, stone, tower);
+      if (rubble.size > 90) rubble.delete(rubble.keys().next().value);
+      rubble.set(key, cv);
     }
+    ctx.drawImage(cv, c.x - 50, c.y - 36, 100, 60);
     if (age < 5000) A.smoke(ctx, c.x, c.y - 6, this.frameT, seed, 0.9);
   }
 
@@ -416,31 +469,26 @@ export class SiegeView extends TownView {
     const x = w.x; const y = w.y - z + (pal ? PAL_DROP : 0);
     const color = this.colors[u.s];
     // richting (8 richtingen, zie figures.js octant): waarheen hij loopt, anders naar zijn doelwit, de muur of zijn front.
-    // De verplaatsing wordt wat uitgevlakt (bijglijden na een bericht van de server mag hem niet laten omdraaien).
-    const lw = this.lastW.get(u.id);
-    this.lastW.set(u.id, { x: w.x, y: w.y });
-    const moving = u.hp > 0 && lw && Math.abs(lw.x - w.x) + Math.abs(lw.y - w.y) > 0.12;
-    const prev = this.dirs.get(u.id);
-    let face = prev != null ? prev : u.s ? 2 : 0;
+    // De pas volgt uit de weg die hij aflegt (motion.js), dus niemand glijdt over de grond.
     const tg = u.tg != null ? bv.unit(u.tg) : null;
     const reg = u.sq && bv.state.regs ? bv.state.regs[u.sq - 1] : null;
-    let vel = this.vels.get(u.id);
-    if (!vel) { vel = { x: 0, y: 0 }; this.vels.set(u.id, vel); }
-    if (moving) { vel.x = vel.x * 0.6 + (w.x - lw.x) * 0.4; vel.y = vel.y * 0.6 + (w.y - lw.y) * 0.4; } else { vel.x = 0; vel.y = 0; }
-    if (moving && Math.abs(vel.x) + Math.abs(vel.y) > 0.08) face = FIG.octantScreen(vel.x, vel.y, prev);
-    else if (tg) { const q = toWorld(tg.x, tg.y); face = FIG.octantScreen(q.x - w.x, q.y - w.y, prev); }
-    else if (reg && reg.st === 'wall' && bv.state.walls[reg.tw]) { const q = toWorld(bv.state.walls[reg.tw].i + 0.5, bv.state.walls[reg.tw].j + 0.5); face = FIG.octantScreen(q.x - w.x, q.y - w.y, prev); }
-    else if (reg && Math.abs(reg.fx) + Math.abs(reg.fy) > 0.15) face = FIG.octant(reg.fx, reg.fy, prev);
-    this.dirs.set(u.id, face);
-    const dir = FIG.sideOf(face);
+    const m = this.movers.get(u.id);
+    let look = m.face != null ? m.want : u.s ? 4 : 0;
+    if (tg) look = FIG.octant(tg.x - u.x, tg.y - u.y, look);
+    else if (reg && reg.st === 'wall' && bv.state.walls[reg.tw]) look = FIG.octant(bv.state.walls[reg.tw].i + 0.5 - u.x, bv.state.walls[reg.tw].j + 0.5 - u.y, look);
+    else if (reg && Math.abs(reg.fx) + Math.abs(reg.fy) > 0.15) look = FIG.octant(reg.fx, reg.fy, look);
+    if (u.hp > 0) m.step(p.x, p.y, bt, gaitOf(u.k), 1.05, look);
+    const face = m.face != null ? m.face : look;
+    const moving = u.hp > 0 && m.moving;
     if (u.hp <= 0) {
-      const a = Math.min(1, (bt - u.died) / 6000);
-      ctx.save(); ctx.globalAlpha = 1 - a * 0.9;
-      ctx.translate(x, y); ctx.rotate(-dir * Math.min(1.45, (bt - u.died) / 260)); ctx.translate(-x, -y);
-      this.figure(ctx, u, x, y, t, false, face, color);
+      const age = bt - u.died;
+      ctx.save(); ctx.globalAlpha = Math.min(1, (DEAD_MS - age) / 4000);
+      if (u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' || u.k === 'bombard') this.drawWreck(ctx, x, y, u.id, age, t);
+      else this.figure(ctx, u, x, y, t, { die: Math.min(1, age / 700), face: FX.LOW_POWER ? face : (face + [0, 1, 7, 2, 0][u.id % 5]) & 7 }, color); // niet iedereen valt dezelfde kant op
       ctx.restore();
       return;
     }
+    if (m.beat && m.run && (!FX.LOW_POWER || Math.random() < 0.4) && !z) { this.particles.step(x, y, isCav(u.k) ? 1.25 : 0.75); if (isCav(u.k) && reg && reg.st === 'charge') this.particles.step(x, y, 1.5); }
     const cav = isCav(u.k);
     // kleur van de kant onder de voeten, ring rond selectie en doelwit. Op de muur: een smalle streep op de weergang
     // (in de richting van de muur), met een donkere schaduw van de voeten, zodat je ziet dat hij erop staat.
@@ -458,7 +506,7 @@ export class SiegeView extends TownView {
     if (bv.isSel(u)) { ctx.strokeStyle = 'rgba(255,228,90,0.95)'; ctx.lineWidth = 1.8; ring(cav ? 12 : 9, cav ? 5.6 : 4.4); ctx.stroke(); }
     if (bv.hoverU === u || bv.targets.has(u.id)) { ctx.strokeStyle = 'rgba(235,60,40,0.95)'; ctx.lineWidth = 1.8; ring(11, 5); ctx.stroke(); }
     const age = bt - (u.at ?? -1e9);
-    const swing = u.at >= 0 && age >= 0 && age < 340 && !isRangedK(u.k) ? Math.sin((age / 340) * Math.PI) : 0;
+    const swing = u.at >= 0 && age >= 0 && age < 340 && !isRangedK(u.k) && !moving ? Math.sin((age / 340) * Math.PI) : 0;
     const fv = swing ? FIG.faceVec(face) : null;
     const lx = swing ? fv[0] * swing * 3 : 0; const ly = swing ? fv[1] * swing * 3 : 0;
     // aanvalsbeweging: fase in de cyclus tussen twee slagen (0 = de slag of het schot); wacht hij nog, dan in de aanslag
@@ -471,7 +519,12 @@ export class SiegeView extends TownView {
     }
     // schilddak: de figuur houdt zijn eigen schild boven het hoofd (niet op de muur, niet op de vlucht)
     const roof = !!(reg && reg.f === 'roof' && reg.st !== 'rout' && !up && UNITS[u.k] && UNITS[u.k].shield);
-    this.figure(ctx, u, x + lx, y + ly, t, moving || (swing > 0 && atk == null), face, color, atk, roof);
+    const o = m.opts(); if (atk != null) o.attack = atk; if (roof) o.roof = roof;
+    if (!moving && atk == null && !roof) o.breath = t * 0.00028 + u.id * 0.37;
+    // vaandrig: de vlag van zijn kant waait boven zijn hoofd (achter hem als hij naar je toe kijkt)
+    const flag = this.std && this.std.get(u.sq) === u.id && reg && reg.st !== 'rout' && gaitOf(u.k) !== 'c' && gaitOf(u.k) !== 'g' && gaitOf(u.k) !== 'r' && gaitOf(u.k) !== 'e' && !(UNITS[u.k] && UNITS[u.k].support);
+    if (flag) standard(ctx, x, y, color, t + u.id * 70, A.civEmb(this.sideCiv(u.s)), cav);
+    this.figure(ctx, u, x + lx, y + ly, t, o, color);
     if (clip) ctx.restore();
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
@@ -502,10 +555,28 @@ export class SiegeView extends TownView {
     return (cv && cv[side]) || (side === 1 ? this.state && this.state.civ : null) || undefined;
   }
 
-  // face = richting (0..7, zie figures.js octant): elke figuur in 3D in die richting, getekende versies gespiegeld
-  figure(ctx, u, x, y, t, moving, face, team, atk = null, roof = false) {
+  // een kapotte ram of katapult: gebroken balken, een wiel en nog even rook
+  drawWreck(ctx, x, y, id, age, t) {
+    let r = id * 7919 + 11; const R = () => { r = (r * 16807) % 2147483647; return (r & 0xffff) / 65536; };
+    const f = Math.min(1, age / 350);
+    ctx.fillStyle = 'rgba(20,12,4,0.28)'; ctx.beginPath(); ctx.ellipse(x, y, 20, 9, 0, 0, TAU); ctx.fill();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const a = R() * TAU; const l = 7 + R() * 10; const px = x + (R() - 0.5) * 24 * f; const py = y - 1 + (R() - 0.5) * 9 * f - (1 - f) * 8;
+      ctx.strokeStyle = '#2f1f10'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(px - Math.cos(a) * l * 0.5, py - Math.sin(a) * l * 0.25); ctx.lineTo(px + Math.cos(a) * l * 0.5, py + Math.sin(a) * l * 0.25 - R() * 3); ctx.stroke();
+      ctx.strokeStyle = ['#8a5f34', '#6f4a27', '#a1743f'][i % 3]; ctx.lineWidth = 2.2; ctx.stroke();
+    }
+    ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.ellipse(x + 11, y + 2, 7, 3.6, 0.2, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#94693a'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 4.5, y + 1); ctx.lineTo(x + 17.5, y + 3); ctx.moveTo(x + 11, y - 1.4); ctx.lineTo(x + 11, y + 5.4); ctx.stroke();
+    if (age < 9000) A.smoke(ctx, x, y - 6, t, id, 0.9 * (1 - age / 9000));
+  }
+
+  // m = beweging van de figuur (motion.js Mover.opts: lopen, draf, fase, richting; of attack / die / roof)
+  figure(ctx, u, x, y, t, m, team) {
     const k = u.k;
-    const o = { s: 1.05, team, phase: t * 0.012 + u.id, walking: moving, attack: atk, roof: roof || undefined, face };
+    const o = { s: 1.05, team, ...m };
+    const moving = !!o.walking; const atk = o.attack; const { face } = o;
     if (k === 'stonethrower') {
       const flip = FIG.sideOf(face) < 0;
       if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
@@ -517,7 +588,7 @@ export class SiegeView extends TownView {
     else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', civ: this.sideCiv(u.s) });
     else if (!FIG.uniqueUnit(ctx, k, x, y, o)) {
       const look = soldierOpts(k, this.sideLook(u.s), this.sideCiv(u.s));
-      if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: moving, phase: o.phase, attack: atk, face });
+      if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: moving, run: o.run, phase: o.phase, attack: atk, die: o.die, breath: o.breath, face });
       else if (look) A.person(ctx, x, y, { ...o, ...look });
       else switch (k) {
         case 'ram': {
@@ -539,41 +610,6 @@ export class SiegeView extends TownView {
     if (!st) return;
     const bt = now - st.t0;
     for (const u of st.units) {
-      // schoten van schutters, torens en stenenwerpers
-      const art = u.k === 'stonethrower' || u.k === 'catapult' || u.k === 'bombard';
-      const ball = u.k === 'bombard';
-      const burn = u.k === 'catapult' && st.tk && st.tk[u.s] && st.tk[u.s].firestones;
-      if (u.at != null && u.at >= 0 && (isRangedK(u.k) || art) && (u.hp > 0 || u.k === 'tower')) {
-        const fly = u.k === 'catapult' ? 900 : ball ? 480 : art ? 650 : u.k === 'janissary' ? 240 : 420; // de katapult schiet van ver: een lange, hoge boog
-        const age = bt - u.at;
-        if (age >= 0 && age <= fly) {
-          const p = u.k === 'tower' ? { x: u.x, y: u.y, z: 0 } : this.drawPos(u, bv.pos(u)); // op de muur: vanaf de weergang
-          const a = toWorld(p.x, p.y); const b = toWorld(u.ax, u.ay);
-          const ay = a.y - (u.k === 'tower' ? 70 : 16 + p.z); const by = b.y - 10;
-          const f = age / fly;
-          const arc = ball ? Math.min(30, Math.hypot(b.x - a.x, by - ay) * 0.12) : art ? Math.min(u.k === 'catapult' ? 140 : 90, Math.hypot(b.x - a.x, by - ay) * 0.45) : Math.min(50, Math.hypot(b.x - a.x, by - ay) * 0.25);
-          const x = a.x + (b.x - a.x) * f; const y = ay + (by - ay) * f - Math.sin(f * Math.PI) * arc;
-          const ang = Math.atan2((by - ay) - Math.cos(f * Math.PI) * arc * Math.PI, b.x - a.x);
-          // vuurpijl: brandende punt met een spoor. Bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien.
-          const kind = burn ? 'firestone' : ball ? 'ball' : art ? 'stone' : u.k === 'janissary' ? 'bullet' : u.k !== 'tower' && st.tk && st.tk[u.s] && st.tk[u.s].firearrows ? 'fire' : 'arrow';
-          A.shot(ctx, x, y, ang, Math.max(1, 1 / this.cam.zoom), kind);
-        } else if (art && age > fly && age < fly + 700) {
-          // inslag: stof (en vlammen bij brandende projectielen)
-          const b = toWorld(u.ax, u.ay); const k = (age - fly) / 700;
-          if (burn) { // vlammen op de plek van de inslag
-            const r = 14 * (1 - k * 0.5);
-            const g = ctx.createRadialGradient(b.x, b.y - 6, 0, b.x, b.y - 6, r);
-            g.addColorStop(0, 'rgba(255,190,80,0.6)'); g.addColorStop(1, 'rgba(255,120,30,0)');
-            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y - 6, r, 0, Math.PI * 2); ctx.fill();
-            for (let q = 0; q < 4; q++) {
-              const h = (5 + Math.sin(t * 0.02 + q * 1.7) * 2) * (1 - k * 0.6);
-              ctx.fillStyle = q % 2 ? '#ff7a1a' : '#ffd36a';
-              ctx.beginPath(); ctx.ellipse(b.x + (q - 1.5) * 3, b.y - 4 - h, 2.2, h, 0, 0, Math.PI * 2); ctx.fill();
-            }
-          }
-          A.smoke(ctx, b.x, b.y - 10 - k * 14, t, u.id, 0.5 + k * 0.5);
-        }
-      }
       // torens: levensbalk
       if (u.k === 'tower' && u.hp > 0 && u.hp < u.hp0) {
         const c = toWorld(u.x, u.y);
@@ -583,6 +619,7 @@ export class SiegeView extends TownView {
         if (frac < 0.5) A.smoke(ctx, c.x + 4, c.y - 80, t, u.id, 0.8);
       }
     }
+    this.fx.air(ctx, bt, this.cam.zoom);
     // kokende pek: net gegoten over wie aan de poort staat
     for (const w of st.walls) {
       if (!w.g || !w.pt || w.hp <= 0) continue;
@@ -602,10 +639,7 @@ export class SiegeView extends TownView {
       const frac = w.hp / w.hp0; const bw = 26; const top = c.y - this.wallZ() - (w.g ? 20 : 12);
       ctx.fillStyle = 'rgba(20,12,6,0.7)'; ctx.fillRect(c.x - bw / 2 - 1, top - 1, bw + 2, 4);
       ctx.fillStyle = frac > 0.5 ? '#d9c68a' : '#e2452f'; ctx.fillRect(c.x - bw / 2, top, bw * frac, 2);
-      const prev = this.wallHp ? this.wallHp.get(w) : null;
-      if (prev != null && w.hp < prev) this.particles.dust(c.x, c.y - 8, 3);
     }
-    this.wallHp = new Map(st.walls.map((w) => [w, w.hp]));
     this.drawBanners(ctx, st);
     // gekozen muurstuk om aan te vallen
     if (bv.hoverWall != null && st.walls[bv.hoverWall]) {

@@ -1,6 +1,7 @@
 // Sfeer en effecten: dag/nacht, lichtgloed, deeltjes, vogels, wolken, vlinders en vuurvliegjes.
 // Alles in wereldcoördinaten tenzij anders vermeld.
 import { onLost } from './canvasloss.js';
+import { fbm } from '../shared/worldgen.js';
 
 // Android-gsm's melden 8 kernen en hebben vaak een scherm van 90/120 Hz, maar zijn per kern veel trager dan een iPhone:
 // ze krijgen altijd de lichte instellingen (ook liggend, ook op een groot scherm).
@@ -250,6 +251,43 @@ export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow,
   }
 }
 
+// ---------- wolkjes (rook, stof, vuur) ----------
+// Zachte, bolle wolkjes, één keer getekend: veel kleine bollen door elkaar, boven licht (zon van links) en onder donker.
+const PUFF = {
+  smoke: { hi: [236, 233, 226], lo: [150, 146, 142] }, dark: { hi: [122, 114, 106], lo: [44, 40, 38] },
+  dust: { hi: [226, 204, 164], lo: [150, 122, 84] }, gun: { hi: [250, 248, 242], lo: [184, 180, 176] },
+  fire: { hi: [255, 238, 168], lo: [255, 96, 20] },
+};
+const puffs = new Map();
+function puffSprite(kind, v) {
+  const key = `${kind}|${v}`;
+  let cv = puffs.get(key);
+  if (cv) return cv;
+  const S = 64; const c = PUFF[kind]; let r = v * 977 + 13;
+  const R = () => { r = (r * 16807) % 2147483647; return (r & 0xffff) / 65536; };
+  cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2; const d = Math.sqrt(R()) * S * 0.24; const x = S / 2 + Math.cos(a) * d; const y = S / 2 + Math.sin(a) * d * 0.92;
+    const q = S * (0.1 + R() * 0.13); const l = Math.min(1, Math.max(0, 0.62 - (y - S / 2) / (S * 0.55) - (x - S / 2) / (S * 1.1)));
+    const m = c.hi.map((h, k) => Math.round(c.lo[k] + (h - c.lo[k]) * l));
+    const gr = g.createRadialGradient(x - q * 0.2, y - q * 0.25, 0, x, y, q);
+    gr.addColorStop(0, `rgba(${m},0.5)`); gr.addColorStop(0.55, `rgba(${m},0.26)`); gr.addColorStop(1, `rgba(${m},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, q, 0, Math.PI * 2); g.fill();
+  }
+  puffs.set(key, cv);
+  return cv;
+}
+onLost(() => puffs.clear());
+export function puff(ctx, kind, x, y, r, alpha = 1, v = 0, rot = 0) {
+  if (alpha <= 0.01) return;
+  const cv = puffSprite(kind, v & 3); const ga = ctx.globalAlpha;
+  ctx.globalAlpha = ga * Math.min(1, alpha);
+  if (rot) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(cv, -r, -r, r * 2, r * 2); ctx.restore(); } else ctx.drawImage(cv, x - r, y - r, r * 2, r * 2);
+  ctx.globalAlpha = ga;
+}
+
 // ---------- deeltjes ----------
 
 export class Particles {
@@ -273,7 +311,23 @@ export class Particles {
 
   dust(x, y, n = 3) {
     for (let i = 0; i < n; i++) {
-      this.add({ kind: 'dust', x: x + (Math.random() - 0.5) * 16, y: y + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 0.02, vy: -0.008 - Math.random() * 0.01, life: 900 + Math.random() * 700, size: 3 + Math.random() * 4 });
+      this.puff('dust', x + (Math.random() - 0.5) * 16, y + (Math.random() - 0.5) * 6, { vx: (Math.random() - 0.5) * 0.02, vy: -0.008 - Math.random() * 0.01, life: 900 + Math.random() * 700, r0: 3, r1: 8 + Math.random() * 5, a: 0.5 });
+    }
+  }
+
+  // stof onder een voet of een hoef
+  step(x, y, k = 1) {
+    this.puff('dust', x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 2, { vx: (Math.random() - 0.5) * 0.012, vy: -0.004 - Math.random() * 0.006, life: 500 + Math.random() * 400, r0: 1.6 * k, r1: (5 + Math.random() * 3) * k, a: 0.42 });
+  }
+
+  // een wolkje van een soort (smoke, dark, dust, gun, fire): groeit van r0 naar r1 en vervaagt
+  puff(spr, x, y, o = {}) { this.add({ kind: 'puff', spr, x, y, v: Math.floor(Math.random() * 4), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.0012, r0: 3, r1: 12, a: 0.6, drag: 0.0016, ...o }); }
+
+  // brokstukken die opspatten, vallen en even blijven liggen (gy = de grond)
+  chips(x, y, n, colors, pow = 1, gy = y) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2; const v = (0.02 + Math.random() * 0.07) * pow;
+      this.add({ kind: 'chip', x: x + (Math.random() - 0.5) * 6, y, gy: gy + Math.sin(a) * v * 160, vx: Math.cos(a) * v, vy: -(0.06 + Math.random() * 0.12) * pow, g: 0.00042, life: 1500 + Math.random() * 1300, size: 1 + Math.random() * 2.2 * pow, color: colors[i % colors.length], rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.02 });
     }
   }
 
@@ -310,6 +364,8 @@ export class Particles {
     for (const p of this.list) {
       p.age += dt;
       p.vy += p.g * dt;
+      if (p.drag) { const q = Math.max(0, 1 - p.drag * dt); p.vx *= q; p.vy *= q; }
+      if (p.gy != null && p.y >= p.gy && p.vy > 0) { p.y = p.gy; p.vy = p.vy > 0.05 ? -p.vy * 0.3 : 0; p.vx *= 0.45; p.vr *= 0.4; if (!p.vy) { p.g = 0; p.vx = 0; p.vr = 0; } }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += p.vr * dt;
@@ -321,9 +377,20 @@ export class Particles {
     for (const p of this.list) {
       const t = p.age / p.life;
       const a = 1 - t;
-      if (p.kind === 'dust') {
-        ctx.fillStyle = `rgba(190,165,120,${0.45 * a})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 + t * 1.5), 0, Math.PI * 2); ctx.fill();
+      if (p.wait > p.age) continue;
+      if (p.kind === 'puff') {
+        const q = 1 - (1 - t) * (1 - t);
+        puff(ctx, p.spr, p.x, p.y, p.r0 + (p.r1 - p.r0) * q, p.a * Math.min(1, a * 1.5) * Math.min(1, t * 12 + 0.3), p.v, p.rot);
+      } else if (p.kind === 'chip') {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, a * 3);
+        ctx.fillStyle = p.color; ctx.beginPath(); ctx.moveTo(-p.size, 0); ctx.lineTo(-p.size * 0.2, -p.size * 0.8); ctx.lineTo(p.size, -p.size * 0.1); ctx.lineTo(p.size * 0.3, p.size * 0.7); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.moveTo(p.size, -p.size * 0.1); ctx.lineTo(p.size * 0.3, p.size * 0.7); ctx.lineTo(-p.size, 0); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'flash') {
+        drawGlow(ctx, p.x, p.y, p.size * (0.7 + t * 0.6), p.color, a * a);
+      } else if (p.kind === 'streak') { // vonk met een spoor in zijn richting
+        ctx.strokeStyle = p.color; ctx.globalAlpha = a; ctx.lineWidth = p.size; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 34, p.y - p.vy * 34); ctx.stroke(); ctx.globalAlpha = 1;
       } else if (p.kind === 'spark') {
         if (p.glow) drawGlow(ctx, p.x, p.y, 6, 'rgba(255,220,150,1)', a * 0.6);
         ctx.fillStyle = p.color; ctx.globalAlpha = a;
@@ -398,22 +465,30 @@ export class Birds {
 const cloudSprites = [];
 // bewaarde tekeningen leeg (zie canvasloss.js): kleurverloop, gloed en wolken opnieuw maken
 onLost(() => { gradeCv = null; glowCache.clear(); cloudSprites.length = 0; });
+// Een stapelwolk: bollen met een grillige rand, belicht van linksboven, met een koele, vlakke onderkant. dark = de schaduw.
 function makeCloud(seed, dark) {
-  const cv = document.createElement('canvas');
-  cv.width = 400; cv.height = 220;
-  const g = cv.getContext('2d');
+  const W = 200; const H = 110; const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); const img = g.createImageData(W, H); const d = img.data;
   let s = seed;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const blobs = 9 + Math.floor(rnd() * 5);
-  for (let i = 0; i < blobs; i++) {
-    const r = 24 + rnd() * 30;
-    const x = 115 + rnd() * 170; const y = 110 + (rnd() - 0.5) * 34;
-    const grad = g.createRadialGradient(x, y - r * 0.2, r * 0.1, x, y, r);
-    if (dark) { grad.addColorStop(0, 'rgba(0,0,0,0.5)'); grad.addColorStop(1, 'rgba(0,0,0,0)'); }
-    else { grad.addColorStop(0, 'rgba(255,255,255,0.95)'); grad.addColorStop(0.6, 'rgba(245,248,255,0.7)'); grad.addColorStop(1, 'rgba(230,236,248,0)'); }
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  const blobs = []; const n = 9 + Math.floor(rnd() * 4);
+  for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; const m = Math.sin(u * Math.PI); blobs.push([34 + u * 132 + (rnd() - 0.5) * 12, 66 - m * 20 * rnd(), 11 + m * 17 + rnd() * 6]); }
+  const F = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const wx = (fbm(x / 15, y / 15, seed, 4) - 0.5) * 20; const wy = (fbm(x / 15 + 40, y / 15, seed + 1, 4) - 0.5) * 16;
+    let f = 0;
+    for (const [bx, by, r] of blobs) { const dx = x + wx - bx; const dy = (y + wy - by) * (y > by ? 1.7 : 1); const q = 1 - (dx * dx + dy * dy) / (r * r); if (q > 0) f += q; }
+    F[y * W + x] = f;
   }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; const f = F[i]; if (f <= 0) continue;
+    const a = Math.min(1, f * 1.5); const o = i * 4;
+    if (dark) { d[o + 3] = a * 150; continue; }
+    const lx = (F[Math.min(W * H - 1, i + 3)] || 0) - F[Math.max(0, i - 3)]; const ly = (F[Math.min(W * H - 1, i + 3 * W)] || 0) - F[Math.max(0, i - 3 * W)];
+    const l = Math.max(0, Math.min(1, 0.62 + lx * 0.4 + ly * 0.5 - (y - 52) * 0.009));
+    d[o] = 176 + 79 * l; d[o + 1] = 190 + 63 * l; d[o + 2] = 212 + 36 * l; d[o + 3] = a * a * (3 - 2 * a) * 245;
+  }
+  g.putImageData(img, 0, 0);
   return cv;
 }
 function clouds() {

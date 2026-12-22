@@ -367,24 +367,17 @@ export function rock(g, x, y, r, h, moss = true) {
 const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 export function shrub(g, x, y, s, light, dark, h) {
   const L = hexRGB(light); const D = hexRGB(dark);
-  g.fillStyle = 'rgba(16,30,8,0.3)';
-  g.beginPath(); g.ellipse(x + 1.6 * s, y + 0.4 * s, 6.2 * s, 2.1 * s, 0, 0, TAU); g.fill();
-  const blobs = [];
-  for (let k = 0; k < 13; k++) {
-    const a = fr(h * 9.13 + k * 0.381) * TAU; const rr = Math.sqrt(fr(h * 4.71 + k * 0.733)) * 3.6 * s;
-    const px = x + Math.cos(a) * rr; const py = y - 3.2 * s + Math.sin(a) * rr * 0.6 - (1 - rr / (3.6 * s)) * 1.6 * s;
-    blobs.push([px, py, (1.5 + fr(h * 2.3 + k * 0.57) * 0.9) * s]);
-  }
-  blobs.sort((a, b) => a[1] - b[1]);
-  for (const [px, py, r] of blobs) {
-    const t = Math.max(0, Math.min(1, 0.55 - (px - x) / (9 * s) - (py - (y - 3.2 * s)) / (5 * s)));
-    const c = [D[0] + (L[0] - D[0]) * t, D[1] + (L[1] - D[1]) * t, D[2] + (L[2] - D[2]) * t];
-    g.fillStyle = `rgb(${D[0] * 0.7 | 0},${D[1] * 0.7 | 0},${D[2] * 0.7 | 0})`;
-    g.beginPath(); g.ellipse(px + 0.3 * s, py + 0.35 * s, r, r * 0.82, 0, 0, TAU); g.fill();
-    g.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
-    g.beginPath(); g.ellipse(px, py, r, r * 0.82, 0, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(235,255,190,0.22)';
-    g.beginPath(); g.ellipse(px - r * 0.3, py - r * 0.3, r * 0.42, r * 0.3, 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(16,30,8,0.28)';
+  g.beginPath(); g.ellipse(x + 1.6 * s, y + 0.4 * s, 6 * s, 2 * s, 0, 0, TAU); g.fill();
+  // donkere kern met kleine blaadjes erop: onderaan donker, bovenaan en naar de zon licht
+  g.fillStyle = `rgb(${D[0] * 0.72 | 0},${D[1] * 0.72 | 0},${D[2] * 0.72 | 0})`;
+  g.beginPath(); g.ellipse(x, y - 2.5 * s, 4.4 * s, 2.7 * s, 0, 0, TAU); g.fill();
+  for (let k = 0; k < 34; k++) {
+    const a = fr(h * 9.13 + k * 0.381) * TAU; const q = Math.sqrt(fr(h * 4.71 + k * 0.733)) * (0.75 + 0.3 * fr(k * 0.91 + h));
+    const px = x + Math.cos(a) * q * 4.9 * s; const py = y - 3 * s + Math.sin(a) * q * 3.1 * s;
+    const t = Math.max(0, Math.min(1, 0.5 - (px - x) / (12 * s) - (py - (y - 3 * s)) / (6 * s) + (fr(k * 0.57 + h * 3) - 0.5) * 0.5));
+    g.fillStyle = `rgb(${D[0] + (L[0] - D[0]) * t | 0},${D[1] + (L[1] - D[1]) * t | 0},${D[2] + (L[2] - D[2]) * t | 0})`;
+    g.beginPath(); g.ellipse(px, py, (0.95 + fr(h + k * 0.3) * 0.5) * s, (0.5 + fr(h * 2 + k * 0.7) * 0.25) * s, a, 0, TAU); g.fill();
   }
 }
 
