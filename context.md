@@ -2122,6 +2122,19 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Keuze van Claude: kaartjes in menu's en de volkskeuze tonen nu het 3D-gebouw (anders klopte de tekening niet meer met de stad).
     - Rendertijd van alle gebouwen van een volk (eenmalig, op de achtergrond): China ±45% en Turken ±20% meer dan voordien, de andere gelijk.
       Nieuwsartikel nr. 75, tests in `tests/civlook.test.js`.
+160. **Automatische slag: soort tegen soort** (gevraagd 22/12: "Ik wil vooral zeker weten dat er op een correcte manier wordt bepaald wie wint door juist
+    rekening te houden met wie sterk is tegen wie en met hoeveel ze zijn etc. Ook bij gemengde legers moet alles juist doorwegen. Ga dit na").
+    - Nagekeken: 60.000 willekeurige slagen op logica, ±1.270 bijna gelijke gemengde slagen tegenover de live slag (computer tegen computer, open veld), en
+      het kantelpunt per paar soorten. Goed: zuivere legers, aantallen, smidse, onderzoek, versterking = eigen leger, twee keer zo groot = zelfde winnaar.
+    - Fout: verdediging en bonussen werden gemiddeld over het hele leger. (1) Extra aanvallers konden een leger zwakker maken (100 ridders wonnen van 580
+      boogschutters, met 20 speerdragers erbij verloren ze). (2) Een bonus telde ook tegen torens, muur en dorpelingen: 20 strijdwagens verloren van een lege
+      stad met torens, maar wonnen met één boogschutter thuis. (3) Verkenners en belegeringstuig telden mee als 'soort': 40 verkenners erbij en 60 kamelen
+      wonnen. Nu per soort aanvaller (zie CLAUDE.md); zuiver tegen zuiver in open veld = exact dezelfde uitslag, gemengd ±1% andere winnaar, mediaan < 1% verschil.
+    - Vergeleken met live (open veld): is de overmacht ≥ 1,7×, dan 93% dezelfde winnaar; bij 1,4-1,7× 81%. Bijna gelijke slagen: live is iets beter voor de verdediger.
+    - **Niet aangepast (balans, voorgelegd aan de gebruiker)**: speerdragers die zélf aanvallen, hebben automatisch geen voordeel tegen ruiters (12 aanval), live
+      wel (×3 schade, `counter`). Kantelpunt tegen 60 ridders: automatisch ±250 speerdragers, live ±97. Verdedigend klopt het wel (38 ridders per 60 speerdragers in beide).
+      Omgekeerd zijn aanvallende boogschutters automatisch sterker tegen ruiters dan live (±50 tegenover ±140 per 60 ruiters).
+    - Hulp (Gevechten) legt het uit, nieuwsartikel nr. 76, tests in `tests/autobattle.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

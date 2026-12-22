@@ -21,7 +21,7 @@ import {
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/territory.js';
-import { attackPower, carryCapacity, slowestSpeed, interceptPlan, unitDefense, canCatch, catchers, resolveBattle, countUnits } from '../shared/battle.js';
+import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits } from '../shared/battle.js';
 import { icon } from './icons.js';
 
 export { icon };
@@ -2237,9 +2237,9 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
       <span>${icon('flag')} Op <b>${far.toFixed(1)}</b> tegels van je stad</span>`;
     if (m.kind === 'scout') html += `<span>${icon('magnifier')} Vangt tot <b>${fmt(catchers(units))}</b> verkenners</span>`;
     else {
-      const pw = attackPower(units, bLevel(live, 'smithy'), null, live.tech || null);
+      const pw = attackPower(units, bLevel(live, 'smithy'), live.tech || null);
       html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
-      <span>${icon('shield')} Verdediging <b>${fmt(unitDefense(units, { inf: 1 / 3, cav: 1 / 3, rng: 1 / 3 }))}</b></span>`;
+      <span>${icon('shield')} Verdediging <b>${fmt(averageDefense(units))}</b></span>`;
     }
     if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: ${m.kind === 'scout' ? 'de verkenners staan' : 'het leger staat'} al bijna aan je poort.</span>`;
     return html;
@@ -3007,6 +3007,9 @@ export function helpHtml(w, peaceEnd) {
     Heeft de verdediger geen leger, dan moet je tot op het plein voor het stadscentrum geraken. Het plein ${FB.capMs / 1000} seconden houden wint ook.</li></ul>
     <h3>Gevechten</h3>
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
+    <p>In een <b>automatische</b> slag weegt het spel soort tegen soort. Elke aanvaller telt met zijn aanval, elke verdediger met zijn verdediging tegen net dat soort vijand:
+    200 speerdragers zijn ${fmt(200 * UNITS.spear.def.cav)} waard tegen ridders, maar ${fmt(200 * UNITS.spear.def.inf)} tegen zwaardvechters. In een gemengd leger levert elke soort haar deel.
+    Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Er is geen toeval.</p>
     <h3>Open veldslag</h3>
     <p>Komt er een aanval op je stad af, tik dan het leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval) en stuur
     troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of
