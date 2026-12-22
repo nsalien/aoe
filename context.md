@@ -135,7 +135,7 @@ ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kast
 - Babyloniërs: leeuwenwacht, stenenwerper · Perzen: oorlogsolifant (250), onsterfelijke
 - Chinezen: Chu Ko Nu (salvo), vuurlansier · Turken: janitsaar (kogels door pantser), grote bombarde (140, belegering)
 - Vikingen: berserker (geneest), huiskarel (schild tegen pijlen)
-Wild: everzwijn (75), barbaar (32).
+Wild: het dier van je volk (75), barbaar (32). **Rivalen** (22/12): elk volk +6% tegen één ander, en één ander +6% tegen dat volk.
 
 **Volkeren**: 8 volkeren met elk een eigen bouwstijl (Egypte, Griekenland, Yamato, Babylon, Perzië, en sinds 13/12 China,
 Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast willekeurig volk uit de eerste vijf (`LEGACY_CIVS`).
@@ -143,7 +143,7 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
 
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
-  extra bouwgrond + hout; wilde bronnen ontginnen; everzwijnen jagen.
+  extra bouwgrond + hout; wilde bronnen ontginnen; wilde dieren jagen en slachten (elk volk een eigen dier, §7 punt 148).
 - **Wilde bronnen** (9 per gebied, vast uit de seed, eenmalig: leeg = weg): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
   zo snel als in de stad (zelfde tijdperk-, molen- en gildehuisbonus; `gatherPerHour`). Zie §7 punt 104.
   Voorraad altijd zichtbaar: label boven elke ontdekte bron en een lijst in 'Op pad in je gebied' (§7 punt 105).
@@ -296,6 +296,8 @@ daarna 24 uur na de relikwie zoals elke wereld (tot 18/12: 3 per week); een reli
 aan): enkel je eigen clan ziet waar haar relikwieën liggen en reizen; andere clans ontdekken een relikwie door een stad aan te vallen of te
 verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming;
 bij een diefstal noemt de heraut enkel de clan van de dief.
+**Seizoen 4** (gevraagd 22/12, zie §7 punt 148): 4 tegen 4 met twee vaste clans op een cirkel, wachttorens als vinkje (standaard uit), en een
+relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste clan met 4 punten wint.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
 + 20% van de punten van je vazallen + gevechtspunten.
@@ -1998,6 +2000,24 @@ bij een diefstal noemt de heraut enkel de clan van de dief.
       Geen nieuwsartikel (het eindscherm verschijnt bij iedereen vanzelf). Test in `tests/stats.test.js`; nagekeken op pc en gsm.
     - Let op: als het spel gedaan is, stopt de cron-worker vóór de meldingen, dus de heraut gaat (net als bij een winnaar) niet
       als melding naar de gsm.
+
+148. **Seizoen 4** (gevraagd 22/12: "4v4, 2 clans, at random toegewezen, niet wisselen of verraad; cirkelachtig, elk team in dezelfde helft;
+    wachttorens als optie in admin; elite nakijken, volkeren in evenwicht met historische rivalen; relikwie 24 u aan een stuk = vast punt,
+    eerste tot 4; een eigen dier per volk dat je doodt en slacht; dorpelingen altijd gunstiger dan de markt"). Techniek: zie CLAUDE.md.
+    - Clans, cirkel, torens en punten gelden enkel voor een wereld die na deze update via `/admin.html` start. Elite, rivalen, dieren en markt
+      gelden overal.
+    - Keuzes van Claude: vol = 8 spelers, daarna weigeren; geen bots bij vaste clans; de heuvelstad ligt om beurten in de helft van elke
+      clan; een relikwie vraagt nog altijd een monument (ontvangen én stelen); zelf verplaatsen kan niet meer (dat zou de klok omzeilen); een aanval
+      die vóór het 24e uur aankomt, gaat voor op het punt.
+    - Elite: gemeten met gelijke waarde aan grondstoffen, automatisch en live; volk tegen volk gemiddeld binnen ±5%, uitschieters ≤ 12%.
+      Rivalen (6%): Grieken > Perzen > Babylon > Egypte > Turken > China > Yamato > Vikingen > Grieken (`RIVALS`).
+    - Dieren: nijlpaard, steenbok, sikahert, oeros, Perzische luipaard, tijger, bruine beer, eland. Zelfde kracht voor iedereen. Buit 250 voedsel
+      (was 200), pas na het slachten.
+    - Markt: vroeger 100 voedsel → 88 goud terwijl een visser 24 voedsel haalt tegen 11 goud in de mijn. Nu in arbeid gerekend; de tabel in
+      het marktpaneel toont wat je voor 100 krijgt.
+    - Valkuil: `buildBarHtml` gebruikte `app` zonder het te krijgen; alle tests slaagden maar het spel startte niet. Bekijk een wijziging aan de UI
+      altijd in de echte browser (en `eslint` met `no-undef` over `public` en `functions` vindt zoiets in 2 s).
+    - Nieuwsartikel nr. 65. Nagekeken op pc, gsm rechtop en liggend, met een lokale wereld van 8 spelers.
 
 ## 8. Bekende beperkingen en ideeën
 

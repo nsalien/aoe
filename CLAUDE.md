@@ -173,7 +173,7 @@ Daarom:
   `military` van de bots, `lordClan` in het stadspaneel). Ranglijst: `vassalShare` (20% van de punten).
 - `public/shared/sim.js` — simulatie van één stad + acties (bouwen, trainen, vondsten oogsten, …). Vondsten verschijnen
   deterministisch in `advance()` (zelfde uitkomst in browser en server). `battle.js` — gevechten. `worldgen.js` — kaart uit seed.
-- `public/shared/territory.js` — het eigen gebied rond een stad (bomen, meren, bronnen, everzwijnen, barbarenkamp), puur uit
+- `public/shared/territory.js` — het eigen gebied rond een stad (bomen, meren, bronnen, wilde dieren, barbarenkamp), puur uit
   de seed (= stad-id) en dus nooit opgeslagen. In `towns.state.terr` staat enkel wat veranderde: verkende tegels (bitset `ex`),
   gekapte tegels (`cl`), voorraad van bronnen, kamp en logboek. Groepen in het veld (`state.field`) bewegen in echte tijd:
   hun positie volgt uit begin/eind en tijd (`groupPos`), aankomsten verwerkt `advance()`. Roep altijd `ensureTerritory()`
@@ -464,6 +464,24 @@ Daarom:
   clan die stad opnieuw aanvalt/verkent (bewust: verouderde kennis). Herauten zonder naam of bestemming ('Een relikwie wordt verplaatst.';
   bij een diefstal enkel de clan van de dief, `participants` geeft `tname`), geen heraut bij vertrek of aankomst. Bots kennen enkel wat hun clan ontdekte. Browser: '?' bij de
   glinstering (`drawRelicGlow`, `relicSeen`), `relicNoteHtml` in het stadspaneel. Ranglijst: aantallen per clan blijven zichtbaar.
+  **Seizoen 4** (`HILL.season4`, `SEASON_V` = 4, migratie `0032`): `seasonRules(world)` geeft ook `clans` (2 = vaste clans, `opts.clans`),
+  `towers` (`opts.towers === false` = geen wachttorens) en `relicScoreMs`. Vinkjes in `/admin.html` (`fixedClans`, `towers`, `hiddenRelics`; niets
+  meegegeven aan `/admin/reset` = clans naar keuze en mét torens). *Vaste clans*: `fixedClanSpot` (routes.js) kiest de kleinste van twee clans
+  (gelijk = toeval), plek `clanSeats` op een cirkel met elke clan in haar helft (`clanSide`, worldgen.js); vol = weigeren; geen bots;
+  `noSwitch` (clan.js) en `/march` weigeren wisselen, uitnodigen, buitenzetten en verraad. *Zonder torens*: vraag altijd
+  `buildingOn(rules, type)` / `techOn(rules, tech)`; `hills.towers` voor de heuvelstad. *Punten*: `scoreRelics` (hill.js) maakt van een
+  relikwie die `relicScoreMs` (24 u) onafgebroken bij een clan lag een rij in `relic_points` en wist ze; diefstal = nieuwe `stored_at`; een
+  aanval die op tijd aankwam, gaat voor. `checkWinner` telt dan punten; relikwieën verplaatsen kan niet. De heuvelstad ligt om beurten
+  in de helft van elke clan (`halfFor`). Tests: `tests/season4.test.js`.
+- **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
+  `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).
+  Balans van de elite en de volkeren: `tests/elite.test.js` (pas cijfers nooit aan zonder die test).
+- **Wild per volk** (`BEASTS`/`beastOf(civ)` in `rules.js`, modellen `beastmodels.js`, figuursoort `a`, materiaal `pelt`; sleutel blijft 'boar').
+  Soldaten doden het (`finishFight` → `terr.prey[id] = 1`, geen buit), daarna slacht een groep het: bevel `{ type: 'prey', id }` → werk `cut`
+  (`WILD.boar.cutMs` echte tijd) → `cutDone` geeft de buit. `preyLies(s, id, t)` = ligt er nog. Browser: `drawPrey`, `preyHtml`, acties
+  `preyCut`/`preyShow`. Tekenen: `FIG.beast(ctx, x, y, { look, dead, … })`, met een 2D-terugval (`BEAST2D`).
+- **Markt**: gebruik `tradeRate(s, give, get)` (niet `marketRate`): handelaars geven `marketRate` × wat een dorpeling er zelf in dezelfde tijd van
+  maakt (`villagerYield`, met molen, gildehuis en vissers), dus zelf verzamelen wint altijd (`tests/market.test.js`).
 - Roverskampen (wereldkaart, tabel `camps`): `state` = `{ born, hurt?, extra? }` (of `{ dead }` heel even bij het verslaan). Troepen,
   buit en verdediging volgen uit de tijd (`campNow` in `rules.js`, groei per `CAMP`). Verslagen = de hele schat mee, het kamp weg en
   meteen elders een nieuw (`spawnCamp` in `game.js`, plek uit `campSpot` in `worldgen.js`; eerst invoegen, dan het oude wissen zodat
@@ -590,7 +608,7 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 20) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 22) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. Ramen ('s nachts): `s.win` met het materiaal 'win' is ook een lichtpunt met zijn vorm
   (`[x, y, z, as, halve breedte, halve hoogte]`); `render` geeft per raam `[x, y, ux, vh, zicht]`, waarbij zicht = welk deel de kijker
   echt ziet (stralen naar 5 punten op het raam). `sprite3d.js` laat onzichtbare ramen weg; `FX.drawWindowLights` tekent warm licht
@@ -655,7 +673,7 @@ Daarom:
   spullen uit `towndress.js` (lantaarn, put, struik, bloemen, fruitboom, tonnen, kisten, hooi, kar, bank, houtstapel,
   vogelverschrikker, hekjes), rotsen (`A.rock`, `A.bush`, `A.broadleaf` proberen eerst 3D), goudaders, stronken, brandhout,
   bessenstruiken, alle 16 boomsoorten (`tree`, zelfde nummers als `nature.js`; zonder slagschaduw, die zit in de grondlaag)
-  en het barbarenkamp (`campback` + `campfront`, de barbaren ertussen). Schaap en everzwijn zijn 3D-figuren (`figmodels.js`,
+  en het barbarenkamp (`campback` + `campfront`, de barbaren ertussen). Schaap en wild zijn 3D-figuren (`figmodels.js`, `beastmodels.js`,
   soort `s` en `b`). Nieuwe aankleding: eerst een model in `propmodels.js`, de getekende versie blijft als terugval.
   Steengroeve en goudmijn gebruiken `rockShape` (gefacetteerde rotsen).
   Figuren in meerdere resoluties: `getFig(..., need)` (need = schermpixels per wereldpixel, `needOf` in `figures.js`) vraagt
