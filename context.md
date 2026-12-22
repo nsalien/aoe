@@ -2068,6 +2068,22 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       kan het pas in de Kroon verbeteren.
     - Gevolg: de eerste heuvelstad wacht op het eerste monument, dus die komt later (Kroon na ±11 dagen in plaats van Gilden na ±6,5 bij snelheid 1).
     - Bots gaan nu eerst naar de Kroon (dag ±11,3, vroeger ±12,5) en bouwen daar hun monument. Nieuwsartikel nr. 70.
+155. **Alle troepen en dorpelingen opnieuw gemaakt** (gevraagd 22/12 met een screenshot van een ruiter: "Ga nog eens over alle troepen en dorpelingen.
+    Dit mag nu een stuk gedetailleerder. Als je bv kijkt naar paarden, trekt dat nog op niet veel. Poten staan raar. Over het algemeen mogen de
+    troepen uiterlijk veel gedetailleerder en realistischer. Doe ze allemaal beter."). Onderweg gezegd over tussenbeelden: "Boog niet goed vast en waar
+    zijn de benen van de ruiter" (de menner op de olifant) en "Hoofd is creepy en hij lijkt zijn schild niet echt vast te hebben met iets" (peltast).
+    - Oorzaak van het houten uitzicht: losse bollen en kegels die in elkaar staken. Nu vloeiende vormen (`Scene.skin`, zie CLAUDE.md › Lichaamsbouw = huid).
+    - Paarden (`steed.js`): echte gewrichten, spieren, hoofd met oogkassen en neusgaten, manen in lokken, staart, hoofdstel, zadel met stijgbeugels, vier
+      vachten (bruin met zwarte benen, vos met bles en sokken, zwart, schimmel). Ridders: kleed met plooien, zoom en ruitjes; met plaatharnas ook een
+      hoofdplaat, halsplaten en borstplaat.
+    - Mensen: hoofd met kaak, neus, oren en oogkassen (geen fel oogwit: dat was 'creepy'), handen met duim, mouwen die uit de schouder groeien, plooirokken
+      over de dijen, wapenrok, gewatteerde kiel/maliën/harnas per niveau van de smidse, mantels, laarzen, windsels. Dorpelingen: vest, halsdoek, leren schort of
+      opgerolde mouwen (per `skin`), en echte stammen, stenen en gereedschap. Elk volk en elke elite kreeg zijn helm, kledij en pantser opnieuw.
+    - Olifant, kameel, schaap, ramskop, huiden op de ram en het bronzen kanon ook opnieuw. Het wild (`beastmodels.js`) is niet veranderd.
+    - Renderer eerst sneller gemaakt met exact hetzelfde beeld (dozen in één tabel, fijnere rasters voor figuren, per schermvak de delen van een huid): nieuwe
+      figuren zijn even snel of sneller dan de oude, ram en strijdwagen ±2x sneller, gebouwen met mensen erbij tot 1,8x sneller.
+    - Donkere rand rond figuren dunner (`outlined`, 0,3 x de schaal). Kaartjes in menu's zijn nog de getekende versie.
+    - `VERSION` 26, nieuwsartikel nr. 71, tests in `tests/skin.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
