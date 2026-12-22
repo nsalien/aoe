@@ -169,8 +169,9 @@ function nextThumb3d() {
 // het 3D-beeld passend op het kaartje: het grondvlak in het midden, de slagschaduw mag eraf vallen
 function draw3d(s, type) {
   const n = BUILDINGS[type].size || 1; const cv = document.createElement('canvas'); cv.width = 160; cv.height = 140;
-  const below = n * 16 + 5; const k = Math.min(156 / (n * 64 + 8), 136 / (s.ay + below), 2.1); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  const below = n * 16 + 5; const k = Math.min(146 / (n * 64 + 8), 136 / (s.ay + below), 2.1); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
   g.drawImage(s.cv, 80 - s.ax * k, 70 + ((s.ay + below) * k) / 2 - below * k - s.ay * k, s.w * k, s.h * k);
+  const f = g.createLinearGradient(138, 0, 160, 0); f.addColorStop(0, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = f; g.fillRect(0, 0, 160, 140); // de schaduw loopt zacht uit aan de rand
   return cv;
 }
 // een kaartje vervangen, ook waar het nu op het scherm staat
