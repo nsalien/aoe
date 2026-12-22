@@ -13,6 +13,47 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 70,
+    at: '2026-12-22T14:45:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Zie meteen wie wie aanvalt, en hoor het als iemand zich terugtrekt',
+    intro: 'Op de wereldkaart krijgt elke aanvaller een <b>eigen kleur en een eigen lijn</b>, ook als er veel legers over dezelfde weg trekken. Blaast iemand de aftocht, '
+      + 'dan krijg je een <b>melding</b>. En de kathedraal en het monument wisselden van tijdperk.',
+    body: [
+      {
+        h: 'Lijnen op de wereldkaart', icon: 'map',
+        ul: [
+          'Legers op dezelfde weg hebben hun lijnen nu <b>naast elkaar</b>, met pijltjes in de richting waarin ze trekken.',
+          'Elke speler heeft een eigen kleur. <b>Vijanden</b> zijn warm (rood, oranje, roze, paars), <b>clanleden</b> koel (blauw, groen) en jijzelf bent <b>goud</b>.',
+          'Bij elk leger staat een bordje: <b>wie naar wie</b> trekt, en over hoelang het aankomt. Meer golven van dezelfde speler staan er samen op (×2).',
+          'Tik op een stad, een leger of een lijn: de andere lijnen vervagen. In de lijst <b>Onderweg</b> zie je dezelfde kleur als bolletje, en een tik toont het leger op de kaart.',
+        ],
+      },
+      {
+        h: 'Iemand trekt zich terug', icon: 'shield',
+        ul: [
+          'Roept een speler zijn aanval onderweg terug, dan krijg je een melding in het spel, een rapport en (als je ze aan hebt) een melding op je gsm.',
+          'Ook je clanleden horen het: versterking sturen hoeft dan niet meer.',
+          'Vlucht hij uit een slag die iemand zelf bestuurt, dan staat dat ook in het rapport en op het eindscherm.',
+          'Welke troepen het waren, blijft geheim.',
+        ],
+      },
+      {
+        h: 'Kathedraal en monument wisselen', icon: 'crown',
+        ul: [
+          'De <b>kathedraal</b> kan je nu al in het <b>Tijdperk van de Gilden</b> bouwen, en daar train je dan ook je <b>priesters</b>.',
+          'Het <b>monument</b> kan pas in het <b>Tijdperk van de Kroon</b>. Heb je er al een, dan blijft het gewoon staan.',
+          'Wacht jouw wereld nog op het eerste monument, dan komt de eerste <b>heuvelstad</b> dus ook pas als iemand in de Kroontijd er een bouwt.',
+        ],
+      },
+      {
+        h: 'Ramen in het donker', icon: 'home',
+        p: 'Verlichte ramen schijnen \'s nachts niet meer door het gebouw of de muur die ervoor staat. Hetzelfde geldt voor straatlantaarns en het vuur van de smidse.',
+      },
+    ],
+  },
+  {
     id: 69,
     at: '2026-12-22T13:45:00+01:00',
     tag: 'Grafisch',
