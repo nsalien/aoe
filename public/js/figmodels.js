@@ -1427,7 +1427,7 @@ export function sheep(s, L, mode, f) {
 }
 
 // dezelfde scène, verschoven (om een figuur op een olifant te zetten)
-const at = (s, dx, dy, dz) => {
+export const at = (s, dx, dy, dz) => {
   const P = (a) => [a[0] + dx, a[1] + dy, a[2] + dz];
   return {
     get prims() { return s.prims; }, pt: (a) => s.pt(P(a)),

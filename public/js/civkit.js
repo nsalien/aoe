@@ -11,7 +11,8 @@
 //
 // Snelheid: de renderer test elke vorm per straal. Hou het aantal vormen laag (een huis ±15-60, een kasteel of
 // wonder ±150-250) en teken fijn werk (latten, tegels, voegen) met een materiaal in plaats van met veel blokjes.
-import { rgb } from './render3d.js';
+import { rgb, poseRange, rotZ } from './render3d.js';
+import { person, at } from './figmodels.js';
 import { plants } from './propmodels.js';
 
 // bladgroen iets minder fel dan het gekozen kleurtje: natuurlijker naast het gras en de bomen
@@ -178,4 +179,24 @@ export function pane(s, f, c, a0, a1, z0, z1, m, d = 0.012) {
     s.lights.push([q[0], q[1], q[2], X ? 1 : 0, ((a1 - a0) / 2) * (s.kk || 1), ((z1 - z0) / 2) * (s.kzz || 1)]);
   }
   return p;
+}
+
+// ---------- beelden ----------
+// Een beeld uit de gewone figuren: person() op k keer ware grootte, op hoogte z, gedraaid over yaw (0 = naar +x), alles in één materiaal
+// (m) of volgens het onderdeel (m = functie van het oude materiaal). extra(s) = nog iets in dezelfde ruimte (kleed, voorwerp).
+export function figureStatue(s, x, y, z, k, L, m, o = {}) {
+  const i0 = s.prims.length; const f = K.figXf(s, x, y, k); const q = at(f, 0, 0, (z * (s.kzz || 1)) / k);
+  person(q, L, o.mode || 'idle', o.f || 0); if (o.extra) o.extra(q);
+  const P = s.prims; for (let i = i0; i < P.length; i++) { const p = P[i]; p.mat = typeof m === 'function' ? m(p.mat) : m; if (p.t === 9) { p.tint = false; p.mm = null; } }
+  if (o.yaw) { const c = s.pt([x, y, 0]); poseRange(P, i0, P.length, rotZ(o.yaw), c); }
+}
+// Lamassu: een gevleugelde stier met het hoofd van een koning. f = kijkrichting: 'y' (naar +y) of 'x'; k = grootte (1 = ±0,5 hoog)
+export function lamassu(s, x, y, k, m, f = 'y', gm = null) {
+  const g = gm || m; const Q = (a, b, z) => (f === 'y' ? [x + b * k, y + a * k, z * k] : [x + a * k, y + b * k, z * k]); // a = vooruit, b = opzij
+  const b0 = Q(-0.2, -0.09, 0); const b1 = Q(0.2, 0.09, 0); s.box(Math.min(b0[0], b1[0]), Math.min(b0[1], b1[1]), 0, Math.max(b0[0], b1[0]), Math.max(b0[1], b1[1]), 0.035 * k, m);
+  s.rcone(Q(-0.12, 0, 0.21), Q(0.09, 0, 0.225), 0.068 * k, 0.074 * k, m); s.rcone(Q(0.09, 0, 0.23), Q(0.125, 0, 0.33), 0.066 * k, 0.045 * k, m);
+  for (const b of [-0.042, 0.042]) for (const a of [-0.15, -0.09, 0.1, 0.15]) { s.rcone(Q(a, b, 0.17), Q(a + 0.004, b, 0.05), 0.03 * k, 0.018 * k, m); s.rcone(Q(a + 0.004, b, 0.05), Q(a + 0.012, b, 0.045), 0.022 * k, 0.018 * k, m); }
+  s.ell(...Q(0.15, 0, 0.385), 0.042 * k, 0.042 * k, 0.05 * k, m); const h0 = Q(0.165, -0.032, 0); const h1 = Q(0.2, 0.032, 0); s.box(Math.min(h0[0], h1[0]), Math.min(h0[1], h1[1]), 0.27 * k, Math.max(h0[0], h1[0]), Math.max(h0[1], h1[1]), 0.365 * k, m); // baard
+  const c = Q(0.14, 0, 0); s.cyl(c[0], c[1], 0.044 * k, 0.41 * k, 0.49 * k, g); s.cyl(c[0], c[1], 0.049 * k, 0.41 * k, 0.425 * k, g); s.cyl(c[0], c[1], 0.049 * k, 0.475 * k, 0.49 * k, g); s.cap(Q(-0.17, 0, 0.24), Q(-0.2, 0, 0.08), 0.013 * k, m);
+  for (const b of [-1, 1]) for (let i = 0; i < 6; i++) s.rcone(Q(0.07 - i * 0.008, b * 0.072, 0.235 + i * 0.014), Q(-0.12 - i * 0.012, b * 0.08, 0.27 + i * 0.045), 0.018 * k, 0.012 * k, g);
 }
