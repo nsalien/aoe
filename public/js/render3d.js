@@ -930,6 +930,8 @@ const MAT = {
     if ((ax === 0) !== (n[ax] < 0)) dx = -dx; // het embleem niet gespiegeld, van welke kant je ook kijkt
     const d = Math.hypot(dx, dz); const th = Math.atan2(dz, dx);
     let col = m.c || [0.7, 0.2, 0.15]; let kind = m.face === 'metal' ? 3 : 2;
+    if (m.pie && Math.floor((th / (Math.PI * 2) + 1) * m.pie) % 2) col = m.c3 || [0.9, 0.86, 0.74]; // vakken in twee kleuren (Vikingschild)
+    if (m.pie && d < 0.26) { alb[0] = alb[1] = alb[2] = 0.5 + 0.2 * (0.26 - d) * 4; bmp[0] = dx * 2.4; bmp[1] = dz * 2.4; return 3; } // ijzeren knop
     let k = 0.9 + 0.12 * fbm(u * 50, v * 50, 47, 2) - 0.06 * d;
     if (d > 0.86) { col = rim; kind = m.rm ? 3 : 1; k = 0.85 + 0.3 * (1 - d) * 5; bmp[0] = dx * 0.4; bmp[1] = dz * 0.4; }
     else if (m.emb) {
@@ -1281,6 +1283,81 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 1;
   },
+  // ---- Vikingen (vikings3d.js) ----
+  // turf: graszoden op een dak: lange pollen langs de helling, droge en mosgroene vlekken, bloemetjes (fl = hoeveel, 0..1)
+  turf(m, p, n, u, v) {
+    const c = m.c || [0.36, 0.47, 0.2];
+    const g = vnoise(u * 230, v * 58, 81); const cl = fbm(u * 10, v * 10, 82, 3); const e = 0.006;
+    let k = 0.62 + 0.4 * g + 0.36 * (cl - 0.35);
+    bmp[0] = (g - 0.5) * 1.5 + (cl - fbm((u + e) * 10, v * 10, 82, 3)) * 3; bmp[1] = (vnoise(u * 70, v * 70, 83) - 0.5) * 1.1;
+    const w = sstep(0.5, 0.74, fbm(u * 5 + 3, v * 5, 84, 3)) * 0.75; // verdroogd gras
+    alb[0] = (c[0] + (0.6 - c[0]) * w) * k; alb[1] = (c[1] + (0.55 - c[1]) * w) * k; alb[2] = (c[2] + (0.27 - c[2]) * w) * k;
+    const q = 0.03; const i = Math.floor(u / q); const j = Math.floor(v / q); const h = hash(i, j, 85);
+    if (h < (m.fl === undefined ? 0.07 : m.fl)) { // een bloemetje in dit vakje
+      const dx = u / q - i - 0.3 - 0.4 * hash(i, j, 86); const dy = v / q - j - 0.3 - 0.4 * hash(i, j, 87);
+      if (dx * dx + dy * dy < 0.075) { const t = hash(i, j, 88); const f = t < 0.45 ? [0.98, 0.86, 0.3] : t < 0.8 ? [0.97, 0.95, 0.9] : [0.86, 0.5, 0.72]; alb[0] = f[0]; alb[1] = f[1]; alb[2] = f[2]; bmp[0] = bmp[1] = 0; }
+    }
+    return 1;
+  },
+  // shake: houten spanen in rijen met ronde ondereinden, vergrijsd door het weer (w = 0..1); g = verguld
+  // c2 = een tweede kleur om de vier rijen (geverfde banden)
+  shake(m, p, n, u, v) {
+    const rh = m.rh || 0.05; const tw = m.tw || 0.036;
+    let r = Math.floor(v / rh); let fv = v / rh - r;
+    let uu = u / tw + (r & 1) * 0.5; let c = Math.floor(uu); let fu = uu - c;
+    const d = Math.abs(fu - 0.5) * 2; let shade = 1;
+    if (fv > 1 - 0.34 * d * d * d - 0.03) { r += 1; fv -= 1; uu = u / tw + (r & 1) * 0.5; c = Math.floor(uu); fu = uu - c; shade = 0.5; } // tussen twee ronde einden: de rij eronder, in de schaduw
+    else if (fv < 0.3) shade = 0.62 + fv * 1.27;
+    const base = m.c2 && ((r % 4) + 4) % 4 === 0 ? m.c2 : m.c || [0.5, 0.42, 0.32];
+    let k = (0.76 + 0.36 * hash(c, r, 91)) * shade;
+    k *= 0.86 + 0.24 * vnoise(u * 210, v * 16 + c * 3.1, 92); // nerf
+    if (Math.abs(fu - 0.5) > 0.45) { k *= 0.6; bmp[0] = fu < 0.5 ? 0.6 : -0.6; } else bmp[0] = (hash(c, r, 93) - 0.5) * 0.3 + (fu - 0.5) * 0.35;
+    if (shade === 1) bmp[1] = 0.16;
+    const w = (m.w === undefined ? 0.4 : m.w) * (0.45 + 0.75 * fbm(u * 6, v * 6, 94, 3)) * (0.6 + 0.8 * hash(c, r, 95));
+    alb[0] = (base[0] + (0.6 - base[0]) * w) * k; alb[1] = (base[1] + (0.59 - base[1]) * w) * k; alb[2] = (base[2] + (0.55 - base[2]) * w) * k;
+    return m.g ? 3 : 1;
+  },
+  // carve: snijwerk van twee gevlochten banden (c = grond, c2 = band) op een lat, post of paneel; volgt de langste kant
+  carve(m, p, n, u, v, prim) {
+    const bb = prim.bb; const a = m.c || [0.24, 0.16, 0.1]; const b = m.c2 || [0.82, 0.62, 0.3];
+    if (Math.abs(n[2]) > 0.6 && !m.sl) { alb[0] = a[0]; alb[1] = a[1]; alb[2] = a[2]; return 1; }
+    let s; let x; // langs en dwars
+    if (m.sl) { // schuine lat (windveer): vlak 2 en 3 van de vorm zijn de lange kanten
+      const P = prim.P; const w = P[11] + P[15];
+      x = 1 - (P[11] - P[8] * p[0] - P[9] * p[1] - P[10] * p[2]) / w; s = (Math.abs(P[8]) > Math.abs(P[9]) ? p[0] * P[10] - p[2] * P[8] : p[1] * P[10] - p[2] * P[9]) / w;
+    } else {
+      const ax = Math.abs(n[1]) >= Math.abs(n[0]) ? 0 : 1; const W = bb[ax + 3] - bb[ax]; const H = bb[5] - bb[2];
+      const up = H > W; const w = up ? W : H; // breedte van de lat
+      s = (up ? p[2] - bb[2] : p[ax] - bb[ax]) / w; x = (up ? p[ax] - bb[ax] : p[2] - bb[2]) / w;
+    }
+    if (x < 0.09 || x > 0.91) { alb[0] = b[0] * 0.7; alb[1] = b[1] * 0.7; alb[2] = b[2] * 0.7; return 1; }
+    const f = s * Math.PI / (m.p || 1.15); const y1 = 0.5 + 0.28 * Math.sin(f); const y2 = 0.5 - 0.28 * Math.sin(f);
+    const d1 = Math.abs(x - y1); const d2 = Math.abs(x - y2); const over = Math.floor(f / Math.PI + 0.5) % 2 === 0; // om beurten boven en onder
+    const T = 0.115; let on = 0; let d = 1;
+    if (d1 < T && (over || d2 >= T)) { on = 1; d = d1; } else if (d2 < T) { on = 1; d = d2; } else if (d1 < T) { on = 1; d = d1; }
+    const c = on ? b : a; const k = on ? 1.06 - d * 2.6 : 0.8 + 0.2 * vnoise(u * 60, v * 60, 96);
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return on && m.g ? 3 : 1;
+  },
+  // rune: gladde steen met een band van runen langs de rand en een kruis of slang in het midden (c2 = verf)
+  rune(m, p, n, u, v, prim) {
+    const bb = prim.bb; const c = m.c || [0.56, 0.55, 0.52]; const q = m.c2 || [0.66, 0.2, 0.14];
+    let k = 0.8 + 0.3 * fbm(u * 18, v * 18, 97, 3); k *= 0.92 + 0.14 * vnoise(u * 150, v * 150, 98);
+    bmp[0] = (vnoise(u * 40, v * 40, 99) - 0.5) * 0.7; bmp[1] = (vnoise(u * 40 + 7, v * 40, 99) - 0.5) * 0.7;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    const mo = sstep(0.6, 0.75, fbm(u * 9, v * 9, 100, 3)) * 0.5; alb[0] += (0.42 * k - alb[0]) * mo; alb[1] += (0.46 * k - alb[1]) * mo; alb[2] += (0.26 * k - alb[2]) * mo;
+    if (Math.abs(n[2]) > 0.6) return 1;
+    const ax = Math.abs(n[1]) >= Math.abs(n[0]) ? 0 : 1; const W = bb[ax + 3] - bb[ax]; const H = bb[5] - bb[2];
+    if (W < H * 0.25) return 1; // smalle kant
+    const x = ((p[ax] - bb[ax]) / W - 0.5) * 2; const z = (p[2] - bb[2]) / H; const y = z * 2 - 0.86;
+    const r = z > 0.46 ? Math.hypot(x, (z - 0.46) / 0.54) : Math.abs(x); // boogvormige band
+    let on = false;
+    if (z > 0.08 && (Math.abs(r - 0.84) < 0.035 || Math.abs(r - 0.5) < 0.03)) on = true; // randen van de band
+    else if (z > 0.1 && r > 0.55 && r < 0.8) { const s = z > 0.46 ? Math.atan2((z - 0.46) / 0.54, x) * 5.2 : (x < 0 ? -1 : 1) * z * 11; const i = Math.floor(s); const f = s - i; on = Math.abs(f - 0.3) < 0.1 || (hash(i, 3, 101) < 0.7 && Math.abs(f - 0.3 - (r - 0.55) * 1.6) < 0.09); }
+    else if (r < 0.45) { const a = Math.abs(x); const b = Math.abs(y + 0.05); on = (a < 0.075 && b < 0.42) || (b < 0.09 && a < 0.34); }
+    if (on) { const f = m.lit ? 0.85 : 0.6; for (let i = 0; i < 3; i++) alb[i] += (q[i] * (m.lit ? 1.2 : 0.9) - alb[i]) * f; } // half verweerde verf
+    return 1;
+  },
   // venster: houten kozijn, donker glas met weerspiegeling en een kruis
   win(m, p, n, u, v, prim) {
     const bb = prim.bb;
@@ -1393,6 +1470,10 @@ export function render(scene, scale = 2, opts = {}) {
         const bx = -l2 * ty; const by = l2 * tx; const bz = l0 * ty - l1 * tx;
         v = -(qx * bx + qy * by + qz * bz); gvx = -bx; gvy = -by; gvz = -bz;
       }
+    }
+    if (mat.rd && prim && prim.cx !== undefined && Math.abs(l2) < 0.94) { // ronde toren of kegeldak: stenen en spanen rondom, per rij verdeeld
+      const dx = qx - prim.cx; const dy = qy - prim.cy; const an = Math.atan2(dy, dx); const R = prim.r || prim.r0; const f = Math.abs(l2);
+      if (f < 0.25) u = an * R; else { const rh = mat.rh || 0.05; v = (R - Math.hypot(dx, dy)) / f; u = an * Math.max(rh * 0.5, R - (Math.floor(v / rh) + 0.5) * rh * f); }
     }
     pt[0] = qx; pt[1] = qy; pt[2] = qz;
     bmp[0] = 0; bmp[1] = 0;
