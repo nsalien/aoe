@@ -32,7 +32,7 @@ import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../
 import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
-  seasonRules, SEASON_V, LOYALTY, buildingOn, techOn,
+  seasonRules, SEASON_V, LOYALTY,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -519,11 +519,8 @@ async function townAction(ctx, fn) {
   return json({ ok: true, state: town.state });
 }
 
-const NO_TOWERS = 'Dit seizoen zijn er geen wachttorens.';
-
 route('POST', '/build', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  if (!buildingOn(seasonRules(ctx.world), String(body.type))) throw new GameError(NO_TOWERS);
   return townAction(ctx, (s) => doBuild(s, String(body.type), int(body.x, -1), int(body.y, -1), ctx.now, ctx.world.speed, body.r === undefined ? 0 : int(body.r, -1)));
 });
 
@@ -606,8 +603,7 @@ route('POST', '/dismiss', { auth: true, active: true }, async (ctx) => {
 
 route('POST', '/research', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  if (!techOn(seasonRules(ctx.world), String(body.id))) throw new GameError(NO_TOWERS);
-  return townAction(ctx, (s) => doResearch(s, String(body.id), ctx.now, ctx.world.speed, seasonRules(ctx.world)));
+  return townAction(ctx, (s) => doResearch(s, String(body.id), ctx.now, ctx.world.speed));
 });
 
 route('POST', '/villagers', { auth: true, active: true }, async (ctx) => {
@@ -1259,9 +1255,9 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
   // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt zodra de eerste
   // speler een monument heeft (hill_next = 0 tot dan, zie hillTick), daarna telkens 24 uur nadat de relikwie aankwam. 'Relikwieën verborgen' kiest de beheerder.
-  // 'Twee vaste clans' en 'Wachttorens' idem (niets meegegeven = clans naar keuze, mét torens).
+  // 'Twee vaste clans' idem (niets meegegeven = clans naar keuze).
   const on = (v) => v === true || v === 1 || v === '1';
-  const opts = { v: SEASON_V, hiddenRelics: on(body.hiddenRelics), ...(on(body.fixedClans) ? { clans: 2 } : {}), ...(body.towers === undefined || on(body.towers) ? {} : { towers: false }) };
+  const opts = { v: SEASON_V, hiddenRelics: on(body.hiddenRelics), ...(on(body.fixedClans) ? { clans: 2 } : {}) };
   if (opts.clans) w.bots = 0; // computerspelers zouden een derde clan vormen
   stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level, hill_next, opts) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level,

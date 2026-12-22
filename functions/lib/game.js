@@ -1187,13 +1187,13 @@ export const PRACTICE = {
 };
 
 // een ommuurd oefendorp (stenen muur, vier poorten, twee wachttorens)
-function practiceTown(now, civ, towers = true) {
+function practiceTown(now, civ) {
   const s = newTownState(now, civ);
   s.buildings[0].level = 3;
   s.buildings.find((x) => x.type === 'wall').level = 3;
   let id = 10;
   for (const [type, x, y, level] of [['house', 1, 2, 2], ['house', 2, 2, 2], ['house', 9, 2, 2], ['barracks', 2, 8, 2], ['range', 9, 8, 1],
-    ['farm', 8, 10, 1], ['farm', 9, 10, 1], ['market', 3, 4, 1], ['tower', 0, 0, 2], ['tower', 11, 11, 2], ['smithy', 8, 4, 1]]) if (towers || type !== 'tower') s.buildings.push({ id: id++, type, x, y, level });
+    ['farm', 8, 10, 1], ['farm', 9, 10, 1], ['market', 3, 4, 1], ['tower', 0, 0, 2], ['tower', 11, 11, 2], ['smithy', 8, 4, 1]]) s.buildings.push({ id: id++, type, x, y, level });
   s.walls = []; s.gates = [];
   const gate = (i, j) => ((i === 5 || i === 6) && (j === -1 || j === 12)) || ((j === 5 || j === 6) && (i === -1 || i === 12)); // poorten van 2 tegels
   for (let i = -1; i <= 12; i++) for (const j of [-1, 12]) (gate(i, j) ? s.gates : s.walls).push(tileIndex(i, j));
@@ -1237,7 +1237,7 @@ async function buildPractice(db, world, b, now) {
   const myCiv = t.state.civ || null;
   if (role === 'att') {
     const civ = CIV_IDS[(b.att_player + Math.floor(b.created_at / 60000)) % CIV_IDS.length];
-    town = practiceTown(now, civ, seasonRules(world).towers); seed = 70000 + b.att_player;
+    town = practiceTown(now, civ); seed = 70000 + b.att_player;
   } else {
     town = t.state; seed = t.id;
   }

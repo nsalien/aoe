@@ -1,10 +1,10 @@
-// Seizoen 4 (vanaf 22/12/2026): twee vaste clans op een cirkel, wachttorens als keuze, en vaste relikwiepunten
+// Seizoen 4 (vanaf 22/12/2026): twee vaste clans op een cirkel, en vaste relikwiepunten
 // (24 uur onafgebroken in een stad van dezelfde clan). Via de echte routes met een eigen klok (Date.now).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
-import { HILL, TECHS, seasonRules, buildingOn, techOn } from '../public/shared/rules.js';
+import { HILL, TECHS, seasonRules } from '../public/shared/rules.js';
 import { hillTown, hillTick, hillSpot, activeHill, halfFor } from '../functions/lib/hill.js';
 import { processDue, getWorld, mutateTown } from '../functions/lib/game.js';
 import { ensureBots } from '../functions/lib/bots.js';
@@ -104,7 +104,7 @@ test('plaatsen op de cirkel: elke clan in haar eigen helft, clanleden dichter bi
 
 test('4 tegen 4: wie inschrijft, komt om de beurt in de kleinste van twee clans; daarna is de wereld vol; geen computerspelers', async () => {
   const w = await world();
-  assert.equal(w.rules.clans, 2); assert.equal(w.rules.towers, false);
+  assert.equal(w.rules.clans, 2);
   assert.deepEqual(w.all('SELECT slot FROM teams ORDER BY slot').map((t) => t.slot), [0, 1]);
   assert.deepEqual(w.all('SELECT COUNT(*) AS c FROM players GROUP BY team_id').map((t) => t.c), [4, 4]);
   for (let i = 0; i < 8; i += 2) assert.notEqual(w.id(NAMES[i]).team_id, w.id(NAMES[i + 1]).team_id, 'elk duo in volgorde van inschrijven zit tegenover elkaar');
@@ -152,36 +152,27 @@ test('vaste clans: niet wisselen, uitnodigen, vragen of buitenzetten, en geen ve
   assert.equal(r.status, 200, JSON.stringify(r.data));
 });
 
-test('zonder wachttorens: niet te bouwen, geen torenkruisbogen (IJzerbeslag volgt op Kokende pek), geen torens in de heuvelstad', async () => {
-  const w = await world({}, ['Anna', 'Bert']);
+test('wachttorens doen altijd mee: bouwen, torenkruisbogen en 4 torens in de heuvelstad, ook in een wereld die ze vroeger uitzette', async () => {
+  // zo'n wereld bestond: tot 22/12/2026 kon het beheer ze uitzetten (opts.towers = false, hills.towers = 0)
+  const w = await world({ towers: false }, ['Anna', 'Bert']);
+  w.sql("UPDATE world SET opts = json_set(opts, '$.towers', json('false'))");
   let r = await w.call('POST', '/build', { type: 'tower', x: 4, y: 4 }, w.P.Anna);
-  assert.equal(r.status, 400); assert.match(r.data.error, /geen wachttorens/);
+  assert.ok(!/seizoen|geen wachttorens/.test(r.data.error || ''), JSON.stringify(r.data));
   r = await w.call('POST', '/research', { id: 'xbow' }, w.P.Anna);
-  assert.equal(r.status, 400); assert.match(r.data.error, /geen wachttorens/);
-  const rules = seasonRules(await getWorld(w.d1));
-  assert.equal(buildingOn(rules, 'tower'), false); assert.equal(buildingOn(rules, 'house'), true); assert.equal(techOn(rules, 'pitch'), true);
+  assert.ok(!/seizoen|geen wachttorens/.test(r.data.error || ''), JSON.stringify(r.data));
   const s = newTownState(0, 'greek');
   s.buildings.push({ id: 90, type: 'academy', x: 1, y: 1, level: 3 }, { id: 91, type: 'storage', x: 4, y: 1, level: 5 }, { id: 92, type: 'storage', x: 6, y: 1, level: 5 }, { id: 93, type: 'storage', x: 8, y: 1, level: 5 });
   s.res = { food: 1e6, wood: 1e6, stone: 1e6, gold: 1e6 };
-  s.tech = {};
-  assert.match(checkResearch(s, 'ironbound', rules), new RegExp(`Onderzoek eerst ${TECHS.pitch.name}`));
   s.tech = { pitch: 1 };
-  assert.ok(!/Onderzoek eerst/.test(checkResearch(s, 'ironbound', rules) || ''));
-  assert.match(checkResearch(s, 'ironbound'), new RegExp(`Onderzoek eerst ${TECHS.xbow.name}`), 'met wachttorens: zoals vroeger');
+  assert.match(checkResearch(s, 'ironbound'), new RegExp(`Onderzoek eerst ${TECHS.xbow.name}`));
   // de heuvelstad
   w.monument('Anna');
   await w.tick(60000);
   const h = await activeHill(w.d1);
   assert.ok(h, 'verschijnt bij het eerste monument');
-  assert.equal(h.towers, 0);
-  assert.equal(hillTown(h).buildings.filter((b) => b.type === 'tower').length, 0);
-  assert.equal(hillTown({ ...h, towers: 1 }).buildings.filter((b) => b.type === 'tower').length, 4);
-});
-
-test('met wachttorens aangevinkt: gewoon te bouwen', async () => {
-  const w = await world({ towers: true }, ['Anna']);
-  const r = await w.call('POST', '/build', { type: 'tower', x: 4, y: 4 }, w.P.Anna);
-  assert.ok(!/geen wachttorens/.test(r.data.error || ''), JSON.stringify(r.data));
+  assert.equal(hillTown({ ...h, towers: 0 }).buildings.filter((b) => b.type === 'tower').length, 4);
+  const { buildBarHtml } = await import('../public/js/ui.js');
+  assert.ok(buildBarHtml({ data: { world: { opts: { v: 4, towers: false } } } }, newTownState(0), null, '#c0392b').includes('data-type="tower"'));
 });
 
 test('de heuvelstad ligt om beurten in de helft van elke clan', () => {
@@ -286,20 +277,11 @@ test('gestolen binnen de 24 uur: de klok begint opnieuw bij de dief; een aanval 
   assert.equal(w.points(a), 2, 'te laat: het punt was al binnen');
 });
 
-test('nieuw seizoen: de punten van het vorige zijn weg; zonder de keuzes werkt alles zoals vroeger (clans naar keuze, mét torens)', async () => {
+test('nieuw seizoen: de punten van het vorige zijn weg; zonder de keuzes werkt alles zoals vroeger (clans naar keuze)', async () => {
   const w = await world({}, ['Anna', 'Bert']);
   w.sql('INSERT INTO relic_points (round, team_id, player_id, town, at) VALUES (1, 1, 1, ?, 1)', 'X');
   const r = await w.call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0 });
-  assert.equal(r.data.rules.clans, 0); assert.equal(r.data.rules.towers, true);
+  assert.equal(r.data.rules.clans, 0);
   assert.equal(w.one('SELECT COUNT(*) AS c FROM relic_points').c, 0);
   assert.equal(HILL.relics, 4);
-});
-
-test('bouwbalk: zonder wachttorens staat dat gebouw er niet in, met wel', async () => {
-  const { buildBarHtml } = await import('../public/js/ui.js');
-  const s = newTownState(0);
-  const bar = (opts) => buildBarHtml({ data: { world: { opts } } }, s, null, '#c0392b');
-  assert.ok(!bar({ v: 4, towers: false }).includes('data-type="tower"'));
-  assert.ok(bar({ v: 4 }).includes('data-type="tower"'));
-  assert.ok(bar({ v: 4, towers: false }).includes('data-type="barracks"'));
 });

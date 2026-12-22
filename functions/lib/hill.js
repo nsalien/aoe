@@ -39,7 +39,7 @@ const addU = (a, b) => { const o = { ...(a || {}) }; for (const k of Object.keys
 
 // - Seizoen 4 (seasonRules(world).relicScoreMs): een relikwie die 24 uur onafgebroken in een stad van dezelfde clan ligt, verdwijnt en
 //   wordt een vast punt (scoreRelics, tabel relic_points); de eerste clan met HILL.relics punten wint. Verplaatsen kan niet meer.
-//   Met twee vaste clans verschijnt de heuvelstad om beurten in de helft van elke clan (halfFor); hills.towers = 0 zonder torens.
+//   Met twee vaste clans verschijnt de heuvelstad om beurten in de helft van elke clan (halfFor).
 
 // ---------- de heuvelstad zelf ----------
 
@@ -93,8 +93,6 @@ export const HILL_DEF = {
   baseDef: COMBAT.ageDef * 5 + COMBAT.villagerDef * 100,
   smithy: HILL.level,
 };
-// een seizoen zonder wachttorens: ook de heuvelstad heeft er geen (hills.towers = 0)
-export const hillTowerDef = (h) => (h && h.towers === 0 ? 0 : HILL_DEF.towerDef);
 
 // De stad zoals ze getekend wordt en waar een live slag in gebeurt: een volledig uitgebouwde stad met één muurring
 // (net buiten de bouwgrond van het Kroontijdperk), 4 poorten van 2 tegels en 4 torens. Altijd dezelfde voor een heuvel.
@@ -137,8 +135,8 @@ export function hillTown(h) {
     return false;
   };
   const max = (type) => BUILDINGS[type].maxLevel;
-  // torens in de hoeken
-  if (h.towers !== 0) for (const [x, y] of [[lo, lo], [hi, lo], [lo, hi], [hi, hi]]) { take(x, y, 1); s.buildings.push({ id: id++, type: 'tower', x, y, level: HILL.level }); }
+  // torens in de hoeken (hills.towers, migratie 0032, telt niet meer: de heuvelstad heeft altijd torens)
+  for (const [x, y] of [[lo, lo], [hi, lo], [lo, hi], [hi, hi]]) { take(x, y, 1); s.buildings.push({ id: id++, type: 'tower', x, y, level: HILL.level }); }
   place('monument', max('monument'), 1);
   for (const type of ['barracks', 'range', 'stable', 'market', 'academy', 'guild', 'workshop', 'lodge']) place(type, max(type), 1);
   for (const type of ['smithy', 'court', 'cathedral', 'mill', 'storage', 'storage']) place(type, max(type), 0);
@@ -459,9 +457,9 @@ async function spawnHill(db, world, now) {
   const civ = CIV_IDS[(world.seed + round * 7) % CIV_IDS.length];
   const name = HILL.names[(round - 1) % HILL.names.length];
   const r = await db.prepare(
-    `INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_start, bot_at, times, last_at, created_at, towers)
-     SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
-  ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now, seasonRules(world).towers ? 1 : 0).run();
+    `INSERT INTO hills (round, name, x, y, civ, status, bot, bot_units, bot_start, bot_at, times, last_at, created_at)
+     SELECT ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, '{}', 0, ? WHERE NOT EXISTS (SELECT 1 FROM hills WHERE status = 'active')`,
+  ).bind(round, name, spot.x, spot.y, civ, JSON.stringify(HILL.garrison), JSON.stringify(HILL.garrison), now, now).run();
   if (!r.meta.changes) return null;
   // de volgende: 24 uur nadat de relikwie van deze ronde bij haar eigenaar aankwam (afterRelic)
   await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(HILL_WAIT).run();
@@ -767,7 +765,7 @@ async function scoutHill(db, world, h, m, t) {
   await sendBackFn(db, m, m.units, {}, t);
   await addReport(db, m.player_id, t, 'scout', `Verkenning van ${h.name}`, {
     type: 'scout', success: true, target: h.name, sent: m.units.scout || 0, left: m.units.scout || 0,
-    units: units, support: null, res: null, levels: { wall: HILL.level, tower: h.towers === 0 ? 0 : HILL.level, smithy: HILL.level }, villagers: null, protect: null,
+    units: units, support: null, res: null, levels: { wall: HILL.level, tower: HILL.level, smithy: HILL.level }, villagers: null, protect: null,
     hill: { king: king ? king.name : h.bot ? 'De Wachters' : null, defenders: groups.map((g) => ({ name: g.pname || 'De Wachters', units: g.units })) },
   });
 }
@@ -783,7 +781,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
   const oldKing = h.holder_player; const oldTeam = h.holder_team;
   const bg = groups.map((g) => ({ key: g.key, units: g.units }));
   const bctx = {
-    attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: hillTowerDef(h), baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
+    attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
   };
   const b = override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg });
   const attLeft = clean(b.attLeft);
