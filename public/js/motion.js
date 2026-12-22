@@ -5,6 +5,7 @@
 import { CYCLE, RUN_AT } from './gaits.js';
 import { BUILDINGS } from '../shared/rules.js';
 import { T_MIN, T_MAX, T_W, TILE, tileIndex } from '../shared/territory.js';
+import { gateList } from '../shared/sim.js';
 
 const TAU = Math.PI * 2;
 const OCT = Math.PI / 4;
@@ -116,11 +117,17 @@ const W2 = T_W * 2 + 1;
 const SQ2 = Math.SQRT2;
 const D8 = [[1, 0, 0.5], [-1, 0, 0.5], [0, 1, 0.5], [0, -1, 0.5], [1, 1, SQ2 / 2], [1, -1, SQ2 / 2], [-1, 1, SQ2 / 2], [-1, -1, SQ2 / 2]];
 const HARD = 60000;
+const GATE = 59999; // poorttegel: enkel het midden (tussen de twee torens) is open
 const ROAD = 0.75;
+// Poort in de maten van gateScene (models3d.js), vanaf het midden: u = langs de muur, v = dwars erop. De doorgang is 0,55
+// breed aan elke kant; een figuur blijft met zijn midden binnen GATE_U. GATE_V = de voorkant van de torens.
+export const GATE_U = 0.36;
+export const GATE_V = 0.3;
 
 export class WalkGrid {
-  // buildings = [{ x, y, size, type }], tiles = soorten van het gebied, walls = Set tegelnummers (poorten horen er niet bij)
-  constructor(buildings, tiles, walls, isTree, isRoad) {
+  // buildings = [{ x, y, size, type }], tiles = soorten van het gebied, walls = Set tegelnummers (poorten horen er niet bij),
+  // gates = [{ tiles: [[i, j], ..], ax, cx, cy }] (gateList in sim.js)
+  constructor(buildings, tiles, walls, isTree, isRoad, gates = []) {
     const own = new Uint16Array(T_W * T_W); // gebouw per tegel (nummer + 1), HARD = water of muur
     const soft = new Float32Array(T_W * T_W).fill(1);
     for (let k = 0; k < own.length; k++) {
@@ -136,6 +143,8 @@ export class WalkGrid {
         else own[tileIndex(x, y)] = n + 1;
       }
     });
+    this.gates = gates; this.gateAt = new Map();
+    for (const g of gates) for (const [i, j] of g.tiles) { own[tileIndex(i, j)] = GATE; this.gateAt.set(tileIndex(i, j), g); }
     this.own = own; this.soft = soft;
     const cost = new Float32Array(W2 * W2);
     const at = (i, j) => (i < 0 || j < 0 || i >= T_W || j >= T_W ? HARD : own[j * T_W + i]);
@@ -144,7 +153,8 @@ export class WalkGrid {
         const xs = a & 1 ? [(a - 1) / 2] : [a / 2 - 1, a / 2]; const ys = b & 1 ? [(b - 1) / 2] : [b / 2 - 1, b / 2];
         let free = 0; let hard = 0; let sum = 0; let first = 0; let same = true; let n = 0;
         for (const y of ys) for (const x of xs) {
-          const v = at(x, y); n++;
+          let v = at(x, y); n++;
+          if (v === GATE) v = Math.abs(this.gateUV(this.gateAt.get(y * T_W + x), a / 2 + T_MIN, b / 2 + T_MIN)[0]) < GATE_U ? 0 : HARD;
           if (v === HARD) hard++; else if (!v) { free++; sum += soft[y * T_W + x]; }
           if (n === 1) first = v; else if (v !== first) same = false;
         }
@@ -159,16 +169,26 @@ export class WalkGrid {
     this.cost = cost;
   }
 
-  // staat (x, y) in een gebouw, muur of water? (m = marge naar binnen)
+  // plaats t.o.v. het midden van een poort: [langs de muur, dwars erop]
+  gateUV(g, x, y) { return g.ax === 'x' ? [x - g.cx, y - g.cy] : [y - g.cy, x - g.cx]; }
+
+  // staat (x, y) in een gebouw, muur, poorttoren of water? (m = marge naar binnen)
   solid(x, y, m = 0.03) {
     const i = Math.floor(x); const j = Math.floor(y);
     if (i < T_MIN || j < T_MIN || i >= T_MAX || j >= T_MAX) return true;
     const v = this.own[tileIndex(i, j)];
     if (!v) return false;
     const fx = x - i; const fy = y - j;
+    if (v === GATE) {
+      const [u, w] = this.gateUV(this.gateAt.get(tileIndex(i, j)), x, y);
+      return Math.abs(u) > GATE_U + m && Math.abs(w) < 0.5 - m;
+    }
     if (fx > m && fx < 1 - m && fy > m && fy < 1 - m) return true;
     // op de rand: enkel vast als de buur hetzelfde gebouw is
-    const q = (a, b) => (a < T_MIN || b < T_MIN || a >= T_MAX || b >= T_MAX ? HARD : this.own[tileIndex(a, b)]);
+    const q = (a, b) => {
+      const o = a < T_MIN || b < T_MIN || a >= T_MAX || b >= T_MAX ? HARD : this.own[tileIndex(a, b)];
+      return o === GATE ? HARD : o; // naast een poort loopt de muur gewoon door
+    };
     if (fx <= m && q(i - 1, j) !== v) return false;
     if (fx >= 1 - m && q(i + 1, j) !== v) return false;
     if (fy <= m && q(i, j - 1) !== v) return false;
@@ -261,7 +281,37 @@ export class WalkGrid {
 // het rooster van een stad (isPlacedB = staat het gebouw op de kaart)
 export function townGrid(s, tiles, isPlacedB, isTree, isRoad) {
   const bs = s.buildings.filter((b) => b.type !== 'wall' && isPlacedB(b) && BUILDINGS[b.type]).map((b) => ({ x: b.x, y: b.y, type: b.type, size: BUILDINGS[b.type].size }));
-  return new WalkGrid(bs, tiles, new Set(s.walls || []), isTree, isRoad);
+  return new WalkGrid(bs, tiles, new Set(s.walls || []), isTree, isRoad, gateList(s));
+}
+
+// ---------- poorten ----------
+
+// staat (x, y) in de doorgang van poort g (tussen de deuren en waar ze opendraaien)?
+export function inGate(g, x, y, pad = 0) {
+  const u = g.ax === 'x' ? x - g.cx : y - g.cy; const v = g.ax === 'x' ? y - g.cy : x - g.cx;
+  return Math.abs(u) < 0.6 + pad && Math.abs(v) < 0.75 + pad;
+}
+// Gaat wie op afstand d van zijn weg `path` staat zo meteen door poort g? look = hoeveel tegels hij vooruit kijkt. Zo gaat
+// een poort enkel open voor wie erdoor komt, niet voor wie er langs wandelt.
+export function willPass(g, path, d, look = 1.5) {
+  if (!path) return false;
+  const end = Math.min(path.len, d + look);
+  for (let q = d; ; q = Math.min(end, q + 0.25)) {
+    const p = pathAt(path, q);
+    if (inGate(g, p.x, p.y, -0.3)) return true;
+    if (q >= end) return false;
+  }
+}
+// Diepte (tekenvolgorde) van een figuur bij een poort. Het poortgebouw is één beeld: wie in de doorgang staat, hoort erachter
+// tot hij voor de torens uitkomt (dan zie je hem door de open poort), en wie er langs staat ernaast.
+export function gateDepth(gates, x, y, depth = x + y) {
+  for (const g of gates) {
+    const u = g.ax === 'x' ? x - g.cx : y - g.cy; const v = g.ax === 'x' ? y - g.cy : x - g.cx;
+    if (Math.abs(u) > 1.3 || Math.abs(v) > 1.6) continue;
+    const at = g.cx + g.cy + 0.2; // zoals het muurstuk in drawFrame
+    return v < GATE_V ? Math.min(depth, at - 0.01 + v * 0.001) : Math.max(depth, at + 0.01 + v * 0.001);
+  }
+  return depth;
 }
 
 // ---------- een groep die samen stapt ----------
@@ -281,7 +331,8 @@ export class Squad {
     const key = seg.moving ? `${seg.t0}|${seg.x0}|${seg.y0}|${seg.x1}|${seg.y1}` : `s|${seg.x1}|${seg.y1}`;
     const at = () => {
       if (!seg.moving) return this.stand;
-      return pathAt(this.path, this.path.len * Math.min(1, Math.max(0, (now - seg.t0) / (seg.t1 - seg.t0))));
+      this.dist = this.path.len * Math.min(1, Math.max(0, (now - seg.t0) / (seg.t1 - seg.t0)));
+      return pathAt(this.path, this.dist);
     };
     if (key !== this.key || grid !== this.grid) {
       const old = this.head;
@@ -341,6 +392,13 @@ export class Squad {
     });
     this.face = this.figs[0] ? this.figs[0].m.want : this.face;
     return this;
+  }
+
+  // komt (een deel van) deze groep nu of zo meteen door poort g?
+  passes(g) {
+    if (this.figs.some((f) => inGate(g, f.x, f.y))) return true;
+    if (!this.moving || !this.path || Math.hypot(this.head.x - g.cx, this.head.y - g.cy) > 4) return false;
+    return willPass(g, this.path, this.dist || 0, 1.1 + (this.sp || 0.5));
   }
 
   // punt op het spoor, `lag` tegels achter de voorste en `lane` tegels opzij

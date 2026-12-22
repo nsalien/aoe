@@ -22,7 +22,7 @@ import * as GH from './groundhd.js';
 import * as CL from './canvasloss.js';
 import { lakeField, lakeHD, drawWater } from './water.js';
 import { Mist, MIST, MIST_LIGHT } from './mist.js';
-import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted } from './motion.js';
+import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted, inGate, willPass, gateDepth } from './motion.js';
 import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
 
 const N = TOWN_GRID;
@@ -1314,7 +1314,7 @@ export class TownView {
       }
       Object.defineProperty(hv, '_p', { value: q, configurable: true, enumerable: false });
     }
-    const pp = hv._p; const out = (p, f, phase) => { const e = pathAt(p, p.len * f); return { gx: e.x, gy: e.y, phase, node, m: pp.m }; };
+    const pp = hv._p; const out = (p, f, phase) => { const e = pathAt(p, p.len * f); return { gx: e.x, gy: e.y, phase, node, m: pp.m, d: p.len * f }; };
     if (el < walk) return out(pp.out, el / walk, 'out');
     if (el < walk + BONUS.gatherMs) return { ...out(pp.out, 1, 'work'), face: FIG.octant(node.gx - at.gx, node.gy - at.gy) };
     return out(pp.back, Math.min(1, (el - walk - BONUS.gatherMs) / walk), 'back');
@@ -1437,16 +1437,35 @@ export class TownView {
     return segs;
   }
 
-  // poort: open zolang er troepen vlakbij zijn (zacht open en dicht)
+  // Gaat er nu (of zo meteen) iemand door deze poort? Iedereen telt mee: groepen in je gebied, dorpelingen, de wacht en de
+  // soldaten thuis, wie een vondst haalt, en barbaren op weg naar je stad.
+  gateUser(seg, now) {
+    const s = this.state;
+    if (this.battleMode) return false;
+    for (const g of s.field || []) if (this.squad(g, now).passes(seg)) return true;
+    const raid = this.squads.get('raid');
+    if (raid && raid.at === now && this.raidPath && (raid.figs.some((f) => inGate(seg, f.x, f.y)) || (raid.moving && willPass(seg, this.raidPath.p, this.raidPath.d)))) return true;
+    if (this.calm) return false; // rustige stad: verder wandelt er niemand
+    const near = (x, y) => Math.abs(x - seg.cx) < 3 && Math.abs(y - seg.cy) < 3;
+    const passes = (x, y, path, d) => near(x, y) && (inGate(seg, x, y) || willPass(seg, path, d));
+    for (const w of this.walkers) if (passes(w.gx, w.gy, w.wait > 0 ? null : w.path, w.d)) return true;
+    for (const so of this.homeGuard) {
+      const P = so.beat != null && this.patrols ? this.patrols[so.beat] : null;
+      if (passes(so.gx, so.gy, so.path || (P && P.wait <= 0 ? P.path : null), so.path ? so.pd : P ? P.d : 0)) return true;
+    }
+    for (const hv of s.harvests || []) {
+      const pos = this.harvesterPos(hv, now); const q = hv._p;
+      if (!pos || !near(pos.gx, pos.gy)) continue;
+      if (inGate(seg, pos.gx, pos.gy)) return true;
+      if (pos.phase !== 'work' && willPass(seg, pos.phase === 'out' ? q.out : q.back, pos.d)) return true;
+    }
+    return false;
+  }
+
+  // poort: open zolang er iemand door komt (zacht open en dicht)
   gateOpenness(seg, now) {
     if (!this.gateOpen) this.gateOpen = new Map();
-    const cx = seg.cx; const cy = seg.cy;
-    let near = false;
-    for (const g of this.state.field || []) {
-      if (this.battleMode) break;
-      if (this.squad(g, now).figs.some((f) => Math.hypot(f.x - cx, f.y - cy) < 1.3)) { near = true; break; }
-    }
-    if (!near) for (const w of this.walkers) if (Math.hypot(w.gx - cx, w.gy - cy) < 1.1) { near = true; break; }
+    const near = this.gateUser(seg, now);
     const tnow = performance.now();
     const st = this.gateOpen.get(seg.idx) || { v: 0, at: tnow };
     const dt = Math.min(200, tnow - st.at);
@@ -2606,6 +2625,7 @@ export class TownView {
     if (!dress) this.drawShadows(ctx, segs, wallLevel, light, vis);
 
     const items = [];
+    const gates = segs.filter((q) => q.gateTile);
     const groups = []; // groepen in het veld met hun figuren
     const nodes = s.nodes || [];
     const dark = this.dark;
@@ -2627,7 +2647,7 @@ export class TownView {
     for (const n of nodes) items.push({ depth: n.gx + n.gy, kind: 'node', n });
     for (const hv of s.harvests || []) {
       const pos = this.harvesterPos(hv, now);
-      if (pos) items.push({ depth: pos.gx + pos.gy, kind: 'harvester', hv, pos });
+      if (pos) items.push({ depth: gateDepth(gates, pos.gx, pos.gy), kind: 'harvester', hv, pos });
     }
     for (const b of s.buildings) {
       if (!isPlaced(b) || b.hide) continue;
@@ -2636,8 +2656,8 @@ export class TownView {
     }
     for (const seg of segs) items.push({ depth: (seg.x0 + seg.x1) / 2 + (seg.y0 + seg.y1) / 2 + 0.2, kind: 'wall', seg });
     if (dress) for (const p of dress.props) if (inView(toWorld(p.gx, p.gy))) items.push({ depth: p.depth, kind: 'prop', p });
-    if (!calm) for (const w of this.walkers) if (w.wait <= 0 || w.phase === 'work' || w.job === 'idle') items.push({ depth: w.gx + w.gy, kind: 'walker', w });
-    if (this.showSoldiers()) for (const sol of this.soldierSpots()) items.push({ depth: sol.gx + sol.gy, kind: 'soldier', sol });
+    if (!calm) for (const w of this.walkers) if (w.wait <= 0 || w.phase === 'work' || w.job === 'idle') items.push({ depth: gateDepth(gates, w.gx, w.gy), kind: 'walker', w });
+    if (this.showSoldiers()) for (const sol of this.soldierSpots()) items.push({ depth: gateDepth(gates, sol.gx, sol.gy), kind: 'soldier', sol });
     for (const sh of this.sheep) items.push({ depth: sh.gx + sh.gy, kind: 'sheep', sh });
     if (s.terr && !this.battleMode) {
       const terr = this.terr;
@@ -2659,12 +2679,12 @@ export class TownView {
       if (terr.camp && this.isExplored(terr.camp.x, terr.camp.y)) items.push({ depth: terr.camp.x + terr.camp.y, kind: 'camp' });
       for (const bt of this.boatsNow(now)) if (this.isExplored(bt.gx, bt.gy) && inView(toWorld(bt.gx, bt.gy))) items.push({ depth: bt.gx + bt.gy, kind: 'boat', bt });
       const raid = this.raidParty(now);
-      if (raid && this.isExplored(raid.x, raid.y)) items.push({ depth: raid.x + raid.y, kind: 'raid', raid });
+      if (raid && this.isExplored(raid.x, raid.y)) for (let i = 0; i < raid.q.figs.length; i++) { const f = raid.q.figs[i]; items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'raid', f, i }); }
       for (const g of s.field || []) {
         if (g.fight && scene.some((sc) => sc.f.id === g.fight)) continue;
         const q = this.squad(g, now);
         groups.push([g, q]);
-        for (const f of q.figs) items.push({ depth: f.x + f.y, kind: 'gfig', g, f, q });
+        for (const f of q.figs) items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'gfig', g, f, q });
       }
       this.fightEffects(scene, now);
     }
@@ -2696,7 +2716,7 @@ export class TownView {
         case 'boar': this.drawBoar(ctx, it.b, it.bp, t); break;
         case 'prey': this.drawPrey(ctx, it.b, t); break;
         case 'camp': this.drawCamp(ctx, t, now); break;
-        case 'raid': this.drawRaid(ctx, it.raid, t); break;
+        case 'raid': this.drawRaid(ctx, it.f, it.i, t); break;
         case 'boat': this.drawBoat(ctx, it.bt, ta); break;
         case 'gfig': this.drawGroupFigure(ctx, it.g, it.f, it.q, t); break;
         case 'fighter': this.drawFighter(ctx, it.u, it.sc, t, now); break;
@@ -3114,7 +3134,7 @@ export class TownView {
     // hun weg: rond meren en gebouwen, door een poort
     const grid = this.walkGrid();
     if (!this.raidPath || this.raidPath.grid !== grid) this.raidPath = { grid, p: grid.path({ x: c.x, y: c.y }, { x: d.gx, y: d.gy }) || makePath([{ x: c.x, y: c.y }, { x: d.gx, y: d.gy }]) };
-    const P = this.raidPath.p; const h = pathAt(P, P.len * f);
+    const P = this.raidPath.p; const h = pathAt(P, P.len * f); this.raidPath.d = P.len * f;
     let q = this.squads.get('raid'); if (!q) { q = new Squad('raid'); this.squads.set('raid', q); }
     if (q.at !== now) {
       const e = pathAt(P, P.len * Math.min(1, f + 0.02)); const T = (0.02 * walk) / 0.88;
@@ -3125,13 +3145,11 @@ export class TownView {
     return { x: h.x, y: h.y, n: raid.n, walking: now >= ws, q };
   }
 
-  drawRaid(ctx, raid, t) {
-    const list = raid.q.figs.map((f, i) => ({ f, i })).sort((a, b) => a.f.x + a.f.y - b.f.x - b.f.y);
-    for (const { f, i } of list) {
-      const p = toWorld(f.x, f.y);
-      A.person(ctx, p.x, p.y, { ...f.m.opts(), s: 1, body: '#5b4636', weapon: i % 2 ? 'sword' : 'spear', barb: true, skin: 1 + (i % 3) });
-      if (!i) A.flag(ctx, p.x + 4, p.y - 2, 28, '#7a1b12', t, 0.9);
-    }
+  // één barbaar op weg naar je stad (de voorste draagt het vaandel)
+  drawRaid(ctx, f, i, t) {
+    const p = toWorld(f.x, f.y);
+    A.person(ctx, p.x, p.y, { ...f.m.opts(), s: 1, body: '#5b4636', weapon: i % 2 ? 'sword' : 'spear', barb: true, skin: 1 + (i % 3) });
+    if (!i) A.flag(ctx, p.x + 4, p.y - 2, 28, '#7a1b12', t, 0.9);
   }
 
   // ---------- groepen in het veld ----------
