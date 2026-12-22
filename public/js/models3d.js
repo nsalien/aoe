@@ -13,6 +13,7 @@ import { EGYPT } from './egypt3d.js';
 import { GREEK } from './greek3d.js';
 import { BABYLON } from './babylon3d.js';
 import { PERSIA } from './persia3d.js';
+import { VIKINGS } from './vikings3d.js';
 
 const mat = {
   stone: (c = '#bdb5a6') => ({ k: 'stone', c: rgb(c) }),
@@ -2252,12 +2253,12 @@ export function gateScene(p) {
   const own = p.civ && CIV_GATES[p.civ];
   if (own) { // poort van het volk (civwalls.js); de deuren blijven dezelfde
     const G = {
-      B, C, K, E, Cap, Hip, Gable, Win, L, tc, tu, tv, hu, doorH,
+      s, xy, B, C, K, E, Cap, Hip, Gable, Win, L, tc, tu, tv, hu, doorH,
       batter: (u0, v0, u1, v1, z0, z1, a, b, m) => { const [x0, y0] = xy(u0, v0); const [x1, y1] = xy(u1, v1); const [ta, tb] = X ? [b, a] : [a, b]; batter(s, Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), z0, z1, ta, tb, m); },
       dome: (u, v, r, z, h, m) => { const [x, y] = xy(u, v); dome(s, x, y, r, z, h, m); },
     };
     flagZ = own(G);
-    leaves(p.civ === 'yamato' ? '#2a201a' : p.civ === 'persia' ? '#5a3a22' : '#6b4224', '#2f2c29');
+    leaves(p.civ === 'yamato' ? '#2a201a' : p.civ === 'persia' ? '#5a3a22' : p.civ === 'vikings' ? (L >= 4 ? '#7c2e20' : '#5e4329') : '#6b4224', '#2f2c29');
   } else if (!stone) {
     const H = (30 + 5 * L) / 39.19;
     for (const sg of [-1, 1]) {
@@ -3423,7 +3424,7 @@ const BIG = {
 };
 
 // Eigen gebouwen per volk (een bestand per volk); wat er niet in staat, komt uit de code hieronder
-const CIV_BUILD = { yamato: YAMATO, egypt: EGYPT, greek: GREEK, babylon: BABYLON, persia: PERSIA };
+const CIV_BUILD = { yamato: YAMATO, egypt: EGYPT, greek: GREEK, babylon: BABYLON, persia: PERSIA, vikings: VIKINGS };
 
 const BUILD = { house, farm, lumber, quarry, goldmine, storage, barracks, range, stable, smithy, market, tower, workshop, monument, tc, mill, academy, guild, lodge, court, cathedral, harbor };
 export const HAS_3D = new Set(Object.keys(BUILD));

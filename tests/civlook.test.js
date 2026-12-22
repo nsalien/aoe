@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { seasonRules, SEASON_V } from '../public/shared/rules.js';
 import { build, wallScene, gateScene } from '../public/js/models3d.js';
 
-const CIVS = ['yamato', 'egypt', 'greek', 'babylon', 'persia'];
+const CIVS = ['yamato', 'egypt', 'greek', 'babylon', 'persia', 'vikings'];
 const sig = (s) => JSON.stringify(s.prims.map((p) => [p.t, p.bb, p.mat && p.mat.k]));
 
 test('civLook: enkel in een nieuw seizoen (v >= 3)', () => {
@@ -41,5 +41,30 @@ test('civLook: muren en poorten zonder volk blijven de gewone', () => {
     assert.notEqual(sig(wallScene({ ...seg, civ })), sig(wallScene(seg)), `${civ}: eigen muur`);
     assert.equal(sig(gateScene({ ...gate, civ: null })), sig(gateScene(gate)));
     assert.notEqual(sig(gateScene({ ...gate, civ })), sig(gateScene(gate)), `${civ}: eigen poort`);
+  }
+});
+
+test('Vikingen: altijd hun eigen gebouwen, elk type, niveau en richting klopt', async () => {
+  const S3 = await import('../public/js/sprite3d.js');
+  S3.setCivLook(false);
+  assert.equal(S3.lookCiv('vikings'), 'vikings'); // ook in een ouder seizoen
+  assert.equal(S3.lookCiv('greek'), null);
+  assert.equal(S3.lookCiv(null), null);
+  S3.setCivLook(true);
+  assert.equal(S3.lookCiv('greek'), 'greek');
+  S3.setCivLook(false);
+  const { VIKINGS } = await import('../public/js/vikings3d.js');
+  const max = { workshop: 3, academy: 3, lodge: 3, court: 3, cathedral: 3 };
+  for (const type of Object.keys(VIKINGS)) {
+    let prev = '';
+    for (let level = 1; level <= (max[type] || 5); level++) {
+      for (let rot = 0; rot < 4; rot++) {
+        const s = build(type, level, 'vikings', type === 'harbor' ? rot : 0, type === 'harbor' ? 0 : rot, true);
+        assert.ok(s.prims.length > 10 && s.prims.length < 800, `${type} ${level}: ${s.prims.length} vormen`);
+        for (const p of s.prims) assert.ok(p.bb.every(Number.isFinite), `${type} ${level}: vorm zonder maat`);
+        for (const [k, a] of Object.entries(s.anchors || {})) if (a) assert.ok(Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), `${type} ${level}: anker ${k}`);
+        if (!rot) { const q = sig(s); assert.notEqual(q, prev, `${type} ${level}: zelfde als het vorige niveau`); prev = q; }
+      }
+    }
   }
 });

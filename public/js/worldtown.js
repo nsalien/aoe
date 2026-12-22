@@ -12,7 +12,7 @@ onLost(() => minis.clear()); // bewaarde tekeningen leeg (zie canvasloss.js)
 
 const P = (x, y) => [(x - y) * (A.TW / 2), (x + y) * (A.TH / 2)];
 // grond onder de stad, per volk: aarde en bestrating
-const EARTH = { egypt: ['#c9ab74', '#dcc596'], persia: ['#d0b588', '#e6d5ae'], babylon: ['#b3976a', '#c9b088'], greek: ['#a89a70', '#d6cdb4'], yamato: ['#7f7a5c', '#a9a594'] };
+const EARTH = { egypt: ['#c9ab74', '#dcc596'], persia: ['#d0b588', '#e6d5ae'], babylon: ['#b3976a', '#c9b088'], greek: ['#a89a70', '#d6cdb4'], yamato: ['#7f7a5c', '#a9a594'], vikings: ['#7a7450', '#a39c84'] };
 const wallH = (level, tower) => (tower ? (level >= 3 ? 30 + level * 3 : 26) : (level >= 3 ? 16 + level * 2 : 15)); // zoals in town.js
 
 // wat staat er waar? (tegels van de kleine stad, het midden = 0,0; muurring op ±3)

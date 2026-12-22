@@ -2,6 +2,7 @@
 // Zelfde regels als de gewone muur: niveau 1-2 licht (hout/leem), vanaf 3 de volle muur, poorten van 2 tegels met
 // torens; enkel het uitzicht verandert. Muurstuk: midden op (0, 0), p.dx x p.dy groot, p.h hoog; p.tower = vierkante toren.
 import { K, M, batter, dome } from './civkit.js';
+import { vikingWall, vikingGate } from './vikings3d.js';
 
 // muurstuk langs x of y: blok van a0..a1 langs de muur en v0..v1 dwars erop (in wereldmaten terug)
 function seg(p) {
@@ -228,5 +229,5 @@ function persiaGate(G) {
   return Hp + 0.15;
 }
 
-export const CIV_WALLS = { yamato: yamatoWall, egypt: egyptWall, greek: greekWall, babylon: babylonWall, persia: persiaWall };
-export const CIV_GATES = { yamato: yamatoGate, egypt: egyptGate, greek: greekGate, babylon: babylonGate, persia: persiaGate };
+export const CIV_WALLS = { yamato: yamatoWall, egypt: egyptWall, greek: greekWall, babylon: babylonWall, persia: persiaWall, vikings: vikingWall };
+export const CIV_GATES = { yamato: yamatoGate, egypt: egyptGate, greek: greekGate, babylon: babylonGate, persia: persiaGate, vikings: vikingGate };

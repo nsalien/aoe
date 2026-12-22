@@ -201,6 +201,7 @@ export const CIV_TREES = {
   greek: { leafy: [26, 26, 27, 26], conifer: [27, 27, 26], autumn: [26], clump: { leafy: [33], conifer: [34], mixed: [33] } },
   babylon: { leafy: [23, 24, 23, 25], conifer: [24, 23], autumn: [24], clump: { leafy: [32], conifer: [32], mixed: [32] } },
   persia: { leafy: [27, 28, 29, 23], conifer: [27, 28], autumn: [29], clump: { leafy: [32], conifer: [34], mixed: [34] } },
+  vikings: { leafy: [6, 6, 9, 6, 10, 6, 7], conifer: [8, 9, 10, 11, 10], autumn: [6, 3], clump: { leafy: [15], conifer: [13], mixed: [13] } },
 };
 export const CHERRIES = new Set([16, 17, 18, 30, 35]);
 export const TREE_COUNT = ALL.length;
