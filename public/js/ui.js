@@ -4,7 +4,7 @@ import * as FIG from './figures.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
-  LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
+  LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
   HILL, FRIENDLY, seasonRules, WALL_HP,
 } from '../shared/rules.js';
@@ -16,9 +16,10 @@ import {
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
+  wallTileCost, gateCost, upgradeCost, gateSpan,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
-import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
+import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/territory.js';
 import { attackPower, carryCapacity, slowestSpeed, interceptPlan, unitDefense, canCatch, catchers, resolveBattle, countUnits } from '../shared/battle.js';
 import { icon } from './icons.js';
 
@@ -274,7 +275,7 @@ function makeSpecialThumb(kind, level) {
 
 export function buildBarHtml(app, live, placing, team) {
   const wallL = bLevel(live, 'wall');
-  const wallCost = WALL_TILE.cost[Math.max(1, wallL)];
+  const wallCost = wallTileCost(live);
   const lots = ((live.terr && live.terr.lots) || []).length;
   const lc = landCost(lots);
   const special = `<button class="bcard special ${placing === 'wall' ? 'active' : ''} ${wallL ? '' : 'locked'}" data-action="wallMode" title="${esc(wallL ? 'Muren plaatsen: klik een begin- en een eindtegel' : 'Bouw eerst de stadsmuur (niveau 1) via het muurpaneel')}">
@@ -481,7 +482,7 @@ export function upgradeAdvice(live) {
     const key = `${b.type}|${b.level}`;
     let g = groups.get(key);
     if (!g) {
-      const cost = levelCost(b.type, to);
+      const cost = upgradeCost(live, b, to);
       if (!cost) continue;
       let short = 0;
       for (const r of RES) short += Math.max(0, (cost[r] || 0) - (live.res[r] || 0));
@@ -1250,11 +1251,11 @@ export function buildingPanelHtml(app, live, b) {
   html += buildingInfo(app, live, b);
   if (!job && lvl < def.maxLevel) {
     const to = lvl + 1;
-    const cost = levelCost(b.type, to);
+    const cost = upgradeCost(live, b, to);
     const err = checkUpgrade(live, b.id);
     const title = b.type === 'tc' ? `Naar het ${AGES[to].name}` : (lvl === 0 ? 'Bouwen' : `Verbeteren naar niveau ${to}`);
     html += `<div class="card"><h3>${icon('up')} ${title}</h3>${gainsHtml(app, live, b, to)}${b.type === 'tc' ? unlocksHtml(app, live, to) : ''}
-      <div class="gcost">${costHtml(cost, live.res)}
+      <div class="gcost">${costHtml(cost, live.res)}${b.type === 'wall' ? wallUpNoteHtml(live, to) : ''}
       <div class="small muted" style="margin-top:4px">${icon('clock')} ${fmtDuration(buildTime(live, b.type, to, d.world.speed))}</div></div>`;
     if (err && err !== 'Niet genoeg grondstoffen.') html += `<p class="req">${err}</p>`;
     html += `<div class="actions"><button class="btn primary" data-action="upgrade" data-id="${b.id}" ${!canAct || err ? 'disabled' : ''}>${b.type === 'tc' ? 'Nieuw tijdperk' : (lvl === 0 ? 'Bouwen' : 'Verbeteren')}</button></div></div>`;
@@ -1342,6 +1343,15 @@ export function wallCutHtml(live) {
     <div class="actions"><button class="btn primary" data-action="closeModal">Begrepen</button></div>`;
 }
 
+// waarom een muur verbeteren kost wat het kost: je betaalt voor elk muurstuk dat er staat
+function wallUpNoteHtml(live, to) {
+  const n = wallCount(live); const c = WALL_TILE.cost[to];
+  if (!c) return '';
+  const each = RES.filter((r) => c[r]).map((r) => `${c[r]} ${RES_NAMES[r].toLowerCase()}`).join(', ');
+  return `<div class="small muted" style="margin-top:4px">${n ? `Al je ${n} muurstukken worden mee verbeterd: ${each} per stuk.` : `Later plaats je muurstukken aan ${each} per stuk.`}</div>
+    ${live.wallTop && to <= live.wallTop ? `<div class="small" style="margin-top:4px">${icon('hammer')} <b>Herbouwen:</b> dit niveau ging in een slag verloren, dus je betaalt maar ${Math.round(WALL_HP.rebuild * 100)}% van de prijs.</div>` : ''}`;
+}
+
 // het muurstuk of de poort die je aantikte
 // staat van de muur (levens): zakt na een verloren verdediging, herstelt vanzelf of meteen voor grondstoffen
 function wallStateHtml(app, live) {
@@ -1353,7 +1363,7 @@ function wallStateHtml(app, live) {
   return `<div class="card"><h3>${icon('castle')} Staat van de muur <span class="right">${Math.floor(c)}%</span></h3>
     ${loyBar(c, c < 35 ? 'low' : '', 'Staat van de muur')}
     <p class="small muted" style="margin:6px 0 0">Verlies je een verdediging, dan verliest je muur levens (rammen kosten veel meer dan een bestorming zonder).
-    Op 0% zakt ze een niveau (dat kan je terug verbeteren); muurstukken die kapot gingen, liggen in puin tot je ze opnieuw plaatst.
+    Op 0% zakt ze een niveau (dat herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs); muurstukken die kapot gingen, liggen in puin tot je ze opnieuw plaatst.
     Een beschadigde muur verdedigt minder.</p>
     ${cost ? `<div class="row small" style="margin-top:6px"><span class="grow">Meteen herstellen: ${costHtml(cost, live.res)}</span>
       <button class="btn small primary" data-action="repairWall" ${app.canAct && !err ? '' : 'disabled'}>${icon('hammer')} Herstellen</button></div>
@@ -1373,11 +1383,13 @@ function wallTileHtml(app, live) {
   }
   const err = checkPlaceGate(live, w.i, w.j);
   const run = wallRun(live, w.i, w.j).length;
+  const span = gateSpan(live, w.i, w.j); const std = new Set(live.walls || []);
+  const gCost = gateCost(live, span ? span.tiles.filter(([a, b]) => !std.has(tileIndex(a, b))).length : 0);
   return `<div class="card"><h3>${icon('hammer')} Dit muurstuk</h3>
     <div class="small muted" style="margin-bottom:4px">Verplaatsen (gratis):</div>
     <div class="actions move-row" style="margin-top:0"><button class="btn" data-action="moveWall" data-what="one" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Dit muurstuk</button>
       ${run > 1 ? `<button class="btn" data-action="moveWall" data-what="run" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Rechte muur (${run})</button>` : ''}</div>
-    <div class="small muted">Poort maken (2 tegels breed, met het muurstuk ernaast): ${costHtml(GATE.cost, live.res)}</div>
+    <div class="small muted">Poort maken (2 tegels breed, met het muurstuk ernaast): ${costHtml(gCost, live.res)}</div>
     ${err && !/grondstoffen/.test(err) ? `<p class="req">${err}</p>` : ''}
     <div class="actions"><button class="btn small" data-action="gateHere" data-i="${w.i}" data-j="${w.j}" ${canAct && !err ? '' : 'disabled'}>Poort van maken</button>
       <button class="btn danger small" data-action="wallTileRemove" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>Afbreken</button></div></div>`;
@@ -2358,7 +2370,7 @@ function wallReportHtml(d, kind) {
   const lvl = d.wallDamage ? ` en zakte <b>${d.wallDamage} niveau${d.wallDamage > 1 ? 's' : ''}</b>` : '';
   const ruin = d.wallLost ? ` <b>${d.wallLost} muurstuk${d.wallLost > 1 ? 'ken' : ''}</b> ${d.wallLost > 1 ? 'liggen' : 'ligt'} in puin.` : '';
   html += `<p class="req">${icon('castle')} De muur van ${att ? esc(d.defender.town) : 'je stad'} verloor <b>${d.wallHit}%</b> van haar levens${lvl}.${ruin}</p>`;
-  if (!att) html += `<p class="small muted">Herstel ze in het muurpaneel${d.wallLost ? ' en plaats de muurstukken opnieuw' : ''}${d.wallDamage ? '; een verloren niveau verbeter je gewoon terug' : ''}. De levens herstellen ook vanzelf, traag.</p>`;
+  if (!att) html += `<p class="small muted">Herstel ze in het muurpaneel${d.wallLost ? ' en plaats de muurstukken opnieuw' : ''}${d.wallDamage ? '; een verloren niveau herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs' : ''}. De levens herstellen ook vanzelf, traag.</p>`;
   return html;
 }
 
@@ -2734,7 +2746,7 @@ function buildingWiki() {
       Ze verbergt ook ${B.storage.protect} van elke grondstof per niveau voor plunderaars (bovenop de ${BASE_PROTECT} die altijd veilig is).`,
     barracks: `Train <b>voetvolk</b>: speerdragers (sterk tegen ruiters) en vanaf niveau 2 zwaardvechters. Elk niveau traint 15% sneller.
       Voetvolk is het enige dat in een belegering op een muur kan klimmen (na een bres) en de schutters daar aanvallen.`,
-    wall: `Bepaalt hoe sterk je muur is (niveau 1-2 een houten palissade, vanaf 3 steen); de muurstukken en <b>poorten</b> (2 tegels breed) plaats je zelf, tegel per tegel, in één ring rond je stad.
+    wall: `Bepaalt hoe sterk je muur is (niveau 1-2 een houten palissade, vanaf 3 steen); de muurstukken en <b>poorten</b> (2 tegels breed) plaats je zelf, tegel per tegel, in één ring rond je stad. Verbeteren maakt alle muurstukken tegelijk sterker: je betaalt voor elk stuk dat er staat.
       Een helemaal gesloten ring verdedigt volledig, een open muur maar 30%. Je eigen troepen gaan enkel via een poort naar binnen en buiten.
       In een belegering staan je schutters en voetvolk <b>op de muur</b>: de aanvaller geraakt pas aan hen als hij een bres slaat of de poort ramt, en dan klimt enkel zijn voetvolk naar boven (geen ruiters, olifanten of rammen).`,
     range: `Train <b>boogschutters</b>: sterk in de verdediging. Op de muur zijn ze moeilijker te raken, maar ze schieten er minder hard en er is maar plaats voor een paar per muurtegel. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
@@ -2977,6 +2989,8 @@ export function helpHtml(w, peaceEnd) {
     <p>Muren plaats je tegel per tegel. Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond, hoeken en poorten
     inbegrepen: ${WALLS.base.slice(1).join(', ')} muurstukken in de vijf tijdperken (het Kroontijdperk geeft geen extra bouwgrond), en meer
     als je grond bijkoopt. Een tweede muur binnen je muur kan niet: wil je een grotere ring, verplaats je muur dan (gratis) of breek ze af.
+    Een hoger <b>niveau</b> maakt je hele muur in één keer sterker, dus je betaalt voor <b>elk muurstuk</b> dat er staat (poorten tellen als twee): ${WALL_TILE.cost.slice(2).map((c, i) => `niveau ${i + 2}: ${RES.filter((r) => c[r]).map((r) => `${c[r]} ${RES_NAMES[r].toLowerCase()}`).join(' + ')}`).join('; ')} per stuk.
+    Een nieuw muurstuk plaatsen kost evenveel. Een niveau dat je in een slag verloor, herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs.
     Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
     <b>Poort van maken</b> (het muurstuk ernaast wordt mee de poort), of laat een gat van twee tegels en kies <b>Poort maken</b>. Is je stad helemaal ommuurd, dan gaan je troepen enkel via een poort naar binnen
     en buiten; die gaat vanzelf open en dicht. Een gebouw of muurstuk dat je aantikt, krijgt een gouden pijl; in het paneel kan je het
