@@ -857,7 +857,7 @@ test('bots: vallen een zwakke heuvelstad aan via de wachtrij, en versterken ze a
   }
 });
 
-// ---------- seizoen 2 (vanaf 14/12/2026): eerste heuvelstad na het eerste monument, 3 per week, relikwieën verborgen ----------
+// ---------- seizoen 2 (vanaf 14/12/2026): eerste heuvelstad 24 uur na het eerste monument, relikwieën verborgen ----------
 
 const DAYMS = 86400000;
 // het eerstvolgende moment (na t) op dit uur, Belgische tijd
@@ -892,7 +892,7 @@ test('nieuw seizoen via het beheer: regels van seizoen 2 (+ seizoen 3: eigen uit
   assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true, civLook: false, relicScoreMs: 0, clans: 0 });
 });
 
-test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monument heeft (niet een computerspeler), daarna 24 uur na de relikwie', async () => {
+test('seizoen 2: de eerste heuvelstad verschijnt 24 uur nadat een echte speler een monument heeft (niet een computerspeler), daarna 24 uur na de relikwie', async () => {
   const w = await world({ v: 2 });
   w.sql('UPDATE world SET hill_next = 0');
   await w.tick(nextLocal(Date.now(), 14) - Date.now()); // 14u, Belgische tijd
@@ -909,29 +909,48 @@ test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monu
     '$.builds[#]', json(?)) WHERE player_id = ?`, JSON.stringify({ bid: 901, to: 1, start: Date.now(), end }), w.id('Anna').id);
   await w.tick(30 * 60000);
   assert.equal(await activeHill(w.d1), null, 'het monument is nog niet af');
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, 0, 'dus ook nog geen aftelling');
   await w.tick(end - Date.now() + 1000);
+  // nu begint de aftelling van 24 uur, die iedereen ziet
+  assert.equal(HILL.afterMonumentMs, 24 * 3600000);
+  const next = Date.now() + 24 * 3600000;
+  assert.equal(await activeHill(w.d1), null, 'niet meteen');
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, next);
+  assert.deepEqual((await w.call('GET', '/state', null, w.P.Cas)).data.hill, { next, monument: false, relic: false }, 'iedereen ziet de aftelling');
+  const log = w.all('SELECT kind, text, push FROM hill_log ORDER BY id');
+  assert.deepEqual(log.map((x) => x.kind), ['monument']);
+  assert.equal(log[0].text, 'Anna bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt over 24 uur.');
+  assert.equal(log[0].push, 1, 'met een melding op de gsm');
+  // een tweede monument of een volgende minuut verandert het moment niet
+  w.monument('Bert');
+  await w.tick(5 * 3600000);
+  assert.equal(w.one('SELECT hill_next FROM world').hill_next, next, 'het moment blijft staan');
+  await w.tick(next - 1000 - Date.now());
+  assert.equal(await activeHill(w.d1), null, 'net geen 24 uur');
+  await w.tick(1000);
   const h = await activeHill(w.d1);
-  assert.ok(h, 'de eerste heuvelstad verschijnt meteen (overdag)');
+  assert.ok(h, 'na 24 uur verschijnt ze');
   assert.equal(h.round, 1);
-  const log = w.all('SELECT kind, text FROM hill_log ORDER BY id');
-  assert.match(log.find((x) => x.kind === 'monument').text, /Anna bouwde het eerste monument van de wereld/);
-  assert.ok(log.some((x) => x.kind === 'spawn'));
+  assert.deepEqual(w.all('SELECT kind FROM hill_log ORDER BY id').map((x) => x.kind), ['monument', 'spawn'], 'het monument wordt maar één keer gemeld');
   // de volgende: 24 uur nadat de relikwie van deze ronde bij haar eigenaar aankomt
   assert.equal(w.one('SELECT hill_next FROM world').hill_next, HILL_WAIT);
   assert.deepEqual((await w.call('GET', '/state', null, w.P.Cas)).data.hill.monument, undefined, 'de heuvelstad staat er');
 });
 
-test('seizoen 2: is het eerste monument klaar in de nacht, dan verschijnt de heuvelstad toch meteen', async () => {
-  const w = await world({ v: 2 });
+test('seizoen 2: ook met een monument midden in de nacht en verborgen relikwieën begint de aftelling van 24 uur meteen', async () => {
+  const w = await world({ v: 2, hiddenRelics: true });
   w.sql('UPDATE world SET hill_next = 0');
   await w.tick(nextLocal(Date.now(), 2) + 30 * 60000 - Date.now()); // 2u30 's nachts
   assert.equal(await activeHill(w.d1), null);
   w.monument('Bert');
   await w.tick(60000);
+  const next = Date.now() + 24 * 3600000;
+  assert.equal(await activeHill(w.d1), null);
+  assert.deepEqual((await w.call('GET', '/state', null, w.P.Dirk)).data.hill, { next, monument: false, relic: false }, 'de aftelling is zichtbaar, ook met verborgen relikwieën');
+  await w.tick(24 * 3600000);
   const h = await activeHill(w.d1);
-  assert.ok(h, 'meteen, ook midden in de nacht');
-  assert.ok(h.created_at <= Date.now() && h.created_at > Date.now() - 2 * 60000);
-  assert.match(w.one("SELECT text FROM hill_log WHERE kind = 'monument'").text, /Bert bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt nu\./);
+  assert.ok(h, 'precies 24 uur later, ook midden in de nacht');
+  assert.equal(h.created_at, next);
 });
 
 test('relikwieën verborgen: enkel de eigen clan ziet ze; een aanval of verkenning toont ze aan die clan, tot ze die stad opnieuw ziet', async () => {

@@ -937,6 +937,10 @@ export const HILL = {
   // in het monument van haar eigenaar aankwam (ging ze verloren: na het einde van die ronde). Tot dan 2 per week (seizoen 2:
   // 3 per week) op een willekeurig moment overdag. Zie afterRelic() in functions/lib/hill.js.
   afterRelicMs: 24 * 3600000,
+  // De eerste heuvelstad van een wereld (vanaf seizoen 2): zo lang nadat de eerste echte speler een monument heeft (echte tijd,
+  // iedereen ziet de aftelling). Tot 22/12/2026 verschenen ze samen. Niet langer dan afterRelicMs: hillNext() in hill.js
+  // verbergt een moment dat verder weg ligt als de relikwieën verborgen zijn.
+  afterMonumentMs: 24 * 3600000,
   gapMs: 3600000, // geen plek gevonden voor een nieuwe heuvelstad: een uur later opnieuw proberen
   edge: 2, // zo ver van de rand van de kaart
   holdMs: 24 * 3600000, // zo lang moet een clan de stad in totaal houden (echte tijd)
@@ -961,8 +965,8 @@ export const HILL = {
   garrison: { spear: 95, sword: 80, archer: 120, knight: 30, rider: 20, priest: 5 },
   level: 5, // muur, torens, smidse en alle gebouwen op het hoogste niveau; al het onderzoek af
   names: ['De Kroonheuvel', 'De Arendsrots', 'De Zonneburcht', 'De Valkenheuvel', 'De Leeuwenrots', 'De Sterrenburcht', 'De Gouden Kam', 'De Drakenrots'],
-  // Seizoen 2 (elke wereld die na 14/12/2026 via /admin.html gemaakt wordt): de eerste heuvelstad verschijnt zodra de eerste
-  // (echte) speler een monument heeft (meteen, ook 's nachts); verplaatsen van een relikwie: 4 uur
+  // Seizoen 2 (elke wereld die na 14/12/2026 via /admin.html gemaakt wordt): de eerste heuvelstad verschijnt afterMonumentMs
+  // (24 uur) nadat de eerste (echte) speler een monument heeft (ook 's nachts); verplaatsen van een relikwie: 4 uur
   // aangekondigd (en dan niet meer af te blazen), en daarna kan ze al na 24 uur weer verder. Zie seasonRules() hieronder.
   season2: { relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000 },
   // Seizoen 4 (elke wereld die na 22/12/2026 via /admin.html gemaakt wordt): een relikwie die zo lang onafgebroken in een stad van

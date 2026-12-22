@@ -235,7 +235,7 @@ export function hillBarHtml(app) {
     return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} ${esc(hs.name)}: ${who}${hs.endAt ? ` · nog <span class="timer" data-end="${hs.endAt}"></span>` : ''}` };
   }
   if (hs.next) return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} Nieuwe heuvelstad over <span class="timer" data-end="${hs.next}"></span>` };
-  if (hs.monument) return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} Heuvelstad: na het eerste monument` }; // de eerste wacht op het eerste monument
+  if (hs.monument) return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} Heuvelstad: ${HILL.afterMonumentMs / 3600000} u na het eerste monument` }; // de eerste wacht op het eerste monument
   if (hs.relic) return { cls: 'hill', action: 'hillGo', html: `${icon('crown')} Nieuwe heuvelstad: ${HILL.afterRelicMs / 3600000} u na aankomst van de relikwie` };
   return null;
 }
@@ -1910,7 +1910,7 @@ const PUSH_KINDS = [
   ['build', 'hammer', 'Een bouwer is vrij', 'als een bouwwerk klaar is (niet als je het spel open hebt)'],
   ['march', 'swords', 'Je leger komt bijna aan', '±2 minuten vooraf, om zelf te kiezen: zelf besturen of automatisch'],
   ['chat', 'chat', 'Nieuw chatbericht', 'een privébericht, in de clanchat of aan iedereen (niet als je het spel open hebt)'],
-  ['relic', 'relic', 'Koning van de Heuvel', 'een heuvelstad verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen'],
+  ['relic', 'relic', 'Koning van de Heuvel', 'een heuvelstad is op komst, verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen'],
 ];
 
 function pushPrefsHtml(app) {
@@ -2852,7 +2852,7 @@ export function helpHtml(w, peaceEnd) {
     <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen: allemaal of enkel de soorten en aantallen die je kiest.</li>
     <li>Troepen in de heuvelstad zijn weg uit je eigen stad: verdeel je leger slim.</li>
     <li>Elke clan spaart tijd zolang ze de stad houdt (ook in stukken). <b>${HILL.holdMs / 3600000} uur</b> in één ronde = een <b>relikwie</b>. Dan verdwijnt de heuvelstad.</li>
-    <li>${sr.firstOnMonument ? `De <b>eerste heuvelstad</b> verschijnt zodra een speler het <b>eerste monument</b> van de wereld heeft gebouwd (computerspelers tellen niet; meteen, ook 's nachts): een race naar het monument, want enkel wie er een heeft, kan een relikwie bewaren. ` : ''}Een <b>nieuwe heuvelstad</b> verschijnt <b>${HILL.afterRelicMs / 3600000} uur nadat de relikwie</b> van de vorige in het monument van haar eigenaar aankomt
+    <li>${sr.firstOnMonument ? `De <b>eerste heuvelstad</b> verschijnt <b>${HILL.afterMonumentMs / 3600000} uur nadat</b> een speler het <b>eerste monument</b> van de wereld heeft gebouwd (computerspelers tellen niet). Vanaf dan ziet iedereen de aftelling. Het blijft een race naar het monument, want enkel wie er een heeft, kan een relikwie bewaren. ` : ''}Een <b>nieuwe heuvelstad</b> verschijnt <b>${HILL.afterRelicMs / 3600000} uur nadat de relikwie</b> van de vorige in het monument van haar eigenaar aankomt
       (gaat ze verloren: ${HILL.afterRelicMs / 3600000} uur na het einde van die ronde), ${sr.clans ? 'eender waar op de kaart, maar om beurten in de helft van elke clan.' : 'eender waar op de kaart, maar telkens in de andere helft (links of rechts) dan de vorige.'}${sr.hiddenRelics ? ' Zolang de relikwie onderweg is, ziet niemand wanneer: de aftelling verschijnt pas als ze aangekomen is.' : ''}</li>
     <li>De relikwie gaat in het <b>monument</b> van de koning. Heeft hij er geen, dan kiest hij een clanlid met een monument; heeft niemand er een, dan gaat ze verloren.</li>
     ${sr.relicScoreMs ? `<li>Ligt een relikwie daarna <b>${hrsTxt(sr.relicScoreMs)} onafgebroken</b> in een stad van dezelfde clan, dan wordt ze een <b>vast punt</b>: ze verdwijnt uit het spel en
@@ -3074,7 +3074,7 @@ export function hillCardHtml(app) {
   if (!h) {
     return `${relics}<div class="card hill-card"><h3>${icon('crown')} Koning van de Heuvel</h3>
       ${hs.next ? `<p class="hill-count">Nieuwe heuvelstad over <b>${timer(hs.next)}</b></p>` : ''}
-      ${hs.monument ? `<p style="margin:0 0 6px">De eerste heuvelstad verschijnt zodra een speler <b>het eerste monument</b> van de wereld heeft gebouwd.</p>` : ''}
+      ${hs.monument ? `<p style="margin:0 0 6px">De eerste heuvelstad verschijnt <b>${HILL.afterMonumentMs / 3600000} uur nadat</b> een speler <b>het eerste monument</b> van de wereld heeft gebouwd.</p>` : ''}
       ${hs.relic ? `<p style="margin:0 0 6px">De volgende heuvelstad verschijnt <b>${HILL.afterRelicMs / 3600000} uur nadat de relikwie</b> van de vorige in een monument aankomt.</p>` : ''}
       <p class="small muted" style="margin:0">Ergens op de kaart verschijnt een volledig uitgebouwde stad. Wie haar ${HILL.holdMs / 3600000} uur houdt, verdient een relikwie, maar enkel een clan met een monument kan ze bewaren. ${HILL.afterRelicMs / 3600000} uur nadat de relikwie in het monument aankomt, verschijnt de volgende. ${rulesOf(app).relicScoreMs ? `Houdt de clan ze ${hrsTxt(rulesOf(app).relicScoreMs)} onafgebroken, dan is dat een vast punt. De eerste clan met ${HILL.relics} punten wint.` : `De clan met ${HILL.relics} relikwieën wint.`}</p>
       <div class="actions"><button class="btn" data-action="lbOpen">${icon('trophy')} Ranglijst</button></div></div>`;

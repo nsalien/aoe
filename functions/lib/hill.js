@@ -16,9 +16,9 @@
 //   Wie in een monument aankomt (relics.stored_at), blijft daar eerst HILL.relicStayMs (48 uur) voor ze weer verplaatst kan worden.
 // - Een vazal kan de heuvelstad niet aanvallen of versterken; wordt de koning vazal, dan gaat alles naar huis en is de stad leeg:
 //   wie er eerst aankomt, wordt koning zonder slag.
-// - Seizoen 2 (seasonRules(world), world.opts): de eerste heuvelstad verschijnt zodra de eerste echte speler een monument heeft
-//   (firstMonumentAt; meteen, ook 's nachts); verplaatsen = 4 uur aangekondigd (niet af te blazen),
-//   daarna 24 uur blijven.
+// - Seizoen 2 (seasonRules(world), world.opts): de eerste heuvelstad verschijnt HILL.afterMonumentMs (24 uur) nadat de eerste echte
+//   speler een monument heeft (firstMonumentAt; de Heraut meldt het en de aftelling start, ook 's nachts); verplaatsen = 4 uur
+//   aangekondigd (niet af te blazen), daarna 24 uur blijven.
 //   Met 'Relikwieën verborgen' (hiddenRelics) ziet enkel de eigen clan waar haar relikwieën liggen; een andere clan ziet een
 //   relikwie pas na een aanval of verkenning van die stad (relic_intel, noteRelicIntel) en blijft ze daar zien tot ze die stad
 //   opnieuw aanvalt of verkent. Verplaatsen wordt aangekondigd zonder wie of waarheen; bij een diefstal noemt de heraut enkel
@@ -433,16 +433,17 @@ export async function firstMonumentAt(db) {
   return r && r.at != null ? { at: Number(r.at), name: r.name } : null;
 }
 
-// Wacht de eerste heuvelstad nog op het eerste monument? Kijk of er intussen een is: dan verschijnt ze meteen, ook 's nachts
-// (gevraagd 14/12). De cron kijkt elke minuut, dus 'nu' is op een minuut na het moment dat het monument klaar was.
+// Wacht de eerste heuvelstad nog op het eerste monument? Kijk of er intussen een is: dan begint de aftelling, en verschijnt ze
+// HILL.afterMonumentMs (24 uur) later (gevraagd 22/12; van 14/12 tot dan meteen). De cron kijkt elke minuut, dus 'nu' is op een
+// minuut na het moment dat het monument klaar was. Staat het moment er eenmaal, dan verandert het niet meer.
 async function waitForMonument(db, world, now) {
   const first = await firstMonumentAt(db);
   if (!first || first.at > now) return 0;
-  const next = now;
+  const next = now + HILL.afterMonumentMs;
   const r = await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1 AND hill_next = 0').bind(next).run();
   if (!r.meta.changes) return ((await db.prepare('SELECT hill_next FROM world WHERE id = 1').first()) || {}).hill_next || 0;
   world.hill_next = next;
-  await herald(db, now, 'monument', `${first.name} bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt nu.`, false);
+  await herald(db, now, 'monument', `${first.name} bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt over ${HILL.afterMonumentMs / HOUR} uur.`, true);
   return next;
 }
 
@@ -683,7 +684,7 @@ export async function hillTick(db, world, now) {
     next = await afterRelic(db, world);
     if (!next) return null;
   } else if (!next && seasonRules(world).firstOnMonument) {
-    // seizoen 2: de eerste heuvelstad wacht op het eerste monument van een echte speler
+    // seizoen 2: de eerste heuvelstad wacht op het eerste monument van een echte speler (en komt 24 uur daarna)
     next = await waitForMonument(db, world, now);
     if (!next) return null;
   } else if (!next) {
