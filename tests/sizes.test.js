@@ -34,7 +34,7 @@ test('groottes: 2x2 voor negen gebouwen, de kathedraal en het monument 3x3', () 
   const s = newTownState(0, 'greek');
   assert.equal(s.szv, SIZE_V, 'een nieuwe stad heeft meteen de nieuwe groottes');
   ensureTerritory(s, 3);
-  s.buildings.find((b) => b.type === 'tc').level = 4;
+  s.buildings.find((b) => b.type === 'tc').level = 5; // het monument kan pas in de Kroontijd
   s.res = { food: 50000, wood: 50000, stone: 50000, gold: 50000 };
   const m = doBuild(s, 'monument', 0, 0, 0, 1);
   const occ = occupied(s);

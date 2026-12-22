@@ -374,6 +374,10 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .qitem:first-of-type { border-top: 0; }
 .qitem img { width: 32px; height: 32px; object-fit: contain; }
 .qitem .nm { font-size: 13px; font-weight: 600; }
+.qitem.qgo { cursor: pointer; }
+.qitem .qicon { position: relative; }
+/* kleur van de lijn van dit leger op de wereldkaart */
+.qitem .mdot { position: absolute; right: 1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #3a2410; box-sizing: border-box; }
 .qitem.qcancel { grid-template-columns: 34px 1fr auto auto; }
 .qitem .qx { display: flex; gap: 4px; }
 .qitem .qx .btn { padding: 3px 6px; line-height: 1; min-width: 28px; }
