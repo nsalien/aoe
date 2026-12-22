@@ -34,6 +34,28 @@ function vnoise(x, y, s = 0) {
   const a = hash(xi, yi, s); const b = hash(xi + 1, yi, s); const c = hash(xi, yi + 1, s); const d = hash(xi + 1, yi + 1, s);
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
+// ruis in de ruimte: loopt gewoon door over een bolle vorm (de platte coördinaten u, v springen daar waar het vlak draait)
+function vnoise3(x, y, z, s = 0) {
+  const zi = Math.floor(z); let f = z - zi; f = f * f * (3 - 2 * f);
+  const a = vnoise(x, y, s + zi * 131); return a + (vnoise(x, y, s + (zi + 1) * 131) - a) * f;
+}
+// de twee richtingen langs het vlak waarin reliëf (bmp) uitgedrukt wordt: zelfde als u en v in shade
+const TG = [0, 0, 0, 0, 0, 0];
+function tangents(n) {
+  if (Math.abs(n[2]) > 0.94) { TG[0] = 1; TG[1] = 0.37; TG[2] = 0; TG[3] = -0.37; TG[4] = 1; TG[5] = 0; return; }
+  let tx = n[1]; let ty = -n[0]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; TG[0] = tx; TG[1] = ty; TG[2] = 0;
+  if (Math.abs(n[2]) < 0.25) { TG[3] = 0; TG[4] = 0; TG[5] = 1; } else { TG[3] = n[2] * ty; TG[4] = -n[2] * tx; TG[5] = -(n[0] * ty - n[1] * tx); }
+}
+// reliëf uit een ruisveld h(x, y, z) in de ruimte; geeft de waarde op het punt terug
+function relief(h, p, n, e, k) {
+  const a = h(p[0], p[1], p[2]); tangents(n);
+  bmp[0] = ((h(p[0] + TG[0] * e, p[1] + TG[1] * e, p[2] + TG[2] * e) - a) / e) * k; bmp[1] = ((h(p[0] + TG[3] * e, p[1] + TG[4] * e, p[2] + TG[5] * e) - a) / e) * k;
+  return a;
+}
+const foldH = (x, y, z) => { const w = vnoise3(x * 15, y * 15, z * 15, 201) * 1.8; return vnoise3(x * 60 + w, y * 60 - w, z * 15 + w * 0.6, 202); };
+const wrinkH = (x, y, z) => { const w = vnoise3(x * 20, y * 20, z * 20, 251) * 2.2; const a = Math.abs(vnoise3(x * 60 + w, y * 60, z * 190 + w * 1.6, 250) * 2 - 1); const b = Math.abs(vnoise3(x * 150, y * 150 + w, z * 110, 254) * 2 - 1); return Math.min(1, Math.min(a * 1.9, b * 2.6 + 0.25)); };
+const curlH = (x, y, z) => { const w = vnoise3(x * 40, y * 40, z * 40, 260) * 1.5; return vnoise3(x * 125 + w, y * 125 - w, z * 125 + w, 261); };
+const hamH = (x, y, z) => vnoise3(x * 95, y * 95, z * 95, 211);
 function fbm(x, y, s = 0, o = 3) {
   let v = 0; let a = 0.5; let f = 1; let n = 0;
   for (let i = 0; i < o; i++) { v += a * vnoise(x * f, y * f, s + i * 17); n += a; a *= 0.5; f *= 2.03; }
@@ -124,6 +146,28 @@ export class Scene {
     }
     return this.add({ t: 6, c: [c[0], c[1], c[2]], U, r: [r[0], r[1], r[2]], bb }, mat);
   }
+  // Huid: delen die vloeiend in elkaar overlopen (spieren, een hals die uit de borst groeit, een mouw aan een schouder), als één
+  // vorm. Zie skinPart voor de soorten delen. k = hoe breed de overgang is; kc = idem voor de kleuren (deel met `col`).
+  // o.clip = vlakken [nx, ny, nz, d]: enkel het stuk met n.p <= d blijft (een zoom, een laars tot halverwege de kuit).
+  // De kijkstraal volgt de vloeiende vorm; schaduw en omgevingsschaduw gebruiken de losse delen (veel sneller): die staan als
+  // gewone, onzichtbare vormen (px) mee in de scène, dus een houding (poseRange) draait alles samen.
+  skin(parts, mat, k = 0.012, o = {}) {
+    const D = new Float64Array(parts.length * SK); const bb = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    const m = typeof mat === 'string' ? { k: mat } : mat; let tint = false;
+    parts.forEach((q, i) => {
+      const b = packPart(D, i * SK, q, k, m);
+      if (q.col) tint = true;
+      for (let j = 0; j < 3; j++) { bb[j] = Math.min(bb[j], b[j]); bb[j + 3] = Math.max(bb[j + 3], b[j + 3]); }
+    });
+    if (o.clip) for (const [a, b, c, d] of o.clip) { // een vlak recht op een as maakt ook de doos kleiner
+      const v = [a, b, c]; const j = v.findIndex((x) => Math.abs(x) > 0.999);
+      if (j >= 0) { if (v[j] > 0) bb[j + 3] = Math.min(bb[j + 3], d); else bb[j] = Math.max(bb[j], -d); }
+    }
+    const p = this.add({ t: 9, n: parts.length, D, kc: o.kc || 0.009, tint, clip: o.clip || null, bb, ns: true, mm: tint ? { ...m, c: [0, 0, 0] } : null }, m);
+    p.sub = []; p.uid = this.prims.length; // nummer van deze huid (own bij haar delen)
+    if (o.shadow !== false) for (const q of parts) { const x = proxyOf(this, q, m, o.clip); if (x) { x.px = true; x.own = p.uid; p.sub.push(x); } }
+    return p;
+  }
   // venster of deur: dun blokje tegen een muur (face: 'y' = linkervoorkant op y = c, 'x' = rechtervoorkant op x = c)
   // Een venster is ook een lichtpunt voor de nacht: [x, y, z, as (0 = raam ligt langs x, 1 = langs y), halve breedte, halve hoogte]
   win(face, c, a0, a1, z0, z1, mat = 'win', d = 0.012) {
@@ -162,7 +206,7 @@ export function rotateScene(scene, q) {
     return o;
   };
   for (const p of scene.prims) {
-    if (p.m) { // een vorm met een eigen houding (poseRange): de houding draait mee, de vorm zelf blijft
+    if (p.m || p.t === 9) { // een vorm met een eigen houding (poseRange): de houding draait mee, de vorm zelf blijft
       applyRot(p, q === 1 ? [0, -1, 0, 1, 0, 0, 0, 0, 1] : q === 2 ? [-1, 0, 0, 0, -1, 0, 0, 0, 1] : [0, 1, 0, -1, 0, 0, 0, 0, 1], 0, 0, 0);
       continue;
     }
@@ -263,21 +307,225 @@ function scaled(p, bb, sc, so) {
   return p;
 }
 
-// ---------- stralen ----------
-function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
-  const bb = p.bb;
-  // snelle test met de omhullende doos
-  let t0 = 0; let t1 = tmax;
-  for (let k = 0; k < 3; k++) {
-    const o = k === 0 ? ox : k === 1 ? oy : oz; const d = k === 0 ? dx : k === 1 ? dy : dz;
-    const lo = bb[k] - 1e-3; const hi = bb[k + 3] + 1e-3;
-    if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) return -1; } else {
-      let ta = (lo - o) / d; let tb = (hi - o) / d;
-      if (ta > tb) { const q = ta; ta = tb; tb = q; }
-      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
-      if (t0 > t1) return -1;
-    }
+// ---------- huid: vloeiende vormen ----------
+// Delen: { a, b, ra, rb, sc } = staaf die taps toeloopt (zoals rcone); { c, r, ax } = ellipsoïde met stralen r = [ru, rv, rw]
+// en eventueel eigen assen; { pl: 1, c: [x, y], z0, z1, r0, r1, sc, amp, n, ph, sh, sq } = staande rok met n plooien (r0 onderaan,
+// sq = bijna rechthoekig van bovenaf, zoals een kleed over een paard,
+// sh = hoe ver de zoom verschoven is, bv. door de wind); { sh: 1, o, U, V, w0, w1, L, th, amp, n, ph, bend, cup } = hangende
+// doek vanaf o, breed langs U (halve breedte w0 bovenaan, w1 onderaan) en L lang langs V, met golven, een bocht (bend: naar de
+// kant van N = U x V, onderaan) en een ronding (cup: de randen naar N). Elk deel kan een eigen k en een eigen kleur (col) hebben.
+const SK = 34; // getallen per deel: soort, bol (midden en straal), k, kleur (3), dan de gegevens
+function packPart(D, o, q, k, m) {
+  const col = q.col || m.c || [0.6, 0.6, 0.6];
+  D[o + 5] = q.k === undefined ? k : q.k; D[o + 6] = col[0]; D[o + 7] = col[1]; D[o + 8] = col[2];
+  const g = o + 9;
+  const ball = (x, y, z, r, f = 1) => { D[o + 1] = x; D[o + 2] = y; D[o + 3] = z; D[o + 4] = r; D[o + 33] = f; }; // f: zoveel kan partDist de afstand onderschatten
+  if (q.pl) {
+    const [sx, sy] = q.sc || [1, 1]; const [hx, hy] = q.sh || [0, 0]; const sl = (q.r0 - q.r1) / (q.z1 - q.z0); const amp = q.amp || 0; const n = q.n || 9;
+    D[o] = 2;
+    [q.c[0], q.c[1], q.z0, q.z1, q.r0, q.r1, 1 / sx, 1 / sy, amp, n, q.ph || 0, Math.min(sx, sy) / Math.sqrt(1 + sl * sl + (amp * n) ** 2), hx, hy, q.sq ? 1 : 0].forEach((v, i) => { D[g + i] = v; });
+    const R = Math.max(q.r0, q.r1) * (1 + amp * 1.45); const rx = R * sx + Math.abs(hx); const ry = R * sy + Math.abs(hy); const h = (q.z1 - q.z0) / 2;
+    ball(q.c[0], q.c[1], q.z0 + h, Math.hypot(q.sq ? Math.max(rx, ry) + Math.min(rx, ry) * 0.4 : Math.max(rx, ry), h), 0.4);
+    return [q.c[0] - rx, q.c[1] - ry, q.z0, q.c[0] + rx, q.c[1] + ry, q.z1];
   }
+  if (q.sh) {
+    const U = unit(q.U); let V = q.V; const d = U[0] * V[0] + U[1] * V[1] + U[2] * V[2]; V = unit([V[0] - d * U[0], V[1] - d * U[1], V[2] - d * U[2]]);
+    const N = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]]; // naar deze kant buigen bend en cup
+    const amp = q.amp || 0; const n = q.n || 3; const w = Math.max(q.w0, q.w1); const th = q.th || 0.003; const cup = q.cup || 0; const bend = q.bend || 0;
+    D[o] = 3;
+    [...q.o, ...U, ...V, ...N, q.w0, q.w1, q.L, th, amp, (n * Math.PI) / w, q.ph || 0, bend, cup, 1 / Math.sqrt(1 + (amp * n * Math.PI / w) ** 2 + (2 * cup / w) ** 2 + (2 * bend / q.L) ** 2)].forEach((v, i) => { D[g + i] = v; });
+    const lo = Math.min(0, bend) + Math.min(0, cup) - amp - th; const hi = Math.max(0, bend) + Math.max(0, cup) + amp + th; const bb = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const a of [-w, w]) for (const b of [0, q.L]) for (const c of [lo, hi]) for (let j = 0; j < 3; j++) { const x = q.o[j] + U[j] * a + V[j] * b + N[j] * c; bb[j] = Math.min(bb[j], x); bb[j + 3] = Math.max(bb[j + 3], x); }
+    const c = [0, 1, 2].map((j) => (bb[j] + bb[j + 3]) / 2); ball(...c, Math.hypot(w, q.L / 2, (hi - lo) / 2) + 0.002, 0.4);
+    return bb;
+  }
+  if (q.c) {
+    const r = q.r; const ax = q.ax ? q.ax.map(unit) : null; const U = ax || [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    D[o] = 1;
+    [...q.c, ...U[0], ...U[1], ...U[2], 1 / r[0], 1 / r[1], 1 / r[2], Math.min(r[0], r[1], r[2])].forEach((v, i) => { D[g + i] = v; });
+    ball(...q.c, Math.max(...r), Math.max(0.35, Math.min(...r) / Math.max(...r)));
+    const h = [0, 1, 2].map((j) => Math.hypot(U[0][j] * r[0], U[1][j] * r[1], U[2][j] * r[2]));
+    return [q.c[0] - h[0], q.c[1] - h[1], q.c[2] - h[2], q.c[0] + h[0], q.c[1] + h[1], q.c[2] + h[2]];
+  }
+  const { a, b, ra, rb } = q; const sc = q.sc; const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const ba = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const l2 = Math.max(1e-10, ba[0] ** 2 + ba[1] ** 2 + ba[2] ** 2); const L = Math.sqrt(l2);
+  let r1 = ra; let r2 = rb; if (Math.abs(r1 - r2) > L * 0.98) { if (r1 > r2) r2 = r1 - L * 0.98; else r1 = r2 - L * 0.98; } // de ene bol zit in de andere
+  const S = sc || [1, 1, 1];
+  [...a, ...ba, r1, r2, l2, 1 / l2, sc ? 1 : 0, 1 / S[0], 1 / S[1], 1 / S[2], Math.min(...S), ...mid].forEach((v, i) => { D[g + i] = v; });
+  ball(...mid, (L / 2 + Math.max(r1, r2)) * Math.max(...S), Math.min(...S) / Math.max(...S));
+  const bb = [];
+  for (let j = 0; j < 3; j++) { bb[j] = mid[j] + (Math.min(a[j] - r1, b[j] - r2) - mid[j]) * S[j]; bb[j + 3] = mid[j] + (Math.max(a[j] + r1, b[j] + r2) - mid[j]) * S[j]; }
+  return bb;
+}
+const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+// het deel als gewone vorm, enkel voor de schaduwen (sk = werpt geen schaduw op zijn eigen huid: plooien en doeken)
+function proxyOf(s, q, m, clip) {
+  const z = clip ? clip.reduce((v, [a, b, c, d]) => (c < -0.999 && !a && !b ? Math.max(v, -d) : v), -1e9) : -1e9;
+  let x;
+  if (q.pl) { x = s.frustum(q.c[0] + (q.sh ? q.sh[0] / 2 : 0), q.c[1] + (q.sh ? q.sh[1] / 2 : 0), q.r0 * (1 - (q.amp || 0) * 0.7), q.r1, Math.max(q.z0, z), q.z1, m, q.sc ? [q.sc[0], q.sc[1], 1] : null, true); x.sk = 1; return x; }
+  if (q.sh) {
+    const U = unit(q.U); const V = unit(q.V); const N = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]]; const w = (q.w0 + q.w1) / 2; const e = (q.bend || 0) * 0.5 + (q.cup || 0) * 0.3;
+    x = s.oell([0, 1, 2].map((j) => q.o[j] + V[j] * q.L / 2 + N[j] * e), [U, V, N], [w * 1.1, q.L * 0.56, Math.max(0.004, (q.th || 0.003) * 1.2)], m); x.sk = 1; return x;
+  }
+  if (q.c) return q.ax ? s.oell(q.c, q.ax, q.r, m) : s.ell(q.c[0], q.c[1], q.c[2], q.r[0], q.r[1], q.r[2], m, z);
+  return s.rcone(q.a, q.b, q.ra, q.rb, m, q.sc, z > -1e8 && !q.sc ? z : null);
+}
+// afstand van (x, y, z) tot deel o (negatief = erin)
+function partDist(D, o, x, y, z) {
+  const g = o + 9; const kind = D[o];
+  if (kind === 0) {
+    let f = 1;
+    if (D[g + 10]) { const mx = D[g + 15]; const my = D[g + 16]; const mz = D[g + 17]; x = mx + (x - mx) * D[g + 11]; y = my + (y - my) * D[g + 12]; z = mz + (z - mz) * D[g + 13]; f = D[g + 14]; }
+    const bx = D[g + 3]; const by = D[g + 4]; const bz = D[g + 5]; const r1 = D[g + 6]; const r2 = D[g + 7]; const l2 = D[g + 8]; const il = D[g + 9];
+    const px = x - D[g]; const py = y - D[g + 1]; const pz = z - D[g + 2];
+    const rr = r1 - r2; const a2 = l2 - rr * rr; const h = px * bx + py * by + pz * bz; const q = h - l2;
+    const wx = px * l2 - bx * h; const wy = py * l2 - by * h; const wz = pz * l2 - bz * h; const x2 = wx * wx + wy * wy + wz * wz;
+    const y2 = h * h * l2; const z2 = q * q * l2; const k = rr * Math.abs(rr) * x2;
+    if ((q > 0 ? a2 : -a2) * z2 > k) return (Math.sqrt(x2 + z2) * il - r2) * f;
+    if ((h > 0 ? a2 : -a2) * y2 < k) return (Math.sqrt(x2 + y2) * il - r1) * f;
+    return ((Math.sqrt(x2 * a2 * il) + h * rr) * il - r1) * f;
+  }
+  if (kind === 1) {
+    const px = x - D[g]; const py = y - D[g + 1]; const pz = z - D[g + 2];
+    const a = (px * D[g + 3] + py * D[g + 4] + pz * D[g + 5]) * D[g + 12]; const b = (px * D[g + 6] + py * D[g + 7] + pz * D[g + 8]) * D[g + 13]; const c = (px * D[g + 9] + py * D[g + 10] + pz * D[g + 11]) * D[g + 14];
+    const k0 = Math.sqrt(a * a + b * b + c * c); if (k0 < 0.15) return -D[g + 15] * 0.85;
+    const a1 = a * D[g + 12]; const b1 = b * D[g + 13]; const c1 = c * D[g + 14];
+    return (k0 * (k0 - 1)) / Math.sqrt(a1 * a1 + b1 * b1 + c1 * c1);
+  }
+  if (kind === 2) {
+    const z0 = D[g + 2]; const z1 = D[g + 3]; const t = z <= z0 ? 0 : z >= z1 ? 1 : (z - z0) / (z1 - z0); const q = 1 - t;
+    const px = (x - D[g] - D[g + 12] * q * q) * D[g + 6]; const py = (y - D[g + 1] - D[g + 13] * q * q) * D[g + 7];
+    let R = D[g + 4] + (D[g + 5] - D[g + 4]) * t; const xx = px * px; const yy = py * py; const rad = D[g + 14] ? Math.sqrt(Math.sqrt(xx * xx + yy * yy)) : Math.sqrt(xx + yy);
+    if (D[g + 8] && Math.abs(rad - R) < R * 0.5) { const an = Math.atan2(py, px); const n = D[g + 9]; const ph = D[g + 10]; R *= 1 + D[g + 8] * (0.12 + 0.88 * q) * (Math.cos(n * an + ph) + 0.45 * Math.cos((n * 2 - 3) * an + ph * 2.3 + 1)); }
+    const dr = (rad - R) * D[g + 11]; const dz = z < z0 ? z0 - z : z - z1;
+    return dz <= 0 ? Math.max(dr, dz) : dr <= 0 ? dz : Math.sqrt(dr * dr + dz * dz);
+  }
+  const px = x - D[g]; const py = y - D[g + 1]; const pz = z - D[g + 2];
+  const u = px * D[g + 3] + py * D[g + 4] + pz * D[g + 5]; const v = px * D[g + 6] + py * D[g + 7] + pz * D[g + 8]; const w = px * D[g + 9] + py * D[g + 10] + pz * D[g + 11];
+  const L = D[g + 14]; const t = v <= 0 ? 0 : v >= L ? 1 : v / L; const hw = D[g + 12] + (D[g + 13] - D[g + 12]) * t; const uw = u / hw; const uc = uw < -1 ? -1 : uw > 1 ? 1 : uw;
+  const off = D[g + 16] * (0.2 + 0.8 * t) * Math.sin(u * D[g + 17] + D[g + 18] + t * 0.8) + D[g + 19] * t * t + D[g + 20] * uc * uc;
+  const dw = (Math.abs(w - off) - D[g + 15]) * D[g + 21]; const du = Math.abs(u) - hw; const dv = v < 0 ? -v : v - L;
+  const a = du > 0 ? du : 0; const b = dv > 0 ? dv : 0; const c = dw > 0 ? dw : 0;
+  return a || b || c ? Math.sqrt(a * a + b * b + c * c) : Math.max(du, dv, dw);
+}
+const ACT = new Int32Array(256); let actN = 0; // delen die deze straal kan raken
+function skinDist(D, x, y, z) {
+  let d = 1e9;
+  for (let i = 0; i < actN; i++) {
+    const o = ACT[i];
+    // ver weg: de omhullende bol volstaat
+    const bx = x - D[o + 1]; const by = y - D[o + 2]; const bz = z - D[o + 3]; const far = Math.sqrt(bx * bx + by * by + bz * bz) - D[o + 4]; const k = D[o + 5];
+    if (far * D[o + 33] > d + k) continue;
+    const e = partDist(D, o, x, y, z);
+    if (d > 1e8) { d = e; continue; }
+    const w = d - e; const aw = w < 0 ? -w : w;
+    if (aw >= k) { if (e < d) d = e; } else { const h = k - aw; d = (e < d ? e : d) - (h * h) / (4 * k); }
+  }
+  return d;
+}
+// Per schermvak de delen van een huid die een kijkstraal daar kan raken (SKC = lijsten per vak voor elke huid, CELL = het vak
+// van de huidige straal): een paard heeft ±75 delen, een straal komt er maar een handvol tegen.
+let SKC = null; let CELL = -1;
+let SEPS = 0.0003; // zo dicht bij het oppervlak is raak (volgt de resolutie)
+const PXT = 32 * Math.SQRT2; // schermpixels per tegel voor een bol
+function skinCells(prims, x0, y0, GS, gw, gh) {
+  SKC = new Map();
+  for (const p of prims) {
+    if (p.t !== 9) continue;
+    const L = new Map(); const D = p.D; const m = p.m;
+    const W = (x, y, z) => { if (m) { const a = m[0] * x + m[1] * y + m[2] * z + m[9]; const b = m[3] * x + m[4] * y + m[5] * z + m[10]; z = m[6] * x + m[7] * y + m[8] * z + m[11]; x = a; y = b; } return [(x - y) * 32 - x0, (x + y) * 16 - z * ZPX - y0]; };
+    for (let i = 0; i < p.n; i++) {
+      const o = i * SK; const g = o + 9; const ex = D[o + 5] * 0.3; let A; let B; let R;
+      if (D[o] === 0) { // staaf: op het scherm een staaf van A naar B
+        const S = D[g + 10] ? [1 / D[g + 11], 1 / D[g + 12], 1 / D[g + 13]] : [1, 1, 1]; const q = (k) => W(...[0, 1, 2].map((c) => D[g + 15 + c] + (D[g + c] + D[g + 3 + c] * k - D[g + 15 + c]) * S[c]));
+        A = q(0); B = q(1); R = (Math.max(D[g + 6], D[g + 7]) * Math.max(...S) + ex) * PXT;
+      } else { A = W(D[o + 1], D[o + 2], D[o + 3]); B = A; R = (D[o + 4] + ex) * PXT; }
+      const rr = R + GS * 0.7072 + 0.02; const bx = B[0] - A[0]; const by = B[1] - A[1]; const l2 = bx * bx + by * by;
+      const i0 = Math.max(0, Math.floor((Math.min(A[0], B[0]) - R) / GS)); const i1 = Math.min(gw - 1, Math.floor((Math.max(A[0], B[0]) + R) / GS)); const j0 = Math.max(0, Math.floor((Math.min(A[1], B[1]) - R) / GS)); const j1 = Math.min(gh - 1, Math.floor((Math.max(A[1], B[1]) + R) / GS));
+      for (let j = j0; j <= j1; j++) for (let q = i0; q <= i1; q++) {
+        const cx = (q + 0.5) * GS - A[0]; const cy = (j + 0.5) * GS - A[1]; const t = l2 ? Math.max(0, Math.min(1, (cx * bx + cy * by) / l2)) : 0; const ux = cx - bx * t; const uy = cy - by * t;
+        if (ux * ux + uy * uy > rr * rr) continue;
+        const c = j * gw + q; const l = L.get(c); if (l) l.push(o); else L.set(c, [o]);
+      }
+    }
+    SKC.set(p, L);
+  }
+}
+function hitSkin(p, ox, oy, oz, dx, dy, dz, tmax, out) {
+  const D = p.D; const dl = Math.sqrt(dx * dx + dy * dy + dz * dz); const rx = dx / dl; const ry = dy / dl; const rz = dz / dl;
+  actN = 0; let t0 = 1e9; let t1 = -1e9;
+  let list = null; if (CELL >= 0) { list = SKC.get(p).get(CELL); if (!list) return -1; }
+  const N = list ? list.length : p.n;
+  for (let i = 0; i < N; i++) {
+    const o = list ? list[i] : i * SK; const qx = D[o + 1] - ox; const qy = D[o + 2] - oy; const qz = D[o + 3] - oz; const R = D[o + 4] + D[o + 5] * 0.3;
+    const tc = qx * rx + qy * ry + qz * rz; const h2 = R * R - (qx * qx + qy * qy + qz * qz - tc * tc);
+    if (h2 <= 0) continue;
+    const h = Math.sqrt(h2); if (tc - h < t0) t0 = tc - h; if (tc + h > t1) t1 = tc + h; ACT[actN++] = o;
+  }
+  if (!actN) return -1;
+  let t = Math.max(EPS, t0); t1 = Math.min(t1, tmax * dl); let d = 0; let i = 0;
+  const C = p.clip;
+  for (; i < 70 && t < t1; i++) {
+    const x = ox + rx * t; const y = oy + ry * t; const z = oz + rz * t;
+    d = skinDist(D, x, y, z);
+    if (C) for (let j = 0; j < C.length; j++) { const c = C[j]; const e = c[0] * x + c[1] * y + c[2] * z - c[3]; if (e > d) d = e; }
+    if (d < SEPS) break;
+    t += d * 0.94 + 0.00006;
+  }
+  if (t >= t1 || d > 0.0016) return -1;
+  if (out) {
+    const x = ox + rx * t; const y = oy + ry * t; const z = oz + rz * t; const e = 0.0007;
+    if (C) for (let j = 0; j < C.length; j++) { const c = C[j]; if (c[0] * x + c[1] * y + c[2] * z - c[3] > -0.0004) { out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return t / dl; } } // snijvlak
+    const a = skinDist(D, x + e, y - e, z - e); const b = skinDist(D, x - e, y - e, z + e); const c = skinDist(D, x - e, y + e, z - e); const f = skinDist(D, x + e, y + e, z + e);
+    const nx = a - b - c + f; const ny = -a - b + c + f; const nz = -a + b - c + f; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    out[0] = nx / l; out[1] = ny / l; out[2] = nz / l;
+  }
+  return t / dl;
+}
+// kleur van de huid op een punt (eigen ruimte): de delen in de buurt, zacht gemengd
+function skinColor(p, x, y, z, c) {
+  const D = p.D; const K = p.kc; let best = 1e9; const list = (CELL >= 0 && SKC.get(p).get(CELL)) || null; const n = list ? list.length : p.n;
+  for (let i = 0; i < n; i++) { const o = list ? list[i] : i * SK; const bx = x - D[o + 1]; const by = y - D[o + 2]; const bz = z - D[o + 3]; const far = Math.sqrt(bx * bx + by * by + bz * bz) - D[o + 4]; CD[i] = far > 0.05 ? 1e9 : partDist(D, o, x, y, z); if (CD[i] < best) best = CD[i]; }
+  let w = 0; c[0] = c[1] = c[2] = 0;
+  for (let i = 0; i < n; i++) { const e = (CD[i] - best) / K; if (e > 5) continue; const q = Math.exp(-e * e); const o = list ? list[i] : i * SK; c[0] += D[o + 6] * q; c[1] += D[o + 7] * q; c[2] += D[o + 8] * q; w += q; }
+  c[0] /= w; c[1] /= w; c[2] /= w;
+}
+const CD = new Float64Array(256);
+// dezelfde delen in een andere ruimte (verschoven, geschaald of gespiegeld): P = punt, V = richting, k = schaal
+export const mapSkin = (parts, P, V, k = 1, swap = false) => parts.map((q) => {
+  const S = (sc) => (sc && swap ? [sc[1], sc[0], sc[2]] : sc); const o = { ...q }; if (q.k !== undefined) o.k = q.k * k;
+  if (q.pl) { const a = P([q.c[0], q.c[1], q.z0]); const b = P([q.c[0], q.c[1], q.z1]); o.c = [a[0], a[1]]; o.z0 = a[2]; o.z1 = b[2]; o.r0 = q.r0 * k; o.r1 = q.r1 * k; o.sc = S(q.sc); if (q.sh) { const h = V([q.sh[0], q.sh[1], 0]); o.sh = [h[0] * k, h[1] * k]; } } else if (q.sh) { o.o = P(q.o); o.U = V(q.U); o.V = V(q.V); for (const n of ['w0', 'w1', 'L', 'th', 'amp', 'bend', 'cup']) if (q[n] !== undefined) o[n] = q[n] * k; if (swap) { o.bend = -(o.bend || 0); o.cup = -(o.cup || 0); } } else if (q.c) { o.c = P(q.c); o.r = q.r.map((v) => v * k); if (q.ax) o.ax = q.ax.map(V); else if (swap) o.r = [o.r[1], o.r[0], o.r[2]]; } else { o.a = P(q.a); o.b = P(q.b); o.ra = q.ra * k; o.rb = q.rb * k; o.sc = S(q.sc); }
+  return o;
+});
+// en de snijvlakken (n.p <= d) mee
+export const mapClip = (clip, P, V, k = 1) => clip && clip.map(([a, b, c, d]) => { const n = V([a, b, c]); const o = P([a * d, b * d, c * d]); return [n[0], n[1], n[2], n[0] * o[0] + n[1] * o[1] + n[2] * o[2]]; });
+
+// ---------- stralen ----------
+// De dozen van alle vormen van de scène staan achter elkaar in één tabel (BX, met wat speling): de meeste stralen missen de
+// meeste vormen, en dan hoeft de vorm zelf niet eens bekeken te worden. Lijsten in de rasters bevatten dus nummers.
+let BX = new Float64Array(0); let PR = [];
+function loadBoxes(prims) {
+  const n = prims.length;
+  if (BX.length < n * 6) BX = new Float64Array(n * 6 + 600);
+  for (let k = 0; k < n; k++) { const b = prims[k].bb; const o = k * 6; for (let i = 0; i < 3; i++) { BX[o + i] = b[i] - 1e-3; BX[o + i + 3] = b[i + 3] + 1e-3; } }
+  PR = prims;
+}
+const inv = (d) => (d > 1e-12 || d < -1e-12 ? 1 / d : 1e30);
+// raakt de straal (richting omgekeerd: ix, iy, iz) de doos van vorm k voor tmax?
+function boxHit(k, ox, oy, oz, ix, iy, iz, tmax) {
+  const o = k * 6; let t0 = 0; let t1 = tmax;
+  let ta = (BX[o] - ox) * ix; let tb = (BX[o + 3] - ox) * ix;
+  if (ta > tb) { const q = ta; ta = tb; tb = q; }
+  if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return false;
+  ta = (BX[o + 1] - oy) * iy; tb = (BX[o + 4] - oy) * iy;
+  if (ta > tb) { const q = ta; ta = tb; tb = q; }
+  if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return false;
+  ta = (BX[o + 2] - oz) * iz; tb = (BX[o + 5] - oz) * iz;
+  if (ta > tb) { const q = ta; ta = tb; tb = q; }
+  if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+  return t0 <= t1;
+}
+function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
   const m = p.m;
   if (m) { // vorm met een eigen houding: de straal naar de eigen ruimte van de vorm (zelfde t), de normaal terug
     const ax = ox - m[9]; const ay = oy - m[10]; const az = oz - m[11];
@@ -304,6 +552,7 @@ function hitLocal(p, ox, oy, oz, dx, dy, dz, tmax, out) {
   return hitShape(p, ox, oy, oz, dx, dy, dz, tmax, out);
 }
 function hitShape(p, ox, oy, oz, dx, dy, dz, tmax, out) {
+  if (p.t === 9) return hitSkin(p, ox, oy, oz, dx, dy, dz, tmax, out);
   if (p.t === 7) { // taps toelopende capsule (formule van Inigo Quilez, 'rounded cone')
     const dl = Math.hypot(dx, dy, dz); const rx = dx / dl; const ry = dy / dl; const rz = dz / dl;
     const A = p.a; const B = p.b; const ra = p.ra; const rb = p.rb;
@@ -529,18 +778,30 @@ function hitShape(p, ox, oy, oz, dx, dy, dz, tmax, out) {
 
 let lastHit = null;
 const tmpN = [0, 0, 0];
-function nearest(prims, ox, oy, oz, dx, dy, dz, tmax, nrm) {
-  let best = tmax; let hit = null;
-  for (let i = 0; i < prims.length; i++) {
-    const t = hitPrim(prims[i], ox, oy, oz, dx, dy, dz, best, tmpN);
-    if (t > 0 && t < best) { best = t; hit = prims[i]; nrm[0] = tmpN[0]; nrm[1] = tmpN[1]; nrm[2] = tmpN[2]; }
+function blocked(list, ox, oy, oz, dx, dy, dz, tmax, self = null) {
+  const ix = inv(dx); const iy = inv(dy); const iz = inv(dz);
+  for (let i = 0; i < list.length; i++) {
+    const k = list[i];
+    if (!boxHit(k, ox, oy, oz, ix, iy, iz, tmax)) continue;
+    const p = PR[k]; if (self && p.sk && p.own === self.uid) continue;
+    if (hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, null) > 0) return true;
   }
-  lastHit = hit;
-  return hit ? best : -1;
-}
-function blocked(prims, ox, oy, oz, dx, dy, dz, tmax) {
-  for (let i = 0; i < prims.length; i++) if (hitPrim(prims[i], ox, oy, oz, dx, dy, dz, tmax, null) > 0) return true;
   return false;
+}
+
+// hoe dichtbij is het eerste wat een kort straaltje raakt? 1 = vlak tegen het oppervlak, 0 = niets binnen tmax. Een straal die een
+// bolling net schampt, telt bijna niet mee: anders krijg je harde vlekken waar hij hem net wel of net niet raakt.
+const cN = [0, 0, 0];
+function closeness(list, ox, oy, oz, dx, dy, dz, tmax, self) {
+  const ix = inv(dx); const iy = inv(dy); const iz = inv(dz); let best = tmax; let g = 0;
+  for (let i = 0; i < list.length; i++) {
+    const k = list[i];
+    if (!boxHit(k, ox, oy, oz, ix, iy, iz, best)) continue;
+    const p = PR[k]; if (self && p.sk && p.own === self.uid) continue;
+    const t = hitPrim(p, ox, oy, oz, dx, dy, dz, best, cN);
+    if (t > 0 && t < best) { best = t; g = Math.abs(cN[0] * dx + cN[1] * dy + cN[2] * dz); }
+  }
+  return (1 - best / tmax) * Math.min(1, g * 1.7);
 }
 
 // Bladeren (materiaal met `cut`): naar de rand van de bol toe vallen er stukjes weg, volgens een rooster van blaadjes in de
@@ -558,8 +819,10 @@ function leafGap(p, x, y, z, n) {
 function nearestAt(row, sb, sx, sy, ox, oy, oz, nrm) {
   let best = 1e9; let hit = null;
   for (let i = 0; i < row.length; i++) {
-    const p = row[i]; const b = sb[p.id];
-    if (sx < b[0] || sx > b[2] || sy < b[1] || sy > b[3]) continue;
+    const k = row[i]; const o = k * 4;
+    if (sx < sb[o] || sx > sb[o + 2] || sy < sb[o + 1] || sy > sb[o + 3]) continue;
+    if (!boxHit(k, ox, oy, oz, -1 / VX, -1 / VY, -1 / VZ, best)) continue;
+    const p = PR[k];
     const t = hitPrim(p, ox, oy, oz, -VX, -VY, -VZ, best, tmpN);
     if (t > 0 && t < best) {
       if (p.mat.cut && leafGap(p, ox - VX * t, oy - VY * t, oz - VZ * t, tmpN)) continue;
@@ -577,11 +840,11 @@ function nearestAt(row, sb, sx, sy, ox, oy, oz, nrm) {
 const AO_R = 0.31;
 const EMPTY = [];
 // raster voor stralen in één vaste richting D (zon, of een richting rond de zon voor de halfschaduw)
-export function sunGrid(prims, D) {
+export function sunGrid(prims, D, cell = 0.025) {
   let e1 = [D[1], -D[0], 0]; const l1 = Math.hypot(e1[0], e1[1]) || 1; e1 = [e1[0] / l1, e1[1] / l1, 0];
   const e2 = [D[1] * e1[2] - D[2] * e1[1], D[2] * e1[0] - D[0] * e1[2], D[0] * e1[1] - D[1] * e1[0]];
   const n = prims.length;
-  const ps = new Array(n);
+  const ps = new Array(n); const top = new Float64Array(n);
   let A0 = Infinity; let A1 = -Infinity; let B0 = Infinity; let B1 = -Infinity;
   for (let k = 0; k < n; k++) {
     const b = prims[k].bb;
@@ -591,11 +854,11 @@ export function sunGrid(prims, D) {
       const u = cx * e1[0] + cy * e1[1]; const v = cx * e2[0] + cy * e2[1] + cz * e2[2]; const w = cx * D[0] + cy * D[1] + cz * D[2];
       if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v; if (w > s1) s1 = w;
     }
-    ps[k] = [a0 - 0.002, a1 + 0.002, b0 - 0.002, b1 + 0.002, s1 + 0.002];
+    ps[k] = [a0 - 0.002, a1 + 0.002, b0 - 0.002, b1 + 0.002]; top[k] = s1 + 0.002;
     A0 = Math.min(A0, a0); A1 = Math.max(A1, a1); B0 = Math.min(B0, b0); B1 = Math.max(B1, b1);
   }
   const span = Math.max(A1 - A0, B1 - B0, 0.01);
-  const SC = Math.max(0.025, span / 72);
+  const SC = Math.max(cell, span / 72);
   const sw = Math.max(1, Math.ceil((A1 - A0) / SC) + 1); const shh = Math.max(1, Math.ceil((B1 - B0) / SC) + 1);
   const cells = new Array(sw * shh);
   for (let k = 0; k < n; k++) {
@@ -603,10 +866,10 @@ export function sunGrid(prims, D) {
     const i0 = Math.max(0, Math.floor((P[0] - A0) / SC)); const i1 = Math.min(sw - 1, Math.floor((P[1] - A0) / SC));
     const j0 = Math.max(0, Math.floor((P[2] - B0) / SC)); const j1 = Math.min(shh - 1, Math.floor((P[3] - B0) / SC));
     if (prims[k].ns) continue;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * sw + i; (cells[c] || (cells[c] = [])).push(prims[k]); }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * sw + i; (cells[c] || (cells[c] = [])).push(k); }
   }
   return {
-    D, ps,
+    D, top, ix: inv(D[0]), iy: inv(D[1]), iz: inv(D[2]),
     list(x, y, z) {
       const i = Math.floor((x * e1[0] + y * e1[1] - A0) / SC); const j = Math.floor((x * e2[0] + y * e2[1] + z * e2[2] - B0) / SC);
       if (i < 0 || j < 0 || i >= sw || j >= shh) return EMPTY;
@@ -615,21 +878,25 @@ export function sunGrid(prims, D) {
   };
 }
 // raakt een straal vanuit (x, y, z) in de richting van het raster iets?
-function dirBlocked(g, x, y, z) {
+function dirBlocked(g, x, y, z, self = null) {
   const list = g.list(x, y, z);
   if (!list.length) return false;
-  const D = g.D; const ps = g.ps;
+  const D = g.D; const top = g.top;
   const w = x * D[0] + y * D[1] + z * D[2];
   for (let i = 0; i < list.length; i++) {
-    const p = list[i];
-    if (ps[p.id][4] < w) continue; // ligt helemaal achter het punt
+    const k = list[i];
+    if (top[k] < w) continue; // ligt helemaal achter het punt
+    if (!boxHit(k, x, y, z, g.ix, g.iy, g.iz, 20)) continue;
+    const p = PR[k]; if (self && p.sk && p.own === self.uid) continue;
     if (hitPrim(p, x, y, z, D[0], D[1], D[2], 20, null) > 0) return true;
   }
   return false;
 }
-function buildAccel(prims, proj) {
+// reach = hoe ver de straaltjes voor de omgevingsschaduw komen (figuren: kort, dus een veel fijner raster)
+function buildAccel(prims, proj, reach = AO_R, fine = false) {
   const n = prims.length;
-  const sb = new Array(n);
+  loadBoxes(prims);
+  const sb = new Float64Array(n * 4);
   let X0 = Infinity; let Y0 = Infinity; let Z0 = Infinity; let X1 = -Infinity; let Y1 = -Infinity; let Z1 = -Infinity;
   for (let k = 0; k < n; k++) {
     const b = prims[k].bb;
@@ -638,25 +905,25 @@ function buildAccel(prims, proj) {
       const [sx, sy] = proj(q & 1 ? b[3] : b[0], q & 2 ? b[4] : b[1], q & 4 ? b[5] : b[2]);
       if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
     }
-    sb[k] = [x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01];
+    sb[k * 4] = x0 - 0.01; sb[k * 4 + 1] = y0 - 0.01; sb[k * 4 + 2] = x1 + 0.01; sb[k * 4 + 3] = y1 + 0.01;
     X0 = Math.min(X0, b[0]); Y0 = Math.min(Y0, b[1]); Z0 = Math.min(Z0, b[2]); X1 = Math.max(X1, b[3]); Y1 = Math.max(Y1, b[4]); Z1 = Math.max(Z1, b[5]);
   }
   // omgevingsraster
-  const AC = 0.2;
-  const ax0 = X0 - AO_R; const ay0 = Y0 - AO_R; const az0 = Math.min(Z0, 0) - AO_R;
-  const anx = Math.max(1, Math.ceil((X1 + AO_R - ax0) / AC)); const any = Math.max(1, Math.ceil((Y1 + AO_R - ay0) / AC)); const anz = Math.max(1, Math.ceil((Z1 + AO_R - az0) / AC));
+  const AC = fine ? 0.05 : 0.2;
+  const ax0 = X0 - reach; const ay0 = Y0 - reach; const az0 = Math.min(Z0, 0) - reach;
+  const anx = Math.max(1, Math.ceil((X1 + reach - ax0) / AC)); const any = Math.max(1, Math.ceil((Y1 + reach - ay0) / AC)); const anz = Math.max(1, Math.ceil((Z1 + reach - az0) / AC));
   const aog = new Array(anx * any * anz);
   for (let k = 0; k < n; k++) {
     const b = prims[k].bb;
     if (prims[k].ns) continue;
-    const i0 = Math.max(0, Math.floor((b[0] - AO_R - ax0) / AC)); const i1 = Math.min(anx - 1, Math.floor((b[3] + AO_R - ax0) / AC));
-    const j0 = Math.max(0, Math.floor((b[1] - AO_R - ay0) / AC)); const j1 = Math.min(any - 1, Math.floor((b[4] + AO_R - ay0) / AC));
-    const l0 = Math.max(0, Math.floor((b[2] - AO_R - az0) / AC)); const l1 = Math.min(anz - 1, Math.floor((b[5] + AO_R - az0) / AC));
-    for (let l = l0; l <= l1; l++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = (l * any + j) * anx + i; (aog[c] || (aog[c] = [])).push(prims[k]); }
+    const i0 = Math.max(0, Math.floor((b[0] - reach - ax0) / AC)); const i1 = Math.min(anx - 1, Math.floor((b[3] + reach - ax0) / AC));
+    const j0 = Math.max(0, Math.floor((b[1] - reach - ay0) / AC)); const j1 = Math.min(any - 1, Math.floor((b[4] + reach - ay0) / AC));
+    const l0 = Math.max(0, Math.floor((b[2] - reach - az0) / AC)); const l1 = Math.min(anz - 1, Math.floor((b[5] + reach - az0) / AC));
+    for (let l = l0; l <= l1; l++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = (l * any + j) * anx + i; (aog[c] || (aog[c] = [])).push(k); }
   }
   return {
     sb,
-    sun: n ? sunGrid(prims, SUN) : null,
+    sun: n ? sunGrid(prims, SUN, fine ? 0.012 : 0.025) : null,
     aoList(x, y, z) {
       const i = Math.floor((x - ax0) / AC); const j = Math.floor((y - ay0) / AC); const l = Math.floor((z - az0) / AC);
       if (i < 0 || j < 0 || l < 0 || i >= anx || j >= any || l >= anz) return EMPTY;
@@ -665,7 +932,7 @@ function buildAccel(prims, proj) {
   };
 }
 // valt er schaduw op dit punt? (straal naar de zon)
-const sunBlocked = (acc, x, y, z) => !!acc.sun && dirBlocked(acc.sun, x, y, z);
+const sunBlocked = (acc, x, y, z, self = null) => !!acc.sun && dirBlocked(acc.sun, x, y, z, self);
 
 // ---------- materialen ----------
 // Elk materiaal zet een kleur (alb) en mag de normaal licht verbuigen (voor reliëf: voegen, pannen, balken).
@@ -697,7 +964,7 @@ function emb2(em, x, z) {
   }
   return 0;
 }
-const alb = [0, 0, 0];
+const alb = [0, 0, 0]; const TAU2 = Math.PI * 2;
 const MAT = {
   stone(m, p, n, u, v) {
     const base = m.c || [0.74, 0.7, 0.63];
@@ -1103,6 +1370,96 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 4;
   },
+  // kort, glanzend haar van een paard: fijne haren in de lengte, een zachte vlekkerigheid en soms appeltjes (m.dap)
+  coat(m, p, n, u, v) {
+    const c = m.c || [0.5, 0.32, 0.18];
+    const h = vnoise(u * 90, v * 420, 171);
+    let k = (0.9 + 0.17 * fbm(p[0] * 13 + p[1] * 7, p[2] * 13, 172, 2)) * (0.965 + 0.07 * h);
+    if (m.dap) { const d = vnoise(p[0] * 58, p[2] * 58 + p[1] * 20, 173); k *= 1 + m.dap * (d - 0.5); }
+    k *= 1 - 0.16 * Math.max(0, -n[2]); // de buik is wat donkerder
+    bmp[1] = (h - 0.5) * 0.07;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 7;
+  },
+  // lang haar (manen, staart, baard, haardos): strengen langs richting m.d, met lichte en donkere lokken
+  hair(m, p, n, u, v) {
+    const c = m.c || [0.2, 0.14, 0.09]; const d = m.d || [0, 0, 1]; const F = m.f || 1;
+    const a = p[0] * d[0] + p[1] * d[1] + p[2] * d[2];
+    const x = (p[0] - a * d[0]) * 1.0 + (p[1] - a * d[1]) * 0.83 + (p[2] - a * d[2]) * 0.71;
+    const w = vnoise(a * 26 * F, x * 40 * F, 181) * 1.6;
+    const h = vnoise(x * 300 * F + w, a * 8 * F, 182); const h2 = vnoise(x * 640 * F + w * 2, a * 12 * F, 183);
+    const k = 0.6 + 0.5 * h + 0.34 * (h2 - 0.4);
+    const e = 0.0012 / F; bmp[Math.abs(d[2]) > 0.6 ? 0 : 1] = (vnoise((x + e) * 300 * F + w, a * 8 * F, 182) - h) * 1.1;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 6;
+  },
+  // huid van mensen: warm, met een blosje en fijne vlekjes
+  skin(m, p, n, u, v) {
+    const c = m.c || [0.87, 0.68, 0.52];
+    const b = fbm(p[0] * 60 + p[1] * 31, p[2] * 60, 191, 2); const k = 0.95 + 0.09 * b;
+    alb[0] = c[0] * k * 1.01; alb[1] = c[1] * k * (0.985 + 0.02 * b); alb[2] = c[2] * k * (0.96 + 0.04 * b);
+    return 5;
+  },
+  // wollen of linnen stof van kleren: weefsel, zachte plooien die onregelmatig lopen, wat slijtage in de lengte.
+  // m.c2 + m.sw = strepen (m.zs: op de hoogte), m.fold = hoe diep de plooien zijn, m.hem = [hoogte, kleur, breedte]: een zoom
+  wool(m, p, n, u, v) {
+    let c = m.c || [0.5, 0.4, 0.28];
+    if (m.c2 && (m.ang ? Math.floor((Math.atan2(p[1] - (m.cy || 0), p[0] - (m.cx || 0)) / TAU2 + 1) * m.ang) : Math.floor((m.zs ? p[2] + 10 : m.vert ? v : u) / (m.sw || 0.02))) % 2) c = m.c2; // m.ang = zoveel banen rondom
+    const F = m.fold === undefined ? 1 : m.fold;
+    // plooien: ruis die langs de hoogte uitgerekt is; de helling geeft het reliëf, de diepte de kleur
+    const a = relief(foldH, p, n, 0.0018, 0.0062 * F);
+    let k = (0.86 + 0.2 * a * F + 0.1 * (1 - F)) * (0.95 + 0.1 * vnoise3(p[0] * 26, p[1] * 26, p[2] * 26, 203));
+    k *= 0.955 + 0.09 * vnoise(u * 330, v * 330, 204); // draden
+    if (m.quilt) { // gewatteerd (gambeson): ruiten met stiknaden
+      const q = m.quilt; const s1 = (u + v) / q; const s2 = (u - v) / q; const f1 = Math.abs(s1 - Math.floor(s1) - 0.5) * 2; const f2 = Math.abs(s2 - Math.floor(s2) - 0.5) * 2; const f = Math.max(f1, f2);
+      if (f > 0.84) k *= 0.68; bmp[0] += (f1 > 0.5 ? Math.sign(s1 - Math.floor(s1) - 0.5) : 0) * 0.35 * f1; bmp[1] += (f2 > 0.5 ? Math.sign(s2 - Math.floor(s2) - 0.5) : 0) * 0.2 * f2;
+    }
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 1;
+  },
+  // kleed van een ridderpaard: stof in de teamkleur met plooien, een gouden zoom met een donkere bies (m.z0 = hoogte van de
+  // zoom), en een strooipatroon van ruitjes (m.c3)
+  drape(m, p, n, u, v) {
+    MAT.wool(m, p, n, u, v); // (m.c3 = kleur van het strooipatroon)
+    if (n[2] < -0.97) { alb[0] *= 0.32; alb[1] *= 0.3; alb[2] *= 0.3; return 1; } // de binnenkant, van onderen gezien
+    const z = p[2] - m.z0; const W = m.w || 0.013;
+    if (z < W) { const g = 0.8 + 0.3 * vnoise(u * 160, v * 160, 231); const c = m.trim || [0.8, 0.6, 0.24]; const q = Math.abs(z / W - 0.5) > 0.36 ? 0.6 : 1; alb[0] = c[0] * g * q; alb[1] = c[1] * g * q; alb[2] = c[2] * g * q; return 4; }
+    if (z < W * 1.45) { alb[0] *= 0.5; alb[1] *= 0.5; alb[2] *= 0.5; return 1; }
+    if (m.c3) {
+      const S = 0.037; const px = p[0] - (m.cx || 0); const py = p[1] - (m.cy || 0); const q = (Math.abs(py) > Math.abs(px) * 0.42 ? px : py + 0.0185) / S; const w = (p[2] - m.z0 - W * 1.45) / S; // zijkant: langs x; voor- en achterkant: langs y
+      const row = Math.floor(w); const o = q + (row & 1) * 0.5; const a = Math.abs(o - Math.floor(o) - 0.5); const b = Math.abs(w - row - 0.5);
+      if (n[2] < 0.75 && a + b * 0.75 < 0.17) { alb[0] = m.c3[0]; alb[1] = m.c3[1]; alb[2] = m.c3[2]; return 4; }
+    }
+    return 1;
+  },
+  // hout van een steel of balk: nerf in de lengte van de grootste maat van de vorm
+  timber(m, p, n, u, v, prim) {
+    const c = m.c || [0.48, 0.32, 0.16]; const b = prim ? prim.bb : null; let a = p[2]; let x = p[0] * 0.8 + p[1] * 0.7;
+    if (b) { const dx = b[3] - b[0]; const dy = b[4] - b[1]; const dz = b[5] - b[2]; if (dx > dz && dx >= dy) { a = p[0]; x = p[1] + p[2]; } else if (dy > dz) { a = p[1]; x = p[0] + p[2]; } }
+    const h = vnoise(x * 230, a * 16, 241); const k = 0.76 + 0.3 * h + 0.12 * vnoise(x * 60, a * 7, 242);
+    bmp[Math.abs(n[2]) > 0.94 ? 1 : 0] = (h - 0.5) * 0.16;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 1;
+  },
+  // gesmeed staal of brons: licht gehamerd, met krasjes en wat donkere aanslag in de laagtes
+  steel(m, p, n, u, v) {
+    const c = m.c || [0.62, 0.65, 0.7];
+    const h = relief(hamH, p, n, 0.002, m.sm ? 0.0003 : 0.0012); // m.sm = glad gegoten
+    const k = 0.7 + 0.16 * h + 0.1 * vnoise3(p[0] * 34, p[1] * 34, p[2] * 34, 212) - (!m.sm && vnoise(u * 420, v * 60, 213) > 0.86 ? 0.1 : 0);
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 8;
+  },
+  // maliënkolder van dichtbij: rijen ringen, donker ertussen (rustiger dan 'mail', zodat hij op afstand niet schittert)
+  rings(m, p, n, u, v) {
+    const c = m.c || [0.6, 0.63, 0.68];
+    const f = 104; const rv = v * f * 1.2; const row = Math.floor(rv); const ru = u * f + (row % 2) * 0.5;
+    const du = ru - Math.floor(ru) - 0.5; const dv = rv - row - 0.5; const d = Math.sqrt(du * du + dv * dv * 1.3);
+    const ring = Math.max(0, 1 - Math.abs(d - 0.34) * 4.2);
+    const k = (0.36 + 0.42 * ring) * (0.88 + 0.22 * vnoise(u * 28, v * 28, 221));
+    if (d > 0.05) { const q = 0.3 * ring * (d < 0.34 ? 1 : -1); bmp[0] = (du / d) * q; bmp[1] = (dv / d) * q; }
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 8;
+  },
   // vacht met een tekening (wild in je gebied, beastmodels.js): lichte buik (c2), haren, en per dier vlekken of strepen (cd).
   // De tekening ligt op het vel: langs het lijf (x) en rond de as van het lijf (hoek rond hoogte z0).
   pelt(m, p, n, u, v) {
@@ -1156,6 +1513,32 @@ const MAT = {
     k *= wr > 0.75 ? 0.95 : 1;
     k *= 0.96 + 0.07 * vnoise(p[0] * 110 - p[1] * 60, p[2] * 110, 63);
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
+    return 1;
+  },
+  // olifantenhuid van dichtbij: een netwerk van rimpels, vooral dwars, met lichte en donkere plekken
+  hide2(m, p, n) {
+    const c = m.c || [0.5, 0.47, 0.44];
+    const a = relief(wrinkH, p, n, 0.002, 0.0017);
+    const k = (0.84 + 0.18 * a) * (0.86 + 0.26 * vnoise3(p[0] * 14, p[1] * 14, p[2] * 14, 252)) * (0.96 + 0.07 * vnoise3(p[0] * 150, p[1] * 150, p[2] * 150, 253));
+    alb[0] = c[0] * k; alb[1] = c[1] * k * 0.995; alb[2] = c[2] * k * 0.985;
+    return 1;
+  },
+  // dierenhuiden die aan elkaar genaaid zijn (dak van een ram): lappen in andere tinten, met donkere naden en lichte steken
+  hides(m, p, n, u, v) {
+    const c = m.c || [0.4, 0.29, 0.19]; const H = 0.125; const row = Math.floor(v / H); const W = 0.17; const o = u / W + hash(row, 3, 271); const col = Math.floor(o);
+    const wob = (vnoise(u * 24, v * 24, 272) - 0.5) * 0.02; const fv = v - row * H + wob; const fu = (o - col) * W + wob;
+    const e = Math.min(fu, W - fu, fv, H - fv); const along = Math.min(fu, W - fu) < Math.min(fv, H - fv) ? v : u;
+    let k = (0.76 + 0.42 * hash(col, row, 273)) * (0.84 + 0.3 * fbm(u * 26, v * 26, 274, 3)); const t = hash(col, row, 275);
+    if (e < 0.0035) { k *= 0.42; bmp[0] = 0.3; } else if (e < 0.0125 && Math.abs(along * 62 - Math.floor(along * 62) - 0.5) < 0.17) { alb[0] = 0.66; alb[1] = 0.55; alb[2] = 0.38; return 1; } // steken
+    bmp[1] += (vnoise(u * 60, v * 60, 276) - 0.5) * 0.2;
+    alb[0] = c[0] * k * (0.95 + t * 0.12); alb[1] = c[1] * k; alb[2] = c[2] * k * (1.08 - t * 0.2);
+    return 4;
+  },
+  // schapenvacht: dikke krulletjes
+  fleece(m, p, n) {
+    const c = m.c || [0.86, 0.83, 0.76]; const a = relief(curlH, p, n, 0.002, 0.0066);
+    const k = 0.66 + 0.4 * a + 0.05 * vnoise3(p[0] * 22, p[1] * 22, p[2] * 22, 262);
+    alb[0] = c[0] * k; alb[1] = c[1] * k * 0.99; alb[2] = c[2] * k * (0.93 + 0.05 * a);
     return 1;
   },
   leather(m, p, n, u, v) {
@@ -1441,12 +1824,14 @@ export function render(scene, scale = 2, opts = {}) {
   }
   // Versnelling (exact, zelfde beeld): rasters voor kijk-, schaduw- en omgevingsstralen (zie buildAccel)
   for (let k = 0; k < prims.length; k++) prims[k].id = k;
-  const accel = buildAccel(prims, proj);
+  const AO_L = Math.min(AO_R * 0.7, opts.aoLen || 0.22); // lengte van de straaltjes (figuren: korter, anders vlekken)
+  const fine = opts.ground === false && AO_L < 0.12; // een figuur: klein, zonder grond, met korte straaltjes
+  const accel = buildAccel(prims, proj, fine ? AO_L * 1.01 + 0.005 : AO_R, fine);
   let soft = null; // rasters voor de richtingen rond de zon (pas gemaakt als er een schaduwrand is)
-  const softVis = (x, y, z) => {
-    if (!soft) soft = SOFT_DIRS.map((d) => sunGrid(prims, d));
+  const softVis = (x, y, z, self = null) => {
+    if (!soft) soft = SOFT_DIRS.map((d) => sunGrid(prims, d, fine ? 0.012 : 0.025));
     let lit = 0;
-    for (const g of soft) if (!dirBlocked(g, x, y, z)) lit++;
+    for (const g of soft) if (!dirBlocked(g, x, y, z, self)) lit++;
     return lit / SOFT_K;
   };
   const ap = opts.apron || 0;
@@ -1458,7 +1843,6 @@ export function render(scene, scale = 2, opts = {}) {
   const ZT = zTop + 0.5;
   const nrm = [0, 0, 0]; const pt = [0, 0, 0]; const nb = [0, 0, 0]; const ln = [0, 0, 0];
   const AO_N = opts.ao === undefined ? 5 : opts.ao;
-  const AO_L = Math.min(AO_R * 0.7, opts.aoLen || 0.22); // lengte van de straaltjes (figuren: korter, anders vlekken)
   const FILL = opts.fill === undefined ? 0.16 : opts.fill;
   const dirs = [];
   for (let k = 0; k < AO_N; k++) { const a = (k / AO_N) * Math.PI * 2 + 0.4; dirs.push([Math.cos(a), Math.sin(a)]); }
@@ -1492,6 +1876,7 @@ export function render(scene, scale = 2, opts = {}) {
     }
     pt[0] = qx; pt[1] = qy; pt[2] = qz;
     bmp[0] = 0; bmp[1] = 0;
+    if (prim && prim.tint && mat === prim.mat) { skinColor(prim, qx, qy, qz, prim.mm.c); mat = prim.mm; }
     const fn = MAT[mat.k] || MAT.plain;
     let kind;
     if (Y) { const wb = prim.bb; prim.bb = prim.lbb; kind = fn(mat, pt, ln, u, v, prim); prim.bb = wb; } else kind = fn(mat, pt, ln, u, v, prim);
@@ -1514,7 +1899,7 @@ export function render(scene, scale = 2, opts = {}) {
     let vis = 0;
     if (dg > 0) {
       const sx = px + n[0] * 0.002; const sy = py + n[1] * 0.002; const sz = pz + n[2] * 0.002;
-      vis = sft ? softVis(sx, sy, sz) : sunBlocked(accel, sx, sy, sz) ? 0 : 1;
+      vis = sft ? softVis(sx, sy, sz, prim) : sunBlocked(accel, sx, sy, sz, prim) ? 0 : 1;
       lastVis = vis;
     } else lastVis = -1;
     const sun = vis * Math.max(0, dl);
@@ -1530,7 +1915,7 @@ export function render(scene, scale = 2, opts = {}) {
       for (const [ca, sa] of dirs) {
         const dx = n[0] * 0.75 + (tx * ca + bx * sa) * 0.66; const dy = n[1] * 0.75 + (ty * ca + by * sa) * 0.66; const dz = n[2] * 0.75 + (tz * ca + bz * sa) * 0.66;
         const ox = px + n[0] * 0.003; const oy = py + n[1] * 0.003; const oz = pz + n[2] * 0.003;
-        if ((dz < 0 && oz + dz * AO_L < 0) || (near.length && blocked(near, ox, oy, oz, dx, dy, dz, AO_L))) occ++;
+        if (fine) { let c = near.length ? closeness(near, ox, oy, oz, dx, dy, dz, AO_L, prim) : 0; if (dz < 0 && oz + dz * AO_L < 0) c = Math.max(c, 1 + oz / (dz * AO_L)); occ += Math.min(1, c * 1.8); } else if ((dz < 0 && oz + dz * AO_L < 0) || (near.length && blocked(near, ox, oy, oz, dx, dy, dz, AO_L, prim))) occ++;
       }
       ao = 1 - (occ / AO_N) * 0.78;
     }
@@ -1541,6 +1926,24 @@ export function render(scene, scale = 2, opts = {}) {
     const nv = nb[0] * VX + nb[1] * VY + nb[2] * VZ;
     const fill = FILL * Math.max(0, nv) * ao;
     const ndh = Math.max(0, nb[0] * HN[0] + nb[1] * HN[1] + nb[2] * HN[2]);
+    if (kind === 8) { // gesmeed staal: donkerder en met meer contrast dan 'metaal' (hemel boven, donkere grond onder)
+      const rz = 2 * nv * nb[2] - VZ; const t = rz > 0 ? Math.min(1, rz * 1.25) : 0; const g = rz < 0 ? 1 + rz * 0.75 : 1;
+      const e0 = (0.62 + t * 0.12) * g; const e1 = (0.61 + t * 0.2) * g; const e2 = (0.6 + t * 0.36) * g;
+      const sp = Math.pow(ndh, 48) * 1.5 * vis + Math.pow(ndh, 9) * 0.22 * vis; const ka = 0.86 * ao;
+      out[0] = alb[0] * (SUN_COL[0] * sun * 0.72 + e0 * ka + fill * 0.8) + sp * SUN_COL[0] * (0.35 + alb[0] * 0.6);
+      out[1] = alb[1] * (SUN_COL[1] * sun * 0.72 + e1 * ka + fill * 0.78) + sp * SUN_COL[1] * (0.35 + alb[1] * 0.6);
+      out[2] = alb[2] * (SUN_COL[2] * sun * 0.72 + e2 * ka + fill * 0.74) + sp * SUN_COL[2] * (0.35 + alb[2] * 0.6);
+      return sun;
+    }
+    if (kind === 5) { // huid: het licht schijnt er een beetje door, dus een zachte, rossige overgang naar de schaduw
+      alb[0] *= 0.95; alb[1] *= 0.94; alb[2] *= 0.94;
+      const wrap = Math.max(0, (dl + 0.32) / 1.32) * (0.35 + 0.65 * Math.max(0, vis)) * (dg > 0 || dl > 0 ? 1 : 0.55); const soft = Math.max(0, wrap - sun) * 0.62;
+      const sp = Math.pow(ndh, 18) * 0.09 * vis;
+      out[0] = alb[0] * (SUN_COL[0] * (sun + soft * 1.05) + (SKY_COL[0] * sky + GROUND_COL[0] * bounce) * ao * 1.05 + fill * FILL_COL[0]) + sp;
+      out[1] = alb[1] * (SUN_COL[1] * (sun + soft * 0.6) + (SKY_COL[1] * sky + GROUND_COL[1] * bounce) * ao * 0.98 + fill * FILL_COL[1]) + sp * 0.92;
+      out[2] = alb[2] * (SUN_COL[2] * (sun + soft * 0.45) + (SKY_COL[2] * sky + GROUND_COL[2] * bounce) * ao * 0.94 + fill * FILL_COL[2]) + sp * 0.8;
+      return sun;
+    }
     if (kind === 3) { // metaal: weerspiegelt de omgeving (hemel boven, warme grond onder) en blinkt in de zon
       const rx = 2 * nv * nb[0] - VX; const ry = 2 * nv * nb[1] - VY; const rz = 2 * nv * nb[2] - VZ;
       let e0; let e1; let e2;
@@ -1562,6 +1965,12 @@ export function render(scene, scale = 2, opts = {}) {
       const sp = Math.pow(ndh, 40) * 0.7 * vis;
       const fr = (0.04 + 0.96 * Math.pow(1 - Math.max(0, nv), 5)) * 0.5 * ao;
       out[0] += sp * SUN_COL[0] + fr * ZENITH[0]; out[1] += sp * SUN_COL[1] + fr * ZENITH[1]; out[2] += sp * SUN_COL[2] + fr * ZENITH[2];
+    } else if (kind === 7) { // paardenvacht: een brede glans over de spieren, en een smallere erbovenop
+      const sp = (Math.pow(ndh, 7) * 0.14 + Math.pow(ndh, 34) * 0.13) * vis + Math.pow(1 - Math.max(0, nv), 3) * 0.1 * ao * sky;
+      out[0] += sp * SUN_COL[0]; out[1] += sp * SUN_COL[1] * 0.95; out[2] += sp * SUN_COL[2] * 0.92;
+    } else if (kind === 6) { // haar
+      const sp = Math.pow(ndh, 10) * 0.12 * vis;
+      out[0] += sp * SUN_COL[0]; out[1] += sp * SUN_COL[1] * 0.9; out[2] += sp * SUN_COL[2] * 0.8;
     } else if (kind === 4) { // zijdeglans
       const sp = Math.pow(ndh, 14) * 0.13 * vis;
       out[0] += sp * SUN_COL[0]; out[1] += sp * SUN_COL[1]; out[2] += sp * SUN_COL[2];
@@ -1602,20 +2011,27 @@ export function render(scene, scale = 2, opts = {}) {
   };
   // per pixel: welke vorm geraakt werd (-1 = niets, -2 = schaduw op de grond), voor de gladde randen
   const ids = opts.aa ? new Int32Array(W * H).fill(-1) : null;
+  const dep = opts.aa ? new Float32Array(W * H) : null; // hoe ver (langs de kijkstraal): randen binnen één huid
+  let lastT = 0;
   // per pixel de zon: 0..200 = zichtbaarheid x 200, 255 = geen zon (van de zon af of niets geraakt)
   const sv = new Uint8Array(W * H).fill(255);
   // schermraster: per vak van GS x GS schermpixels de vormen waarvan het schermvak dat vak raakt
-  const GS = 4;
+  const GS = fine ? 1 : 4;
   const gw = Math.max(1, Math.ceil((x1 - x0) / GS)); const gh = Math.max(1, Math.ceil((y1 - y0) / GS));
   const scr = new Array(gw * gh);
-  for (const p of prims) {
+  // figuren: de vormen vooraan eerst, dan valt wat erachter ligt meteen af (zelfde beeld)
+  SEPS = Math.min(0.0006, 0.0022 / scale);
+  const front = (p) => { const b = p.bb; return b[3] * VX + b[4] * VY + b[5] * VZ + (b[0] * VX + b[1] * VY + b[2] * VZ); };
+  for (const p of fine ? prims.filter((q) => !q.px).map((q) => [front(q), q]).sort((a, b) => b[0] - a[0]).map((q) => q[1]) : prims) {
+    if (p.px) continue; // deel van een huid: enkel voor de schaduwen
     if (opts.only && !opts.only(p)) continue; // enkel deze vormen zijn zichtbaar (de rest geeft wel schaduw)
-    const b = accel.sb[p.id];
-    const i0 = Math.max(0, Math.floor((b[0] - x0) / GS)); const i1 = Math.min(gw - 1, Math.floor((b[2] - x0) / GS));
-    const j0 = Math.max(0, Math.floor((b[1] - y0) / GS)); const j1 = Math.min(gh - 1, Math.floor((b[3] - y0) / GS));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * gw + i; (scr[c] || (scr[c] = [])).push(p); }
+    const b = accel.sb; const o = p.id * 4;
+    const i0 = Math.max(0, Math.floor((b[o] - x0) / GS)); const i1 = Math.min(gw - 1, Math.floor((b[o + 2] - x0) / GS));
+    const j0 = Math.max(0, Math.floor((b[o + 1] - y0) / GS)); const j1 = Math.min(gh - 1, Math.floor((b[o + 3] - y0) / GS));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * gw + i; (scr[c] || (scr[c] = [])).push(p.id); }
   }
-  const cellAt = (sx, sy) => { const i = Math.floor((sx - x0) / GS); const j = Math.floor((sy - y0) / GS); return i < 0 || j < 0 || i >= gw || j >= gh ? EMPTY : scr[j * gw + i] || EMPTY; };
+  skinCells(prims, x0, y0, GS, gw, gh);
+  const cellAt = (sx, sy) => { const i = Math.floor((sx - x0) / GS); const j = Math.floor((sy - y0) / GS); if (i < 0 || j < 0 || i >= gw || j >= gh) { CELL = -1; return EMPTY; } CELL = j * gw + i; return scr[CELL] || EMPTY; };
   const apronMat = { k: 'dirt', c: opts.apronC || [0.52, 0.43, 0.3] };
   const GS_ON = opts.ground !== false;
   // één straal door schermpunt (sx, sy): kleur in out (0..255) en geeft de geraakte vorm (of -1/-2) terug
@@ -1626,7 +2042,7 @@ export function render(scene, scale = 2, opts = {}) {
     const ox = (sxy + dxy) / 2; const oy = (sxy - dxy) / 2; const oz = ZT;
     const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, oz, nrm);
     if (t > 0) {
-      const hit = lastHit;
+      const hit = lastHit; lastT = t;
       if (opts.show && !opts.show(hit)) { lastVis = -1; out[3] = 0; return -1; }
       let n0 = nrm[0]; let n1 = nrm[1]; let n2 = nrm[2];
       if (n0 * VX + n1 * VY + n2 * VZ < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
@@ -1647,7 +2063,7 @@ export function render(scene, scale = 2, opts = {}) {
       const sx = x0 + (i + 0.5) / scale;
       const k = j * W + i;
       const id = trace(sx, sy, false, px4);
-      if (ids) ids[k] = id;
+      if (ids) { ids[k] = id; dep[k] = id >= 0 ? lastT : 0; }
       if (px4[3]) { const o = k * 4; data[o] = px4[0]; data[o + 1] = px4[1]; data[o + 2] = px4[2]; data[o + 3] = px4[3]; }
       if (lastVis >= 0) sv[k] = Math.round(lastVis * 200);
     }
@@ -1682,11 +2098,12 @@ export function render(scene, scale = 2, opts = {}) {
   // gladde randen: waar buren een andere vorm raakten, 4 extra stralen per pixel en het gemiddelde nemen
   if (ids) {
     const SUB = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]];
-    const edge = new Uint8Array(W * H);
+    const edge = new Uint8Array(W * H); const DJ = 0.16 / scale;
     for (let j = 0; j < H; j++) {
       for (let i = 0; i < W; i++) {
         const k = j * W + i; const id = ids[k];
         if ((i > 0 && ids[k - 1] !== id) || (i < W - 1 && ids[k + 1] !== id) || (j > 0 && ids[k - W] !== id) || (j < H - 1 && ids[k + W] !== id)) edge[k] = 1;
+        else if (id >= 0 && prims[id].t === 9) { const d = dep[k]; if ((i > 0 && Math.abs(dep[k - 1] - d) > DJ) || (i < W - 1 && Math.abs(dep[k + 1] - d) > DJ) || (j > 0 && Math.abs(dep[k - W] - d) > DJ) || (j < H - 1 && Math.abs(dep[k + W] - d) > DJ)) edge[k] = 1; }
       }
     }
     const base = data.slice(); // kleuren van de eerste ronde: een extra straal op dezelfde vorm als een buur hergebruikt die
@@ -1703,8 +2120,9 @@ export function render(scene, scale = 2, opts = {}) {
         const t = nearestAt(cellAt(sx, sy), accel.sb, sx, sy, ox, oy, ZT, nrm);
         if (t > 0 && !sft) {
           const hid = lastHit.id;
-          let src = ids[k] === hid ? k : -1;
-          if (src < 0) for (const q of [k - 1, k + 1, k - W, k + W]) if (q >= 0 && q < W * H && ids[q] === hid && Math.abs((q % W) - i) <= 1) { src = q; break; }
+          const sk9 = lastHit.t === 9; const same = (q) => ids[q] === hid && (!sk9 || Math.abs(dep[q] - t) < DJ);
+          let src = same(k) ? k : -1;
+          if (src < 0) for (const q of [k - 1, k + 1, k - W, k + W]) if (q >= 0 && q < W * H && same(q) && Math.abs((q % W) - i) <= 1) { src = q; break; }
           if (src >= 0) { r += base[src * 4]; g += base[src * 4 + 1]; b += base[src * 4 + 2]; n++; continue; }
         }
         trace(sx, sy, sft, px4);
