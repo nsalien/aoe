@@ -482,6 +482,8 @@ function tiered(key, job, need) {
 // spullen in en rond de stad (propmodels.js): lantaarn, put, tonnen, kar, rots, stronk, ...; met hun eigen slagschaduw
 export function getProp(kind, v = 0, need = 0) {
   if (!enabled() || !HAS_PROP.has(kind)) return null;
+  // bomen in twee lagen zijn dubbel zo breed: op een gsm hooguit 4x, dan nemen ze niet meer geheugen dan één laag op 6x
+  if (kind === 'sway' && LOW) need = Math.min(need, 4.5 / needK);
   return tiered(`p|${kind}|${v}`, { prop: { kind, v } }, need);
 }
 

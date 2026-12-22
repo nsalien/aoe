@@ -2840,15 +2840,34 @@ export class TownView {
     return this.treeSprites[k] || (this.treeSprites[k] = NAT.treeSprite(k));
   }
 
+  // Wind: enkel het blad beweegt, stam en takken staan vast. Het 3D-beeld 'sway' heeft twee lagen naast elkaar (links wat
+  // stilstaat, rechts het losse blad); de rechterlaag helt over vanaf de onderkant van de kruin en trilt een beetje. Een vlaag
+  // trekt traag over het land, dus niet elke boom beweegt even hard. Uitgezoomd zie je dat niet: dan de gewone boom.
   drawTree(ctx, tr, t, shake) {
-    const p = toWorld(tr.gx, tr.gy);
-    let sway = this.calm ? 0 : Math.sin(t * 0.0012 + tr.gx) * 0.6;
-    if (shake) sway += Math.sin(t * 0.05) * 1.6;
+    const p = toWorld(tr.gx, tr.gy); const k = tr.kind ?? tr.v; const need = this.treeNeed;
     // 3D-boom (zelfde stijl als de gebouwen); de schaduw zit al in de grondlaag
-    const d3 = S3.getProp('tree', tr.kind ?? tr.v, this.treeNeed);
-    if (d3) { ctx.drawImage(d3.cv, p.x - d3.ax + sway, p.y - d3.ay, d3.w, d3.h); return; }
-    const spr = this.treeSpr(tr.kind ?? tr.v);
-    ctx.drawImage(this.treeMip ? spr.small : spr.cv, p.x - spr.ax + sway, p.y - spr.ay, spr.w, spr.h);
+    const sw = need > 1.35 ? S3.getProp('sway', k, need) : null;
+    if (sw) {
+      const w = sw.w / 2; const cw = sw.cv.width / 2; const ch = sw.cv.height; const x = p.x - sw.ax; const y = p.y - sw.ay;
+      ctx.drawImage(sw.cv, 0, 0, cw, ch, x, y, w, sw.h);
+      let lean = 0; let dx = 0; let dy = 0;
+      if (!this.calm) {
+        const q = tr.gx * 1.7 + tr.gy * 2.3;
+        const gust = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.00042 - (tr.gx + tr.gy * 0.4) * 0.42)) ** 2;
+        lean = (0.5 + Math.sin(t * 0.0011 + q) * 0.7 + Math.sin(t * 0.0027 + q * 1.7) * 0.35) * gust;
+        dx = Math.sin(t * 0.0043 + q * 2.1) * 0.16 * gust; dy = Math.sin(t * 0.0036 + q) * 0.22 * gust;
+      }
+      if (shake) lean += Math.sin(t * 0.05) * 1.8; // er hakt iemand in de stam
+      const top = sw.ay * 0.72; const c = lean / top; const yb = p.y - sw.ay * 0.28; // onderkant van de kruin: daar geen uitslag
+      ctx.save(); ctx.transform(1, 0, -c, 1, c * yb + dx, dy);
+      ctx.drawImage(sw.cv, cw, 0, cw, ch, x, y, w, sw.h);
+      ctx.restore();
+      return;
+    }
+    const d3 = S3.getProp('tree', k, need > 1.35 ? 0 : need);
+    if (d3) { ctx.drawImage(d3.cv, p.x - d3.ax, p.y - d3.ay, d3.w, d3.h); return; }
+    const spr = this.treeSpr(k);
+    ctx.drawImage(this.treeMip ? spr.small : spr.cv, p.x - spr.ax, p.y - spr.ay, spr.w, spr.h);
   }
 
   drawStump(ctx, st) {
