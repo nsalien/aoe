@@ -13,6 +13,62 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 65,
+    at: '2026-12-22T09:30:00+01:00',
+    tag: 'Nieuw seizoen',
+    icon: 'crown',
+    title: 'Het nieuwe seizoen: 4 tegen 4, met vaste clans',
+    intro: 'Het volgende seizoen spelen we met <b>twee clans van vier</b>. De clan die je krijgt, hou je tot het einde. Ook de relikwieën, '
+      + 'de elitetroepen, het wild in je gebied en de markt veranderen. De clans, de relikwiepunten en de wachttorens gelden vanaf '
+      + '<b>de nieuwe wereld</b>.',
+    body: [
+      {
+        h: 'Twee clans, elk in haar eigen helft', icon: 'flag',
+        ul: [
+          'Wie inschrijft, komt <b>willekeurig</b> in een van de twee clans, altijd in de kleinste. Na acht spelers is de wereld vol.',
+          'Van clan wisselen, uitnodigen, iemand buitenzetten of een bondgenoot verraden kan niet meer.',
+          'Alle steden liggen op een <b>cirkel</b> rond het midden, elke clan in haar eigen helft van de kaart: bondgenoten wonen dus dichtbij.',
+          'Er zijn geen computerspelers, en de spelleider kiest of er <b>wachttorens</b> zijn. Zonder wachttorens heeft ook de heuvelstad er geen.',
+        ],
+      },
+      {
+        h: 'Relikwieën worden vaste punten', icon: 'relic',
+        p: [
+          'Hou een heuvelstad <b>24 uur in totaal</b> en je clan krijgt een relikwie, in een stad met een monument. Daarna moet ze '
+            + '<b>24 uur aan een stuk</b> in een stad van je clan blijven. Lukt dat, dan verdwijnt ze uit het spel en krijgt je clan een '
+            + '<b>vast punt</b> dat niemand nog kan afpakken.',
+          'Wordt ze in die tijd gestolen, dan begint de klok opnieuw, bij de dief. Zelf een relikwie verplaatsen kan niet meer. '
+            + 'De <b>eerste clan met 4 punten wint</b>. Op de wereldkaart zie je de stand en hoelang het nog duurt.',
+        ],
+      },
+      {
+        h: 'Elitetroepen in evenwicht, met oude rivalen', icon: 'swords',
+        p: [
+          'Alle elitetroepen zijn herbekeken: voor dezelfde grondstoffen zijn ze nu ongeveer even sterk, zonder zwakke uitschieters. '
+            + 'Vooral de strijdwagen, kamelenruiter, peltast, samoerai, leeuwenwacht en berserker veranderden.',
+          'Elk volk vecht <b>6% beter</b> tegen één oude rivaal, en één ander volk vecht 6% beter tegen jou. De Grieken zijn '
+            + 'bijvoorbeeld sterker tegen de Perzen, maar de Vikingen zijn sterker tegen de Grieken. Je ziet het bij het kiezen van je volk, bij een stad op de '
+            + 'wereldkaart en in je rapporten.',
+        ],
+      },
+      {
+        h: 'Elk volk zijn eigen dier', icon: 'target',
+        p: [
+          'Geen everzwijnen meer overal: Egypte heeft <b>nijlpaarden</b>, Griekenland <b>steenbokken</b>, Yamato <b>sikaherten</b>, '
+            + 'Babylon <b>oerossen</b>, Perzië <b>luipaarden</b>, China <b>tijgers</b>, de Turken <b>beren</b> en de Vikingen <b>elanden</b>.',
+          'Dood het dier met een paar soldaten. Het blijft daarna liggen: tik het nog eens aan met een groep (soldaten of een dorpeling) om '
+            + 'het te <b>slachten</b>. Dat levert 250 voedsel op. In het stadsoverzicht kan je ook gewoon op Slachten tikken.',
+        ],
+      },
+      {
+        h: 'Zelf verzamelen loont altijd meer dan ruilen', icon: 'scales',
+        p: 'Handelaars op de markt rekenen nu in <b>werk</b>: je krijgt 60 tot 88% van wat je dorpelingen er zelf in dezelfde tijd van '
+          + 'hadden gemaakt. Iedereen op voedsel zetten en alles omruilen voor goud of steen is dus niet meer de beste keuze. Zet je '
+          + 'dorpelingen op wat je nodig hebt, en gebruik de markt voor een overschot. In je markt zie je precies wat je voor 100 krijgt.',
+      },
+    ],
+  },
+  {
     id: 64,
     at: '2026-12-19T12:40:00+01:00',
     tag: 'Grafisch',
