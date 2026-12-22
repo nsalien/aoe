@@ -295,7 +295,7 @@ Relikwieën: iedereen ziet wie er een heeft (niet hoeveel); verplaatsen naar een
 iedereen), maar pas als ze **48 u in dat monument ligt** (na elke aankomst: verdiend, verplaatst of gestolen; zie §7 punt 113, 24 u tot 12/12); stelen = een aanval op de stad **winnen** mét een eigen monument (alles in één keer; overlevende gewonde hoplieten/onsterfelijken tellen niet, zie §7 punt 114). Een vazal doet niet mee; wordt de
 koning vazal, dan staat de stad leeg (eerste die aankomt = koning zonder slag). Met een relikwie wissel je niet van clan.
 **Nieuw seizoen** (gevraagd 14/12, zie §7 punt 125; geldt voor elke wereld die via het beheer start, de lopende wereld houdt de regels
-hierboven): de eerste heuvelstad verschijnt **meteen** als de **eerste echte speler een monument** heeft (niveau 1 af; ook 's nachts),
+hierboven): de eerste heuvelstad verschijnt **24 uur** nadat de **eerste echte speler een monument** heeft (niveau 1 af; iedereen ziet de aftelling; tot 22/12 meteen, zie §7 punt 158),
 daarna 24 uur na de relikwie zoals elke wereld (tot 18/12: 3 per week); een relikwie verplaatsen = **4 u** aankondiging (niet af te blazen), daarna **24 u** blijven. Vinkje **Relikwieën verborgen** (standaard
 aan): enkel je eigen clan ziet waar haar relikwieën liggen en reizen; andere clans ontdekken een relikwie door een stad aan te vallen of te
 verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming;
@@ -1657,7 +1657,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       de clan (de heuvelstad is openbaar) maar niet het monument; geen heraut bij vertrek en aankomst. Bots: enkel de kennis van hun clan.
     - Keuzes van Claude: computerspelers tellen niet voor het eerste monument; '4 uur' = de aankondiging vóór het vertrek (de reis komt
       erbij, zoals de 2 u van vroeger); de ranglijst toont nog hoeveel relikwieën elke clan heeft (niet waar).
-    - Bijgestuurd door de gebruiker (14/12): "heuvelstad komt direct als monument klaar is" (geen wachten tot 9u 's nachts),
+    - Bijgestuurd door de gebruiker (14/12): "heuvelstad komt direct als monument klaar is" (geen wachten tot 9u 's nachts; sinds 22/12 24 uur later, punt 158),
       "Annuleren verplaatsen van relic is niet mogelijk" (seizoen 2: `relicCancel: false`, `cancelRelic` weigert, geen knop Annuleren;
       de lopende wereld kan nog annuleren), "Bij diefstal wel zeggen welke clan het gestolen heeft" (heraut: "<clan> heeft een relikwie
       gestolen! …"). Nieuwsartikels 52 en 53 aangepast. Tests: 4 nieuwe in `tests/hill.test.js`. Nieuwsartikels nr. 52 (verborgen relikwieën)
@@ -2100,6 +2100,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Keuzes van Claude: een binnen- en buitenkant (weg van het stadscentrum), een muurtoren om de vier tegels (nooit naast een hoek of poort), wimpels op de
       hoektorens vanaf niveau 4, China en Turkije kregen hun eerste eigen muur en poort. Enkel uitzicht: hoogte van de weergang en regels bleven gelijk.
     - Gebouwen, figuren en spullen zijn pixel voor pixel gelijk gebleven (`VERSION` 26 bleef). Nieuwsartikel nr. 73, tests in `tests/walls3d.test.js`.
+158. **Eerste heuvelstad 24 uur na het eerste monument** (gevraagd 22/12: "Wanneer iemand als eerste het 'monument' heeft, eerste heuveltoren count
+    down vanaf 24u. Dus niet direct zoals het nu is."). `waitForMonument` zet `hill_next` = nu + `HILL.afterMonumentMs` (24 u echte tijd, los van de
+    spelsnelheid) in plaats van nu; de bestaande aftelling (balk bovenaan, kaartje op de wereldkaart) toont het moment aan iedereen, ook met verborgen
+    relikwieën. Het moment ligt vast: een tweede monument of een afgebroken monument verandert er niets aan.
+    - De Heraut: "X bouwde het eerste monument van de wereld! De eerste heuvelstad verschijnt over 24 uur." Keuze van Claude: nu ook met een melding op de
+      gsm (soort `relic`), want er is tijd om je voor te bereiden; de heuvelstad zelf meldt zich 24 uur later apart.
+    - Geldt voor elke wereld die nog op het eerste monument wacht. In de wereld van 22/12 (snelheid 100) stond de eerste heuvelstad er al: die bleef staan.
+      Nieuwsartikel nr. 74, tests in `tests/hill.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

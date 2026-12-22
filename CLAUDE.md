@@ -474,8 +474,8 @@ Daarom:
   ze als `worldInfo().rules`, `UI.rulesOf(app)`), nooit rechtstreeks uit `HILL`: `perWeek`, `relicPrepMs`, `relicStayMs`, `firstOnMonument`,
   `hiddenRelics`. Een wereld zonder `opts` (de lopende van dec. 2026) = v1 = de oude regels. **Seizoen 2** (`HILL.season2`): 3 per week,
   relikwie 4 u aangekondigd (`prep`), daarna 24 u blijven; `hill_next = 0` tot het eerste monument: `hillTick` → `waitForMonument`
-  (`firstMonumentAt`: eerste afgewerkte monument van een echte speler, SQL met `json_each`; de heuvelstad verschijnt meteen, ook 's nachts;
-  heraut 'monument'); afblazen kan niet (`relicCancel: false`, `cancelRelic` weigert, geen knop); `hillFirstAt(world)` = wat de browser toont (`hs.monument` → 'Heuvelstad: na het eerste monument').
+  (`firstMonumentAt`: eerste afgewerkte monument van een echte speler, SQL met `json_each`; zet `hill_next` = nu + `HILL.afterMonumentMs`
+  (24 u echte tijd, tot 22/12 meteen), iedereen ziet de aftelling; heraut 'monument' met melding); afblazen kan niet (`relicCancel: false`, `cancelRelic` weigert, geen knop); `hillFirstAt(world)` = wat de browser toont (`hs.monument` → 'Heuvelstad: 24 u na het eerste monument').
   **Verborgen relikwieën** (`hiddenRelics`): `hillPublic` geeft enkel de relikwieën en tochten van de eigen clan, plus `seen` = wat de clan
   ontdekte (tabel `relic_intel` (team, stad), `noteRelicIntel`/`relicIntel`): een aanval (`attackTown`, ook verloren; rapport `relicSeen`) of
   een geslaagde verkenning (`scoutTown`, rapport `relic`) op een stad van een andere clan schrijft of wist die rij. Het blijft staan tot de
