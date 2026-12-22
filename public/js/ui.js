@@ -2,7 +2,7 @@
 import * as A from './art.js';
 import * as FIG from './figures.js';
 import {
-  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, buildingOn, techOn, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, CASTLE_LEVEL, levelCost, levelTime,
+  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, buildingOn, techOn, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
@@ -98,6 +98,21 @@ export function civEmblem(civ, size = 18) {
 }
 export const isEnclosed = (live) => wallEnclosed(live);
 export const civName = (civ) => (CIVS[civ] ? CIVS[civ].name : '');
+// oude rivalen (RIVALS in rules.js): tegen wie is dit volk iets sterker, en wie is iets sterker tegen hem
+const RIV = Math.round(RIVAL * 100);
+const nemesis = (civ) => CIV_IDS.find((c) => RIVALS[c] && RIVALS[c].foe === civ);
+const rivalText = (civ) => (RIVALS[civ] ? `+${RIV}% tegen ${civName(RIVALS[civ].foe)} · ${civName(nemesis(civ))} +${RIV}% tegen jou` : '');
+// jouw volk tegenover dat van een ander (wereldkaart, vertrekken): enkel als er een voordeel is
+export function rivalNoteHtml(mine, theirs) {
+  if (RIVALS[mine] && RIVALS[mine].foe === theirs) return `<p class="small rival good">${icon('scales')} <b>Oude rivalen:</b> jouw ${civName(mine)} zijn ${RIV}% sterker tegen ${civName(theirs)}. <span class="muted">${RIVALS[mine].why}</span></p>`;
+  if (RIVALS[theirs] && RIVALS[theirs].foe === mine) return `<p class="small rival bad">${icon('scales')} <b>Oude rivalen:</b> ${civName(theirs)} zijn ${RIV}% sterker tegen jouw ${civName(mine)}. <span class="muted">${RIVALS[theirs].why}</span></p>`;
+  return '';
+}
+// in een rapport: welk volk had een voordeel (civs = [aanvaller, verdediger])
+const rivalReportHtml = (civs) => {
+  const w = civs && [[civs[0], civs[1]], [civs[1], civs[0]]].find(([a, b]) => RIVALS[a] && RIVALS[a].foe === b);
+  return w ? `<p class="small">${icon('scales')} Oude rivalen: ${civName(w[0])} vochten ${RIV}% sterker tegen ${civName(w[1])}.</p>` : '';
+};
 
 // keuze van een volk bij het stichten van een rijk
 export function civPickerHtml() {
@@ -108,6 +123,7 @@ export function civPickerHtml() {
       <span class="civ-name">${civEmblem(c, 16)} ${v.name}</span>
       <span class="civ-desc">${v.desc}</span>
       <span class="civ-units">${v.units.map((k) => `<img src="${unitThumb(k, v.color)}" alt="" title="${esc(UNITS[k].name)}">`).join('')}${v.units.map((k) => UNITS[k].name).join(' · ')}</span>
+      <span class="civ-rival">${rivalText(c)}</span>
     </label>`;
   }).join('');
 }
@@ -1725,7 +1741,7 @@ export function worldPanelHtml(app, sel) {
     <dt>Gebouwen</dt><dd>${t.buildings}</dd><dt>Muur</dt><dd>${t.wall ? `niveau ${t.wall}` : 'geen'}</dd>
     ${t.monument ? `<dt>Monument</dt><dd>niveau ${t.monument}</dd>` : ''}
     <dt>Positie</dt><dd>(${t.x}, ${t.y})</dd>${mine ? '' : `<dt>Afstand</dt><dd>${dist.toFixed(1)} tegels</dd>`}</dl></div>
-    ${relicNoteHtml(app, t)}
+    ${relicNoteHtml(app, t)}${mine || ally ? '' : rivalNoteHtml(app.live && app.live.civ, t.civ)}
     ${targetMarchesHtml(app, 'town', t.id)}`;
   // heer en vazal: elkaar helpen mag, aanvallen niet
   const myVassal = vasOn(t.vassal, now) && t.vassal.lord === d.me.id;
@@ -2341,6 +2357,7 @@ export function reportDetailHtml(r, opts = {}) {
       ${d.attWins ? `<h3>Buit</h3>${costHtml(d.loot)}` : ''}
       ${d.rovers ? roverReportHtml(d) : ''}
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en raapte de wapens en uitrusting van de gesneuvelde ${d.attWins ? 'verdedigers' : 'aanvallers'} op (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}
+      ${rivalReportHtml(d.civs)}
       ${wallReportHtml(d, r.kind)}
       ${d.monumentDamage ? `<p class="req">Het monument werd beschadigd!</p>` : ''}
       ${d.noble ? `<h3>${icon('crown')} Trouw van ${esc(d.defender.town)}</h3>${d.noble.blocked ? `<p class="small">${esc(d.noble.blocked)}</p>`
@@ -2376,6 +2393,7 @@ export function reportDetailHtml(r, opts = {}) {
       ${attHtml}
       <h3>Tegemoet: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
       ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen.</p>'}
+      ${rivalReportHtml(d.civs)}
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en neemt de wapens en uitrusting van de gesneuvelden mee naar huis (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}`;
   }
   if (d.type === 'scout') {
@@ -2749,6 +2767,9 @@ export function helpHtml(w, peaceEnd) {
     <p>Die eigenschappen werken in elke slag: automatisch én als je zelf bestuurt. Een <b>rood bolletje</b> bij een vaandel betekent:
     dat regiment is bang voor een olifant (minder verdediging, sneller op de vlucht). Bij taaie eenheden blijkt na de slag een deel
     van de gevallenen enkel gewond.</p>
+    <p><b>Oude rivalen:</b> elk volk is ${RIV}% sterker tegen één ander volk en ${RIV}% zwakker tegen nog een ander, naar wat er echt gebeurde. Dat telt voor het volk van de
+    aanvaller tegen het volk van de stad (alle troepen, aanval én verdediging), automatisch én als je zelf bestuurt, ook in een open veldslag. Niet tegen rovers, barbaren of de heuvelstad.</p>
+    <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${civName(c)}</b> tegen ${civEmblem(RIVALS[c].foe, 15)} <b>${civName(RIVALS[c].foe)}</b>. ${RIVALS[c].why}</li>`).join('')}</ul>
     <h3>Vijf tijdperken</h3>
     <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', `: schietbaan, stal, smidse, markt,${sr.towers ? ' wachttorens,' : ''} de <b>molen</b> en het <b>havenhuis</b>`, ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': het monument, het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en de <b>kathedraal</b> (priesters)'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)

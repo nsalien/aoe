@@ -39,8 +39,8 @@ test('elite live: de leeuwenwacht is sterker als verdediger (pantser, schade en 
   const d = field({ sword: 1 }, { lionguard: 1 }); // leeuwenwacht verdedigt
   const a = field({ lionguard: 1 }, { sword: 1 }); // leeuwenwacht valt aan
   const sw = (st) => st.units.find((u) => u.k === 'sword'); const lg = (st) => st.units.find((u) => u.k === 'lionguard');
-  assert.ok(blow(d, sw(d), lg(d)) < blow(a, sw(a), lg(a)) * 0.9, 'als verdediger: minder schade gekregen');
-  assert.ok(blow(d, lg(d), sw(d)) > blow(a, lg(a), sw(a)) * 1.3, 'als verdediger: meer schade gedaan');
+  assert.ok(blow(d, sw(d), lg(d)) < blow(a, sw(a), lg(a)) * 0.95, 'als verdediger: minder schade gekregen');
+  assert.ok(blow(d, lg(d), sw(d)) > blow(a, lg(a), sw(a)) * (UNITS.lionguard.defMult - 0.01), 'als verdediger: meer schade gedaan');
 });
 
 test('elite live: wie bij een olifant staat, is bang (minder verdediging), tenzij een priester hem zegent', () => {
@@ -166,28 +166,84 @@ test('nieuwe elite: de grote bombarde schiet van ver op muren en telt als 3 stor
   assert.ok(FBT.reach(st, bo, ar) < UNITS.bombard.wallRange, 'op soldaten minder ver');
 });
 
-test('nieuwe volkeren: elke elite-eenheid zit in de balans tussen de bestaande (gelijke waarde, automatische slag)', () => {
-  // score = gemiddeld over verschillende vijandige legers van dezelfde waarde, als aanvaller en als verdediger:
-  // + gewonnen (deel van het leger over), - verloren
-  const val = (k) => Object.values(UNITS[k].cost).reduce((a, b) => a + b, 0);
-  const foes = [{ spear: 1 }, { sword: 1 }, { archer: 1 }, { rider: 1 }, { knight: 1 }];
-  const left = (u, l) => Object.keys(u).reduce((a, k) => a + (l[k] || 0) * val(k), 0) / Object.keys(u).reduce((a, k) => a + u[k] * val(k), 0);
-  const score = (k) => {
-    let s = 0;
-    for (const f of foes) {
-      const me = { [k]: Math.round(6000 / val(k)) };
-      const fk = Object.keys(f)[0]; const th = { [fk]: Math.round(6000 / val(fk)) };
-      const r = resolveBattle({ attUnits: me, groups: [{ key: 'h', units: th }] }); // als aanvaller
-      s += (r.attWins ? left(me, r.attLeft) : -left(th, r.groupsLeft[0].units)) / 2;
-      const d = resolveBattle({ attUnits: th, groups: [{ key: 'h', units: me }] }); // als verdediger
-      s += (!d.attWins ? left(me, d.groupsLeft[0].units) : -left(th, d.attLeft)) / 2;
-    }
-    return s / foes.length;
-  };
-  const old = ['chariot', 'camel', 'hoplite', 'peltast', 'samurai', 'lionguard', 'elephant', 'immortal'].map(score);
-  const lo = Math.min(...old) - 0.1; const hi = Math.max(...old) + 0.05;
-  for (const k of ['chukonu', 'firelancer', 'janissary', 'berserker', 'huskarl']) {
-    const s = score(k);
-    assert.ok(s >= lo && s <= hi, `${k}: ${s.toFixed(2)} tussen ${lo.toFixed(2)} en ${hi.toFixed(2)}`);
+// ---------- balans van de volkeren (22/12/2026, seizoen 4) ----------
+import { CIVS, CIV_IDS, UNIQUE_UNITS, RIVAL, RIVALS, rivalEdge } from '../public/shared/rules.js';
+
+// Waarde van een eenheid: het werk van dorpelingen voor haar kosten (steen en goud verzamelen gaat trager) en haar plaats in de
+// bevolking, allebei even zwaar. Hopeloos dure of goedkope troepen vergelijken we zo eerlijk.
+const WORK = { food: 1, wood: 1, stone: 16 / 11, gold: 16 / 11 };
+const val = (k) => Math.sqrt(Object.entries(UNITS[k].cost).reduce((a, [r, n]) => a + WORK[r] * n, 0) * UNITS[k].pop * 90);
+const FIGHTERS = UNIQUE_UNITS.filter((k) => !UNITS[k].siege);
+const BASIC = ['spear', 'sword', 'archer', 'rider', 'knight'];
+const gm = (a) => Math.exp(a.reduce((x, y) => x + Math.log(y), 0) / a.length);
+// hoe sterk is k tegen f, bij gelijke waarde, gemiddeld als aanvaller en als verdediger (1 = even sterk); taai telt voor een deel
+const tough = (k) => (1 - ((UNITS[k].tough || 0) + (UNITS[k].regen ? ELITE.regenTough : 0))) ** (-1 / 3);
+const power = (k, f) => {
+  const me = { [k]: 600000 / val(k) }; const th = { [f]: 600000 / val(f) };
+  const a = resolveBattle({ attUnits: me, groups: [{ key: 'h', units: th }] });
+  const d = resolveBattle({ attUnits: th, groups: [{ key: 'h', units: me }] });
+  return (Math.sqrt((a.A / a.D) * (d.D / d.A)) * tough(k)) / tough(f);
+};
+
+test('balans: geen enkele elite-eenheid is een zwakke of te sterke uitschieter (automatische slag, gelijke waarde)', () => {
+  for (const k of FIGHTERS) {
+    const all = gm([...BASIC, ...FIGHTERS].filter((f) => f !== k).map((f) => power(k, f)));
+    const std = gm(BASIC.map((f) => power(k, f)));
+    // de Yabusame plundert (draagt het meest, heel snel) en mag dus iets minder sterk zijn
+    assert.ok(all >= (k === 'yabusame' ? 0.8 : 0.95) && all <= 1.3, `${k}: ${all.toFixed(2)}`);
+    assert.ok(std >= 1.1, `${k} is beter dan de gewone troepen: ${std.toFixed(2)}`);
   }
+});
+
+// een leger van 260 zwaardvechters aan waarde: de helft elite (deel x van de eerste soort), de rest gewone troepen
+const army = (c, x) => {
+  const f = CIVS[c].units.filter((k) => !UNITS[k].siege); const u = {}; const E = 130 * val('sword');
+  if (f.length === 1) u[f[0]] = Math.round(E / val(f[0]));
+  else { if (x > 0) u[f[0]] = Math.round((E * x) / val(f[0])); if (x < 1) u[f[1]] = Math.round((E * (1 - x)) / val(f[1])); }
+  for (const [k, p] of [['spear', 0.3], ['archer', 0.35], ['knight', 0.35]]) u[k] = Math.round((E * p) / val(k));
+  return u;
+};
+const mixes = (c) => (CIVS[c].units.some((k) => UNITS[k].siege) ? [1] : [1, 0.75, 0.5, 0.25, 0]);
+
+test('balans: elk volk kan elk ander volk aan (beide kiezen hun beste elite: hooguit 12% verschil, gemiddeld hooguit 5%)', () => {
+  const lead = (a, d) => Math.max(...mixes(a).map((x) => Math.min(...mixes(d).map((y) => {
+    const r = resolveBattle({ attUnits: army(a, x), groups: [{ key: 'h', units: army(d, y) }] });
+    return Math.log(r.A / r.D);
+  }))));
+  for (const a of CIV_IDS) {
+    const row = CIV_IDS.filter((d) => d !== a).map((d) => [d, (lead(a, d) - lead(d, a)) / 2]);
+    for (const [d, x] of row) assert.ok(Math.abs(x) <= 0.12, `${a} tegen ${d}: ${(x * 100).toFixed(0)}%`);
+    const avg = row.reduce((s, [, x]) => s + x, 0) / row.length;
+    assert.ok(Math.abs(avg) <= 0.05, `${a} gemiddeld: ${(avg * 100).toFixed(1)}%`);
+  }
+});
+
+test('balans in de live slag: in open veld (computer tegen computer) wordt geen elite weggevaagd door gewone troepen van gelijke waarde', () => {
+  const V = 2400;
+  const fight = (A, D) => {
+    const st = createBattle({ kind: 'field', att: { [A]: Math.round(V / val(A)) }, defGroups: [{ key: 'h', units: { [D]: Math.round(V / val(D)) } }], campSeed: 50003, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
+    for (let t = 5000; st.over == null && t < 420000; t += 5000) stepTo(st, t);
+    const o = battleOutcome(st);
+    return ((o.attLeft[A] || 0) * val(A) - ((o.defLeft.h || {})[D] || 0) * val(D)) / V;
+  };
+  for (const k of FIGHTERS) {
+    const s = BASIC.reduce((a, f) => a + fight(k, f) - fight(f, k), 0) / (2 * BASIC.length);
+    assert.ok(s >= 0.1 && s <= 0.7, `${k}: ${s.toFixed(2)}`);
+  }
+});
+
+test('oude rivalen: een kring van 8 volkeren, elk iets sterker tegen één ander; telt automatisch en live', () => {
+  let c = 'greek'; const seen = new Set();
+  while (!seen.has(c)) { seen.add(c); assert.ok(RIVALS[c].why.length > 20); c = RIVALS[c].foe; }
+  assert.equal(c, 'greek'); assert.equal(seen.size, CIV_IDS.length, 'elk volk is één keer sterker en één keer zwakker');
+  assert.deepEqual(rivalEdge('greek', 'persia'), [RIVAL, 0]);
+  assert.deepEqual(rivalEdge('persia', 'greek'), [0, RIVAL]);
+  assert.deepEqual(rivalEdge('greek', 'greek'), [0, 0]);
+  assert.deepEqual(rivalEdge(null, undefined), [0, 0]);
+  const o = { attUnits: { sword: 50 }, groups: [{ key: 'h', units: { spear: 50 } }] };
+  const a = resolveBattle(o); const b = resolveBattle({ ...o, edge: [RIVAL, 0] }); const d = resolveBattle({ ...o, edge: [0, RIVAL] });
+  assert.ok(Math.abs(b.A / a.A - 1 - RIVAL) < 0.002 && b.D === a.D);
+  assert.ok(Math.abs(d.D / a.D - 1 - RIVAL) < 0.002 && d.A === a.A);
+  const st = createBattle({ kind: 'field', att: { sword: 1 }, defGroups: [{ key: 'h', units: { sword: 1 } }], campSeed: 50003, dir: { x: -1, y: 0 }, now: 0, smithyA: 2, edge: [RIVAL, 0] });
+  assert.ok(Math.abs(st.ma - 1.1 * (1 + RIVAL)) < 1e-9); assert.equal(st.md, 1);
 });

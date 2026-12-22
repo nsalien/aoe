@@ -109,7 +109,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 3, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 4, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -900,13 +900,14 @@ const fateMayRout = (st, r) => !st.fate.tr && r.s !== st.fate.win && !!st.fate.d
 // o: { kind: 'town'|'camp', att, defGroups: [{key, units}], town (staat van de stad), townId, campSeed, level,
 //      dir: {x, y} (vanuit het doel naar waar de aanvaller vandaan komt), smithyA, smithyD, aiAtt, aiDef, now,
 //      civA, civD (volk van elke kant: kledij van de soldaten; civD valt terug op het volk van de stad),
+//      edge: voordeel van een oude rivaal (rivalEdge in rules.js), bovenop de smidse,
 //      wait: [aanvaller, verdediger] = die speler zit nog niet in de slag (vriendschappelijke slag: de uitdager) }
 // st.wait: zolang een kant nog niet aanwezig is, staat de opstelling stil (st.dw telt de tikken dat er gewacht werd). Een
 // bevel van die kant (ook { join: true } van de server zodra de speler de slag opent, of { ai: true }) maakt hem aanwezig.
 export function createBattle(o) {
   const st = {
     v: FB.v, kind: o.kind, t0: o.now, t: o.now, n: 0, phase: 'deploy', ph1: null, nv: 0,
-    ma: 1 + 0.05 * (o.smithyA || 0), md: 1 + 0.05 * (o.smithyD || 0),
+    ma: (1 + 0.05 * (o.smithyA || 0)) * (1 + ((o.edge && o.edge[0]) || 0)), md: (1 + 0.05 * (o.smithyD || 0)) * (1 + ((o.edge && o.edge[1]) || 0)),
     units: [], regs: [], walls: [], q: [], ack: [], ai: [!!o.aiAtt, !!o.aiDef], ready: [!!o.aiAtt, !!o.aiDef],
     cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
     cv: [o.civA || null, o.civD || (o.town && o.town.civ) || null], // volk van elke kant (enkel voor het uitzicht van de soldaten)

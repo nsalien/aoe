@@ -15,7 +15,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, seasonRules, COMBAT, noblesAfter,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -443,7 +443,7 @@ async function attackTown(db, world, m, t, override = null) {
     // alles wat de stad verdedigt (ook nodig als een live slag verlaten wordt en de rest automatisch verloopt)
     const ctx = {
       attSmithy: smithy, defSmithy: bLevel(s, 'smithy'), wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s),
-      attTech: tech, defTech: s.tech || null,
+      attTech: tech, defTech: s.tech || null, edge: rivalEdge(civA, s.civ),
     };
     const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
     // automatisch uitgerekend: de stad zoals ze er tijdens de slag bij lag (vóór de schade), voor de replay
@@ -542,7 +542,7 @@ async function attackTown(db, world, m, t, override = null) {
     for (const k of Object.keys(b.groupsLost[i].units)) defLost[k] = (defLost[k] || 0) + b.groupsLost[i].units[k];
   }
   const data = {
-    type: 'battle', attWins: b.attWins, A: b.A, D: b.D,
+    type: 'battle', attWins: b.attWins, A: b.A, D: b.D, civs: [civA, defTown.state.civ || null],
     attacker: { name: attacker ? attacker.name : '?', town: attacker ? attacker.town : '?' },
     defender: { name: def.pname, town: def.name },
     attUnits: m.units, attLost: b.attLost, defUnits, defLost, loot, bounty, wallDamage, wallHit, wallLost, monumentDamage,
@@ -949,7 +949,7 @@ async function fieldClash(db, world, A, I, t, override = null) {
   const ds = dt ? JSON.parse(dt.state) : null;
   const smithyD = ds ? bLevel(ds, 'smithy') : 0; const techD = (ds && ds.tech) || null;
   const groups = [{ key: 'field', units: { ...I.units } }];
-  const ctx = { attSmithy: smithy, defSmithy: smithyD, attTech: tech, defTech: techD };
+  const ctx = { attSmithy: smithy, defSmithy: smithyD, attTech: tech, defTech: techD, edge: rivalEdge(civA, ds && ds.civ) };
   const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: A.units, groups });
   const attLeft = b.attLeft; const defLeft = b.groupsLeft[0].units; const defLost = b.groupsLost[0].units;
   const from = { x: A.from_x, y: A.from_y }; const to = { x: A.to_x, y: A.to_y };
@@ -976,7 +976,7 @@ async function fieldClash(db, world, A, I, t, override = null) {
   const attName = attacker ? attacker.name : '?';
   const town = dt ? dt.name : '?';
   const data = {
-    type: 'field', attWins: !!b.attWins, live: !!(override && override.live),
+    type: 'field', civs: [civA, (ds && ds.civ) || null], attWins: !!b.attWins, live: !!(override && override.live),
     attacker: { name: attName, town: attacker ? attacker.town : '?' }, defender: { name: dt ? dt.pname : '?', town },
     attUnits: A.units, attLost: b.attLost, defUnits: I.units, defLost, bounty, cont: go ? { at: arriveAt, town } : null,
   };
@@ -1096,7 +1096,7 @@ async function startBattle(db, world, b, now) {
     const sup = (await db.prepare('SELECT id, units FROM support WHERE host_town = ? AND player_id != ?').bind(b.target_id, m.player_id).all()).results;
     const defGroups = [{ key: 'home', units: { ...s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
     setup = {
-      kind: 'town', att: m.units, defGroups, smithyA, smithyD: bLevel(s, 'smithy'), town: s, townId: town.id, techA, techD: s.tech || null, civA,
+      kind: 'town', att: m.units, defGroups, smithyA, smithyD: bLevel(s, 'smithy'), town: s, townId: town.id, techA, techD: s.tech || null, civA, edge: rivalEdge(civA, s.civ),
       style: { civ: s.civ, age: bLevel(s, 'tc') },
       // de stad zoals ze getekend wordt (enkel wat de browser nodig heeft)
       view: {
@@ -1122,7 +1122,7 @@ async function startBattle(db, world, b, now) {
     const seed = fieldSeed(I.id);
     setup = {
       kind: 'field', att: m.units, defGroups: [{ key: 'field', units: { ...I.units } }], smithyA, smithyD: ds ? bLevel(ds, 'smithy') : 0,
-      techA, techD: (ds && ds.tech) || null, campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
+      techA, techD: (ds && ds.tech) || null, edge: rivalEdge(civA, ds && ds.civ), campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
     };
   } else {
     const c = await loadCamp(db, world, b.target_id, now);
