@@ -214,9 +214,18 @@ Daarom:
   **Zonder belegeringstuig**: automatisch `wallLeft` (1 ram = 1 niveau, voetvolk via `footBreakers` hooguit een halve ram) en
   `wallPenalty` (`COMBAT.wallAtk`); live `FB.wallMelee` en `crowdCap` (hooguit `FB.wallCrowd` levens/s per muurstuk, rammen niet).
   `tryMove`/`shove` ronden af (`R3`) vóór ze de tegel kiezen, anders glipt een soldaat door de muur. Tests: `tests/wallimpact.test.js`.
-  **Uitzicht**: een 3D-poortgebouw (`gateScene` in `models3d.js`, `S3.getGate(level, ax, st)`): per muurniveau beter (1 houten
-  torens + loopbrug, 2 stenen voet + dakjes + fakkels, 3 stenen torens + gemetselde boog + valhek, 4 borstwering + vaandels +
-  wapenschild, 5 spitsen + goud), een beeld per stand van de deuren (`GATE_STATES`; `drawGate` kiest de stand uit
+  **Uitzicht van de muur** (sinds 22/12, `walls3d.js` + `wallring.js`): één beeld per tegel. `wallPieces(walls, gates)` geeft per muurtegel een stuk
+  `{ m: buren [+x, +y, -x, -y] (0/1/2 = poort), o: buitenkant (weg van het centrum), t: 0/1 muurtoren/2 hoektoren, v: afwisseling }`;
+  `S3.getWallTile(q, level, need, civ, front)` → `wallTileScene`. **Naadloos** = de scène loopt voorbij de tegel door en `keepTile` (render-optie `keep`)
+  toont enkel de eigen tegel; materialen met `per: 1` herhalen zich per tegel (dus `bw = 1/n` met een geheel getal n) en alles wat zich herhaalt gaat via
+  `R.rep(n, …)`. Test in `tests/walls3d.test.js` (kleuren aan de naad gelijk, elk volk × niveau). `STYLE[volk] = { wall(R, L, v), tower(T, L), post(T, L) }` in
+  eigen assen: a langs de muur, v > 0 = buiten, weergang op `wallH(L)` (niveau 1-2: richel op `LEDGE`). Friezen: materiaal `frieze` met tekeningen in `FRIEZE`
+  (`render3d.js`). Vikingen: `vikingStyle` in `vikings3d.js`. In een slag tekent `drawParapet` (`siegeview.js`) de borstwering opnieuw over de benen
+  van wie op de muur staat (`front` = `keepFront`), en wie bij een muurtoren staat, staat ernaast (`drawPos`). Een nieuw muurbeeld? Geef het een andere
+  sleutel (`wt|`, `gt|`) in plaats van `VERSION` te verhogen: anders maakt elk toestel álle beelden opnieuw.
+  **Poort**: een 3D-poortgebouw (`gateScene` in `models3d.js`, `S3.getGate(level, ax, st)`), per volk in `civwalls.js` (`CIV_GATES`, bogen met `arch`),
+  per muurniveau beter (zonder volk: 1 houten torens + loopbrug, 2 stenen voet + dakjes + fakkels, 3 stenen torens + gemetselde boog + valhek,
+  4 borstwering + vaandels + wapenschild, 5 spitsen + goud), een beeld per stand van de deuren (`GATE_STATES`; `drawGate` kiest de stand uit
   `gateOpenness`, valt terug op de dichtstbijzijnde klare stand en anders op de oude getekende poort). Vlag in teamkleur via
   het anker `flag`; 's nachts gloed bij de fakkels (`drawNightLights`).
   Een stad helemaal dichtmaken zonder poort mag niet; oude dichte steden krijgen in `ensureTerritory()` een poort.
@@ -288,7 +297,7 @@ Daarom:
   Formatie Schilddak (`roof`) voor wie te voet een schild draagt (`UNITS[k].shield`); de figuur houdt dan zijn eigen schild boven
   het hoofd (optie `roof` van de figuur, zie 3D-look), er komt geen tweede schild bij. Elke ram/katapult is een eigen regiment. Man tegen man enkel op dezelfde hoogte: voetvolk op de muur slaat niemand beneden (`offLevel`), enkel schutters. Muurtegels zijn ook voor de aanvaller `p0 === 3`, maar je klimt enkel van binnenuit op de muur: de aanvaller dus pas
   na een bres, en enkel wie `climbs()` (te voet; geen ruiters, olifanten, `mount`, belegeringstuig). De browser tekent wie op de muur
-  staat midden op de weergang achter de kantelen (`drawPos`/`clipMerlons` in `siegeview.js`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
+  staat op de weergang achter de kantelen (`drawPos`/`drawParapet` in `siegeview.js`). Wie niet zelf bestuurt, wordt door `aiDefend`/`aiAttack` geleid (schutters op de muur aan de kant van de aanval,
   voetvolk achter de bedreigde poort; rammen op de poort; wie bij de aanvaller op de bres wacht, staat zo dicht mogelijk maar buiten
   bereik van schutters en torens (`standoff`), valt een uitval bij het belegeringstuig aan (`sallyReg`); na een bres rijdt het
   belegeringstuig pas naar het plein als er geen verdedigers meer staan). Winnen: alle verdedigers weg of op de vlucht (torens tellen
@@ -511,7 +520,7 @@ Daarom:
   schild (Schilddak) en `bonus.rng`. Balans: `tests/elite.test.js` (gelijke waarde tegen elke andere elite en de gewone troepen).
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
   **Eigen uitzicht per volk** (PR #1 van een medespeler, 18/12/2026): `civkit.js` + een bestand per volk (`yamato3d.js`, `egypt3d.js`,
-  `greek3d.js`, `babylon3d.js`, `persia3d.js`), `civwalls.js` (muren/poorten), `civfields.js` (akkers), bomen per volk (`CIV_TREES` in
+  `greek3d.js`, `babylon3d.js`, `persia3d.js`), `civwalls.js` (poorten) en `walls3d.js` (muren), `civfields.js` (akkers), bomen per volk (`CIV_TREES` in
   `nature.js`/`propmodels.js`), grond (`GROUND_PAL` in `town.js`) en straatversiering (`CIV_DRESS` in `towndress.js`). Staat **enkel aan
   in een seizoen met `seasonRules(world).civLook`** (v >= 3 = elke wereld die na 18/12 via /admin.html gemaakt wordt). `main.js` zet
   `S3.setCivLook()`; alles gaat via `S3.lookCiv(civ)` (null = gewoon uitzicht) en `build(..., own)`. Uit = dezelfde beelden als vroeger.

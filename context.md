@@ -2093,6 +2093,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Muur verbeteren met een volle ring: ±2.400 / 5.400 / 11.200 / 21.400 grondstoffen (vroeger 340 / 580 / 980 / 1.670). Keuzes van Claude: een
       verloren niveau herbouwen kost 40%, herstellen 25% van de prijs (was 50% van een veel lagere prijs), poort 150 hout + 80 steen. Bouwtijd en punten
       bleven gelijk. Nieuwsartikel nr. 72.
+157. **Muren en poorten opnieuw, per volk** (gevraagd 22/12: "Maak de muren veel gedetailleerder, alsook verschillend per volk. Nu lopen de overgangen niet
+    mooi over"). Techniek: zie CLAUDE.md › Uitzicht van de muur.
+    - Oorzaak van de naden: elk stuk liep van tegelmidden tot tegelmidden, was een los blok (eigen patroon, eigen schaduw, zichtbare kopse kant) en werd aan de
+      hoeken door een toren bedekt. Nu kent elk stuk zijn buren en loopt de tekening door.
+    - Keuzes van Claude: een binnen- en buitenkant (weg van het stadscentrum), een muurtoren om de vier tegels (nooit naast een hoek of poort), wimpels op de
+      hoektorens vanaf niveau 4, China en Turkije kregen hun eerste eigen muur en poort. Enkel uitzicht: hoogte van de weergang en regels bleven gelijk.
+    - Gebouwen, figuren en spullen zijn pixel voor pixel gelijk gebleven (`VERSION` 26 bleef). Nieuwsartikel nr. 73, tests in `tests/walls3d.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
