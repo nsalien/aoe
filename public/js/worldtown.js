@@ -6,6 +6,7 @@ import * as A from './art.js';
 import * as S3 from './sprite3d.js';
 import { hashInt } from './iso.js';
 import { onLost } from './canvasloss.js';
+import { Cover, maskOf } from './occlude.js';
 
 const minis = new Map(); // stad -> samengestelde afbeelding
 onLost(() => minis.clear()); // bewaarde tekeningen leeg (zie canvasloss.js)
@@ -95,10 +96,12 @@ export function mini(tw, need, size = 1) {
   const c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
   c.scale(k * Q, k * Q); c.translate(-x0, -y0);
   ground(c, wall, tw.civ, tw.id || 0);
-  const lights = []; let flag = null; let smoke = null; let top = 0;
+  let lights = []; let flag = null; let smoke = null; let top = 0;
   list.forEach((o, i) => {
     const s = imgs[i]; if (!s) return; const [px, py] = P(o.x, o.y); const z = o.k || 1;
     c.drawImage(s.cv, px - s.ax * z, py - s.ay * z, s.w * z, s.h * z);
+    // een raam dat nu achter dit gebouw (of dit stuk muur) verdwijnt, geeft geen licht meer
+    if (lights.length && o.t !== 'tree') { const cov = new Cover([{ spr: s, x: px, y: py, sc: z, d: 0 }], maskOf); lights = lights.filter((l) => !cov.hit(l[0] / k, l[1] / k)); }
     const a = s.anchors || {};
     if (o.t === 'tc') { flag = a.flag ? [(px + a.flag[0] * z) * k, (py + a.flag[1] * z) * k] : [0, (py - s.ay * z * 0.86) * k]; top = Math.min(top, (py - s.ay * z) * k); }
     if (o.t === 'monument') top = Math.min(top, (py - s.ay * z) * k * 0.75);

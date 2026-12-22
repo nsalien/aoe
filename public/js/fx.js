@@ -150,7 +150,7 @@ export function drawGlow(ctx, x, y, r, color = WARM, alpha = 1) {
 // (zelfde verdeling als het materiaal 'win' in render3d.js), plus een kleine zachte gloed. De gloed telt op ('lighter'):
 // samen hooguit zoveel als maxGlow ramen, anders wordt een gevel met veel ramen één gele vlek.
 // x, y = ankerpunt van het gebouw; kx, k = schaal (kx < 0: gespiegeld); seed = vast per gebouw (id).
-const PANES = [[-0.68, -0.1, -0.74, 0.02], [0.1, 0.68, -0.74, 0.02], [-0.68, -0.1, 0.18, 0.74], [0.1, 0.68, 0.18, 0.74]];
+export const PANES = [[-0.68, -0.1, -0.74, 0.02], [0.1, 0.68, -0.74, 0.02], [-0.68, -0.1, 0.18, 0.74], [0.1, 0.68, 0.18, 0.74]];
 const PANE_COL = ['rgba(255,178,92,', 'rgba(255,192,104,', 'rgba(255,206,122,'];
 const hash01 = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 // geheel-getal-hash (0..1), ook voor grote getallen (periodes sinds 1970) exact en overal gelijk
@@ -196,9 +196,12 @@ function clockNow() {
 
 const paneQ = [[], [], []];
 const litF = [];
-function panePath(ctx, px, py, ux, vh) {
+// mask = welke van de 4 ruitjes (bits)
+function panePath(ctx, px, py, ux, vh, mask = 15) {
   const uy = Math.abs(ux) / 2;
-  for (const [u0, u1, v0, v1] of PANES) {
+  for (let q = 0; q < 4; q++) {
+    if (!(mask & (1 << q))) continue;
+    const [u0, u1, v0, v1] = PANES[q];
     ctx.moveTo(px + u0 * ux, py + u0 * uy - v0 * vh);
     ctx.lineTo(px + u1 * ux, py + u1 * uy - v0 * vh);
     ctx.lineTo(px + u1 * ux, py + u1 * uy - v1 * vh);
@@ -206,14 +209,17 @@ function panePath(ctx, px, py, ux, vh) {
     ctx.closePath();
   }
 }
-export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow, t = 0) {
+// straal van de gloed van een raam
+export const glowRadius = (ux, vh) => Math.min(14, Math.max(5, Math.max(Math.abs(ux), vh) * 2.2));
+// free = { p, g } per raam (windowsFree in occlude.js): wat ervan achter een ander gebouw of de muur zit, geeft geen licht
+export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow, t = 0, free = null) {
   if (!lights || !lights.length || night <= 0.02) return;
   const n = lights.length;
   const sec = clockNow();
   // welke ramen branden er nu (en hoe fel, als ze net aan- of uitgaan)?
   let lit = 0;
-  for (let i = 0; i < n; i++) { litF[i] = windowLit(seed, i, sec, clk.hour, clk.fixed); lit += litF[i]; }
-  if (lit <= 0.01) return;
+  for (let i = 0; i < n; i++) { litF[i] = free && !free.p[i] ? 0 : windowLit(seed, i, sec, clk.hour, clk.fixed); lit += litF[i] * (free ? free.g[i] : 1); }
+  if (lit <= 0.01 && !free) return;
   const dens = Math.min(1, maxGlow / Math.max(1, lit));
   const pane = Math.min(1, night * 0.88);
   for (const q of paneQ) q.length = 0;
@@ -224,20 +230,20 @@ export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow,
     const b = hash01(seed + 7, i); // helderheid van dit raam
     const px = x + L[0] * kx; const py = y + L[1] * k;
     const ux = (L[3] || 0) * kx; const vh = (L[4] || 0) * k; const vis = L[5] ?? 1;
+    const mask = free ? free.p[i] : 15; const gl = free ? free.g[i] : 1;
     const fl = 0.9 + Math.sin(t * 0.003 + i * 1.7 + seed) * 0.08;
     if (vh > 0) {
       if (vis >= 0.8) {
         const c = b < 0.33 ? 0 : b < 0.66 ? 1 : 2;
-        if (on >= 0.999) paneQ[c].push(px, py, ux, vh);
+        if (on >= 0.999) paneQ[c].push(px, py, ux, vh, mask);
         else { // gaat net aan of uit: apart, met zijn eigen sterkte
-          ctx.beginPath(); panePath(ctx, px, py, ux, vh);
+          ctx.beginPath(); panePath(ctx, px, py, ux, vh, mask);
           ctx.fillStyle = `${PANE_COL[c]}${(pane * on).toFixed(3)})`; ctx.fill();
         }
       }
-      const R = Math.min(14, Math.max(5, Math.max(Math.abs(ux), vh) * 2.2));
-      drawGlow(ctx, px, py, R, WARM, night * (0.24 + 0.1 * b) * fl * dens * vis * on);
+      drawGlow(ctx, px, py, glowRadius(ux, vh), WARM, night * (0.24 + 0.1 * b) * fl * dens * vis * on * gl);
     } else {
-      drawGlow(ctx, px, py, 8 * (L[2] || 1) * Math.abs(k), WARM, night * (0.45 + 0.15 * b) * fl * dens * on);
+      drawGlow(ctx, px, py, 8 * (L[2] || 1) * Math.abs(k), WARM, night * (0.45 + 0.15 * b) * fl * dens * on * gl);
     }
   }
   // de ruitjes die gewoon branden: per helderheid één pad
@@ -245,7 +251,7 @@ export function drawWindowLights(ctx, lights, x, y, kx, k, night, seed, maxGlow,
     const q = paneQ[c];
     if (!q.length) continue;
     ctx.beginPath();
-    for (let j = 0; j < q.length; j += 4) panePath(ctx, q[j], q[j + 1], q[j + 2], q[j + 3]);
+    for (let j = 0; j < q.length; j += 5) panePath(ctx, q[j], q[j + 1], q[j + 2], q[j + 3], q[j + 4]);
     ctx.fillStyle = `${PANE_COL[c]}${pane.toFixed(3)})`;
     ctx.fill();
   }
