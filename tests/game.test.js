@@ -1491,12 +1491,12 @@ test('bots: monument met bijgekochte grond, geen stilstand door hout, en inhalen
   const { catchUpBoost, catchUp, botTarget } = await import('../functions/lib/botbrain.js');
   const s = newTownState(0, 'egypt'); ensureTerritory(s, 23);
   let bought = 0;
-  for (let t = 1800000; t <= 9 * 86400000; t += 1800000) {
+  for (let t = 1800000; t <= 12.5 * 86400000; t += 1800000) {
     advance(s, t, 1);
     bought += botEconomy(s, 1, { lvl: 2, peace: t < 86400000 }).filter((d) => d.startsWith('grond')).length;
     for (const r of Object.keys(s.res)) assert.ok(s.res[r] >= 0, 'nooit onder nul');
   }
-  assert.ok(age(s) >= 4, `tijdperk ${age(s)}`);
+  assert.ok(age(s) >= 5, `tijdperk ${age(s)}`); // het monument kan pas in de Kroontijd
   const mon = s.buildings.find((b) => b.type === 'monument');
   assert.ok(mon && mon.level >= 1, 'een monument');
   assert.ok(bought >= 1 && bought <= 3, `enkel de grond die nodig is (${bought} loten)`);
@@ -1659,6 +1659,12 @@ test('tijdperken: vijf, met namen, niveau N vraagt tijdperk N', () => {
   assert.equal(lvlAge('academy', 2), 4);
   assert.equal(lvlAge('academy', 3), 5);
   assert.equal(lvlAge('court', 1), 5);
+  // kathedraal (en haar priesters) in de Gilden, het monument in de Kroon (gewisseld op 22/12/2026)
+  assert.equal(lvlAge('cathedral', 1), 4);
+  assert.equal(lvlAge('monument', 1), 5);
+  const g4 = bigTown(4);
+  assert.match(cBuild(g4, 'monument'), /Tijdperk van de Kroon/);
+  assert.doesNotMatch(cBuild(g4, 'cathedral') || '', /Tijdperk/);
   const s = bigTown(4);
   const h = s.buildings.find((b) => b.type === 'house');
   h.level = 4;
@@ -3782,9 +3788,9 @@ test('priester: geloof in de automatische slag (aanval, verdediging, angst) en t
   const e0 = rbP({ attUnits: { elephant: 10 }, groups: g({ spear: 30 }) });
   const e1 = rbP({ attUnits: { elephant: 10 }, groups: g({ spear: 30, priest: 2 }) });
   assert.ok(e1.D > e0.D * 1.2, `angst weg: ${e1.D} > ${e0.D}`);
-  // trainen: kathedraal nodig, Kroontijd
+  // trainen: kathedraal nodig, Gildentijd
   assert.equal(UP.priest.building, 'cathedral');
-  const s = bigTown(5);
+  const s = bigTown(4);
   s.res = { food: 1e5, wood: 1e5, stone: 1e5, gold: 1e5 };
   assert.match(cTrain(s, 'priest', 1), /Kathedraal/);
   addB(s, 'cathedral', 1, 7, 1);

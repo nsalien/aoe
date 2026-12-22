@@ -97,7 +97,7 @@ export const BUILDINGS = {
     trains: true, desc: 'Bouw stormrammen om muren en monumenten te slopen.',
   },
   monument: {
-    name: 'Monument', size: 3, max: 1, maxLevel: 5, age: 4, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
+    name: 'Monument', size: 3, max: 1, maxLevel: 5, age: 5, cost: { food: 6000, wood: 6000, stone: 8000, gold: 8000 },
     time: 8 * 3600, growth: 1.35, score: 1500, loyalty: 0.5,
     desc: 'Een wereldwonder. Elk niveau levert 1500 extra punten op, en je volk is er trots op: de trouw herstelt per niveau 0,5 per uur sneller. Rammen kunnen het beschadigen!',
   },
@@ -128,14 +128,14 @@ export const BUILDINGS = {
     desc: 'Train edelmannen om andere steden te onderwerpen. Niveau 1: 2 edelmannen, niveau 2: 3 edelmannen, niveau 3: elke edelman stookt het volk harder op.',
   },
   cathedral: {
-    name: 'Kathedraal', size: 3, max: 1, maxLevel: 3, age: 5, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
+    name: 'Kathedraal', size: 3, max: 1, maxLevel: 3, age: 4, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
     time: 12 * 3600, growth: 1.5, score: 600, loyalty: 1, trains: true,
     desc: 'Leidt priesters op die je leger moed geven. Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
   },
 };
 
 export const BUILD_ORDER = ['house', 'farm', 'lumber', 'quarry', 'goldmine', 'storage', 'barracks', 'range',
-  'stable', 'smithy', 'market', 'tower', 'mill', 'harbor', 'workshop', 'academy', 'guild', 'lodge', 'monument', 'court', 'cathedral'];
+  'stable', 'smithy', 'market', 'tower', 'mill', 'harbor', 'workshop', 'academy', 'guild', 'lodge', 'cathedral', 'court', 'monument'];
 
 export const TC_SLOTS = { food: 5, wood: 5, stone: 2, gold: 2, fish: 0 };
 // Taken van dorpelingen: de vier grondstoffen en vissen (levert voedsel op, enkel met een havenhuis en bootjes)
@@ -198,7 +198,7 @@ export const UNITS = {
     desc: 'Heel traag, maar schiet van ver muren, poorten en torens kapot: verder dan de schutters op de muur en de torens reiken. Bescherm hem tegen een uitval.',
   },
   priest: {
-    name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 5, cost: { food: 100, gold: 180 }, time: 600,
+    name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 4, cost: { food: 100, gold: 180 }, time: 600,
     atk: 2, def: { inf: 8, cav: 8, rng: 10 }, speed: 8, carry: 0, pop: 1, support: true,
     desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, verliest minder moed en slaat pas veel later op de vlucht.',
   },
