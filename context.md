@@ -2044,7 +2044,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - `public/js/vikings3d.js`: alle gebouwen behalve steengroeve en goudmijn, plus akker, muur en poort. Elk soort heeft een eigen silhouet en
       kleur (zie CLAUDE.md, 'Eigen uitzicht per volk'). Staat **altijd** aan, ook in een seizoen zonder `civLook`.
     - Bewust geen draaikolk op de schilden: dat leek op een hakenkruis. Enkel taartpunten (`pie`) en een knop.
-    - Chinezen en Turken hebben nog geen eigen bestand: gewone gebouwen met hun eigen materialen, en de gewone muren.
+    - Chinezen en Turken hadden toen nog geen eigen bestand (sinds punt 159 wel).
     - `VERSION` 25, nieuwsartikel nr. 68, test in `tests/civlook.test.js`.
 152. **Scherpe figuren, poorten, bomen en wegen** (gevraagd 22/12 met twee filmpjes: "de mannetjes in de stad worden vaak wazig, ik wil dat deze
     altijd scherp blijven; de poort ging ook niet open als ze er door liepen; bomen bewegen met stam en al, enkel bladeren en takken kunnen
@@ -2108,6 +2108,20 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       gsm (soort `relic`), want er is tijd om je voor te bereiden; de heuvelstad zelf meldt zich 24 uur later apart.
     - Geldt voor elke wereld die nog op het eerste monument wacht. In de wereld van 22/12 (snelheid 100) stond de eerste heuvelstad er al: die bleef staan.
       Nieuwsartikel nr. 74, tests in `tests/hill.test.js`.
+
+159. **Elk volk bouwt in zijn eigen stijl** (gevraagd 22/12: "Zorg dat de gebouwen wat uniek zijn per volk. Niet gewoon copy paste en ander kleur dak er op.
+    Zeker de specialerengebouwen [...] kathedraal, adelshof, monument, gildehuis, maar zeker ook gewoon de huizen. Deze moeten in de echte typisch stijl zijn.").
+    Techniek: zie CLAUDE.md › Chinezen en Turken.
+    - Oorzaak: China en Turkije hadden als enige geen eigen gebouwen (gewoon gebouw met een ander dak, zelfs kruisen op de kathedraal), en net die twee volken
+      speelden in de wereld van 22/12. Bij de vijf oudste volken verschilden de drie huissoorten enkel in kleur.
+    - China: hofhuis, Huizhou-huis en tulou; Verboden Stad, tempel met porseleinen pagode, Tempel van de Hemel, zijdegilde met erepoort, toren van de Grote Muur,
+      windmolen met jonkzeilen, rijstterrassen. Turken: joert → Safranbolu, yalı, Harran → Mardin; Topkapı, Mevlana-klooster, Selimiye, karavanserai,
+      Galatatoren, Tophane, serander, tulpenvelden.
+    - Andere volken: twee nieuwe huissoorten elk, Athena uit een echte figuur (`figureStatue`), Persepolis met dak en troonzaal, sfinx en piramide in treden,
+      blikvangers bij de gildehuizen (tholos, farao's, stele van Hammurabi, tapijten).
+    - Keuze van Claude: kaartjes in menu's en de volkskeuze tonen nu het 3D-gebouw (anders klopte de tekening niet meer met de stad).
+    - Rendertijd van alle gebouwen van een volk (eenmalig, op de achtergrond): China ±45% en Turken ±20% meer dan voordien, de andere gelijk.
+      Nieuwsartikel nr. 75, tests in `tests/civlook.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
