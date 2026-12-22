@@ -4,9 +4,10 @@
 // echt hoog staan zonder blokjes. Alles gebeurt één keer (bij het laden van de kaart) in een afbeelding.
 // Het land loopt voorbij de rand van de kaart nog `PAD` tegels door en zakt daar vanzelf weg in zee: een eiland, geen
 // afgesneden ruit. Diep water is doorzichtig: daar tekent world.js de levende oceaan (`drawOcean`) onder.
-import { fieldAt, teamRegions, fbm, hash2, T } from '../shared/worldgen.js';
+import { fieldAt, teamRegions, fbm, hash2 } from '../shared/worldgen.js';
 import * as NAT from './nature.js';
 import * as A from './art.js';
+import { roadNetGen } from './roads.js';
 import * as S3 from './sprite3d.js';
 import { onLost } from './canvasloss.js';
 
@@ -79,62 +80,6 @@ const LN = Math.hypot(LX, LY, LZ);
 const L = [LX / LN, LY / LN, LZ / LN];
 const SUN_TAN = L[2] / Math.hypot(L[0], L[1]);
 
-// eenvoudige A* over de tegels, voor wegen tussen steden
-function roadPath(tiles, size, a, b) {
-  const cost = (t) => (t <= T.SHALLOW ? Infinity : t === T.SAND ? 1.4 : t === T.GRASS ? 1 : t === T.FOREST ? 1.9 : t === T.HILL ? 2.6 : 9);
-  const n = size * size;
-  const g = new Float32Array(n).fill(Infinity);
-  const from = new Int32Array(n).fill(-1);
-  const closed = new Uint8Array(n);
-  const heap = []; // [f, idx]
-  const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
-  const pop = () => {
-    const top = heap[0]; const last = heap.pop();
-    if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1; const r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } }
-    return top;
-  };
-  const s = a.y * size + a.x; const t = b.y * size + b.x;
-  g[s] = 0; push(0, s);
-  const hcost = (i) => Math.hypot((i % size) - b.x, Math.floor(i / size) - b.y);
-  while (heap.length) {
-    const [, i] = pop();
-    if (closed[i]) continue;
-    closed[i] = 1;
-    if (i === t) break;
-    const x = i % size; const y = (i - x) / size;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const nx = x + dx; const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-        const j = ny * size + nx;
-        const c = cost(tiles[j]) * (dx && dy ? 1.42 : 1);
-        if (c === Infinity || closed[j]) continue;
-        if (dx && dy && (tiles[y * size + nx] <= T.SHALLOW || tiles[ny * size + x] <= T.SHALLOW)) continue;
-        const ng = g[i] + c;
-        if (ng < g[j]) { g[j] = ng; from[j] = i; push(ng + hcost(j), j); }
-      }
-    }
-  }
-  if (from[t] < 0) return null;
-  const path = [];
-  for (let i = t; i >= 0; i = from[i]) { path.push([(i % size) + 0.5, Math.floor(i / size) + 0.5]); if (i === s) break; }
-  return path.reverse();
-}
-
-function chaikin(pts, it) {
-  for (let k = 0; k < it; k++) {
-    const out = [pts[0]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i]; const [bx, by] = pts[i + 1];
-      out.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
-    }
-    out.push(pts[pts.length - 1]);
-    pts = out;
-  }
-  return pts;
-}
-
 // Bomen van de stadsweergave, klein op de kaart: de 3D-versie zodra die klaar is (verkleind bewaard), anders de getekende.
 let treeSprites = null; const small3 = new Map();
 onLost(() => { treeSprites = null; small3.clear(); if (ocean) ocean.fill(null); }); // bewaarde tekeningen leeg (zie canvasloss.js)
@@ -202,7 +147,7 @@ export function bakeWorld(opts) {
   for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
 
-export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
+export function* bakeWorldGen({ seed, size, tiles, towns, camps, hill = null, scale, R }) {
   const t0 = performance.now();
   const N = (size + 2 * PAD) * R;
   const G = (u) => (u + 0.5) / R - PAD; // texel naar tegelcoördinaat
@@ -320,24 +265,13 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
       }
     }
   }
-  // wegen tussen steden (elk naar de twee dichtstbijzijnde)
-  const pairs = new Set();
-  const roads = [];
-  for (const a of towns) {
-    yield; // een weg zoeken (A*) kost wat
-    const near = towns.filter((b) => b !== a).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y)).slice(0, 2);
-    for (const b of near) {
-      const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
-      if (pairs.has(key)) continue;
-      pairs.add(key);
-      const path = roadPath(tiles, size, a, b);
-      if (path && path.length > 2) roads.push(chaikin(path, 3));
-    }
-  }
+  // wegen tussen de steden en paden naar elk kamp (roads.js)
+  const net = yield* roadNetGen({ tiles, size, towns, camps, hill });
+  const roads = net.lines;
   oc.lineCap = 'round'; oc.lineJoin = 'round';
   for (const [w, col] of [[0.24, 'rgba(112,94,62,0.6)'], [0.14, 'rgba(158,134,92,0.9)']]) {
-    oc.strokeStyle = col; oc.lineWidth = w;
-    for (const r of roads) { oc.beginPath(); oc.moveTo(r[0][0], r[0][1]); for (const q of r.slice(1)) oc.lineTo(q[0], q[1]); oc.stroke(); }
+    oc.strokeStyle = col;
+    for (const { pts: r, trail } of roads) { oc.lineWidth = trail ? w * 0.68 : w; oc.beginPath(); oc.moveTo(r[0][0], r[0][1]); for (let i = 1; i < r.length; i++) oc.lineTo(r[i][0], r[i][1]); oc.stroke(); }
   }
   for (const p of places) {
     const rr = p.town ? 1.0 : 0.62;
@@ -570,7 +504,7 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
   }
   // wegen: scherp getekend op het reliëf, niet achter heuvels
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const r of roads) {
+  for (const { pts: r, trail } of [...roads.filter((q) => q.trail), ...roads.filter((q) => !q.trail)]) {
     yield;
     const runs = [];
     let cur = null;
@@ -580,7 +514,8 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
       if (!cur) { cur = []; runs.push(cur); }
       cur.push(proj(gx, gy));
     }
-    for (const [w, col] of [[4, 'rgba(70,58,36,0.4)'], [2.6, '#a08a62'], [1.7, '#b6a078'], [0.5, 'rgba(96,78,48,0.35)']]) {
+    // een pad naar een kamp is smaller en ruwer dan de weg tussen twee steden
+    for (const [w, col] of trail ? [[2.7, 'rgba(66,54,34,0.38)'], [1.7, '#97805a'], [0.9, '#ab946b']] : [[4, 'rgba(70,58,36,0.4)'], [2.6, '#a08a62'], [1.7, '#b6a078'], [0.5, 'rgba(96,78,48,0.35)']]) {
       ctx.strokeStyle = col; ctx.lineWidth = w;
       for (const run of runs) {
         if (run.length < 2) continue;
@@ -696,5 +631,5 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, scale, R }) {
     }
   }
   const t3 = performance.now();
-  return { cv, W, H: HH, ox: -W / 2, oy: -Y0, hAt, eAt, waves, kinds: [...kinds], missing, ms: [t1 - t0, t2 - t1, tg - t2, tf - tg, tt - tf, t3 - tt].map(Math.round) };
+  return { cv, W, H: HH, ox: -W / 2, oy: -Y0, hAt, eAt, waves, net, kinds: [...kinds], missing, ms: [t1 - t0, t2 - t1, tg - t2, tf - tg, tt - tf, t3 - tt].map(Math.round) };
 }
