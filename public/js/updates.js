@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 73,
+    at: '2026-12-22T16:20:00+01:00',
+    tag: 'Grafisch',
+    icon: 'castle',
+    title: 'Elk volk zijn eigen vesting',
+    intro: 'Alle <b>muren en poorten</b> zijn opnieuw gebouwd. Ze lopen nu in één stuk door, zonder naden, en elk volk herken je aan zijn muur. '
+      + 'Zoom eens goed in op je hoektorens.',
+    body: [
+      {
+        h: 'Eén doorlopende muur', icon: 'castle',
+        ul: [
+          'Muurstukken, hoeken, torens en poorten sluiten <b>naadloos</b> op elkaar aan.',
+          'Een muur heeft nu een <b>buitenkant</b> met kantelen en versiering, en een <b>binnenkant</b> met een weergang, trappen en ladders.',
+          'Lange muren krijgen om de paar tegels een toren, en overal zie je kleine verschillen: een steunbeer, een struik, een kruik of een runensteen.',
+        ],
+      },
+      {
+        h: 'Elk volk anders', icon: 'flag',
+        ul: [
+          '<b>Babylon</b>: blauwe tegels met leeuwen en rozetten. <b>Egypte</b>: hiërogliefen en ronde kantelen. <b>Grieken</b>: een getrapte voet, een meander en bronzen schilden.',
+          '<b>Perzen</b>: de wachters van Soesa en turkooizen koepels. <b>Yamato</b>: een hoge stenen voet met een witte muur en pannen.',
+          '<b>Chinezen</b> en <b>Turken</b> hadden nog geen eigen muur: nu bouwen ze een Grote Muur met gele daken, en een vesting van steen en rode baksteen met loden spitsen.',
+          '<b>Vikingen</b>: een dubbele palissade met schilden, drakenkoppen en snijwerk.',
+        ],
+      },
+      {
+        h: 'Elk niveau zie je', icon: 'up',
+        p: 'Van palissade, leem of bamboe op niveau 1 tot goud en geglazuurde tegels op niveau 5. Een sterkere muur is duur geworden, dus je mag hem ook zien.',
+      },
+      {
+        h: 'In een belegering', icon: 'swords',
+        p: 'Je schutters staan nu echt op de weergang, achter de kantelen of achter de punten van de palissade. Aan de sterkte van de muur is hierdoor niets veranderd.',
+      },
+    ],
+  },
+  {
     id: 72,
     at: '2026-12-22T15:53:00+01:00',
     tag: 'Balans',
