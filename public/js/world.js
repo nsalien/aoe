@@ -8,6 +8,7 @@ import { bakeWorldGen, drawOcean, tree3, WTW, WTH } from './worldmap.js';
 import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
+import { roadNetGen, alongRoute, cutRoute, lineFrac } from './roads.js';
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
@@ -55,6 +56,7 @@ export class WorldView {
     const l = toWorld(0, size); const r = toWorld(size, 0); const b = toWorld(size, size);
     this.cam.bounds = { x0: l.x + 100, x1: r.x - 100, y0: 60, y1: b.y - 60 };
     this.routes = new Map(); // getekende routes van legers (over het reliëf)
+    this.net = null; this.ways = new Map(); this.cuts = new Map(); // wegennet en de weg van elk leger (roads.js)
     const wb = { x0: l.x, x1: r.x, y0: 0, y1: b.y };
     this.particles = new FX.Particles(FX.LOW_POWER ? 150 : 300);
     this.birds = new FX.Birds(wb);
@@ -84,7 +86,7 @@ export class WorldView {
     this.relicMoves = (data.hill && data.hill.moves) || [];
     this.myTownId = myTownId;
     this.myTeamId = myTeamId;
-    const key = [...data.towns.map((t) => `${t.x},${t.y}`), ...data.camps.map((c) => `${c.x},${c.y}`)].join('|');
+    const key = [...data.towns.map((t) => `${t.x},${t.y}`), ...data.camps.map((c) => `${c.x},${c.y}`), this.hill ? `h${this.hill.x},${this.hill.y}` : ''].join('|');
     if (key !== this.bakedKey) { this.bakedKey = key; if (background || this.bakeInfo) this.bakeLater(); else this.bake(); } // is er al een kaart (bv. een kamp verdween), dan op de achtergrond: geen hapering
     if (this.selected && this.selected.kind === 'hill') {
       this.selected = this.hill && this.hill.id === this.selected.obj.id ? { kind: 'hill', obj: this.hill } : null;
@@ -98,6 +100,8 @@ export class WorldView {
 
   setMarches(marches) {
     this.marches = marches || [];
+    if (this.ways && this.ways.size > 90) { const use = new Set(this.marches.map((m) => `${m.from.x},${m.from.y}|${m.to.x},${m.to.y}`)); for (const k of this.ways.keys()) if (!use.has(k)) this.ways.delete(k); }
+    if (this.cuts && this.cuts.size > 20) { const ids = new Set(this.marches.map((m) => m.id)); for (const k of this.cuts.keys()) if (!ids.has(k)) this.cuts.delete(k); }
     // een aangetikt leger: de nieuwste stand (of loslaten als het er niet meer is)
     if (this.selected && this.selected.kind === 'march') {
       const m = this.marches.find((x) => x.id === this.selected.obj.id);
@@ -108,7 +112,7 @@ export class WorldView {
   bakeGen() {
     const small = window.innerWidth < 800;
     return bakeWorldGen({
-      seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns, camps: this.camps,
+      seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns, camps: this.camps, hill: this.hill,
       scale: small ? 1.2 : 1.5, R: small ? 6 : FX.LOW_POWER ? 7 : 9,
     });
   }
@@ -141,6 +145,7 @@ export class WorldView {
 
   applyBake(res) {
     this.bakeInfo = res;
+    this.net = res.net; // nieuwe legers volgen de nieuwe wegen; wie al onderweg is, houdt zijn weg (ways)
     this.routes = new Map();
     this.treeCheck = res.missing ? performance.now() + 3000 : 0; // bomen nog in 2D: straks opnieuw met de 3D-versie
   }
@@ -356,28 +361,59 @@ export class WorldView {
     }
   }
 
-  // de weg van een leger: een lijn die over heuvels en dalen loopt, met lopende streepjes en een pijlpunt aan het doel
-  routePath(m) {
-    const key = `${m.id}|${m.from.x},${m.from.y}|${m.to.x},${m.to.y}`;
+  // ---------- wegen (roads.js) ----------
+  // De server kent enkel vertrek, doel en tijd: 'deel p van de weg'. Welke weg dat is, bepaalt de kaart: over de wegen en paden,
+  // rond water en bergen. Een leger dat al onderweg is, houdt zijn weg, ook als er intussen een kamp verdwijnt.
+  roadsNow() {
+    if (!this.net) { const g = roadNetGen({ tiles: this.terrain.tiles, size: this.size, towns: this.towns, camps: this.camps, hill: this.hill }); for (;;) { const q = g.next(); if (q.done) { this.net = q.value; break; } } }
+    return this.net;
+  }
+
+  way(a, b) {
+    const key = `${a.x},${a.y}|${b.x},${b.y}`;
+    let R = this.ways.get(key);
+    if (!R) { R = this.roadsNow().route(a, b); this.ways.set(key, R); }
+    return R;
+  }
+
+  // de weg van een leger, van zijn stad naar zijn doel (met lopende streepjes en een pijlpunt: drawRoute)
+  marchWay(m) {
+    if (m.to.kind !== 'march') return this.way(m.from, m.to);
+    // een leger tegemoet gaan: dezelfde weg als dat leger, van de andere kant, tot waar ze elkaar ontmoeten. De ontmoeting is
+    // een punt op de rechte lijn (interceptPlan in battle.js); hetzelfde deel van de echte weg is waar het gebeurt.
+    const key = `${m.to.id}|${m.to.x},${m.to.y}`; const old = this.cuts.get(m.id);
+    if (old && old.key === key) return old.R;
+    const A = this.marches.find((q) => q.id === m.to.id && q.to.kind !== 'march');
+    let src = null; let f = null;
+    if (A) { f = lineFrac(A.from, m.from, m.to); if (f != null) src = A.from; }
+    // dat leger is er niet meer (verslagen of teruggekeerd): uit welke stad kwam het? Die ligt in het verlengde
+    if (!src) { let best = 0.05; for (const t of this.towns) { if (t.x === m.from.x && t.y === m.from.y) continue; const q = lineFrac(t, m.from, m.to, best); if (q == null) continue; const d = Math.hypot(t.x + (m.from.x - t.x) * q - m.to.x, t.y + (m.from.y - t.y) * q - m.to.y); if (d <= best) { best = d; src = t; f = q; } } }
+    const R = src ? cutRoute(this.way(src, m.from), 1, f) : this.way(m.from, m.to);
+    this.cuts.set(m.id, { key, R });
+    return R;
+  }
+
+  // een lijn die over heuvels en dalen loopt (Path2D), met haar begin en einde voor de pijlpunt
+  routePath(R, key) {
     let r = this.routes.get(key);
     if (r) return r;
     if (this.routes.size > 60) this.routes.clear();
-    const ax = m.from.x + 0.5; const ay = m.from.y + 0.5; const bx = m.to.x + 0.5; const by = m.to.y + 0.5;
-    const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 2.5)); const pts = [];
-    for (let i = 0; i <= n; i++) { const f = i / n; const gx = ax + (bx - ax) * f; const gy = ay + (by - ay) * f; const w = toWorld(gx, gy); pts.push([w.x, w.y - this.hAt(gx, gy) - 1]); }
+    const pts = R.pts.map((p) => { const w = toWorld(p.x, p.y); return [w.x, w.y - this.hAt(p.x, p.y) - 1]; });
+    const n = pts.length - 1;
     // zacht maken: geen hoekjes op de bergkam
     for (let q = 0; q < 2; q++) for (let i = 1; i < n; i++) pts[i][1] = (pts[i - 1][1] + pts[i][1] * 2 + pts[i + 1][1]) / 4;
     const path = new Path2D(); path.moveTo(...pts[0]);
     for (let i = 1; i < n; i++) path.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
     path.lineTo(...pts[n]);
-    r = { path, a: pts[0], a1: pts[1], b: pts[n], b1: pts[Math.max(0, n - 2)] };
+    const at = Math.min(n, 3); // de richting van de pijlpunt over een paar punten
+    r = { path, a: pts[0], a1: pts[at], b: pts[n], b1: pts[n - at] };
     this.routes.set(key, r);
     return r;
   }
 
   drawRoute(ctx, m, t) {
     const hostile = !m.ally; const back = m.status === 'back';
-    const r = this.routePath(m);
+    const r = this.routePath(this.marchWay(m), `${m.id}|${m.from.x},${m.from.y}|${m.to.x},${m.to.y}`);
     const col = hostile ? '#ff4a35' : (m.own ? '#ffe08a' : this.teamColor(m.teamId));
     ctx.save();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -419,18 +455,22 @@ export class WorldView {
   miniOf(tw) { return WT.mini(tw, this.cam.zoom * this.cam.dpr); }
 
   marchPos(m, now) {
+    // plaats op de weg, met de richting op het scherm (vx, vy) en waar de figuren naar kijken (face)
+    const at = (R, f, back) => {
+      const q = alongRoute(R, f); const dx = back ? -q.dx : q.dx; const dy = back ? -q.dy : q.dy;
+      const face = FIG.octant(dx, dy, m._face); Object.defineProperty(m, '_face', { value: face, configurable: true, enumerable: false });
+      const ex = (dx - dy) * 2; const ey = dx + dy; const el = Math.hypot(ex, ey) || 1;
+      return { gx: q.x, gy: q.y, dir: FIG.sideOf(face), face, vx: ex / el, vy: ey / el };
+    };
     // een aanval die onderweg een open veldslag uitvecht, staat stil op het slagveld (waar de onderschepping naartoe ging)
     if (m.status === 'battle' && m.kind === 'attack') {
       const ic = this.marches.find((x) => x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status === 'battle');
-      if (ic) return { gx: ic.to.x + 0.5, gy: ic.to.y + 0.5, dir: ic.from.x - ic.to.x - (ic.from.y - ic.to.y) >= 0 ? 1 : -1, vx: ic.from.x - ic.to.x - (ic.from.y - ic.to.y) >= 0 ? 1 : -1, vy: 0 };
+      const f = ic ? lineFrac(m.from, m.to, ic.to) : null;
+      if (f != null) return at(this.marchWay(m), f, false);
     }
     const p = Math.min(1, Math.max(0, (now - m.departAt) / Math.max(1, m.arriveAt - m.departAt)));
-    const a = m.status === 'back' ? m.to : m.from;
-    const b = m.status === 'back' ? m.from : m.to;
-    const gx = a.x + 0.5 + (b.x - a.x) * p; const gy = a.y + 0.5 + (b.y - a.y) * p;
-    const face = FIG.octant(b.x - a.x, b.y - a.y);
-    const ex = (b.x - a.x - (b.y - a.y)) * 2; const ey = b.x - a.x + (b.y - a.y); const el = Math.hypot(ex, ey) || 1;
-    return { gx, gy, dir: FIG.sideOf(face), face, vx: ex / el, vy: ey / el };
+    const back = m.status === 'back';
+    return at(this.marchWay(m), back ? 1 - p : p, back);
   }
 
   drawMarch(ctx, m, pos, t) {
@@ -700,15 +740,14 @@ export class WorldView {
   // een relikwie op reis: gouden lichtje met een spoor van glinsteringen (iedereen ziet het)
   drawRelicMove(ctx, mv, t, now) {
     const f = Math.min(1, Math.max(0, (now - mv.departAt) / Math.max(1, mv.arriveAt - mv.departAt)));
-    const a = toWorld(mv.from.x + 0.5, mv.from.y + 0.5); const b = toWorld(mv.to.x + 0.5, mv.to.y + 0.5);
-    const ha = this.hAt(mv.from.x + 0.5, mv.from.y + 0.5); const hb = this.hAt(mv.to.x + 0.5, mv.to.y + 0.5);
-    ctx.save();
+    const R = this.way(mv.from, mv.to); // over de wegen, zoals een leger
+    ctx.save(); ctx.translate(0, -11);
     ctx.strokeStyle = 'rgba(242,194,48,0.55)'; ctx.lineWidth = 1.4; ctx.setLineDash([2, 5]); ctx.lineDashOffset = -t * 0.02;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y - ha - 12); ctx.lineTo(b.x, b.y - hb - 12); ctx.stroke();
+    ctx.stroke(this.routePath(R, `r${mv.id}|${mv.from.x},${mv.from.y}|${mv.to.x},${mv.to.y}`).path);
     ctx.restore();
     for (let i = 5; i >= 0; i--) {
-      const g = Math.max(0, f - i * 0.012);
-      const x = a.x + (b.x - a.x) * g; const y = a.y - ha + (b.y - hb - (a.y - ha)) * g - 16 + Math.sin(t * 0.004 - i) * 2;
+      const q = alongRoute(R, f - i * 0.012); const w = toWorld(q.x, q.y);
+      const x = w.x; const y = w.y - this.hAt(q.x, q.y) - 16 + Math.sin(t * 0.004 - i) * 2;
       if (i) this.sparkle(ctx, x + Math.sin(t * 0.01 + i) * 3, y + Math.cos(t * 0.008 + i) * 2, 2.2 - i * 0.25, 0.85 - i * 0.1);
       else { FX.drawGlow(ctx, x, y, 28, FX.WARM, 0.9); this.relicIcon(ctx, x, y + 2, 1.25); }
     }
