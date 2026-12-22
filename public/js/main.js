@@ -1134,7 +1134,7 @@ function renderBuildBar(force = false) {
   bb.dataset.tab = tab;
   if (tab === 'army') setHTML(bb, UI.armyBarHtml(app, app.live));
   else if (tab === 'advice') setHTML(bb, UI.adviceBarHtml(app, app.live));
-  else setHTML(bb, UI.buildBarHtml(app.live, app.placing || (app.mode === 'wallremove' ? 'wall' : app.mode), app.data.team.color));
+  else setHTML(bb, UI.buildBarHtml(app, app.live, app.placing || (app.mode === 'wallremove' ? 'wall' : app.mode), app.data.team.color));
 }
 
 // welk tabblad onderaan: tijdens het bouwen of muren plaatsen altijd 'Bouwen'
