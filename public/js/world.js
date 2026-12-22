@@ -1,10 +1,11 @@
 // Isometrische wereldkaart met terrein, steden, roverskampen en legers onderweg.
 import * as A from './art.js';
 import * as FX from './fx.js';
-import { Camera, isoFns, hashInt, lastInput } from './iso.js';
+import { Camera, isoFns, lastInput } from './iso.js';
 import { generateTerrain } from '../shared/worldgen.js';
 import { roverGrowth, CAMP } from '../shared/rules.js';
-import { bakeWorldGen, WTW, WTH } from './worldmap.js';
+import { bakeWorldGen, drawOcean, tree3, WTW, WTH } from './worldmap.js';
+import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
 
@@ -53,8 +54,7 @@ export class WorldView {
     this.terrain = generateTerrain(seed, size);
     const l = toWorld(0, size); const r = toWorld(size, 0); const b = toWorld(size, size);
     this.cam.bounds = { x0: l.x + 100, x1: r.x - 100, y0: 60, y1: b.y - 60 };
-    this.water = [];
-    this.shore = [];
+    this.routes = new Map(); // getekende routes van legers (over het reliëf)
     const wb = { x0: l.x, x1: r.x, y0: 0, y1: b.y };
     this.particles = new FX.Particles(FX.LOW_POWER ? 150 : 300);
     this.birds = new FX.Birds(wb);
@@ -85,7 +85,7 @@ export class WorldView {
     this.myTownId = myTownId;
     this.myTeamId = myTeamId;
     const key = [...data.towns.map((t) => `${t.x},${t.y}`), ...data.camps.map((c) => `${c.x},${c.y}`)].join('|');
-    if (key !== this.bakedKey) { this.bakedKey = key; if (background) this.bakeLater(); else this.bake(); }
+    if (key !== this.bakedKey) { this.bakedKey = key; if (background || this.bakeInfo) this.bakeLater(); else this.bake(); } // is er al een kaart (bv. een kamp verdween), dan op de achtergrond: geen hapering
     if (this.selected && this.selected.kind === 'hill') {
       this.selected = this.hill && this.hill.id === this.selected.obj.id ? { kind: 'hill', obj: this.hill } : null;
     } else if (this.selected && this.selected.kind !== 'march') {
@@ -109,7 +109,7 @@ export class WorldView {
     const small = window.innerWidth < 800;
     return bakeWorldGen({
       seed: this.seed, size: this.size, tiles: this.terrain.tiles, towns: this.towns, camps: this.camps,
-      scale: small ? 1 : 1.5, R: small ? 6 : FX.LOW_POWER ? 7 : 9,
+      scale: small ? 1.2 : 1.5, R: small ? 6 : FX.LOW_POWER ? 7 : 9,
     });
   }
 
@@ -141,9 +141,8 @@ export class WorldView {
 
   applyBake(res) {
     this.bakeInfo = res;
-    this.shore = res.shore;
-    const nWaves = FX.LOW_POWER ? 260 : 520;
-    this.water = res.water.slice(0, nWaves);
+    this.routes = new Map();
+    this.treeCheck = res.missing ? performance.now() + 3000 : 0; // bomen nog in 2D: straks opnieuw met de 3D-versie
   }
 
   townPos(t) {
@@ -204,10 +203,15 @@ export class WorldView {
     const cam = this.cam;
     cam.resize();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#245a8e';
+    ctx.fillStyle = '#1b4868';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    if (this.job) this.bake(); // de kaart wordt getoond: de voorbereiding nu afmaken
+    if (this.job && !this.bakeInfo) this.bake(); // de kaart wordt getoond: de voorbereiding nu afmaken
     if (!this.bakeInfo) return;
+    // de 3D-bomen zijn intussen klaar: het landschap op de achtergrond opnieuw, daarna in één keer vervangen
+    if (this.treeCheck && !this.job && performance.now() > this.treeCheck) {
+      this.treeCheck = performance.now() + 2500;
+      if (this.bakeInfo.kinds.every((k) => tree3(k))) { this.treeCheck = 0; this.bakeLater(); }
+    }
     dt = Math.min(dt, 100);
     if (Math.floor(t / 1000) !== this.lightSecond) { this.lightSecond = Math.floor(t / 1000); this.light = FX.daylight(); }
     const light = this.light || FX.daylight();
@@ -217,47 +221,43 @@ export class WorldView {
     this.clouds.update(dt);
     cam.apply(ctx);
     const bk = this.bakeInfo;
+    // wat is er in beeld (wereldpixels)?
+    const c0 = cam.screenToWorld(0, 0); const c1 = cam.screenToWorld(this.canvas.width / cam.dpr, this.canvas.height / cam.dpr);
+    const V = this.view = { x0: c0.x - 4, y0: c0.y - 4, x1: c1.x + 4, y1: c1.y + 4 };
+    const inV = (x, y, m) => x > V.x0 - m && x < V.x1 + m && y > V.y0 - m && y < V.y1 + m;
+    const low = FX.LOW_POWER;
+    drawOcean(ctx, t, V.x0, V.y0, V.x1, V.y1, low);
+    this.drawShips(ctx, t, 'back');
     ctx.drawImage(bk.cv, bk.ox, bk.oy, bk.W, bk.H);
 
-    // golfjes die op het strand aanspoelen
-    ctx.lineCap = 'round'; ctx.lineWidth = 1.1;
-    for (const e of this.shore) {
-      const p = (t * 0.00022 + e.ph) % 1;
-      const a = Math.sin(p * Math.PI) * 0.42;
-      if (a < 0.04) continue;
-      const off = (1 - p) * 6;
-      const x = e.x + e.nx * off; const y = e.y + e.ny * off;
-      ctx.strokeStyle = `rgba(255,255,255,${a})`;
-      ctx.beginPath();
-      ctx.moveTo(x + e.ny * 3.5, y - e.nx * 3.5);
-      ctx.quadraticCurveTo(x - e.nx * 1.2, y - e.ny * 1.2, x - e.ny * 3.5, y + e.nx * 3.5);
-      ctx.stroke();
+    // golven die naar de kust rollen: de dieptelijnen lichten na elkaar op, van diep naar ondiep
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const w of bk.waves) {
+      if (w.x1 < V.x0 || w.x0 > V.x1 || w.y1 < V.y0 || w.y0 > V.y1) continue;
+      for (let q = low ? 1 : 0; q < w.paths.length; q++) {
+        const path = w.paths[q]; if (!path) continue;
+        const a = Math.sin((t * 0.00017 + q * 0.23 + w.p) * Math.PI * 2);
+        if (a <= 0.05) continue;
+        ctx.strokeStyle = `rgba(240,248,246,${a * [0.6, 0.42, 0.28, 0.17][q]})`; ctx.lineWidth = [1.5, 1.2, 1, 0.8][q];
+        ctx.stroke(path);
+      }
     }
-    ctx.lineCap = 'butt';
-    // golfjes
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
-    for (const w of this.water) {
-      const a = Math.sin(t * 0.0018 + w.p);
-      if (a < 0.4) continue;
-      const p = toWorld(w.x, w.y);
-      const drift = Math.sin(t * 0.0005 + w.p) * 3;
-      ctx.globalAlpha = (a - 0.4) * 1.3;
-      ctx.beginPath(); ctx.moveTo(p.x - 4 + drift, p.y - 4); ctx.quadraticCurveTo(p.x + drift, p.y - 7, p.x + 4 + drift, p.y - 4); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 
-    // gebieden van teams
+    // gebied van elke stad: een zachte gloed in de kleur van haar clan, met een fijne grenslijn
     for (const tw of this.towns) {
       const p = this.townPos(tw);
+      if (!inV(p.x, p.y, 60)) continue;
       const col = this.teamColor(tw.teamId);
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
-      const g = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 2.1);
-      g.addColorStop(0, A.mix(col, '#ffffff', 0.2)); g.addColorStop(1, col);
-      ctx.beginPath(); ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
-      ctx.fillStyle = g; ctx.globalAlpha = 0.18; ctx.fill();
-      ctx.globalAlpha = 0.8; ctx.lineWidth = 0.07; ctx.setLineDash([0.25, 0.15]); ctx.lineDashOffset = -t * 0.0002; ctx.strokeStyle = col; ctx.stroke();
+      const g = ctx.createRadialGradient(0, 0, 1.2, 0, 0, 2.3);
+      g.addColorStop(0, col.length === 7 ? `${col}00` : 'rgba(0,0,0,0)'); g.addColorStop(1, col);
+      ctx.beginPath(); ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = g; ctx.globalAlpha = 0.34; ctx.fill();
+      ctx.globalAlpha = 0.85; ctx.lineWidth = 0.055; ctx.strokeStyle = col; ctx.stroke();
+      ctx.globalAlpha = 0.5; ctx.lineWidth = 0.025; ctx.strokeStyle = '#fff4d8'; ctx.beginPath(); ctx.arc(0, 0, 2.245, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
       ctx.globalAlpha = 1;
     }
@@ -267,8 +267,9 @@ export class WorldView {
     this.clouds.drawShadows(ctx, 0.14 * (1 - night * 0.8));
 
     const items = [];
-    for (const tw of this.towns) items.push({ d: tw.x + tw.y, kind: 'town', o: tw });
-    for (const c of this.camps) items.push({ d: c.x + c.y, kind: 'camp', o: c });
+    const seen = (o, m) => { const p = this.townPos(o); return inV(p.x, p.y, m); };
+    for (const tw of this.towns) if (seen(tw, 110)) items.push({ d: tw.x + tw.y, kind: 'town', o: tw });
+    for (const c of this.camps) if (seen(c, 60)) items.push({ d: c.x + c.y, kind: 'camp', o: c });
     if (this.hill) items.push({ d: this.hill.x + this.hill.y, kind: 'hill', o: this.hill });
     this.dustT += dt;
     const emit = this.dustT > 260;
@@ -293,6 +294,7 @@ export class WorldView {
     for (const tw of this.towns) if (this.relicTowns.has(tw.id)) this.drawRelicGlow(ctx, tw, t);
     for (const mv of this.relicMoves) this.drawRelicMove(ctx, mv, t, now);
     this.particles.draw(ctx);
+    this.drawShips(ctx, t, 'front');
     this.birds.draw(ctx, t, 60);
 
     // nacht: donker maken en dan lichtjes
@@ -301,20 +303,33 @@ export class WorldView {
     if (night > 0.05) this.drawNightLights(ctx, t, now, night);
 
     // wolken boven alles, doorzichtiger als je inzoomt
-    const cloudAlpha = Math.max(0.12, Math.min(0.85, 1.25 - cam.zoom * 0.55)) * (1 - night * 0.6);
+    const cloudAlpha = Math.max(0, Math.min(0.9, 1.35 - cam.zoom * 0.75)) * (1 - night * 0.6);
     this.clouds.draw(ctx, cloudAlpha);
 
     // labels in schermruimte
     ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
-    for (const tw of this.towns) this.drawTownLabel(ctx, tw, now);
-    if (cam.zoom > 0.75) for (const c of this.camps) this.drawCampLabel(ctx, c, now);
+    if (cam.zoom > 0.62) for (const c of this.camps) if (seen(c, 40)) this.drawCampLabel(ctx, c, now);
+    // de bordjes van steden: het belangrijkste eerst; wie eroverheen zou vallen, schuift een eindje op
+    this.plates = [];
+    const rank = (tw) => (this.selected && this.selected.kind === 'town' && this.selected.obj.id === tw.id ? 0 : tw.id === this.myTownId ? 1 : 2);
+    for (const tw of this.towns.filter((o) => seen(o, 90)).sort((a, b) => rank(a) - rank(b) || b.x + b.y - (a.x + a.y))) this.drawTownLabel(ctx, tw, now);
     if (this.hill) this.drawHillLabel(ctx, this.hill, now);
   }
 
   drawNightLights(ctx, t, now, night) {
     for (const tw of this.towns) {
       const p = this.townPos(tw);
-      FX.drawGlow(ctx, p.x, p.y - 6, 30, FX.WARM, night * 0.28);
+      if (p.x < this.view.x0 - 90 || p.x > this.view.x1 + 90 || p.y < this.view.y0 - 90 || p.y > this.view.y1 + 90) continue;
+      FX.drawGlow(ctx, p.x, p.y - 6, 44, FX.WARM, night * 0.42);
+      const m = this.miniOf(tw);
+      if (m) {
+        for (const [lx, ly, h] of m.lights) {
+          const fl = 0.75 + Math.sin(t * 0.003 + h) * 0.2;
+          FX.drawGlow(ctx, p.x + lx, p.y + ly, 3.6, FX.WARM, night * fl * 0.5);
+          ctx.fillStyle = `rgba(255,214,120,${night * fl})`; ctx.fillRect(p.x + lx - 0.5, p.y + ly - 0.7, 1, 1.4);
+        }
+        continue;
+      }
       for (const part of this.townParts(tw)) {
         const lights = part.spr.lights || [];
         for (let i = 0; i < lights.length; i += 2) {
@@ -341,40 +356,88 @@ export class WorldView {
     }
   }
 
+  // de weg van een leger: een lijn die over heuvels en dalen loopt, met lopende streepjes en een pijlpunt aan het doel
+  routePath(m) {
+    const key = `${m.id}|${m.from.x},${m.from.y}|${m.to.x},${m.to.y}`;
+    let r = this.routes.get(key);
+    if (r) return r;
+    if (this.routes.size > 60) this.routes.clear();
+    const ax = m.from.x + 0.5; const ay = m.from.y + 0.5; const bx = m.to.x + 0.5; const by = m.to.y + 0.5;
+    const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 2.5)); const pts = [];
+    for (let i = 0; i <= n; i++) { const f = i / n; const gx = ax + (bx - ax) * f; const gy = ay + (by - ay) * f; const w = toWorld(gx, gy); pts.push([w.x, w.y - this.hAt(gx, gy) - 1]); }
+    // zacht maken: geen hoekjes op de bergkam
+    for (let q = 0; q < 2; q++) for (let i = 1; i < n; i++) pts[i][1] = (pts[i - 1][1] + pts[i][1] * 2 + pts[i + 1][1]) / 4;
+    const path = new Path2D(); path.moveTo(...pts[0]);
+    for (let i = 1; i < n; i++) path.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    path.lineTo(...pts[n]);
+    r = { path, a: pts[0], a1: pts[1], b: pts[n], b1: pts[Math.max(0, n - 2)] };
+    this.routes.set(key, r);
+    return r;
+  }
+
   drawRoute(ctx, m, t) {
-    const from = toWorld(m.from.x + 0.5, m.from.y + 0.5);
-    const to = toWorld(m.to.x + 0.5, m.to.y + 0.5);
-    const fh = this.hAt(m.from.x + 0.5, m.from.y + 0.5); const th = this.hAt(m.to.x + 0.5, m.to.y + 0.5);
-    const hostile = !m.ally;
+    const hostile = !m.ally; const back = m.status === 'back';
+    const r = this.routePath(m);
+    const col = hostile ? '#ff4a35' : (m.own ? '#ffe08a' : this.teamColor(m.teamId));
     ctx.save();
-    ctx.strokeStyle = hostile ? '#ff3b30' : (m.own ? '#ffe28a' : this.teamColor(m.teamId));
-    ctx.globalAlpha = hostile ? 0.6 + Math.sin(t * 0.008) * 0.3 : 0.75;
-    ctx.lineWidth = hostile ? 2.4 : 1.8;
-    ctx.setLineDash([6, 5]);
-    ctx.lineDashOffset = -t * 0.02 * (m.status === 'back' ? -1 : 1);
-    ctx.beginPath(); ctx.moveTo(from.x, from.y - fh); ctx.lineTo(to.x, to.y - th); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(30,20,8,0.42)'; ctx.lineWidth = 3.4; ctx.stroke(r.path);
+    ctx.strokeStyle = col; ctx.globalAlpha = hostile ? 0.75 + Math.sin(t * 0.006) * 0.25 : 0.95;
+    ctx.lineWidth = hostile ? 2 : 1.6; ctx.setLineDash([5, 5.5]); ctx.lineDashOffset = -t * 0.012 * (back ? -1 : 1);
+    ctx.stroke(r.path); ctx.setLineDash([]);
+    const [e, f] = back ? [r.a, r.a1] : [r.b, r.b1];
+    const an = Math.atan2(e[1] - f[1], e[0] - f[0]);
+    ctx.translate(e[0], e[1]); ctx.rotate(an); ctx.translate(-9, 0);
+    ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -4.6); ctx.lineTo(-1.5, 0); ctx.lineTo(-4, 4.6); ctx.closePath();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(30,20,8,0.6)'; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
     ctx.restore();
   }
+
+  // Een paar vissersboten en handelsschepen die traag rond het eiland varen (enkel sfeer)
+  drawShips(ctx, t, layer) {
+    const z = this.size; const o = 4.4; const per = 4 * (z + 2 * o);
+    for (let k = 0; k < (FX.LOW_POWER ? 3 : 5); k++) {
+      const dir = k % 2 ? 1 : -1; const v = 0.00006 + k * 0.000009;
+      let d = ((t * v * dir + k * per * 0.21) % per + per) % per; const L = z + 2 * o; const side = Math.floor(d / L); d -= side * L;
+      const wob = Math.sin(d * 0.35 + k * 2) * 0.7;
+      const [gx, gy] = side === 0 ? [-o + d, -o + wob] : side === 1 ? [z + o + wob, -o + d] : side === 2 ? [z + o - d, z + o + wob] : [-o + wob, z + o - d];
+      if ((gx + gy < z) !== (layer === 'back')) continue;
+      const p = toWorld(gx, gy); const V = this.view;
+      if (p.x < V.x0 - 40 || p.x > V.x1 + 40 || p.y < V.y0 - 40 || p.y > V.y1 + 40) continue;
+      const vx = [[1, 1], [-1, 1], [-1, -1], [1, -1]][side]; const sx = vx[0] * dir; const sy = vx[1] * dir;
+      const y = p.y + Math.sin(t * 0.0021 + k * 1.7) * 0.7;
+      // kielzog
+      ctx.save(); ctx.strokeStyle = 'rgba(232,244,246,0.5)'; ctx.lineCap = 'round';
+      for (let q = 1; q <= 4; q++) { ctx.globalAlpha = 0.5 - q * 0.1; ctx.lineWidth = 0.9; for (const w of [-1, 1]) { ctx.beginPath(); ctx.moveTo(p.x - sx * q * 6, p.y - sy * q * 3 + w * q * 1.1); ctx.lineTo(p.x - sx * (q * 6 + 4), p.y - sy * (q * 3 + 2) + w * (q * 1.1 + 0.8)); ctx.stroke(); } }
+      ctx.translate(p.x, y); if (side & 1) ctx.scale(-1, 1); // het model ligt langs de x-as
+      ctx.globalAlpha = 1; A.prop3d(ctx, 'boat', (k % 3) * 2 + 1, 0, 0, 0.72);
+      ctx.restore();
+    }
+  }
+
+  // de samengestelde 3D-stad (worldtown.js), of null zolang de beelden nog niet klaar zijn
+  miniOf(tw) { return WT.mini(tw, this.cam.zoom * this.cam.dpr); }
 
   marchPos(m, now) {
     // een aanval die onderweg een open veldslag uitvecht, staat stil op het slagveld (waar de onderschepping naartoe ging)
     if (m.status === 'battle' && m.kind === 'attack') {
       const ic = this.marches.find((x) => x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status === 'battle');
-      if (ic) return { gx: ic.to.x + 0.5, gy: ic.to.y + 0.5, dir: ic.from.x - ic.to.x - (ic.from.y - ic.to.y) >= 0 ? 1 : -1 };
+      if (ic) return { gx: ic.to.x + 0.5, gy: ic.to.y + 0.5, dir: ic.from.x - ic.to.x - (ic.from.y - ic.to.y) >= 0 ? 1 : -1, vx: ic.from.x - ic.to.x - (ic.from.y - ic.to.y) >= 0 ? 1 : -1, vy: 0 };
     }
     const p = Math.min(1, Math.max(0, (now - m.departAt) / Math.max(1, m.arriveAt - m.departAt)));
     const a = m.status === 'back' ? m.to : m.from;
     const b = m.status === 'back' ? m.from : m.to;
     const gx = a.x + 0.5 + (b.x - a.x) * p; const gy = a.y + 0.5 + (b.y - a.y) * p;
     const face = FIG.octant(b.x - a.x, b.y - a.y);
-    return { gx, gy, dir: FIG.sideOf(face), face };
+    const ex = (b.x - a.x - (b.y - a.y)) * 2; const ey = b.x - a.x + (b.y - a.y); const el = Math.hypot(ex, ey) || 1;
+    return { gx, gy, dir: FIG.sideOf(face), face, vx: ex / el, vy: ey / el };
   }
 
   drawMarch(ctx, m, pos, t) {
     const w = toWorld(pos.gx, pos.gy);
     const y = w.y - this.hAt(pos.gx, pos.gy);
     const col = m.ally ? this.teamColor(m.teamId) : '#d63a2f';
-    const ph = t * 0.012;
+    const ph = t * 0.0075; // rustige marspas
     ctx.save();
     ctx.translate(w.x, y);
     if (pos.dir < 0) ctx.scale(-1, 1);
@@ -396,15 +459,22 @@ export class WorldView {
     } else if (m.kind === 'scout') {
       A.horseman(ctx, 0, 0, { s: 0.6, walking: true, phase: ph, face, team: col, body: '#8a6a43', hat: '#6b4a2b' });
     } else {
+      // een kleine stoet: vaandel in het midden, rijen soldaten ervoor en erachter (van een vijand zie je nooit wat hij meeheeft)
       const units = m.units || {};
-      const cav = (units.rider || 0) + (units.knight || 0);
-      if (units.ram) A.ram(ctx, -12, 2, 0.55, { team: col, walking: true, phase: ph, face });
-      else if (units.catapult) A.catapult(ctx, -12, 2, 0.5, { team: col, walking: true, phase: ph, face });
-      else if (units.bombard) A.bombard(ctx, -12, 2, 0.5, { team: col, walking: true, phase: ph, face });
-      A.person(ctx, -6, 1, { s: 0.65, walking: true, phase: ph + 1, face, team: col, body: '#7b5a3a', helmet: '#8e959f', weapon: 'spear' });
-      if (cav) A.horseman(ctx, 5, 3, { s: 0.6, walking: true, phase: ph, face, team: col, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' });
-      else A.person(ctx, 5, 3, { s: 0.65, walking: true, phase: ph + 2, face, team: col, body: '#5b6b85', helmet: '#aab1bb', weapon: 'sword' });
-      A.flag(ctx, 0, -2, 22, col, t, 0.7);
+      const cav = (units.rider || 0) + (units.knight || 0) + (units.camel || 0);
+      const siege = units.ram ? 'ram' : units.catapult ? 'catapult' : units.bombard ? 'bombard' : null;
+      // langs de weg (u) en ernaast (v), in schermpixels; ctx is al gespiegeld als de stoet naar links trekt
+      const dx = pos.vx * (pos.dir < 0 ? -1 : 1); const dy = pos.vy; const at = (u, v) => [dx * u - dy * v * 1.6, dy * u + dx * v * 0.62];
+      const list = [];
+      const foot = (u, v, k) => list.push({ p: at(u, v), draw: (x, y) => A.person(ctx, x, y, { s: 0.6, walking: true, phase: ph + k, face, team: col, body: k % 2 ? '#5b6b85' : '#7b5a3a', helmet: k % 2 ? '#aab1bb' : '#8e959f', weapon: k % 2 ? 'sword' : 'spear', shield: k % 2 === 1 }) });
+      const horse = (u, v, k) => list.push({ p: at(u, v), draw: (x, y) => A.horseman(ctx, x, y, { s: 0.58, walking: true, phase: ph + k, face, team: col, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' }) });
+      if (cav) { horse(13, -3.4, 0); horse(13, 3.4, 1.4); } else { foot(12, -3.2, 1); foot(12, 3.2, 3); }
+      foot(5, -3.4, 0); foot(5, 3.4, 2); foot(-6, -3.4, 2); foot(-6, 3.4, 4);
+      if (siege) list.push({ p: at(-19, 0), draw: (x, y) => A[siege](ctx, x, y, 0.5, { team: col, walking: true, phase: ph, face }) });
+      list.push({ p: at(-0.5, 0), draw: (x, y) => { A.person(ctx, x, y, { s: 0.62, walking: true, phase: ph + 1, face, team: col, body: '#6b2f2a', helmet: '#8e959f' }); A.flag(ctx, x + 1, y - 4, 23, col, t, 0.8); } });
+      ctx.fillStyle = 'rgba(16,20,10,0.16)'; ctx.beginPath(); ctx.ellipse(0, 1, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+      list.sort((a, b) => a.p[1] - b.p[1]);
+      for (const q of list) q.draw(q.p[0], q.p[1]);
     }
     ctx.restore();
   }
@@ -418,10 +488,17 @@ export class WorldView {
       const pulse = 0.5 + Math.sin(t * 0.005) * 0.3;
       ctx.save(); ctx.translate(p.x, p.y);
       ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
-      ctx.beginPath(); ctx.arc(0, 0, 1.15, 0, Math.PI * 2);
-      ctx.strokeStyle = sel ? `rgba(255,230,120,${pulse + 0.2})` : 'rgba(255,240,180,0.55)';
-      ctx.lineWidth = 0.09; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 1.95, 0, Math.PI * 2);
+      ctx.strokeStyle = sel ? `rgba(255,226,120,${pulse + 0.35})` : 'rgba(255,240,180,0.6)';
+      ctx.lineWidth = sel ? 0.13 : 0.07; ctx.stroke();
       ctx.restore();
+    }
+    const m3 = this.miniOf(tw);
+    if (m3) {
+      ctx.drawImage(m3.cv, p.x + m3.x, p.y + m3.y, m3.w, m3.h);
+      if (m3.smoke) A.smoke(ctx, p.x + m3.smoke[0], p.y + m3.smoke[1], t, tw.id, 0.4);
+      A.flag(ctx, p.x + m3.flag[0], p.y + m3.flag[1], 12, col, t + tw.id * 500, 0.75, A.civEmb(tw.civ));
+      return;
     }
     // stadsmuur
     if (tw.wall > 0) {
@@ -480,7 +557,22 @@ export class WorldView {
     }
     const col = ['#8a3324', '#8a3324', '#7a2d4f', '#5b3a6e', '#3d3d3d', '#2a2a2a'][c.level];
     const dark = A.mix(col, '#000000', 0.15);
-    // extra tenten: één per halve keer groter (hooguit 3), achteraan en opzij
+    const rich = g.loot >= 3.5 ? 3 : g.loot >= 2 ? 2 : g.loot >= 1.5 ? 1 : 0;
+    // het 3D-kamp: groter met zijn niveau en zijn groei; rovers rond het vuur, de buit ernaast, een doodskopvlag
+    const s3 = (0.21 + c.level * 0.022) * (1 + (g.troops - 1) * 0.12);
+    const inside = () => {
+      A.fire(ctx, p.x - 1, p.y + 1, s3 * 1.5, t + c.id * 300, this.cam.zoom * this.cam.dpr < 1.6);
+      if (this.cam.zoom > 0.8) for (let i = 0; i < Math.min(4, 1 + Math.ceil(c.level / 2)); i++) { const [dx, dy] = [[-30, 10], [26, 12], [6, 22], [34, -8]][i]; A.person(ctx, p.x + dx * s3, p.y + dy * s3, { s: 0.5, body: i % 2 ? '#4f3a2a' : '#5b4636', weapon: i % 2 ? 'spear' : 'sword', barb: true, skin: 1 + (i % 3), face: FIG.octantScreen(-dx, -dy) }); }
+      if (rich) A.lootPile(ctx, p.x + 30 * s3, p.y + 6 * s3, 0.55 + rich * 0.1, rich, t + c.id * 500);
+    };
+    if (WT.camp(ctx, p.x, p.y, s3, inside)) {
+      if (c.healAt && c.healAt > now) A.smoke(ctx, p.x - 4, p.y - 6, t, c.id, 0.6);
+      const fx = p.x - 48 * s3; const fy = p.y - 2; const fh = 15 + c.level;
+      A.flag(ctx, fx, fy, fh, '#1d1a1a', t + c.id * 90, 0.72);
+      ctx.fillStyle = '#efe9dc'; ctx.beginPath(); ctx.arc(fx + 4.6, fy - fh + 3.4, 1.15, 0, 7); ctx.fill();
+      return;
+    }
+    // (nog niet geladen: de getekende versie) extra tenten: één per halve keer groter (hooguit 3), achteraan en opzij
     const extra = Math.min(3, Math.floor((g.troops - 1) / 0.5 + 1e-6));
     const spots = [[-15, -8, 0.5], [14, -10, 0.5], [-2, -12, 0.55]];
     for (let i = 0; i < extra; i++) A.tent(ctx, p.x + spots[i][0], p.y + spots[i][1], spots[i][2], dark);
@@ -488,7 +580,6 @@ export class WorldView {
     A.tent(ctx, p.x + 7, p.y - 4, 0.55, col);
     if (c.level >= 3) A.tent(ctx, p.x, p.y + 4, 0.7, dark);
     // de buit: groter naarmate het kamp rijker wordt (x2, x3,5)
-    const rich = g.loot >= 3.5 ? 3 : g.loot >= 2 ? 2 : g.loot >= 1.5 ? 1 : 0;
     if (rich) A.lootPile(ctx, p.x + 12, p.y + 3, 0.7 + rich * 0.1, rich, t + c.id * 500);
     A.fire(ctx, p.x + 1, p.y + 1, 0.6 + (g.troops - 1) * 0.12, t + c.id * 300);
     if (c.healAt && c.healAt > now) A.smoke(ctx, p.x - 4, p.y - 2, t, c.id, 0.6);
@@ -514,6 +605,16 @@ export class WorldView {
     ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003;
     ctx.strokeStyle = sel ? `rgba(255,236,140,${0.7 + pulse * 0.3})` : 'rgba(242,194,48,0.85)'; ctx.lineWidth = 0.08;
     ctx.beginPath(); ctx.arc(0, 0, 2.1, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+    const m3 = WT.mini({ key: `heuvel${h.id}`, id: h.id, age: 5, wall: 5, monument: 5, buildings: 40, civ: h.civ }, this.cam.zoom * this.cam.dpr, 1.3);
+    if (m3) {
+      ctx.drawImage(m3.cv, p.x + m3.x, p.y + m3.y, m3.w, m3.h);
+      A.flag(ctx, p.x + m3.flag[0], p.y + m3.flag[1], 18, col, t, 0.95);
+      this.hillTop = -m3.top;
+      this.drawCrown(ctx, p.x, p.y + m3.top - 16 + Math.sin(t * 0.002) * 2, 1, t);
+      return;
+    }
+    ctx.save(); ctx.translate(p.x, p.y); ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
     // stenen muurring
     ctx.strokeStyle = '#cfc6b2'; ctx.lineWidth = 0.16; ctx.strokeRect(-1.3, -1.3, 2.6, 2.6);
     ctx.strokeStyle = 'rgba(60,50,40,0.6)'; ctx.lineWidth = 0.04; ctx.strokeRect(-1.22, -1.22, 2.44, 2.44);
@@ -559,7 +660,7 @@ export class WorldView {
   // gouden glinstering boven een stad met een relikwie (hoeveel er zijn, zie je niet)
   drawRelicGlow(ctx, tw, t) {
     const p = this.townPos(tw);
-    const y0 = p.y - 34;
+    const m3 = this.miniOf(tw); const y0 = p.y - (m3 ? Math.max(30, -m3.top * 0.9) : 34);
     FX.drawGlow(ctx, p.x, y0, 14, FX.WARM, 0.45 + Math.sin(t * 0.004 + tw.id) * 0.15);
     for (let i = 0; i < 5; i++) {
       const a = t * 0.0012 + (i * Math.PI * 2) / 5 + tw.id;
@@ -615,7 +716,7 @@ export class WorldView {
 
   drawHillLabel(ctx, h, now) {
     const p = this.townPos(h);
-    const s = this.cam.worldToScreen(p.x, p.y - 80);
+    const s = this.cam.worldToScreen(p.x, p.y - (this.hillTop || 56) - 28);
     const col = h.teamId ? this.teamColor(h.teamId) : '#9a8a6a';
     const left = h.endAt ? Math.max(0, h.endAt - now) : 0;
     const hh = Math.floor(left / 3600000); const mm = Math.floor((left % 3600000) / 60000);
@@ -623,27 +724,45 @@ export class WorldView {
     this.label(ctx, s.x, s.y, `${h.name}`, sub, col, true);
   }
 
+  // naambord: perkament met een houten rand en het schild van de clan
   label(ctx, x, y, text, sub, color, strong) {
     ctx.font = `${strong ? 700 : 600} 12px "Inter", system-ui, sans-serif`;
-    const w = Math.max(ctx.measureText(text).width, sub ? ctx.measureText(sub).width * 0.85 : 0) + 14;
-    const h = sub ? 30 : 18;
-    ctx.fillStyle = 'rgba(28,22,14,0.78)';
-    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h, w, h, 6); ctx.fill();
-    ctx.fillStyle = color; ctx.fillRect(x - w / 2 + 4, y - h + 4, 3, h - 8);
-    ctx.fillStyle = '#fff6e0'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(text, x + 3, y - h + 13);
-    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = '#e4d6b4'; ctx.fillText(sub, x + 3, y - 6); }
+    const tw = ctx.measureText(text).width;
+    if (sub) ctx.font = '500 10.5px "Inter", system-ui, sans-serif';
+    const w = Math.max(tw, sub ? ctx.measureText(sub).width : 0) + 32;
+    const h = sub ? 32 : 20;
+    // niet over een ander bord heen: een eindje hoger
+    for (let k = 0; k < 4; k++) {
+      const hit = (this.plates || []).find((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 2 && y > q.y - q.h - 2 && y - h < q.y + 2);
+      if (!hit) break;
+      y = hit.y - hit.h - 4;
+    }
+    if (this.plates) this.plates.push({ x, y, w, h });
+    const x0 = Math.round(x - w / 2); const y0 = Math.round(y - h);
+    ctx.fillStyle = 'rgba(20,12,4,0.3)'; ctx.beginPath(); ctx.roundRect(x0 + 1, y0 + 2.5, w, h, 5); ctx.fill();
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, '#f8ecce'); g.addColorStop(1, '#e2cb9c');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 5); ctx.fill();
+    ctx.strokeStyle = strong ? '#b8862c' : '#6b4a26'; ctx.lineWidth = strong ? 2 : 1.4; ctx.stroke();
+    // schildje
+    const sx = x0 + 12; const sy = y0 + h / 2; const r = sub ? 6.4 : 5.4;
+    ctx.beginPath(); ctx.moveTo(sx - r, sy - r); ctx.lineTo(sx + r, sy - r); ctx.lineTo(sx + r, sy + r * 0.2); ctx.quadraticCurveTo(sx + r * 0.8, sy + r * 0.9, sx, sy + r * 1.35); ctx.quadraticCurveTo(sx - r * 0.8, sy + r * 0.9, sx - r, sy + r * 0.2); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = '#4a3216'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(sx - r + 1, sy - r + 1, r - 1, r * 1.5);
+    ctx.fillStyle = '#38240e'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `${strong ? 700 : 600} 12px "Inter", system-ui, sans-serif`;
+    ctx.fillText(text, x0 + 24, y0 + 14);
+    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = '#6a5030'; ctx.fillText(sub, x0 + 24, y0 + 26); }
   }
 
   drawTownLabel(ctx, tw, now) {
-    const p = this.townPos(tw);
-    const s = this.cam.worldToScreen(p.x, p.y - 44);
+    const p = this.townPos(tw); const m3 = this.miniOf(tw);
+    const s = this.cam.worldToScreen(p.x, p.y - (m3 ? Math.max(34, -m3.top) + 10 : 44));
     const col = this.teamColor(tw.teamId);
     const mine = tw.id === this.myTownId;
     const sel = this.selected && this.selected.kind === 'town' && this.selected.obj.id === tw.id;
     if (this.cam.zoom < 0.6 && !mine && !sel) return;
     const peace = (now < (tw.peaceEnd || 0) ? ' · vrede' : '') + (tw.vassal && (!tw.vassal.until || tw.vassal.until > now) ? ` · vazal van ${tw.vassal.lname}` : '');
-    const sub = this.cam.zoom > 0.9 || sel ? `${tw.player}${tw.bot ? ` (computer${tw.botTier ? `, ${tw.botTier}` : ''})` : ''} · ${tw.score} ptn${peace}${tw.online ? ' · ●' : ''}` : null;
+    const sub = this.cam.zoom > 0.9 || sel ? `${tw.player}${tw.bot ? ` (computer${tw.botTier ? `, ${tw.botTier}` : ''})` : ''} · ${tw.score} ptn${peace}${tw.online ? ' · online' : ''}` : null;
     this.label(ctx, s.x, s.y, tw.name, sub, col, mine);
   }
 
@@ -653,6 +772,17 @@ export class WorldView {
     const g = this.campGrow(c, now);
     const young = g.days * 24 < CAMP.newHours;
     const grow = g.troops > 1.05 ? ` · ×${(Math.round(g.troops * 10) / 10).toString().replace('.', ',')}` : '';
+    const sel = this.selected && this.selected.kind === 'camp' && this.selected.obj.id === c.id;
+    const hov = this.hover && this.hover.kind === 'camp' && this.hover.obj.id === c.id;
+    if (this.cam.zoom < 1.45 && !sel && !hov) { // van ver: enkel een zegel met het niveau (gouden rand = rijk, groen puntje = nieuw)
+      const y = s.y - 2; const r = 8;
+      ctx.fillStyle = 'rgba(20,10,4,0.35)'; ctx.beginPath(); ctx.arc(s.x + 0.6, y + 1.6, r + 0.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#7c2219'; ctx.beginPath(); ctx.arc(s.x, y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = g.loot >= 3.5 ? '#ffd257' : g.loot >= 2 ? '#d9a43a' : '#3c1510'; ctx.lineWidth = g.loot >= 2 ? 2 : 1.4; ctx.stroke();
+      ctx.font = '700 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = '#ffeccd'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(c.level, s.x, y + 3.8);
+      if (young) { ctx.fillStyle = '#7fd05a'; ctx.strokeStyle = '#21400f'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(s.x + 6.5, y - 6, 2.7, 0, 7); ctx.fill(); ctx.stroke(); }
+      return;
+    }
     const txt = `${young ? 'Nieuw · ' : ''}Rovers · niv. ${c.level}${grow}`;
     ctx.font = '600 10.5px "Inter", system-ui, sans-serif';
     const w = ctx.measureText(txt).width + 10;
