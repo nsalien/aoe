@@ -40,7 +40,8 @@ export function applyNobles(s, t, nobles, att, lordCount) {
   const after = loyaltyAfterNobles(v, nobles, att.court);
   s.loy = after;
   // nobles = hoeveel er meekwamen, used = hoeveel er de trouw verlaagden (1); (de trouw herstelde intussen een fractie)
-  const out = { nobles, used: Math.min(nobles, LOYALTY.perAttack), before, after: Math.floor(after), hit, first, conquered: after < 1 };
+  const out = { nobles, used: Math.min(nobles, LOYALTY.perAttack), before, after: Math.floor(after), hit, first, conquered: after < 1, slow: true };
+  // slow: sinds 22/12/2026 traint een stad met minder dan 100 trouw haar leger trager (LOYALTY.trainSpeed, trainFactor in sim.js)
   // onrust: de trouw herstelt LOYALTY.unrestMs niet (elke nieuwe edelman begint opnieuw)
   if (!out.conquered) out.unrest = s.unrest = Math.max(s.unrest || 0, t + LOYALTY.unrestMs);
   if (out.conquered) {

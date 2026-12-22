@@ -12,7 +12,7 @@ import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, tradeRate, maxBuilds, checkHarvest, homeVillagers,
   depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
-  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
+  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
@@ -872,6 +872,7 @@ function researchQueueHtml(app, live) {
 }
 
 // ---------- trouw en vazallen ----------
+const TRAIN_SLOW = `${Math.round(LOYALTY.trainSpeed * 100)}%`; // tempo van het trainen zolang de trouw niet vol is
 // is deze stad (nog) vazal? until = 0: tot ze bevrijd wordt (oude vazallen hebben nog een einddatum)
 const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
 const loyBar = (v, cls = '', label = 'Trouw') => `<div class="loybar ${cls}" title="${label} ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
@@ -897,13 +898,14 @@ function loyaltyCardHtml(app, live) {
   if (vas) {
     html += `<div class="card vassal-card"><h3>${icon('crown')} Vazal van ${esc(vas.lname)}${vas.until ? ` <span class="right">nog ${timer(vas.until)}</span>` : ''}</h3>
       <p class="small" style="margin:0 0 6px">Je stad betaalt schatting: om de ${VASSAL.tributeMs / 3600000} uur vertrekt een karavaan met ${Math.round(VASSAL.tribute * 100)}% van je productie naar ${esc(vas.ltname || vas.lname)}.
-      Je kan je heer en zijn clanleden niet aanvallen.</p>
+      Je kan je heer en zijn clanleden niet aanvallen. Je leger traint op ${TRAIN_SLOW} van de gewone snelheid.</p>
       <p class="small muted" style="margin:0">${vas.until ? `Over <b>${timer(vas.until)}</b> ben je vanzelf vrij. ` : ''}Sneller vrij? Een <b>clanlid van jou</b> kan je bevrijden, door een aanval op ${esc(vas.ltname || vas.lname)} te winnen. Vrijkopen kan niet.</p></div>`;
   } else if (v < LOYALTY.max || (live.loyShield && live.loyShield > now)) {
     html += `<div class="card"><h3>${icon('crown')} Trouw van je volk</h3>${loyBar(v, v < 50 ? 'low' : '')}
       <p class="small muted" style="margin:6px 0 0">${v < LOYALTY.max ? `Edelmannen van een vijand hebben je volk opgestookt. ${live.unrest && live.unrest > now
         ? `<b>Onrust</b>: de trouw herstelt pas weer over ${timer(live.unrest)}, daarna met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}.`
-        : `De trouw herstelt met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}.`} Bij 0 word je vazal.` : ''}
+        : `De trouw herstelt met ${dec(loyaltyRegen(live))} per uur${loyaltyHelpers(live)}.`} Bij 0 word je vazal.
+      Tot de trouw weer ${LOYALTY.max} is, traint je leger op <b>${TRAIN_SLOW}</b> van de gewone snelheid (dorpelingen niet).` : ''}
       ${live.loyShield && live.loyShield > now ? `Je bent net bevrijd: nog ${timer(live.loyShield)} beschermd tegen edelmannen.` : ''}</p></div>`;
   }
   if (mine.length) {
@@ -1022,6 +1024,7 @@ function courtHtml(app, live, b) {
     <p class="small muted" style="margin:6px 0 0">Stuur <b>één edelman per aanval</b> mee op een speler. Hij blijft achter de linies en vecht niet mee. Wint je leger, dan komt hij de stad in en stookt hij het volk op (verliest je leger, dan sneuvelt hij):
     ${nobleHitText(L)}. Wil je de trouw verder verlagen, stuur dan een <b>nieuwe aanval</b> met een edelman: meer edelmannen in hetzelfde leger helpen niet.
     Na elke aanval die de trouw verlaagt, is er ${LOYALTY.unrestMs / 3600000} uur <b>onrust</b>: zolang herstelt de trouw niet (elke nieuwe edelman begint opnieuw).
+    Zolang de trouw onder ${LOYALTY.max} staat, traint die stad haar leger maar op <b>${TRAIN_SLOW}</b> van de gewone snelheid.
     Bij 0 wordt de stad je <b>vazal</b>, ook als anderen er eerder edelmannen op stuurden: wie de trouw op 0 brengt, wint.
     Een vazal stuurt je om de ${VASSAL.tributeMs / 3600000} uur ${Math.round(VASSAL.tribute * 100)}% van zijn productie en je krijgt ${Math.round(VASSAL.scoreShare * 100)}% van zijn punten,
     tot een clanlid van hem jou verslaat. Dat kan tegen elke stad, groot of klein, behalve een stad die net bevrijd werd.</p></div>`
@@ -1564,13 +1567,14 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
   const d = app.data;
   const canAct = app.canAct;
   let html = `<div class="card ${cls}"><h3>${title || `${icon('target')} Trainen`}</h3>`;
+  if (trainSlowed(live) && units.some((k) => k !== 'villager')) html += `<p class="small req">${icon('crown')} Je volk is niet helemaal trouw (${Math.floor(loyalty(live))}/${LOYALTY.max}): je leger traint op ${TRAIN_SLOW} van de gewone snelheid.</p>`;
   for (const k of units) {
     const u = UNITS[k];
     const err = checkTrain(live, k, 1, d.awayPop, u.noble ? awayNobles(app) : 0);
     const locked = age(live) < u.age || bLevel(live, u.building) < u.bl;
     const max = u.noble ? (err ? 0 : 1) : maxTrain(live, k, d.awayPop);
     const lvl = u.queue === 'castle' ? b.level - CASTLE_LEVEL + 1 : b.level;
-    const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed);
+    const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed * trainFactor(live, k));
     html += `<div class="urow"><img src="${unitThumb(k, d.team.color)}" alt="">
       <div><div class="nm">${u.name}${u.unique ? ` <span class="elite-tag">${icon('star')} elite</span>` : ''}</div>
       ${u.atk !== undefined && ARMY_UNITS.includes(k) ? unitStatsHtml(u) : ''}
@@ -1756,7 +1760,7 @@ export function worldPanelHtml(app, sel) {
     ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</div></div>
     ${vasOn(t.vassal, now) ? `<p class="vassal-tag">${icon('crown')} Vazal van <b>${esc(t.vassal.lname)}</b>${t.vassal.until ? ` · nog ${timer(t.vassal.until)}` : ''}</p>` : ''}
     <div class="card"><dl class="kv"><dt>Tijdperk</dt><dd>${AGES[t.age].short}</dd><dt>Punten</dt><dd>${fmt(t.score)}</dd>
-    <dt>Trouw</dt><dd>${loyBar(t.loyalty ?? 100, (t.loyalty ?? 100) < 50 ? 'low' : '')}${t.shield && t.shield > now ? `<span class="small muted">beschermd nog ${timer(t.shield)}</span>` : ''}${t.unrest && t.unrest > now && (t.loyalty ?? 100) < LOYALTY.max ? `<span class="small muted" title="Na een edelman herstelt de trouw ${LOYALTY.unrestMs / 3600000} uur lang niet">onrust nog ${timer(t.unrest)}</span>` : ''}</dd>
+    <dt>Trouw</dt><dd>${loyBar(t.loyalty ?? 100, (t.loyalty ?? 100) < 50 ? 'low' : '')}${t.shield && t.shield > now ? `<span class="small muted">beschermd nog ${timer(t.shield)}</span>` : ''}${t.unrest && t.unrest > now && (t.loyalty ?? 100) < LOYALTY.max ? `<span class="small muted" title="Na een edelman herstelt de trouw ${LOYALTY.unrestMs / 3600000} uur lang niet">onrust nog ${timer(t.unrest)}</span>` : ''}</dd>${(t.loyalty ?? 100) < LOYALTY.max ? `<dt>Leger</dt><dd>traint op ${TRAIN_SLOW} <span class="small muted">(trouw onder ${LOYALTY.max})</span></dd>` : ''}
     <dt>Gebouwen</dt><dd>${t.buildings}</dd><dt>Muur</dt><dd>${t.wall ? `niveau ${t.wall}` : 'geen'}</dd>
     ${t.monument ? `<dt>Monument</dt><dd>niveau ${t.monument}</dd>` : ''}
     <dt>Positie</dt><dd>(${t.x}, ${t.y})</dd>${mine ? '' : `<dt>Afstand</dt><dd>${dist.toFixed(1)} tegels</dd>`}</dl></div>
@@ -2241,7 +2245,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     const after = loyaltyAfterNobles(v, n, bLevel(live, 'court'));
     if (n > LOYALTY.perAttack) html += `<span class="req">${icon('crown')} Eén edelman per aanval: elke aanval verlaagt de trouw één keer. Stuur je volgende edelman in een aparte aanval.</span>`;
     html += why ? `<span class="req">${icon('crown')} Je edelm${n > 1 ? 'annen kunnen' : 'an kan'} hier niets doen: ${why}.</span>`
-      : `<span>${icon('crown')} Trouw van ${esc(t.name)}: <b>${Math.floor(v)}</b> → <b>${Math.floor(after)}</b>${after < 1 ? ' = je vazal' : ''} als je leger wint (verlies je, dan ${n > 1 ? `sneuvelen je ${n} edelmannen` : 'sneuvelt je edelman'})${after < 1 ? '' : `; daarna ${LOYALTY.unrestMs / 3600000} uur geen herstel (onrust)`}</span>`;
+      : `<span>${icon('crown')} Trouw van ${esc(t.name)}: <b>${Math.floor(v)}</b> → <b>${Math.floor(after)}</b>${after < 1 ? ' = je vazal' : ''} als je leger wint (verlies je, dan ${n > 1 ? `sneuvelen je ${n} edelmannen` : 'sneuvelt je edelman'})${after < 1 ? '' : `; daarna ${LOYALTY.unrestMs / 3600000} uur geen herstel (onrust)`}, en de stad traint haar leger op ${TRAIN_SLOW} tot de trouw weer ${LOYALTY.max} is</span>`;
     // edelmannen vechten niet mee: zonder soldaten verlies je de slag altijd
     if (!why && !Object.keys(units).some((k) => units[k] > 0 && UNITS[k] && !UNITS[k].noble && !UNITS[k].support && !UNITS[k].scout)) {
       html += `<span class="req">${icon('crown')} Edelmannen vechten niet mee: stuur ook soldaten, anders verlies je en ${n > 1 ? 'sneuvelen ze' : 'sneuvelt hij'}.</span>`;
@@ -2381,7 +2385,7 @@ export function reportDetailHtml(r, opts = {}) {
       ${d.monumentDamage ? `<p class="req">Het monument werd beschadigd!</p>` : ''}
       ${d.noble ? `<h3>${icon('crown')} Trouw van ${esc(d.defender.town)}</h3>${d.noble.blocked ? `<p class="small">${esc(d.noble.blocked)}</p>`
         : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
-        <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${(d.noble.used ?? d.noble.nobles) > 1 ? 'annen' : 'an'} verlaagde${(d.noble.used ?? d.noble.nobles) > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}${d.noble.first ? ` De eerste edelman zorgde voor extra veel onrust (−${LOYALTY.first}).` : ''}${d.noble.used != null && d.noble.nobles > d.noble.used ? ` Er telt maar één edelman per aanval: de ${d.noble.nobles - d.noble.used === 1 ? 'andere keert' : `${d.noble.nobles - d.noble.used} andere keren`} terug naar huis.` : ''}${d.noble.unrest ? ` ${LOYALTY.unrestMs / 3600000} uur onrust: de trouw herstelt pas weer vanaf ${new Date(d.noble.unrest).toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}</p>`}` : ''}
+        <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${(d.noble.used ?? d.noble.nobles) > 1 ? 'annen' : 'an'} verlaagde${(d.noble.used ?? d.noble.nobles) > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}${d.noble.first ? ` De eerste edelman zorgde voor extra veel onrust (−${LOYALTY.first}).` : ''}${d.noble.used != null && d.noble.nobles > d.noble.used ? ` Er telt maar één edelman per aanval: de ${d.noble.nobles - d.noble.used === 1 ? 'andere keert' : `${d.noble.nobles - d.noble.used} andere keren`} terug naar huis.` : ''}${d.noble.unrest ? ` ${LOYALTY.unrestMs / 3600000} uur onrust: de trouw herstelt pas weer vanaf ${new Date(d.noble.unrest).toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}${d.noble.slow ? ` Tot de trouw weer ${LOYALTY.max} is, traint de stad haar leger op ${TRAIN_SLOW} van de gewone snelheid.` : ''}</p>`}` : ''}
       ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}
       ${d.relics && d.relics.stolen ? `<p class="outcome ${r.kind === 'attack' ? 'win' : 'lose'}">${icon('relic')} ${r.kind === 'attack' ? `Je troepen nemen ${d.relics.stolen > 1 ? `${d.relics.stolen} relikwieën` : 'een relikwie'} mee naar je monument!` : `${esc(d.attacker.name)} versloeg al je troepen en neemt je relikwie${d.relics.stolen > 1 ? 'ën' : ''} mee.`}</p>` : ''}
       ${d.relics && d.relics.noMonument ? `<p class="small">${icon('relic')} ${r.kind === 'attack' ? 'Er lag een relikwie, maar je hebt geen monument: je kon ze niet meenemen.' : 'De aanvaller had geen monument en kon je relikwie niet meenemen.'}</p>` : ''}
@@ -2809,6 +2813,7 @@ export function helpHtml(w, peaceEnd) {
     om een trouwe stad te onderwerpen, heb je dus <b>${1 + Math.ceil((LOYALTY.max - LOYALTY.first) / nobleHit(BUILDINGS.court.maxLevel))} gewonnen aanvallen</b> met een edelman nodig (je edelman overleeft een overwinning en kan opnieuw mee).
     Na elke aanval die de trouw verlaagt, is er ${LOYALTY.unrestMs / 3600000} uur <b>onrust</b>: zolang herstelt de trouw niet (een nieuwe edelman begint de ${LOYALTY.unrestMs / 3600000} uur opnieuw).
     Daarna herstelt ze vanzelf met ${LOYALTY.regen} per uur, sneller met een <b>kathedraal</b> (+${dec(BUILDINGS.cathedral.loyalty)} per niveau) en een <b>monument</b> (+${dec(BUILDINGS.monument.loyalty)} per niveau).
+    Zolang de trouw onder ${LOYALTY.max} staat, traint de stad haar <b>leger trager</b>: op ${TRAIN_SLOW} van de gewone snelheid, ook wat al in de wachtrij staat. Dorpelingen, bouwen en onderzoek gaan gewoon door.
     Wie de trouw op 0 brengt, maakt de stad zijn <b>vazal</b>, ook als andere spelers er eerder edelmannen op stuurden. Niemand verliest zijn stad, maar een vazal</p>
     <ul><li>stuurt om de ${VASSAL.tributeMs / 3600000} uur een karavaan met <b>schatting</b> (${Math.round(VASSAL.tribute * 100)}% van zijn productie);</li>
     <li>kan zijn heer en diens clanleden niet aanvallen (en de heer hem niet); een computerspeler helpt zijn heer ook met versterking;</li>

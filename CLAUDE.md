@@ -486,6 +486,10 @@ Daarom:
   buit en verdediging volgen uit de tijd (`campNow` in `rules.js`, groei per `CAMP`). Verslagen = de hele schat mee, het kamp weg en
   meteen elders een nieuw (`spawnCamp` in `game.js`, plek uit `campSpot` in `worldgen.js`; eerst invoegen, dan het oude wissen zodat
   ids nooit hergebruikt worden). `/map` stuurt `born`/`healAt`/`extra`; de browser rekent de groei zelf (`roverCamp` in `ui.js`).
+- **Trouw en training**: zolang `loyalty(s) < 100` traint een stad haar leger (alles behalve dorpelingen) op `LOYALTY.trainSpeed` (70%).
+  `syncTraining()` in `sim.js` herrekent dan `dur`/`start` van elke opdracht in de wachtrij (`dur0` = haar gewone duur; staat er enkel
+  zolang ze vertraagd loopt) aan het begin van elke `advance()` en op het exacte moment dat de trouw weer vol is (`loyaltyFullAt`, een
+  gebeurtenis in `advance()`). Pas je `s.loy` ergens aan, dan volgt de rest dus vanzelf. Getoonde trainingstijden: maal `trainFactor(s, unit)`.
 - Volkeren: `CIVS` en de elite-eenheden staan in `rules.js` (eigenschappen zoals `bonus`, `tough`, `defMult`, `walls`, `fear`
   worden in `battle.js` verrekend, en in de live slag `fieldbattle.js` met de sterkte uit `ELITE`: `eliteArm` = pantser (bonus,
   leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
