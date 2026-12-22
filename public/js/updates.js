@@ -13,6 +13,35 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 76,
+    at: '2026-12-22T20:45:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Automatische slag weegt gemengde legers juister',
+    intro: 'In een slag die je <b>automatisch</b> laat verlopen, telt nu precies wie tegenover wie staat, ook als beide legers uit veel soorten bestaan.',
+    body: [
+      {
+        h: 'Wat er misliep', icon: 'magnifier',
+        p: 'Het spel rekende bij gemengde legers met gemiddelden. Meestal klopte de uitslag, maar soms werd een leger <b>zwakker</b> door er troepen aan toe te voegen, of telde een bonus op de verkeerde plek.',
+      },
+      {
+        h: 'Wat is er nieuw', icon: 'scales',
+        ul: [
+          'Elke soort aanvaller wordt gewogen tegen <b>de verdediging die ze echt tegenover zich krijgt</b>. In een gemengd leger levert elke soort haar deel.',
+          'Extra troepen maken je leger <b>nooit meer zwakker</b>. Ook verkenners of rammen erbij doen geen kwaad meer.',
+          'Een bonus telt <b>enkel tegen wie hij geldt</b>. Een strijdwagen is 60% sterker tegen schutters, maar niet meer tegen de torens, muren en dorpelingen in dezelfde stad. Dat geldt ook voor de kamelenruiter, de peltast, de samoerai en de huiskarel.',
+        ],
+      },
+      {
+        h: 'Wat betekent dat voor jou', icon: 'shield',
+        p: [
+          'Vecht één soort tegen één andere in open veld, dan verandert er niets. Bij gemengde legers zijn de verschillen meestal klein.',
+          'Val je met elite een stad aan waar weinig leger maar veel torens staan? Reken dan op wat meer tegenstand dan vroeger. Een slag die je <b>zelf bestuurt</b>, blijft zoals ze was.',
+        ],
+      },
+    ],
+  },
+  {
     id: 75,
     at: '2026-12-22T18:45:00+01:00',
     tag: 'Grafisch',
