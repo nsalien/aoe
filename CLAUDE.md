@@ -603,7 +603,7 @@ Daarom:
   hoeven, voeten); `rcone`/`frustum` nemen een schaal `sc` = [x, y, z] voor een ovale doorsnede (borstkas, paardenlijf) en `rcone` een
   `zmin` (onderaan afgeknipt: kleden); procedurele materialen; zon, slagschaduw, omgevingsschaduw). Dunne vormen (`THIN`) werpen geen
   zachte schaduw en tellen niet mee voor omgevingsschaduw (anders vlekken); figuren hebben kortere omgevingsstralen (`aoLen` 0,09 in
-  `render-worker.js`). Snel dankzij rasters (`buildAccel`/`sunGrid`: scherm, zonrichting, 3D voor omgevingsschaduw):
+  `render-worker.js`; dan ook fijnere rasters (`fine`) en een vloeiende schaduw, `closeness`). Snel dankzij rasters (`buildAccel`/`sunGrid`: scherm, zonrichting, 3D voor omgevingsschaduw):
   elke straal test enkel de vormen in de buurt. Materialen geven een kleur, reliëf (`bmp` = helling dh/du, dh/dv: afgeschuinde
   stenen, bolle pannen, naden, plooien, blaadjes) en een soort (1 mat, 2 glanzend, 3 metaal = weerspiegelt hemel en grond, 4 zijdeglans).
   Zachte schaduwranden: enkel waar licht en schaduw wisselen 8 stralen rond de zon (`SOFT_DIRS`). Zon `SUN` = late namiddag, van
@@ -621,7 +621,7 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 25) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 26) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. Ramen ('s nachts): `s.win` met het materiaal 'win' is ook een lichtpunt met zijn vorm
   (`[x, y, z, as, halve breedte, halve hoogte]`); `render` geeft per raam `[x, y, ux, vh, zicht]`, waarbij zicht = welk deel de kijker
   echt ziet (stralen naar 5 punten op het raam). `sprite3d.js` laat onzichtbare ramen weg; `FX.drawWindowLights` tekent warm licht
@@ -706,11 +706,21 @@ Daarom:
   volk `EMB`/`curEmb`; `flat` = beschilderd) op een spitse plaat (`bannerPlate`, `bannerCloth`, `wallBanner`). De wapperende 2D-vlag
   `A.flag(ctx, x, y, h, kleur, t, s, emb)` (`art.js`): zwaluwstaart met schaduw, boord en embleem (`A.civEmb(civ)`), bewaard per kleur,
   embleem, fase (24) en resolutie (`flagCloth`, `FLAGS`): goedkoop per beeld.
-  **Lichaamsbouw** (geen bollen of eitjes): mensen hebben verlopende ledematen (`limb`: bovenarm, onderarm, manchet, vuist; benen
-  met dij, kuit, laars en voet), een borstkas die breder is dan diep (`torso`, schaal `TS`), schouders, hals, kaak en jukbeenderen;
-  rokken en kleden zijn `frustum`s. Paarden: lijf, borst, achterhand en schoft apart, poten met knie/hak, pijp, koot en hoef, een
-  smalle hals en een lange kop met snoet en neusgaten; kameel en olifant op dezelfde manier. `scl(s, c, k)` = de scène geschaald
-  rond een punt (het hoofd is 0,9×); `at()` (figmodels) en `xf()` (models3d) moeten elke vorm doorgeven die de modellen gebruiken.
+  **Lichaamsbouw = huid** (sinds 22/12, `Scene.skin(delen, materiaal, k, { clip, kc, shadow })` in `render3d.js`): mensen, paarden, olifant,
+  kameel en schaap zijn geen losse bollen en kegels meer, maar delen die **vloeiend in elkaar overlopen** (afstandsveld met een zachte
+  vereniging; `k` = breedte van de overgang, per deel te kiezen, `col` = eigen kleur per deel, `kc` = kleurovergang). Soorten delen: staaf
+  `{ a, b, ra, rb, sc }`, ellipsoïde `{ c, r, ax }`, rok met plooien `{ pl: 1, … }` (`sq` = rechthoekig, kleed over een paard) en hangende doek
+  `{ sh: 1, o, U, V, w0, w1, L, … }` (mantel, wapenrok). `clip` = snijvlakken: zo maak je een riem, zoom, laars of kleed die het lijf exact
+  volgt = dezelfde delen iets dikker (`grow`) tussen twee vlakken (`over`/`strap` in `person`, `band` in `steed.js`). Schaduwen gebruiken de losse
+  delen (onzichtbare vormen met `px`, `own` = nummer van hun huid). Wie een scène verpakt (`scl`, `at`, `xf`, `flip`) moet `skin` doorgeven
+  (`mapSkin`, `mapClip`). **Paard** = `steed.js` (geraamte met schouder, elleboog, knie, heup, stifle, sprong, kogel; dijbeen en pijp buigen
+  samen; vachtkleuren, manen, tuig, kleed `drape`, harnas `barded`). **Mens** = `person` in `figmodels.js`: kiel, mouwen, maliën en blote huid
+  worden verzameld (`GB`) en op het einde als één huid getekend (`flushGarb`); laag per laag (kiel, maliën/harnas, wapenrok, gordel, mantel).
+  Wapens zitten in de hand: de boog en het schild volgen de plaats waar de hand echt uitkomt (greep, armriem; test `tests/skin.test.js`).
+  Materialen: `skin` (huid), `hair`, `coat` (paardenvacht), `wool` (stof met plooien), `drape` (stof met zoom en patroon), `steel`, `rings` (maliën),
+  `timber`, `hide2`, `fleece`, `hides`. Patronen nooit op `u`/`v` van een bolle vorm (die verspringen): gebruik `vnoise3`/`relief` op `p`.
+  Nieuwe figuur of verandering: bekijk een blad met alle richtingen en bewegingen, en meet de rendertijd (figuren mogen niet trager worden:
+  zwaardvechter ±155 ms, ruiter ±390 ms op 6x in Node op deze container; vroeger 170 en 410).
   **Aanvallen**: figuren hebben de modus `atk` (8 beelden, beeld 0 = het moment van de slag of het schot): zwaard
   (`SWORD_ARM`/`SWORD_ROT`), speer en lans (`SPEAR_X`, stoten), boog (`BOW_DRAW`: pijl uit de koker, op de pees, spannen,
   loslaten), werpspeer, bijl; ruiters doen het op het paard. Geef `attack` (fase 0..1 in de cyclus) mee aan `A.person`,
