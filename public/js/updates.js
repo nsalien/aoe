@@ -13,6 +13,31 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 74,
+    at: '2026-12-22T16:45:00+01:00',
+    tag: 'Seizoen',
+    icon: 'crown',
+    title: 'De eerste heuvelstad geeft je 24 uur de tijd',
+    intro: 'Bouwt iemand het <b>eerste monument</b> van de wereld, dan staat de eerste heuvelstad er niet meer meteen. Er begint een aftelling van <b>24 uur</b> die iedereen ziet.',
+    body: [
+      {
+        h: 'Wat verandert er?', icon: 'clock',
+        ul: [
+          'Zodra het eerste monument af is, meldt de <b>Heraut</b> wie het bouwde, in de chat en met een melding op je gsm (als je die aan hebt staan).',
+          'Vanaf dan loopt bovenaan het scherm de <b>aftelling</b>: 24 uur later verschijnt de eerste heuvelstad.',
+          'Het zijn 24 <b>echte</b> uren, ook in een snelle wereld. Een tweede monument verandert niets aan de aftelling.',
+        ],
+      },
+      {
+        h: 'Wat betekent dat voor jou?', icon: 'swords',
+        p: [
+          'Niemand wordt nog verrast. Iedereen krijgt een dag om troepen te trainen, met de clan af te spreken en zelf nog een monument te bouwen, want enkel daarin kan je een relikwie bewaren.',
+          'Staat er in jouw wereld al een heuvelstad, dan verandert er niets. De volgende komt zoals altijd 24 uur nadat de relikwie in een monument aankwam.',
+        ],
+      },
+    ],
+  },
+  {
     id: 73,
     at: '2026-12-22T16:20:00+01:00',
     tag: 'Grafisch',
