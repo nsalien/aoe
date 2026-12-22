@@ -3,7 +3,7 @@
 // Elk volk heeft een eigen stijl (muren, daken, kleuren); `build()` geeft een Scene met ankerpunten
 // (rook, vlag, gloed) die het spel gebruikt voor bewegende stukjes.
 import { Scene, rgb, rotateScene } from './render3d.js';
-import { rockShape } from './propmodels.js';
+import { rockShape, plants } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
 import { setKit, batter, dome } from './civkit.js';
 import { CIV_WALLS, CIV_GATES } from './civwalls.js';
@@ -262,17 +262,33 @@ function band(s, x0, y0, x1, y1, z, h, c) {
 // dak in de stijl van het volk; geeft de hoogte van de top terug.
 // Het niveau (o.level, anders dat van het gebouw: st.L) kiest materiaal en versiering: riet → pannen → leien/glazuur,
 // vanaf niveau 4 nokversiering (nokkam, acroteria, dubbele dakrand, getrapte kantelen, tegelband) en op 5 goud.
+// Afwerking van een zadeldak: windveren (planken langs de schuine rand van de gevel), een nok en balkkoppen onder de goot.
+// oh = overstek van s.gable; m = materiaal van de planken, rm = van de nok (null = geen)
+function gableTrim(s, x0, y0, x1, y1, z, h, along, oh, m, rm, d = 0.034) {
+  const X = along === 'x';
+  const a = (X ? y0 : x0) - oh; const b = (X ? y1 : x1) + oh; const c = (a + b) / 2; const w = c - a; const k = h / w; // schuinte
+  const e0 = (X ? x0 : y0) - oh * 0.6; const e1 = (X ? x1 : y1) + oh * 0.6; const t = 0.02;
+  const P = (px, py, pz, q) => (X ? [px, py, pz, q] : [py, px, pz, q]); // px = langs de nok, py = dwars
+  const box = (l0, c0, zz0, l1, c1, zz1) => (X ? [l0, c0, zz0, l1, c1, zz1] : [c0, l0, zz0, c1, l1, zz1]);
+  const up = 0.006 * Math.sqrt(1 + k * k); const dn = d * Math.sqrt(1 + k * k);
+  for (const [l0, l1] of [[e0 - t, e0 + 0.004], [e1 - 0.004, e1 + t]]) {
+    s.poly([P(-1, 0, 0, -l0), P(1, 0, 0, l1), P(0, k, 1, z + k * b + up), P(0, -k, -1, -(z + k * b - dn)), P(0, -1, 0, -c)], box(l0, c, z - dn, l1, b + 0.01, z + h + up), m);
+    s.poly([P(-1, 0, 0, -l0), P(1, 0, 0, l1), P(0, -k, 1, z - k * a + up), P(0, k, -1, -(z - k * a - dn)), P(0, 1, 0, c)], box(l0, a - 0.01, z - dn, l1, c, z + h + up), m);
+  }
+  if (rm) s.hcyl(along, c, z + h - 0.004, 0.02, e0 - t * 0.6, e1 + t * 0.6, rm);
+}
 function roof(s, st, x0, y0, x1, y1, z, h, along = 'x', o = {}) {
   const kind = o.roof || st.roof;
   const lv = o.level || st.L || 3;
   const big = x1 - x0 >= 0.2 && y1 - y0 >= 0.2; // versiering enkel op echte daken, niet op kleine afdakjes
-  const side = mat.plaster(st.plaster, z, z + h);
+  const side = lv === 3 && kind === 'gable' && big ? { ...mat.plaster(st.plaster, z, z + h), timber: true, ts: 0.13, tw: 0.022 } : mat.plaster(st.plaster, z, z + h); // vakwerk in de geveltop
   const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2;
   if (kind === 'gable' || kind === 'hip') {
     const vk = st.civ === 'vikings' && !o.mat && !o.roofC; // Vikingen: steil, graszoden en spanen, drakenkoppen
     if (vk) h *= 1.22;
     const m = o.mat || (vk ? vkRoofM(lv, st) : lv <= 1 ? mat.thatch(mat.wood('#7a5a34')) : lv === 2 ? mat.tiles(o.roofC || '#9a4630', mat.wood('#7a5a34')) : mat.slate(o.roofC || '#5c6370', side));
     if (kind === 'hip') s.hip(x0, y0, x1, y1, z, h, m, 0.06); else s.gable(x0, y0, x1, y1, z, h, along, m, 0.07);
+    if (kind === 'gable' && big && !o.mat) gableTrim(s, x0, y0, x1, y1, z, h, along, 0.07, mat.wood(lv <= 1 ? '#6d5234' : '#4e3622'), vk ? null : lv <= 1 ? mat.thatch() : lv === 2 ? mat.plain(tint(o.roofC || '#9a4630', -0.12)) : lv === 3 ? mat.plain('#50555f') : null, lv <= 1 ? 0.045 : 0.034);
     if (vk) {
       if (lv >= 2 && kind === 'gable') { // houten nokbalk
         if (along === 'x') s.box(x0 - 0.06, cy - 0.018, z + h - 0.02, x1 + 0.06, cy + 0.018, z + h + 0.016, mat.wood('#4a3220'));
@@ -297,6 +313,7 @@ function roof(s, st, x0, y0, x1, y1, z, h, along = 'x', o = {}) {
   if (kind === 'greek') {
     const hh = h * 0.45;
     s.gable(x0, y0, x1, y1, z + 0.03, hh, along, lv <= 1 ? mat.thatch(mat.plaster(st.plaster, z, z + hh)) : mat.tiles(st.roofC, mat.plaster(st.plaster, z, z + hh)), 0.06);
+    if (big) gableTrim(s, x0, y0, x1, y1, z + 0.03, hh, along, 0.06, lv <= 1 ? mat.wood('#6d5234') : mat.plain(lv >= 4 ? '#f4f0e6' : tint(st.plaster, 0.04)), lv <= 1 ? mat.thatch() : mat.plain(tint(st.roofC, -0.08)), lv <= 1 ? 0.04 : 0.03);
     s.box(x0 - 0.02, y0 - 0.02, z, x1 + 0.02, y1 + 0.02, z + 0.035, mat.plain(lv >= 4 ? '#f8f5ee' : st.plaster));
     band(s, x0, y0, x1, y1, z - 0.03, 0.025, st.trim);
     if (big && lv >= 4) { // acroteria: palmetten op de nok en de hoeken (marmer, op 5 goud)
@@ -1626,17 +1643,13 @@ function farm(s, st, L) {
       for (let k = 0; k < 9; k++) {
         const x = -0.38 + k * 0.095 + ((i * 3 + k) % 3) * 0.006;
         if (Math.abs(x - 0.05) < 0.05 && Math.abs(y - 0.05) < 0.07) continue; // plaats voor de vogelverschrikker
-        s.ell(x, y, 0.05, 0.032, 0.03, 0.028, { k: 'leaf', c: rgb((i + k) % 2 ? '#6fad40' : '#5a9634') });
+        s.ell(x, y, 0.05, 0.032, 0.03, 0.028, { k: 'leaf', c: rgb((i + k) % 2 ? '#74934a' : '#5f8040') });
       }
     } else {
-      // rijp graan: doorlopende ruggen met een bolle top (in twee stukken, iets verschillend van hoogte)
-      const wheat = { k: 'hay', c: rgb(L >= 4 ? '#e2bb4c' : '#d8b252') };
+      // rijp graan: dichte rijen halmen met zware aren
+      const wheat = L >= 4 ? ['#8a6426', '#c39a42', '#ecd282'] : ['#86662e', '#b8934a', '#dfc47c'];
       const xa = free(i, 0) ? -0.2 : -0.42;
-      for (const [a, b, k] of [[xa, 0.0, 0], [0.0, 0.42, 1]]) {
-        const hh = 0.05 + ((i * 7 + k * 3) % 4) * 0.008;
-        s.box(a + 0.004, y - 0.03, 0.03, b - 0.004, y + 0.03, 0.03 + hh, wheat);
-        s.gable(a + 0.004, y - 0.033, b - 0.004, y + 0.033, 0.03 + hh, 0.035, 'x', wheat, 0);
-      }
+      plants.crop(s, xa, 0.42, y, 0.03, 0.085 + ((i * 7) % 4) * 0.004, wheat);
     }
   }
   // hek rondom: paaltjes en twee latten
@@ -1948,7 +1961,7 @@ function court(s, st, L) {
       if (x === x0) A.flag = flagPole(s, x, y, tt - 0.03, 0.34);
     }
     // tuintje rechts: hagen en een fonteintje
-    for (const [a0, b0, a1, b1] of [[0.33, -0.46, 0.47, -0.42], [0.43, -0.42, 0.47, 0.02], [0.33, 0.02, 0.47, 0.06]]) s.box(a0, b0, 0, a1, b1, 0.07, { k: 'leaf', c: rgb('#4f7a34') });
+    for (const [a0, b0, a1, b1] of [[0.33, -0.46, 0.47, -0.42], [0.43, -0.42, 0.47, 0.02], [0.33, 0.02, 0.47, 0.06]]) s.box(a0, b0, 0, a1, b1, 0.07, { k: 'leaf', c: rgb('#4b6832') });
     s.cyl(0.38, -0.2, 0.06, 0.012, 0.05, mat.stone('#cfc6b4'));
     s.cyl(0.38, -0.2, 0.048, 0.045, 0.052, mat.plain('#4f86b8', true));
     s.cyl(0.38, -0.2, 0.012, 0.05, 0.13, mat.stone('#d8d0bf'));
@@ -2369,7 +2382,7 @@ function xf(s, k, dx = 0, dy = 0, kz = k) {
   return {
     kk: (s.kk || 1) * k, kzz: (s.kzz || 1) * kz,
     lights: s.lights,
-    get prims() { return s.prims; },
+    get prims() { return s.prims; }, pt: (a) => s.pt(P(a)),
     box: (x0, y0, z0, x1, y1, z1, m) => s.box(x0 * k + dx, y0 * k + dy, z0 * kz, x1 * k + dx, y1 * k + dy, z1 * kz, M(m)),
     poly: (planes, bb, m) => s.poly(planes.map(([a, b, c, d]) => [a * kz, b * kz, c * k, kz * (k * d + a * dx + b * dy)]),
       [bb[0] * k + dx, bb[1] * k + dy, bb[2] * kz, bb[3] * k + dx, bb[4] * k + dy, bb[5] * kz], M(m)),
@@ -2461,7 +2474,7 @@ function statue(s, x, y, gold = false, h = 0.3) {
   s.ell(x, y, 0.12 + h * 0.7, 0.028, 0.028, 0.032, m);
   s.cap([x, y + 0.03, 0.12 + h * 0.5], [x + 0.04, y + 0.06, 0.12 + h * 0.85], 0.012, m);
 }
-function bush(s, x, y, r = 0.07) { s.ell(x, y, r * 0.8, r, r, r * 0.9, { k: 'leaf', c: rgb('#4f7a34') }); }
+const { bush, palm, cypress } = plants;
 function brazier(s, x, y) {
   s.cyl(x, y, 0.025, 0, 0.26, mat.metal('#3a3c40'));
   s.cyl(x, y, 0.06, 0.26, 0.31, mat.gold());
@@ -2640,13 +2653,13 @@ function courtYard(s, st, L) {
   const flowers = ['#c8453c', '#e0b23a', '#b34a9a', '#f2efe6'];
   const bed = (x0, y0, x1, y1, k) => {
     s.box(x0, y0, 0, x1, y1, 0.02, groundM('#5a4630'));
-    for (const [a0, b0, a1, b1] of [[x0, y0, x1, y0 + 0.04], [x0, y1 - 0.04, x1, y1], [x0, y0, x0 + 0.04, y1], [x1 - 0.04, y0, x1, y1]]) s.box(a0, b0, 0, a1, b1, 0.075, { k: 'leaf', c: rgb('#4a7531') });
+    for (const [a0, b0, a1, b1] of [[x0, y0, x1, y0 + 0.04], [x0, y1 - 0.04, x1, y1], [x0, y0, x0 + 0.04, y1], [x1 - 0.04, y0, x1, y1]]) s.box(a0, b0, 0, a1, b1, 0.075, { k: 'leaf', c: rgb('#43602f') });
     let i = 0;
-    for (let x = x0 + 0.085; x < x1 - 0.05; x += 0.075) for (let y = y0 + 0.085; y < y1 - 0.05; y += 0.075, i++) s.ell(x, y, 0.035, 0.028, 0.028, 0.022, { k: 'leaf', c: rgb(i % 3 ? flowers[(k + i) % flowers.length] : '#6fa33a') });
+    for (let x = x0 + 0.085; x < x1 - 0.05; x += 0.075) for (let y = y0 + 0.085; y < y1 - 0.05; y += 0.075, i++) s.ell(x, y, 0.035, 0.028, 0.028, 0.022, { k: 'leaf', c: rgb(i % 3 ? flowers[(k + i) % flowers.length] : '#66803c') });
   };
   const topiary = (x, y, h = 0.2) => {
     s.box(x - 0.045, y - 0.045, 0, x + 0.045, y + 0.045, 0.05, mat.stone('#a39b8c'));
-    s.ell(x, y, 0.05 + h * 0.42, 0.05, 0.05, h * 0.45, { k: 'leaf', c: rgb('#3f6a2c') });
+    plants.bush(s, x, y, 0.055, '#3a5a2b'); s.ell(x, y, 0.05 + h * 0.4, 0.046, 0.046, h * 0.45, { k: 'leaf', c: rgb('#3d5c2d'), cut: 34 });
   };
   bed(-0.94, 0.46, -0.66, 0.88, 0);
   bed(L >= 3 ? 0.58 : 0.5, 0.5, 0.9, 0.88, 1);
@@ -2657,7 +2670,7 @@ function courtYard(s, st, L) {
   // omheining: 1 een lage haag, 2 een lage stenen muur, 3 met een smeedijzeren hek met gouden punten
   const fence = (ax, ay, bx, by) => {
     const x0 = Math.min(ax, bx) - 0.025; const y0 = Math.min(ay, by) - 0.025; const x1 = Math.max(ax, bx) + 0.025; const y1 = Math.max(ay, by) + 0.025;
-    if (L === 1) { s.box(x0, y0, 0, x1, y1, 0.1, { k: 'leaf', c: rgb('#4a7531') }); return; }
+    if (L === 1) { s.box(x0, y0, 0, x1, y1, 0.1, { k: 'leaf', c: rgb('#43602f') }); return; }
     s.box(x0, y0, 0, x1, y1, 0.09, mat.stone(st.base));
     s.box(x0 - 0.006, y0 - 0.006, 0.09, x1 + 0.006, y1 + 0.006, 0.105, mat.stone(tint(st.stone, 0.1)));
     if (L < 3) return;
@@ -2844,7 +2857,7 @@ function greatCathedral(s, st, L) {
   }
   // kerkhof (+y, links van het dwarsschip): gras, grafstenen, cipressen; 2 een muurtje; 3 een kapel
   const gx0 = -0.96; const gx1 = T0 - 0.08; const gy0 = Y1 + (L >= 2 ? aw + 0.1 : 0.1); const gy1 = 0.96;
-  s.box(gx0, gy0, 0, gx1, gy1, 0.018, { k: 'leaf', c: rgb('#6b8a3e') });
+  s.box(gx0, gy0, 0, gx1, gy1, 0.018, { k: 'leaf', c: rgb('#667a42') });
   const graves = [];
   for (let x = gx0 + 0.1; x < gx1 - 0.06; x += 0.15) for (let y = gy0 + 0.1; y < gy1 - 0.06; y += 0.16) graves.push([x, y]);
   graves.forEach(([x, y], i) => {
@@ -2913,12 +2926,6 @@ function wonderPlaza(s, st, L, c, o = {}) {
   if (L >= 2 && !o.noStatues) for (const [x, y] of [[-1.72, 1.72], [1.72, 1.72], [1.72, -1.72], [-1.72, -1.72]]) statue(s, x, y, L >= 5, 0.42);
   if (L >= 5 && !o.noBraziers) for (const [x, y] of o.braziers || [[-0.9, 1.78], [0.6, 1.78], [1.78, 0.6], [1.78, -0.9]]) brazier(s, x, y);
 }
-const palm = (s, x, y, h = 0.7) => {
-  s.cap([x, y, 0], [x + 0.04, y + 0.02, h], 0.025, mat.wood('#8a6a44'));
-  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; s.ell(x + 0.04 + Math.cos(a) * 0.11, y + 0.02 + Math.sin(a) * 0.11, h - 0.02, 0.12, 0.05, 0.025, { k: 'leaf', c: rgb('#5d8f2e') }); }
-  s.ell(x + 0.04, y + 0.02, h + 0.02, 0.05, 0.05, 0.04, { k: 'leaf', c: rgb('#6fa33a') });
-};
-const cypress = (s, x, y, h = 0.6) => { s.cyl(x, y, 0.015, 0, 0.08, mat.wood('#5a3a1e')); s.ell(x, y, 0.06 + h * 0.5, 0.06, 0.06, h * 0.5, { k: 'leaf', c: rgb('#3d5f2a') }); };
 const water = (s, x0, y0, x1, y1, z = 0.05, rim = '#cfc6b4') => { s.box(x0, y0, 0, x1, y1, z, mat.stone(rim)); s.box(x0 + 0.04, y0 + 0.04, z - 0.012, x1 - 0.04, y1 - 0.04, z + 0.003, { k: 'water' }); }; // water net boven de rand, anders verdwijnt het in de stenen bak
 
 // Grieken: een tempel met een zuilengang. 1 de cella met een dak en aan beide uiteinden twee zuilen; 2 de zuilengang
@@ -3075,7 +3082,7 @@ function babylonWonder(s, st, L) {
       }
       // hangende tuinen: groen langs de rand van het terras erboven, ranken over de rand
       if (k < n - 1 || k === 2) for (let a = -b + 0.08; a < b - 0.05; a += 0.16) {
-        const g1 = { k: 'leaf', c: rgb((a * 10) % 2 > 1 ? '#5a8f34' : '#4f7a34') }; const g2 = { k: 'leaf', c: rgb('#5a8f34') }; const vine = { k: 'leaf', c: rgb('#3f6f2a') };
+        const g1 = { k: 'leaf', c: rgb((a * 10) % 2 > 1 ? '#577538' : '#4b6832') }; const g2 = { k: 'leaf', c: rgb('#577538') }; const vine = { k: 'leaf', c: rgb('#3c5a2b') };
         s.ell(cx + a, cy + b - 0.05, z + h + 0.04, 0.07, 0.05, 0.05, g1); s.ell(cx + a, cy - b + 0.05, z + h + 0.04, 0.07, 0.05, 0.05, g1);
         s.ell(cx + b - 0.05, cy + a, z + h + 0.04, 0.05, 0.07, 0.05, g2); s.ell(cx - b + 0.05, cy + a, z + h + 0.04, 0.05, 0.07, 0.05, g2);
         s.box(cx + a - 0.02, cy + b + 0.03, z + h - 0.16, cx + a + 0.02, cy + b + 0.04, z + h - 0.02, vine);
@@ -3151,7 +3158,7 @@ function yamatoWonder(s, st, L) {
     if (L >= 5) s.box((tx0 + tx1) / 2 - 0.06, ty + 0.045, 0.72, (tx0 + tx1) / 2 + 0.06, ty + 0.055, 0.8, mat.gold());
   }
   if (L >= 4) {
-    const blossom = (x, y, r = 0.22) => { s.cap([x, y, 0], [x + 0.03, y, 0.3], 0.03, mat.wood('#5a3a28')); for (const [dx, dy, dz, rr] of [[0, 0, 0.42, 1], [0.12, 0.05, 0.36, 0.7], [-0.1, 0.08, 0.38, 0.7], [0.02, -0.12, 0.37, 0.7]]) s.ell(x + dx, y + dy, dz, r * rr, r * rr, r * 0.7 * rr, { k: 'leaf', c: rgb('#f0a8c4') }); };
+    const blossom = (x, y, r = 0.22) => plants.cherry(s, x, y, r * 4.6);
     blossom(1.3, 0.3); blossom(0.4, 1.35, 0.2); blossom(1.55, -1.2, 0.2); blossom(-1.45, 1.1, 0.18);
     const lantern = (x, y) => { s.box(x - 0.05, y - 0.05, 0, x + 0.05, y + 0.05, 0.05, mat.stone('#a29d93')); s.cyl(x, y, 0.02, 0.05, 0.22, mat.stone('#a29d93')); s.box(x - 0.05, y - 0.05, 0.22, x + 0.05, y + 0.05, 0.3, L >= 5 ? mat.plain('#ffd27a', true) : mat.stone('#b5b0a5')); s.hip(x - 0.08, y - 0.08, x + 0.08, y + 0.08, 0.3, 0.07, mat.stone('#8f8a80'), 0); };
     for (const [x, y] of [[-0.95, 1.2], [0.35, 0.85], [0.85, 0.35], [1.2, -0.95]]) lantern(x, y);
@@ -3212,7 +3219,7 @@ function persiaWonder(s, st, L) {
     water(s, cx - 0.14, wy0, cx + 0.14, 1.9, 0.06, '#dccaa6');
     for (const y of [wy0 + 0.35, wy0 + 0.85]) { s.cyl(cx, y, 0.012, 0.06, 0.18, mat.stone('#e6dcc6')); s.ell(cx, y, 0.2, 0.02, 0.02, 0.03, mat.plain('#bfe0f2', true)); }
     for (const y of [wy0 + 0.2, wy0 + 0.6, wy0 + 1.0]) { cypress(s, cx - 0.32, y, 0.55); cypress(s, cx + 0.32, y, 0.55); }
-    for (const [x0, y0, x1, y1] of [[0.75, 0.75, 1.75, 1.0], [0.75, -1.6, 1.0, 0.5], [-1.88, -1.5, -1.6, 0.5], [-1.5, -1.88, 0.5, -1.6]]) { s.box(x0, y0, 0, x1, y1, 0.05, mat.stone('#cfc6b4')); for (let x = x0 + 0.08; x < x1 - 0.04; x += 0.12) for (let y = y0 + 0.08; y < y1 - 0.04; y += 0.12) s.ell(x, y, 0.08, 0.05, 0.05, 0.04, { k: 'leaf', c: rgb((x * 7 + y * 3) % 1 > 0.5 ? '#c8453c' : '#5a8f34') }); }
+    for (const [x0, y0, x1, y1] of [[0.75, 0.75, 1.75, 1.0], [0.75, -1.6, 1.0, 0.5], [-1.88, -1.5, -1.6, 0.5], [-1.5, -1.88, 0.5, -1.6]]) { s.box(x0, y0, 0, x1, y1, 0.05, mat.stone('#cfc6b4')); for (let x = x0 + 0.08; x < x1 - 0.04; x += 0.12) for (let y = y0 + 0.08; y < y1 - 0.04; y += 0.12) s.ell(x, y, 0.08, 0.05, 0.05, 0.04, { k: 'leaf', c: rgb((x * 7 + y * 3) % 1 > 0.5 ? '#c8453c' : '#577538') }); }
   }
   return { glow: [cx, cy, top] };
 }
@@ -3277,7 +3284,7 @@ function chineseWonder(s, st, L) {
     if (L >= 5) s.box(-0.4, py + 0.035, 0.6, -0.2, py + 0.045, 0.69, mat.gold());
     const ding = (x, y) => { for (const a of [0, 2.1, 4.2]) s.cap([x + Math.cos(a) * 0.07, y + Math.sin(a) * 0.07, 0], [x + Math.cos(a) * 0.06, y + Math.sin(a) * 0.06, 0.1], 0.014, mat.metal('#6f5a3a')); s.cyl(x, y, 0.09, 0.09, 0.2, L >= 5 ? mat.gold() : mat.metal('#6f5a3a')); s.ell(x, y, 0.23, 0.05, 0.05, 0.03, mat.plain('#ff9d2e', true)); };
     ding(0.9, 0.9); ding(-1.35, 0.95);
-    const pine = (x, y) => { s.cap([x, y, 0], [x + 0.02, y, 0.32], 0.025, mat.wood('#5a3a28')); for (const [dz, r] of [[0.3, 0.2], [0.42, 0.15], [0.52, 0.1]]) s.ell(x, y, dz, r, r, 0.06, { k: 'leaf', c: rgb('#2f5a30') }); };
+    const pine = (x, y) => plants.pine(s, x, y, 1.05);
     for (const [x, y] of [[1.45, 0.3], [1.55, -0.6], [0.3, 1.45], [-1.6, -1.2], [1.3, 1.3]]) pine(x, y);
   }
   return { glow: [cx, cy, top] };

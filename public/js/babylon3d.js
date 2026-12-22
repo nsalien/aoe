@@ -65,12 +65,7 @@ function vault(s, ax, x0, y0, x1, y1, z, m = mud(C.mud2)) {
 }
 const jar = (s, x, y, z = 0, k = 1) => { s.ell(x, y, z + 0.045 * k, 0.035 * k, 0.035 * k, 0.045 * k, plain(C.jar)); s.cyl(x, y, 0.014 * k, z + 0.08 * k, z + 0.1 * k, plain('#8e4a28')); };
 // palm op hoogte z0 (op een dak of terras)
-function palm(s, x, y, z0, h = 0.42) {
-  s.cap([x, y, z0], [x + 0.025, y + 0.012, z0 + h], 0.016, K.mat.wood('#8a6a44'));
-  const t = [x + 0.025, y + 0.012, z0 + h];
-  for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.4; s.ell(t[0] + Math.cos(a) * 0.065, t[1] + Math.sin(a) * 0.065, t[2] - 0.02, 0.08, 0.08, 0.02, M.foliage('#5d8f2e')); }
-  s.ell(t[0], t[1], t[2] + 0.005, 0.035, 0.035, 0.03, M.foliage('#6fa33a'));
-}
+const palm = (s, x, y, z0, h = 0.42) => plant.palm(s, x, y, h, z0);
 // vuurschaal op een voet; geeft de plaats van het vuur
 function brazier(s, x, y, z = 0, h = 0.22) {
   s.cyl(x, y, 0.02, z, z + h, K.mat.metal('#3a3c40'));

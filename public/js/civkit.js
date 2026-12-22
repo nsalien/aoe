@@ -12,6 +12,10 @@
 // Snelheid: de renderer test elke vorm per straal. Hou het aantal vormen laag (een huis ±15-60, een kasteel of
 // wonder ±150-250) en teken fijn werk (latten, tegels, voegen) met een materiaal in plaats van met veel blokjes.
 import { rgb } from './render3d.js';
+import { plants } from './propmodels.js';
+
+// bladgroen iets minder fel dan het gekozen kleurtje: natuurlijker naast het gras en de bomen
+const mute = (c) => { const v = rgb(c); const l = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11; return v.map((x) => (x + (l - x) * 0.3) * 0.92); };
 
 // K = hulpfuncties uit models3d.js (mat, xf, fig, ground, paving, crate, barrel, ...): models3d vult dit in bij het
 // laden (setKit), zodat dit bestand models3d niet hoeft te importeren (geen kringverwijzing).
@@ -25,7 +29,7 @@ export const M = {
   namako: (c = '#5a5d64', z0 = 0) => ({ k: 'namako', c: rgb(c), z0 }), // grijze tegels met een wit schuin raster
   bars: (c = '#3a2a1e') => ({ k: 'bars', c: rgb(c) }), // raam met latjes (geen lichtpunt)
   blossom: (c = '#f2b8c8') => ({ k: 'blossom', c: rgb(c) }),
-  foliage: (c = '#4b7032', c2 = null) => ({ k: 'foliage', c: rgb(c), c2: c2 ? rgb(c2) : null }),
+  foliage: (c = '#4b7032', c2 = null) => ({ k: 'foliage', c: mute(c), c2: c2 ? mute(c2) : null }),
   tiles: (c = '#a9502f') => ({ k: 'tiles', c: rgb(c), nomoss: true }), // nieuwe pannen, zonder mos
   bwTarget: (cx, cy, cz, r, ax = 'x') => ({ k: 'target', bw: true, cx, cy, cz, r, ax }), // zwart-witte schijf
   mud: (c = '#b89466') => ({ k: 'brick', c: rgb(c) }), // leemsteen
@@ -123,19 +127,13 @@ export function columns(s, x0, y0, x1, y1, n, z, h, r, m, capM = null) {
   }
 }
 
-// Boompjes en planten voor erven en pleinen (laag aantal vormen)
+// Boompjes en planten voor erven en pleinen: dezelfde bladeren als de bomen in het bos (propmodels.js)
 export const plant = {
-  palm(s, x, y, h = 0.6) {
-    s.cap([x, y, 0], [x + 0.03, y + 0.015, h], 0.02, K.mat.wood('#8a6a44'));
-    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; s.ell(x + 0.03 + Math.cos(a) * 0.09, y + 0.015 + Math.sin(a) * 0.09, h - 0.03, 0.1, 0.1, 0.022, M.foliage('#5d8f2e')); }
-  },
-  cypress(s, x, y, h = 0.55) { s.cyl(x, y, 0.012, 0, 0.06, K.mat.wood('#5a3a1e')); s.ell(x, y, 0.05 + h * 0.5, 0.05, 0.05, h * 0.5, M.foliage('#3a5a28')); },
-  olive(s, x, y, r = 0.12) { s.cap([x, y, 0], [x + 0.02, y, 0.16], 0.018, K.mat.wood('#6a5a44')); s.ell(x + 0.02, y, 0.22, r, r, r * 0.7, M.foliage('#7a8a5a', '#a6b08a')); },
-  cherry(s, x, y, r = 0.13) { s.cap([x, y, 0], [x + 0.02, y + 0.01, 0.18], 0.016, K.mat.wood('#4a3428')); s.ell(x + 0.02, y + 0.01, 0.25, r, r, r * 0.75, M.blossom()); },
-  pine(s, x, y, r = 0.1) { // gesnoeide den: een kromme stam met platte wolken naald
-    s.cap([x, y, 0], [x + 0.03, y, 0.16], 0.015, K.mat.wood('#5a4030'));
-    s.ell(x + 0.03, y, 0.18, r, r * 0.9, r * 0.35, M.foliage('#2f5a34'));
-    s.ell(x - 0.02, y + 0.03, 0.27, r * 0.7, r * 0.65, r * 0.3, M.foliage('#2f5a34'));
-  },
-  bush(s, x, y, r = 0.06, c = '#4f7a34') { s.ell(x, y, r * 0.8, r, r, r * 0.9, M.foliage(c)); },
+  palm: plants.palm,
+  crop: plants.crop,
+  cypress: plants.cypress,
+  olive: (s, x, y, r = 0.12) => plants.olive(s, x, y, r * 6.2),
+  cherry: (s, x, y, r = 0.13) => plants.cherry(s, x, y, r * 5),
+  pine: (s, x, y, r = 0.1) => plants.pine(s, x, y, r * 6),
+  bush: (s, x, y, r = 0.06, c = '#4b6b30') => plants.bush(s, x, y, r, c),
 };

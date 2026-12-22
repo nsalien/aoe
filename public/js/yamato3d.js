@@ -58,12 +58,7 @@ function nobori(s, x, y, h, c = C.red, face = 'y') {
   if (face === 'y') s.box(x + 0.012, y - 0.006, h * 0.35, x + 0.09, y + 0.006, h - 0.02, plain(c));
   else s.box(x - 0.006, y + 0.012, h * 0.35, x + 0.006, y + 0.09, h - 0.02, plain(c));
 }
-// gesnoeide den
-function pine(s, x, y, r = 0.09) {
-  s.cap([x, y, 0], [x + 0.025, y, 0.14], 0.013, wood('#5a4030'));
-  s.ell(x + 0.025, y, 0.15, r, r * 0.9, r * 0.36, M.foliage('#2f5a34'));
-  s.ell(x - 0.01, y + 0.02, 0.23, r * 0.68, r * 0.62, r * 0.3, M.foliage('#2f5a34'));
-}
+const pine = (s, x, y, r = 0.09) => plant.pine(s, x, y, r); // gesnoeide den
 function roofOpts(o = {}) { return { m: M.kawara(o.c || C.roof), ridge: plain(C.ridge), ...o }; }
 
 // ---------- huis ----------
