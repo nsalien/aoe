@@ -20,6 +20,7 @@ export const maxHp = (k) => (UNITS[k] && UNITS[k].hp) || 30;
 export function hitDamage(ka, kb, mult = 1, arm = 1) {
   const a = UNITS[ka]; const b = UNITS[kb];
   if (!a || !b) return 1;
+  if (a.wallsOnly) return 0; // een stormram slaat enkel op muren
   let bonus = 0;
   if (a.bonus) for (const t of Object.keys(a.bonus)) if (t === b.type || (t === 'unique' && b.unique)) bonus += a.bonus[t];
   const armor = (b.def ? b.def[a.type] || 0 : 0) * arm * (1 - (a.pierce || 0)); // kogels gaan door pantser (janitsaar)

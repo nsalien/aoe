@@ -9,6 +9,7 @@ import { resolveBattle, fateOf } from '../public/shared/battle.js';
 import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
 import { UNITS, campBaseDef, campNow, rivalEdge } from '../public/shared/rules.js';
 import { tileIndex } from '../public/shared/territory.js';
+import { hitDamage } from '../public/shared/skirmish.js';
 import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
 
 async function memoryD1() {
@@ -258,10 +259,49 @@ test('automatisch: extra troepen maken een leger nooit zwakker (ook geen verkenn
   }
 });
 
+test('automatisch: stormrammen tellen enkel tegen muren, niet tegen soldaten; katapulten vechten wel', () => {
+  // aanvallen: rammen alleen verliezen altijd en doden niemand
+  const r = auto({ ram: 22 }, { spear: 40 });
+  assert.equal(r.attWins, false); assert.equal(r.A, 0); assert.deepEqual(r.groupsLeft[0].units, { spear: 40 });
+  assert.equal(auto({ ram: 50 }, {}, { baseDef: 300 }).attWins, false);
+  // erbij in open veld: geen verschil in kracht
+  const a = auto({ sword: 50 }, { spear: 40 }); const b = auto({ sword: 50, ram: 10 }, { spear: 40 });
+  assert.deepEqual([b.A, b.D], [a.A, a.D]);
+  // verdedigen: thuis tellen ze niet mee
+  assert.equal(auto({ sword: 50 }, { spear: 40, ram: 30 }).D, a.D);
+  // tegen een muur wel: elke ram heft een niveau op
+  const w = { wall: 3, baseDef: 300 };
+  const no = auto({ sword: 100 }, { spear: 60 }, w); const yes = auto({ sword: 100, ram: 3 }, { spear: 60 }, w);
+  assert.equal(yes.wallEff, 0); assert.ok(yes.A > no.A && yes.D < no.D);
+  // een katapult vecht wel
+  assert.equal(auto({ catapult: 10 }, { spear: 5 }).A, 10 * UNITS.catapult.atk);
+  assert.ok(auto({ sword: 50 }, { spear: 40, catapult: 10 }).D > a.D);
+  // in je eigen gebied raakt een ram ook niemand
+  assert.equal(hitDamage('ram', 'barbarian'), 0); assert.ok(hitDamage('catapult', 'barbarian') > 0);
+});
+
+test('automatisch: enkel soldaten zijn bang voor olifanten, nooit torens en muren; ook als de olifanten verdedigen', () => {
+  const stad = { towerDef: 1200, baseDef: 700, wall: 3 };
+  // een stad zonder leger: even sterk tegen olifanten als tegen even sterke andere ruiters (tot 22/12 30% zwakker)
+  assert.equal(auto({ elephant: 30 }, {}, stad).D, auto({ firelancer: 30 }, {}, stad).D);
+  // soldaten wel: 40 speerdragers verdedigen 30% minder tegen enkel olifanten; katapulten niet; met priesters niet
+  assert.equal(auto({ elephant: 30 }, { spear: 40 }).D, Math.round(40 * UNITS.spear.def.cav * 0.7));
+  assert.equal(auto({ elephant: 30 }, { catapult: 40 }).D, 40 * UNITS.catapult.def.cav);
+  assert.ok(auto({ elephant: 30 }, { spear: 40, priest: 2 }).D > 40 * UNITS.spear.def.cav);
+  // verdedigende olifanten maken de aanvallers bang, volgens hun aandeel in de verdediging; priesters nemen dat weg
+  assert.equal(auto({ sword: 60 }, { elephant: 20 }).A, Math.round(60 * UNITS.sword.atk * 0.7));
+  const one = auto({ sword: 60 }, { elephant: 1 }, stad).A / auto({ sword: 60 }, {}, stad).A;
+  assert.ok(one < 1 && one > 0.97, `één olifant achter torens: ${one}`);
+  assert.ok(auto({ sword: 60, priest: 3 }, { elephant: 20 }).A > 60 * UNITS.sword.atk);
+  assert.equal(auto({ catapult: 20 }, { elephant: 20 }).A, 20 * UNITS.catapult.atk, 'belegeringstuig is niet bang');
+});
+
 test('automatisch: speerdragers hebben ook als aanvaller voordeel tegen ruiters, en enkel tegen ruiters', () => {
   // +80% aanval tegen elke soort ruiter; tegen voetvolk en schutters niets
   const cavA = Math.round(1200 * (1 + UNITS.spear.antiCav)); assert.equal(cavA, 2160);
-  for (const k of ['rider', 'knight', 'chariot', 'camel', 'elephant', 'firelancer']) assert.equal(auto({ spear: 100 }, { [k]: 20 }).A, cavA, k);
+  for (const k of ['rider', 'knight', 'chariot', 'camel', 'firelancer']) assert.equal(auto({ spear: 100 }, { [k]: 20 }).A, cavA, k);
+  // ook tegen olifanten, maar daar zijn de speerdragers bang voor (-30%)
+  assert.equal(auto({ spear: 100 }, { elephant: 20 }).A, Math.round(cavA * (1 - UNITS.elephant.fear)));
   for (const k of ['spear', 'sword', 'archer', 'yabusame']) assert.equal(auto({ spear: 100 }, { [k]: 20 }).A, 1200, k);
   assert.equal(auto({ spear: 140 }, { knight: 60 }).attWins, true);
   // gemengde verdediging: ergens tussenin, en nooit tegen torens

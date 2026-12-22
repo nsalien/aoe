@@ -1458,7 +1458,7 @@ function siegeHelpHtml(live) {
   const cat = techDone(live, 'catapult'); const fire = techDone(live, 'firestones');
   return `<div class="card"><h3>${icon('hammer')} Ram of katapult?</h3>
     <ul class="small unlock-list">
-      <li><b>Stormram</b>: moet tot tegen de muur of de poort rijden, maar slaat er hard op.</li>
+      <li><b>Stormram</b>: moet tot tegen de muur of de poort rijden, maar slaat er hard op. Hij vecht <b>niet</b> tegen soldaten en verdedigt ook niet: stuur altijd een leger mee. (Een katapult schiet wel op soldaten.)</li>
       <li><b>Katapult</b>: heel traag, maar schiet van ${R} tegels ver op muren, poorten en torens: verder dan de schutters op de muur
         (${dec(FB.ranged)} tegels, met taxusboog ${dec(FB.ranged + 1)}; op de muur even ver) en de hoogste toren (${dec(towerRange(5))}, met torenkruisbogen ${dec(towerRange(5, true))}).
         Hij blijft zelf buiten hun bereik. Bescherm hem tegen een uitval van de verdediger.</li>
@@ -1597,13 +1597,14 @@ function unitStatsHtml(u) {
   const df = (label, val) => `<span class="us">${label} <b>${val}</b></span>`;
   return `<div class="stats">
     ${st('heart', 'Leven', u.hp, 'Levenspunten: zoveel schade kan hij hebben voor hij valt')}
-    ${st('swords', 'Aanval', u.atk, 'Hoe hard hij toeslaat')}
+    ${u.wallsOnly ? st('swords', 'Aanval', 'enkel muren', 'Slaat op muren, poorten en torens, niet op soldaten') : st('swords', 'Aanval', u.atk, 'Hoe hard hij toeslaat')}
     ${st('horse', 'Snelheid', u.speed, 'Vakjes per uur op de wereldkaart: hoe hoger, hoe sneller')}
     ${st('cart', 'Draagt', u.carry, 'Zoveel grondstoffen draagt hij na een gewonnen aanval mee naar huis')}
     ${u.pop > 1 ? st('people', 'Bevolking', u.pop, 'Zoveel plaatsen van je bevolking neemt hij in') : ''}
-    <div class="us-def" title="Hoe goed hij zich verweert tegen elk soort vijand: hoe hoger, hoe minder verlies">
+    ${u.wallsOnly ? st('shield', 'Verdedigt', 'niet', 'Helpt niet mee als je stad wordt aangevallen')
+    : `<div class="us-def" title="Hoe goed hij zich verweert tegen elk soort vijand: hoe hoger, hoe minder verlies">
       <span class="us">${icon('shield')} Verdediging tegen:</span>
-      <span class="us-vs">${df('voetvolk', u.def.inf)}<i>·</i>${df('ruiters', u.def.cav)}<i>·</i>${df('schutters', u.def.rng)}</span></div>
+      <span class="us-vs">${df('voetvolk', u.def.inf)}<i>·</i>${df('ruiters', u.def.cav)}<i>·</i>${df('schutters', u.def.rng)}</span></div>`}
   </div>`;
 }
 
@@ -2223,6 +2224,15 @@ export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
     ${nu ? `<span class="${free >= nu.pop ? 'ok' : 'req'}">${free >= nu.pop ? `Genoeg plaats voor ${Math.floor(free / nu.pop) > 1 ? `${Math.floor(free / nu.pop)} ${nu.name.toLowerCase()}s` : `een ${nu.name.toLowerCase()}`}` : `Nog ${nu.pop - free} plaats${nu.pop - free > 1 ? 'en' : ''} te weinig voor een ${nu.name.toLowerCase()}`}</span>` : ''}`;
 }
 
+// Zit er iemand bij die tegen soldaten vecht? (niet: stormram, verkenner, priester, edelman)
+const canFight = (units) => Object.keys(units || {}).some((k) => units[k] > 0 && UNITS[k] && UNITS[k].atk > 0 && !UNITS[k].noble && !UNITS[k].support);
+// stormrammen zonder soldaten verliezen altijd, en als versterking helpen ze niet
+const ramNote = (units, kind) => {
+  if (!(units && units.ram > 0)) return '';
+  if (kind === 'support') return `<span class="req">${icon('shield')} Stormrammen verdedigen niet: ze slaan enkel op muren.</span>`;
+  return canFight(units) ? '' : `<span class="req">${icon('swords')} Stormrammen vechten niet tegen soldaten: stuur ook een leger mee, anders verlies je ze.</span>`;
+};
+
 export function sendSummaryHtml(app, live, target, kind, units, res) {
   const d = app.data;
   const me = d.town;
@@ -2241,6 +2251,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
       html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
       <span>${icon('shield')} Verdediging <b>${fmt(averageDefense(units))}</b></span>`;
     }
+    if (m.kind !== 'scout') html += ramNote(units, kind);
     if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: ${m.kind === 'scout' ? 'de verkenners staan' : 'het leger staat'} al bijna aan je poort.</span>`;
     return html;
   }
@@ -2277,6 +2288,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
       : `<span title="Je troepen dragen ×${String(cm).replace('.', ',')} door je tijdperk (karren en lastdieren)">${icon('cart')} Draagvermogen <b>${fmt(carryCapacity(units, age(live)))}</b></span>`;
     if (target.kind === 'camp' && target.camp) html += campForecastHtml(app, live, target.camp, units, app.now() + ms);
   }
+  if (kind === 'attack' || kind === 'support') html += ramNote(units, kind);
   if (kind === 'trade') html += `<span>Totaal <b>${fmt(Object.values(res).reduce((a, b) => a + b, 0))}</b></span>`;
   if ((kind === 'attack' || kind === 'scout') && target.kind === 'town') {
     const peace = Math.max(d.me.peaceEnd, target.peaceEnd || 0);
@@ -2293,7 +2305,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     html += why ? `<span class="req">${icon('crown')} Je edelm${n > 1 ? 'annen kunnen' : 'an kan'} hier niets doen: ${why}.</span>`
       : `<span>${icon('crown')} Trouw van ${esc(t.name)}: <b>${Math.floor(v)}</b> → <b>${Math.floor(after)}</b>${after < 1 ? ' = je vazal' : ''} als je leger wint (verlies je, dan ${n > 1 ? `sneuvelen je ${n} edelmannen` : 'sneuvelt je edelman'})${after < 1 ? '' : `; daarna ${LOYALTY.unrestMs / 3600000} uur geen herstel (onrust)`}, en de stad traint haar leger op ${TRAIN_SLOW} tot de trouw weer ${LOYALTY.max} is</span>`;
     // edelmannen vechten niet mee: zonder soldaten verlies je de slag altijd
-    if (!why && !Object.keys(units).some((k) => units[k] > 0 && UNITS[k] && !UNITS[k].noble && !UNITS[k].support && !UNITS[k].scout)) {
+    if (!why && !canFight(units)) {
       html += `<span class="req">${icon('crown')} Edelmannen vechten niet mee: stuur ook soldaten, anders verlies je en ${n > 1 ? 'sneuvelen ze' : 'sneuvelt hij'}.</span>`;
     }
   }
@@ -3009,7 +3021,8 @@ export function helpHtml(w, peaceEnd) {
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
     <p>In een <b>automatische</b> slag weegt het spel soort tegen soort. Elke aanvaller telt met zijn aanval, elke verdediger met zijn verdediging tegen net dat soort vijand:
     200 speerdragers zijn ${fmt(200 * UNITS.spear.def.cav)} waard tegen ridders, maar ${fmt(200 * UNITS.spear.def.inf)} tegen zwaardvechters. In een gemengd leger levert elke soort haar deel.
-    Vallen speerdragers zelf ruiters aan, dan telt hun aanval ${Math.round(UNITS.spear.antiCav * 100)}% zwaarder. Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Er is geen toeval.</p>
+    Vallen speerdragers zelf ruiters aan, dan telt hun aanval ${Math.round(UNITS.spear.antiCav * 100)}% zwaarder. Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Stormrammen tellen enkel tegen muren, niet tegen soldaten.
+    Olifanten maken vijandelijke soldaten en ruiters bang (tot ${Math.round(UNITS.elephant.fear * 100)}% zwakker), ook als de olifanten verdedigen; torens en muren nooit. Er is geen toeval.</p>
     <h3>Open veldslag</h3>
     <p>Komt er een aanval op je stad af, tik dan het leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval) en stuur
     troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of
