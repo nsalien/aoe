@@ -2043,6 +2043,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Bewust geen draaikolk op de schilden: dat leek op een hakenkruis. Enkel taartpunten (`pie`) en een knop.
     - Chinezen en Turken hebben nog geen eigen bestand: gewone gebouwen met hun eigen materialen, en de gewone muren.
     - `VERSION` 25, nieuwsartikel nr. 68, test in `tests/civlook.test.js`.
+152. **Scherpe figuren, poorten, bomen en wegen** (gevraagd 22/12 met twee filmpjes: "de mannetjes in de stad worden vaak wazig, ik wil dat deze
+    altijd scherp blijven; de poort ging ook niet open als ze er door liepen; bomen bewegen met stam en al, enkel bladeren en takken kunnen
+    bewegen; er zijn geen paden tussen mijn stad en de roverskampen, daar willen we ook geen vogelvlucht").
+    - Wazig: scherpe figuren stonden achter honderden zware gebouwbeelden in de wachtrij, en elke nieuwe stap of richting begon wazig. Gemeten
+      (nagebootste gsm, vers profiel, ingezoomd): vroeger na 30 s nog 0% scherp, nu ±93% na 15 s en 100% na 25 s; de volgende keer meteen.
+    - Poort: de wacht (soldaten thuis die rondlopen) telde niet mee voor het openen, en hun weg liep door de linkertoren.
+    - Wegen: vroeger enkel tussen steden (met één stad op de kaart dus niets), en legers liepen altijd recht. **Reistijden bleven gelijk** (keuze
+      van Claude: de lengte van de weg telt niet mee, dat zou de balans veranderen). Wil de gebruiker dat wel, dan moet `travelMs` op de
+      server de weg kennen (terrein uit de seed, ±2 ms rekentijd per route, meer in een koude worker).
+    - Geen nieuwe `VERSION`: enkel nieuwe beelden (`sway`). Nieuwsartikel nr. 69.
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -2055,8 +2065,8 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
 - Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
   clanleden; een uitdaging aan iemand van een andere clan of een computerspeler kan (nog) niet.
-- Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart lopen legers nog
-  in een rechte lijn, ook over water.
+- Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart volgen legers
+  de wegen (§7 punt 152), maar de reistijd is nog die van de rechte lijn.
 
 - Belegering: aanvallers hebben geen ladders of belegeringstorens (op de muur enkel na een bres). Een afgesplitst regiment
   (1 troep) blijft apart tot het einde van de slag. Rammen die verliezen, laten de muur heel (bewust, gevraagd 15/12: enkel de verliezer verliest levens).
