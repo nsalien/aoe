@@ -520,7 +520,7 @@ Daarom:
   schild (Schilddak) en `bonus.rng`. Balans: `tests/elite.test.js` (gelijke waarde tegen elke andere elite en de gewone troepen).
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
   **Eigen uitzicht per volk** (PR #1 van een medespeler, 18/12/2026): `civkit.js` + een bestand per volk (`yamato3d.js`, `egypt3d.js`,
-  `greek3d.js`, `babylon3d.js`, `persia3d.js`), `civwalls.js` (poorten) en `walls3d.js` (muren), `civfields.js` (akkers), bomen per volk (`CIV_TREES` in
+  `greek3d.js`, `babylon3d.js`, `persia3d.js`, `chinese3d.js`, `turks3d.js`, `vikings3d.js`), `civwalls.js` (poorten) en `walls3d.js` (muren), `civfields.js` (akkers), bomen per volk (`CIV_TREES` in
   `nature.js`/`propmodels.js`), grond (`GROUND_PAL` in `town.js`) en straatversiering (`CIV_DRESS` in `towndress.js`). Staat **enkel aan
   in een seizoen met `seasonRules(world).civLook`** (v >= 3 = elke wereld die na 18/12 via /admin.html gemaakt wordt). `main.js` zet
   `S3.setCivLook()`; alles gaat via `S3.lookCiv(civ)` (null = gewoon uitzicht) en `build(..., own)`. Uit = dezelfde beelden als vroeger.
@@ -529,6 +529,15 @@ Daarom:
   (turf, thatch, shake, tar, red, honey, blue, royal, holy, gold; goud enkel voor stadscentrum, toren en monument op niveau 5), `wall`, `win`,
   `portal`, `shield`, `runestone`, `longship`, `flame`. Materialen in `render3d.js`: `turf`, `shake`, `carve` (vlechtsnijwerk), `rune`, `shield`
   met `pie` (nooit een draaikolk: lijkt op een hakenkruis) en de vlag `rd` (stenen en spanen lopen rond een ronde toren of kegel).
+  **Chinezen en Turken** (`chinese3d.js`, `turks3d.js`, 22/12): alle gebouwen plus `farm`, elk soort met een eigen historisch voorbeeld (staat boven elke
+  functie). China: `roof` = hol gebogen dak (drie daken in elkaar, `PROF`) met opwippende hoeken; soorten `hip`/`xie`/`gable`/`hard`, `hall` (zuilen, `screens`,
+  `beams` met consoles), `terrace`, `steps` met drakenplaat, `octRoof`, `paifang`, `horseHead`. Turken: `kubbe` (koepel op een trommel), `lead` (materiaal
+  `glaze` met `pl` = loden platen), `eaves` (breed pannendak), `cumba` + `struts` (erker), `wall` (banden baksteen, tegelband), `arcade` (materiaal `arcade`
+  tekent de bogen), `minaret`, `roundTower`, `yurt`, `tent`. Gedeeld in `civkit.js`: `hull` (convexe vorm uit losse punten), `prism` (veelhoek), `turned`
+  (gedraaid blok), `pane` (raam of deur op eender welke kant, ook achteraan, met lichtpunt), `figureStatue` (een figuur als beeld), `lamassu`.
+  Materialen: `win`/`door` met `sh` (1 spitsboog, 2 rondboog; `wc` = kleur van de muur errond) en `win` met `lat` (1 papier met traliewerk, 2 houten rooster).
+  **Drie soorten huizen per volk** (`variant` 0-2 = `b.id % 3`): echt andere huizen, niet enkel een andere kleur (test in `tests/civlook.test.js`).
+  Kreeg één volk nieuwe modellen? Verhoog dan enkel `OWN_REV[volk]` in `sprite3d.js`, niet `VERSION`: anders maakt elk toestel alles opnieuw.
   **Figuren per volk** (`figmodels.js`): figuuroptie `civ` (in `FIG_KEYS`) kiest uit `CIV_P` kledij en uitrusting: hoofddeksel voor
   dorpelingen (`head`), schutters (`arch`) en soldaten (`helm`: neushelm, khat, Korinthische helm, jingasa/kabuto, kegelhelm, tiara),
   schildvorm (`shield`: heater, `arch`, `aspis`, `tate`, `round`, `spara`), schoeisel (`foot`: laars, sandaal, zori, schoen), blote
@@ -670,8 +679,8 @@ Daarom:
   wapenschild (`crest`) met kroontje, tuintje met fontein; 3 uitkijktoren met een grote gouden kroon (`crown()`, anker `glow`).
   **Gildehuis** (`guild`, 2x2): uitzondering op 'niveau 1 = hout en riet' (het is een gebouw van het Gildentijdperk): al op
   niveau 1 steen, trapgevel en pannen, zoals het getekende kaartje in het bouwmenu (`art.js` `guild`), want de speler vergelijkt
-  die twee. Kaartjes in menu's en panelen zijn altijd de getekende versie (`buildingThumb`): wijkt een 3D-model sterk af van
-  zijn tekening, pas dan een van beide aan.
+  die twee. Kaartjes in menu's en panelen (`buildingThumb` in `ui.js`) tonen eerst de getekende versie en daarna het echte 3D-gebouw van het volk
+  (`nextThumb3d`: één voor één, enkel als `S3.busy()` false is).
   **Monument** (4x4): per volk een eigen wereldwonder (`WONDER` in `models3d.js`, rechtstreeks in `build()`, niet via `BIG`):
   `greekWonder` tempel met zuilengang, `egyptWonder` piramide (`pyramid()` = convex veelvlak, afgeknot + gouden top),
   `babylonWonder` ziggurat met hangende tuinen, `yamatoWonder` pagode (2/3/5 verdiepingen) met torii, `persiaWonder` koepelpaleis
