@@ -3,6 +3,7 @@
 // gebouw heeft een eigen silhouet: een voorraadhuis op palen, een ronde smidse, een rij graszodengevels als stal, een
 // omgekeerd schip als kazerne, een wal van koopmanshuizen, een staafkerk en de wereldboom als monument.
 import { K, batter, plant } from './civkit.js';
+import { mapSkin, mapClip } from './render3d.js';
 import { ram as figRam, sheep as figSheep } from './figmodels.js';
 import { tuftOf, plants as PL } from './propmodels.js';
 
@@ -42,6 +43,7 @@ function flip(s) {
     gable: (x0, y0, x1, y1, z0, h, along, m, oh) => s.gable(y0, x0, y1, x1, z0, h, along === 'x' ? 'y' : 'x', m, oh),
     hip: (x0, y0, x1, y1, z0, h, m, oh) => s.hip(y0, x0, y1, x1, z0, h, m, oh),
     hcyl: (ax, c, cz, r, a0, a1, m) => s.hcyl(ax === 'x' ? 'y' : 'x', c, cz, r, a0, a1, m),
+    skin: (parts, m, q, o = {}) => s.skin(mapSkin(parts, P, P, 1, true), m, q, { ...o, clip: mapClip(o.clip, P, P) }),
     cap: (a, b, r, m) => s.cap(P(a), P(b), r, m),
     rcone: (a, b, ra, rb, m, sc, zm) => s.rcone(P(a), P(b), ra, rb, m, sc ? [sc[1], sc[0], sc[2]] : sc, zm),
     frustum: (x, y, r0, r1, z0, z1, m, sc, top) => s.frustum(y, x, r0, r1, z0, z1, m, sc ? [sc[1], sc[0], sc[2]] : sc, top),
