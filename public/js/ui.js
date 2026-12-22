@@ -1,6 +1,7 @@
 // HTML-sjablonen voor panelen, vensters en de bovenbalk.
 import * as A from './art.js';
 import * as FIG from './figures.js';
+import * as S3 from './sprite3d.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
@@ -133,10 +134,13 @@ export function civPickerHtml() {
 let myCiv = null;
 export function setCiv(civ) { myCiv = civ; }
 
+// Kaartje van een gebouw: eerst de getekende versie, daarna het echte 3D-gebouw van het volk (zoals het in de stad staat). Dat komt
+// één voor één op de achtergrond, en enkel als de stad zelf geen beelden meer nodig heeft.
 export function buildingThumb(type, level = 1, team = '#c0392b', civ = myCiv) {
-  return lazyThumb(`${type}:${level}:${team}:${civ || ''}`, () => {
+  const lv = Math.max(1, level); const key = `${type}:${lv}:${team}:${civ || ''}:${S3.lookCiv(civ) || ''}`;
+  const url = lazyThumb(key, () => {
     const t = type === 'wall' ? 'tower' : type;
-    const spr = A.buildingSprite(t, Math.max(1, level), team, civ);
+    const spr = A.buildingSprite(t, lv, team, civ);
     const big = A.artSize(t) === 2;
     const sc = big ? 1.05 : t === 'tower' ? 1.15 : 1.85;
     const cv = document.createElement('canvas');
@@ -145,6 +149,34 @@ export function buildingThumb(type, level = 1, team = '#c0392b', civ = myCiv) {
     A.drawSprite(ctx, spr, 80, big ? 104 : 108, sc);
     return cv;
   });
+  if (S3.has(type) && !thumb3d.has(key)) { thumb3d.set(key, { type, lv, civ, n: 0 }); if (!thumb3dT) thumb3dT = setTimeout(nextThumb3d, 1200); }
+  return url;
+}
+const thumb3d = new Map(); // sleutel -> wat nog gevraagd moet worden, of null als het klaar is
+let thumb3dT = null;
+function nextThumb3d() {
+  thumb3dT = null;
+  let key = null; let q = null; for (const [k, v] of thumb3d) if (v) { key = k; q = v; break; }
+  if (!q || !S3.enabled()) return;
+  let wait = 400;
+  if ((q.asked || !S3.busy()) && thumbs.has(key)) { // (eerst moet de getekende versie er staan)
+    q.asked = true;
+    const s = S3.get(q.type, q.lv, q.civ);
+    if (s && s.d3) { thumb3d.set(key, null); try { showThumb(key, draw3d(s, q.type).toDataURL()); } catch { /* geen canvas */ } wait = 40; } else if (++q.n > 80) thumb3d.set(key, null);
+  }
+  thumb3dT = setTimeout(nextThumb3d, wait);
+}
+// het 3D-beeld passend op het kaartje: het grondvlak in het midden, de slagschaduw mag eraf vallen
+function draw3d(s, type) {
+  const n = BUILDINGS[type].size || 1; const cv = document.createElement('canvas'); cv.width = 160; cv.height = 140;
+  const below = n * 16 + 5; const k = Math.min(156 / (n * 64 + 8), 136 / (s.ay + below), 2.1); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(s.cv, 80 - s.ax * k, 70 + ((s.ay + below) * k) / 2 - below * k - s.ay * k, s.w * k, s.h * k);
+  return cv;
+}
+// een kaartje vervangen, ook waar het nu op het scherm staat
+function showThumb(key, url) {
+  const old = thumbs.get(key); thumbs.set(key, url);
+  if (old && typeof document !== 'undefined') for (const img of document.images) if (img.getAttribute('src') === old) img.setAttribute('src', url);
 }
 
 export function unitThumb(unit, team = '#3f7fd9') {

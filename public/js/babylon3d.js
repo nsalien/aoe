@@ -2,7 +2,7 @@
 // gewelfde daken, de blauwe Isjtarpoort, de ziggoerat (stadscentrum vanaf IJzer) en de Hangende Tuinen (monument).
 // Niveaus: 1 riet en leem, klein; 2 groter op een voet, een bovenkamer; 3 blauwe band met rozetten en nissen;
 // 4 een aanbouw (gewelf) opzij of vooraan, vaandels; 5 goud op de kantelen, leeuwen en vuurschalen.
-import { K, M, stepCrenels, plant } from './civkit.js';
+import { K, M, stepCrenels, plant, hull, pane, lamassu } from './civkit.js';
 
 const C = { mud: '#b9935f', mud2: '#c9a46c', foot: '#9c7a4c', dark: '#8d6c44', blue: '#2c5fae', glaze: '#2f62b4', jar: '#a85a32' };
 const mud = (c = C.mud) => M.mud(c);
@@ -106,6 +106,8 @@ function ishtar(s, cx, y, w, h, d, L, m = blueBrick()) {
 // Huis: 1 klein leemhuisje met een rieten mat; 2 groter op een voet met een bovenkamer; 3 blauwe band met rozetten,
 // nissen en een palm in een bak op het dak; 4 een gewelfde voorraadkamer opzij; 5 goud op de kantelen, leeuwen, lantaarns.
 function house(s, st, L, v = 0) {
+  if (v === 1) return mudhif(s, L);
+  if (v === 2) return courtHouse(s, L);
   const c = K.tint(C.mud, v === 1 ? -0.06 : v === 2 ? 0.05 : 0);
   const W = [0, 0.25, 0.3, 0.33, 0.31, 0.31][L]; const D = [0, 0.21, 0.26, 0.3, 0.29, 0.29][L];
   const H = [0, 0.34, 0.4, 0.48, 0.48, 0.5][L];
@@ -828,6 +830,8 @@ function academy(s, st, L, v = 0) {
 // Gildehuis (2x2): de hal van de kooplieden (karum) met boogopeningen vooraan, waren op het erf. 1 de hal met
 // kantelen en balen; 2 een voet en twee gewelfde pakhuizen rechts, een kar; 3 blauwe band met rozetten, nissen en een
 // gestreept afdak; 4 een rekenkamer vooraan rechts en vaandels; 5 een toren met gouden kantelen, leeuwen en vuurschalen.
+// Zuil van Hammurabi: zwarte steen vol wetten, bovenaan de koning voor de zonnegod
+function stele(s, x, y, h, g) { const m = { k: 'rock', c: K.rgb('#34322f') }; const w = 0.085; s.box(x - 0.13, y - 0.09, 0, x + 0.13, y + 0.09, 0.06, mud(C.mud2)); s.box(x - w, y - 0.035, 0.06, x + w, y + 0.035, h, m); s.hcyl('y', x, h, w, y - 0.035, y + 0.035, m); for (const sg of [1, -1]) { const f = sg > 0 ? '+y' : '-y'; const c = y + sg * 0.035; for (let i = 0; i < 9; i++) { const z = 0.1 + (i * (h - 0.2)) / 9; pane(s, f, c, x - w + 0.012, x + w - 0.012, z, z + (h - 0.2) / 14, { k: 'frieze', pat: 'glyph', seq: 1, z0: z, z1: z + (h - 0.2) / 14, n: 42, c: K.rgb('#34322f'), c2: K.rgb(g ? '#d9a83a' : '#8f897c'), c3: K.rgb(g ? '#d9a83a' : '#8f897c'), re: 0.6 }, 0.004); } for (const [a, r] of [[-0.036, 0.016], [0.036, 0.019]]) { s.rcone([x + a, c + sg * 0.004, h - 0.06], [x + a, c + sg * 0.004, h + 0.0], r, r * 0.7, g ? K.mat.gold() : K.mat.stone('#6a665c')); s.ell(x + a, c + sg * 0.006, h + 0.024, 0.013, 0.01, 0.015, g ? K.mat.gold() : K.mat.stone('#6a665c')); } } }
 function guild(s, st, L) {
   K.paving(s, -0.98, -0.98, 0.98, 0.98, '#d2bf96');
   const x0 = -0.9; const x1 = 0.3; const y0 = -0.9; const y1 = -0.02; const H = 0.58 + L * 0.05; const z0 = L >= 2 ? 0.06 : 0;
@@ -859,6 +863,7 @@ function guild(s, st, L) {
     for (const [x, y] of [[-0.8, 0.65], [-0.62, 0.78]]) jar(s, x, y);
     K.fig(s, 0.3, 0.75, { body: '#2c5fae', skin: 1, carry: 'gold' }, 'idle', 2);
   }
+  stele(s, 0.24, 0.24, L >= 3 ? 0.62 : 0.5, L >= 5); if (L >= 3) for (const x of [-0.53, -0.07]) lamassu(s, x, 0.13, 0.78, L >= 5 ? K.mat.stone('#e6d9bc') : mud('#d6b983'), 'y', L >= 5 ? K.mat.gold() : null);
   let fl = flag(s, x0 + 0.12, y0 + 0.12, H, 0.42);
   if (L >= 4) { // rekenkamer vooraan rechts
     const ax0 = 0.42; const ax1 = 0.9; const ay0 = 0.3; const ay1 = 0.72; const ah = 0.4;
@@ -878,7 +883,7 @@ function guild(s, st, L) {
     brazier(s, tx1 - 0.08, ty1 - 0.08, th, 0.06);
     for (const sx of [-1, 1]) lion(s, 'y', y1 + 0.007, -0.48 + sx * 0.18, H - 0.2, 1, -sx, L);
     lion(s, 'x', x1 + 0.007, -0.45, H - 0.2, 1, 1, L);
-    for (const x of [-0.48, -0.12]) brazier(s, x, 0.1, 0, 0.2);
+    for (const x of [-0.78, 0.14]) brazier(s, x, 0.12, 0, 0.2);
   }
   return { flag: fl };
 }
@@ -1075,6 +1080,42 @@ function cathedral(s, st, L) {
     A.flag = flag(s, x1, y0, H + 0.14, 0.4);
   } else A.flag = flag(s, x1 - 0.1, y0 + 0.1, H, 0.36);
   return A;
+}
+
+
+// ---------- nog twee soorten huizen ----------
+// Soort 1: het rietenhuis van de moerassen (mudhif): bogen van gebundeld riet met een gewelf van matten; 2 langer, op een eiland van riet; 3 een
+// voorgevel van blauw geglazuurde steen; 4 een tweede hal en een boot; 5 goud en vuurschalen.
+function mudhif(s, L) {
+  const g = L >= 5; const A = {}; const rd = (c = '#c9ab62') => ({ k: 'thatch', c: K.rgb(c) }); const bun = (c = '#a88a48') => ({ k: 'bark', c: K.rgb(c) }); if (L >= 2) { s.box(-0.47, -0.47, 0, 0.47, 0.47, 0.012, { k: 'water' }); s.box(-0.44, -0.45, 0, L >= 4 ? 0.45 : 0.3, 0.34, 0.03, { k: 'wicker', c: K.rgb('#b89a5c') }); } else yard(s, -0.45, -0.45, 0.45, 0.45);
+  const zb = L >= 2 ? 0.03 : 0; const hall = (cx, r, y0, y1, h, n, face) => { // gewelf langs y
+    const N = 9; const P = (i, q = r, hh = h) => { const a = (i / N) * Math.PI; return [cx + Math.cos(a) * q * (0.9 + 0.1 * Math.abs(Math.cos(a))), zb + Math.pow(Math.sin(a), 0.75) * hh]; }; for (let i = 0; i < N; i++) { const a = P(i); const b = P(i + 1); hull(s, [[a[0], y0, a[1]], [b[0], y0, b[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [cx, y0, zb], [cx, y1, zb]], rd(i % 2 ? '#c9ab62' : '#bfa058')); }
+    for (let k = 0; k <= n; k++) { const y = y0 + ((y1 - y0) * k) / n; for (let i = 0; i < N; i++) { const a = P(i, r + 0.008, h + 0.008); const b = P(i + 1, r + 0.008, h + 0.008); s.cap([a[0], y, a[1]], [b[0], y, b[1]], 0.018, bun()); } } for (const t of [0.35, 0.65]) { const a = P(t * N * 0.5); void a; }
+    if (face) for (const [f, c] of [['+y', y1], ['-y', y0]]) { pane(s, f, c, cx - r * 0.72, cx + r * 0.72, zb, zb + h * 0.62, { k: 'wicker', c: K.rgb('#b08e4e') }, 0.012); for (const d of [-0.45, 0.45]) pane(s, f, c, cx + d * r - 0.03, cx + d * r + 0.03, zb + h * 0.25, zb + h * 0.5, { k: 'win', lat: 2, frame: K.rgb('#8a6a34') }, 0.018); pane(s, f, c, cx - 0.05, cx + 0.05, zb, zb + h * 0.55, f === '+y' ? plain('#2a1c12') : { k: 'win', lat: 2, frame: K.rgb('#8a6a34') }, 0.02); } };
+  if (L === 1) { hall(-0.04, 0.24, -0.34, 0.16, 0.36, 3, true); for (const x of [-0.27, 0.19]) { s.cyl(x, 0.19, 0.03, 0, 0.4, bun()); s.cone(x, 0.19, 0.045, 0.4, 0.5, rd('#b59a52')); } jar(s, 0.34, 0.24); jar(s, 0.4, 0.16, 0, 0.8); s.box(-0.42, 0.28, 0, -0.24, 0.42, 0.03, rd()); A.smoke = [-0.04, -0.1, 0.4]; return A; }
+  const cx = L >= 4 ? -0.18 : -0.08; const r = L >= 4 ? 0.22 : 0.25; const y1 = 0.2; hall(cx, r, -0.4, y1, 0.44, L >= 3 ? 5 : 4, L < 3); A.smoke = [cx, -0.2, 0.5];
+  if (L < 3) { for (const x of [cx - r - 0.02, cx + r + 0.02]) { s.cyl(x, y1 + 0.03, 0.034, 0, 0.52, bun()); s.cone(x, y1 + 0.03, 0.05, 0.52, 0.64, rd('#b59a52')); } }
+  else { // gevel van geglazuurde steen met een boogpoort, tussen twee rietbundels
+    const w = r + 0.03; for (const [y, f, c] of [[y1, '+y', y1 + 0.07], [-0.47, '-y', -0.47]]) { s.box(cx - w, y, zb, cx + w, y + 0.07, 0.48, f === '+y' ? blueBrick() : mud(C.mud2)); if (f === '+y') { pane(s, f, c, cx - w, cx + w, 0.4, 0.46, { k: 'frieze', pat: 'rose', z0: 0.4, z1: 0.46, n: 14, c: K.rgb('#2c5fae'), c2: K.rgb('#efe0b0'), c3: K.rgb('#e2b23a'), re: 0.6, gl: 1 }, 0.007); pane(s, f, c, cx - 0.085, cx + 0.085, zb, 0.34, { k: 'door', sh: 2, c: K.rgb('#4a2e1a'), wc: K.rgb('#2d5fb0'), wg: true, frame: K.rgb(g ? '#e2b23a' : '#c9a46c') }, 0.014); lion(s, 'y', c, cx - w * 0.72, 0.14, 1, 1, L, 0.8); lion(s, 'y', c, cx + w * 0.72, 0.14, 1, -1, L, 0.8); } else pane(s, f, c, cx - 0.06, cx + 0.06, 0.14, 0.26, { k: 'win', lat: 2, frame: K.rgb('#8a6a34') }, 0.012); stepCrenels(s, cx - w, y, cx + w, y + 0.07, 0.48, g ? K.mat.gold() : f === '+y' ? plain('#e8c25a') : mud(C.mud2), 0.055, 0.055, 0.035); } }
+  if (L >= 4) { const c2 = 0.25; hall(c2, 0.15, -0.36, 0.08, 0.28, 3, true); for (const x of [c2 - 0.16, c2 + 0.16]) { s.cyl(x, 0.1, 0.022, 0, 0.32, bun()); s.cone(x, 0.1, 0.034, 0.32, 0.4, rd('#b59a52')); } }
+  // rieten boot (mashoof) en rietkragen in het water
+  { const bx = L >= 4 ? 0.3 : 0.38; const by = L >= 4 ? 0.3 : 0.1; const al = L >= 4; const Q = (a, b, z) => (al ? [bx + a, by + b, z] : [bx + b, by + a, z]); hull(s, [Q(-0.12, -0.03, 0.0), Q(0.12, -0.03, 0.0), Q(-0.12, 0.03, 0.0), Q(0.12, 0.03, 0.0), Q(-0.12, -0.045, 0.045), Q(0.12, -0.045, 0.045), Q(-0.12, 0.045, 0.045), Q(0.12, 0.045, 0.045)], bun('#7a5a34')); for (const e of [-1, 1]) s.rcone(Q(e * 0.11, 0, 0.025), Q(e * 0.2, 0, 0.11), 0.032, 0.008, bun('#7a5a34')); } for (const [x, y] of [[-0.4, 0.42], [-0.34, 0.44], [0.42, -0.4], [0.05, 0.43], [0.43, 0.42]]) for (let i = 0; i < 5; i++) s.cap([x + (i % 3) * 0.013, y + (i % 2) * 0.012, 0], [x + (i % 3) * 0.022 - 0.01, y + (i % 2) * 0.012, 0.13 + (i % 3) * 0.03], 0.005, plain(i % 2 ? '#8a9a4a' : '#a8a858')); jar(s, cx + 0.16, 0.31, 0.03, 0.9); if (L >= 3) palm(s, -0.4, -0.38 + (L >= 4 ? 0 : 0), 0.03, 0.5); if (g) { for (const x of [cx - 0.16, cx + 0.12]) A.glow = brazier(s, x, 0.31, 0.03, 0.14); } return A;
+}
+// Soort 2: van een leemhuisje met een slaapdak tot een patiohuis: kamers rond een binnenplaats, houten galerij, zonneschermen; 4 een verdieping;
+// 5 een blauwe poort met goud.
+function courtHouse(s, L) {
+  const g = L >= 5; const A = {}; yard(s, -0.47, -0.47, 0.47, 0.47); const c1 = '#c4a06a'; const lat = { k: 'win', lat: 2, frame: K.rgb('#7a5230') };
+  if (L === 1) { block(s, -0.36, -0.34, 0.06, 0.06, 0, 0.32, c1); block(s, 0.06, -0.34, 0.34, -0.04, 0, 0.24, C.mud); for (const y of [-0.26, -0.12, 0.0]) s.hcyl('x', y, 0.28, 0.012, -0.39, 0.09, K.mat.wood('#6b4523')); for (const [x, y] of [[-0.32, -0.3], [0.02, -0.3], [-0.32, 0.02], [0.02, 0.02]]) s.cyl(x, y, 0.01, 0.32, 0.5, K.mat.wood('#6b4523')); s.box(-0.35, -0.33, 0.5, 0.05, 0.05, 0.515, K.mat.hay()); s.box(-0.28, -0.26, 0.32, -0.1, -0.02, 0.35, K.mat.cloth('#a8402c', '#e6d3a3', true)); pane(s, '+y', 0.06, -0.2, -0.1, 0, 0.19, K.mat.door('#3a2616')); pane(s, '+x', 0.34, -0.22, -0.15, 0.1, 0.16, lat); pane(s, '+y', -0.04, 0.16, 0.24, 0.08, 0.15, lat); pane(s, '-x', -0.36, -0.18, -0.1, 0.12, 0.2, lat); pane(s, '-y', -0.34, -0.2, -0.12, 0.12, 0.2, lat); s.ell(0.3, 0.24, 0, 0.09, 0.09, 0.12, mud('#a87a4e'), 0); jar(s, -0.34, 0.22); jar(s, -0.26, 0.28, 0, 0.8); A.smoke = [0.3, 0.24, 0.14]; return A; }
+  const E = 0.43; const d = 0.24; const h = 0.3; const hb = L >= 4 ? 0.56 : h; const lowf = L >= 3; const z0 = 0.04; block(s, -E - 0.02, -E - 0.02, E + 0.02, E + 0.02, 0, z0, C.foot);
+  block(s, -E, -E, E, -E + d, z0, hb, c1); block(s, -E, -E, -E + d, E, z0, hb, c1); crenels(s, -E, -E, E, -E + d, hb, L === 5 ? 5 : 2, C.mud2, 0.055); crenels(s, -E, -E + d, -E + d, E, hb, L === 5 ? 5 : 2, C.mud2, 0.055);
+  const hw = 0.19; s.box(-E + d, E - (lowf ? 0.12 : 0.04), z0, E, E, hw, mud(C.mud)); s.box(E - (lowf ? 0.12 : 0.04), -E + d, z0, E, E, hw, mud(C.mud)); if (lowf) stepCrenels(s, -E + d + 0.02, E - 0.12, E, E, hw, mud(C.mud2), 0.045, 0.04, 0.05);
+  for (const [f, c] of [['+x', E], ['-y', -E], ['-x', -E], ['+y', E]]) for (const a of [-0.32, -0.1, 0.12, 0.33]) { const tall = f === '-y' || f === '-x' || (f === '+x' && a < -0.2) || (f === '+y' && a < -0.2); if (!tall) { if (lowf && f === '+x') pane(s, f, c, a - 0.02, a + 0.02, 0.09, 0.14, lat); continue; } pane(s, f, c, a - 0.03, a + 0.03, 0.13, 0.21, lat); if (hb > 0.4) pane(s, f, c, a - 0.03, a + 0.03, 0.38, 0.46, lat); }
+  // galerijen aan de binnenplaats, deuren en een trap
+  const a0 = -E + d; for (const a of [-0.06, 0.14, 0.33]) pane(s, '+y', a0, a - 0.04, a + 0.04, z0, 0.2, K.mat.door('#3a2616')); for (const a of [0.0, 0.2]) pane(s, '+x', a0, a - 0.04, a + 0.04, z0, 0.2, K.mat.door('#3a2616')); if (hb > 0.4) { s.box(a0, a0, h - 0.02, E - 0.02, a0 + 0.1, h, K.mat.wood('#8a6238')); s.box(a0, a0, h - 0.02, a0 + 0.1, E - 0.02, h, K.mat.wood('#8a6238')); for (const x of [0.1, 0.38]) s.cyl(x, a0 + 0.09, 0.011, z0, 0.5, K.mat.wood('#6b4523')); for (const y of [0.1, 0.38]) s.cyl(a0 + 0.09, y, 0.011, z0, 0.5, K.mat.wood('#6b4523')); s.cyl(a0 + 0.09, a0 + 0.09, 0.011, z0, 0.5, K.mat.wood('#6b4523')); s.box(a0 + 0.09, a0 + 0.085, h + 0.06, E - 0.02, a0 + 0.095, h + 0.072, K.mat.wood('#6b4523')); s.box(a0 + 0.085, a0 + 0.09, h + 0.06, a0 + 0.095, E - 0.02, h + 0.072, K.mat.wood('#6b4523')); s.box(a0, a0, 0.5, E - 0.02, a0 + 0.12, 0.515, K.mat.cloth('#e6d3a3', C.blue, true)); s.box(a0, a0, 0.501, a0 + 0.12, E - 0.02, 0.516, K.mat.cloth('#e6d3a3', C.blue)); for (const a of [0.0, 0.22]) { pane(s, '+y', a0, a - 0.035, a + 0.035, h, h + 0.15, K.mat.door('#3a2616')); pane(s, '+x', a0, a - 0.035, a + 0.035, h, h + 0.15, K.mat.door('#3a2616')); } } else awning(s, a0 + 0.02, a0 + 0.02, 0.3, a0 + 0.14, 0.24, L);
+  if (L >= 3) { palm(s, 0.18, 0.18, z0, 0.62); s.box(0.1, 0.1, z0, 0.26, 0.26, z0 + 0.03, mud(C.dark)); band(s, -E, -E, E, -E + d, hb - 0.065, 0.03); band(s, -E, -E + d, -E + d, E, hb - 0.065, 0.03); } else { s.cyl(0.14, 0.16, 0.05, z0, z0 + 0.06, mud(C.dark)); s.cyl(0.14, 0.16, 0.036, z0 + 0.05, z0 + 0.063, { k: 'water' }); }
+  // poort vooraan
+  { const x = 0.06; const ph = lowf ? 0.32 : 0.25; const m = g ? blueBrick() : mud(C.mud2); s.box(x - 0.11, E - 0.1, 0, x + 0.11, E + 0.035, ph, m); stepCrenels(s, x - 0.11, E - 0.1, x + 0.11, E + 0.035, ph, g ? K.mat.gold() : mud(C.mud2), 0.045, 0.045, 0.03); for (const [f, c] of [['+y', E + 0.035], ['-y', E - 0.1]]) pane(s, f, c, x - 0.06, x + 0.06, 0, ph - 0.07, { k: 'door', sh: 2, c: K.rgb('#4a2e1a'), wc: K.rgb(g ? '#2d5fb0' : C.mud2), frame: K.rgb(L >= 3 ? (g ? '#e2b23a' : C.blue) : '#8d6c44') }, 0.012); if (g) { for (const d of [-0.085, 0.085]) s.ell(x + d, E + 0.041, 0.2, 0.013, 0.005, 0.013, K.mat.gold()); A.glow = brazier(s, x + 0.17, E + 0.01, 0, 0.14); brazier(s, x - 0.17, E + 0.01, 0, 0.14); } }
+  jar(s, 0.34, 0.24, z0); jar(s, 0.28, 0.3, z0, 0.8); A.smoke = [-0.3, -0.3, hb + 0.04]; return A;
 }
 
 export const BABYLON = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc, harbor, mill, academy, guild, lodge, court, cathedral };

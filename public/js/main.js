@@ -190,6 +190,7 @@ async function boot() {
     if (e.maintenance) setTimeout(() => location.reload(), 20000);
     return;
   }
+  if (app.info.world && app.info.world.rules) S3.setCivLook(app.info.world.rules.civLook); // ook voor de volkskeuze bij het aanmelden
   if (!app.info.world) {
     showAuth('Er is nog geen wereld aangemaakt. De spelleider moet eerst <a href="/admin.html">/admin.html</a> openen.');
     return;
