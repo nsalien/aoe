@@ -13,8 +13,35 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 78,
+    at: '2026-12-22T21:31:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Rammen zijn voor muren, en torens zijn niet meer bang',
+    intro: 'In een <b>automatische</b> slag vochten stormrammen mee als soldaten, en waren zelfs torens bang voor olifanten. Dat klopt nu, net als in een slag die je zelf bestuurt.',
+    body: [
+      {
+        h: 'Stormrammen', icon: 'castle',
+        ul: [
+          'Een stormram heeft <b>enkel effect op muren, poorten en torens</b>. Hij vecht niet tegen soldaten en verdedigt je stad ook niet.',
+          'Stuur dus altijd een <b>leger</b> mee. Rammen zonder soldaten verliezen altijd: het verzendvenster waarschuwt je.',
+          'Tegen muren verandert er niets: elke ram heft nog altijd één muurniveau op.',
+          '<b>Katapulten</b> vechten wel gewoon mee tegen soldaten.',
+        ],
+      },
+      {
+        h: 'Olifanten', icon: 'shield',
+        ul: [
+          'Enkel <b>soldaten en ruiters</b> zijn bang voor olifanten en vechten dan tot 30% zwakker. Torens, muren en dorpelingen niet meer.',
+          'Nieuw: ook olifanten die <b>verdedigen</b>, maken je aanvallers bang. Hoe groter hun deel in de verdediging, hoe meer.',
+          '<b>Priesters</b> nemen die angst weg, aan beide kanten.',
+        ],
+      },
+    ],
+  },
+  {
     id: 77,
-    at: '2026-12-22T22:00:00+01:00',
+    at: '2026-12-22T21:09:00+01:00',
     tag: 'Gevechten',
     icon: 'swords',
     title: 'Speerdragers vallen ruiters veel harder aan',
