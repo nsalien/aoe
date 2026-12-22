@@ -507,6 +507,11 @@ Daarom:
   `nature.js`/`propmodels.js`), grond (`GROUND_PAL` in `town.js`) en straatversiering (`CIV_DRESS` in `towndress.js`). Staat **enkel aan
   in een seizoen met `seasonRules(world).civLook`** (v >= 3 = elke wereld die na 18/12 via /admin.html gemaakt wordt). `main.js` zet
   `S3.setCivLook()`; alles gaat via `S3.lookCiv(civ)` (null = gewoon uitzicht) en `build(..., own)`. Uit = dezelfde beelden als vroeger.
+  **Vikingen** (`vikings3d.js`, 22/12): staan altijd aan (`lookCiv('vikings')`, ook zonder `civLook`). Eén bestand met alle gebouwen, `farm`,
+  `vikingWall` en `vikingGate`. Bouwstenen: `hall` (langhuis), `curved` (dak met een gebogen nok) + `ridge`/`barge`/`ridgeDragons`, `roofM(soort)`
+  (turf, thatch, shake, tar, red, honey, blue, royal, holy, gold; goud enkel voor stadscentrum, toren en monument op niveau 5), `wall`, `win`,
+  `portal`, `shield`, `runestone`, `longship`, `flame`. Materialen in `render3d.js`: `turf`, `shake`, `carve` (vlechtsnijwerk), `rune`, `shield`
+  met `pie` (nooit een draaikolk: lijkt op een hakenkruis) en de vlag `rd` (stenen en spanen lopen rond een ronde toren of kegel).
   **Figuren per volk** (`figmodels.js`): figuuroptie `civ` (in `FIG_KEYS`) kiest uit `CIV_P` kledij en uitrusting: hoofddeksel voor
   dorpelingen (`head`), schutters (`arch`) en soldaten (`helm`: neushelm, khat, Korinthische helm, jingasa/kabuto, kegelhelm, tiara),
   schildvorm (`shield`: heater, `arch`, `aspis`, `tate`, `round`, `spara`), schoeisel (`foot`: laars, sandaal, zori, schoen), blote
@@ -612,7 +617,7 @@ Daarom:
   (vorm, maat, rand, embleem) licht schuin vlak boven de helm (`oell`), zonder kam of pluim; zwaardvechters steken dan in plaats
   van te zwaaien, hoplieten steken laag. In 2D (`figures.js`) dezelfde houding: `overheadShield` tekent de gewone schildtekening
   gedraaid en platgedrukt, `raisedArm` de arm. `sprite3d.js` laat ze renderen in Web Workers (`render-worker.js`, die ze ook
-  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 22) en geeft `null` tot ze klaar zijn: dan tekent het spel de
+  afwerkt en bewaart, zie "Snelheid" hieronder), in Cache Storage (verhoog `VERSION` als modellen of de renderer veranderen; nu 25) en geeft `null` tot ze klaar zijn: dan tekent het spel de
   oude versie uit `art.js`/`figures.js`. Ramen ('s nachts): `s.win` met het materiaal 'win' is ook een lichtpunt met zijn vorm
   (`[x, y, z, as, halve breedte, halve hoogte]`); `render` geeft per raam `[x, y, ux, vh, zicht]`, waarbij zicht = welk deel de kijker
   echt ziet (stralen naar 5 punten op het raam). `sprite3d.js` laat onzichtbare ramen weg; `FX.drawWindowLights` tekent warm licht
