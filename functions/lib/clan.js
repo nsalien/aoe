@@ -6,10 +6,14 @@ import { GameError } from './http.js';
 import { travelMs, fmtLeft, addReport } from './game.js';
 import { slowestSpeed } from '../../public/shared/battle.js';
 import { relicBlock, relicsToClan, hillPlayerGone } from './hill.js';
-import { CLAN, CLAN_COLORS, MAX_TEAMS, TEAM_NAMES } from '../../public/shared/rules.js';
+import { CLAN, CLAN_COLORS, MAX_TEAMS, TEAM_NAMES, seasonRules } from '../../public/shared/rules.js';
 
 // hooguit zoveel leden per clan
 export const clanMax = (world) => Math.max((world && world.team_size) || 2, CLAN.maxMembers);
+
+// twee vaste clans (seizoen 4): niemand verlaat zijn clan, stapt over of wordt buitengezet
+export const FIXED_CLANS = 'De clans liggen vast dit seizoen: je blijft bij de clan waarin je begon.';
+function noSwitch(world) { if (seasonRules(world).clans) throw new GameError(FIXED_CLANS); }
 
 // eerste vrije plaats (0..MAX_TEAMS-1) voor een automatisch team; zelf gestichte clans tellen niet mee
 export function freeSlot(teams) {
@@ -62,6 +66,7 @@ const qs = (n) => Array(n).fill('?').join(', ');
 export async function switchClan(db, world, p, toTeam, now, opts = {}) {
   if (!p) throw new GameError('Speler niet gevonden.', 404);
   if (p.bot) throw new GameError('Computerspelers wisselen niet van clan.');
+  noSwitch(world);
   const from = p.team_id;
   const teams = (await db.prepare(
     'SELECT t.id, t.slot, t.name, t.color, t.founder, COUNT(p.id) AS c, COALESCE(SUM(p.bot), 0) AS b FROM teams t LEFT JOIN players p ON p.team_id = t.id GROUP BY t.id',
@@ -196,6 +201,7 @@ async function upsertInvite(db, teamId, playerId, kind, by, now) {
 
 // Een clanlid nodigt een speler uit. Vroeg die speler zelf al om toe te treden, dan komt hij meteen bij de clan.
 export async function inviteToClan(db, world, me, targetId, now) {
+  noSwitch(world);
   const t = await loadPlayer(db, targetId);
   if (!t) throw new GameError('Speler niet gevonden.', 404);
   if (t.bot) throw new GameError('Computerspelers wisselen niet van clan.');
@@ -215,6 +221,7 @@ export async function inviteToClan(db, world, me, targetId, now) {
 
 // Een speler vraagt om bij een clan te komen. Was hij al uitgenodigd, dan komt hij er meteen bij.
 export async function requestClan(db, world, me, teamId, now) {
+  noSwitch(world);
   const team = await loadTeam(db, teamId);
   if (!team) throw new GameError('Die clan bestaat niet (meer).', 404);
   if (team.id === me.team_id) throw new GameError('Je zit al in die clan.');
@@ -261,6 +268,7 @@ export async function answerInvite(db, world, me, id, accept, now) {
 
 // Een clanlid dat een ander clanlid aanviel (verraad, de laatste CLAN.traitorMs), kan de clan buitenzetten.
 export async function kickTraitor(db, world, me, targetId, now) {
+  noSwitch(world);
   const t = await loadPlayer(db, targetId);
   if (!t || t.team_id !== me.team_id || t.id === me.id) throw new GameError('Die speler zit niet in je clan.');
   if (!t.traitor_at || now - t.traitor_at > CLAN.traitorMs) throw new GameError(`Je kan enkel een verrader buitenzetten: een clanlid dat de laatste ${CLAN.traitorMs / 86400000} dagen een ander clanlid aanviel.`);
@@ -286,7 +294,8 @@ export async function clanInfo(db, world, player, now) {
   const out = (r) => ({ id: r.id, kind: r.kind, team: team(r.team_id), player: { id: r.player_id, name: names.get(r.player_id) || '?' }, by: names.get(r.by_player) || null, at: r.created_at, until: r.created_at + CLAN.inviteMs });
   const mine = byTeam.get(player.team_id);
   return {
-    max: clanMax(world),
+    max: seasonRules(world).clans ? world.team_size : clanMax(world),
+    fixed: !!seasonRules(world).clans, // vaste clans: niet wisselen
     alone: !mine || mine.members.length <= 1,
     switchAt: (player.clan_at || 0) + CLAN.switchMs,
     clans,

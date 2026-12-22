@@ -1265,7 +1265,7 @@ function renderBuildToggle() {
   const tab = bbTabNow();
   const live = app.live;
   const soldiers = live ? UI.armySummary(live, app.data).reduce((a, r) => a + r.total, 0) : 0;
-  const ready = live ? UI.adviceReady(live) : 0;
+  const ready = live ? UI.adviceReady(live, UI.rulesOf(app)) : 0;
   // [id, tabblad, icoon, naam, korte naam (smalle gsm), getal, uitleg]
   const tabs = [
     ['bbToggle', 'build', 'hammer', 'Bouwen', 'Bouwen', '', 'Bouwmenu'],

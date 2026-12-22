@@ -12,7 +12,7 @@
 // Spaart hij (voor een tijdperk of het monument), dan geeft hij enkel uit wat hij daarboven heeft, met één bouwer vrij.
 // Gebouwen komen op een vast patroon: straten door het midden (naar de poorten) en ring 1 vrij voor de muur.
 import {
-  RES, BUILDINGS, UNITS, AGE_UP, CIVS, WALL_TILE, GATE, TOWN_GRID, MAX_AGE, TECHS, LAND, levelAge, levelCost, costValue, landCost,
+  RES, BUILDINGS, UNITS, AGE_UP, CIVS, WALL_TILE, GATE, TOWN_GRID, MAX_AGE, TECHS, LAND, levelAge, levelCost, costValue, landCost, buildingOn,
 } from '../../public/shared/rules.js';
 import {
   GameError, age, slots, popCap, capacity, homePop, totalVillagers, homeVillagers, bLevel, findType, canAfford,
@@ -388,6 +388,7 @@ function monumentSpot(s, out) {
 //        style, cap (doelscore), rest (boven het doel: enkel leger), nobles (edelmannen trainen) }
 // Geeft de lijst met wat hij deed terug.
 export function botEconomy(s, speed = 1, opt = {}) {
+  const towers = buildingOn(opt.rules, 'tower'); // seizoen zonder wachttorens: er ook geen bouwen
   const out = [];
   const L = botLevel(opt.lvl);
   const a = age(s);
@@ -457,7 +458,7 @@ export function botEconomy(s, speed = 1, opt = {}) {
     for (const ty of ['range', 'stable', 'smithy', 'market']) if (!findType(s, ty).length) grow(s, s.t, speed, out, ty, 1);
     if (!bLevel(s, 'wall') && !busy(s, 2)) attempt(out, 'stadsmuur', () => doUpgrade(s, 2, s.t, speed));
     buildWall(s, out);
-    if (findType(s, 'tower').length < 2) grow(s, s.t, speed, out, 'tower', 1, true);
+    if (towers && findType(s, 'tower').length < 2) grow(s, s.t, speed, out, 'tower', 1, true);
   }
   if (a >= 3 && !findType(s, 'workshop').length) grow(s, s.t, speed, out, 'workshop', 1);
   if (a >= 3 && !findType(s, 'academy').length) grow(s, s.t, speed, out, 'academy', 1);
@@ -479,7 +480,7 @@ export function botEconomy(s, speed = 1, opt = {}) {
   // wat hij boven zijn doel heeft, en met één bouwer vrij voor het doel.
   const more = () => {
     if (a >= 2 && !findType(s, 'mill').length) grow(s, s.t, speed, out, 'mill', 1);
-    if (a >= 3 && findType(s, 'tower').length < 4) grow(s, s.t, speed, out, 'tower', 1, true);
+    if (a >= 3 && towers && findType(s, 'tower').length < 4) grow(s, s.t, speed, out, 'tower', 1, true);
     if (a >= 4 && !findType(s, 'guild').length) grow(s, s.t, speed, out, 'guild', 1);
     if (a >= 5) { // sterke bots eerst het Adelshof (edelmannen), daarna de kathedraal
       if (opt.nobles && !findType(s, 'court').length) grow(s, s.t, speed, out, 'court', 1);
@@ -488,9 +489,9 @@ export function botEconomy(s, speed = 1, opt = {}) {
     // onderzoek in de Academie
     if (bLevel(s, 'academy') && !s.research) {
       for (const id of TECH_ORDER) {
-        if (checkResearch(s, id)) continue;
+        if (checkResearch(s, id, opt.rules)) continue;
         // niet zijn hele voorraad: er moet genoeg overblijven
-        if (RES.every((r) => s.res[r] - (TECHS[id].cost[r] || 0) >= 300)) attempt(out, `onderzoek ${id}`, () => doResearch(s, id, s.t, speed));
+        if (RES.every((r) => s.res[r] - (TECHS[id].cost[r] || 0) >= 300)) attempt(out, `onderzoek ${id}`, () => doResearch(s, id, s.t, speed, opt.rules));
         break;
       }
     }

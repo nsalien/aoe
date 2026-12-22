@@ -6,7 +6,7 @@ import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { markSeen, parseStats, oddClient, noteOdd } from './stats.js';
 import { HUMAN, guardOf, turnstileSite, verifyTurnstile, humanOk, humanAsk, noteHumanMiss } from './human.js';
-import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot } from './clan.js';
+import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot, FIXED_CLANS } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
   hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
@@ -29,10 +29,10 @@ import {
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
-import { generateTerrain, generateCamps, teamRegion, findSpot } from '../../public/shared/worldgen.js';
+import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
-  seasonRules, SEASON_V, LOYALTY,
+  seasonRules, SEASON_V, LOYALTY, buildingOn, techOn,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -113,7 +113,7 @@ export async function handle(context) {
       if (phase === 'lobby') throw new GameError('Het spel is nog niet begonnen.');
       // een clan heeft 4 relikwieën: het spel is gedaan
       if (ctx.world.ended_at) {
-        throw new GameError(ctx.world.winner_name ? `Het spel is gedaan: ${ctx.world.winner_name} won met ${HILL.relics} relikwieën.`
+        throw new GameError(ctx.world.winner_name ? `Het spel is gedaan: ${ctx.world.winner_name} won met ${HILL.relics} ${seasonRules(ctx.world).relicScoreMs ? 'relikwiepunten' : 'relikwieën'}.`
           : 'Het seizoen is afgesloten (zonder winnaar): je kan nog rondkijken en chatten, maar niets meer doen.');
       }
     }
@@ -156,18 +156,33 @@ route('GET', '/info', { noWorld: true, process: false }, async ({ world, now, db
   return json({ world: worldInfo(world, now), players: count.c, now });
 });
 
-route('POST', '/register', { process: false }, async ({ request, env, db, world, now }) => {
-  const body = await readJson(request);
-  if (world.join_code && !safeEqual(String(body.joinCode || '').trim(), world.join_code)) {
-    throw new GameError('Verkeerde deelnamecode.');
+// Twee vaste clans (seizoen 4, seasonRules(world).clans): wie inschrijft, komt in de kleinste clan (even groot: willekeurig) en
+// krijgt een vrije plaats op de cirkel, in de helft van zijn clan (clanSeats). Zitten beide clans vol, dan is de wereld vol.
+async function fixedClanSpot(db, world, terrain) {
+  const load = async () => (await db.prepare('SELECT t.id, t.slot, COUNT(p.id) AS c FROM teams t LEFT JOIN players p ON p.team_id = t.id WHERE t.slot IN (0, 1) GROUP BY t.id ORDER BY t.slot').all()).results;
+  let teams = await load();
+  for (const slot of [0, 1]) {
+    if (teams.some((t) => t.slot === slot)) continue;
+    await db.prepare('INSERT INTO teams (slot, name, color) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM teams WHERE slot = ?)').bind(slot, TEAM_NAMES[slot], TEAM_COLORS[slot], slot).run();
   }
-  const name = validateName(body.name);
-  const pw = validatePassword(body.password);
-  // geen stuurtekens of < > (het spel toont namen al veilig, maar zo kan er zeker geen HTML in een stadsnaam)
-  let townName = typeof body.townName === 'string' ? body.townName.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
-  if (townName.length < 2) townName = `Burcht van ${name}`;
-  if (await db.prepare('SELECT id FROM players WHERE name = ?').bind(name).first()) throw new GameError('Die naam is al bezet.');
+  if (teams.length < 2) teams = await load();
+  const least = Math.min(...teams.map((t) => t.c));
+  if (least >= world.team_size) throw new GameError(`De wereld is vol: beide clans hebben al ${world.team_size} spelers.`);
+  const cand = teams.filter((t) => t.c === least);
+  const team = cand[Math.floor(Math.random() * cand.length)];
+  const towns = (await db.prepare('SELECT x, y FROM towns').all()).results;
+  const taken = [...towns, ...(await db.prepare('SELECT x, y FROM camps').all()).results];
+  const seats = clanSeats(world.seed, world.size, team.slot, world.team_size);
+  const free = (q) => towns.reduce((m, t) => Math.min(m, Math.hypot(t.x - q.x, t.y - q.y)), Infinity);
+  const seat = seats.find((q) => free(q) >= CLAN_SEAT) || [...seats].sort((a, b) => free(b) - free(a))[0];
+  const spot = findSpot(terrain, seat.x, seat.y, taken, 3.5);
+  if (!spot) throw new GameError('De wereld is vol.');
+  return { team, spot };
+}
+const CLAN_SEAT = 5; // een plaats op de cirkel is bezet als er zo dichtbij (tegels) al een stad ligt
 
+// zonder vaste clans: automatisch koppelen, clanleden naast elkaar
+async function autoClanSpot(db, world, terrain) {
   // automatisch koppelen: vul eerst een team dat al spelers heeft, maak anders een nieuw team
   const all = (await db.prepare(
     'SELECT t.id, t.slot, t.founder, COUNT(p.id) AS c, COALESCE(SUM(p.bot), 0) AS b FROM teams t LEFT JOIN players p ON p.team_id = t.id GROUP BY t.id ORDER BY t.slot',
@@ -192,7 +207,6 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
   }
 
   // plaats de stad in het gebied van het team (heeft het al leden, dan bij hen: na wissels liggen die niet altijd daar)
-  const terrain = generateTerrain(world.seed, world.size);
   const mid = team.c ? await db.prepare('SELECT AVG(t.x) AS x, AVG(t.y) AS y FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?').bind(team.id).first() : null;
   const region = mid && mid.x != null ? { x: mid.x, y: mid.y } : teamRegion(world.seed, world.size, team.slot);
   const taken = [
@@ -203,6 +217,23 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
   const spot = findSpot(terrain, region.x + Math.cos(ang) * 3.5, region.y + Math.sin(ang) * 3.5, taken, 4)
     || findSpot(terrain, world.size / 2, world.size / 2, taken, 3);
   if (!spot) throw new GameError('De wereld is vol.');
+  return { team, spot };
+}
+
+route('POST', '/register', { process: false }, async ({ request, env, db, world, now }) => {
+  const body = await readJson(request);
+  if (world.join_code && !safeEqual(String(body.joinCode || '').trim(), world.join_code)) {
+    throw new GameError('Verkeerde deelnamecode.');
+  }
+  const name = validateName(body.name);
+  const pw = validatePassword(body.password);
+  // geen stuurtekens of < > (het spel toont namen al veilig, maar zo kan er zeker geen HTML in een stadsnaam)
+  let townName = typeof body.townName === 'string' ? body.townName.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+  if (townName.length < 2) townName = `Burcht van ${name}`;
+  if (await db.prepare('SELECT id FROM players WHERE name = ?').bind(name).first()) throw new GameError('Die naam is al bezet.');
+
+  const terrain = generateTerrain(world.seed, world.size);
+  const { team, spot } = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain) : await autoClanSpot(db, world, terrain);
 
   const salt = newSalt();
   const hash = await hashPassword(pw, salt);
@@ -317,6 +348,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const relics = (await playerRelics(db, player.id)).map((r) => ({
     id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id,
     freeAt: r.status === 'stored' && r.stored_at ? r.stored_at + seasonRules(world).relicStayMs : null, // vanaf dan mag ze weer verplaatst worden
+    scoreAt: seasonRules(world).relicScoreMs && r.status === 'stored' && r.stored_at ? r.stored_at + seasonRules(world).relicScoreMs : null, // seizoen 4: dan wordt ze een vast punt
   }));
   // de heuvelstad in het kort (balk bovenaan): wie houdt ze, hoe lang nog; of wanneer de volgende verschijnt
   const hs = await db.prepare(
@@ -485,8 +517,11 @@ async function townAction(ctx, fn) {
   return json({ ok: true, state: town.state });
 }
 
+const NO_TOWERS = 'Dit seizoen zijn er geen wachttorens.';
+
 route('POST', '/build', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
+  if (!buildingOn(seasonRules(ctx.world), String(body.type))) throw new GameError(NO_TOWERS);
   return townAction(ctx, (s) => doBuild(s, String(body.type), int(body.x, -1), int(body.y, -1), ctx.now, ctx.world.speed, body.r === undefined ? 0 : int(body.r, -1)));
 });
 
@@ -569,7 +604,8 @@ route('POST', '/dismiss', { auth: true, active: true }, async (ctx) => {
 
 route('POST', '/research', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  return townAction(ctx, (s) => doResearch(s, String(body.id), ctx.now, ctx.world.speed));
+  if (!techOn(seasonRules(ctx.world), String(body.id))) throw new GameError(NO_TOWERS);
+  return townAction(ctx, (s) => doResearch(s, String(body.id), ctx.now, ctx.world.speed, seasonRules(ctx.world)));
 });
 
 route('POST', '/villagers', { auth: true, active: true }, async (ctx) => {
@@ -682,6 +718,7 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   if (hostile && lordTeam && targetTeam === lordTeam) throw new GameError('Je bent vazal: je kan geen clanlid van je heer aanvallen. Enkel een clanlid van jou kan je bevrijden, door je heer te verslaan.');
   // een clanlid aanvallen of verkennen mag: dat is verraad (de browser vraagt eerst of je het zeker weet)
   const betray = hostile && sameClan;
+  if (betray && seasonRules(world).clans) throw new GameError(`Je valt je eigen clan niet aan. ${FIXED_CLANS}`);
   if (betray && body.betray !== true) throw new GameError('Dit is je bondgenoot. Bevestig dat je hem wil verraden.');
   if ((kind === 'support' || kind === 'trade') && !ally) throw new GameError('Dat kan enkel bij bondgenoten.');
 
@@ -1215,12 +1252,15 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   const terrain = generateTerrain(seed, size);
   const camps = generateCamps(seed, size, terrain, CAMP_EXTRA);
   const stmts = ['world', 'teams', 'players', 'sessions', 'towns', 'camps', 'marches', 'support', 'reports', 'messages', 'battles', 'push_subs', 'vassals', 'replays', 'clan_invites', 'dms',
-    'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel']
+    'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel', 'relic_points']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
   // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt zodra de eerste
   // speler een monument heeft (hill_next = 0 tot dan, zie hillTick), daarna telkens 24 uur nadat de relikwie aankwam. 'Relikwieën verborgen' kiest de beheerder.
-  const opts = { v: SEASON_V, hiddenRelics: body.hiddenRelics === true || body.hiddenRelics === 1 || body.hiddenRelics === '1' };
+  // 'Twee vaste clans' en 'Wachttorens' idem (niets meegegeven = clans naar keuze, mét torens).
+  const on = (v) => v === true || v === 1 || v === '1';
+  const opts = { v: SEASON_V, hiddenRelics: on(body.hiddenRelics), ...(on(body.fixedClans) ? { clans: 2 } : {}), ...(body.towers === undefined || on(body.towers) ? {} : { towers: false }) };
+  if (opts.clans) w.bots = 0; // computerspelers zouden een derde clan vormen
   stmts.push(db.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, speed, team_size, join_code, created_at, bots, bot_level, hill_next, opts) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(seed, size, w.start_at, w.prep_ms, w.war_ms, w.speed, w.team_size, w.join_code, now, w.bots, w.bot_level,
       seasonRules({ opts }).firstOnMonument ? 0 : w.start_at + HILL.firstMs, JSON.stringify(opts)));
