@@ -3,21 +3,8 @@ import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMul
 
 const TYPES = ['inf', 'cav', 'rng'];
 
-// samenstelling van een leger: aandeel voetvolk, ruiterij, schutters en eenheden van een volk
-export function composition(units) {
-  const c = { inf: 0, cav: 0, rng: 0, unique: 0 };
-  let n = 0;
-  for (const k of Object.keys(units || {})) {
-    const u = UNITS[k]; const v = units[k] || 0;
-    if (!u || v <= 0) continue;
-    c[u.type] += v; if (u.unique) c.unique += v; n += v;
-  }
-  if (n) for (const t of Object.keys(c)) c[t] /= n;
-  return c;
-}
-
-// bonus van een eenheid tegen een tegenstander met deze samenstelling (0 = geen)
-const bonusVs = (u, comp) => (u.bonus && comp ? Object.keys(u.bonus).reduce((a, t) => a + u.bonus[t] * (comp[t] || 0), 0) : 0);
+// bonus van een eenheid tegen één soort vijand (0 = geen); 'unique' = tegen de elite van andere volkeren
+const bonusVs = (u, v) => (u.bonus ? Object.keys(u.bonus).reduce((a, t) => a + (t === v.type || (t === 'unique' && v.unique) ? u.bonus[t] : 0), 0) : 0);
 
 // wat het onderzoek van de Academie betekent in een automatisch uitgerekende slag (zie auto bij TECHS in rules.js)
 export function techMods(tech) {
@@ -39,43 +26,45 @@ export function techMods(tech) {
 // Het onderzoek geldt niet voor belegeringstuig, priesters en edelmannen (zoals in de live slag).
 const techFits = (u) => !u.siege && !u.support && !u.noble;
 // Hoeveel sterker het onderzoek een eenheid maakt, voor aanvaller en verdediger even veel: atk = tegen iedereen (flankrit:
-// ruiterij +10%), def = tegen één soort vijand (schildmuur: voetvolk +30% tegen schutters). Dat laatste weegt als aanvaller
-// mee naar de samenstelling van de verdediger (foe), als verdediger naar het aandeel van elke soort in de aanval (unitDefense).
+// ruiterij +10%), def = tegen één soort vijand (schildmuur: voetvolk +30% tegen schutters).
 const techAtk = (u, tm) => (tm && techFits(u) ? tm.atk[u.type] || 0 : 0);
 const techVs = (u, tm, t) => (tm && techFits(u) ? (tm.def[u.type] || {})[t] || 0 : 0);
 
-export function attackPower(units, smithy = 0, foe = null, tech = null) {
-  const byType = { inf: 0, cav: 0, rng: 0 };
+// De aanvalskracht van een leger op zich (smidse en onderzoek), zonder te weten wie er tegenover staat.
+export function attackPower(units, smithy = 0, tech = null) {
   const tm = tech ? techMods(tech) : null;
-  let fear = 0; let pierce = 0;
+  let raw = 0;
   for (const k of Object.keys(units || {})) {
     const u = UNITS[k];
-    if (!u || !u.atk) continue;
-    let tk = 1 + techAtk(u, tm);
-    if (foe) for (const t of TYPES) tk += techVs(u, tm, t) * (foe[t] || 0);
-    const a = u.atk * (units[k] || 0) * (1 + bonusVs(u, foe)) * tk;
-    byType[u.type] += a;
-    if (u.fear) fear += u.fear * a;
-    if (u.pierce) pierce += u.pierce * a;
+    if (u && u.atk) raw += u.atk * (units[k] || 0) * (1 + techAtk(u, tm));
   }
-  const raw = byType.inf + byType.cav + byType.rng;
-  const mult = 1 + COMBAT.smithyBonus * smithy;
-  const total = raw * mult;
-  return { total, byType, fear: raw ? fear / raw : 0, pierce: raw ? pierce / raw : 0 };
+  return { total: raw * (1 + COMBAT.smithyBonus * smithy) };
 }
 
-// verdediging; foe = samenstelling van de aanvaller (voor bonussen tegen dat soort vijand)
-export function unitDefense(units, shares, foe = null, tm = null) {
+// De verdediging van een leger op zich: het gemiddelde tegen voetvolk, ruiters en schutters.
+export function averageDefense(units) {
   let d = 0;
   for (const k of Object.keys(units || {})) {
     const u = UNITS[k];
-    if (!u || !u.def) continue;
-    let per = 0;
-    for (const t of TYPES) per += shares[t] * u.def[t] * (1 + techVs(u, tm, t));
-    per *= (u.defMult || 1) * (1 + bonusVs(u, foe) * 0.5) * (1 + techAtk(u, tm));
-    d += per * (units[k] || 0);
+    if (u && u.def) d += (TYPES.reduce((a, t) => a + (u.def[t] || 0), 0) / TYPES.length) * (u.defMult || 1) * (units[k] || 0);
   }
   return d;
+}
+
+// Wat deze verdedigers waard zijn tegen één soort aanvaller u: elke verdediger met zijn verdediging tegen dat soort (voetvolk,
+// ruiters, schutters), zijn onderzoek en zijn bonus. Geeft { full, felt }: felt = wat de aanvaller ervan voelt, want zijn eigen
+// bonus (kameel tegen ruiters) of onderzoek (schildmuur tegen schutters) telt enkel bij de verdedigers voor wie die geldt.
+function defenseVs(u, units, ta, td) {
+  let full = 0; let felt = 0;
+  const own = 1 + techAtk(u, ta);
+  for (const k of Object.keys(units || {})) {
+    const v = UNITS[k]; const n = units[k] || 0;
+    if (!v || !v.def || n <= 0) continue;
+    const d = n * (v.def[u.type] || 0) * (1 + techVs(v, td, u.type)) * (v.defMult || 1) * (1 + bonusVs(v, u) * 0.5) * (1 + techAtk(v, td));
+    full += d;
+    felt += d / ((1 + bonusVs(u, v)) * ((own + techVs(u, ta, v.type)) / own));
+  }
+  return { full, felt };
 }
 
 // safe: de aanvaller won, dus zijn katapulten stonden buiten bereik: ze verliezen maar CATAPULT.safe van de rest
@@ -107,6 +96,9 @@ export function footBreakers(units) {
   return Math.min(COMBAT.footRams, n / COMBAT.footPerRam);
 }
 
+// Wat één soort van zijn aanval overhoudt tegen zoveel niveaus muur (belegeringstuig: alles)
+const wallKeep = (u, wallEff) => (u.siege || !(wallEff > 0) ? 1 : Math.max(1 - COMBAT.wallMaxPen, 1 - wallEff * (COMBAT.wallAtk[u.type] || 0)));
+
 // Wat er van de aanval overblijft tegen een muur die het belegeringstuig niet opheft (wallEff niveaus): ruiters kunnen niets
 // tegen een muur, voetvolk moet een poort openhakken, schutters schieten er nog over (COMBAT.wallAtk). 1 = geen muur.
 export function wallPenalty(units, wallEff) {
@@ -117,7 +109,7 @@ export function wallPenalty(units, wallEff) {
     if (!u || !u.atk) continue;
     const a = u.atk * (units[k] || 0);
     all += a;
-    kept += u.siege ? a : a * Math.max(1 - COMBAT.wallMaxPen, 1 - wallEff * (COMBAT.wallAtk[u.type] || 0));
+    kept += a * wallKeep(u, wallEff);
   }
   return all > 0 ? kept / all : 1;
 }
@@ -151,36 +143,56 @@ export function pickUnits(have, want) {
 
 // groups: [{ key, units }] - de eigen troepen van de verdediger en eventuele ondersteuning
 // attTech / defTech: het onderzoek van aanvaller en verdediger (Academie); edge = voordeel van een oude rivaal (rivalEdge)
+//
+// Wie wint? Elke soort aanvaller wordt gewogen tegen de verdediging die ze echt tegenover zich krijgt (soort tegen soort):
+//   deel = haar aanvalskracht / de hele verdediging tegen die soort (troepen, dorpelingen, torens en muur)
+// Alle delen samen meer dan 1 = de aanvaller wint. 60% van wat de ruiters nodig hebben + 50% van wat het voetvolk nodig heeft,
+// is dus genoeg. Zo maken extra troepen een leger nooit zwakker, en telt een bonus enkel tegen wie hij geldt, niet tegen torens
+// en muren (tot 22/12/2026 met gemiddelden: 20 strijdwagens verloren van een lege stad met torens, maar wonnen als er één
+// boogschutter thuis was). A en D in de uitslag: A = de aanvalskracht met de bonussen, D = A / alle delen samen.
 export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null, edge = null }) {
   const defAll = {};
   for (const g of groups) for (const k of Object.keys(g.units || {})) defAll[k] = (defAll[k] || 0) + (g.units[k] || 0);
   const ta = techMods(attTech); const td = techMods(defTech);
   // edelmannen blijven achter de linies: enkel de rest van het leger vecht (zie withoutNobles in rules.js)
   const fight = withoutNobles(attUnits);
-  const att = attackPower(fight, attSmithy, composition(defAll), attTech);
   // priesters: geloof geeft moed (tot +15%) en neemt de angst voor olifanten weg
   const fA = faith(fight); const fD = faith(defAll);
-  const A0 = att.total * (1 + PRIEST.auto * fA) * (1 + ((edge && edge[0]) || 0));
-  const shares = { inf: 1, cav: 0, rng: 0 };
-  if (A0 > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
+  const attMult = (1 + COMBAT.smithyBonus * attSmithy) * (1 + PRIEST.auto * fA) * (1 + ((edge && edge[0]) || 0));
+  const defMult = (1 + COMBAT.smithyBonus * defSmithy) * (1 + PRIEST.auto * fD) * (1 + ((edge && edge[1]) || 0));
   if (wall > 0 && td.wall) wall += td.wall; // kokende pek
-  // torens: torenkruisbogen van de verdediger maken ze sterker; vuurpijlen (met schutters) en brandende projectielen (met
-  // geschut) van de aanvaller zwakker, en voetvolk met schildmuur heeft er minder last van (naar zijn aandeel in de aanval)
-  const has = (f) => Object.keys(fight).some((k) => (fight[k] || 0) > 0 && UNITS[k] && f(UNITS[k]));
-  const burn = (has((u) => u.type === 'rng' && !u.siege) ? ta.burn.rng : 0) + (has((u) => u.artillery) ? ta.burn.art : 0);
-  const shield = TYPES.reduce((a, t) => a + shares[t] * (ta.def[t].rng || 0), 0);
-  const tDef = towerDef * Math.max(0, 1 + td.towers - burn - shield);
   // wat het belegeringstuig niet opheft, maakt de verdediging sterker en de aanval zwakker (zonder rammen: veel)
   const wallEff = wallLeft(fight, wall, ta, td);
   const wallPen = wallPenalty(fight, wallEff);
-  const A = A0 * wallPen;
-  const attComp = composition(fight);
-  let du = 0;
-  for (const g of groups) du += unitDefense(g.units, shares, attComp, td);
-  du *= 1 + ((edge && edge[1]) || 0);
-  du *= 1 - ELITE.pierceK * att.pierce; // kogels door pantser (janitsaren)
-  const D = (du * (1 + COMBAT.smithyBonus * defSmithy) * (1 + PRIEST.auto * fD) + baseDef + tDef + COMBAT.wallFlat * wallEff)
-    * (1 + COMBAT.wallBonus * wallEff) * (1 - Math.min(0.3, att.fear * (1 - fD)));
+  // torens: torenkruisbogen van de verdediger maken ze sterker; vuurpijlen (met schutters) en brandende projectielen (met
+  // geschut) van de aanvaller zwakker, en voetvolk met schildmuur heeft er minder last van
+  const has = (f) => Object.keys(fight).some((k) => (fight[k] || 0) > 0 && UNITS[k] && f(UNITS[k]));
+  const burn = (has((u) => u.type === 'rng' && !u.siege) ? ta.burn.rng : 0) + (has((u) => u.artillery) ? ta.burn.art : 0);
+  // de aanvallers, per soort: p = hun aanvalskracht (smidse, onderzoek, priesters, rivaal en wat de muur ervan overlaat)
+  const hitters = [];
+  let sum = 0; let fear = 0;
+  for (const k of Object.keys(fight)) {
+    const u = UNITS[k]; const n = fight[k] || 0;
+    if (!u || !u.atk || n <= 0) continue;
+    const p = u.atk * n * (1 + techAtk(u, ta)) * attMult * wallKeep(u, wallEff);
+    hitters.push({ u, p });
+    sum += p; fear += (u.fear || 0) * p;
+  }
+  // olifanten: angst volgens hun aandeel in de aanval
+  const brave = 1 - Math.min(0.3, (sum > 0 ? fear / sum : 0) * (1 - fD));
+  // de verdediging tegen één soort aanvaller, met zoveel verdediging van de troepen
+  const total = (u, troops) => (troops * defMult * (1 - ELITE.pierceK * (u.pierce || 0)) // kogels door pantser (janitsaren)
+    + baseDef + towerDef * Math.max(0, 1 + td.towers - burn - techVs(u, ta, 'rng')) + COMBAT.wallFlat * wallEff)
+    * (1 + COMBAT.wallBonus * wallEff) * brave;
+  let A = 0; let share = 0;
+  for (const { u, p } of hitters) {
+    const d = defenseVs(u, defAll, ta, td);
+    const felt = total(u, d.felt);
+    A += felt > 0 ? (p * total(u, d.full)) / felt : p;
+    share += felt > 0 ? p / felt : Infinity;
+  }
+  // geen aanvallers die kunnen slaan (enkel verkenners of edelmannen): de verdediging tegen voetvolk, voor het rapport
+  const D = hitters.length ? A / share : total(UNITS.sword, defenseVs(UNITS.sword, defAll, null, td).full);
 
   const attWins = A > D;
   let attLoss;

@@ -7,7 +7,7 @@ import { handle } from '../functions/lib/routes.js';
 import { restCtx } from '../functions/lib/game.js';
 import { resolveBattle, fateOf } from '../public/shared/battle.js';
 import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
-import { campBaseDef, campNow, rivalEdge } from '../public/shared/rules.js';
+import { UNITS, campBaseDef, campNow, rivalEdge } from '../public/shared/rules.js';
 import { tileIndex } from '../public/shared/territory.js';
 import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
 
@@ -219,4 +219,53 @@ test('replay: rammen die moeten sneuvelen, worden vernietigd zonder het laatste 
   assert.ok((st.n - st.ph1) * FB.tick < FATE.end, 'zonder het laatste vangnet');
   assert.ok(!st.fate.settled, 'niemand bezweek "aan zijn wonden"');
   assert.equal(st.units.filter((u) => u.k === 'ram' && u.hp > 0).length, 0);
+});
+
+// ---------- soort tegen soort (gevraagd 22/12: "juist rekening houden met wie sterk is tegen wie, ook bij gemengde legers") ----------
+const auto = (att, def, o = {}) => resolveBattle({ attUnits: att, groups: [{ key: 'home', units: def }], ...o });
+const odds = (b) => b.A / Math.max(1, b.D);
+
+test('automatisch: wie sterk is tegen wie, beslist, niet het hoogste totaal', () => {
+  // dezelfde 200 speerdragers: 9.000 waard tegen ridders, 4.000 tegen zwaardvechters met evenveel aanvalskracht
+  const k = auto({ knight: 100 }, { spear: 200 }); const s = auto({ sword: 219 }, { spear: 200 });
+  assert.deepEqual([k.A, k.D, k.attWins], [7000, 9000, false]);
+  assert.deepEqual([s.A, s.D, s.attWins], [7008, 4000, true]);
+  // een gemengde aanval: elke soort levert haar deel. Net niet de helft + net niet de helft = verloren, net wel = gewonnen
+  const need = { knight: 9000 / 70, sword: 4000 / 32 };
+  const mix = (f, g) => auto({ knight: Math.round(need.knight * f), sword: Math.round(need.sword * g) }, { spear: 200 }).attWins;
+  for (const f of [0.25, 0.5, 0.75]) { assert.equal(mix(f, 0.97 - f), false); assert.equal(mix(f, 1.03 - f), true); }
+});
+
+test('automatisch: extra troepen maken een leger nooit zwakker (ook geen verkenners of belegeringstuig)', () => {
+  // zo ging het mis met gemiddelden: 20 speerdragers erbij en de ridders verloren, 40 verkenners erbij en de verdediger verloor
+  assert.equal(auto({ knight: 100 }, { archer: 580 }).attWins, true);
+  assert.equal(auto({ knight: 100, spear: 20 }, { archer: 580 }).attWins, true);
+  assert.equal(auto({ camel: 60 }, { spear: 75 }).attWins, false);
+  assert.equal(auto({ camel: 60 }, { spear: 75, scout: 40 }).attWins, false);
+  let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  // zonder olifanten en priesters: hun angst en moed hangen af van hun aandeel in het leger
+  const kinds = Object.keys(UNITS).filter((k) => !UNITS[k].wild && !UNITS[k].fear && !UNITS[k].support && !UNITS[k].noble && k !== 'villager');
+  const army = () => { const o = {}; for (let i = 0; i < 1 + Math.floor(rnd() * 4); i++) o[pick(kinds)] = 1 + Math.floor(rnd() * 120); return o; };
+  const sides = [{}, { wall: 4, towerDef: 900, baseDef: 500 }, { attTech: { shieldwall: 1, firearrows: 1, flank: 1 }, defTech: { drill: 1, xbow: 1 }, towerDef: 300, baseDef: 200 }];
+  for (let i = 0; i < 4000; i++) {
+    const a = army(); const d = army(); const o = pick(sides); const k = pick(kinds); const n = 1 + Math.floor(rnd() * 60);
+    const b = auto(a, d, o); if (b.A < 100) continue;
+    const more = auto({ ...a, [k]: (a[k] || 0) + n }, d, o); const held = auto(a, { ...d, [k]: (d[k] || 0) + n }, o);
+    const what = `${n} ${k} bij ${JSON.stringify(a)} tegen ${JSON.stringify(d)}`;
+    assert.ok(odds(more) >= odds(b) * 0.995 && (more.attWins || !b.attWins), `aanvaller: ${what}`);
+    assert.ok(odds(held) <= odds(b) * 1.005 && (b.attWins || !held.attWins), `verdediger: ${what}`);
+  }
+});
+
+test('automatisch: een bonus telt enkel tegen wie hij geldt, niet tegen torens, muren en dorpelingen', () => {
+  const stad = { towerDef: 1200, baseDef: 700 };
+  // tot 22/12 won dit leger zodra er één boogschutter thuis was
+  assert.equal(auto({ chariot: 20 }, {}, stad).attWins, false);
+  assert.equal(auto({ chariot: 20 }, { archer: 1 }, stad).attWins, false);
+  // in open veld, tegen enkel schutters: de volle +60%
+  assert.equal(auto({ chariot: 20 }, { archer: 50 }).A, Math.round(20 * UNITS.chariot.atk * (1 + UNITS.chariot.bonus.rng)));
+  // half schutters, half voetvolk: iets ertussen
+  const half = odds(auto({ chariot: 20 }, { archer: 50, spear: 20 })); const plain = odds(auto({ rider: Math.round((20 * UNITS.chariot.atk) / UNITS.rider.atk) }, { archer: 50, spear: 20 }));
+  assert.ok(half > plain * 1.1 && half < plain * 1.6, `${half} tegenover ${plain}`);
 });

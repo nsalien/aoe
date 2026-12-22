@@ -1749,9 +1749,11 @@ test('Academie: in een automatische slag helpt het onderzoek aanvaller en verded
   assert.ok(Math.abs(d1.D / d0.D - 1.1) < 1e-3, 'flankrit: verdedigende ruiterij 10% sterker');
   // schildmuur (verdediging) helpt nu ook de aanvaller tegen schutters, en tegen de torens
   const arch = [{ key: 'home', units: { archer: 60 } }];
-  const a0 = resolveBattle({ attUnits: { sword: 80 }, groups: arch, towerDef: 200 });
-  const a1 = resolveBattle({ attUnits: { sword: 80 }, groups: arch, towerDef: 200, attTech: { shieldwall: 1 } });
-  assert.ok(Math.abs(a1.A / a0.A - 1.3) < 1e-3, 'schildmuur: aanvallend voetvolk 30% sterker tegen enkel schutters');
+  const sh = (o) => resolveBattle({ attUnits: { sword: 80 }, groups: arch, ...o });
+  assert.ok(Math.abs(sh({ attTech: { shieldwall: 1 } }).A / sh({}).A - 1.3) < 1e-3, 'schildmuur: aanvallend voetvolk 30% sterker tegen enkel schutters');
+  // met torens erbij: de 30% telt enkel tegen de schutters; de torens zelf doen apart minder
+  const a0 = sh({ towerDef: 200 }); const a1 = sh({ towerDef: 200, attTech: { shieldwall: 1 } });
+  assert.ok(a1.A > a0.A * 1.2 && a1.A < a0.A * 1.3, 'schildmuur met torens: het voordeel telt enkel tegen de schutters');
   assert.ok(a1.D < a0.D, 'schildmuur: de torens doen minder');
   // hoefijzers: ook iets in de automatische slag
   const h0 = resolveBattle({ attUnits: { knight: 50 }, groups: arch });
