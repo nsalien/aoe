@@ -8,7 +8,7 @@ en daar kom je enkel met een boot." Dit is een uitgewerkt voorstel. Er is nog ni
 - De wereldkaart (56×56) heeft zee langs de rand en hier en daar een meer (`T.DEEP`, `T.SHALLOW` in `worldgen.js`).
 - Er is één groot vasteland (±2200 landtegels). De "eilanden" die er zijn, zijn piepklein (1 tot 19 tegels) en er staat niets op.
 - Startgebieden liggen 5 tot 13 tegels van het dichtste water (gemiddeld ±7,5): **geen enkele stad ligt aan de kust**.
-- Legers marcheren in een rechte lijn, ook dwars over water (`travelMs` in `functions/lib/game.js` = hemelsbrede afstand).
+- De reistijd is die van een rechte lijn, ook dwars over water; op de kaart volgen legers sinds 22/12 wel de wegen (`travelMs` in `functions/lib/game.js` = hemelsbrede afstand).
 
 ## Het voorstel in het kort
 

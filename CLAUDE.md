@@ -671,9 +671,9 @@ Daarom:
   x, y, s, { team, walking, phase, attack })` → `FIG.ram3d`; zonder opties of als het beeld nog niet klaar is, de oude tekening.
   Beide staan in `ATK_KINDS` (aanvalsbeweging in de slag). Kaartjes in het menu (`thumb`) blijven getekend, zoals bij alle troepen.
   **Alles scherp bij inzoomen**: gebouwen (`S3.get(..., need)`), muren/torens (`S3.getWall(..., need)`), figuren, spullen en
-  bomen gaan via `tiered()` (4 of 6 px per wereldpixel, sleutel `…@6`, geheugen `HI_BUDGET` in pixels; alles met anti-aliasing).
+  bomen gaan via `tiered()` (4 of 6 px per wereldpixel, sleutel `…@6`, geheugen `HI_BIG` in pixels, figuren hebben hun eigen deel `HI_FIG`; alles met anti-aliasing).
   Wat de laatste `HI_KEEP` ms getekend werd, wordt nooit weggegooid (anders verdringen beelden die samen in beeld staan elkaar
-  eindeloos); is het geheugen vol, dan even geen nieuwe scherpe aanvragen (`hiFull`). `S3.stats()` toont de stand (console).
+  eindeloos); is het geheugen vol, dan even geen nieuwe scherpe aanvragen (`full` per deel). `S3.stats()` toont de stand (console).
   **Resolutie van het canvas** (`Camera` in `iso.js`): tot de echte pixeldichtheid (`maxDpr` 3). `cam.quality` geldt terwijl de
   kaart beweegt, `cam.qStill` als ze stilstaat (`cam.moving()`); beide starten op 2 px per punt en `adaptQuality` (`town.js`)
   verhoogt of verlaagt ze apart (stilstaand pas lager onder ±26 beelden/s: scherp is daar belangrijker dan vlot). Getekende (2D) stukken die als afbeelding bewaard worden, krijgen ook een resolutie volgens
@@ -688,7 +688,7 @@ Daarom:
   Steengroeve en goudmijn gebruiken `rockShape` (gefacetteerde rotsen).
   Figuren in meerdere resoluties: `getFig(..., need)` (need = schermpixels per wereldpixel, `needOf` in `figures.js`) vraagt
   bij inzoomen een scherpe versie (`HI` = 4 of 6, sleutel `…@6`) en toont tot dan de beste die er is; wachtrij met voorrang
-  (gewone eerst), hooguit `MAX_HI` scherpe beelden in het geheugen. Figuren krijgen anti-aliasing (`aa`) in `render()`.
+  (gewone eerst), hooguit `HI_FIG` pixels scherpe figuren in het geheugen (zie 'Figuren altijd scherp'). Figuren krijgen anti-aliasing (`aa`) in `render()`.
   `render3d.js` versnelt exact met rasters (`buildAccel`: schermvakken, zonrichting, 3D-raster voor omgevingsschaduw).
   Materialen voor figuren: `cloth`, `leather`, `mail` (maliën), `plain`/`metal`/`gold`, `fur` (vacht van paard en kameel).
   **Schaal** (mensen ±0,46 hoog, `FIG_K` = 1 in `figures.js`, `FK` = 1 in `models3d.js`): grote gebouwen torenen boven de stad uit
@@ -734,6 +734,23 @@ Daarom:
   `worldtown.js` = de steden en kampen op de wereldkaart, samengesteld uit de echte 3D-gebouwen (`mini(tw, need, size)` → één beeld met
   plaats voor vlag, rook en lichtjes; `camp()`), `null`/`false` zolang de beelden niet klaar zijn (dan de getekende versie).
   Een vijandelijk leger is altijd dezelfde stoet (`drawMarch`): de tekening mag nooit verraden wat het meeheeft.
+- **Figuren altijd scherp** (`getFig` in `sprite3d.js`, gevraagd 22/12): de eerste werker is er enkel voor figuren, de laatste doet eerst
+  gebouwen (`nextJob`); een gevraagde stap vraagt meteen de hele beweging in die richting. Is het juiste beeld nog niet scherp (`SHARP`), dan
+  toont het spel een ander **scherp** beeld van dezelfde figuur (andere stap, spiegelbeeld, richting ernaast) en pas dan het wazige. `best()`
+  neemt ook een scherpere versie die er al is. `setNeedScale` = altijd rekenen met de resolutie van de stilstaande kaart (anders vraagt elke
+  veeg andere versies). Figuren buiten beeld worden niet getekend (`shown` in `drawFrame`), anders vragen ze voor niets beelden aan. De
+  scherpe figuren van vorige keer worden na de start rustig voorgeladen (`sharpNow`). Tests: `tests/sharp.test.js`.
+- **Poorten en figuren** (`motion.js`): in het looprooster is een poorttegel `GATE`: enkel het midden (`GATE_U`) is open, de torens zijn vast. `gateUser`
+  in `town.js` kijkt of er iemand door de poort komt (`willPass` op zijn weg, `inGate`): groepen, dorpelingen, wacht en soldaten thuis, oogsters,
+  barbaren. Nieuwe soort wandelaar? Zet hem daar ook bij. `gateDepth` = tekenvolgorde (achter het poortgebouw tot je voor de torens staat).
+- **Bomen in de wind**: spul `sway` (`propmodels.js`) = de boom in twee lagen naast elkaar in één beeld (`renderSway`): links stam, takken en vast
+  blad, rechts het losse blad (materiaal met `w: 1`: om de andere tros of tak). `drawTree` laat enkel de rechterlaag overhellen. Nieuwe boom?
+  Zet `w` op een deel van het blad, nooit op hout (`tests/trees.test.js`). Uitgezoomd of bij de wereldkaart: het gewone beeld `tree`.
+- **Wegen op de wereldkaart** (`roads.js`, enkel beeld): `roadNetGen` legt wegen tussen steden en paden (`trail`) naar elk kamp en de heuvelstad (A* over
+  de tegels, bestaande wegen zijn goedkoper, `wobble` = kronkels volgens de plaats). `WorldView.marchWay` geeft de weg van een leger, `marchPos` de
+  plaats op deel p van die weg. **De server weet hier niets van**: die rekent met de rechte lijn (reistijd, terugkeren, `interceptPlan`), de kaart
+  zet hetzelfde deel (0..1) om naar de echte weg. Een onderschepping loopt over de weg van het vijandige leger (`cutRoute`, `lineFrac`). Een leger dat
+  onderweg is, houdt zijn weg als er intussen een kamp verandert (`ways`). Tests: `tests/roads.test.js`.
 - **Bewegen** (enkel beeld, `motion.js` + `gaits.js`): `gaits.js` = hoe benen bewegen en hoe ver een pas is (gedeeld met de 3D-modellen, zodat
   de voet op de grond blijft staan). `Mover` telt de afgelegde weg → fase, lopen of rennen, draaien per achtste; geef nooit zelf een
   fase uit de klok aan iemand die zich verplaatst. `WalkGrid`/`townGrid` = routes rond gebouwen, water en muren (`this.walkGrid()` in `town.js`),
