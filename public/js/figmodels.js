@@ -1635,7 +1635,7 @@ export function ram(s, L, mode, f) {
   s.ell(-0.3, 0, 0.81, 0.012, 0.012, 0.012, { k: 'gold' });
   const wave = walk ? Math.sin((f / 8) * TAU) * 0.008 : 0;
   pennant(s, [-0.3, 0, 0.795], team, wave * 125, 0.18, 0.1);
-  pushers(s, -0.5, 0.2, team, mode, f);
+  if (!L.noCrew) pushers(s, -0.5, 0.2, team, mode, f);
 }
 
 // Katapult (mangonel): een onderstel op vier spaakwielen, een torsiebundel van touw, twee staanders met een beklede
@@ -1778,7 +1778,7 @@ export function bombard(s, L, mode, f) {
   s.ell(-0.36, -0.1, 0.59, 0.012, 0.012, 0.012, { k: 'gold' });
   const wave = walk ? Math.sin((f / 8) * TAU) * 0.008 : 0;
   pennant(s, [-0.36, -0.1, 0.575], team, wave * 125, 0.17, 0.095);
-  pushers(s, -0.54, 0.16, team, mode, f, 0.13);
+  if (!L.noCrew) pushers(s, -0.54, 0.16, team, mode, f, 0.13);
   if (atk) blast(s, add(M, mul(d, 0.01)), d, f, 2.2);
 }
 
@@ -1870,6 +1870,7 @@ export function camel(s, L, mode, f) {
     const t = Math.min(1, (f + 1) / 7.5); fallOver(s, i0, s.prims.length, t, 1, 0.1); const q = sm(t * 1.15);
     person(at(s, -0.04 * q, -0.24 * q, 0.5 * (1 - q)), { team, body: '#d3bd92', leg: '#c9b184', weapon: 'spear', look: 'camel', skin: 2 }, 'die', f); return;
   }
+  if (L.noRider) return; // pakdier van een karavaan
   // ruiter op het zadel
   person(at(s, -0.02, 0, 0), { team, body: '#d3bd92', leg: '#c9b184', weapon: 'spear', look: 'camel', skin: 2, straddle: 0.105 }, atk ? 'atk' : 'idle', atk || mode === 'idle' ? f : 0, sz0 + 0.01);
 }

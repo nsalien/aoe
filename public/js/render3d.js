@@ -1000,6 +1000,9 @@ const FRIEZE = {
   cloud: [['............', '...###......', '..#..##.##..', '..#.#.##..#.', '...##..#.##.', '.####...##..', '##...####...', '............']], // wolkenband
   guard: [ // wachters met een speer (Soesa)
     ['..#....#..', '.###...#..', '.ooo...#..', '..o....#..', '.####..#..', '#####oo#..', '#.###..#..', '#o####.#..', '..####.#..', '..####.#..', '.#####.#..', '.##.##.#..', '.##.##.#..', '.oo.oo.#..']],
+  dougong: [['###########', 'o#########o', '.##.###.##.', '..#######..', '...##.##...', '....###....', '.....#.....']], // Chinese consoles onder een dakrand
+  balus: [['###########', 'o..#...#..o', 'o..#...#..o', 'o..##.##..o', 'ooooooooooo']], // stenen leuning met paneeltjes
+  arcs: [['###########', '####...####', '###.....###', '##.......##', '#.........#', '#.........#', '#.........#', '#.........#']], // rij rondbogen
   knot: [['..##....##..', '.#..#..#..#.', '#....##....#', '.....##.....', '#....##....#', '.#..#..#..#.', '..##....##..']], // vlechtwerk
 };
 // de tekeningen hierboven zijn klein: twee keer verdubbelen met afgeronde trapjes (Scale2x), dan zie je ingezoomd geen blokjes
@@ -1610,6 +1613,13 @@ const MAT = {
   glaze(m, p, n, u, v) { // geglazuurde tegels (koepels)
     const c = m.c || [0.16, 0.62, 0.62];
     const a = Math.atan2(p[1] - (m.cy || 0), p[0] - (m.cx || 0));
+    if (m.pl) { // loden platen (Turken): banen met staande naden, dwarsnaden die per baan verspringen, dof met lichte vlekken
+      const N = m.ribs || 16; const q = (a / (Math.PI * 2) + 0.5) * N; const i = Math.floor(q); const f = q - i; const rh = m.pl; const j = Math.floor(p[2] / rh + (i & 1) * 0.5); const g = p[2] / rh + (i & 1) * 0.5 - j;
+      let q0 = (0.84 + 0.2 * hash(i, j, 71)) * (0.9 + 0.18 * vnoise(a * 14, p[2] * 26, 72));
+      if (f < 0.09) { q0 *= 1.28; bmp[0] = 0.5; } else if (f < 0.16) q0 *= 0.7; if (g < 0.08) q0 *= 0.74;
+      const w = sstep(0.55, 0.8, vnoise(a * 5, p[2] * 9, 73)) * 0.25; for (let z = 0; z < 3; z++) alb[z] = (c[z] + (0.78 - c[z]) * w) * q0;
+      return 4;
+    }
     const rib = Math.abs(Math.sin(a * (m.ribs || 8)));
     let k = 0.85 + 0.2 * vnoise(a * 20, p[2] * 40, 41);
     if (rib > 0.96) k *= 1.25;
@@ -1677,7 +1687,7 @@ const MAT = {
     k *= 0.92 + 0.14 * hash(c, r, 52);
     k *= 0.95 + 0.08 * vnoise(u * 140, v * 140, 53);
     alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k * 1.02;
-    return 4;
+    return m.gl ? 2 : 4; // gl = geglazuurd (China)
   },
   // clap: liggende zwarte planken (shitami-ita), elke plank overlapt de onderste: schaduwlijn onder elke rand
   clap(m, p, n, u, v) {
@@ -1825,6 +1835,17 @@ const MAT = {
     if (on) { const f = m.lit ? 0.85 : 0.6; for (let i = 0; i < 3; i++) alb[i] += (q[i] * (m.lit ? 1.2 : 0.9) - alb[i]) * f; } // half verweerde verf
     return 1;
   },
+  // arcade: een rij spitsbogen op één vlak (Turkse zuilengang): m.n bogen, om beurten rode en witte boogstenen, erachter donker (m.in)
+  arcade(m, p, n, u, v, prim) {
+    const bb = prim.bb; const c = m.c || [0.88, 0.83, 0.73]; const along = Math.abs(n[1]) > Math.abs(n[0]); const k = 0.9 + 0.14 * fbm(u * 24, v * 24, 76, 2); const H = bb[5] - bb[2]; const L = along ? bb[3] - bb[0] : bb[4] - bb[1];
+    if (Math.abs(n[2]) > 0.5 || L < H * 0.3) { alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 1; }
+    const w = L / (m.n || 3); const s = (along ? p[0] - bb[0] : p[1] - bb[1]) / w; const i = Math.floor(s); const x = Math.abs(s - i - 0.5) * w; const z = p[2] - bb[2]; const r = w * (m.w || 0.39); const zs = H - r * 1.12 - Math.min(w * 0.2, H * 0.16); const ring = Math.min(0.03, w * 0.13);
+    const d = z < zs ? x - r : Math.hypot(x + r * 0.28, z - zs) - r * 1.28;
+    if (d < 0) { const q = m.in || [0.24, 0.18, 0.14]; const g = 0.75 + 0.5 * (1 - z / H) + (d > -0.012 ? -0.35 : 0); alb[0] = q[0] * g; alb[1] = q[1] * g; alb[2] = q[2] * g; return 1; }
+    if (d < ring && z >= zs) { const t = Math.floor(Math.atan2(z - zs, x + r * 0.28) * 7.5); const q = t & 1 ? m.c2 || [0.66, 0.3, 0.22] : [0.95, 0.92, 0.85]; bmp[0] = 0.1; alb[0] = q[0] * k; alb[1] = q[1] * k; alb[2] = q[2] * k; return 1; }
+    if (z > H - 0.018) { alb[0] = c[0] * k * 0.82; alb[1] = c[1] * k * 0.8; alb[2] = c[2] * k * 0.76; return 1; }
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return 1;
+  },
   // venster: houten kozijn, donker glas met weerspiegeling en een kruis
   win(m, p, n, u, v, prim) {
     const bb = prim.bb;
@@ -1832,6 +1853,22 @@ const MAT = {
     if (Math.abs(n[2]) > 0.5 || (along ? Math.abs(n[1]) < 0.5 : Math.abs(n[0]) < 0.5)) { alb[0] = 0.42; alb[1] = 0.3; alb[2] = 0.18; return 1; }
     const fu = along ? (p[0] - bb[0]) / (bb[3] - bb[0]) : (p[1] - bb[1]) / (bb[4] - bb[1]);
     const fz = (p[2] - bb[2]) / (bb[5] - bb[2]);
+    if (m.sh) { // spitsboog (sh = 1) of rondboog (2): buiten de boog zie je de muur (wc), eromheen een lijst (frame)
+      const t = Math.max(0, (fz - 0.52) / 0.48); const x = Math.abs(fu - 0.5) * 2; const w = m.sh === 2 ? Math.sqrt(Math.max(0, 1 - t * t)) : 1 - Math.pow(t, 1.9);
+      if (x > w) { const c = m.wc || [0.9, 0.86, 0.76]; const k = 0.94 + 0.1 * vnoise(u * 60, v * 60, 74); alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k; return m.wg ? 2 : 1; }
+      if (x > w - 0.2 || fz < 0.07) { const c = m.frame || [0.94, 0.91, 0.84]; alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return 1; }
+    }
+    if (m.lat) { // traliewerk voor papier (China, lat = 1) of een fijn houten rooster (Turkse kafes, lat = 2)
+      const W = along ? bb[3] - bb[0] : bb[4] - bb[1]; const H = bb[5] - bb[2]; const x = fu * W; const z = fz * H; const c = m.frame || [0.56, 0.15, 0.1];
+      const e = Math.min(x, W - x, z, H - z); let on = e < 0.009;
+      if (!on && m.lat === 2) { const S = 0.017; const g = (q) => Math.abs(q / S - Math.round(q / S)); on = g(x + z) < 0.17 || g(x - z) < 0.17; } else if (!on) {
+        const nx = Math.max(1, Math.round(W / 0.036)); const nz = Math.max(2, Math.round(H / 0.036)); const cx = (x / W) * nx; const cz = (z / H) * nz; const i = Math.floor(cx); const j = Math.floor(cz); const a = cx - i; const b = cz - j;
+        on = a < 0.13 || b < 0.13 || ((i + j) % 2 ? Math.abs(a - 0.55) < 0.08 : Math.abs(b - 0.55) < 0.08);
+      }
+      if (on) { alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; bmp[0] = 0; return 1; }
+      if (m.lat === 2) { alb[0] = 0.1; alb[1] = 0.085; alb[2] = 0.07; return 1; }
+      const k = 0.9 + 0.12 * vnoise(u * 30, v * 30, 75); alb[0] = 0.86 * k; alb[1] = 0.78 * k; alb[2] = 0.6 * k; return 1;
+    }
     const fr = 0.16;
     if (fu < fr || fu > 1 - fr || fz < fr * 0.8 || fz > 1 - fr * 0.8 || Math.abs(fu - 0.5) < 0.05 || Math.abs(fz - 0.55) < 0.04) {
       const c = m.frame || [0.48, 0.34, 0.2]; alb[0] = c[0]; alb[1] = c[1]; alb[2] = c[2]; return 1;
@@ -1846,6 +1883,11 @@ const MAT = {
     const fu = along ? (p[0] - bb[0]) / (bb[3] - bb[0]) : (p[1] - bb[1]) / (bb[4] - bb[1]);
     const fz = (p[2] - bb[2]) / (bb[5] - bb[2]);
     const c = m.c || [0.4, 0.25, 0.13];
+    if (m.sh) { // boogdeur: rondom de boog de muur (wc) en een lijst (frame), zoals bij 'win'
+      const t = Math.max(0, (fz - 0.52) / 0.48); const x = Math.abs(fu - 0.5) * 2; const w = m.sh === 2 ? Math.sqrt(Math.max(0, 1 - t * t)) : 1 - Math.pow(t, 1.9);
+      if (x > w) { const q = m.wc || [0.9, 0.86, 0.76]; const j = 0.94 + 0.1 * vnoise(u * 60, v * 60, 74); alb[0] = q[0] * j; alb[1] = q[1] * j; alb[2] = q[2] * j; return m.wg ? 2 : 1; }
+      if (x > w - 0.17) { const q = m.frame || [0.94, 0.91, 0.84]; alb[0] = q[0]; alb[1] = q[1]; alb[2] = q[2]; return 1; }
+    }
     let k = 0.85 + 0.25 * vnoise(fu * 40, fz * 4, 24);
     k *= 0.9 + 0.14 * Math.sin(fu * 160 + vnoise(fu * 12, fz * 3, 28) * 8);
     if ((fu * 4) % 1 < 0.08) { k *= 0.55; bmp[0] = 0.6; }
