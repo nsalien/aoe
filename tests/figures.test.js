@@ -86,11 +86,13 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
     { look: 'hoplite', team: T }, { look: 'lionguard', team: T }, { look: 'immortal', team: T }, { look: 'peltast', team: T },
     { look: 'huskarl', team: T },
   ];
+  // de eigen doos van een vorm (zonder de houding: het lijf helt licht voorover bij het stappen)
+  const box = (p) => p.lbb || p.bb;
   // schild opzij (links, +y): een schijf (hcyl) of een plat schild (veelvlak) in het vlak y = 0,08 .. 0,11
-  const span = (p, i, j) => Math.max(p.bb[i + 3] - p.bb[i], p.bb[j + 3] - p.bb[j]);
-  const side = (sc) => sc.prims.filter((p) => (p.t === 0 || p.t === 4) && p.bb[1] >= 0.075 && p.bb[4] <= 0.11 && span(p, 0, 2) > 0.09);
+  const span = (p, i, j) => Math.max(box(p)[i + 3] - box(p)[i], box(p)[j + 3] - box(p)[j]);
+  const side = (sc) => sc.prims.filter((p) => (p.t === 0 || p.t === 4) && box(p)[1] >= 0.075 && box(p)[4] <= 0.11 && span(p, 0, 2) > 0.09);
   // schild boven het hoofd: een schuine schijf (oell) of plaat (veelvlak), even groot
-  const over = (sc) => sc.prims.filter((p) => (p.t === 6 || p.t === 0) && p.bb[2] > 0.42 && p.bb[4] - p.bb[1] > 0.08 && span(p, 0, 1) > 0.09);
+  const over = (sc) => sc.prims.filter((p) => (p.t === 6 || p.t === 0) && box(p)[2] > 0.42 && box(p)[4] - box(p)[1] > 0.08 && span(p, 0, 1) > 0.09);
   const civs = [undefined, 'egypt', 'greek', 'yamato', 'babylon', 'persia', 'chinese', 'turks', 'vikings'];
   for (const L0 of kinds) {
     for (const civ of L0.look ? [undefined] : civs) {
@@ -114,7 +116,7 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
           else assert.ok(sh.every((p) => p.t === 6), `${name}: rond schild blijft rond`);
           const ratio = span(po, 0, 1) / span(ps, 0, 2);
           assert.ok(ratio > 0.85 && ratio < 1.2, `${name}: zelfde maat als opzij (${ratio.toFixed(2)})`);
-          const cz = (po.bb[2] + po.bb[5]) / 2;
+          const cz = (box(po)[2] + box(po)[5]) / 2;
           assert.ok(cz > 0.44, `${name}: boven het hoofd (${cz})`);
           // de linkerhand (een kleine huidkleurige vuist links van het lijf) zit net onder het schild
           const hands = sc.prims.filter((p) => p.t === 3 && p.mat.k === 'plain' && p.rx > 0.009 && p.rx < 0.016 && p.cy > 0.01);
