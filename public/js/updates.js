@@ -13,6 +13,29 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 77,
+    at: '2026-12-22T22:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Speerdragers vallen ruiters veel harder aan',
+    intro: 'Speerdragers waren al de beste verdediging tegen ruiters. Nu hebben ze dat voordeel ook als ze in een <b>automatische</b> slag <b>zelf aanvallen</b>.',
+    body: [
+      {
+        h: 'Wat is er nieuw', icon: 'swords',
+        p: 'Staan er ruiters tegenover je, dan krijgt een speerdrager <b>+80% aanval</b>, evenveel als de kamelenruiter. Dat geldt tegen ruiters, ridders, verkenners, strijdwagens, kamelen, vuurlansiers en olifanten.',
+      },
+      {
+        h: 'Wat betekent dat voor jou', icon: 'shield',
+        ul: [
+          'Tegen 60 ridders in open veld had je vroeger zo\'n 250 speerdragers nodig om aan te vallen, nu zo\'n <b>140</b>.',
+          'Een stad die enkel met ruiters verdedigd wordt, is dus kwetsbaarder. Zet er ook voetvolk of schutters bij.',
+          'Tegen voetvolk, schutters, torens en muren verandert er niets. Verdedigen blijft wat speerdragers het best kunnen.',
+          'In een slag die je <b>zelf bestuurt</b>, hadden speerdragers dit voordeel al.',
+        ],
+      },
+    ],
+  },
+  {
     id: 76,
     at: '2026-12-22T20:45:00+01:00',
     tag: 'Gevechten',
