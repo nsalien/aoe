@@ -14,6 +14,8 @@ import { GREEK } from './greek3d.js';
 import { BABYLON } from './babylon3d.js';
 import { PERSIA } from './persia3d.js';
 import { VIKINGS } from './vikings3d.js';
+import { CHINESE } from './chinese3d.js';
+import { TURKS } from './turks3d.js';
 
 const mat = {
   stone: (c = '#bdb5a6') => ({ k: 'stone', c: rgb(c) }),
@@ -2329,6 +2331,7 @@ function xf(s, k, dx = 0, dy = 0, kz = k) {
     if (!m || typeof m !== 'object') return m;
     if (m.k === 'plaster' && (m.z0 !== undefined || m.z1 !== undefined)) return { ...m, z0: (m.z0 || 0) * kz, z1: (m.z1 ?? 1) * kz };
     if ((m.k === 'clap' || m.k === 'namako') && m.z0 !== undefined) return { ...m, z0: m.z0 * kz };
+    if (m.k === 'frieze') return { ...m, z0: m.z0 * kz, z1: m.z1 * kz };
     if (m.k === 'glaze') return { ...m, cx: (m.cx || 0) * k + dx, cy: (m.cy || 0) * k + dy };
     if (m.k === 'target') return { ...m, cx: (m.cx || 0) * k + dx, cy: (m.cy || 0) * k + dy, cz: (m.cz || 0) * kz, r: (m.r || 0.1) * k };
     return m;
@@ -3380,7 +3383,7 @@ const BIG = {
 };
 
 // Eigen gebouwen per volk (een bestand per volk); wat er niet in staat, komt uit de code hieronder
-const CIV_BUILD = { yamato: YAMATO, egypt: EGYPT, greek: GREEK, babylon: BABYLON, persia: PERSIA, vikings: VIKINGS };
+const CIV_BUILD = { yamato: YAMATO, egypt: EGYPT, greek: GREEK, babylon: BABYLON, persia: PERSIA, vikings: VIKINGS, chinese: CHINESE, turks: TURKS };
 
 const BUILD = { house, farm, lumber, quarry, goldmine, storage, barracks, range, stable, smithy, market, tower, workshop, monument, tc, mill, academy, guild, lodge, court, cathedral, harbor };
 export const HAS_3D = new Set(Object.keys(BUILD));
@@ -3464,5 +3467,5 @@ setKit({
   mat, rgb, tint, xf, xfPoint, figXf, fig, ground, paving, walls, roof, door, window2, barrel, crate, sacks, logPile, planks,
   blocks, hoist, lampPost, goldVane, fenceLine, trainingDummy, weaponRack, target, trough, stallAt, cart, fountain, statue,
   brazier, water, pyramid, bannerPlate, bannerCloth, wallBanner, flagPole, crown, dressHigh, rocks,
-  person: figPerson, horse: figHorse, cnRoof, alem,
+  person: figPerson, horse: figHorse, ram: figRam, cnRoof, alem,
 });
