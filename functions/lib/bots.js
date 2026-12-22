@@ -21,7 +21,7 @@ import { notifyAttack } from './push.js';
 import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/battle.js';
 import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
-import { activeHill, hillGroups, insertHillAttack, HILL_DEF, hillTowerDef, isVassal as isVassalRow, relicIntel } from './hill.js';
+import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow, relicIntel } from './hill.js';
 import { HILL, HILL_TECH, seasonRules, LOYALTY } from '../../public/shared/rules.js';
 import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget, catchUpBoost, catchUp } from './botbrain.js';
 
@@ -220,7 +220,7 @@ export async function botTick(db, world, now) {
     const t0 = s.t;
     advance(s, Math.min(T, s.t + stepFor(T - s.t)), speed);
     catchUp(s, t0, speed, boost);
-    did.push(...botEconomy(s, speed, { rules: seasonRules(world), lvl: world.bot_level, peace: s.t < pe, awayPop: mem.awayPop || 0, away: mem.away, style, cap: target, nobles, rest: !grow() }));
+    did.push(...botEconomy(s, speed, { lvl: world.bot_level, peace: s.t < pe, awayPop: mem.awayPop || 0, away: mem.away, style, cap: target, nobles, rest: !grow() }));
   }
   const caught = s.t >= T - SLACK;
   let plan = null;
@@ -248,7 +248,7 @@ export async function botTick(db, world, now) {
     mem.foe = mem.foe || {};
     for (const m of incoming) if (m.target_id === town.id) mem.foe[m.from_town] = now + 24 * 3600000;
     for (const id of Object.keys(mem.foe)) if (now > mem.foe[id]) delete mem.foe[id];
-    did.push(...botEconomy(s, speed, { rules: seasonRules(world), lvl: world.bot_level, peace: now < pe, threat, away, awayPop: pop, style, cap: target, nobles, rest: !grow() && !threat }));
+    did.push(...botEconomy(s, speed, { lvl: world.bot_level, peace: now < pe, threat, away, awayPop: pop, style, cap: target, nobles, rest: !grow() && !threat }));
     plan = await military(db, world, row, town, now, { incoming, support, L, pe, speed, tier: BOT_TIERS[mem.tier] });
     did.push(...plan.log);
   }
@@ -590,7 +590,7 @@ async function botHill(db, world, bot, town, now, c) {
     let def = groups.map((g) => ({ key: g.key, units: scale(g.units, edge) })); let r = null;
     for (const u of waves) {
       r = resolveBattle({ attUnits: u, attSmithy: bLevel(s, 'smithy'), groups: def, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall,
-        towerDef: hillTowerDef(h), baseDef: HILL_DEF.baseDef, attTech: s.tech || null, defTech: HILL_TECH });
+        towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: s.tech || null, defTech: HILL_TECH });
       if (r.attWins) return r;
       def = r.groupsLeft;
     }

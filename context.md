@@ -300,7 +300,7 @@ daarna 24 uur na de relikwie zoals elke wereld (tot 18/12: 3 per week); een reli
 aan): enkel je eigen clan ziet waar haar relikwieën liggen en reizen; andere clans ontdekken een relikwie door een stad aan te vallen of te
 verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming;
 bij een diefstal noemt de heraut enkel de clan van de dief.
-**Seizoen 4** (gevraagd 22/12, zie §7 punt 148): 4 tegen 4 met twee vaste clans op een cirkel, wachttorens als vinkje (standaard uit), en een
+**Seizoen 4** (gevraagd 22/12, zie §7 punt 148): 4 tegen 4 met twee vaste clans op een cirkel, en een
 relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste clan met 4 punten wint.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
@@ -2008,7 +2008,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 148. **Seizoen 4** (gevraagd 22/12: "4v4, 2 clans, at random toegewezen, niet wisselen of verraad; cirkelachtig, elk team in dezelfde helft;
     wachttorens als optie in admin; elite nakijken, volkeren in evenwicht met historische rivalen; relikwie 24 u aan een stuk = vast punt,
     eerste tot 4; een eigen dier per volk dat je doodt en slacht; dorpelingen altijd gunstiger dan de markt"). Techniek: zie CLAUDE.md.
-    - Clans, cirkel, torens en punten gelden enkel voor een wereld die na deze update via `/admin.html` start. Elite, rivalen, dieren en markt
+    - Wachttorens: het vinkje van toen was een misverstand (zie punt 156). Clans, cirkel en punten gelden enkel voor een wereld die na deze update via `/admin.html` start. Elite, rivalen, dieren en markt
       gelden overal.
     - Keuzes van Claude: vol = 8 spelers, daarna weigeren; geen bots bij vaste clans; de heuvelstad ligt om beurten in de helft van elke
       clan; een relikwie vraagt nog altijd een monument (ontvangen én stelen); zelf verplaatsen kan niet meer (dat zou de klok omzeilen); een aanval

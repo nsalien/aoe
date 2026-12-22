@@ -469,11 +469,10 @@ Daarom:
   bij een diefstal enkel de clan van de dief, `participants` geeft `tname`), geen heraut bij vertrek of aankomst. Bots kennen enkel wat hun clan ontdekte. Browser: '?' bij de
   glinstering (`drawRelicGlow`, `relicSeen`), `relicNoteHtml` in het stadspaneel. Ranglijst: aantallen per clan blijven zichtbaar.
   **Seizoen 4** (`HILL.season4`, `SEASON_V` = 4, migratie `0032`): `seasonRules(world)` geeft ook `clans` (2 = vaste clans, `opts.clans`),
-  `towers` (`opts.towers === false` = geen wachttorens) en `relicScoreMs`. Vinkjes in `/admin.html` (`fixedClans`, `towers`, `hiddenRelics`; niets
-  meegegeven aan `/admin/reset` = clans naar keuze en mét torens). *Vaste clans*: `fixedClanSpot` (routes.js) kiest de kleinste van twee clans
+  en `relicScoreMs`. Vinkjes in `/admin.html` (`fixedClans`, `hiddenRelics`; niets meegegeven aan `/admin/reset` = clans naar keuze). *Vaste clans*: `fixedClanSpot` (routes.js) kiest de kleinste van twee clans
   (gelijk = toeval), plek `clanSeats` op een cirkel met elke clan in haar helft (`clanSide`, worldgen.js); vol = weigeren; geen bots;
-  `noSwitch` (clan.js) en `/march` weigeren wisselen, uitnodigen, buitenzetten en verraad. *Zonder torens*: vraag altijd
-  `buildingOn(rules, type)` / `techOn(rules, tech)`; `hills.towers` voor de heuvelstad. *Punten*: `scoreRelics` (hill.js) maakt van een
+  `noSwitch` (clan.js) en `/march` weigeren wisselen, uitnodigen, buitenzetten en verraad. *Wachttorens* doen **altijd** mee (het
+  vinkje om ze uit te zetten was een misverstand en bestaat niet meer; `opts.towers` en `hills.towers` van oude werelden tellen niet). *Punten*: `scoreRelics` (hill.js) maakt van een
   relikwie die `relicScoreMs` (24 u) onafgebroken bij een clan lag een rij in `relic_points` en wist ze; diefstal = nieuwe `stored_at`; een
   aanval die op tijd aankwam, gaat voor. `checkWinner` telt dan punten; relikwieën verplaatsen kan niet. De heuvelstad ligt om beurten
   in de helft van elke clan (`halfFor`). Tests: `tests/season4.test.js`.

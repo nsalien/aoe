@@ -2,7 +2,7 @@
 import * as A from './art.js';
 import * as FIG from './figures.js';
 import {
-  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, buildingOn, techOn, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
+  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
@@ -289,7 +289,7 @@ export function buildBarHtml(app, live, placing, team) {
       <span class="bn">Grond kopen</span>
       <span class="bc">${RES.filter((r) => lc[r]).map((r) => `<span>${resImg(r, '')}${fmt(lc[r])}</span>`).join('')}</span>
     </button>`;
-  return special + BUILD_ORDER.filter((t) => buildingOn(rulesOf(app), t)).map((type) => {
+  return special + BUILD_ORDER.map((type) => {
     const def = BUILDINGS[type];
     const have = findType(live, type).length;
     const err = checkBuild(live, type);
@@ -495,12 +495,11 @@ export function upgradeAdvice(live) {
 }
 
 // gebouwen die je in dit tijdperk kan zetten maar nog helemaal niet hebt (bv. een nieuw gebouw van een nieuw tijdperk)
-export function newBuildAdvice(live, rules) {
+export function newBuildAdvice(live) {
   const a = age(live);
   const out = [];
   for (const type of BUILD_ORDER) {
     const def = BUILDINGS[type];
-    if (!buildingOn(rules, type)) continue; // bv. geen wachttorens in dit seizoen
     if (!def || def.placeable === false || a < def.age || findType(live, type).length) continue;
     const cost = levelCost(type, 1);
     let short = 0;
@@ -511,8 +510,8 @@ export function newBuildAdvice(live, rules) {
 }
 
 // hoeveel gebouwen je nu meteen kan verbeteren of nieuw zetten (voor het bolletje op het tabblad)
-export const adviceReady = (live, rules) => upgradeAdvice(live).reduce((n, g) => n + (g.err ? 0 : g.ids.length), 0)
-  + newBuildAdvice(live, rules).filter((g) => !g.err).length;
+export const adviceReady = (live) => upgradeAdvice(live).reduce((n, g) => n + (g.err ? 0 : g.ids.length), 0)
+  + newBuildAdvice(live).filter((g) => !g.err).length;
 
 const upName = (type, to) => (type === 'tc' ? `${AGES[to].short}tijd` : BUILDINGS[type].name);
 
@@ -539,7 +538,7 @@ export function adviceBarHtml(app, live) {
   html += '<span class="bb-sep" aria-hidden="true"></span>';
   const list = upgradeAdvice(live);
   // nieuwe gebouwen die je nog niet hebt (tik = meteen plaatsen, zoals in het bouwmenu)
-  const fresh = newBuildAdvice(live, rulesOf(app));
+  const fresh = newBuildAdvice(live);
   const freshHtml = fresh.length ? `<span class="bb-sep" aria-hidden="true"></span>${fresh.map((g) => {
     const def = BUILDINGS[g.type];
     const title = g.err ? `${def.name}: ${g.err}` : `${def.name} (nieuw): ${def.desc} Tik om het te plaatsen.`;
@@ -674,7 +673,7 @@ export function townOverviewHtml(app, live) {
 
   html += `<div class="card"><h3>${icon('castle')} Verdediging</h3>
     <dl class="kv"><dt>Stadsmuur</dt><dd>${wall.level ? `niveau ${wall.level} · ${(live.walls || []).length ? (wallEnclosed(live) ? 'gesloten' : 'nog open') : 'nog geen muren'}` : 'geen'}</dd>
-    ${rulesOf(app).towers ? `<dt>Wachttorens</dt><dd>${findType(live, 'tower').filter((b) => b.level).length}</dd>` : ''}
+    <dt>Wachttorens</dt><dd>${findType(live, 'tower').filter((b) => b.level).length}</dd>
     <dt>Verborgen in opslag</dt><dd>${fmt(protectAmount(live))} per grondstof</dd>
     ${live.terr ? `<dt>Barbarenkamp</dt><dd>${campText(live, app.now())}</dd>` : ''}</dl>
     <div class="actions"><button class="btn" data-action="selectWall">Stadsmuur bekijken</button></div></div>`;
@@ -921,9 +920,9 @@ function loyaltyCardHtml(app, live) {
 // ---------- Academie ----------
 const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer', trade: 'cart' };
 // onderzoeken van één soort, rij per rij (Belegering en Handel hebben er maar 2)
-const lineTechs = (line, rules) => TECH_IDS.filter((id) => TECHS[id].line === line && techOn(rules, id)).sort((a, b) => TECHS[a].row - TECHS[b].row);
+const lineTechs = (line) => TECH_IDS.filter((id) => TECHS[id].line === line).sort((a, b) => TECHS[a].row - TECHS[b].row);
 // namen van de onderzoeken in rij 'row' (enkel de soorten die zo'n rij hebben)
-const rowNames = (row, rules) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter((id) => id && techOn(rules, id)).map((id) => TECHS[id].name).join(', ');
+const rowNames = (row) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter(Boolean).map((id) => TECHS[id].name).join(', ');
 // wat een onderzoek doet: in een live slag en in een automatisch uitgerekende slag (en soms daarbuiten); handel: enkel desc
 const techFx = (T) => (T.live
   ? `<div class="tfx"><span class="tfx-k">${icon('swords')} Live slag</span> ${T.live}</div>
@@ -933,19 +932,19 @@ const techFx = (T) => (T.live
 
 function academyHtml(app, live, b) {
   const d = app.data;
-  const L = b.level; const rules = rulesOf(app);
-  let html = `<div class="card"><h3>${icon('book')} Onderzoek <span class="right">${Object.keys(live.tech || {}).length}/${TECH_IDS.filter((id) => techOn(rules, id)).length}</span></h3>
+  const L = b.level;
+  let html = `<div class="card"><h3>${icon('book')} Onderzoek <span class="right">${Object.keys(live.tech || {}).length}/${TECH_IDS.length}</span></h3>
     <p class="small muted" style="margin:0 0 8px">Eén onderzoek tegelijk. Elke rij vraagt een hoger niveau van de Academie; per soort werk je van links naar rechts.
     Wat je onderzoekt, zie je aan je troepen (en aan de Academie). Elk onderzoek voor de strijd werkt in een live slag én in een
     automatisch uitgerekende slag: bij elk onderzoek staat wat het in beide doet.</p><div class="techgrid">`;
   for (const line of TECH_LINE_IDS) {
-    const ids = lineTechs(line, rules);
+    const ids = lineTechs(line);
     html += `<div class="techline${ids.length < 3 ? ' short' : ''}"><div class="tl-head">${icon(LINE_ICON[line] || 'book')} ${TECH_LINES[line].name}</div>`;
     for (const id of ids) {
       const T = TECHS[id]; const row = T.row;
       const done = techDone(live, id);
       const busy = live.research && live.research.id === id;
-      const err = done || busy ? null : checkResearch(live, id, rules);
+      const err = done || busy ? null : checkResearch(live, id);
       const locked = !done && !busy && err && !/grondstoffen|loopt al/.test(err);
       html += `<div class="tech ${done ? 'done' : busy ? 'busy' : locked ? 'locked' : ''}">
         <div class="tn">${done ? icon('star') : ''}${T.name} <span class="muted small">rij ${row}</span></div>
@@ -1297,7 +1296,7 @@ function unlocksHtml(app, live, a) {
   const civ = live.civ;
   const team = app.data.team.color;
   const row = (img, name, desc) => `<div class="row small castle-preview unlock-row"><img src="${img}" alt=""><span class="grow"><b>${name}</b><br><span class="muted">${desc}</span></span></div>`;
-  const rows = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a && buildingOn(rulesOf(app), t)).map((t) => row(buildingThumb(t, 1, team, civ), BUILDINGS[t].name, BUILDINGS[t].desc));
+  const rows = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => row(buildingThumb(t, 1, team, civ), BUILDINGS[t].name, BUILDINGS[t].desc));
   for (const k of Object.keys(UNITS)) {
     const u = UNITS[k];
     if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team), u.name, `${u.tech ? `Na het onderzoek ${TECHS[u.tech].name} in de Academie. ` : ''}${u.desc || ''}`));
@@ -1306,11 +1305,11 @@ function unlocksHtml(app, live, a) {
     for (const k of CIVS[civ].units) rows.push(row(unitThumb(k, team), `${UNITS[k].name} <span class="elite-tag">elite</span>`, `In het kasteel. ${UNITS[k].desc}`));
   }
   const more = [];
-  more.push(`Gebouwen kunnen naar <b>niveau ${a}</b> (bv. huizen +${BUILDINGS.house.pop} bevolking, meer werkplekken, sterkere muren${rulesOf(app).towers ? ' en torens' : ''})`);
+  more.push(`Gebouwen kunnen naar <b>niveau ${a}</b> (bv. huizen +${BUILDINGS.house.pop} bevolking, meer werkplekken, sterkere muren en torens)`);
   const acad = BUILDINGS.academy.levelAges.indexOf(a);
   if (acad >= 0) {
     const L = acad + 1;
-    more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${rowNames(L, rulesOf(app))})`);
+    more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${rowNames(L)})`);
   }
   more.push('+10% opbrengst van al je dorpelingen');
   if (a === 3) more.push('een derde bouwer');
@@ -2759,9 +2758,9 @@ function buildingWiki() {
   };
 }
 
-function buildingWikiHtml(rules) {
+function buildingWikiHtml() {
   const W = buildingWiki();
-  const order = ['tc', ...BUILD_ORDER.filter((t) => t !== 'tower'), 'wall', 'tower'].filter((t, i, a) => BUILDINGS[t] && a.indexOf(t) === i && buildingOn(rules, t));
+  const order = ['tc', ...BUILD_ORDER.filter((t) => t !== 'tower'), 'wall', 'tower'].filter((t, i, a) => BUILDINGS[t] && a.indexOf(t) === i);
   return `<div class="wiki-b">${order.map((t) => {
     const b = BUILDINGS[t];
     const meta = [`vanaf ${AGES[b.age].short}`, b.max > 1 ? `hooguit ${b.max}` : 'één per stad', `${b.maxLevel} niveaus`].join(' · ');
@@ -2802,7 +2801,7 @@ export function helpHtml(w, peaceEnd) {
     aanvaller tegen het volk van de stad (alle troepen, aanval én verdediging), automatisch én als je zelf bestuurt, ook in een open veldslag. Niet tegen rovers, barbaren of de heuvelstad.</p>
     <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${civName(c)}</b> tegen ${civEmblem(RIVALS[c].foe, 15)} <b>${civName(RIVALS[c].foe)}</b>. ${RIVALS[c].why}</li>`).join('')}</ul>
     <h3>Vijf tijdperken</h3>
-    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', `: schietbaan, stal, smidse, markt,${sr.towers ? ' wachttorens,' : ''} de <b>molen</b> en het <b>havenhuis</b>`, ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': de <b>kathedraal</b> (priesters), het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en het <b>monument</b>'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
+    <ul>${AGES.slice(1).map((a, i) => `<li><b>${a.name}</b>${['', ': schietbaan, stal, smidse, markt, wachttorens, de <b>molen</b> en het <b>havenhuis</b>', ': het kasteel, ridders, rammen, de <b>Academie</b> en (na onderzoek) de <b>katapult</b>', ': de <b>kathedraal</b> (priesters), het <b>gildehuis</b> en de <b>bouwloods</b>', ': het <b>Adelshof</b> (edelmannen) en het <b>monument</b>'][i] || ': je begint met huizen, werkplekken, een opslagplaats en een kazerne'}.</li>`).join('')}</ul>
     <p><b>Verplaatsen:</b> tik op een gebouw en kies <b>Verplaatsen</b>. Tik daarna op de nieuwe plek (of sleep het gebouw)
     en kies <b>Zet hier</b>; met een muis klik je gewoon op de nieuwe plek. Dat is gratis. Het stadscentrum blijft in het midden.</p>
     <p><b>Draaien:</b> tik op een gebouw en kies <b>Draaien</b> (een kwartslag, gratis), of draai het al bij het neerzetten of verplaatsen
@@ -2810,7 +2809,7 @@ export function helpHtml(w, peaceEnd) {
     <p>Gebouwen verbeter je <b>één niveau per tijdperk</b> (niveau 4 vraagt het Tijdperk van de Gilden, niveau 5 de Kroon). Hoge niveaus zie je ook: vaandels, gouden pieken, aanbouwen.</p>
     <h3 id="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</h3>
     <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>
-    ${buildingWikiHtml(sr)}
+    ${buildingWikiHtml()}
     <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen. Elk onderzoek voor de strijd werkt in een live slag én in een automatische slag; in de Academie staat bij elk onderzoek wat het in beide doet.
     <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.</p>
     <h3>Edelmannen en vazallen</h3>
@@ -2835,7 +2834,7 @@ export function helpHtml(w, peaceEnd) {
       <figcaption>Uitleg in beeld (2½ min): de heuvelstad, relikwieën en vazallen. Gemaakt bij de start op 3 december:
       sommige regels zijn intussen veranderd (zoals wanneer er een heuvelstad komt en hoe je wint). De tekst hieronder klopt altijd.</figcaption></figure>
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
-    een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur${sr.towers ? ', torens' : ''} en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
+    een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.
     Elke speler heeft hooguit <b>${HILL.maxAttacks} aanvallen tegelijk</b> onderweg naar de heuvelstad: zo houdt niemand de hele wachtrij bezet.</p>
     <ul><li>Wie het <b>laatste leger</b> in de stad verslaat, wordt <b>koning</b>. Zijn overlevenden blijven als garnizoen; clanleden sturen <b>versterking</b>, en de koning bestuurt alles in een live slag. Je kan je troepen altijd terughalen: allemaal of enkel de soorten en aantallen die je kiest.</li>
@@ -2950,7 +2949,7 @@ export function helpHtml(w, peaceEnd) {
     Een <b>katapult</b> schiet van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens: verder dan de schutters op de muur en de torens reiken. Hij houdt zelf afstand.
     Als verdediger hou je hem enkel tegen met een <b>uitval</b>: stuur ruiters of voetvolk door je poort op hem af.
     Als aanvaller kan je je op elk moment <b>terugtrekken</b>; na 10 minuten trekt je leger zich vanzelf terug.</li>
-    ${sr.towers ? `<li><b>Wachttorens</b> (vanaf het Tijdperk van het Brons) schieten op de dichtstbijzijnde vijand. Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau.</li>` : ''}
+    <li><b>Wachttorens</b> (vanaf het Tijdperk van het Brons) schieten op de dichtstbijzijnde vijand. Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau.</li>
     <li><b>Muren</b> houden aanvallers tegen tot ze een bres slaan; verdedigers kunnen er net overheen vechten. Schutters en voetvolk van de verdediger staan <b>op de muur</b>:
     zolang de muur heel is, geraakt het voetvolk van de aanvaller niet aan hen (schutters schieten wel, maar de muur geeft dekking). Is er een bres of een kapotte poort,
     dan klimt het voetvolk van de aanvaller via de binnenkant op de muur als je die verdedigers aanvalt. Enkel wie op twee benen loopt, kan dat: ruiters, ridders,
@@ -3101,7 +3100,7 @@ export function hillPanelHtml(app, h) {
     <div class="small muted">Positie (${h.x}, ${h.y}) · ${dist.toFixed(1)} tegels</div></div></div>`;
   if (h.bot) {
     html += `<div class="card"><h3>${icon('shield')} De Wachters houden de stad</h3><p class="small" style="margin:0">Een groot leger (bij het begin ${h.start || unitsPop(HILL.garrison)} bevolking aan soldaten), achter een muur van niveau ${HILL.level},
-      ${rulesOf(app).towers ? '4 torens en' : 'met'} al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Hoeveel er nog over zijn, weet niemand.
+      4 torens en al het onderzoek. Wat sneuvelt, groeit heel traag terug (${Math.round(HILL.regrow * 100)}% per uur). Hoeveel er nog over zijn, weet niemand.
       Werk samen met je clan: wie het <b>laatste</b> leger verslaat, wordt koning.</p></div>`;
   } else if (h.king) {
     html += `<div class="card"><h3>${icon('crown')} Koning: ${esc(h.king.name)} ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</h3>

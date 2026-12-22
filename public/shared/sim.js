@@ -4,7 +4,7 @@
 import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
-  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, techOn, LOYALTY, SIZE_V, grewSince,
+  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP,
 } from './rules.js';
 import {
@@ -2423,11 +2423,9 @@ export function addUnits(s, units) {
 
 export const techDone = (s, id) => !!(s.tech && s.tech[id]);
 
-// rules = de seizoensregels (seasonRules): zonder wachttorens bestaat het onderzoek voor torens niet en slaat de rij erna het over
-export function checkResearch(s, id, rules) {
+export function checkResearch(s, id) {
   const T = TECHS[id];
   if (!T) return 'Onbekend onderzoek.';
-  if (!techOn(rules, id)) return 'Dit onderzoek bestaat niet in dit seizoen (geen wachttorens).';
   if (techDone(s, id)) return 'Dit heb je al onderzocht.';
   const L = bLevel(s, 'academy');
   if (!L) return 'Bouw eerst een Academie.';
@@ -2435,8 +2433,7 @@ export function checkResearch(s, id, rules) {
   if (s.builds.some((j) => s.buildings.find((b) => b.id === j.bid && b.type === 'academy'))) return 'De Academie wordt verbouwd.';
   if (L < T.row) return `Vereist Academie niveau ${T.row} (${AGES[levelAge('academy', T.row)].name}).`;
   if (T.row > 1) {
-    const at = (row) => TECH_IDS.find((k) => TECHS[k].line === T.line && TECHS[k].row === row);
-    const prev = techOn(rules, at(T.row - 1)) ? at(T.row - 1) : at(T.row - 2);
+    const prev = TECH_IDS.find((k) => TECHS[k].line === T.line && TECHS[k].row === T.row - 1);
     if (prev && !techDone(s, prev)) return `Onderzoek eerst ${TECHS[prev].name}.`;
   }
   if (tooBig(s, T.cost)) return 'Je opslag is te klein hiervoor: bouw of verbeter een opslagplaats.';
@@ -2446,8 +2443,8 @@ export function checkResearch(s, id, rules) {
 
 export const researchTime = (id, speed = 1) => Math.max(5000, Math.round((TECHS[id].time * 1000) / speed));
 
-export function doResearch(s, id, now, speed, rules) {
-  const err = checkResearch(s, id, rules);
+export function doResearch(s, id, now, speed) {
+  const err = checkResearch(s, id);
   if (err) throw new GameError(err);
   pay(s.res, TECHS[id].cost);
   s.research = { id, start: now, end: now + researchTime(id, speed) };

@@ -872,7 +872,7 @@ test('nieuw seizoen via het beheer: regels van seizoen 2 (+ seizoen 3: eigen uit
   const w = await world();
   let r = await w.call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0, hiddenRelics: true });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.rules, { v: 4, hiddenRelics: true, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000, firstOnMonument: true, relicCancel: false, civLook: true, relicScoreMs: 24 * 3600000, clans: 0, towers: true });
+  assert.deepEqual(r.data.rules, { v: 4, hiddenRelics: true, relicPrepMs: 4 * 3600000, relicStayMs: 24 * 3600000, firstOnMonument: true, relicCancel: false, civLook: true, relicScoreMs: 24 * 3600000, clans: 0 });
   const row = w.one('SELECT hill_next, opts FROM world');
   assert.equal(row.hill_next, 0, 'nog geen moment: eerst een monument');
   assert.deepEqual(JSON.parse(row.opts), { v: 4, hiddenRelics: true });
@@ -889,7 +889,7 @@ test('nieuw seizoen via het beheer: regels van seizoen 2 (+ seizoen 3: eigen uit
   // de lopende wereld (zonder opts) houdt de oude regels
   w.sql("UPDATE world SET opts = '{}'");
   const old = await w.call('GET', '/state', null, p.cookie);
-  assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true, civLook: false, relicScoreMs: 0, clans: 0, towers: true });
+  assert.deepEqual(old.data.world.rules, { v: 1, hiddenRelics: false, relicPrepMs: 2 * 3600000, relicStayMs: 48 * 3600000, firstOnMonument: false, relicCancel: true, civLook: false, relicScoreMs: 0, clans: 0 });
 });
 
 test('seizoen 2: de eerste heuvelstad verschijnt zodra een echte speler een monument heeft (niet een computerspeler), daarna 24 uur na de relikwie', async () => {
