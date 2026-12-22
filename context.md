@@ -2131,8 +2131,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       stad met torens, maar wonnen met één boogschutter thuis. (3) Verkenners en belegeringstuig telden mee als 'soort': 40 verkenners erbij en 60 kamelen
       wonnen. Nu per soort aanvaller (zie CLAUDE.md); zuiver tegen zuiver in open veld = exact dezelfde uitslag, gemengd ±1% andere winnaar, mediaan < 1% verschil.
     - Vergeleken met live (open veld): is de overmacht ≥ 1,7×, dan 93% dezelfde winnaar; bij 1,4-1,7× 81%. Bijna gelijke slagen: live is iets beter voor de verdediger.
-    - **Niet aangepast (balans, voorgelegd aan de gebruiker)**: speerdragers die zélf aanvallen, hebben automatisch geen voordeel tegen ruiters (12 aanval), live
-      wel (×3 schade, `counter`). Kantelpunt tegen 60 ridders: automatisch ±250 speerdragers, live ±97. Verdedigend klopt het wel (38 ridders per 60 speerdragers in beide).
+    - Speerdragers die zélf aanvallen, hadden automatisch geen voordeel tegen ruiters (12 aanval), live wel (×3 schade, `counter`). Voorgelegd en goedgekeurd
+      ("Ja, geef speerdragers ook als aanvaller voordeel tegen ruiters"): `UNITS.spear.antiCav = 0.8` (+80% aanval tegen ruiterij, nieuwsartikel nr. 77; +100% was voorgesteld, maar dan komt Egypte tegen Babylon
+      op 12,1% en de grens is 12%). Kantelpunt
+      tegen 60 ridders: 251 → 139 speerdragers (live ±97), tegen 60 ruiters 90 → 50 (live ±48). Enkel de speerdrager: met de hele elite erbij werden hopliet
+      (1,40) en leeuwenwacht (1,34) te sterk en zakte Egypte 8% (`tests/elite.test.js`: hooguit 1,30 en 5%).
       Omgekeerd zijn aanvallende boogschutters automatisch sterker tegen ruiters dan live (±50 tegenover ±140 per 60 ruiters).
     - Hulp (Gevechten) legt het uit, nieuwsartikel nr. 76, tests in `tests/autobattle.test.js`.
 
@@ -2156,7 +2159,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
 - **Muren zonder belegeringstuig**: gebouwd op 15/12 (§7 punt 129). Mogelijke uitbreidingen: ladders/belegeringstorens (op de muur
   zonder bres), kokende olie tegen voetvolk dat aan de poort hakt.
-- Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt.
+- Olifantenangst: live zijn vijanden van een olifant aan beide kanten bang; automatisch telt de angst enkel als de olifant aanvalt, en dan ook voor
+  torens, muur en dorpelingen (30 olifanten winnen zo van een lege stad met muur 3 en 1.900 torens + dorp: 2.325 tegen 1.820, zonder angst 2.600).
+- **Automatische slag, speciale gevallen die nog niet kloppen** (nagekeken 22/12, voorgelegd aan de gebruiker): (1) stormrammen en katapulten tellen als gewone
+  strijders: 22 rammen winnen van 40 speerdragers, live winnen rammen nooit van soldaten; (2) vuurpijlen maken torens 25% zwakker zodra er één schutter bij is
+  (100 zwaardvechters verliezen, met 1 boogschutter erbij winnen ze), brandende projectielen idem met één stuk geschut; (3) olifantenangst (hierboven);
+  (4) aanvallende schutters zijn te sterk tegen ruiters (54 boogschutters tegen 40 ridders, live ±155); (5) elke soort in een leger verliest hetzelfde
+  percentage, ook als één soort veel kwetsbaarder is. Bewuste regels: versterking vecht met de smidse en het onderzoek van de gastheer, soldaten op pad in je
+  eigen gebied verdedigen niet mee, en legers van clanleden vechten elk apart, ook als ze samen aankomen.
 - Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
   de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%
   van zijn verliezen) bezwijkt na de slag aan zijn wonden (op het eindscherm vermeld). Bijna gelijke slagen (het rapport zegt dat
