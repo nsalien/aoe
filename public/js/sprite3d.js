@@ -16,15 +16,17 @@ const cache = new Map();
 // sleutels die geladen of gerenderd worden; basePending = hoeveel daarvan gewone (geen scherpe '@') versies zijn
 const pending = new Set();
 let basePending = 0;
-const addPending = (k) => { if (!pending.has(k)) { pending.add(k); if (!k.includes('@')) basePending++; } };
-const delPending = (k) => { if (pending.delete(k) && !k.includes('@')) basePending--; };
+// (tussenbeelden van een beweging, `soft`, tellen ook niet mee: zonder hen toont het spel gewoon het beeld ervoor)
+const soft = new Set();
+const addPending = (k) => { if (!pending.has(k)) { pending.add(k); if (!k.includes('@') && !soft.has(k)) basePending++; } };
+const delPending = (k) => { if (pending.delete(k) && !k.includes('@') && !soft.delete(k)) basePending--; };
 let worker = null;
 let failed = false;
 let ready = 0;
 const LOW = typeof window !== 'undefined' && (window.innerWidth < 800 || (navigator.hardwareConcurrency || 8) <= 4 || /Android/i.test(navigator.userAgent || ''));
 // eenmaal gerenderde gebouwen bewaren in de browser (Cache Storage), zodat dat maar één keer gebeurt.
 // Verhoog VERSION als de modellen of de renderer veranderen. (10: figuren worden mét hun rand bewaard; 11: grotere gebouwen)
-const VERSION = 22; // 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: wild per volk
+const VERSION = 24; // 24: 3D-bomen met blad en naalden, nieuwe daken, metselwerk en akkers; 23: mensen en dieren die echt stappen, lopen en vallen (gaits.js); 13: gildehuis met trapgevel vanaf niveau 1; 14: nieuwe renderer (reliëf, metaal, halfschaduw); 15: figuren met echte lichaamsvormen; 16: Adelshof 2x2, kathedraal en monument 3x3; 17: gebouwen in 4 richtingen, grote gebouwen hoger, figuren en vlaggen gedetailleerder; 18: elke kant van een gebouw afgewerkt (ramen achteraan, wonderen rondom); 19: Chinezen, Turken en Vikingen; 20: ramen als lichtpunt met hun vorm en zichtbaarheid (nacht); 21: eigen gebouwen, muren en poorten per volk; 22: wild per volk
 const STORE = 'rvs-3d-v' + VERSION;
 const hasStore = typeof caches !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
 const urlOf = (key) => `/__3d/${VERSION}/${SCALE}/${encodeURIComponent(key)}`;
@@ -302,13 +304,17 @@ export function peekGate(level, ax, st, civ0 = null) {
   return cache.get(`gate|${level}|${ax}|${st}${civ ? '|' + civ : ''}`) || null;
 }
 
-// figuur (mens of ruiter) in 3D; L = de opties van de getekende figuur, mode = idle/walk/work, f = beeld 0..7
+// figuur (mens of ruiter) in 3D; L = de opties van de getekende figuur
+// mode = idle/walk/run/work/atk/die (figmodels.js), f = plaats in de cyclus, 0..8. Hele getallen zijn de gewone beelden; de
+// halve (tussenbeelden, FR16) maken de beweging twee keer zo vloeiend. Die komen pas aan de beurt als de gewone klaar zijn, en
+// tot dan toont het spel het beeld ervoor.
 // need = hoeveel schermpixels per wereldpixel de figuur nu krijgt (zoom x pixeldichtheid x grootte): bepaalt de resolutie
 // d = richting waarin de figuur kijkt (0..7, achtsten van een draai in de tegelruimte, zie figures.js octant):
 // 0 = +x (rechtsonder op het scherm, de oude richting: zelfde sleutel als vroeger), 1 = naar beneden, 2 = linksonder, ...
 // Zolang de gevraagde richting niet klaar is, komt een andere terug die er al is (eerst het spiegelbeeld, dan een buur,
 // dan richting 0): figFace zegt welke richting het beeld heeft (figures.js spiegelt het als dat dichter bij d komt).
 const FIG_KEYS = ['body', 'leg', 'armor', 'skin', 'helmet', 'hat', 'weapon', 'tool', 'carry', 'team', 'barb', 'look', 'horse', 'plate', 'kit', 'fire', 'roof', 'civ'];
+export const FR16 = !LOW; // op een gsm of een lichte pc enkel de 8 gewone beelden per cyclus
 export let figFace = 0;
 export function getFig(kind, o, mode, f, need = 0, d = 0) {
   if (!enabled() || o.thumb) return null;
@@ -319,16 +325,34 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   const head = `f|${kind}|`;
   const dk = d ? `|d=${d}` : '';
   figFace = d;
-  const got = tiered(head + mode + f + rest + dk, { fig: { kind, L, mode, f, d } }, need);
-  if (got) return got;
+  const job = (n) => ({ fig: { kind, L, mode, f: n, d } });
+  const f0 = mode === 'idle' ? 0 : Math.floor(f); // stilstaan: de ademhaling (1-7) is een extraatje
+  let got = null;
+  const main = tiered(head + mode + f0 + rest + dk, job(f0), need);
+  if (main) {
+    got = main;
+    // de scherpe versie van dit beeld is nog onderweg, maar die van een buur is er al: liever die (anders flikkert het)
+    if (mode !== 'idle' && mode !== 'die' && HI.length && need > SCALE * 1.2 && main.cv.width / main.w < SCALE + 0.5) {
+      const tier = HI.find((x) => x >= need * 0.85) || HI[HI.length - 1];
+      for (const n of [f0 + 7, f0 + 1]) { const q = cache.get(`${head}${mode}${n & 7}${rest}${dk}@${tier}`); if (q) return q; }
+    }
+    if (f !== f0) {
+      // tussenbeeld: enkel als het minstens zo scherp is als het gewone (anders flikkert de figuur tussen scherp en wazig)
+      const half = tiered(head + mode + f + rest + dk, job(f), need, true);
+      if (half && half.w && half.cv.width / half.w >= main.cv.width / main.w * 0.95) got = half;
+    }
+    return got;
+  }
   // nog niet klaar: een ander beeld van dezelfde figuur (eerst dezelfde beweging, dan stilstaand), zo hoeft het spel
   // de figuur niet eerst in 2D te tekenen; daarna hetzelfde in de oude richting (0)
   const near = (sfx) => {
+    if (mode === 'die') { for (let n = f0 - 1; n >= 0; n--) { const a = cache.get(head + 'die' + n + rest + sfx); if (a) return a; } return null; }
     for (let dd = 1; dd < 4; dd++) {
-      const a = cache.get(head + mode + ((f + dd) & 7) + rest + sfx) || cache.get(head + mode + ((f + 8 - dd) & 7) + rest + sfx);
+      const a = cache.get(head + mode + ((f0 + dd) & 7) + rest + sfx) || cache.get(head + mode + ((f0 + 8 - dd) & 7) + rest + sfx);
       if (a) return a;
     }
-    if (mode !== 'idle') return cache.get(head + 'idle0' + rest + sfx) || cache.get(head + mode + ((f + 4) & 7) + rest + sfx) || null;
+    if (mode === 'run') { const a = cache.get(head + 'walk' + f0 + rest + sfx); if (a) return a; }
+    if (mode !== 'idle') return cache.get(head + 'idle0' + rest + sfx) || cache.get(head + mode + ((f0 + 4) & 7) + rest + sfx) || null;
     return null;
   };
   const a = near(dk);
@@ -336,7 +360,7 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   for (const e of [(10 - d) % 8, (d + 1) % 8, (d + 7) % 8, 0]) {
     if (e === d) continue;
     const sfx = e ? `|d=${e}` : '';
-    const b = cache.get(head + mode + f + rest + sfx);
+    const b = cache.get(head + mode + f0 + rest + sfx);
     if (b) { figFace = e; return b; }
   }
   figFace = 0;
@@ -351,10 +375,11 @@ let holdUntil = 0;
 export function setHold(on) { holdUntil = on ? performance.now() + 400 : 0; }
 
 // de gewone versie, en bij inzoomen een scherpere (de beste die er al is, tot de gevraagde klaar is)
-function tiered(key, job, need) {
+// extra = een tussenbeeld: achteraan in de wachtrij, en niet mee in de lijst om bij de start voor te laden
+function tiered(key, job, need, extra = false) {
   const s = cache.get(key);
-  if (s === undefined) request(key, job);
-  if (!usedNow.has(key)) { usedNow.add(key); usedDirty = true; }
+  if (s === undefined) { if (extra && !pending.has(key)) { if (queue.size > 60) return null; soft.add(key); } request(key, job, SCALE, extra ? 2 : 0); }
+  if (!extra && !usedNow.has(key)) { usedNow.add(key); usedDirty = true; }
   if (!HI.length || !(need > SCALE * 1.2) || s === false || !s) return s || null;
   // scherpere versie: de kleinste die volstaat (anders de grootste)
   const tier = HI.find((x) => x >= need * 0.85) || HI[HI.length - 1];
@@ -363,7 +388,7 @@ function tiered(key, job, need) {
   const now = performance.now();
   if (h) { hiKeys.delete(hk); hiKeys.add(hk); hiUse.set(hk, now); return h; }
   if (h === false) return s;
-  if (h === undefined && !(holdUntil && now < holdUntil) && !(hiFull > now)) request(hk, job, tier, 1);
+  if (h === undefined && !(holdUntil && now < holdUntil) && !(hiFull > now) && !(extra && (queue.size > 60 || hiPx > HI_BUDGET * 0.65))) request(hk, job, tier, extra ? 3 : 1);
   for (let i = HI.indexOf(tier) - 1; i >= 0; i--) {
     const lk = `${key}@${HI[i]}`; const lo = cache.get(lk);
     if (lo) { hiKeys.delete(lk); hiKeys.add(lk); hiUse.set(lk, now); return lo; }

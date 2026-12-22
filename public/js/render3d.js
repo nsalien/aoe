@@ -47,6 +47,7 @@ export const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 1
 // Een scène is een gewoon object (te versturen naar een worker): { prims: [...], apron, lights }
 export class Scene {
   constructor() { this.prims = []; this.lights = []; this.apron = null; }
+  pt(a) { return a; } // een punt in de ruimte van de scène (verschoven of geschaalde scènes geven hier hun eigen versie)
   add(p, mat) { p.mat = typeof mat === 'string' ? { k: mat } : mat; this.prims.push(p); return p; }
   // convex veelvlak uit vlakken [nx, ny, nz, d] (binnen: n.p <= d)
   poly(planes, bb, mat) {
@@ -161,6 +162,10 @@ export function rotateScene(scene, q) {
     return o;
   };
   for (const p of scene.prims) {
+    if (p.m) { // een vorm met een eigen houding (poseRange): de houding draait mee, de vorm zelf blijft
+      applyRot(p, q === 1 ? [0, -1, 0, 1, 0, 0, 0, 0, 1] : q === 2 ? [-1, 0, 0, 0, -1, 0, 0, 0, 1] : [0, 1, 0, -1, 0, 0, 0, 0, 1], 0, 0, 0);
+      continue;
+    }
     const b = p.bb;
     const c0 = R(b[0], b[1]); const c1 = R(b[3], b[4]);
     p.bb = [Math.min(c0[0], c1[0]), Math.min(c0[1], c1[1]), b[2], Math.max(c0[0], c1[0]), Math.max(c0[1], c1[1]), b[5]];
@@ -188,27 +193,60 @@ export function rotateScene(scene, q) {
   return scene;
 }
 
+// ---------- houding: vormen vrij draaien ----------
+// Een vorm kan een eigen houding hebben: p.m = [9 getallen van een draaimatrix R (rij per rij), verschuiving t]. Een punt q in de
+// eigen ruimte van de vorm staat in de wereld op R q + t. De vorm zelf verandert niet: hitPrim draait de straal naar de eigen
+// ruimte (en de normaal terug). Zo werkt het voor elke vorm (ook liggende cilinders en geschaalde vormen) en blijft het exact.
+// Materialen rekenen in die eigen ruimte (zie shade), zodat stof, maliën en emblemen meedraaien. p.bb = de omhullende doos in de
+// wereld; de eigen doos blijft in p.lbb (schild en vaandel kleuren volgens hun doos).
+export const mulM = (A, B) => {
+  const o = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+  return o;
+};
+export const rotZ = (a) => { const c = Math.cos(a); const s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; }; // + = naar links (+x naar +y)
+export const rotY = (a) => { const c = Math.cos(a); const s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; }; // + = voorover (+z naar +x)
+export const rotX = (a) => { const c = Math.cos(a); const s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; }; // + = naar rechts hellen (+z naar -y)
+export const mulV = (M, a) => [M[0] * a[0] + M[1] * a[1] + M[2] * a[2], M[3] * a[0] + M[4] * a[1] + M[5] * a[2], M[6] * a[0] + M[7] * a[1] + M[8] * a[2]];
+// omhullende doos in de wereld van een vorm met een houding; voor staven, kegels en ellipsoïden precies (kleine dozen = snel)
+function worldBB(p) {
+  const m = p.m; const b = p.lbb;
+  const P = (x, y, z) => [m[0] * x + m[1] * y + m[2] * z + m[9], m[3] * x + m[4] * y + m[5] * z + m[10], m[6] * x + m[7] * y + m[8] * z + m[11]];
+  if ((p.t === 5 || p.t === 7) && !p.sc && p.zmin === undefined) {
+    const A = P(p.a[0], p.a[1], p.a[2]); const B = P(p.b[0], p.b[1], p.b[2]); const ra = p.t === 5 ? p.r : p.ra; const rb = p.t === 5 ? p.r : p.rb;
+    return [Math.min(A[0] - ra, B[0] - rb), Math.min(A[1] - ra, B[1] - rb), Math.min(A[2] - ra, B[2] - rb), Math.max(A[0] + ra, B[0] + rb), Math.max(A[1] + ra, B[1] + rb), Math.max(A[2] + ra, B[2] + rb)];
+  }
+  if (p.t === 3 && p.zmin <= -1e8) {
+    const C = P(p.cx, p.cy, p.cz); const h = [0, 1, 2].map((i) => Math.hypot(m[i * 3] * p.rx, m[i * 3 + 1] * p.ry, m[i * 3 + 2] * p.rz));
+    return [C[0] - h[0], C[1] - h[1], C[2] - h[2], C[0] + h[0], C[1] + h[1], C[2] + h[2]];
+  }
+  const o = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let q = 0; q < 8; q++) {
+    const v = P(q & 1 ? b[3] : b[0], q & 2 ? b[4] : b[1], q & 4 ? b[5] : b[2]);
+    for (let k = 0; k < 3; k++) { if (v[k] < o[k]) o[k] = v[k]; if (v[k] > o[k + 3]) o[k + 3] = v[k]; }
+  }
+  return o;
+}
+// draai M (en verschuiving) bovenop de houding die de vorm al had
+function applyRot(p, M, tx, ty, tz) {
+  if (!p.m) { p.lbb = p.bb; p.m = [...M, tx, ty, tz]; } else {
+    const o = p.m; const t = mulV(M, [o[9], o[10], o[11]]);
+    p.m = [...mulM(M, o), t[0] + tx, t[1] + ty, t[2] + tz];
+  }
+  p.bb = worldBB(p);
+}
+// de vormen i0 .. i1 van een scène draaien rond punt c (en verschuiven met d); keep(p) = false: deze niet
+export function poseRange(prims, i0, i1, M, c, d = [0, 0, 0], keep = null) {
+  const mc = mulV(M, c);
+  for (let i = i0; i < i1; i++) if (!keep || keep(prims[i])) applyRot(prims[i], M, c[0] - mc[0] + d[0], c[1] - mc[1] + d[1], c[2] - mc[2] + d[2]);
+}
 // Een hele scène over een willekeurige hoek draaien rond de verticale as door (0, 0): figuren in 8 richtingen.
-// Anders dan rotateScene blijven de vormen zelf zoals ze zijn: elke vorm krijgt een draaiing (p.yaw = [cos, sin]) en
-// hitPrim draait de straal naar de eigen ruimte van de vorm (en de normaal terug). Zo werkt het voor elke vorm (ook
-// liggende cilinders en geschaalde vormen) en blijft het exact. Materialen rekenen in die eigen ruimte (zie shade), zodat
-// stof, maliën en emblemen meedraaien. p.bb wordt de omhullende doos in de wereld; de eigen doos blijft in p.lbb
-// (schild en vaandel kleuren volgens hun doos). ang = hoek in radialen: +x draait naar (cos, sin).
+// ang = hoek in radialen: +x draait naar (cos, sin).
 export function yawScene(scene, ang) {
   if (!ang) return scene;
-  const c = Math.cos(ang); const s = Math.sin(ang);
+  const M = rotZ(ang); const c = M[0]; const s = M[3];
   const R = (x, y) => [c * x - s * y, s * x + c * y];
-  for (const p of scene.prims) {
-    const b = p.bb;
-    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
-    for (const [x, y] of [[b[0], b[1]], [b[3], b[1]], [b[0], b[4]], [b[3], b[4]]]) {
-      const [rx, ry] = R(x, y);
-      if (rx < x0) x0 = rx; if (rx > x1) x1 = rx; if (ry < y0) y0 = ry; if (ry > y1) y1 = ry;
-    }
-    p.lbb = b;
-    p.bb = [x0, y0, b[2], x1, y1, b[5]];
-    p.yaw = [c, s];
-  }
+  for (const p of scene.prims) applyRot(p, M, 0, 0, 0);
   scene.lights = scene.lights.map((a) => { const [x, y] = R(a[0], a[1]); const o = a.slice(); o[0] = x; o[1] = y; return o; });
   if (scene.anchors) for (const k of Object.keys(scene.anchors)) { const a = scene.anchors[k]; if (Array.isArray(a)) { const [x, y] = R(a[0], a[1]); scene.anchors[k] = [x, y, a[2]]; } }
   return scene;
@@ -240,10 +278,15 @@ function hitPrim(p, ox, oy, oz, dx, dy, dz, tmax, out) {
       if (t0 > t1) return -1;
     }
   }
-  if (p.yaw) { // gedraaide vorm (yawScene): de straal naar de eigen ruimte van de vorm (zelfde t), de normaal terug
-    const c = p.yaw[0]; const s = p.yaw[1];
-    const t = hitLocal(p, c * ox + s * oy, c * oy - s * ox, oz, c * dx + s * dy, c * dy - s * dx, dz, tmax, out);
-    if (t > 0 && out) { const nx = out[0]; const ny = out[1]; out[0] = c * nx - s * ny; out[1] = s * nx + c * ny; }
+  const m = p.m;
+  if (m) { // vorm met een eigen houding: de straal naar de eigen ruimte van de vorm (zelfde t), de normaal terug
+    const ax = ox - m[9]; const ay = oy - m[10]; const az = oz - m[11];
+    const t = hitLocal(p, m[0] * ax + m[3] * ay + m[6] * az, m[1] * ax + m[4] * ay + m[7] * az, m[2] * ax + m[5] * ay + m[8] * az,
+      m[0] * dx + m[3] * dy + m[6] * dz, m[1] * dx + m[4] * dy + m[7] * dz, m[2] * dx + m[5] * dy + m[8] * dz, tmax, out);
+    if (t > 0 && out) {
+      const nx = out[0]; const ny = out[1]; const nz = out[2];
+      out[0] = m[0] * nx + m[1] * ny + m[2] * nz; out[1] = m[3] * nx + m[4] * ny + m[5] * nz; out[2] = m[6] * nx + m[7] * ny + m[8] * nz;
+    }
     return t;
   }
   return hitLocal(p, ox, oy, oz, dx, dy, dz, tmax, out);
@@ -500,6 +543,17 @@ function blocked(prims, ox, oy, oz, dx, dy, dz, tmax) {
   return false;
 }
 
+// Bladeren (materiaal met `cut`): naar de rand van de bol toe vallen er stukjes weg, volgens een rooster van blaadjes in de
+// ruimte. Zo krijgt een kruin een rafelige bladrand in plaats van gladde bollen. Enkel voor de kijkstraal.
+function leafGap(p, x, y, z, n) {
+  const g = Math.abs(n[0] * VX + n[1] * VY + n[2] * VZ);
+  if (g > 0.86) return false;
+  const F = p.mat.cut; const u = x * F + z * F * 0.37; const v = y * F - z * F * 0.53; const w = z * F * 0.9 + (x - y) * F * 0.21;
+  const h = hash(Math.floor(u) + Math.floor(w) * 57, Math.floor(v), 91);
+  const fu = u - Math.floor(u) - 0.5; const fv = v - Math.floor(v) - 0.5;
+  return g < 0.1 + h * 0.72 + (fu * fu + fv * fv) * 0.34;
+}
+
 // kijkstraal naar beneden op schermpunt sx: enkel vormen uit de rij waarvan het schermvak sx bevat
 function nearestAt(row, sb, sx, sy, ox, oy, oz, nrm) {
   let best = 1e9; let hit = null;
@@ -507,7 +561,9 @@ function nearestAt(row, sb, sx, sy, ox, oy, oz, nrm) {
     const p = row[i]; const b = sb[p.id];
     if (sx < b[0] || sx > b[2] || sy < b[1] || sy > b[3]) continue;
     const t = hitPrim(p, ox, oy, oz, -VX, -VY, -VZ, best, tmpN);
-    if (t > 0 && t < best) { best = t; hit = p; nrm[0] = tmpN[0]; nrm[1] = tmpN[1]; nrm[2] = tmpN[2]; }
+    if (t > 0 && t < best) {
+      if (p.mat.cut && leafGap(p, ox - VX * t, oy - VY * t, oz - VZ * t, tmpN)) continue;
+      best = t; hit = p; nrm[0] = tmpN[0]; nrm[1] = tmpN[1]; nrm[2] = tmpN[2]; }
   }
   lastHit = hit;
   return hit ? best : -1;
@@ -645,16 +701,22 @@ const alb = [0, 0, 0];
 const MAT = {
   stone(m, p, n, u, v) {
     const base = m.c || [0.74, 0.7, 0.63];
-    const rowH = m.row || 0.075; const row = Math.floor(v / rowH); const fv = v / rowH - row;
+    const rowH = m.row || 0.075; const row = Math.floor(v / rowH); let fv = v / rowH - row;
     const bw = (m.bw || 0.14) * (0.8 + 0.4 * hash(row, 3, 9));
-    const uu = u / bw + hash(row, 7, 1) * 3; const col = Math.floor(uu); const fu = uu - col;
-    const eu = Math.min(fu, 1 - fu) * bw; const ev = Math.min(fv, 1 - fv) * rowH;
-    const mort = 0.0055;
+    const uu = u / bw + hash(row, 7, 1) * 3; let col = Math.floor(uu); let fu = uu - col;
+    let bh = rowH; let bl = bw;
+    // onregelmatig metselwerk: hier en daar twee dunne lagen of twee korte stenen in plaats van één blok
+    const cut = hash(col, row, 40);
+    if (cut < 0.24) { const q = fv < 0.5 ? 0 : 1; fv = fv * 2 - q; bh *= 0.5; col = col * 2 + 1000 + q; } else if (cut < 0.5) { const w = 0.36 + hash(col, row, 41) * 0.28; if (fu < w) { bl *= w; fu /= w; col = col * 2 + 3000; } else { bl *= 1 - w; fu = (fu - w) / (1 - w); col = col * 2 + 3001; } }
+    const eu = Math.min(fu, 1 - fu) * bl; const ev = Math.min(fv, 1 - fv) * bh;
+    // ronde hoeken
+    const cr = 0.011; const du = cr - eu; const dv = cr - ev; const round = du > 0 && dv > 0 && du * du + dv * dv > (cr - 0.003) * (cr - 0.003);
+    const mort = 0.0045;
     // vuil en vocht onderaan de muur, en hier en daar een regenstreep
     const wz = Math.abs(n[2]) < 0.25 ? 0.84 + 0.16 * sstep(0, 0.3, p[2] - (m.z0 || 0)) : 1;
     const streak = Math.abs(n[2]) < 0.25 ? 1 - 0.12 * sstep(0.6, 0.85, vnoise(u * 22, v * 1.6, 7)) : 1;
-    if (eu < mort || ev < mort) { // voeg: wat dieper en donkerder, korrelig
-      const k = (0.5 + 0.1 * hash(Math.floor(u * 400), Math.floor(v * 400), 6)) * wz;
+    if (round || eu < mort || ev < mort) { // voeg: wat dieper en donkerder, korrelig
+      const k = (0.55 + 0.12 * hash(Math.floor(u * 400), Math.floor(v * 400), 6)) * wz;
       alb[0] = base[0] * k; alb[1] = base[1] * k * 0.98; alb[2] = base[2] * k * 0.94; return 1;
     }
     // afgeschuinde rand van het blok (reliëf), en elk blok een tikje anders gekanteld
@@ -667,7 +729,9 @@ const MAT = {
     k *= 0.94 + 0.12 * vnoise(u * 160, v * 160, 33); // fijne korrel
     k *= wz * streak;
     const t = hash(col, row, 8);
-    alb[0] = base[0] * k * (0.97 + t * 0.06); alb[1] = base[1] * k; alb[2] = base[2] * k * (1.03 - t * 0.06);
+    k *= 0.95;
+    // warme en koele stenen door elkaar
+    alb[0] = base[0] * k * (0.94 + t * 0.12); alb[1] = base[1] * k * (0.985 + t * 0.03); alb[2] = base[2] * k * (1.08 - t * 0.17);
     if (p[2] < 0.14) { const mo = sstep(0.5, 0.62, fbm(u * 10, v * 10, 4)) * (1 - p[2] / 0.14); alb[0] *= 1 - 0.25 * mo; alb[1] *= 1 - 0.08 * mo; alb[2] *= 1 - 0.35 * mo; } // mos onderaan
     return 1;
   },
@@ -733,7 +797,8 @@ const MAT = {
     k *= 0.9 + 0.2 * hash(c, r, 13);
     k *= 0.94 + 0.1 * vnoise(u * 120, v * 120, 34);
     const hue = hash(c, r, 35) - 0.5; // gebakken klei: elke pan een tikje anders
-    alb[0] = base[0] * k * (1 + hue * 0.1); alb[1] = base[1] * k * (1 - hue * 0.06); alb[2] = base[2] * k;
+    const lm = (base[0] * 0.3 + base[1] * 0.59 + base[2] * 0.11) * 0.16; // iets minder fel: verweerde klei
+    alb[0] = (base[0] * 0.82 + lm) * k * (1 + hue * 0.14); alb[1] = (base[1] * 0.84 + lm) * k * (1 - hue * 0.06); alb[2] = (base[2] * 0.84 + lm) * k;
     // verweerd: hier en daar wat korstmos (grijsgroen), meer in de holtes tussen de pannen
     const mo = m.nomoss ? 0 : sstep(0.64, 0.78, fbm(u * 7 + vnoise(v * 5, u * 5, 15) * 0.6, v * 7, 14, 4) + (1 - Math.sin(fu * Math.PI)) * 0.08) * 0.4; // nomoss: nieuwe, propere pannen
     if (mo > 0.01) {
@@ -751,18 +816,24 @@ const MAT = {
     if (fu < 0.06) k *= 0.7;
     bmp[0] += (hash(c, r, 37) - 0.5) * 0.22; bmp[1] += (hash(c, r, 38) - 0.5) * 0.18;
     k *= 0.93 + 0.12 * vnoise(u * 140, v * 140, 39);
-    alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
+    const hue = hash(c, r, 42) - 0.5; // leien: van blauwgrijs tot bruingrijs, met wat korstmos
+    alb[0] = base[0] * k * (1 + hue * 0.18); alb[1] = base[1] * k; alb[2] = base[2] * k * (1 - hue * 0.16);
+    const mo = m.nomoss ? 0 : sstep(0.64, 0.8, fbm(u * 8, v * 8 + 4, 43, 3)) * 0.35;
+    if (mo > 0.01) { alb[0] += (0.4 * k - alb[0]) * mo; alb[1] += (0.42 * k - alb[1]) * mo; alb[2] += (0.27 * k - alb[2]) * mo; }
     return 4;
   },
-  thatch(m, p, n, u, v) {
-    const base = m.c || [0.78, 0.62, 0.3];
-    const rh = 0.09; const r = Math.floor(v / rh); const fv = v / rh - r;
-    const sn = vnoise(u * 140, v * 5 + r * 2.3, 16);
-    let k = 0.7 + 0.45 * sn;
-    k *= 0.85 + 0.2 * fbm(u * 6, v * 6, 17);
-    bmp[0] = Math.sin(u * 620 + sn * 9) * 0.32;
-    if (fv < 0.22) { k *= 0.6 + fv * 1.8; bmp[1] = -0.5; }
-    alb[0] = base[0] * k; alb[1] = base[1] * k; alb[2] = base[2] * k;
+  thatch(m, p, n, u, v) { // rieten dak: fijne halmen, dikke lagen met een rafelige onderrand, grijs verweerd en wat mos
+    const base = m.c || [0.66, 0.545, 0.335];
+    const vv = v + (vnoise(u * 26, 2.5, 16) - 0.5) * 0.022 + (vnoise(u * 90, 7.5, 18) - 0.5) * 0.012;
+    const rh = 0.1; const r = Math.floor(vv / rh); const fv = vv / rh - r;
+    const halm = vnoise(u * 330, v * 11 + r * 2.3, 16); const bos = vnoise(u * 46, v * 5 + r * 3.7, 19);
+    let k = 0.56 + 0.42 * halm + 0.26 * bos;
+    bmp[0] = (halm - 0.5) * 1.5 + (bos - 0.5) * 0.5;
+    if (fv < 0.16) { k *= 0.62 + fv * 2.3; bmp[1] = -0.35; }
+    const w = sstep(0.38, 0.72, fbm(u * 5, v * 5 + 3, 17, 3)); // verweerd
+    alb[0] = (base[0] + (0.52 - base[0]) * w * 0.6) * k; alb[1] = (base[1] + (0.47 - base[1]) * w * 0.6) * k; alb[2] = (base[2] + (0.37 - base[2]) * w * 0.6) * k;
+    const mo = sstep(0.62, 0.76, fbm(u * 8 + 5, v * 8, 20, 3)) * 0.45;
+    if (mo > 0.01) { alb[0] += (0.3 * k - alb[0]) * mo; alb[1] += (0.36 * k - alb[1]) * mo; alb[2] += (0.16 * k - alb[2]) * mo; }
     return 1;
   },
   cloth(m, p, n, u, v) {
@@ -960,12 +1031,36 @@ const MAT = {
   },
   // bladeren: kleine vlekjes licht en donker (struiken, fruitbomen)
   leaf(m, p, n, u, v) {
-    const c = m.c || [0.3, 0.55, 0.2];
-    const k = 0.62 + 0.5 * vnoise(p[0] * 160 + p[2] * 40, p[1] * 160 - p[2] * 40, 61) + 0.18 * vnoise(p[0] * 40, p[1] * 40 + p[2] * 30, 62);
-    const ci = Math.floor(p[0] * 110 + p[2] * 50); const cj = Math.floor(p[1] * 110 - p[2] * 50);
-    bmp[0] = (hash(ci, cj, 67) - 0.5) * 1.1; bmp[1] = (hash(ci, cj, 68) - 0.5) * 1.1;
-    const y = hash(ci, cj, 69) - 0.5; // jong en oud blad
-    alb[0] = c[0] * k * (1 + y * 0.25); alb[1] = c[1] * k * (1 + y * 0.12); alb[2] = c[2] * k * 0.95;
+    const c = m.c || [0.3, 0.45, 0.2];
+    // blaadjes: kleine schubben met elk een eigen helling en tint, donkerder ertussen
+    const x = p[0] * 120 + p[2] * 46; const y = p[1] * 120 - p[2] * 58;
+    const ci = Math.floor(x); const cj = Math.floor(y); const fx = x - ci - 0.5; const fy = y - cj - 0.5;
+    const h = hash(ci, cj, 67); const h2 = hash(ci, cj, 68);
+    bmp[0] = (h - 0.5) * 1.3 + fx * 0.7; bmp[1] = (h2 - 0.5) * 1.3 + fy * 0.7;
+    const edge = fx * fx + fy * fy > 0.2 ? 0.8 : 1.04;
+    const k = (0.72 + 0.4 * vnoise(p[0] * 42, p[1] * 42 + p[2] * 34, 62)) * edge * (0.86 + 0.28 * hash(ci, cj, 69));
+    const y2 = hash(ci, cj, 70) - 0.5; // jong en oud blad
+    alb[0] = c[0] * k * (1 + y2 * 0.24); alb[1] = c[1] * k * (1 + y2 * 0.08); alb[2] = c[2] * k * (1 - y2 * 0.2);
+    return 1;
+  },
+  // gewas: rechtopstaande halmen, onderaan donker en bovenaan de lichte aren (c = voet, c2 = top; z0, h = plaats en hoogte)
+  crop(m, p) {
+    const a = m.c; const b = m.c2 || m.c; const x = p[0] * 210 + p[1] * 90; const y = p[1] * 210 - p[0] * 60;
+    const h1 = hash(Math.floor(x), Math.floor(y), 74); const h2 = hash(Math.floor(x), Math.floor(p[2] * 120 + h1 * 9), 75);
+    const t = clamp01((p[2] - (m.z0 || 0)) / ((m.h || 0.08) * 0.95) + (h1 - 0.5) * 0.4);
+    bmp[0] = (h1 - 0.5) * 1.8; bmp[1] = (h2 - 0.5) * 0.8;
+    const k = 0.72 + 0.34 * h1 + 0.2 * h2; const q = t * t * (3 - 2 * t);
+    alb[0] = (a[0] + (b[0] - a[0]) * q) * k; alb[1] = (a[1] + (b[1] - a[1]) * q) * k; alb[2] = (a[2] + (b[2] - a[2]) * q) * k;
+    return 1;
+  },
+  // naalden: fijne strepen langs de tak
+  needle(m, p) {
+    const c = m.c || [0.16, 0.32, 0.22];
+    const a = p[0] * 150 + p[2] * 60; const b = p[1] * 150 - p[2] * 60;
+    const h = hash(Math.floor(a), Math.floor(b), 71);
+    bmp[0] = (h - 0.5) * 1.6; bmp[1] = (hash(Math.floor(a), Math.floor(b), 72) - 0.5) * 1.6;
+    const k = 0.62 + 0.42 * vnoise(p[0] * 90, p[1] * 90 + p[2] * 60, 73) + 0.24 * h;
+    alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 1;
   },
   // boomstam: schors met groeven in de lengte, op de zaagkant licht hout met jaarringen (prim = liggende/staande cilinder)
@@ -1278,10 +1373,14 @@ export function render(scene, scale = 2, opts = {}) {
   // zon op het laatst gekleurde punt: 0..1 (zichtbaarheid), of -1 als het vlak van de zon af staat
   let lastVis = -1;
   const shade = (px, py, pz, n, mat, prim, out, sft = false) => {
-    // gedraaide vorm (yawScene): textuur en reliëf in de eigen ruimte van de vorm, zodat ze meedraaien
-    const Y = prim && prim.yaw;
-    let qx = px; let qy = py; let l0 = n[0]; let l1 = n[1]; const l2 = n[2];
-    if (Y) { qx = Y[0] * px + Y[1] * py; qy = Y[0] * py - Y[1] * px; l0 = Y[0] * n[0] + Y[1] * n[1]; l1 = Y[0] * n[1] - Y[1] * n[0]; }
+    // vorm met een eigen houding: textuur en reliëf in de eigen ruimte van de vorm, zodat ze meedraaien
+    const Y = prim && prim.m;
+    let qx = px; let qy = py; let qz = pz; let l0 = n[0]; let l1 = n[1]; let l2 = n[2];
+    if (Y) {
+      const ax = px - Y[9]; const ay = py - Y[10]; const az = pz - Y[11];
+      qx = Y[0] * ax + Y[3] * ay + Y[6] * az; qy = Y[1] * ax + Y[4] * ay + Y[7] * az; qz = Y[2] * ax + Y[5] * ay + Y[8] * az;
+      l0 = Y[0] * n[0] + Y[3] * n[1] + Y[6] * n[2]; l1 = Y[1] * n[0] + Y[4] * n[1] + Y[7] * n[2]; l2 = Y[2] * n[0] + Y[5] * n[1] + Y[8] * n[2];
+    }
     ln[0] = l0; ln[1] = l1; ln[2] = l2;
     // textuurcoördinaten op het vlak, met hun richting in de ruimte (voor het reliëf)
     let u; let v; let gux; let guy; let guz; let gvx; let gvy; let gvz;
@@ -1289,13 +1388,13 @@ export function render(scene, scale = 2, opts = {}) {
     else {
       let tx = l1; let ty = -l0; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
       u = qx * tx + qy * ty; gux = tx; guy = ty; guz = 0;
-      if (Math.abs(l2) < 0.25) { v = pz; gvx = 0; gvy = 0; gvz = 1; }
+      if (Math.abs(l2) < 0.25) { v = qz; gvx = 0; gvy = 0; gvz = 1; }
       else { // dakvlak: afstand langs de helling
         const bx = -l2 * ty; const by = l2 * tx; const bz = l0 * ty - l1 * tx;
-        v = -(qx * bx + qy * by + pz * bz); gvx = -bx; gvy = -by; gvz = -bz;
+        v = -(qx * bx + qy * by + qz * bz); gvx = -bx; gvy = -by; gvz = -bz;
       }
     }
-    pt[0] = qx; pt[1] = qy; pt[2] = pz;
+    pt[0] = qx; pt[1] = qy; pt[2] = qz;
     bmp[0] = 0; bmp[1] = 0;
     const fn = MAT[mat.k] || MAT.plain;
     let kind;
@@ -1305,8 +1404,11 @@ export function render(scene, scale = 2, opts = {}) {
     if (bmp[0] || bmp[1]) {
       let gx = bmp[0] * gux + bmp[1] * gvx; let gy = bmp[0] * guy + bmp[1] * gvy; let gz = bmp[0] * guz + bmp[1] * gvz;
       const d = gx * l0 + gy * l1 + gz * l2; gx -= d * l0; gy -= d * l1; gz -= d * l2;
-      let b0 = l0 - gx; let b1 = l1 - gy; const b2 = l2 - gz;
-      if (Y) { const r0 = Y[0] * b0 - Y[1] * b1; b1 = Y[1] * b0 + Y[0] * b1; b0 = r0; } // terug naar de wereld
+      let b0 = l0 - gx; let b1 = l1 - gy; let b2 = l2 - gz;
+      if (Y) { // terug naar de wereld
+        const r0 = Y[0] * b0 + Y[1] * b1 + Y[2] * b2; const r1 = Y[3] * b0 + Y[4] * b1 + Y[5] * b2; const r2 = Y[6] * b0 + Y[7] * b1 + Y[8] * b2;
+        b0 = r0; b1 = r1; b2 = r2;
+      }
       const l = Math.hypot(b0, b1, b2) || 1; nb[0] = b0 / l; nb[1] = b1 / l; nb[2] = b2 / l;
       if (nb[0] * VX + nb[1] * VY + nb[2] * VZ < 0.02) { nb[0] = n[0]; nb[1] = n[1]; nb[2] = n[2]; }
     }
