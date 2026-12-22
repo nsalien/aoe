@@ -2036,6 +2036,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       eerste keer 37 s in plaats van 33 s (op de achtergrond, daarna uit de cache). `VERSION` 24.
     - Valkuil: proefprofielen van de browser bewaren oude beelden onder hetzelfde `VERSION`: gebruik een vers profiel na elke wijziging aan modellen.
     - Nieuwsartikel nr. 67, tests in `tests/motion.test.js`.
+151. **Vikingdorp opnieuw gebouwd** (gevraagd 22/12: "Het dorp van de vikingen ziet er qua gebouwen eentonig uit en niet echt visueel
+    aantrekkelijk. Doe hier iets aan. Geef voorbeeld van foto van de andere steden van andere volkeren.").
+    - `public/js/vikings3d.js`: alle gebouwen behalve steengroeve en goudmijn, plus akker, muur en poort. Elk soort heeft een eigen silhouet en
+      kleur (zie CLAUDE.md, 'Eigen uitzicht per volk'). Staat **altijd** aan, ook in een seizoen zonder `civLook`.
+    - Bewust geen draaikolk op de schilden: dat leek op een hakenkruis. Enkel taartpunten (`pie`) en een knop.
+    - Chinezen en Turken hebben nog geen eigen bestand: gewone gebouwen met hun eigen materialen, en de gewone muren.
+    - `VERSION` 25, nieuwsartikel nr. 68, test in `tests/civlook.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
