@@ -70,7 +70,7 @@ Daarom:
   Nieuwe gebouwen: molen en gildehuis (`boost` = productiebonus), bouwloods (`builders`, `buildSpeed` → `maxBuilds`/`buildTime`
   in `sim.js`; gebruik altijd `buildTime(s, ...)`, niet `levelTime`, voor bouwen), Academie (`research`), Adelshof (edelman),
   kathedraal (`loyalty`, `score`, `trains` = priesters). `loyaltyRegen` telt `BUILDINGS[type].loyalty × niveau` van elk gebouw op
-  (kathedraal 1, monument 0,5 per uur). **Priester** (`UNITS.priest`, `support: true`, kathedraal, Kroontijd; `PRIEST` en
+  (kathedraal 1, monument 0,5 per uur). **Priester** (`UNITS.priest`, `support: true`, kathedraal, Gildentijd; `PRIEST` en
   `faith()` in `rules.js`): automatische slag (`battle.js`): `faith` (priesters × `per` / soldaten, max. 1) → aanval/verdediging
   × (1 + `auto` × faith) en de angst voor olifanten × (1 − faith van de verdediger). Live slag (`fieldbattle.js`): `blessTick` zet
   elke tik `r.bl` (regiment binnen `aura` van een levende priester van zijn kant); `moLoss` × `PRIEST.moLoss`, vluchten onder
@@ -116,7 +116,11 @@ Daarom:
   schatting): enkel je eigen leger met status `out` dat nog niet aankwam (`arrive_at > now`, ook in de UPDATE: een aangekomen maar nog niet
   verwerkt leger kan niet terug); het keert om waar het staat (`status = 'back'`, `depart_at`/`arrive_at` zo gekozen dat de lijn op de
   kaart doorloopt) en is even lang terug onderweg. Een onderschepping van een teruggeroepen aanval keert vanzelf om (`interceptArrive`).
-  Knop 'Terugroepen' (na een open slag 'Terugkeren') in `marchItem`. Vijandige legers: `/state` geeft `units`/`res` enkel voor eigen en
+  Knop 'Terugroepen' (na een open slag 'Terugkeren') in `marchItem`. **Meldingen bij een terugtocht**: `turnBack` zet `marches.recalled` (migratie
+  `0034`, moment; `/state` geeft het mee) en geeft de verdediger een rapport `type: 'retreat'` (zonder troepen); blaast de aanvaller in een live slag de
+  aftocht (`override.retreat`/`dretreat`), dan staat `data.retreat` (stad, heuvel) of `data.fled` ('att'/'def', open veld) in het rapport. `tell(db, …)` zet het in
+  `db.ctx.news`; `handle()` en `cronTick` sturen het na het verzoek met `tellNews` → `notifyRetreat` (push.js: verdediger 'now', clan 'ally', `light: true` = in
+  `sw.js` niets tonen als het spel in beeld is, wel de oude aanvalsmelding sluiten). In het spel: `retreatNews` en `handleBattles` (main.js). Vijandige legers: `/state` geeft `units`/`res` enkel voor eigen en
   bevriende marsen (`friendly`); de kaart tekent een vijandelijke aanval als twee soldaten met een vlag, nooit een ram (`drawMarch`).
   replay `kind: 'field'`. Slagveld: `kind: 'field'` in `fieldbattle.js` (`fieldMap`: open plek, verdediger achter het midden,
   aanvaller vanaf `FB.fieldGap`), in de browser als 'kamp' zonder tenten (`view: { camp, field }`). Browser: legers aantikken op
@@ -415,7 +419,7 @@ Daarom:
   **Soorten, elk apart aan/uit per toestel, standaard aan** (`NOTIFY_KINDS`, kolommen `n_now`/`n_ally`/`n_attack`/`n_build`/`n_march`/`n_chat`
   in `push_subs`, migraties `0008`, `0012` en `0015`; `notifyPlayer(..., kind)` stuurt enkel naar toestellen waar die soort aan staat; route
   `/push/prefs`, schakelaars `PUSH_KINDS` in `pushCardHtml` (stadsoverzicht én wereldkaart)): *aanval op je stad* (`now`) =
-  `notifyAttack` meteen bij het vertrek (na `/march` via `ctx.later`, en in `insertMarch` van de bots); *aanval op een clanlid*
+  `notifyAttack` meteen bij het vertrek (na `/march` via `ctx.later`, en in `insertMarch` van de bots) en `notifyRetreat` als hij zich terugtrekt; *aanval op een clanlid*
   (`ally`) = in `notifyAttack` ook naar de echte spelers van de clan van de verdediger (tag `ally-<mars>`); *aanval komt bijna aan*
   (`attack`) = de verdediger ±2 min vooraf en een overval van de barbaren; *bouwer vrij* = `notifyBuilds`: `saveTown` zet
   `towns.build_at` (`nextBuildAt`: eerstvolgende einde, niet voor bots), de cron/het vangnet zoekt via de index wat klaar is,
@@ -621,7 +625,10 @@ Daarom:
   oude versie uit `art.js`/`figures.js`. Ramen ('s nachts): `s.win` met het materiaal 'win' is ook een lichtpunt met zijn vorm
   (`[x, y, z, as, halve breedte, halve hoogte]`); `render` geeft per raam `[x, y, ux, vh, zicht]`, waarbij zicht = welk deel de kijker
   echt ziet (stralen naar 5 punten op het raam). `sprite3d.js` laat onzichtbare ramen weg; `FX.drawWindowLights` tekent warm licht
-  achter de 4 ruitjes (zelfde verdeling als het materiaal 'win') en een kleine gloed (hooguit `NIGHT_WIN` per tegel). Welke ramen
+  achter de 4 ruitjes (zelfde verdeling als het materiaal 'win') en een kleine gloed (hooguit `NIGHT_WIN` per tegel). **Niet door een ander gebouw heen**:
+  lichten komen bovenop de donkere laag, dus `lightCover` (`town.js`) houdt met `occlude.js` van elk gebouw, muurstuk en elke vlag het silhouet bij
+  (`Cover`, dieptevolgorde zoals bij het tekenen); `windowsFree` geeft per raam welke ruitjes vrij zijn. Nieuw licht 's nachts? Vermenigvuldig het met
+  `cover.free(x, y, straal, diepte)`. Ook in de stadjes op de wereldkaart (`worldtown.js`). Welke ramen
   branden: `FX.windowLit(seed, i, sec, uur)` = elk raam beslist om de 2,5-10 min opnieuw (eigen ritme, enkel uit de klok, overal gelijk) met de
   kans `litShare(uur)` (avond 85%, middernacht 55%, 4 u 30%, 6.30 u weer 85%), en gaat in `WIN_FADE` s aan of uit. Een raam dat je
   zelf in een model duwt, gaat via `s.win` (anders schaalt `xf` het lichtpunt niet mee). **Elk niveau ziet er anders (en beter) uit**, met dezelfde opbouw voor alle gebouwen:
@@ -751,6 +758,10 @@ Daarom:
   plaats op deel p van die weg. **De server weet hier niets van**: die rekent met de rechte lijn (reistijd, terugkeren, `interceptPlan`), de kaart
   zet hetzelfde deel (0..1) om naar de echte weg. Een onderschepping loopt over de weg van het vijandige leger (`cutRoute`, `lineFrac`). Een leger dat
   onderweg is, houdt zijn weg als er intussen een kamp verandert (`ways`). Tests: `tests/roads.test.js`.
+- **Lijnen van legers** (`routelanes.js`, enkel beeld): legers van dezelfde speler naar hetzelfde doel (`lineKey`) = één lijn (`linesNow`). Lijnen die een weg delen
+  krijgen elk een strook (`assignLanes`; wie er al was, houdt de zijne) en elke speler een kleur (`lineColors`: vijand warm, clanlid koel, jij goud; ook het bolletje in
+  'Onderweg' via `world.lineColor`). `marchAt` = `marchPos` + de strook: gebruik dat om een leger te tekenen of aan te tikken. Gekozen of aangewezen stad, leger of lijn
+  (`focusLines`, `pickLine`) → de rest vervaagt. Bordjes 'wie → wie': `drawMarchTags`. Uitgezoomd liggen de stroken verder uit elkaar (`laneK`). Tests: `tests/lanes.test.js`.
 - **Bewegen** (enkel beeld, `motion.js` + `gaits.js`): `gaits.js` = hoe benen bewegen en hoe ver een pas is (gedeeld met de 3D-modellen, zodat
   de voet op de grond blijft staan). `Mover` telt de afgelegde weg → fase, lopen of rennen, draaien per achtste; geef nooit zelf een
   fase uit de klok aan iemand die zich verplaatst. `WalkGrid`/`townGrid` = routes rond gebouwen, water en muren (`this.walkGrid()` in `town.js`),
