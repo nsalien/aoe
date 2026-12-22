@@ -9,9 +9,11 @@ import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
 import { roadNetGen, alongRoute, cutRoute, lineFrac } from './roads.js';
+import * as RL from './routelanes.js';
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
+const LANE = 7.5; // afstand tussen twee stroken (kaartpixels)
 
 export class WorldView {
   constructor(canvas) {
@@ -56,6 +58,7 @@ export class WorldView {
     const l = toWorld(0, size); const r = toWorld(size, 0); const b = toWorld(size, size);
     this.cam.bounds = { x0: l.x + 100, x1: r.x - 100, y0: 60, y1: b.y - 60 };
     this.routes = new Map(); // getekende routes van legers (over het reliëf)
+    this.lines = null; this.lineOf = new Map(); this.focus = null;
     this.net = null; this.ways = new Map(); this.cuts = new Map(); // wegennet en de weg van elk leger (roads.js)
     const wb = { x0: l.x, x1: r.x, y0: 0, y1: b.y };
     this.particles = new FX.Particles(FX.LOW_POWER ? 150 : 300);
@@ -146,7 +149,7 @@ export class WorldView {
   applyBake(res) {
     this.bakeInfo = res;
     this.net = res.net; // nieuwe legers volgen de nieuwe wegen; wie al onderweg is, houdt zijn weg (ways)
-    this.routes = new Map();
+    this.routes = new Map(); this.linesFor = null;
     this.treeCheck = res.missing ? performance.now() + 3000 : 0; // bomen nog in 2D: straks opnieuw met de 3D-versie
   }
 
@@ -160,9 +163,9 @@ export class WorldView {
     // legers onderweg (eerst: ze staan vaak vlak bij een stad)
     const now = this.lastNow || Date.now();
     for (const m of this.marches) {
-      const pos = this.marchPos(m, now);
+      const pos = this.marchAt(m, now);
       if (!pos) continue;
-      const w = toWorld(pos.gx, pos.gy); const s = this.cam.worldToScreen(w.x, w.y - this.hAt(pos.gx, pos.gy) - 8);
+      const s = this.cam.worldToScreen(pos.x, pos.y - 8);
       const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom) - 6;
       if (d < bd) { bd = d; best = { kind: 'march', obj: m }; }
     }
@@ -181,7 +184,25 @@ export class WorldView {
       const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom) - 10;
       if (d < bd) { bd = d; best = { kind: 'hill', obj: this.hill }; }
     }
-    return best;
+    return best || this.pickLine(sx, sy, now);
+  }
+
+  // op de lijn van een leger getikt: het leger van die lijn dat het dichtst bij de tik staat
+  pickLine(sx, sy, now) {
+    if (!this.bakeInfo) return null;
+    const c = this.cam.screenToWorld(sx, sy); let bd = 9 / this.cam.zoom; let line = null;
+    for (const l of this.linesNow()) {
+      const { pts } = this.routePath(l, this.laneK());
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1]; const dx = pts[i][0] - ax; const dy = pts[i][1] - ay;
+        const f = Math.min(1, Math.max(0, ((c.x - ax) * dx + (c.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        const d = Math.hypot(ax + dx * f - c.x, ay + dy * f - c.y);
+        if (d < bd) { bd = d; line = l; }
+      }
+    }
+    if (!line) return null;
+    const far = (m) => { const p = this.marchAt(m, now); return p ? Math.hypot(p.x - c.x, p.y - c.y) : Infinity; };
+    return { kind: 'march', obj: line.list.reduce((a, m) => (far(m) < far(a) ? m : a)) };
   }
 
   centerOnTile(x, y) {
@@ -268,7 +289,7 @@ export class WorldView {
     }
 
     // marsroutes
-    for (const m of this.marches) this.drawRoute(ctx, m, t);
+    this.drawLines(ctx, t);
     this.clouds.drawShadows(ctx, 0.14 * (1 - night * 0.8));
 
     const items = [];
@@ -280,12 +301,11 @@ export class WorldView {
     const emit = this.dustT > 260;
     if (emit) this.dustT = 0;
     for (const m of this.marches) {
-      const pos = this.marchPos(m, now);
+      const pos = this.marchAt(m, now);
       if (!pos) continue;
-      items.push({ d: pos.gx + pos.gy, kind: 'march', o: m, pos });
+      items.push({ d: pos.gx + pos.gy + pos.oy / WTH, kind: 'march', o: m, pos });
       if (emit && m.kind !== 'trade' && m.kind !== 'tribute') {
-        const w = toWorld(pos.gx, pos.gy);
-        this.particles.dust(w.x - pos.dir * 8, w.y - this.hAt(pos.gx, pos.gy) + 1, 1);
+        this.particles.dust(pos.x - pos.dir * 8, pos.y + 1, 1);
       }
     }
     items.sort((a, b) => a.d - b.d);
@@ -305,7 +325,7 @@ export class WorldView {
     // nacht: donker maken en dan lichtjes
     FX.applyLight(ctx, this.canvas.width, this.canvas.height, light);
     cam.apply(ctx);
-    if (night > 0.05) this.drawNightLights(ctx, t, now, night);
+    if (night > 0.05) { this.drawLinesNight(ctx, t, night, now); this.drawNightLights(ctx, t, now, night); }
 
     // wolken boven alles, doorzichtiger als je inzoomt
     const cloudAlpha = Math.max(0, Math.min(0.9, 1.35 - cam.zoom * 0.75)) * (1 - night * 0.6);
@@ -319,6 +339,7 @@ export class WorldView {
     const rank = (tw) => (this.selected && this.selected.kind === 'town' && this.selected.obj.id === tw.id ? 0 : tw.id === this.myTownId ? 1 : 2);
     for (const tw of this.towns.filter((o) => seen(o, 90)).sort((a, b) => rank(a) - rank(b) || b.x + b.y - (a.x + a.y))) this.drawTownLabel(ctx, tw, now);
     if (this.hill) this.drawHillLabel(ctx, this.hill, now);
+    this.drawMarchTags(ctx, now);
   }
 
   drawNightLights(ctx, t, now, night) {
@@ -354,10 +375,9 @@ export class WorldView {
     if (this.hill) { const p = this.townPos(this.hill); FX.drawGlow(ctx, p.x, p.y - 14, 60, FX.WARM, night * 0.5); }
     for (const tw of this.towns) if (this.relicTowns.has(tw.id)) { const p = this.townPos(tw); FX.drawGlow(ctx, p.x, p.y - 30, 18, FX.WARM, night * 0.6); }
     for (const m of this.marches) {
-      const pos = this.marchPos(m, now);
+      const pos = this.marchAt(m, now);
       if (!pos) continue;
-      const w = toWorld(pos.gx, pos.gy);
-      FX.drawGlow(ctx, w.x, w.y - this.hAt(pos.gx, pos.gy) - 10, 16, FX.FIRE, night * 0.8);
+      FX.drawGlow(ctx, pos.x, pos.y - 10, 16, FX.FIRE, night * 0.8);
     }
   }
 
@@ -393,40 +413,202 @@ export class WorldView {
     return R;
   }
 
-  // een lijn die over heuvels en dalen loopt (Path2D), met haar begin en einde voor de pijlpunt
-  routePath(R, key) {
+  // ---------- lijnen van legers: elk een eigen strook en kleur (routelanes.js) ----------
+  // Legers van dezelfde speler naar hetzelfde doel vormen samen één lijn. Lopen lijnen over dezelfde weg, dan liggen ze naast
+  // elkaar. Enkel opnieuw als er een leger bij komt, wegvalt of omkeert.
+  linesNow() {
+    const sig = this.marches.map((m) => `${m.id}${m.status[0]}${m.to.x},${m.to.y}`).join('|');
+    if (this.lines && this.linesFor === sig && this.linesNet === this.net) return this.lines;
+    const old = this.lines || []; const by = new Map();
+    for (const m of this.marches) {
+      const key = RL.lineKey(m);
+      let l = by.get(key);
+      if (!l) { l = { key, m, list: [], R: this.marchWay(m), side: !m.ally ? 'foe' : m.own ? 'own' : 'mate', back: m.status === 'back' }; l.cells = RL.cellsOf(l.R); by.set(key, l); }
+      l.list.push(m);
+    }
+    const lines = [...by.values()];
+    const lanes = RL.assignLanes(lines, new Map(old.map((l) => [l.key, l.lane])));
+    const names = (f) => this.towns.filter(f).sort((a, b) => a.playerId - b.playerId).map((t) => t.player);
+    const order = { foe: names((t) => t.teamId !== this.myTeamId), mate: names((t) => t.teamId === this.myTeamId && t.id !== this.myTownId) };
+    const cols = RL.lineColors(lines.map((l) => ({ player: l.m.player, side: l.side })), order, new Map(old.map((l) => [`${l.side}|${l.m.player}`, l.col])));
+    this.lineOf = new Map();
+    for (const l of lines) { l.lane = lanes.get(l.key); l.col = cols.get(`${l.side}|${l.m.player}`); for (const m of l.list) this.lineOf.set(m.id, l); }
+    // teruggekeerd eerst (onderaan), dan de eigen kant, aanvallen op ons het laatst (bovenop)
+    const rank = (l) => (l.back ? 0 : l.side === 'foe' ? 3 : l.m.kind === 'attack' ? 2 : 1);
+    lines.sort((a, b) => rank(a) - rank(b));
+    this.lines = lines; this.linesFor = sig; this.linesNet = this.net;
+    return lines;
+  }
+
+  // de kleur van een leger (ook voor het bolletje in de lijst 'Onderweg')
+  lineColor(m) { if (!this.net || !this.marches.some((x) => x.id === m.id)) return null; this.linesNow(); const l = this.lineOf.get(m.id); return l ? l.col : null; }
+
+  // uitgezoomd: stroken verder uit elkaar en lijnen dikker (in stappen, want elke stap heeft zijn eigen bewaarde lijn)
+  laneK() { const z = this.cam.zoom; return z >= 1 ? 1 : z >= 0.75 ? 1.3 : z >= 0.55 ? 1.7 : 2.4; }
+
+  // waar tekenen we dit leger? marchPos + zijn strook (ox, oy in kaartpixels)
+  marchAt(m, now) {
+    const pos = this.marchPos(m, now);
+    if (!pos) return null;
+    this.linesNow();
+    const l = this.lineOf.get(m.id); const w = toWorld(pos.gx, pos.gy); const o = l ? l.lane * LANE * this.laneK() * (l.back ? -1 : 1) : 0; // terug = tegen de lijn in
+    pos.ox = -pos.vy * o; pos.oy = pos.vx * o; pos.x = w.x + pos.ox; pos.y = w.y - this.hAt(pos.gx, pos.gy) + pos.oy;
+    return pos;
+  }
+
+  // de getekende lijn over heuvels en dalen (Path2D), naast de weg volgens haar strook, met een pijlpunt net voor het doel en
+  // kleine pijltjes onderweg
+  routePath(l, k) {
+    const key = `${l.key}|${l.lane}|${k}`;
     let r = this.routes.get(key);
-    if (r) return r;
-    if (this.routes.size > 60) this.routes.clear();
-    const pts = R.pts.map((p) => { const w = toWorld(p.x, p.y); return [w.x, w.y - this.hAt(p.x, p.y) - 1]; });
+    if (r && r.R === l.R) return r;
+    if (this.routes.size > 90) this.routes.clear();
+    const { R } = l;
+    // de lijn begint en eindigt aan de rand van de stad, niet eronder
+    const edge = (o) => (o.kind === 'march' ? 0 : o.kind === 'camp' ? 0.75 : 1.75);
+    let c0 = 1.2; let c1 = R.len - edge(l.m.to); if (l.back) { c0 = 1.75; c1 = R.len - (edge(l.m.to) ? 1.2 : 0); }
+    if (c1 - c0 < 0.6) { c0 = 0; c1 = R.len; }
+    const cut = cutRoute(R, c0 / R.len, c1 / R.len);
+    let pts = cut.pts.map((p) => { const w = toWorld(p.x, p.y); return [w.x, w.y - this.hAt(p.x, p.y) - 1]; });
     const n = pts.length - 1;
     // zacht maken: geen hoekjes op de bergkam
     for (let q = 0; q < 2; q++) for (let i = 1; i < n; i++) pts[i][1] = (pts[i - 1][1] + pts[i][1] * 2 + pts[i + 1][1]) / 4;
+    pts = RL.offsetLine(pts, l.lane * LANE * k);
     const path = new Path2D(); path.moveTo(...pts[0]);
     for (let i = 1; i < n; i++) path.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
     path.lineTo(...pts[n]);
+    // pijltjes om de ±64 kaartpixels, in de richting waarin het leger stapt
+    const marks = []; let d = 0; let next = 40 * k;
+    for (let i = 1; i <= n; i++) {
+      const dx = pts[i][0] - pts[i - 1][0]; const dy = pts[i][1] - pts[i - 1][1]; const L = Math.hypot(dx, dy); if (!L) continue;
+      while (d + L >= next) { const f = (next - d) / L; marks.push([pts[i - 1][0] + dx * f, pts[i - 1][1] + dy * f, Math.atan2(dy, dx) + (l.back ? Math.PI : 0)]); next += 64 * k; }
+      d += L;
+    }
+    while (marks.length && Math.hypot(marks[marks.length - 1][0] - pts[n][0], marks[marks.length - 1][1] - pts[n][1]) < 22 * k) marks.pop();
     const at = Math.min(n, 3); // de richting van de pijlpunt over een paar punten
-    r = { path, a: pts[0], a1: pts[at], b: pts[n], b1: pts[n - at] };
+    r = { R, path, pts, marks, a: pts[0], a1: pts[at], b: pts[n], b1: pts[n - at] };
     this.routes.set(key, r);
     return r;
   }
 
-  drawRoute(ctx, m, t) {
-    const hostile = !m.ally; const back = m.status === 'back';
-    const r = this.routePath(this.marchWay(m), `${m.id}|${m.from.x},${m.from.y}|${m.to.x},${m.to.y}`);
-    const col = hostile ? '#ff4a35' : (m.own ? '#ffe08a' : this.teamColor(m.teamId));
-    ctx.save();
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(30,20,8,0.42)'; ctx.lineWidth = 3.4; ctx.stroke(r.path);
-    ctx.strokeStyle = col; ctx.globalAlpha = hostile ? 0.75 + Math.sin(t * 0.006) * 0.25 : 0.95;
-    ctx.lineWidth = hostile ? 2 : 1.6; ctx.setLineDash([5, 5.5]); ctx.lineDashOffset = -t * 0.012 * (back ? -1 : 1);
-    ctx.stroke(r.path); ctx.setLineDash([]);
-    const [e, f] = back ? [r.a, r.a1] : [r.b, r.b1];
-    const an = Math.atan2(e[1] - f[1], e[0] - f[0]);
-    ctx.translate(e[0], e[1]); ctx.rotate(an); ctx.translate(-9, 0);
-    ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -4.6); ctx.lineTo(-1.5, 0); ctx.lineTo(-4, 4.6); ctx.closePath();
-    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(30,20,8,0.6)'; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+  // Waar kijkt de speler naar? Een gekozen (of aangewezen) leger, of een gekozen stad: die lijnen blijven fel, de rest wordt vaag.
+  // null = alles gewoon.
+  focusLines() {
+    const h = this.hover && this.hover.kind === 'march' ? this.hover : null; const s = h || this.selected;
+    if (!s) return null;
+    const set = new Set();
+    if (s.kind === 'march') { const l = this.lineOf.get(s.obj.id); if (l) set.add(l); }
+    else if (s.kind === 'town' || s.kind === 'hill') for (const l of this.lines) { const at = (q) => q.x === s.obj.x && q.y === s.obj.y; if (at(l.m.from) || at(l.m.to)) set.add(l); }
+    return set.size ? set : null;
+  }
+
+  drawLines(ctx, t) {
+    const lines = this.linesNow(); const k = this.laneK(); const w = 0.75 + k * 0.25 + (k > 1.5 ? 0.35 : 0);
+    // zacht uitlichten: de andere lijnen vervagen in 0,2 s (en komen even zacht terug)
+    const f1 = this.focusLines(); const dt = Math.min(100, t - (this.focusT || 0)); this.focusT = t;
+    this.focusA = Math.min(1, Math.max(0, (this.focusA || 0) + (f1 ? dt : -dt) / 200));
+    if (f1) this.focus = f1; else if (!this.focusA) this.focus = null;
+    const focus = this.focus; const dim = 1 - 0.84 * this.focusA;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const l of focus ? [...lines.filter((q) => !focus.has(q)), ...focus] : lines) {
+      const r = this.routePath(l, k); const on = !focus || focus.has(l); const hot = !!f1 && on; const base = on ? 1 : dim;
+      const foe = l.side === 'foe' && !l.back;
+      ctx.globalAlpha = base * (l.back ? 0.5 : 1);
+      ctx.strokeStyle = 'rgba(26,16,6,0.62)'; ctx.lineWidth = (l.back ? 2.2 : hot ? 5 : 3.9) * w; ctx.stroke(r.path);
+      if (!l.back) { ctx.globalAlpha *= 0.42; ctx.strokeStyle = l.col; ctx.lineWidth = (hot ? 3 : 2.2) * w; ctx.stroke(r.path); ctx.globalAlpha = base; } // volle kleur eronder: ook tussen de streepjes herken je ze
+      if (foe && on) ctx.globalAlpha = 0.85 + Math.sin(t * 0.006) * 0.15;
+      ctx.strokeStyle = l.col; ctx.lineWidth = (l.back ? 1.1 : hot ? 3 : 2.2) * w;
+      ctx.setLineDash(l.back ? [1.5 * k, 5 * k] : [6 * k, 5.5 * k]); ctx.lineDashOffset = -t * 0.012 * k * (l.back ? -1 : 1);
+      ctx.stroke(r.path); ctx.setLineDash([]);
+      // pijltjes onderweg en een grote pijlpunt bij het doel (terug: bij huis)
+      this.tips(ctx, l, r, w, hot);
+      ctx.globalAlpha = base * (l.back ? 0.6 : 1);
+      ctx.lineWidth = 2 * w; ctx.strokeStyle = 'rgba(26,16,6,0.75)'; ctx.stroke(); ctx.fillStyle = l.col; ctx.fill();
+      if (hot && !l.back) for (const [q, s] of [[l.m.from, 1.5], [l.m.to, 2]]) { // wie en waarheen: een ring om beide steden
+        if (q.kind === 'march') continue;
+        const p = this.townPos(q); ctx.globalAlpha = 0.6 + Math.sin(t * 0.005) * 0.25; ctx.strokeStyle = l.col; ctx.lineWidth = 2.4 * w;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, WTW * 0.71 * s, WTH * 0.71 * s, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
     ctx.restore();
+  }
+
+  tips(ctx, l, r, w, hot) {
+    const V = this.view;
+    const tip = (x, y, an, s) => { const c = Math.cos(an) * s; const q = Math.sin(an) * s; ctx.moveTo(x + 6 * c, y + 6 * q); ctx.lineTo(x - 4 * c + 4.6 * q, y - 4 * q - 4.6 * c); ctx.lineTo(x - 1.5 * c, y - 1.5 * q); ctx.lineTo(x - 4 * c - 4.6 * q, y - 4 * q + 4.6 * c); ctx.closePath(); };
+    const [e, f] = l.back ? [r.a, r.a1] : [r.b, r.b1];
+    ctx.beginPath();
+    if (!l.back) for (const [x, y, an] of r.marks) if (x > V.x0 && x < V.x1 && y > V.y0 && y < V.y1) tip(x, y, an, 0.62 * w);
+    tip(e[0], e[1], Math.atan2(e[1] - f[1], e[0] - f[0]), (l.back ? 0.8 : hot ? 1.5 : 1.2) * w);
+  }
+
+  // 's nachts, na de donkere laag: de kleuren van de lijnen nog eens (anders worden roze, paars en rood allemaal even donker).
+  // Niet over de legers en de steden zelf: die blijven vrij.
+  drawLinesNight(ctx, t, night, now) {
+    const k = this.laneK(); const w = 0.75 + k * 0.25 + (k > 1.5 ? 0.35 : 0); const V = this.view;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.rect(V.x0, V.y0, V.x1 - V.x0, V.y1 - V.y0);
+    for (const m of this.marches) { const p = this.marchAt(m, now); if (p) { ctx.moveTo(p.x + 21, p.y - 7); ctx.ellipse(p.x, p.y - 7, 21, 13, 0, 0, Math.PI * 2); } }
+    ctx.clip('evenodd');
+    ctx.beginPath(); ctx.rect(V.x0, V.y0, V.x1 - V.x0, V.y1 - V.y0); // en niet over een stad waar een lijn achter doorloopt
+    for (const tw of this.towns) { const p = this.townPos(tw); ctx.moveTo(p.x + 47, p.y - 12); ctx.ellipse(p.x, p.y - 12, 47, 33, 0, 0, Math.PI * 2); }
+    ctx.clip('evenodd');
+    for (const l of this.lines || []) {
+      const r = this.routePath(l, k); const on = !this.focus || this.focus.has(l);
+      ctx.globalAlpha = night * (l.back ? 0.35 : 0.68) * (on ? 1 : 1 - 0.84 * this.focusA);
+      ctx.strokeStyle = l.col; ctx.fillStyle = l.col; ctx.lineWidth = (l.back ? 1.1 : 2.2) * w;
+      ctx.setLineDash(l.back ? [1.5 * k, 5 * k] : [6 * k, 5.5 * k]); ctx.lineDashOffset = -t * 0.012 * k * (l.back ? -1 : 1);
+      ctx.stroke(r.path); ctx.setLineDash([]);
+      this.tips(ctx, l, r, w, false); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Bordje bij een leger: wie valt wie aan, en wanneer. Golven van dezelfde speler die vlak bij elkaar lopen, delen er één (×2).
+  drawMarchTags(ctx, now) {
+    const z = this.cam.zoom; const out = [];
+    const who = (t) => { const tw = this.towns.find((q) => q.id === t.id && t.kind !== 'camp' && t.kind !== 'hill'); return tw ? (tw.id === this.myTownId ? 'jou' : tw.player) : t.name; };
+    for (const l of this.lines || []) {
+      const near = this.focusA > 0.5 && this.focus && this.focus.has(l); const m0 = l.m;
+      if (this.focusA > 0.5 && !near) continue;
+      const war = m0.kind === 'attack' || m0.kind === 'scout' || m0.kind === 'intercept'; const fled = l.back && m0.recalled;
+      if (!near && (z < 0.6 || !war || m0.to.kind === 'camp' || (l.back && !fled))) continue;
+      const list = l.list.map((m) => { const p = this.marchAt(m, now); return p && { m, s: this.cam.worldToScreen(p.x, p.y) }; }).filter(Boolean).sort((a, b) => a.m.arriveAt - b.m.arriveAt);
+      while (list.length) {
+        const a = list.shift(); let n = 1;
+        for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].s.x - a.s.x, list[i].s.y - a.s.y) < 60) { list.splice(i, 1); n++; }
+        const m = a.m; const from = m.own ? 'Jij' : m.player;
+        const foe = m.to.kind === 'march' && this.marches.find((q) => q.id === m.to.id); // tegemoet gaan: het leger van wie?
+        const to = m.to.kind === 'march' ? (foe ? `leger van ${foe.player}` : 'leger onderweg') : who(m.to);
+        const text = fled ? `${from} trekt zich terug` : `${from} ${l.back ? '←' : '→'} ${to}${n > 1 ? ` ×${n}` : ''}`;
+        const left = m.arriveAt - now; const min = Math.max(1, Math.round(left / 60000));
+        const sub = l.back || m.status === 'battle' ? (m.status === 'battle' ? 'slag bezig' : '') : z > 0.85 || near ? (min >= 60 ? `${Math.floor(min / 60)}u${String(min % 60).padStart(2, '0')}` : `${min} min`) : '';
+        out.push({ l, s: a.s, text: m.own && fled ? 'Je trekt je terug' : text, sub, pr: near ? 0 : l.side === 'foe' ? 1 : 2, t: m.arriveAt });
+      }
+    }
+    out.sort((a, b) => a.pr - b.pr || a.t - b.t);
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    for (const q of out.slice(0, 24)) this.marchTag(ctx, q);
+  }
+
+  marchTag(ctx, { l, s, text, sub }) {
+    ctx.font = '700 11px "Inter", system-ui, sans-serif'; const w1 = ctx.measureText(text).width;
+    ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; const w = w1 + (sub ? ctx.measureText(sub).width + 6 : 0) + 16; const h = 17;
+    const up = 26 * Math.max(0.7, this.cam.zoom);
+    // boven, onder, rechts of links van het leger: waar nog plaats is (niet over een ander bordje of een stad)
+    let at = null;
+    for (const [x, y] of [[s.x, s.y - up], [s.x, s.y + 22], [s.x + w / 2 + 24, s.y - 4], [s.x - w / 2 - 24, s.y - 4], [s.x, s.y - up - 20], [s.x, s.y + 42], [s.x + w / 2 + 24, s.y - 24], [s.x - w / 2 - 24, s.y - 24], [s.x, s.y - up - 40], [s.x, s.y + 62]]) {
+      if (!this.plates.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 2 && y > q.y - q.h - 2 && y - h < q.y + 2)) { at = [x, y]; break; }
+    }
+    if (!at) return;
+    const [x, y] = at; const x0 = Math.round(x - w / 2); const y0 = Math.round(y - h);
+    this.plates.push({ x, y, w, h });
+    if (Math.abs(x - s.x) > 8 || Math.abs(y - s.y) > up + 8) { ctx.strokeStyle = l.col; ctx.globalAlpha = 0.8; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(s.x, s.y - 6); ctx.lineTo(Math.max(x0 + 2, Math.min(x0 + w - 2, s.x)), y0 > s.y ? y0 : y0 + h); ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.fillStyle = 'rgba(30,17,7,0.86)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 4.5); ctx.fill();
+    ctx.strokeStyle = l.col; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = l.col; ctx.beginPath(); ctx.roundRect(x0, y0, 5, h, [4.5, 0, 0, 4.5]); ctx.fill();
+    ctx.font = '700 11px "Inter", system-ui, sans-serif'; ctx.fillStyle = '#fdf1d8'; ctx.fillText(text, x0 + 10, y0 + 12.5);
+    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = '#d9c39a'; ctx.fillText(sub, x0 + 16 + w1, y0 + 12.5); }
   }
 
   // Een paar vissersboten en handelsschepen die traag rond het eiland varen (enkel sfeer)
@@ -474,8 +656,7 @@ export class WorldView {
   }
 
   drawMarch(ctx, m, pos, t) {
-    const w = toWorld(pos.gx, pos.gy);
-    const y = w.y - this.hAt(pos.gx, pos.gy);
+    const w = pos; const { y } = pos; // plaats op zijn eigen strook (marchAt)
     const col = m.ally ? this.teamColor(m.teamId) : '#d63a2f';
     const ph = t * 0.0075; // rustige marspas
     ctx.save();

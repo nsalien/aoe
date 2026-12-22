@@ -1829,10 +1829,11 @@ export function marchesHtml(app) {
   const d = app.data;
   const ms = [...d.marches].sort((a, b) => a.arriveAt - b.arriveAt);
   if (!ms.length) return '<p class="empty">Er zijn geen legers onderweg.</p>';
-  return ms.map((m) => marchItem(m, app)).join('');
+  return ms.map((m) => marchItem(m, app, true, true)).join('');
 }
 
-function marchItem(m, app = null, btns = true) {
+// go: tikken toont het leger op de wereldkaart. Het bolletje heeft de kleur van zijn lijn op die kaart (world.lineColor).
+function marchItem(m, app = null, btns = true, go = false) {
   const [ic, nm] = KIND[m.kind] || ['•', m.kind];
   const hostile = !m.ally;
   const back = m.status === 'back';
@@ -1854,7 +1855,8 @@ function marchItem(m, app = null, btns = true) {
   else if (app && m.own && RECALL_KINDS.includes(m.kind) && m.status === 'out' && m.arriveAt > app.now()) {
     btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} ${m.fought ? 'Terugkeren' : 'Terugroepen'}</button>`;
   }
-  return `<div class="qitem"><span class="qicon">${icon(back ? 'home' : ic)}</span>
+  const col = app && app.views && app.views.world ? app.views.world.lineColor(m) : null;
+  return `<div class="qitem${go ? ' qgo' : ''}"${go ? ` data-action="armyGo" data-what="march" data-id="${m.id}" title="Toon dit leger op de wereldkaart"` : ''}><span class="qicon">${icon(back ? 'home' : ic)}${col ? `<i class="mdot" style="background:${col}"></i>` : ''}</span>
     <div><div class="nm">${label}${fight}</div><div class="small muted">${marchCargo(m)}</div>
     ${bar(m.departAt, m.arriveAt)}${btn ? `<div class="actions" style="margin-top:4px">${btn}</div>` : ''}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
 }
@@ -2907,6 +2909,9 @@ export function helpHtml(w, peaceEnd) {
     <h3>3. Oorlog</h3>
     <p>${w.peaceMs > 0 ? 'Na je vrede mag je' : 'Je mag'} op eender welk moment vijandelijke steden aanvallen en plunderen, en zij jou.${w.peaceMs > 0 ? ` Wie later begint, krijgt ook ${pt} vrede:
     zo'n stad toont op de kaart hoelang nog.` : ''} Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
+    <p><b>Wie valt wie aan?</b> Op de wereldkaart heeft elke speler die onderweg is zijn eigen kleur: vijanden rood, oranje, roze of paars, clanleden blauw of groen, jijzelf goud.
+    Lopen legers over dezelfde weg, dan liggen hun lijnen naast elkaar, en een bordje zegt wie naar wie trekt. Tik op een stad, een leger of een lijn: de andere lijnen vervagen.
+    Trekt een aanvaller zich terug, dan krijg je een melding en een rapport.</p>
     <p><b>Aanvallen loont</b>: je troepen dragen meer buit naarmate je tijdperk stijgt (×${String(WAR.carry[1]).replace('.', ',')} in de Vuursteen tot ×${String(WAR.carry[MAX_AGE]).replace('.', ',')} in de Kroon: karren en lastdieren).
     Wie de slag wint, raapt de wapens en uitrusting van de gesneuvelde vijanden op: <b>krijgsbuit</b> = ${Math.round(WAR.bounty * 100)}% van hun waarde, bovenop de gewone buit.
     Ook een verdediger die standhoudt, krijgt die krijgsbuit. Verslagen vijanden en geplunderde grondstoffen leveren gevechtspunten op.</p>
