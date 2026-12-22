@@ -10,7 +10,7 @@ import {
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
-  canAfford, protectAmount, totalVillagers, marketRate, maxBuilds, checkHarvest, homeVillagers,
+  canAfford, protectAmount, totalVillagers, marketRate, tradeRate, maxBuilds, checkHarvest, homeVillagers,
   depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
@@ -1166,7 +1166,7 @@ export function gainsHtml(app, live, b, to) {
       break;
     }
     case 'market':
-      add('Koers (100 geven →)', fmt(marketRate(live) * 100), fmt(marketRate(nx) * 100));
+      add('Handelaars geven (van de waarde)', `${fmt(marketRate(live) * 100)}%`, `${fmt(marketRate(nx) * 100)}%`);
       add('Max. per karavaan', fmt(shipMax(L, live.tech)), fmt(shipMax(to, live.tech)));
       break;
     case 'tower': {
@@ -1608,7 +1608,10 @@ function marketHtml(app, live) {
   const L = bLevel(live, 'market');
   const opts = (sel) => RES.map((r) => `<option value="${r}" ${r === sel ? 'selected' : ''}>${RES_NAMES[r]}</option>`).join('');
   return `<div class="card"><h3>${icon('scales')} Ruilen met handelaars</h3>
-    <p class="small muted" style="margin:0 0 6px">Koers: 100 → ${Math.round(rate * 100)}</p>
+    <p class="small muted" style="margin:0 0 6px">Handelaars geven <b>${Math.round(rate * 100)}%</b> van wat je dorpelingen er zelf in dezelfde tijd van zouden maken.
+      Zelf verzamelen levert dus altijd meer op dan ruilen. Voor 100 krijg je:</p>
+    <table class="trade-tbl"><tr><th>je geeft</th>${RES.map((r) => `<th title="${RES_NAMES[r]}">${resImg(r)}</th>`).join('')}</tr>
+      ${RES.map((g) => `<tr><td>100 ${resImg(g)}</td>${RES.map((r) => `<td>${g === r ? '<span class="muted">·</span>' : Math.floor(tradeRate(live, g, r) * 100 + 1e-6)}</td>`).join('')}</tr>`).join('')}</table>
     <div class="trainrow"><select class="field" id="tr-give" style="width:auto">${opts('food')}</select> →
       <select class="field" id="tr-get" style="width:auto">${opts('gold')}</select></div>
     <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="100">
@@ -2726,7 +2729,7 @@ function buildingWiki() {
     range: `Train <b>boogschutters</b>: sterk in de verdediging. Op de muur zijn ze moeilijker te raken, maar ze schieten er minder hard en er is maar plaats voor een paar per muurtegel. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
     stable: `Train <b>verkenners</b> (bespioneren andere steden), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
     smithy: `+5% aanval en verdediging per niveau voor al je troepen, en betere uitrusting die je ook ziet: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).`,
-    market: `Ruil grondstoffen tegen elkaar (koers ${pctW(MARKET.rate)}, +${pctW(MARKET.ratePerLevel)} per niveau) en stuur <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan; met het onderzoek <b>Handel</b> in de Academie tot ${fmt(shipMax(1, { carts: 1, oxwagons: 1 }))} per niveau).`,
+    market: `Ruil een overschot voor wat je mist: handelaars geven ${pctW(MARKET.rate)} (+${pctW(MARKET.ratePerLevel)} per niveau) van wat je dorpelingen er zelf in dezelfde tijd van zouden maken. Zelf verzamelen levert dus altijd meer op dan ruilen. Stuur ook <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan; met het onderzoek <b>Handel</b> in de Academie tot ${fmt(shipMax(1, { carts: 1, oxwagons: 1 }))} per niveau).`,
     tower: `Hooguit ${B.tower.max}. Schiet in een veldslag op de dichtstbijzijnde vijand (bereik ${dec(TOWER.range[1])} tot ${dec(TOWER.range[5])} tegels) en versterkt je verdediging in een automatische slag.
       Hogere niveaus doen meer schade en hebben meer levens. Een gesloopte toren verliest een niveau. Om een slag te winnen hoeft de aanvaller de torens niet te slopen: zijn de verdedigers verslagen, dan is de slag gewonnen.`,
     mill: `Werkt vanzelf (je maakt er niets): +${pctW(B.mill.boost.food)} voedsel per niveau.`,
