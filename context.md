@@ -60,10 +60,10 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   kathedraal en monument 3x3; de rest 1x1 (zie 66 en 103).
 - **Gebouwen**: stadscentrum, huis, boerderij, houthakkerskamp, steengroeve, goudmijn, opslagplaats, kazerne, stadsmuur
   (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.) (2); belegwerkplaats, **Academie** (3);
-  monument (+0,5 trouw/u per niveau), **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof** (edelmannen), **kathedraal**
-  (trouw +1/u per niveau, 600 punten/niv., traint **priesters**) (5). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
+  **kathedraal** (trouw +1/u per niveau, 600 punten/niv., traint **priesters**), **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof**
+  (edelmannen), monument (+0,5 trouw/u per niveau) (5; kathedraal en monument wisselden van tijdperk op 22/12, §7 punt 154). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
   de bonus geldt voor dorpelingen in de stad en vissers, niet voor oogsten in je gebied).
-- **Wat het Kroontijdperk (5) brengt** t.o.v. Gilden (4): Adelshof + edelman, kathedraal, niveau 5 voor bijna alle gebouwen,
+- **Wat het Kroontijdperk (5) brengt** t.o.v. Gilden (4): Adelshof + edelman, monument, niveau 5 voor bijna alle gebouwen,
   Academie niveau 3 (derde rij onderzoek), productie ×1,3 → ×1,4, +10 bevolking en +3000 opslag (stadscentrum), buit ×3,5 → ×4,
   vondsten groter, +50 basisverdediging, +2520 punten. **Geen** extra bouwgrond (`MAX_RING` = 3 is al bereikt in tijdperk 4).
   Nadeel: barbarenkamp (2 + 2×tijdperk) en overvallen (3 + 2,5×tijdperk) groeien mee.
@@ -97,7 +97,7 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   Gemeten (3 katapulten + 20 zwaard + 6 boog tegen een stenen muur, torens, taxusboog en torenkruisbogen, 3 richtingen): eerste bres
   na ±20-24 s (met vuur ±13-17 s; 6 katapulten alleen ±9-13 s), geen enkele katapult geraakt vóór de bres (vroeger ±26 s mét
   verliezen; 3 rammen ±31 s). Automatische slag: telt als 2 rammen tegen muren, en wie wint, verliest maar 40% zoveel katapulten.
-- **Priester** (kathedraal, Kroontijd, 100 voedsel + 180 goud, 1 bevolking, hp 45, vecht amper): live slag = regimenten binnen 5 tegels
+- **Priester** (kathedraal, Gildentijd, 100 voedsel + 180 goud, 1 bevolking, hp 45, vecht amper): live slag = regimenten binnen 5 tegels
   van een priester verliezen 40% minder moed, vluchten pas onder 15% (anders 30%) en herstellen 2× sneller; automatische slag = één
   priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
   tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
@@ -269,7 +269,7 @@ Op de kaart, bij een stad en in de ranglijst staat "computer" met hun sterkte. *
 goede balans t.o.v. de echte spelers, wat mindere en wat sterkere bots"): elke bot is zwak, gemiddeld of sterk en groeit enkel
 tot een doelscore t.o.v. de actieve echte spelers (sinds 3/12, "bots lopen ver achter": zwak ±85% van de mediaan, gemiddeld
 ±110%, sterk ±130% en minstens 5% boven de beste; zie §7 punt 88). Wie ver onder zijn doel zit, haalt in (tot dubbel zo veel
-opbrengst). Vanaf het vierde tijdperk bouwen ze een monument (en kopen daarvoor grond bij).
+opbrengst). In het laatste tijdperk bouwen ze een monument (en kopen daarvoor grond bij).
 Bots vallen geen veel zwakkere speler aan (< 45% van hun score), tenzij uit wraak. Een speler die stopt, laten ze met rust.
 **Doelwit en clanaanvallen** (gevraagd: "bots vallen echte spelers aan na hun 24 u; niet wie dubbel zo sterk is, eerder wie
 gelijkaardig is; als team gecoördineerd, elke bot een aanval met ±10 minuten verschil"): alleen tegen 0,45–1,5× hun score
@@ -2056,6 +2056,18 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       van Claude: de lengte van de weg telt niet mee, dat zou de balans veranderen). Wil de gebruiker dat wel, dan moet `travelMs` op de
       server de weg kennen (terrein uit de seed, ±2 ms rekentijd per route, meer in een koude worker).
     - Geen nieuwe `VERSION`: enkel nieuwe beelden (`sway`). Nieuwsartikel nr. 69.
+153. **Lijnen van aanvallen, terugtochten en ramen** (gevraagd 22/12: "wanneer er meerdere aanvallen tegelijk op eenzelfde pad gebeuren, zorg dat de lijnen
+    duidelijk blijven zodat je weet wie wie aanvalt; meldingen wanneer spelers zich terugtrekken; ramen schijnen door het gebouw ernaast heen").
+    - Lijnen: oorzaak = sinds punt 152 lopen alle legers over dezelfde wegen, dus lagen de lijnen op elkaar. Nu een strook en kleur per speler, bordjes en uitlichten.
+      Vijandelijke lijnen zijn dus niet allemaal meer rood: warm = vijand, koel = clanlid, goud = jij.
+    - Terugtocht: rapport + melding (in het spel en op de gsm), zonder te verraden welke troepen het waren. Een teruggeroepen verkenning meldt enkel het open spel. Geen
+      nieuwe schakelaar: ze hoort bij 'Aanval op je stad' en 'Aanval op een clanlid'. Rechtgezet: het eindscherm zei tegen de verdediger 'Je troepen trokken zich terug'.
+    - Ramen: gemeten in een volle Perzische stad: 27 van de 126 ramen schenen door een ander gebouw of de muur.
+154. **Kathedraal en monument gewisseld van tijdperk** (gevraagd 22/12). Kathedraal (alle 3 de niveaus) in de Gilden, monument in de Kroon.
+    - Keuze van Claude: de priester schuift mee naar de Gilden (anders is de kathedraal daar leeg). Prijzen en punten bleven gelijk. Wie al een monument heeft, houdt het, maar
+      kan het pas in de Kroon verbeteren.
+    - Gevolg: de eerste heuvelstad wacht op het eerste monument, dus die komt later (Kroon na ±11 dagen in plaats van Gilden na ±6,5 bij snelheid 1).
+    - Bots gaan nu eerst naar de Kroon (dag ±11,3, vroeger ±12,5) en bouwen daar hun monument. Nieuwsartikel nr. 70.
 
 ## 8. Bekende beperkingen en ideeën
 
