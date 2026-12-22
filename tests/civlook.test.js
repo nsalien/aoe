@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seasonRules, SEASON_V } from '../public/shared/rules.js';
-import { build, wallScene, gateScene } from '../public/js/models3d.js';
+import { build, gateScene } from '../public/js/models3d.js';
+import { wallTileScene } from '../public/js/walls3d.js';
 
 const CIVS = ['yamato', 'egypt', 'greek', 'babylon', 'persia', 'vikings'];
 const sig = (s) => JSON.stringify(s.prims.map((p) => [p.t, p.bb, p.mat && p.mat.k]));
@@ -34,11 +35,11 @@ test('civLook: zonder own het oude gebouw, met own het ontwerp van het volk', ()
 });
 
 test('civLook: muren en poorten zonder volk blijven de gewone', () => {
-  const seg = { dx: 1, dy: 0.2, h: 1.1, level: 3, tower: false };
+  const seg = { m: [1, 0, 1, 0], o: [1, 0], t: 0, v: 0, level: 3 };
   const gate = { level: 3, ax: 'x', st: 0 };
   for (const civ of CIVS) {
-    assert.equal(sig(wallScene({ ...seg, civ: null })), sig(wallScene(seg)));
-    assert.notEqual(sig(wallScene({ ...seg, civ })), sig(wallScene(seg)), `${civ}: eigen muur`);
+    assert.equal(sig(wallTileScene({ ...seg, civ: null })), sig(wallTileScene(seg)));
+    assert.notEqual(sig(wallTileScene({ ...seg, civ })), sig(wallTileScene(seg)), `${civ}: eigen muur`);
     assert.equal(sig(gateScene({ ...gate, civ: null })), sig(gateScene(gate)));
     assert.notEqual(sig(gateScene({ ...gate, civ })), sig(gateScene(gate)), `${civ}: eigen poort`);
   }

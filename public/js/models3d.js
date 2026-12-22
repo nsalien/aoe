@@ -6,7 +6,7 @@ import { Scene, rgb, rotateScene, mapSkin, mapClip } from './render3d.js';
 import { rockShape, plants } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
 import { setKit, batter, dome } from './civkit.js';
-import { CIV_WALLS, CIV_GATES } from './civwalls.js';
+import { CIV_GATES } from './civwalls.js';
 import { CIV_FARMS } from './civfields.js';
 import { YAMATO } from './yamato3d.js';
 import { EGYPT } from './egypt3d.js';
@@ -2062,52 +2062,6 @@ function dressHigh(s, st, L, type) {
   }
 }
 
-// stuk stadsmuur (midden op 0,0): houten palissade (niveau 1-2) of stenen muur met kantelen; torens apart
-export function wallScene(p) {
-  const s = new Scene();
-  const own = p.civ && CIV_WALLS[p.civ];
-  if (own) { own(s, p); return s; } // muur van het volk (civwalls.js)
-  const hx = p.dx / 2; const hy = p.dy / 2; const h = p.h;
-  const along = p.dx >= p.dy ? 'x' : 'y';
-  const len = along === 'x' ? p.dx : p.dy;
-  if (p.level < 3) {
-    if (p.tower) {
-      s.box(-hx, -hy, 0, hx, hy, h, mat.logs('#7a5230'));
-      s.box(-hx - 0.04, -hy - 0.04, h, hx + 0.04, hy + 0.04, h + 0.05, mat.wood('#6b4523'));
-      s.hip(-hx - 0.04, -hy - 0.04, hx + 0.04, hy + 0.04, h + 0.05, 0.18, mat.thatch(), 0.02);
-    } else {
-      const n = Math.max(2, Math.round(len / 0.085));
-      for (let k = 0; k < n; k++) {
-        const a = -len / 2 + ((k + 0.5) / n) * len;
-        const r = 0.04 + ((k * 7) % 3) * 0.004; const hh = h * (0.92 + ((k * 5) % 4) * 0.03);
-        const [x, y] = along === 'x' ? [a, 0] : [0, a];
-        s.cyl(x, y, r, 0, hh, mat.logs('#7f5530'));
-        s.cone(x, y, r, hh, hh + 0.08, mat.wood('#9c7444'));
-      }
-      if (along === 'x') s.box(-len / 2, 0.03, h * 0.62, len / 2, 0.06, h * 0.7, mat.wood('#5a3a1e'));
-      else s.box(0.03, -len / 2, h * 0.62, 0.06, len / 2, h * 0.7, mat.wood('#5a3a1e'));
-    }
-    return s;
-  }
-  const stoneM = mat.stone(p.level >= 5 ? '#d3cbb8' : '#b9b1a1');
-  const capM = mat.stone(p.level >= 5 ? '#c4bba6' : '#a39a89');
-  s.box(-hx, -hy, 0, hx, hy, h, stoneM);
-  s.box(-hx - 0.012, -hy - 0.012, h - 0.04, hx + 0.012, hy + 0.012, h, capM);
-  // kantelen langs beide randen
-  const w = 0.06; const mh = 0.1;
-  const L2 = (along === 'x' ? hx : hy) + (p.tower ? 0.012 : 0);
-  for (let a = -L2; a < L2 - 0.02; a += 0.12) {
-    const b = Math.min(L2, a + w);
-    if (along === 'x' || p.tower) { s.box(a, hy - 0.035, h, b, hy + 0.012, h + mh, capM); s.box(a, -hy - 0.012, h, b, -hy + 0.035, h + mh, capM); }
-    if (along === 'y' || p.tower) { s.box(hx - 0.035, a, h, hx + 0.012, b, h + mh, capM); s.box(-hx - 0.012, a, h, -hx + 0.035, b, h + mh, capM); }
-  }
-  if (p.tower) {
-    s.win('y', hy, -0.02, 0.02, h * 0.5, h * 0.5 + 0.12, mat.plain('#1d1a16'));
-    s.win('x', hx, -0.02, 0.02, h * 0.5, h * 0.5 + 0.12, mat.plain('#1d1a16'));
-  }
-  return s;
-}
-
 // ---------- havenhuis (aan het water) ----------
 // variant = aan welke kant het water ligt (0 = +x, 1 = +y, 2 = -x, 3 = -y): daar loopt de steiger het water in.
 // 1 vissershut van planken met rieten dak, netten te drogen, korte steiger
@@ -2203,6 +2157,7 @@ function harbor(s, st, L, civ, variant = 0) {
 export const GATE_STATES = 3; // 4 beelden: dicht, 1/3, 2/3, open
 export function gateScene(p) {
   const s = new Scene();
+  curEmb = EMB[p.civ] || EMB.none;
   const L = Math.max(1, Math.min(5, p.level || 1));
   const X = p.ax === 'y'; // muur langs y: u = y, v = x
   const xy = (u, v) => (X ? [v, u] : [u, v]);
@@ -2258,7 +2213,7 @@ export function gateScene(p) {
       dome: (u, v, r, z, h, m) => { const [x, y] = xy(u, v); dome(s, x, y, r, z, h, m); },
     };
     flagZ = own(G);
-    leaves(p.civ === 'yamato' ? '#2a201a' : p.civ === 'persia' ? '#5a3a22' : p.civ === 'vikings' ? (L >= 4 ? '#7c2e20' : '#5e4329') : '#6b4224', '#2f2c29');
+    leaves({ yamato: '#2a201a', persia: '#5a3a22', vikings: L >= 4 ? '#7c2e20' : '#5e4329', chinese: L >= 2 ? '#8e2a20' : '#5a3a22', turks: '#5e3a20', babylon: '#6a4526' }[p.civ] || '#6b4224', L >= 5 && (p.civ === 'chinese' || p.civ === 'babylon') ? '#c99a34' : '#2f2c29');
   } else if (!stone) {
     const H = (30 + 5 * L) / 39.19;
     for (const sg of [-1, 1]) {
@@ -3509,5 +3464,5 @@ setKit({
   mat, rgb, tint, xf, xfPoint, figXf, fig, ground, paving, walls, roof, door, window2, barrel, crate, sacks, logPile, planks,
   blocks, hoist, lampPost, goldVane, fenceLine, trainingDummy, weaponRack, target, trough, stallAt, cart, fountain, statue,
   brazier, water, pyramid, bannerPlate, bannerCloth, wallBanner, flagPole, crown, dressHigh, rocks,
-  person: figPerson, horse: figHorse,
+  person: figPerson, horse: figHorse, cnRoof, alem,
 });

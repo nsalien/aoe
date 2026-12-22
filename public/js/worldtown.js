@@ -14,7 +14,6 @@ onLost(() => minis.clear()); // bewaarde tekeningen leeg (zie canvasloss.js)
 const P = (x, y) => [(x - y) * (A.TW / 2), (x + y) * (A.TH / 2)];
 // grond onder de stad, per volk: aarde en bestrating
 const EARTH = { egypt: ['#c9ab74', '#dcc596'], persia: ['#d0b588', '#e6d5ae'], babylon: ['#b3976a', '#c9b088'], greek: ['#a89a70', '#d6cdb4'], yamato: ['#7f7a5c', '#a9a594'], vikings: ['#7a7450', '#a39c84'] };
-const wallH = (level, tower) => (tower ? (level >= 3 ? 30 + level * 3 : 26) : (level >= 3 ? 16 + level * 2 : 15)); // zoals in town.js
 
 // wat staat er waar? (tegels van de kleine stad, het midden = 0,0; muurring op ±3)
 function plan(tw, age, wall, mon) {
@@ -34,8 +33,9 @@ function plan(tw, age, wall, mon) {
   });
   if (wall > 0) {
     const w = Math.min(5, wall); const e = 3;
-    for (const [x, y] of [[-e, -e], [e, -e], [-e, e], [e, e]]) list.push({ t: 'wt', L: w, x, y, tower: true });
-    for (const c of [-e, e]) for (const q of [-2.5, -1.5, 1.5, 2.5]) { list.push({ t: 'wx', L: w, x: q, y: c }); list.push({ t: 'wy', L: w, x: c, y: q }); }
+    // dezelfde muurstukken als in de stad: hoektorens en per kant twee stukken tussen de hoek en de poort
+    for (const x of [-e, e]) for (const y of [-e, e]) list.push({ t: 'w', L: w, x, y, w: { m: [x < 0 ? 1 : 0, y < 0 ? 1 : 0, x < 0 ? 0 : 1, y < 0 ? 0 : 1], o: [Math.sign(y), Math.sign(x)], t: 2 } });
+    for (const c of [-e, e]) for (const q of [-2, -1.5, 1.5, 2]) { const g = q === 1.5 ? 2 : 1; list.push({ t: 'w', L: w, x: q, y: c, w: { m: [1, 0, g, 0], o: [Math.sign(c), 0], t: 0 } }); list.push({ t: 'w', L: w, x: c, y: q, w: { m: [0, 1, 0, g], o: [0, Math.sign(c)], t: 0 } }); }
     for (const c of [-e, e]) { list.push({ t: 'gate', ax: 'x', L: w, x: 0, y: c }); list.push({ t: 'gate', ax: 'y', L: w, x: c, y: 0 }); }
   }
   // dieptevolgorde: van achter naar voor (de achterste muren eerst, de voorste het laatst)
@@ -45,9 +45,7 @@ function plan(tw, age, wall, mon) {
 
 function image(o, civ) {
   if (o.t === 'tree') return S3.getProp('tree', [0, 1, 8, 2][o.id & 3]);
-  if (o.t === 'wt') return S3.getWall({ x0: 0, y0: 0, x1: 0.28, y1: 0.28, tower: true }, o.L, wallH(o.L, true), 0, civ);
-  if (o.t === 'wx') return S3.getWall({ x0: 0, y0: 0, x1: 1, y1: 0.18 }, o.L, wallH(o.L, false), 0, civ);
-  if (o.t === 'wy') return S3.getWall({ x0: 0, y0: 0, x1: 0.18, y1: 1 }, o.L, wallH(o.L, false), 0, civ);
+  if (o.w) return S3.getWallTile(o.w, o.L, 0, civ);
   if (o.t === 'gate') return S3.getGate(o.L, o.ax, S3.GATE_STATES, 0, civ);
   return S3.get(o.t, o.L, civ, o.id || 0);
 }

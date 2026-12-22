@@ -963,26 +963,60 @@ function farm(s, st, L) {
   return A;
 }
 
-// ---------- muur: palissade van gepunte stammen, vanaf niveau 3 op een stenen wal met schilden ----------
-export function vikingWall(s, p) {
-  const X = p.dx >= p.dy; const hx = p.dx / 2; const hy = p.dy / 2; const len = X ? p.dx : p.dy; const th = X ? p.dy : p.dx; const h = p.h; const L = p.level; const g = L >= 5;
-  const B = (a0, v0, z0, a1, v1, z1, m) => (X ? s.box(a0, v0, z0, a1, v1, z1, m) : s.box(v0, a0, z0, v1, a1, z1, m)); const P = (a, v) => (X ? [a, v] : [v, a]); const F = X ? 'y' : 'x';
-  const st = { k: 'stone', c: rgb(L >= 4 ? '#a7a196' : '#98928a'), row: 0.06, bw: 0.12 };
-  if (p.tower) { // hoektoren: houten uitkijkpost, vanaf 3 een ronde stenen toren met een overkragende houten omgang
-    const R = Math.max(hx, hy); if (L < 3) { s.box(-hx, -hy, 0, hx, hy, h, K.mat.logs('#8a6238')); if (L === 2) s.box(-hx - 0.02, -hy - 0.02, 0, hx + 0.02, hy + 0.02, 0.12, dry()); } else s.frustum(0, 0, R * 1.18, R * 1.02, 0, h - 0.04, round(st), null, true);
-    const q = R + (L < 3 ? 0.05 : 0.07); s.box(-q, -q, h - 0.04, q, q, h, wood('#5e4329')); wall(s, L < 3 ? '#8a6238' : g ? C.red : L >= 4 ? C.redD : 'log', -q, -q, q, q, h, h + 0.1, { trim: L < 3 ? C.tarD : g ? carve('#4a3020', '#f0c04a', true) : C.white, tr: 0.012, fc: false });
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.box(a * (q - 0.02) - 0.014, b * (q - 0.02) - 0.014, h, a * (q - 0.02) + 0.014, b * (q - 0.02) + 0.014, h + 0.24, wood('#5e4329')); for (const f of ['x', 'y']) shield(s, f, q + 0.002, 0, h + 0.05, 0.05, f === 'x' ? 1 : 0, g);
-    s.hip(-q, -q, q, q, h + 0.235, 0.26, roofM(L < 2 ? 'thatch' : g ? 'royal' : L >= 4 ? 'tar' : 'shake'), 0.05); s.cyl(0, 0, 0.01, h + 0.48, h + 0.6, g ? gold() : wood(C.tarD)); if (L >= 4) s.ell(0, 0, h + 0.52, 0.022, 0.022, 0.022, g ? gold() : iron());
-    return;
-  }
-  const step = 0.1; const n = Math.max(1, Math.round(len / step)); const w = len / n; const zb = L >= 3 ? h * 0.52 : L === 2 ? 0.09 : 0; 
-  if (zb) { const b = L >= 3 ? th / 2 + 0.02 : th * 0.4; B(-len / 2, -b, 0, len / 2, b, zb, st); if (L >= 3) B(-len / 2, -b - 0.012, zb - 0.03, len / 2, b + 0.012, zb, dry(C.stoneD)); }
-  const rows = L >= 3 ? [-th * 0.3, th * 0.3] : [0]; const lc = L >= 4 ? '#7e5732' : '#8f6a3e';
-  if (L >= 3) B(-len / 2, -th * 0.3, zb, len / 2, th * 0.3, h - 0.05, { k: 'clap', c: rgb('#a07a4e') }); // weergang tussen twee rijen palen
-  for (const v of rows) for (let i = 0; i < n; i++) { const a = -len / 2 + (i + 0.5) * w; const [x, y] = P(a, v); const top = h + ((i * 7) % 3) * 0.012 - (L >= 3 && v < 0 ? 0.02 : 0); const r = w * 0.5; s.cyl(x, y, r, zb, top, pole(i % 2 ? lc : '#84603a')); s.cone(x, y, r, top, top + 0.075, g && i % 3 === 1 ? gold() : plain(i % 2 ? '#c9a468' : '#bd965a')); }
-  const face = rows[rows.length - 1] + w * 0.5; const bk = rows[0] - w * 0.5; for (const z of L >= 3 ? [h - 0.05] : [h * 0.3, h * 0.74]) { B(-len / 2, face - 0.006, z - 0.016, len / 2, face + 0.012, z + 0.016, L >= 4 ? carve(g ? '#5a2018' : '#4a3020', g ? '#f0c04a' : '#c89a5c', g) : wood('#6b4a2e')); B(-len / 2, bk - 0.012, z - 0.016, len / 2, bk + 0.006, z + 0.016, wood('#6b4a2e')); }
-  if (L >= 2) { const m = Math.max(1, Math.round(len / (L >= 4 ? 0.2 : 0.34))); for (let i = 0; i < m; i++) { const a = -len / 2 + ((i + 0.5) * len) / m; shield(s, F, face + 0.01, a, L >= 3 ? (zb + h) / 2 - 0.01 : h * 0.54, L >= 3 ? 0.062 : 0.05, i + (L >= 4 ? 0 : 1), g); const c = bk - 0.026; if (L >= 3 && i % 2 === 0) shield(s, F, c, a, (zb + h) / 2 - 0.01, 0.062, i + 2, g); } }
-}
+// ---------- muur (walls3d.js): palissade van gepunte stammen, vanaf niveau 3 dubbel op een stenen wal, met schilden ----------
+const WH = (L) => (L >= 3 ? 16 + L * 2 : 15) / 39.19; const perW = (m, sv = 0) => ({ ...m, per: 1, sv });
+export const vikingStyle = {
+  // R = een recht stuk muur in eigen assen (a langs de muur, v dwars erop, v > 0 = buiten)
+  wall(R, L, v) {
+    const H = WH(L); const g = L >= 5; const F = R.ax === 'x' ? 'y' : 'x'; const st = perW({ k: 'stone', c: rgb(L >= 4 ? '#a7a196' : '#98928a'), row: 0.06, bw: 1 / 8 }, v);
+    const sh = (a, w, z, r, i) => { const c = R.out * w; shield(R.s, F, c > 0 ? c : c - 0.016, a, z, r, i, g); }; // schild tegen het vlak v = w
+    const stake = (n, w, z0, z1, r, cs, tip) => R.rep(n, (a, k) => { const top = z1 + ((k * 7) % 4) * 0.012; R.cyl(a, w, r, z0, top, pole(cs[k % cs.length])); R.cone(a, w, r, top, top + 0.075, tip(k)); });
+    const pale = (k) => plain(k % 2 ? '#c9a468' : '#bd965a');
+    if (L < 3) {
+      const zb = L === 2 ? 0.1 : 0; if (zb) R.P([[-0.01, 0], [0.15, 0], [0.125, zb], [-0.01, zb]], perW(dry(), v));
+      if (L === 1) R.P([[0.0, 0], [0.19, 0], [0.09, 0.09], [0.0, 0.09]], perW({ k: 'turf', c: rgb(C.grass), fl: 0.05 })); // aarden walletje met gras
+      stake(10, 0.055, zb, H + 0.03, 0.051, ['#84603a', '#8f6a3e', '#7a5632'], pale);
+      for (const z of [H * 0.34, H * 0.84]) { R.hcyl(0.113, z, 0.014, R.a0, R.a1, pole('#6b4a2e')); R.rep(5, (a) => R.B(a - 0.008, 0.1, z - 0.02, a + 0.008, 0.13, z + 0.02, plain('#c9b48a'))); }
+      if (L === 2) R.rep(3, (a, k) => sh(a, 0.128, H * 0.6, 0.056, k + 1));
+      // richel achter de palen
+      R.L(-0.14, 0.235, 0.01, 0.255, perW(wood('#9a6f40'))); R.rep(2, (a) => { R.cyl(a, -0.12, 0.016, 0, 0.24, pole('#6b4a2c')); R.cap(a, -0.12, 0.05, a, 0, 0.225, 0.011, pole('#6b4a2c')); }, 0.5);
+      if (v === 1) for (let k = 0; k < 4; k++) R.B(-0.1 + k * 0.05, -0.25, 0, 0.12, -0.13, 0.06 * (k + 1), wood('#8a6238')); // trapje van planken
+      if (v === 2) for (const [a, z] of [[-0.05, 0.03], [0.03, 0.03], [-0.01, 0.08]]) R.hcyl(-0.2, z, 0.03, a - 0.1, a + 0.12, K.mat.logs('#8a6238')); // brandhout
+      return;
+    }
+    // wal van gestapelde stenen, met twee rijen palen erop en een weergang ertussen
+    const zb = H * 0.5; R.P([[-0.15, 0], [0.22, 0], [0.175, zb], [-0.14, zb]], st); R.L(-0.15, zb - 0.03, 0.187, zb, perW(dry(C.stoneD)));
+    R.L(-0.12, zb, 0.09, H - 0.02, perW({ k: 'clap', c: rgb('#8f6c44'), bh: 0.05, z0: zb })); R.L(-0.14, H - 0.02, 0.1, H, perW(wood('#9a7448')));
+    stake(10, 0.125, zb, H + 0.1, 0.05, L >= 4 ? ['#7e5732', '#84603a', '#6f4c2c'] : ['#84603a', '#8f6a3e', '#7a5632'], (k) => (g && k % 3 === 1 ? gold() : pale(k)));
+    const cm = carve(g ? '#5a2018' : '#4a3020', g ? '#f0c04a' : '#c89a5c', g); // vlechtsnijwerk
+    for (const z of [zb + 0.012, H - 0.01]) R.L(0.165, z, 0.187, z + 0.036, L >= 4 ? perW({ k: 'frieze', pat: 'knot', z0: z, z1: z + 0.036, n: 9, c: rgb(g ? '#5a2018' : '#3e2819'), c2: rgb(g ? '#f0c04a' : '#c89a5c'), g: g ? 1 : 0 }) : wood('#6b4a2e'));
+    R.rep(L >= 4 ? 5 : 3, (a, k) => sh(a, 0.182, (zb + H) / 2 + 0.02, 0.066, k + (L >= 4 ? 0 : 1)));
+    // binnen: leuning met palen; 4: beschilderd
+    R.rep(3, (a) => R.B(a - 0.012, -0.142, H - 0.01, a + 0.012, -0.12, H + 0.1, wood(L >= 4 ? C.red : '#6b4a2e'))); R.L(-0.14, H + 0.075, -0.122, H + 0.092, wood(L >= 4 ? C.redD : '#6b4a2e'));
+    if (v === 1) { // steunbeer met een drakenkop; binnen een trap van planken
+      R.B(-0.05, 0.1, 0, 0.05, 0.24, H + 0.03, L >= 4 ? wood(C.red) : K.mat.logs('#8a6238')); R.B(-0.058, 0.2, zb, 0.058, 0.25, zb + 0.03, cm);
+      const [x, y] = R.xy(0, 0.2); const [dx, dy] = R.xy(0, 1); dragon(R.s, x, y, H + 0.04, dx, dy, 0.8, g ? gold() : wood(L >= 4 ? C.red : '#7c5230'), g ? gold() : wood('#d9a83a'));
+      for (let k = 0; k < 7; k++) R.B(-0.28 + k * 0.08, -0.25, (H * k) / 7, -0.2 + k * 0.08 + 0.02, -0.14, (H * (k + 1)) / 7, wood('#8a6238'));
+    }
+    if (v === 2) { // runensteen buiten, vuurkorf binnen
+      const [x, y] = R.xy(-0.04, 0.27); R.s.box(x - 0.055, y - 0.03, 0, x + 0.055, y + 0.03, 0.24, { k: 'rune', c: rgb('#8f8b84'), c2: rgb('#a83a28') }); R.s.ell(x, y, 0.24, 0.055, 0.03, 0.04, { k: 'rune', c: rgb('#8f8b84'), c2: rgb('#a83a28') });
+      const [x2, y2] = R.xy(0.1, -0.22); R.s.cyl(x2, y2, 0.012, 0, 0.13, iron('#3a3c40')); R.s.cyl(x2, y2, 0.032, 0.13, 0.155, iron('#3a3c40')); flame(R.s, x2, y2, 0.145, 0.7);
+    }
+  },
+  // toren: houten uitkijkpost, vanaf 3 een ronde stenen toren met een overkragende houten omgang en een dak van spanen
+  tower(T, L) {
+    const s = T.s; const h = T.Ht + (L >= 3 ? -0.03 : -0.2); const g = L >= 5; const R = T.r + (L < 3 ? -0.03 : 0); const st = { k: 'stone', c: rgb(L >= 4 ? '#a7a196' : '#98928a'), row: 0.06, bw: 0.12 };
+    if (L < 3) { s.box(-R, -R, 0, R, R, h, K.mat.logs('#8a6238')); quad4((a, b) => s.cyl(a * R, b * R, 0.028, 0, h, pole('#6b4a2e'))); if (L === 2) batter(s, -R - 0.05, -R - 0.05, R + 0.05, R + 0.05, 0, 0.15, 0.03, 0.03, dry()); } else { s.frustum(0, 0, R * 1.22, R * 1.0, 0, h - 0.04, round(st), null, true); for (const a of [0.12, 0.785, 1.45]) s.box(Math.cos(a) * R * 1.08 - 0.014, Math.sin(a) * R * 1.08 - 0.014, h * 0.55, Math.cos(a) * R * 1.08 + 0.014, Math.sin(a) * R * 1.08 + 0.014, h * 0.55 + 0.1, plain('#1d1a16')); }
+    const q = R + (L < 3 ? 0.05 : 0.055); s.box(-q, -q, h - 0.04, q, q, h, wood('#5e4329')); quad4((a, b) => s.cap([a * R * 0.8, b * R * 0.8, h - 0.17], [a * q, b * q, h - 0.03], 0.014, pole('#5e4329')));
+    wall(s, L < 3 ? '#8a6238' : g ? C.red : L >= 4 ? C.redD : 'log', -q, -q, q, q, h, h + 0.1, { trim: L < 3 ? C.tarD : g ? carve('#4a3020', '#f0c04a', true) : C.white, tr: 0.012, fc: false });
+    quad4((a, b) => s.box(a * (q - 0.02) - 0.014, b * (q - 0.02) - 0.014, h, a * (q - 0.02) + 0.014, b * (q - 0.02) + 0.014, h + 0.24, wood('#5e4329')));
+    for (const f of ['x', 'y']) for (const a of L >= 3 ? [-0.13, 0, 0.13] : [0]) shield(s, f, q + 0.002, a, h + 0.05, 0.052, (f === 'x' ? 1 : 0) + Math.round(a * 8) + 2, g);
+    s.hip(-q, -q, q, q, h + 0.235, 0.28, roofM(L < 2 ? 'thatch' : g ? 'royal' : L >= 4 ? 'tar' : 'shake'), 0.055); s.cyl(0, 0, 0.01, h + 0.5, h + 0.62, g ? gold() : wood(C.tarD)); if (L >= 4) { s.ell(0, 0, h + 0.54, 0.022, 0.022, 0.022, g ? gold() : iron()); T.flag = [0, 0, h + 0.55]; }
+    T.torch = null;
+  },
+  post(T, L) { const s = T.s; const H = T.H + (L < 3 ? 0.08 : 0.14); s.box(-0.16, -0.16, 0, 0.16, 0.16, H, L < 3 ? K.mat.logs('#8a6238') : { k: 'stone', c: rgb('#98928a'), row: 0.06, bw: 0.12 }); quad4((a, b) => { s.cyl(a * 0.15, b * 0.15, 0.04, 0, H + 0.05, pole('#7a5632')); s.cone(a * 0.15, b * 0.15, 0.04, H + 0.05, H + 0.12, plain('#c9a468')); }); s.hip(-0.13, -0.13, 0.13, 0.13, H, 0.12, roofM(L < 2 ? 'thatch' : 'shake'), 0.03); },
+};
+const quad4 = (f) => { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) f(a, b); };
 
 // poort: twee torens van stammen (vanaf 3 op steen), een loopbrug met schilden en een gesneden gevel met drakenkoppen
 export function vikingGate(G) {
