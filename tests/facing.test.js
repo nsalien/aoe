@@ -27,7 +27,7 @@ test('yawScene: hoek 0 verandert niets, een kwartslag geeft hetzelfde silhouet a
 });
 
 test('yawScene: elke figuur in alle 8 richtingen zichtbaar en met geldige vormen', () => {
-  for (const kind of ['p', 'h', 'k', 'w', 'e', 'r', 'c', 'g', 's', 'z']) {
+  for (const kind of ['p', 'h', 'k', 'w', 'e', 'r', 'c', 'g', 's', 'a']) {
     for (let d = 1; d < 8; d++) {
       const sc = yawScene(figureScene(kind, { team: '#c0392b' }, 'walk', d), (d * Math.PI) / 4);
       for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite) && p.yaw && p.lbb, `${kind} ${d}: geldige gedraaide vorm`);

@@ -210,7 +210,7 @@ export const UNITS = {
 };
 
 // wilde tegenstanders in je eigen gebied (niet trainbaar)
-UNITS.boar = { name: 'Everzwijn', type: 'inf', atk: 22, def: { inf: 10, cav: 8, rng: 8 }, carry: 0, pop: 0, cost: {}, wild: true };
+UNITS.boar = { name: 'Wild dier', type: 'inf', atk: 22, def: { inf: 10, cav: 8, rng: 8 }, carry: 0, pop: 0, cost: {}, wild: true };
 UNITS.barbarian = { name: 'Barbaar', type: 'inf', atk: 15, def: { inf: 9, cav: 7, rng: 7 }, carry: 25, pop: 0, cost: {}, wild: true };
 
 // ---------- grond bijkopen en muren ----------
@@ -512,9 +512,24 @@ export const FIELD = {
   fightPace: 1.5, // gevechten in je gebied iets trager dan de ruwe aanvalssnelheid: beter te volgen
 };
 
-// De wildernis: everzwijnen, een barbarenkamp en wilde bronnen.
+// De wildernis: wilde dieren, een barbarenkamp en wilde bronnen.
+// Wild: elk volk heeft een eigen dier in zijn gebied (sleutel 'boar' in de staat van de stad: van toen het overal een everzwijn
+// was). Enkel naam en uitzicht verschillen (beastmodels.js); kracht, buit en terugkeer zijn voor iedereen gelijk.
+// Soldaten doden het, daarna moet een groep (soldaten of een dorpeling) het nog slachten (cutMs echte tijd) voor het voedsel.
+export const BEASTS = {
+  egypt: { look: 'hippo', name: 'Nijlpaard', een: 'een nijlpaard', het: 'het nijlpaard', dat: 'dat nijlpaard', many: 'nijlpaarden' },
+  greek: { look: 'ibex', name: 'Steenbok', een: 'een steenbok', het: 'de steenbok', dat: 'die steenbok', many: 'steenbokken' },
+  yamato: { look: 'sika', name: 'Sikahert', een: 'een sikahert', het: 'het sikahert', dat: 'dat sikahert', many: 'sikaherten' },
+  babylon: { look: 'aurochs', name: 'Oeros', een: 'een oeros', het: 'de oeros', dat: 'die oeros', many: 'oerossen' },
+  persia: { look: 'leopard', name: 'Perzische luipaard', een: 'een luipaard', het: 'de luipaard', dat: 'die luipaard', many: 'luipaarden' },
+  chinese: { look: 'tiger', name: 'Tijger', een: 'een tijger', het: 'de tijger', dat: 'die tijger', many: 'tijgers' },
+  turks: { look: 'bear', name: 'Bruine beer', een: 'een beer', het: 'de beer', dat: 'die beer', many: 'beren' },
+  vikings: { look: 'elk', name: 'Eland', een: 'een eland', het: 'de eland', dat: 'die eland', many: 'elanden' },
+};
+export const beastOf = (civ) => BEASTS[civ] || BEASTS.greek;
+
 export const WILD = {
-  boar: { name: 'Everzwijn', loot: { food: 200 }, respawnHours: 10 },
+  boar: { loot: { food: 250 }, respawnHours: 10, cutMs: 8000 },
   // het kamp groeit elke dag dat je het met rust laat (growPerDay, tot growMax keer zo sterk); verwoesten = opnieuw klein
   // (en een groter kamp geeft ook meer buit)
   camp: { name: 'Barbarenkamp', respawnHours: 36, loot: { food: 320, wood: 320, stone: 180, gold: 180 }, growPerDay: 0.35, growMax: 3 },

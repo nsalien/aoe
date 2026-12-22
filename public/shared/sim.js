@@ -1,7 +1,7 @@
 // Simulatie van één stad. Pure functies op een "state"-object (JSON), gedeeld
 // tussen server en browser. De server bewaart de state; de browser gebruikt
 // dezelfde code om grondstoffen en timers vloeiend te laten doortellen.
-import {
+import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, techOn, LOYALTY, SIZE_V, grewSince,
@@ -421,7 +421,7 @@ export function advance(s, t, speed = 1) {
   return s;
 }
 
-// ---------- eigen gebied: verkennen, bos kappen, wilde bronnen, everzwijnen en barbaren ----------
+// ---------- eigen gebied: verkennen, bos kappen, wilde bronnen, wilde dieren en barbaren ----------
 
 // De server roept dit op met het stadsnummer als zaad (de browser krijgt de state al zo).
 export function ensureTerritory(s, seed) {
@@ -1266,6 +1266,8 @@ export const raidSize = (s, t = s.t) => Math.min(WILD.raid.max, Math.round((3 + 
 // de overval die nu naar je dorp trekt (of die je zelf aan het uitvechten bent)
 export const raidNow = (s) => (s && s.terr && s.terr.camp.raid) || null;
 export const boarAlive = (s, id, t) => (s.terr.boar[id] || 0) <= t;
+// gedood maar nog niet geslacht: het ligt er tot een groep het slacht (of tot er een nieuw dier rondloopt)
+export const preyLies = (s, id, t) => !!(s.terr.prey && s.terr.prey[id]) && !boarAlive(s, id, t);
 export const campAlive = (s, t) => s.terr.camp.down <= t;
 
 function nextWildEvent(s, speed) {
@@ -1278,6 +1280,7 @@ function nextWildEvent(s, speed) {
       if (ta != null) take(ta, { kind: 'ambush', g });
     }
     if (g.work && g.work.type === 'chop') take(g.work.end, { kind: 'chopped', g });
+    if (g.work && g.work.type === 'cut') take(g.work.end, { kind: 'cut', g });
   }
   for (const f of s.terr.fights || []) take(f.end, { kind: 'fight', f });
   const gs = gatherers(s);
@@ -1301,6 +1304,7 @@ function applyWildEvent(s, ev, speed) {
   else if (ev.kind === 'ambush') ambush(s, ev.g, ev.t);
   else if (ev.kind === 'fight') finishFight(s, ev.f, ev.t, speed);
   else if (ev.kind === 'chopped') chopDone(s, ev.g, ev.t);
+  else if (ev.kind === 'cut') cutDone(s, ev.g, ev.t);
   else if (ev.kind === 'depleted') depleted(s, ev.id, ev.t);
   else if (ev.kind === 'raid') raidStart(s, ev.t);
   else if (ev.kind === 'raidHit') raidAuto(s, ev.t);
@@ -1529,6 +1533,11 @@ function fieldArrive(s, g, t, speed) {
     else goHome(s, g, t);
     return;
   }
+  if (o.type === 'prey') {
+    if (preyLies(s, o.id, t)) g.work = { type: 'cut', id: o.id, end: t + WILD.boar.cutMs };
+    else if (isVillagerGroup(g)) goHome(s, g, t);
+    return;
+  }
   if (o.type === 'boar' && boarAlive(s, o.id, t)) { engage(s, g, { type: 'boar', id: o.id }, t); return; }
   if (o.type === 'camp' && campAlive(s, t)) engage(s, g, { type: 'camp', id: 0 }, t);
 }
@@ -1541,6 +1550,18 @@ function chopDone(s, g, t) {
     addRes(s, { wood: FIELD.chopWood });
   }
   goHome(s, g, t);
+}
+
+// het gedode dier is geslacht: voedsel erbij. Dorpelingen gaan daarna naar huis, soldaten blijven (klaar voor het volgende dier).
+function cutDone(s, g, t) {
+  const id = g.work.id;
+  g.work = null;
+  if (preyLies(s, id, t)) {
+    delete s.terr.prey[id];
+    addRes(s, WILD.boar.loot);
+    pushLog(s, t, 'boar', `${beastOf(s.civ).name} geslacht: +${resText(WILD.boar.loot)}.`);
+  }
+  if (isVillagerGroup(g)) goHome(s, g, t);
 }
 
 function depleted(s, id, t) {
@@ -1666,10 +1687,12 @@ function finishFight(s, f, t, speed) {
   if (f.foe.type === 'boar') {
     if (won) {
       s.terr.boar[f.foe.id] = t + Math.round((WILD.boar.respawnHours * 3600000) / speed);
-      addRes(s, WILD.boar.loot);
-      pushLog(s, t, 'boar', `Everzwijn gevangen: +${resText(WILD.boar.loot)}.`);
+      if (!s.terr.prey) s.terr.prey = {};
+      s.terr.prey[f.foe.id] = 1;
+      pushLog(s, t, 'prey', `${beastOf(s.civ).name} gedood! Laat een groep ${beastOf(s.civ).het} slachten voor ${resText(WILD.boar.loot)}.`);
     } else {
-      pushLog(s, t, 'boar-lost', 'Een everzwijn heeft je groep verslagen. Stuur een sterkere groep!');
+      const b = beastOf(s.civ).een;
+      pushLog(s, t, 'boar-lost', `${b[0].toUpperCase()}${b.slice(1)} heeft je groep verslagen. Stuur een sterkere groep!`);
     }
     return;
   }
@@ -1869,11 +1892,16 @@ export function doFieldOrder(s, id, to, target, now, pace = null) {
     g.order = { type: 'home' };
   } else if (tt === 'boar') {
     const boar = terr.boars.find((b) => b.id === Number(target.id));
-    if (!boar || !known(boar.x, boar.y)) throw new GameError('Dat everzwijn heb je nog niet ontdekt.');
+    if (!boar || !known(boar.x, boar.y)) throw new GameError(`Je hebt ${beastOf(s.civ).dat} nog niet ontdekt.`);
     checkCanFight(g);
-    if (!boarAlive(s, boar.id, now)) throw new GameError('Dat everzwijn is er niet meer.');
+    if (!boarAlive(s, boar.id, now)) throw new GameError(`${beastOf(s.civ).name}: dat dier is er niet meer.`);
     dest = { x: boar.x - 0.4, y: boar.y + 0.4 };
     g.order = { type: 'boar', id: boar.id };
+  } else if (tt === 'prey') {
+    const boar = terr.boars.find((b) => b.id === Number(target.id));
+    if (!boar || !preyLies(s, boar.id, now)) throw new GameError('Hier ligt geen gedood dier meer.');
+    dest = { x: boar.x - 0.45, y: boar.y + 0.45 };
+    g.order = { type: 'prey', id: boar.id };
   } else if (tt === 'camp') {
     if (!terr.camp || !known(terr.camp.x, terr.camp.y)) throw new GameError('Dat kamp heb je nog niet ontdekt.');
     checkCanFight(g);

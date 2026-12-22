@@ -1006,7 +1006,39 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 4;
   },
-  // borstelige vacht (everzwijn): grove haren in de lengte van het lijf (m.vert: van boven naar onder, voor de poten),
+  // vacht met een tekening (wild in je gebied, beastmodels.js): lichte buik (c2), haren, en per dier vlekken of strepen (cd).
+  // De tekening ligt op het vel: langs het lijf (x) en rond de as van het lijf (hoek rond hoogte z0).
+  pelt(m, p, n, u, v) {
+    const c = m.c; const c2 = m.c2; const cd = m.cd; const cs = m.cell || 0.034;
+    const h = vnoise(u * 220, v * 40, 71);
+    const k = (0.92 + 0.12 * fbm(p[0] * 9 + p[1] * 5, p[2] * 9, 72)) * (0.965 + 0.06 * h);
+    let b = Math.max(0, Math.min(1, (-n[2] - 0.05) * 1.6)); // buik
+    let q = 0; // hoeveel van de tekening
+    if (m.pat) {
+      const arc = Math.atan2(p[1], p[2] - m.z0) * 0.075;
+      if (m.pat === 'stripe') {
+        const a = m.vert ? p[2] : p[0]; const w = m.vert ? p[0] * 6 : arc * 7;
+        const wob = vnoise(a * 22 + 5, w * 2.2, 91) * 2.4 + vnoise(a * 60, w * 7, 92) * 0.9;
+        const s = Math.sin((a / cs) * Math.PI * (m.vert ? 1.35 : 1.15) + wob + Math.abs(w) * 0.6);
+        q = Math.max(0, Math.min(1, (s - 0.42) * 6)) * (vnoise(a * 30, w * 5, 93) > 0.2 ? 1 : 0);
+      } else {
+        const gx = p[0] / cs; const gy = (m.pat === 'dots' ? p[2] * 1.05 + p[1] * 0.4 : arc) / cs;
+        const row = Math.floor(gy); const cx = Math.floor(gx + (row & 1) * 0.5);
+        const j1 = vnoise(cx * 7.3 + 0.5, row * 5.1 + 0.5, 94) - 0.5; const j2 = vnoise(cx * 3.7 + 0.5, row * 9.7 + 0.5, 95) - 0.5;
+        const dx = gx + (row & 1) * 0.5 - cx - 0.5 - j1 * 0.35; const dy = gy - row - 0.5 - j2 * 0.35;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (m.pat === 'rosette') { // ring met een gat en een donkerder hart
+          const g = Math.sin(Math.atan2(dy, dx) * 2 + j1 * 9);
+          q = d > 0.17 && d < 0.36 && g > -0.72 ? 1 : d <= 0.17 ? 0.22 : 0;
+        } else if (m.pat === 'spots') { q = d < 0.24 ? 0.95 : 0; if (n[2] < -0.1) q = 0; } else q = d < 0.25 ? 0.95 : 0;
+      }
+      if (m.pat !== 'spots') b *= 1 - q * 0.6;
+    }
+    bmp[0] = (h - 0.5) * 0.06;
+    for (let i = 0; i < 3; i++) { const x = c[i] + (c2[i] - c[i]) * b; alb[i] = (x + (cd[i] - x) * q) * k; }
+    return 4;
+  },
+  // borstelige vacht (beer, kraag van een hert): grove haren in de lengte van het lijf (m.vert: van boven naar onder, voor de poten),
   // donker aan de voet en met lichte, grijze puntjes (m.c2) ertussen, en wat grotere vlekken
   bristle(m, p, n, u, v) {
     const c = m.c || [0.24, 0.19, 0.15]; const c2 = m.c2 || [0.52, 0.45, 0.37];
