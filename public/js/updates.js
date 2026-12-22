@@ -13,6 +13,44 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 68,
+    at: '2026-12-22T11:40:00+01:00',
+    tag: 'Grafisch',
+    icon: 'home',
+    title: 'Het Vikingdorp helemaal opnieuw gebouwd',
+    intro: 'Een Vikingdorp zag er nogal eentonig uit: overal dezelfde houten huizen. Nu heeft <b>elk gebouw zijn eigen vorm en kleur</b>, van '
+      + 'huisjes onder gras tot een gouden koningshal.',
+    body: [
+      {
+        h: 'Langs de huizen', icon: 'home',
+        ul: [
+          'Rode, gele, blauwe en witte houten huizen met <b>daken van gras vol bloemen</b>, riet of houten spanen, en drakenkoppen op de nok.',
+          'Het <b>stadscentrum</b> begint als een langhuis onder het gras en groeit uit tot een hal met een gouden dak.',
+          'De kazerne is een hal vol schilden, de smidse een ronde toren, de opslag staat op stenen poten en op de markt staan gestreepte tenten. Bij de '
+            + 'bouwloods timmeren ze aan een langschip, en het gildehuis is een rij koopmanshuizen.',
+        ],
+      },
+      {
+        h: 'De grote gebouwen', icon: 'crown',
+        ul: [
+          'De <b>kathedraal</b> is een staafkerk: dak boven dak, met draken op elke hoek.',
+          'Het <b>monument</b> is Yggdrasil, de wereldboom. Met elk niveau groeit hij, en op het hoogste niveau krijgt hij gouden bladeren.',
+          'Aan het water staan botenhuizen, en later een langschip met een gestreept zeil.',
+        ],
+      },
+      {
+        h: 'Muren, akkers en straten', icon: 'shield',
+        p: 'De muur is een rij gepunte palen, later op een stenen wal en vol schilden. De poorten hebben drakenkoppen en fakkels. Op de akkers '
+          + 'staat gerst en droogt het hooi, rond het plein staan runenstenen en gesneden palen, en buiten de muur groeien berken en sparren.',
+      },
+      {
+        h: 'Goed om te weten', icon: 'clock',
+        p: 'Enkel het uitzicht verandert: aan kosten, sterkte en bouwtijden is niets gewijzigd, en al je gebouwen staan waar ze stonden. De <b>eerste '
+          + 'keer</b> maakt je toestel de nieuwe beelden aan; zolang zie je hier en daar nog een oude tekening.',
+      },
+    ],
+  },
+  {
     id: 67,
     at: '2026-12-22T11:00:00+01:00',
     tag: 'Grafisch',
