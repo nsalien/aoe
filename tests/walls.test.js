@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {
   newTownState, ensureTerritory, wallCap, wallCount, wallSet, innerWall, trimWalls, wallEnclosed, gateList, checkPlaceWalls,
   doPlaceWalls, checkPlaceGate, doPlaceGate, doBuyLot, checkBuyLot, planWallMove, LAYER_MSG, bLevel,
+  advance, doUpgrade, doRemoveWalls, damageWall, wallUpCost, wallTileCost, gateCost, upgradeCost,
 } from '../public/shared/sim.js';
-import { WALLS, TOWN_GRID } from '../public/shared/rules.js';
+import { WALLS, WALL_TILE, WALL_HP, GATE, RES, TOWN_GRID, levelCost } from '../public/shared/rules.js';
 import { ringOf, ringForAge, tileIndex, tileOf } from '../public/shared/territory.js';
 import { wallPlan } from '../functions/lib/botbrain.js';
 
@@ -139,4 +140,56 @@ test('muren: een oude ring die te lang is, verliest eerst zijn overbodige hoeken
   ensureTerritory(o, 32);
   assert.ok(wallCount(o) <= wallCap(o));
   assert.equal(wallCount(o), 44);
+});
+
+// ---------- wat muur kost (22/12/2026: "maak het upgraden van muren veel duurder, nu zijn direct alle muren gedaan") ----------
+const spent = (s, f) => { s.res = { ...RICH }; f(); const o = {}; for (const r of RES) if (RICH[r] - s.res[r]) o[r] = RICH[r] - s.res[r]; return o; };
+const sum = (c) => RES.reduce((a, r) => a + (c[r] || 0), 0);
+const wallB = (s) => s.buildings.find((b) => b.type === 'wall');
+const upgraded = (s) => { const c = spent(s, () => doUpgrade(s, wallB(s).id, s.t, 1)); advance(s, s.builds[0].end + 1, 1); return c; };
+
+test('muur verbeteren: je betaalt voor elk muurstuk en elke poorttegel die er staat', () => {
+  const s = town(5, 1); placeRing(s, 1);
+  const n = wallCount(s);
+  for (let to = 2; to <= 5; to++) {
+    const want = { ...levelCost('wall', to) };
+    for (const r of RES) if (WALL_TILE.cost[to][r]) want[r] = (want[r] || 0) + n * WALL_TILE.cost[to][r];
+    assert.deepEqual(upgradeCost(s, wallB(s)), want);
+    assert.ok(sum(want) >= 6 * sum(levelCost('wall', to)), `niveau ${to}: veel duurder dan vroeger (${sum(want)} tegen ${sum(levelCost('wall', to))})`);
+    assert.deepEqual(upgraded(s), want);
+    assert.equal(bLevel(s, 'wall'), to);
+  }
+  // zonder muurstukken enkel de prijs van de stadsmuur zelf; te weinig grondstoffen = kan niet
+  assert.deepEqual(wallUpCost(town(5, 4), 5), levelCost('wall', 5));
+  const poor = town(5, 4); placeRing(poor, 1); poor.res = { food: 0, wood: 2000, stone: 2000, gold: 0 };
+  assert.throws(() => doUpgrade(poor, wallB(poor).id, 0, 1), /grondstoffen/);
+});
+
+test('muur: afbreken, verbeteren en terugplaatsen is nooit goedkoper; tijdens een verbetering plaats je aan de nieuwe prijs', () => {
+  for (let L = 1; L <= 4; L++) {
+    const a = town(5, L); placeRing(a, 1); const up = sum(upgraded(a));
+    const b = town(5, L); placeRing(b, 1); doRemoveWalls(b, [...b.walls, ...b.gates].map((x) => { const { i, j } = tileOf(x); return [i, j]; }));
+    const cheat = sum(upgraded(b)) + sum(spent(b, () => placeRing(b, 1)));
+    assert.ok(cheat >= up, `niveau ${L} naar ${L + 1}: ${cheat} tegen ${up}`);
+    // en ook niet door te plaatsen terwijl de verbetering loopt
+    const c = town(5, L); doUpgrade(c, wallB(c).id, 0, 1);
+    assert.deepEqual(wallTileCost(c), WALL_TILE.cost[L + 1]);
+    assert.deepEqual(spent(c, () => doPlaceWalls(c, [[0, -1]])), WALL_TILE.cost[L + 1]);
+  }
+  // een poort in een gat van de muur: ook haar twee muurstukken betalen
+  const s = town(5, 5);
+  assert.deepEqual(gateCost(s, 0), GATE.cost);
+  assert.equal(gateCost(s, 2).stone, GATE.cost.stone + 2 * WALL_TILE.cost[5].stone);
+});
+
+test('muur: een niveau dat in een slag verloren ging, herbouw je goedkoper, daarna weer aan de volle prijs', () => {
+  const s = town(5, 4); placeRing(s, 1);
+  const full = wallUpCost(s, 4);
+  assert.equal(damageWall(s, 150).levels, 1);
+  assert.equal(bLevel(s, 'wall'), 3);
+  const c = upgradeCost(s, wallB(s));
+  for (const r of RES) assert.equal(c[r] || 0, Math.ceil((full[r] || 0) * WALL_HP.rebuild));
+  assert.deepEqual(upgraded(s), c);
+  assert.equal(s.wallTop, undefined, 'alles staat er weer');
+  assert.deepEqual(upgradeCost(s, wallB(s)), wallUpCost(s, 5, false), 'niveau 5 had hij nog nooit: volle prijs');
 });

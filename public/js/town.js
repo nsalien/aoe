@@ -8,7 +8,7 @@ import { soldierOpts, lookOf } from './troops.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
   exploredNow, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
-  gateAxis, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
+  wallTileCost, gateAxis, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
 import { ICON } from './ui.js';
@@ -3475,8 +3475,7 @@ export class TownView {
     for (const [i, j] of tiles) ctx.fillRect(i + 0.08, j + 0.08, 0.84, 0.84);
     ctx.restore();
     if (this.wallStart) {
-      const L = Math.max(1, bLevel(s, 'wall'));
-      const cost = WALL_TILE.cost[L] || {};
+      const cost = wallTileCost(s);
       const p = toWorld(end.i + 0.5, end.j + 0.5);
       const have = wallCount(s); const cap = wallCap(s);
       const txt = remove ? `${tiles.length} muurstukken afbreken`

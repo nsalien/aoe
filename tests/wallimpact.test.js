@@ -6,11 +6,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import {
   newTownState, advance, effectiveWall, wallCond, wallLevelNow, damageWall, wreckWalls, breachTiles, wallRepairCost, checkRepairWall, doRepairWall,
-  bLevel, wallEnclosed,
+  bLevel, wallEnclosed, wallUpCost, wallCount,
 } from '../public/shared/sim.js';
 import { tileIndex, tileOf } from '../public/shared/territory.js';
 import { createBattle, stepTo, battleOutcome, FB } from '../public/shared/fieldbattle.js';
-import { COMBAT, WALL_HP, levelCost } from '../public/shared/rules.js';
+import { COMBAT, WALL_HP, WALL_TILE, levelCost } from '../public/shared/rules.js';
 import { wallPlan } from '../functions/lib/botbrain.js';
 
 // een stad met een ring van muren rond (-2..13) en een poort van 2 tegels in het midden van elke kant
@@ -124,13 +124,14 @@ test('staat van de muur: levens, een niveau verliezen, vanzelf herstellen of met
   const m = town({ walls: 4 });
   assert.equal(wallRepairCost(m), null); assert.match(checkRepairWall(m), /niet beschadigd/);
   damageWall(m, 50);
-  const cost = wallRepairCost(m); const base = levelCost('wall', 4);
+  const cost = wallRepairCost(m); const base = wallUpCost(m, 4, false);
+  assert.equal(base.stone, levelCost('wall', 4).stone + WALL_TILE.cost[4].stone * wallCount(m));
   assert.equal(cost.stone, Math.ceil(base.stone * WALL_HP.cost * 0.5));
   m.res = { food: 0, wood: 0, stone: 0, gold: 0 };
   assert.match(checkRepairWall(m), /grondstoffen/);
-  m.res = { food: 0, wood: 5000, stone: 5000, gold: 0 };
+  m.res = { food: 0, wood: 50000, stone: 50000, gold: 0 };
   doRepairWall(m);
-  assert.equal(wallCond(m), 100); assert.equal(m.res.stone, 5000 - cost.stone);
+  assert.equal(wallCond(m), 100); assert.equal(m.res.stone, 50000 - cost.stone);
   // een verbeterde muur is weer helemaal heel
   const u = town({ walls: 3 });
   damageWall(u, 60);

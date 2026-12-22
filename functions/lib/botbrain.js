@@ -18,7 +18,7 @@ import {
   GameError, age, slots, popCap, capacity, homePop, totalVillagers, homeVillagers, bLevel, findType, canAfford,
   checkUpgrade, doBuild, doUpgrade, checkTrain, doTrain, doAssign, canPlaceAt, maxBuilds, doPlaceWalls,
   doPlaceGate, gateList, marketRate, tradeRate, doTrade, unitsPop, tooBig, townScore, checkResearch, doResearch, noblesOwned, noblesMax,
-  clearedSet, occupied, wallSet, isBuildable, checkBuyLot, doBuyLot, rates,
+  clearedSet, occupied, wallSet, isBuildable, checkBuyLot, doBuyLot, rates, wallTileCost, gateCost,
 } from '../../public/shared/sim.js';
 import { ringOf, ringForAge, tileIndex, T_MIN, T_MAX } from '../../public/shared/territory.js';
 
@@ -340,11 +340,14 @@ function buildWall(s, out) {
   const plan = wallPlan();
   const have = new Set([...(s.walls || []), ...(s.gates || [])]);
   const missing = plan.walls.filter(([i, j]) => !have.has(tileIndex(i, j)) && canPlaceAt(s, 'house', i, j));
-  if (missing.length && canAfford(s.res, WALL_TILE.cost[L], missing.length)) attempt(out, `muur ${missing.length}`, () => doPlaceWalls(s, missing.slice(0, WALL_TILE.maxPerOrder)));
+  // stuk voor stuk (minstens 4 tegelijk), met hooguit de helft van zijn voorraad
+  const cost = wallTileCost(s);
+  const n = Math.min(missing.length, WALL_TILE.maxPerOrder, ...RES.filter((r) => cost[r]).map((r) => Math.floor((s.res[r] * 0.5) / cost[r])));
+  if (n >= Math.min(4, missing.length) && n > 0) attempt(out, `muur ${n}`, () => doPlaceWalls(s, missing.slice(0, n)));
   if (gateList(s).length >= GATE.max) return;
   for (const [i, j] of plan.gates) {
     if (have.has(tileIndex(i, j)) || (s.gates || []).includes(tileIndex(i, j))) continue;
-    if (!canAfford(s.res, GATE.cost)) return;
+    if (!canAfford(s.res, gateCost(s, 2))) return;
     attempt(out, 'poort', () => doPlaceGate(s, i, j));
   }
 }
@@ -457,6 +460,9 @@ export function botEconomy(s, speed = 1, opt = {}) {
     for (const ty of ['range', 'stable', 'smithy', 'market']) if (!findType(s, ty).length) grow(s, s.t, speed, out, ty, 1);
     if (!bLevel(s, 'wall') && !busy(s, 2)) attempt(out, 'stadsmuur', () => doUpgrade(s, 2, s.t, speed));
     buildWall(s, out);
+    // een muur die meer dan een niveau achterloopt, gaat voor op de rest (verbeteren kost veel sinds 22/12: voor elk muurstuk)
+    const wl = bLevel(s, 'wall');
+    if (wl && wl < a - 1 && !busy(s, 2) && builders(s) > 0) attempt(out, `stadsmuur → ${wl + 1}`, () => doUpgrade(s, 2, s.t, speed));
     if (findType(s, 'tower').length < 2) grow(s, s.t, speed, out, 'tower', 1, true);
   }
   if (a >= 3 && !findType(s, 'workshop').length) grow(s, s.t, speed, out, 'workshop', 1);

@@ -267,7 +267,10 @@ function placeVillager(s) {
 function finishBuild(s, job) {
   const b = s.buildings.find((x) => x.id === job.bid);
   if (b) b.level = job.to;
-  if (b && b.type === 'wall') delete s.wallHp; // een verbeterde muur is weer helemaal heel
+  if (b && b.type === 'wall') {
+    delete s.wallHp; // een verbeterde muur is weer helemaal heel
+    if (s.wallTop && b.level >= s.wallTop) delete s.wallTop; // alles wat in een slag verloren ging, staat er weer
+  }
   s.builds = s.builds.filter((x) => x !== job);
 }
 
@@ -617,6 +620,28 @@ const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // muurstukken en poorttegels samen
 export const wallCount = (s) => (s.walls || []).length + (s.gates || []).length;
 
+// ---------- wat muur kost (WALL_TILE in rules.js) ----------
+// Prijs van één muurstuk nu: die van het niveau van je muur, en tijdens een verbetering al die van het nieuwe niveau
+// (anders plaats je ze goedkoop en worden ze gratis mee verbeterd).
+export function wallTileLevel(s) {
+  const b = s.buildings.find((x) => x.type === 'wall');
+  const job = b && s.builds.find((j) => j.bid === b.id);
+  return Math.max(1, Math.min(WALL_TILE.cost.length - 1, job ? Math.max(job.to, b.level) : b ? b.level : 1));
+}
+export const wallTileCost = (s) => WALL_TILE.cost[wallTileLevel(s)];
+const addCost = (out, cost, n = 1) => { for (const r of RES) if (cost[r] && n > 0) out[r] = (out[r] || 0) + cost[r] * n; return out; };
+// De stadsmuur naar niveau `to`: haar eigen prijs + die van elk muurstuk en elke poorttegel die er staat. rebuild = een niveau
+// dat in een slag verloren ging: goedkoper (WALL_HP.rebuild).
+export function wallUpCost(s, to, rebuild = !!s.wallTop && to <= s.wallTop) {
+  const out = addCost({ ...levelCost('wall', to) }, WALL_TILE.cost[Math.min(WALL_TILE.cost.length - 1, to)] || {}, wallCount(s));
+  if (rebuild) for (const r of Object.keys(out)) out[r] = Math.ceil(out[r] * WALL_HP.rebuild);
+  return out;
+}
+// wat het kost om dit gebouw naar niveau `to` te brengen (enkel bij de muur hangt dat af van de stad)
+export const upgradeCost = (s, b, to = b.level + 1) => (b.type === 'wall' ? wallUpCost(s, to) : levelCost(b.type, to));
+// een poort: haar prijs + een muurstuk voor elke tegel die er nog niet stond (add)
+export const gateCost = (s, add = 0) => addCost({ ...GATE.cost }, wallTileCost(s), add);
+
 // 'buiten': alles wat je vanaf de rand van het gebied bereikt zonder door een tegel van block te gaan
 function outsideOf(block) {
   const out = new Uint8Array(T_W * T_W); const q = [];
@@ -829,7 +854,7 @@ export function checkPlaceGate(s, i, j) {
   const after = wallSet(s);
   const add = span.tiles.filter(([a, b]) => !after.has(tileIndex(a, b))).length;
   if (add && wallCount(s) + add > wallCap(s)) return capMsg(s, add);
-  if (!canAfford(s.res, GATE.cost)) return 'Niet genoeg grondstoffen.';
+  if (!canAfford(s.res, gateCost(s, add))) return 'Niet genoeg grondstoffen.';
   if (add) {
     for (const [a, b] of span.tiles) after.add(tileIndex(a, b));
     if (innerWall(after) >= 0) return LAYER_MSG;
@@ -842,8 +867,8 @@ export function doPlaceGate(s, i, j) {
   const err = checkPlaceGate(s, i, j);
   if (err) throw new GameError(err);
   const span = gateSpan(s, i, j);
-  pay(s.res, GATE.cost);
   const idxs = span.tiles.map(([a, b]) => tileIndex(a, b));
+  pay(s.res, gateCost(s, idxs.filter((x) => !(s.walls || []).includes(x)).length));
   s.walls = (s.walls || []).filter((x) => !idxs.includes(x));
   if (!s.gates) s.gates = [];
   s.gates.push(...idxs);
@@ -873,6 +898,7 @@ export function effectiveWall(s) {
 export function damageWall(s, pct, maxLevels = COMBAT.maxWallDamage) {
   const b = s.buildings.find((x) => x.type === 'wall');
   if (!b || b.level <= 0 || !(pct > 0)) return { hit: 0, levels: 0 };
+  const top = b.level;
   let hp = wallCond(s) - pct;
   let levels = 0;
   while (hp <= 0 && levels < maxLevels && b.level > 0) { b.level -= 1; levels++; hp += 100; }
@@ -882,6 +908,7 @@ export function damageWall(s, pct, maxLevels = COMBAT.maxWallDamage) {
     if (hp >= 100) delete s.wallHp; else s.wallHp = hp;
   }
   if (levels) {
+    s.wallTop = Math.max(s.wallTop || 0, top); // tot hier bouw je ze goedkoper terug (wallUpCost)
     const job = s.builds.find((j) => j.bid === b.id);
     if (job) job.to = b.level + 1;
   }
@@ -934,12 +961,12 @@ export function breachTiles(s, dir, n) {
   return out.map((w) => w.idx);
 }
 
-// de muur meteen herstellen: (100 - staat)% van WALL_HP.cost x de prijs van het huidige niveau
+// de muur meteen herstellen: (100 - staat)% van WALL_HP.cost x de prijs van het huidige niveau (met alle muurstukken)
 export function wallRepairCost(s) {
   const L = bLevel(s, 'wall');
   const miss = 100 - wallCond(s);
   if (!L || miss <= 0) return null;
-  const base = levelCost('wall', L);
+  const base = wallUpCost(s, L, false);
   const out = {};
   for (const r of RES) if (base[r]) out[r] = Math.max(1, Math.ceil((base[r] * WALL_HP.cost * miss) / 100));
   return out;
@@ -976,7 +1003,7 @@ export function checkPlaceWalls(s, tiles) {
     seen.add(`${i},${j}`);
   }
   if (wallCount(s) + tiles.length > wallCap(s)) return capMsg(s, tiles.length);
-  if (!canAfford(s.res, WALL_TILE.cost[L], tiles.length)) return 'Niet genoeg grondstoffen voor zoveel muur.';
+  if (!canAfford(s.res, wallTileCost(s), tiles.length)) return 'Niet genoeg grondstoffen voor zoveel muur.';
   const after = wallSet(s);
   for (const [i, j] of tiles) after.add(tileIndex(i, j));
   if (!(s.gates || []).length && insideSet(s, after)) return 'Zo is je stad helemaal dicht zonder poort. Maak eerst een poort (2 tegels breed) in een recht stuk muur.';
@@ -987,7 +1014,7 @@ export function checkPlaceWalls(s, tiles) {
 export function doPlaceWalls(s, tiles) {
   const err = checkPlaceWalls(s, tiles);
   if (err) throw new GameError(err);
-  pay(s.res, WALL_TILE.cost[bLevel(s, 'wall')], tiles.length);
+  pay(s.res, wallTileCost(s), tiles.length);
   if (!s.walls) s.walls = [];
   for (const [i, j] of tiles) s.walls.push(tileIndex(i, j));
 }
@@ -1981,7 +2008,8 @@ export function canAfford(res, cost, mult = 1) {
 }
 
 export function pay(res, cost, mult = 1) {
-  for (const r of RES) res[r] = (res[r] || 0) - (cost[r] || 0) * mult;
+  // (canAfford laat een afrondingsverschil toe: precies alles uitgeven is 0, niet -1e-13)
+  for (const r of RES) { const v = (res[r] || 0) - (cost[r] || 0) * mult; res[r] = v < 0 && v > -1e-5 ? 0 : v; }
 }
 
 export function scaleCost(cost, n) {
@@ -2146,7 +2174,7 @@ export function checkUpgrade(s, bid) {
   if (age(s) < levelAge(b.type, to)) return needAge(levelAge(b.type, to));
   if (b.type === 'tc' && Object.keys(s.queues).includes('tc')) return 'Wacht tot de training in het stadscentrum klaar is.';
   if (s.builds.length >= maxBuilds(s)) return 'Al je bouwers zijn bezig.';
-  const cost = levelCost(b.type, to);
+  const cost = upgradeCost(s, b, to);
   if (tooBig(s, cost)) return 'Je opslag is te klein hiervoor: bouw of verbeter een opslagplaats.';
   if (!canAfford(s.res, cost)) return 'Niet genoeg grondstoffen.';
   return null;
@@ -2162,7 +2190,7 @@ export function doUpgrade(s, bid, now, speed) {
   if (err) throw new GameError(err);
   const b = s.buildings.find((x) => x.id === bid);
   const to = b.level + 1;
-  pay(s.res, levelCost(b.type, to));
+  pay(s.res, upgradeCost(s, b, to));
   s.builds.push({ bid, to, start: now, end: now + buildTime(s, b.type, to, speed) });
 }
 

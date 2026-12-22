@@ -2084,6 +2084,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       figuren zijn even snel of sneller dan de oude, ram en strijdwagen ±2x sneller, gebouwen met mensen erbij tot 1,8x sneller.
     - Donkere rand rond figuren dunner (`outlined`, 0,3 x de schaal). Kaartjes in menu's zijn nog de getekende versie.
     - `VERSION` 26, nieuwsartikel nr. 71, tests in `tests/skin.test.js`.
+156. **Wachttorens terug, muren duurder** (gevraagd 22/12: "Maak het upgraden van muren veel duurder. Alsook het zetten van 1 muur mag toch wel wat
+    meer kosten. Nu is het belachelijk goedkoop, zeker het upgraden, want direct alle muren zijn daarmee gedaan"; "de verdedigings wachttorens moesten
+    wel in het spel blijven. Deze moeten altijd meedoen. Wat ik bedoelde om uit het spel te laten was de scout wachttorens op de wereldkaart die
+    melding geven wanneer leger binnen 2 uur afstand is").
+    - Wachttorens: vinkje, `buildingOn`/`techOn` en `rules.towers` weg; ook een wereld met `opts.towers = false` en een heuvelstad met `towers = 0`
+      hebben ze nu. Verkennerstorens op de wereldkaart hebben nooit in dit spel gezeten (ook niet op een andere branch): niet bouwen.
+    - Muur verbeteren met een volle ring: ±2.400 / 5.400 / 11.200 / 21.400 grondstoffen (vroeger 340 / 580 / 980 / 1.670). Keuzes van Claude: een
+      verloren niveau herbouwen kost 40%, herstellen 25% van de prijs (was 50% van een veel lagere prijs), poort 150 hout + 80 steen. Bouwtijd en punten
+      bleven gelijk. Nieuwsartikel nr. 72.
 
 ## 8. Bekende beperkingen en ideeën
 

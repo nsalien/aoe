@@ -222,9 +222,18 @@ export const landCost = (n) => {
   return o;
 };
 // Muren plaats je tegel per tegel; hun sterkte en uitzicht volgen het niveau van de stadsmuur.
-export const WALL_TILE = { cost: [null, { wood: 6 }, { wood: 8 }, { stone: 6, wood: 2 }, { stone: 8, wood: 2 }, { stone: 10, wood: 2 }], maxPerOrder: 60 };
+// cost[L] = prijs per muurstuk op niveau L: om er een te plaatsen, én om er een van L - 1 naar L te brengen. De stadsmuur
+// verbeteren kost dus haar eigen prijs (levelCost) + cost[L] voor élk muurstuk en elke poorttegel die er staat (wallUpCost in
+// sim.js): alle muren worden immers tegelijk beter. Omdat het dezelfde prijs is, win je niets door ze eerst af te breken en
+// daarna terug te plaatsen; tijdens een verbetering plaats je al aan de prijs van het nieuwe niveau (wallTileCost).
+// Een volle ring verbeteren (22/12/2026, gevraagd: "veel duurder"): niveau 2 ±2.400, 3 ±5.400, 4 ±11.200, 5 ±21.400
+// grondstoffen (vroeger 340 tot 1.700, los van hoeveel muur er stond).
+export const WALL_TILE = {
+  cost: [null, { wood: 20 }, { wood: 30, stone: 10 }, { stone: 60, wood: 20 }, { stone: 120, wood: 30 }, { stone: 200, wood: 50, gold: 40 }], maxPerOrder: 60,
+};
 // Poort: in een recht stuk muur. Is je stad helemaal dicht, dan gaan je troepen enkel via een poort binnen en buiten.
-export const GATE = { cost: { wood: 80, stone: 40 }, max: 4 };
+// Komt ze (deels) in een gat, dan betaal je ook het muurstuk van elke nieuwe tegel (gateCost in sim.js).
+export const GATE = { cost: { wood: 150, stone: 80 }, max: 4 };
 // Hoeveel muur (wallCap in sim.js): genoeg voor één ring langs de rand van je bouwgrond (het vierkant van je tijdperk plus
 // gekochte loten), hoeken en poorten inbegrepen, en niet meer. Zonder loten per niveau van het stadscentrum: base. Gemeten
 // (nov. 2026, 40 uitgebouwde steden per niveau): de kleinste ring rond alle gebouwen is altijd korter (hooguit 25/46/54/62/64).
@@ -599,9 +608,11 @@ export const COMBAT = {
   ramsPerMonument: 6,
 };
 // Staat van de muur ('levens', s.wallHp in %, zie sim.js): zakt na een verloren verdediging; op 0% verliest de muur een niveau.
-// Herstelt vanzelf (regen % per speluur) of meteen voor grondstoffen: 100% herstel kost cost x de prijs van het huidige niveau.
-// Een beschadigde muur telt als een lager niveau (niveau - 1 + staat) en heeft in een live slag minder levens per muurstuk.
-export const WALL_HP = { regen: 4, cost: 0.5, live: 0.4 };
+// Herstelt vanzelf (regen % per speluur) of meteen voor grondstoffen: 100% herstel kost cost x de prijs van het huidige niveau
+// (met alle muurstukken, wallUpCost). Een beschadigde muur telt als een lager niveau (niveau - 1 + staat) en heeft in een live
+// slag minder levens per muurstuk. Een niveau dat in een slag verloren ging (s.wallTop = tot waar ze ooit stond), bouw je terug
+// voor rebuild x de prijs: anders kost één gewonnen aanval met rammen de verdediger tienduizenden grondstoffen.
+export const WALL_HP = { regen: 4, cost: 0.25, live: 0.4, rebuild: 0.4 };
 
 // Roverskampen op de wereldkaart (functions/lib/game.js: attackCamp, spawnCamp). Een verslagen kamp verdwijnt van de kaart en
 // meteen slaan elders nieuwe rovers (van hetzelfde niveau) hun tenten op. Hoe langer niemand het kamp verslaat, hoe groter

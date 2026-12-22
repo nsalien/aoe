@@ -220,6 +220,11 @@ Daarom:
   `gateOpenness`, valt terug op de dichtstbijzijnde klare stand en anders op de oude getekende poort). Vlag in teamkleur via
   het anker `flag`; 's nachts gloed bij de fakkels (`drawNightLights`).
   Een stad helemaal dichtmaken zonder poort mag niet; oude dichte steden krijgen in `ensureTerritory()` een poort.
+  **Kosten** (sinds 22/12, `WALL_TILE.cost[L]` = prijs per muurstuk op niveau L): plaatsen én verbeteren gebruiken dezelfde tabel. Verbeteren kost
+  `levelCost('wall', to)` + `cost[to]` × `wallCount(s)` (`wallUpCost`; vraag altijd `upgradeCost(s, b, to)` in plaats van `levelCost` voor een
+  verbetering), plaatsen `wallTileCost(s)` (tijdens een verbetering al de nieuwe prijs, anders krijg je ze gratis mee), een poort `gateCost(s, add)`.
+  Een niveau dat in een slag verloren ging (`s.wallTop`) kost × `WALL_HP.rebuild`. Dezelfde prijs = geen voordeel aan afbreken en terugplaatsen
+  (`tests/walls.test.js`). Bots plaatsen stuk voor stuk (hooguit de helft van hun voorraad).
   Routes: `routeTo(s, from, to)` (A* over de tegels: water en muren blokkeren, poorten zijn doorgang; daarna enkel de bochten
   als tussenstops in `g.via`, `fieldArrive` loopt verder). Gebruikt door groepen (`travel`) én de dorpelingen in de stad.
   Gebouwen afbreken: `doDemolish` (deel van de kosten terug, zie `DEMOLISH` in `rules.js`).
