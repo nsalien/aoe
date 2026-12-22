@@ -206,6 +206,9 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   `/map` per stad `peaceEnd`; de balk bovenaan toont "Vrede · nog …", op de kaart staat "· vrede" bij de stad.
   **Extra vrede voor één speler**: `players.peace_until` (ms; 0 = enkel de gewone vrede), `peaceEnd` neemt het maximum.
   Zetten gaat met een nieuwe migratie (zie `0029_peace_until.sql`: Matthy777 kreeg op 17/12 zo 7 dagen extra, zonder nieuwsartikel).
+  **Geen vrede in de wereld van 22/12** (gevraagd 22/12: "haal de vrede bij alle spelers in huidige wereld weg"): migratie `0033` zette daar
+  `world.prep_ms` = 0 (ook wie later inschrijft, heeft er dus geen). Terugzetten: `/admin.html` › Vrede per speler. Bij 0 zeggen het
+  aanmeldscherm en de hulp dat er geen vrede is.
 - Tik je een stad of kamp aan, dan zie je **"Onderweg hierheen"**: elke mars ernaartoe met klokuur en aftelling.
 - **Wat er gebeurt als een aanval aankomt** (`resolveMarch` → `maybeOfferBattle` in `functions/lib/game.js`):
   1. Er draait geen server op de achtergrond: een aankomst wordt verwerkt bij het eerstvolgende verzoek van **eender
