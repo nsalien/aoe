@@ -751,6 +751,7 @@ export const LOYALTY = {
   hit: [30, 30, 35], // elke volgende edelman, volgens het niveau van het Adelshof van de aanvaller (1, 2, 3)
   perAttack: 1, // zoveel edelmannen mogen mee met één aanval (en tellen): de trouw verder verlagen = een nieuwe aanval
   shieldMs: 24 * 3600000, // na een bevrijding: zo lang geen edelmannen tegen die stad
+  trainSpeed: 0.7, // zolang de trouw onder max staat, traint de stad haar leger (alles behalve dorpelingen) op deze snelheid
   unrestMs: 12 * 3600000, // onrust: na elke edelman die de trouw verlaagt, herstelt ze zo lang niet (echte tijd, s.unrest)
 };
 // trouw die één edelman wegneemt bij een aanvaller met dit Adelshofniveau (zonder de eerste −50)

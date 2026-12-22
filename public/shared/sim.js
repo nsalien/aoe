@@ -201,6 +201,33 @@ export const loyaltyRegen = (s) => {
   return v;
 };
 
+// Traint deze stad haar leger trager? (trouw onder 100: een edelman stookte het volk op, of ze is vazal)
+export const trainSlowed = (s) => loyalty(s) < LOYALTY.max;
+// zoveel keer langer duurt het om deze eenheid te trainen (dorpelingen horen niet bij het leger: altijd 1)
+export const trainFactor = (s, unit) => (unit !== 'villager' && trainSlowed(s) ? 1 / LOYALTY.trainSpeed : 1);
+
+// Zet de wachtrijen op het tempo van nu. Een opdracht met `dur0` (haar gewone duur) loopt vertraagd. Bij een wissel schuift
+// het begin mee, zodat wat al getraind is, behouden blijft en enkel de rest trager (of weer sneller) gaat.
+function syncTraining(s, t) {
+  const slow = trainSlowed(s);
+  for (const q of Object.values(s.queues || {})) {
+    for (const it of q) {
+      if (it.unit === 'villager' || slow === !!it.dur0) continue;
+      const dur = slow ? Math.round(it.dur * trainFactor(s, it.unit)) : it.dur0;
+      if (it.start != null && it.start < t) it.start = Math.round(t - ((t - it.start) / it.dur) * dur);
+      if (slow) it.dur0 = it.dur; else delete it.dur0;
+      it.dur = dur;
+    }
+  }
+}
+
+// wanneer is de trouw weer vol? (Infinity: ze is al vol, of ze herstelt niet)
+function loyaltyFullAt(s, speed) {
+  if (s.loy == null || s.loy >= LOYALTY.max || isVassal(s)) return Infinity;
+  const ms = ((LOYALTY.max - s.loy) / (loyaltyRegen(s) * speed)) * 3600000;
+  return Math.max(s.t + 1, Math.ceil(Math.max(s.t, s.unrest || 0) + ms));
+}
+
 function accrue(s, t, speed) {
   const dt = (t - s.t) / 3600000;
   if (dt <= 0) return;
@@ -368,6 +395,7 @@ export function doHarvest(s, nodeId, job, now) {
 
 // Breng de stad naar tijdstip t (ms). Verwerkt voltooide opdrachten, vondsten en oogsten in volgorde.
 export function advance(s, t, speed = 1) {
+  syncTraining(s, s.t); // de trouw kan net gewijzigd zijn (edelman, vazal, bevrijd)
   if (t <= s.t) return s;
   ensureBonus(s, speed);
   if (s.terr) {
@@ -406,9 +434,13 @@ export function advance(s, t, speed = 1) {
     if (s.research && s.research.end < next) { next = s.research.end; job = null; qkey = null; hv = null; spawn = false; wild = null; rs = true; }
     let bj = false;
     if (s.boatJob && s.boatJob.end < next) { next = s.boatJob.end; job = null; qkey = null; hv = null; spawn = false; wild = null; rs = false; bj = true; }
+    let lf = false; // de trouw is weer vol: vanaf dan traint het leger weer op gewone snelheid
+    const full = loyaltyFullAt(s, speed);
+    if (full < next) { next = full; lf = true; }
     if (next > t) break;
     accrue(s, next, speed);
-    if (bj) finishBoat(s);
+    if (lf) syncTraining(s, next);
+    else if (bj) finishBoat(s);
     else if (rs) finishResearch(s);
     else if (wild) applyWildEvent(s, wild, speed);
     else if (spawn) spawnBonus(s, next, speed);
@@ -2267,6 +2299,7 @@ export function doTrain(s, unit, n, now, speed, awayPop = 0, awayNobles = 0) {
   const dur = unitTime(unit, lvl, speed);
   s.qid = (s.qid || 0) + 1; // nummer van de opdracht: zo annuleer je de juiste, ook als de rij intussen opschoof
   q.push({ id: s.qid, unit, n, done: 0, dur, start: q.length ? null : now });
+  syncTraining(s, now);
 }
 
 // Een training annuleren. key = de wachtrij (gebouw, of 'castle'), id = de opdracht (oudere opdrachten zonder id: i = plaats

@@ -13,6 +13,33 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 66,
+    at: '2026-12-22T09:45:00+01:00',
+    tag: 'Balans',
+    icon: 'crown',
+    title: 'Edelmannen vertragen het leger van je vijand',
+    intro: 'Een gewonnen aanval met een edelman doet nu meer dan de trouw verlagen: zolang de trouw van een stad <b>onder 100</b> staat, '
+      + 'traint die stad haar leger op <b>70%</b> van de gewone snelheid.',
+    body: [
+      {
+        h: 'Wat betekent dat?', icon: 'target',
+        ul: [
+          'Een troep die gewoon 10 minuten vraagt, duurt dan ruim <b>14 minuten</b>. Ook wat al in de wachtrij staat, gaat trager; wat al '
+            + 'getraind was, blijft behouden.',
+          'Het geldt voor alle troepen: voetvolk, schutters, ruiters, elite, belegeringstuig, priesters en edelmannen. '
+            + '<b>Dorpelingen</b>, bouwen en onderzoek gaan gewoon door.',
+          'Een <b>vazal</b> heeft trouw 0 en traint dus ook trager, tot hij weer vrij is.',
+        ],
+      },
+      {
+        h: 'Hoe raak je ervan af?', icon: 'shield',
+        p: 'Zodra je trouw weer 100 is, traint je leger meteen op volle snelheid. Na een edelman is er eerst 12 uur onrust, daarna herstelt de '
+          + 'trouw vanzelf. Met een <b>kathedraal</b> en een <b>monument</b> gaat dat een stuk sneller. In je gebouwen en bij Trouw van je volk zie '
+          + 'je of je leger trager traint, en op de wereldkaart zie je het bij de stad van een ander.',
+      },
+    ],
+  },
+  {
     id: 65,
     at: '2026-12-22T09:30:00+01:00',
     tag: 'Nieuw seizoen',

@@ -85,6 +85,7 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   kathedraal 1/u per niveau + monument 0,5/u per niveau; max. 7,5/u; niet zolang je vazal bent; na een bevrijding meteen 100 + 24 u
   schild). Sinds 3/12 (zie §7 punt 84): eerste edelman op volle trouw −50, daarna −30 (−35 met Adelshof 3). Een vazal is na **3 dagen**
   vanzelf vrij (punt 86). Sinds 6/12 (punt 96): na elke edelman die de trouw verlaagt **12 uur onrust** (geen herstel; `s.unrest`).
+  **Zolang de trouw onder 100 staat, traint de stad haar leger op 70%** (sinds 22/12, §7 punt 149; dorpelingen niet).
   **Eén edelman per aanval** (sinds 17/12, §7 punt 139, gevraagd): een aanval verlaagt de trouw één keer; verder verlagen = een aparte
   aanval. Een trouwe stad onderwerpen = 3 gewonnen aanvallen met een edelman (100 → 50 → 20/15 → 0).
 - **Katapult** (belegwerkplaats, na het onderzoek Katapult in de Academie, soort Belegering; daarna Brandende projectielen):
@@ -2018,6 +2019,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Valkuil: `buildBarHtml` gebruikte `app` zonder het te krijgen; alle tests slaagden maar het spel startte niet. Bekijk een wijziging aan de UI
       altijd in de echte browser (en `eslint` met `no-undef` over `public` en `functions` vindt zoiets in 2 s).
     - Nieuwsartikel nr. 65. Nagekeken op pc, gsm rechtop en liggend, met een lokale wereld van 8 spelers.
+149. **Trouw onder 100 = leger traint op 70%** (gevraagd 22/12: "zo lang de trouw van een stad onder 100 staat, zal het aanmaken van leger
+    vertraagd worden tot 70% van de normale snelheid; dit geeft edelmannen weer een extra boost"). `LOYALTY.trainSpeed`; techniek: zie CLAUDE.md.
+    - Keuzes van Claude: alles behalve dorpelingen (ook priesters, edelmannen en belegeringstuig); ook wat al in de wachtrij staat, met behoud
+      van wat al getraind was; geldt ook voor een vazal (trouw 0) en voor computerspelers.
+    - Nieuwsartikel nr. 66, tests in `tests/loyaltytrain.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
