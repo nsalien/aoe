@@ -2,6 +2,7 @@
 // werkbewegingen (8 beelden per cyclus). De figuur kijkt naar +x (op het scherm rechtsonder); links (+y) draagt hij
 // het schild, rechts (-y) het wapen. Voeten op (0, 0, 0). Hoogte van een mens: ±0,46 (zelfde als de getekende figuren).
 import { Scene, rgb } from './render3d.js';
+import { beastScene } from './beastmodels.js';
 
 const TAU = Math.PI * 2;
 const SKIN = ['#e9bf96', '#d8a375', '#c08455', '#86553a'];
@@ -1167,97 +1168,6 @@ export function sheep(s, L, mode, f) {
   s.ell(-0.125, 0, bz + 0.03, 0.02, 0.02, 0.02, cloth(wool)); // staartje
 }
 
-// Everzwijn: zwaar, gedrongen lijf met een hoge schoft en een kam van borstels, een grote, laaghangende kop met een platte
-// snuit, gekrulde slagtanden en lichte, grijze wangen, kleine puntige oren en korte poten met gespleten hoeven.
-// Vacht: grof en grijsbruin gespikkeld ('bristle'), donker op de poten en de kam.
-// idle = wroeten (snuit bij de grond), walk = draf (diagonale paren), atk = uithalen met de slagtanden (0 = de stoot omhoog).
-const B_HEAD = [-0.12, 0.08, 0.32, 0.6, 0.86, 0.95, 0.78, 0.38]; // hoek van de kop (0 = recht vooruit, positief = omlaag)
-const B_LUNGE = [0.035, 0.022, 0.006, -0.008, -0.016, -0.012, 0.008, 0.03]; // het lijf schiet naar voren
-export function boar(s, L, mode, f) {
-  const a = (f / 8) * TAU; const walk = mode === 'walk'; const atk = mode === 'atk';
-  const fur = (c, c2, vert = false) => ({ k: 'bristle', c: rgb(c), c2: rgb(c2), vert });
-  const coat = fur('#45372d', '#a18e78');
-  const coatL = fur('#6a5a4c', '#bcab95');
-  const legM = fur('#261d17', '#4f4337', true);
-  const maneM = fur('#1a130f', '#463a2f');
-  const hoofM = plain('#17110d');
-  const bob = walk ? Math.abs(Math.sin(a)) * 0.012 : 0;
-  const bz = 0.19 + bob;
-  const dx = atk ? B_LUNGE[f] : 0;
-  // poten: draf met diagonale paren (links-voor en rechts-achter samen); voorpoot = onderarm, knie, pijp en hoef;
-  // achterpoot = dikke ham, sprong naar achter, pijp en hoef. Gespleten hoeven (twee teentjes) en bijklauwen.
-  for (const [lx, side, ph, hind] of [[0.068, 1, 0, false], [0.068, -1, Math.PI, false], [-0.085, 1, Math.PI, true], [-0.085, -1, 0, true]]) {
-    const sw = walk ? Math.sin(a + ph) : atk ? (hind ? -0.35 : 0.45) : 0;
-    const lift = walk ? Math.max(0, Math.cos(a + ph)) * 0.032 : 0;
-    const y = side * 0.052;
-    const fx = lx + sw * 0.05; // de hoef
-    const fet = [fx - 0.004, y, 0.036 + lift];
-    let joint;
-    if (hind) {
-      joint = [lx - 0.034 + sw * 0.03 + dx * 0.5, y, 0.1 + lift * 0.7]; // sprong
-      s.rcone([lx + dx, y * 0.78, bz - 0.005], joint, 0.06, 0.018, coat, [1, 0.75, 1]); // ham
-    } else {
-      joint = [lx + sw * 0.028 + 0.006 + dx * 0.6, y, 0.088 + lift * 0.75]; // knie
-      s.rcone([lx + 0.012 + dx, y * 0.85, bz - 0.025], joint, 0.044, 0.0165, coat, [1, 0.8, 1]); // schouder en onderarm
-    }
-    s.rcone(joint, fet, 0.0155, 0.0115, legM); // pijp
-    s.ell(fet[0] - 0.012, y, fet[2] - 0.006, 0.006, 0.009, 0.006, hoofM); // bijklauwen
-    s.frustum(fx, y, 0.0135, 0.0115, lift + 0.01, 0.038 + lift, legM, [1.15, 1, 1]); // koot
-    for (const t of [1, -1]) s.ell(fx + 0.007, y + t * 0.006, lift + 0.01, 0.0125, 0.006, 0.01, hoofM); // twee teentjes
-  }
-  // romp: wig van de lagere achterhand naar de zware schouders, een buik en een bult op de schoft
-  s.rcone([-0.1 + dx, 0, bz - 0.008], [0.06 + dx, 0, bz + 0.004], 0.076, 0.1, coat, [1, 0.86, 1]);
-  s.ell(-0.02 + dx, 0, bz - 0.02, 0.1, 0.08, 0.08, coat); // buik
-  s.ell(0.035 + dx, 0, bz + 0.05, 0.085, 0.062, 0.062, coat); // schoft
-  s.ell(0.0 + dx, 0, bz - 0.07, 0.08, 0.06, 0.032, fur('#2a211b', '#574a3d')); // donkere onderbuik
-  // kop: groot en lang, van de nek schuin omlaag naar de snuit (hoek th)
-  const th = atk ? B_HEAD[f] : walk ? 0.46 + Math.sin(a * 2) * 0.03 : 1.0 + Math.sin(a) * 0.07; // wroeten: de snuit woelt in de grond
-  const d = [Math.cos(th), 0, -Math.sin(th)]; const up = [Math.sin(th), 0, Math.cos(th)];
-  const P = (o, kd, ku, y = 0) => [o[0] + d[0] * kd + up[0] * ku, o[1] + y, o[2] + d[2] * kd + up[2] * ku];
-  const AX = [d, [0, 1, 0], up];
-  const H0 = [0.135 + dx * 1.3, 0, bz + 0.014];
-  s.rcone([0.065 + dx, 0, bz + 0.02], H0, 0.095, 0.078, coat, [1, 0.86, 1]); // nek
-  const tip = P(H0, 0.195, 0);
-  s.rcone(H0, tip, 0.072, 0.028, coat, [1, 0.8, 1]); // kop
-  s.oell(P(H0, 0.045, 0.026), AX, [0.06, 0.054, 0.044], coat); // voorhoofd
-  s.rcone(P(H0, 0.05, -0.036), P(H0, 0.16, -0.025), 0.034, 0.017, coatL, [1, 0.85, 1]); // onderkaak
-  for (const t of [1, -1]) s.oell(P(H0, 0.075, -0.016, t * 0.034), AX, [0.058, 0.015, 0.036], coatL); // grijze wangen
-  // snuit: een platte, roze-grijze schijf met twee neusgaten
-  s.oell(P(tip, 0.006, 0), AX, [0.012, 0.029, 0.025], plain('#7a5d55'));
-  for (const t of [1, -1]) s.oell(P(tip, 0.017, 0.003, t * 0.01), AX, [0.003, 0.0058, 0.0075], plain('#24150f'));
-  // slagtanden: uit de mondhoek omhoog en naar achter gekruld
-  for (const t of [1, -1]) {
-    const b0 = P(tip, -0.045, -0.018, t * 0.024); const b1 = P(tip, -0.04, 0.018, t * 0.037); const b2 = P(tip, -0.063, 0.037, t * 0.041);
-    s.rcone(b0, b1, 0.0078, 0.0062, plain('#ede3cb', true));
-    s.rcone(b1, b2, 0.0062, 0.0024, plain('#f6f0e0', true));
-  }
-  // ogen en oren (klein, puntig, rechtop en wat naar buiten)
-  for (const t of [1, -1]) {
-    s.ell(...P(H0, 0.088, 0.03, t * 0.041), 0.0075, 0.0062, 0.007, plain('#0d0907', true));
-    const e0 = P(H0, 0.03, 0.056, t * 0.033);
-    s.rcone(e0, [e0[0] + up[0] * 0.038 - d[0] * 0.012, e0[1] + t * 0.018, e0[2] + up[2] * 0.038 - d[2] * 0.012], 0.016, 0.004, legM, [1, 0.65, 1]);
-  }
-  // kam: grove borstels langs de ruggengraat, het langst op de schoft
-  const SP = [[-0.095, 0.06], [-0.04, 0.078], [0.0, 0.094], [0.035, 0.11], [0.08, 0.102], [0.115, 0.09], [0.15, 0.074]];
-  const spineZ = (x) => {
-    for (let i = 0; i < SP.length - 1; i++) if (x <= SP[i + 1][0]) { const t = (x - SP[i][0]) / (SP[i + 1][0] - SP[i][0]); return SP[i][1] + (SP[i + 1][1] - SP[i][1]) * t; }
-    return SP[SP.length - 1][1];
-  };
-  for (let i = 0; i < 19; i++) {
-    for (const t of [1, -1]) {
-      const x = -0.09 + i * 0.0135 + (t > 0 ? 0 : 0.0068);
-      if (x > 0.155) continue;
-      const len = 0.016 + 0.036 * Math.max(0, 1 - Math.abs(x - 0.04) / 0.16);
-      const z = bz + spineZ(x) - 0.012;
-      s.rcone([x + dx, t * 0.008, z], [x + dx - 0.016, t * 0.013, z + len], 0.013, 0.0028, maneM);
-    }
-  }
-  // staart: dun, met een kwastje; zwiept bij het lopen
-  const tw = walk ? Math.sin(a) * 0.014 : atk ? 0.01 : 0;
-  s.rcone([-0.165 + dx, 0, bz + 0.03], [-0.187 + dx, tw, bz - 0.045], 0.0068, 0.0046, coat);
-  s.ell(-0.189 + dx, tw * 1.1, bz - 0.062, 0.008, 0.008, 0.02, maneM);
-}
-
 // dezelfde scène, verschoven (om een figuur op een olifant te zetten)
 const at = (s, dx, dy, dz) => {
   const P = (a) => [a[0] + dx, a[1] + dy, a[2] + dz];
@@ -1794,7 +1704,7 @@ export function figureScene(kind, L, mode, f) {
   const s = new Scene();
   if (kind === 'h') horse(s, L, mode, f);
   else if (kind === 's') sheep(s, L, mode, f);
-  else if (kind === 'b' || kind === 'z') boar(s, L, mode, f);
+  else if (kind === 'a') beastScene(s, L.look, mode, f); // wild per volk
   else if (kind === 'e') elephant(s, L, mode, f);
   else if (kind === 'r') ram(s, L, mode, f);
   else if (kind === 'c') catapult(s, L, mode, f);

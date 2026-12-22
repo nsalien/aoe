@@ -256,10 +256,10 @@ test('oude steden zonder vondsten worden netjes bijgewerkt', () => {
 
 // ---------- eigen gebied ----------
 import {
-  ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, campSize, raidSize, depositInfo,
+  ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, campSize, raidSize, depositInfo, preyLies,
 } from '../public/shared/sim.js';
 import { territory, exHas, exDecode, T_MIN, tileIndex, TILE } from '../public/shared/territory.js';
-import { WILD, FIELD } from '../public/shared/rules.js';
+import { WILD, FIELD, BEASTS } from '../public/shared/rules.js';
 
 function terrTown(seed = 5) {
   const s = newTownState(0);
@@ -387,24 +387,38 @@ test('voorraad van een wilde bron: totaal, wat er nog in zit en wanneer ze leeg 
   assert.equal(depositInfo(s, d, 1).end, null);
 });
 
-test('everzwijn verslaan levert voedsel op', () => {
+test('een wild dier doden en daarna slachten levert voedsel op (met soldaten of een dorpeling)', () => {
   const s = terrTown();
   s.units = { spear: 12 };
   const boar = territory(s.terr.seed).boars[0];
   const g = doFieldSend(s, { units: { spear: 12 } }, null, { x: boar.x, y: boar.y }, null, s.t);
   arrive(s, g);
-  const food = s.res.food;
+  const f0 = s.res.food;
+  assert.throws(() => doFieldOrder(s, g.id, null, { type: 'prey', id: boar.id }, s.t), /geen gedood dier/);
   doFieldOrder(s, g.id, null, { type: 'boar', id: boar.id }, s.t);
   arrive(s, g);
   assert.ok(s.terr.fights.length === 1 && g.fight, 'het gevecht is bezig');
   fightOver(s);
   assert.ok(!g.fight && !s.terr.fights.length, 'het gevecht is voorbij');
-  assert.ok(s.res.food >= food + WILD.boar.loot.food - 1);
-  assert.ok(s.terr.log.some((l) => l.kind === 'boar'));
+  assert.ok(preyLies(s, boar.id, s.t), 'het gedode dier ligt er');
+  assert.ok(s.res.food - f0 < 60, 'nog geen buit: eerst slachten');
+  assert.ok(s.terr.log.some((l) => l.kind === 'prey' && l.text.startsWith(BEASTS[s.civ].name)), 'de melding noemt het dier van het volk');
+  // twee groepen tegelijk: het vlees telt maar één keer
+  const v = doFieldSend(s, { villager: 'idle' }, null, null, { type: 'prey', id: boar.id }, s.t);
+  doFieldOrder(s, g.id, null, { type: 'prey', id: boar.id }, s.t);
+  arrive(s, g);
+  assert.equal(g.work && g.work.type, 'cut');
+  const food = s.res.food;
+  advance(s, Math.max(v.t1, s.t) + WILD.boar.cutMs + 60000, 1);
+  assert.ok(s.res.food >= food + WILD.boar.loot.food - 1 && s.res.food < food + WILD.boar.loot.food * 1.6);
+  assert.equal(s.terr.log.filter((l) => l.kind === 'boar').length, 1);
+  assert.ok(!preyLies(s, boar.id, s.t) && !g.work, 'geslacht; de soldaten blijven staan');
+  assert.ok(s.field.includes(g));
+  assert.throws(() => doFieldOrder(s, g.id, null, { type: 'prey', id: boar.id }, s.t), /geen gedood dier/);
   assert.throws(() => doFieldOrder(s, g.id, null, { type: 'boar', id: boar.id }, s.t), /niet meer/);
 });
 
-test('een klein groepje jaagt een everzwijn neer; dorpelingen jagen niet', () => {
+test('een klein groepje jaagt een wild dier neer; dorpelingen jagen niet', () => {
   const s = terrTown();
   s.units = { spear: 3 };
   const boar = territory(s.terr.seed).boars[0];
@@ -413,7 +427,9 @@ test('een klein groepje jaagt een everzwijn neer; dorpelingen jagen niet', () =>
   doFieldOrder(s, g.id, null, { type: 'boar', id: boar.id }, s.t);
   arrive(s, g);
   fightOver(s);
-  assert.ok(s.terr.log.some((l) => l.kind === 'boar'), 'gevangen');
+  assert.ok(s.terr.log.some((l) => l.kind === 'prey'), 'gedood');
+  // blijft het liggen tot er een nieuw dier rondloopt, dan is het weg
+  assert.ok(preyLies(s, boar.id, s.t) && !preyLies(s, boar.id, s.terr.boar[boar.id]));
   const left = s.field.find((x) => x.id === g.id) || { units: {} };
   assert.ok(left.units.spear >= 2, 'hooguit één speerdrager verloren');
   assert.ok(left.hp.spear.some((h) => h < 45), 'wie geraakt werd, heeft minder levenspunten');

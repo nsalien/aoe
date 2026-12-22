@@ -677,7 +677,7 @@ function computeLive(force) {
     (s.nodes || []).map((n) => `${n.id}${n.claimed ? 'c' : ''}`).join(','),
     (s.harvests || []).map((h) => h.id).join(','),
     (s.field || []).map((g) => `${g.id}${g.pending ? 'p' : ''}${g.work ? g.work.type : ''}${g.order ? g.order.type : ''}`).join(','),
-    s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}` : '',
+    s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}:${Object.keys(s.terr.prey || {}).join('.')}` : '',
   ].join('|');
   if (s.terr) announceLog(s.terr);
   town.speed = d.world.speed;
@@ -691,8 +691,8 @@ function computeLive(force) {
   return false;
 }
 
-// nieuwe gebeurtenissen in je gebied (everzwijn gevangen, overval, ...) als melding tonen
-const LOG_ICON = { boar: 'target', 'boar-lost': 'target', camp: 'swords', 'camp-lost': 'swords', 'raid-warn': 'swords', 'raid-lost': 'bell', 'raid-won': 'shield', dep: 'star' };
+// nieuwe gebeurtenissen in je gebied (dier gedood, overval, ...) als melding tonen
+const LOG_ICON = { boar: 'target', prey: 'target', 'boar-lost': 'target', camp: 'swords', 'camp-lost': 'swords', 'raid-warn': 'swords', 'raid-lost': 'bell', 'raid-won': 'shield', dep: 'star' };
 function announceLog(terr) {
   if (app.lastLid == null || terr.lid < app.lastLid) { app.lastLid = terr.lid; return; }
   if (terr.lid === app.lastLid) return;
@@ -2066,6 +2066,23 @@ const actions = {
     if (!d) return;
     town.centerOnPos(d.x, d.y);
     openPanelMobile(false);
+  },
+  // een gedood dier uit de lijst in het paneel: tonen, of meteen laten slachten
+  preyShow(el) {
+    const b = town.terr && town.terr.boars.find((x) => x.id === Number(el.dataset.id));
+    if (!b) return;
+    town.centerOnPos(b.x, b.y);
+    openPanelMobile(false);
+  },
+  // door de dichtste groep die niets doet, anders door een dorpeling uit de stad
+  preyCut(el) {
+    const b = town.terr && town.terr.boars.find((x) => x.id === Number(el.dataset.id));
+    if (!b) return;
+    const now = app.now(); const target = { type: 'prey', id: b.id };
+    const far = (g) => { const p = groupPos(g, now); return Math.hypot(p.x - b.x, p.y - b.y); };
+    const free = (app.live.field || []).filter((g) => !g.fight && !g.work && !(g.pending && now < g.t1)).sort((x, y) => far(x) - far(y));
+    fieldOrder(free.length ? { action: 'order', id: free[0].id, target } : { action: 'send', spec: { villager: 'idle' }, target })
+      .then((r) => { if (r) { town.centerOnPos(b.x, b.y); openPanelMobile(false); } });
   },
   fieldHome(el) { fieldOrder({ action: 'order', id: Number(el.dataset.id), target: { type: 'home' } }); },
   fieldVillager() {

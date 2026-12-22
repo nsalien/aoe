@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { figureScene } from '../public/js/figmodels.js';
 import { render, Scene } from '../public/js/render3d.js';
+import { BEAST_LOOKS } from '../public/js/beastmodels.js';
+import { BEASTS, CIV_IDS } from '../public/shared/rules.js';
 
 test('3D-figuren: olifant en stormram in elke beweging, met beelden die niet leeg zijn', () => {
   for (const kind of ['e', 'r']) {
@@ -130,19 +132,23 @@ test('3D-figuren: schilddak = hetzelfde schild boven het hoofd, geen tweede schi
   assert.ok(filled > 200, `zichtbaar beeld (${filled} pixels)`);
 });
 
-// het everzwijn (draf, wroeten, uithalen met de slagtanden): elke beweging bouwt, met geldige vormen en een zichtbaar beeld
-test('3D-figuren: everzwijn in elke beweging', () => {
-  for (const mode of ['idle', 'walk', 'atk']) {
-    for (let f = 0; f < 8; f++) {
-      const sc = figureScene('z', {}, mode, f);
-      assert.ok(sc.prims.length > 60, `everzwijn ${mode} ${f}: genoeg vormen`);
-      for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `everzwijn ${mode} ${f}: geldige vorm`);
-      // de hoeven staan op de grond en niets zakt erdoor
-      assert.ok(Math.min(...sc.prims.map((p) => p.bb[2])) > -0.01, `everzwijn ${mode} ${f}: boven de grond`);
+// het wild (per volk een dier): elke beweging bouwt, met geldige vormen, boven de grond en met een zichtbaar beeld
+test('3D-figuren: elk wild dier in elke beweging, en elk volk heeft zijn eigen dier', () => {
+  const looks = CIV_IDS.map((c) => BEASTS[c].look);
+  assert.equal(new Set(looks).size, CIV_IDS.length);
+  assert.deepEqual([...looks].sort(), [...BEAST_LOOKS].sort());
+  for (const look of BEAST_LOOKS) {
+    for (const mode of ['idle', 'walk', 'atk', 'dead']) {
+      for (let f = 0; f < (mode === 'dead' ? 1 : 8); f++) {
+        const sc = figureScene('a', { look }, mode, f);
+        assert.ok(sc.prims.length > 25, `${look} ${mode} ${f}: genoeg vormen (${sc.prims.length})`);
+        for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `${look} ${mode} ${f}: geldige vorm`);
+        assert.ok(Math.min(...sc.prims.map((p) => p.bb[2])) > -0.05, `${look} ${mode} ${f}: boven de grond (${Math.min(...sc.prims.map((p) => p.bb[2]))})`);
+      }
     }
+    const r = render(figureScene('a', { look }, 'idle', 0), 2, { ground: false, ao: 2, fill: 0.5 });
+    let filled = 0;
+    for (let i = 3; i < r.data.length; i += 4) if (r.data[i] > 0) filled++;
+    assert.ok(filled > 200, `${look}: zichtbaar beeld (${filled} pixels)`);
   }
-  const r = render(figureScene('z', {}, 'atk', 0), 2, { ground: false, ao: 2, fill: 0.5 });
-  let filled = 0;
-  for (let i = 3; i < r.data.length; i += 4) if (r.data[i] > 0) filled++;
-  assert.ok(filled > 200, `everzwijn: zichtbaar beeld (${filled} pixels)`);
 });

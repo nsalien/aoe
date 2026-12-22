@@ -3,11 +3,11 @@
 import * as A from './art.js';
 import * as FX from './fx.js';
 import { Camera, isoFns, hashInt } from './iso.js';
-import { BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, ARMY_UNITS, landCost, WALL_TILE, techTier, FISH, fmtDuration } from '../shared/rules.js';
+import { beastOf, BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, ARMY_UNITS, landCost, WALL_TILE, techTier, FISH, fmtDuration } from '../shared/rules.js';
 import { soldierOpts, lookOf } from './troops.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, homeSight, depLeft, depositInfo, boarAlive, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
+  exploredNow, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
   gateAxis, checkPlaceGate, routeTo, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
@@ -2227,7 +2227,7 @@ export class TownView {
   targetPos(target) {
     if (!target) return null;
     const terr = this.terr;
-    if (target.type === 'boar') { const b = terr.boars.find((x) => x.id === target.id); return b && { gx: b.x, gy: b.y }; }
+    if (target.type === 'boar' || target.type === 'prey') { const b = terr.boars.find((x) => x.id === target.id); return b && { gx: b.x, gy: b.y }; }
     if (target.type === 'camp') return terr.camp && { gx: terr.camp.x, gy: terr.camp.y };
     if (target.type === 'dep') { const d = terr.deposits.find((x) => x.id === target.id); return d && { gx: d.x, gy: d.y }; }
     if (target.type === 'tree') return { gx: target.i + 0.5, gy: target.j + 0.5 };
@@ -2246,6 +2246,11 @@ export class TownView {
       if (!boarAlive(s, b.id, now) || !this.isVisible(b.x, b.y)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
       if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) return { type: 'boar', id: b.id };
+    }
+    for (const b of terr.boars) { // een gedood dier: elke groep kan het slachten
+      if (!preyLies(s, b.id, now) || !this.isExplored(b.x, b.y)) continue;
+      const p = toWorld(b.x, b.y);
+      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) return { type: 'prey', id: b.id };
     }
     if (fighter && terr.camp && campAlive(s, now) && this.isExplored(terr.camp.x, terr.camp.y)) {
       const p = toWorld(terr.camp.x, terr.camp.y);
@@ -2700,6 +2705,7 @@ export class TownView {
       this.fighting = scene;
       for (const sc of scene) for (const u of sc.units) if (!u.gone) items.push({ depth: u.x + u.y, kind: 'fighter', u, sc });
       const busyBoar = new Set(scene.filter((sc) => sc.f.foe.type === 'boar').map((sc) => sc.f.foe.id));
+      for (const b of terr.boars) if (preyLies(s, b.id, now) && this.isExplored(b.x, b.y)) items.push({ depth: b.x + b.y, kind: 'prey', b });
       for (const b of terr.boars) {
         if (!boarAlive(s, b.id, now) || busyBoar.has(b.id)) continue;
         const bp = this.boarPos(b);
@@ -2742,6 +2748,7 @@ export class TownView {
         case 'harvester': this.drawHarvester(ctx, it.hv, it.pos, t, emit); break;
         case 'deposit': this.drawDeposit(ctx, it.d, t); break;
         case 'boar': this.drawBoar(ctx, it.b, it.bp, t); break;
+        case 'prey': this.drawPrey(ctx, it.b, t); break;
         case 'camp': this.drawCamp(ctx, t, now); break;
         case 'raid': this.drawRaid(ctx, it.raid, t); break;
         case 'boat': this.drawBoat(ctx, it.bt, ta); break;
@@ -2893,7 +2900,7 @@ export class TownView {
     ctx.strokeStyle = '#a07a46'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.ellipse(p.x, p.y - 4, 1.8, 0.8, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
-  // Een everzwijn scharrelt rond zijn plek: een paar seconden draven, dan even stilstaan en wroeten (elk zijn eigen ritme).
+  // Een wild dier (per volk een ander, beastOf) scharrelt rond zijn plek: een paar seconden stappen, dan even stilstaan (elk zijn eigen ritme).
   // 'Looptijd' tau loopt enkel tijdens het draven (zacht vertrekken en stoppen); de plek volgt uit tau zoals vroeger uit de tijd.
   boarWalk(b) {
     const t = this.frameT || 0;
@@ -2918,7 +2925,29 @@ export class TownView {
     if (!this.boarFace) this.boarFace = new Map();
     const face = moving ? FIG.octant(vx, vy, this.boarFace.get(b.id)) : this.boarFace.get(b.id) ?? FIG.octant(vx, vy);
     this.boarFace.set(b.id, face);
-    FIG.boar(ctx, p.x, p.y, { s: 1.15, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0021 + b.id, face });
+    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.15, walking: moving, phase: moving ? t * 0.009 + b.id : t * 0.0016 + b.id, face });
+  }
+
+  // een gedood dier dat nog geslacht moet worden: ligt op zijn zij, met een gouden ring en een kaartje erboven
+  drawPrey(ctx, b, t) {
+    const p = toWorld(b.x, b.y);
+    const busy = (this.state.field || []).some((g) => g.work && g.work.type === 'cut' && g.work.id === b.id);
+    if (!busy) {
+      const pulse = 0.5 + Math.sin(t * 0.004 + b.id) * 0.5;
+      ctx.strokeStyle = `rgba(255,220,110,${0.35 + pulse * 0.4})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 20 + pulse * 3, 10 + pulse * 1.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.15, dead: true, face: (this.boarFace && this.boarFace.get(b.id)) ?? b.id % 8 });
+    if (busy) return;
+    const k = depScale(this.cam.zoom); const img = this.resImg.food;
+    ctx.save(); ctx.translate(p.x, p.y - 22 + Math.sin(t * 0.004) * 1.5); ctx.scale(k, k);
+    ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    const txt = `+${WILD.boar.loot.food}`; const w = Math.round(ctx.measureText(txt).width + 27);
+    ctx.fillStyle = 'rgba(28,20,12,0.86)'; ctx.beginPath(); ctx.roundRect(-w / 2, -16, w, 16, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,200,130,0.6)'; ctx.lineWidth = 0.8; ctx.stroke();
+    if (img && img.complete) ctx.drawImage(img, -w / 2 + 5, -13.5, 11, 11);
+    ctx.fillStyle = '#fff3d6'; ctx.fillText(txt, -w / 2 + 19, -4.8);
+    ctx.restore();
   }
 
   drawDeposit(ctx, d, t) {
@@ -3100,7 +3129,7 @@ export class TownView {
     this.drawFightFigure(ctx, u, q.x, q.y, t, (swing > 0 && atk == null) || u.charging, face, ls != null ? (now - ls) / 340 : t * 0.004, atk);
     // levensbalk (pas na de eerste treffer, anders wordt het te druk)
     if (u.hp >= u.max) return;
-    const tall = u.k === 'elephant' ? 50 : UNITS[u.k] && UNITS[u.k].type === 'cav' ? 38 : u.k === 'boar' ? 22 : 30;
+    const tall = u.k === 'elephant' ? 50 : UNITS[u.k] && UNITS[u.k].type === 'cav' ? 38 : 30;
     const frac = Math.max(0, u.hp / u.max);
     const w = u.k === 'elephant' ? 20 : 12;
     ctx.fillStyle = 'rgba(20,12,6,0.7)'; ctx.fillRect(q.x - w / 2 - 1, q.y - tall - 1, w + 2, 4);
@@ -3132,7 +3161,7 @@ export class TownView {
   // face = richting (0..7, zie figures.js octant)
   drawFightFigure(ctx, u, x, y, t, swinging, face, sp = 0, atk = null) {
     if (u.k === 'barbarian') A.person(ctx, x, y, { s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3), walking: swinging, phase: sp * Math.PI, attack: atk, face });
-    else if (u.k === 'boar') FIG.boar(ctx, x, y, { s: 1.15, walking: swinging, phase: sp * 6, attack: atk, face });
+    else if (u.k === 'boar') FIG.beast(ctx, x, y, { look: beastOf(this.state.civ).look, s: 1.15, walking: swinging, phase: sp * 6, attack: atk, face });
     else if (u.k === 'villager') A.person(ctx, x, y, { s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', working: swinging, phase: sp * Math.PI * 2, attack: atk, civ: this.state.civ, face });
     else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, walking: swinging, attack: atk, face }, x, y, t);
   }
@@ -3284,6 +3313,10 @@ export class TownView {
   // voortgang van kappen in het veld
   drawWorkProgress(ctx, now) {
     for (const g of this.state.field || []) {
+      if (g.work && g.work.type === 'cut') {
+        const b = this.terr.boars.find((x) => x.id === g.work.id); const q = b && toWorld(b.x, b.y);
+        if (q) this.drawProgress(ctx, q.x, q.y - 30, { start: g.work.end - WILD.boar.cutMs, end: g.work.end }, now);
+      }
       if (!g.work || g.work.type !== 'chop') continue;
       const p = toWorld(g.work.i + 0.5, g.work.j + 0.5);
       this.drawProgress(ctx, p.x, p.y - 52, { start: g.work.end - FIELD.chopMs, end: g.work.end }, now);
@@ -3356,7 +3389,12 @@ export class TownView {
     for (const b of this.terr.boars) {
       if (!boarAlive(s, b.id, this.now) || !this.isVisible(b.x, b.y)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
-      if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) { label = `${WILD.boar.name} · +${WILD.boar.loot.food} voedsel`; at = p; y = null; }
+      if (Math.abs(w.x - p.x) < 18 && w.y < p.y + 6 && w.y > p.y - 22) { label = `${beastOf(s.civ).name} · dood het met soldaten (+${WILD.boar.loot.food} voedsel)`; at = p; y = null; }
+    }
+    for (const b of this.terr.boars) {
+      if (!preyLies(s, b.id, this.now) || !this.isExplored(b.x, b.y)) continue;
+      const p = toWorld(b.x, b.y);
+      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) { label = `${beastOf(s.civ).name} · tik met een groep om te slachten (+${WILD.boar.loot.food} voedsel)`; at = p; y = null; }
     }
     const c = this.terr.camp;
     if (c && this.isExplored(c.x, c.y)) {

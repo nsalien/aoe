@@ -797,70 +797,74 @@ export function sheep(ctx, x, y, o = {}) {
   });
 }
 
-const B_BOX = [-12, -16, 17, 2];
-const B_HEAD2 = [-0.12, 0.08, 0.32, 0.6, 0.86, 0.95, 0.78, 0.38]; // zoals B_HEAD in figmodels.js
-
-// getekend everzwijn (zolang het 3D-beeld nog niet klaar is): gedrongen lijf met een bult op de schoft, een kam van
-// borstels, een grote kop met een platte snuit en gekrulde slagtanden. idle = wroeten, walk = draf, atk = kopstoot.
-function drawBoarFig(c, mode, f) {
-  const a = (f / FR) * TAU;
-  const walk = mode === 'walk'; const atk = mode === 'atk';
-  const bob = walk ? Math.abs(Math.sin(a)) * 0.6 : 0;
+// Wild per volk (beastmodels.js). Getekend zolang het 3D-beeld nog niet klaar is: lijf, poten, hals en kop met wat het dier
+// herkenbaar maakt. bz = hoogte van het lijf, r = dikte, l = halve lengte, lw = dikte van de poten, nx/ny = kop t.o.v. de borst.
+const WILD_BOX = [-18, -36, 24, 7];
+const BEAST2D = {
+  hippo: { c: '#8f7a80', c2: '#c48f8a', leg: '#6f5c63', bz: 7.6, r: 5, l: 8.4, lw: 3, nx: 5, ny: -1, hl: 6, hr: 3 },
+  ibex: { c: '#a3794a', c2: '#dcc8a4', leg: '#4a3420', bz: 9.4, r: 2.9, l: 5.6, lw: 1.3, nx: 2.6, ny: -5, hl: 4.2, hr: 1.4, horn: 'ibex' },
+  sika: { c: '#99562c', c2: '#e2d0b0', leg: '#7a4724', bz: 10.8, r: 2.7, l: 5.8, lw: 1.1, nx: 2.4, ny: -6.2, hl: 4.2, hr: 1.25, horn: 'antler', pat: 'spots' },
+  aurochs: { c: '#4a2f20', c2: '#6a4830', leg: '#2a1a11', bz: 11, r: 4.4, l: 7.6, lw: 2, nx: 4, ny: -1.6, hl: 5.4, hr: 2.2, horn: 'bull', tail: 6 },
+  leopard: { c: '#cc9c56', c2: '#f0e2c2', leg: '#c89a58', bz: 7.6, r: 2.5, l: 5.8, lw: 1.5, nx: 3.2, ny: -2, hl: 2.4, hr: 1.9, pat: 'dots', tail: 'cat' },
+  tiger: { c: '#cf7424', c2: '#f5e6cc', leg: '#cc7a30', bz: 8.8, r: 3, l: 6.8, lw: 1.9, nx: 3.6, ny: -2, hl: 2.8, hr: 2.3, pat: 'stripes', tail: 'cat' },
+  bear: { c: '#61401f', c2: '#7a5330', leg: '#3f2615', bz: 9, r: 4.4, l: 6.4, lw: 2.6, nx: 3.8, ny: -0.6, hl: 4.4, hr: 2.5, snout: '#c79a66' },
+  elk: { c: '#553a27', c2: '#6e5038', leg: '#a59480', bz: 14.2, r: 3.7, l: 7, lw: 1.5, nx: 4, ny: -4.6, hl: 6, hr: 1.9, horn: 'palm' },
+};
+function drawBeastFig(c, look, mode, f) {
+  const B = BEAST2D[look] || BEAST2D.ibex;
+  const a = (f / FR) * TAU; const walk = mode === 'walk'; const atk = mode === 'atk'; const dead = mode === 'dead';
   const lunge = atk ? [1.4, 0.9, 0.2, -0.3, -0.6, -0.5, 0.3, 1.2][f] : 0;
-  for (const [lx, ph, far] of [[-4.6, 0, true], [3, Math.PI, true], [-3.2, Math.PI, false], [4.6, 0, false]]) {
-    const sw = walk ? Math.sin(a + ph) * 1.4 : 0;
-    line(c, lx + lunge * 0.4, -4.5 - bob, lx + sw, -0.6, far ? '#1d1611' : '#2a2019', 2);
-    c.fillStyle = '#120d0a'; c.fillRect(lx + sw - 0.9, -1.1, 1.8, 1.1);
+  const by = dead ? -B.r * 0.9 : -B.bz - (walk ? Math.abs(Math.sin(a)) * 0.4 : 0); const bx = lunge;
+  const hoof = look === 'hippo' || B.pat === 'dots' || B.pat === 'stripes' ? B.leg : '#17110c';
+  for (const [k, ph, far] of [[-0.62, 0, true], [0.66, Math.PI, true], [-0.72, Math.PI, false], [0.56, 0, false]]) {
+    const lx = k * B.l; const sw = walk ? Math.sin(a + ph) * B.bz * 0.2 : 0;
+    const col = far ? shade(B.leg, -0.25) : B.leg;
+    if (dead) { line(c, lx, by + 1, lx + (far ? 1.6 : -1.6), by + 1 + B.bz * 0.5 + (far ? -1 : 0), col, B.lw); continue; }
+    line(c, lx + bx * 0.5, by, lx + sw * 0.5, by * 0.45, shade(B.c, far ? -0.3 : -0.1), B.lw * 1.7);
+    line(c, lx + sw * 0.5, by * 0.48, lx + sw, -0.6, col, B.lw);
+    c.fillStyle = hoof; c.fillRect(lx + sw - B.lw * 0.55, -1.3, B.lw * 1.3, 1.3);
   }
-  const by = -7.4 - bob; const bx = lunge;
-  // lijf: wig met een bult op de schoft
-  c.fillStyle = '#2f251f';
-  c.beginPath(); c.ellipse(bx - 0.6, by, 7.4, 4.6, 0.06, 0, TAU); c.fill();
-  c.beginPath(); c.ellipse(bx + 2.6, by - 1.6, 4.6, 4, 0, 0, TAU); c.fill();
-  c.fillStyle = '#4a3c32';
-  c.beginPath(); c.ellipse(bx - 0.8, by - 0.5, 6.6, 3.7, 0.06, 0, TAU); c.fill();
-  c.beginPath(); c.ellipse(bx + 2.4, by - 2, 3.9, 3.2, 0, 0, TAU); c.fill();
-  c.fillStyle = 'rgba(200,180,150,0.14)'; c.beginPath(); c.ellipse(bx, by - 3, 5, 1.4, 0, 0, TAU); c.fill();
-  // kam van borstels
-  c.strokeStyle = '#17110d'; c.lineWidth = 0.9;
-  c.beginPath();
-  for (let i = 0; i < 11; i++) { const x = bx - 5.5 + i * 1.15; const h = 0.7 + 0.9 * Math.max(0, 1 - Math.abs(i - 6.5) / 5); const y = by - 3.4 - Math.max(0, 1 - Math.abs(i - 7) / 6) * 2.2; c.moveTo(x, y + 0.8); c.lineTo(x - 0.5, y - h); }
-  c.stroke();
-  // kop (hoek: draf schuin omlaag, wroeten bij de grond, aanval volgens B_HEAD2)
-  const th = atk ? B_HEAD2[f] : walk ? 0.46 : 1.0;
-  const hx = bx + 5.6; const hy = by - 1.2;
-  const dx = Math.cos(th); const dy = Math.sin(th);
-  const tx = hx + dx * 7.4; const ty = hy + dy * 7.4;
-  c.fillStyle = '#3c3029';
-  c.beginPath(); c.moveTo(hx - dy * 3.4, hy + dx * 3.4); c.lineTo(hx + dy * 3.2, hy - dx * 3.2);
-  c.lineTo(tx + dy * 1.3, ty - dx * 1.3); c.lineTo(tx - dy * 1.4, ty + dx * 1.4); c.closePath(); c.fill();
-  c.fillStyle = '#6a5a4c'; c.beginPath(); c.ellipse(hx + dx * 2.8 - dy * 1, hy + dy * 2.8 + dx * 1, 2.4, 1.5, th, 0, TAU); c.fill(); // grijze wang
-  c.fillStyle = '#7a5d55'; c.beginPath(); c.ellipse(tx + dx * 0.3, ty + dy * 0.3, 0.9, 1.6, th, 0, TAU); c.fill(); // snuit
-  disc(c, tx + dx * 0.6 - dy * 0.5, ty + dy * 0.6 + dx * 0.5, 0.3, '#24150f');
-  c.strokeStyle = '#f2ead6'; c.lineWidth = 0.9; // slagtand
-  const sx = tx - dx * 1.6 + dy * 0.9; const sy = ty - dy * 1.6 - dx * 0.9 + 0.6;
-  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(sx + dy * -2.2 + dx * 0.4, sy - dx * 2.2, sx - dx * 1.6 - dy * 2, sy - dy * 1.6 - dx * 2.6); c.stroke();
-  c.fillStyle = '#1d1611'; // oor
-  const ex = hx - dy * 2.6 + dx * 0.8; const ey = hy - dx * 2.6 + dy * 0.8;
-  c.beginPath(); c.moveTo(ex - 1, ey + 0.4); c.lineTo(ex - 0.6, ey - 2.6); c.lineTo(ex + 1, ey + 0.2); c.closePath(); c.fill();
-  disc(c, hx + dx * 3.6 - dy * 1.4, hy + dy * 3.6 - dx * 1.4, 0.55, '#0d0907');
-  // staart
-  line(c, bx - 7.6, by - 1.4, bx - 8.4, by + 2.6, '#2a2019', 0.7);
+  if (B.tail === 'cat') { c.strokeStyle = B.c; c.lineWidth = 1.3; c.beginPath(); c.moveTo(bx - B.l, by - 0.6); c.bezierCurveTo(bx - B.l - 4, by + 2, bx - B.l - 5, by + 3, bx - B.l - 7, dead ? -1 : by - 3); c.stroke(); disc(c, bx - B.l - 7, dead ? -1 : by - 3, 0.9, '#17100b'); }
+  else if (B.tail && !dead) { line(c, bx - B.l, by - 2, bx - B.l - 1, by + B.tail, B.c, 0.8); disc(c, bx - B.l - 1, by + B.tail + 0.6, 0.9, '#17110c'); }
+  // lijf met een lichtere buik en licht op de rug
+  c.fillStyle = B.c; c.beginPath(); c.ellipse(bx, by, B.l, B.r, 0, 0, TAU); c.fill();
+  if (look === 'bear' || look === 'elk' || look === 'aurochs') { c.beginPath(); c.ellipse(bx + B.l * 0.45, by - B.r * 0.45, B.l * 0.42, B.r * 0.75, 0, 0, TAU); c.fill(); }
+  c.save(); c.beginPath(); c.ellipse(bx, by, B.l, B.r, 0, 0, TAU); c.clip();
+  c.fillStyle = B.c2; c.globalAlpha = 0.6; c.beginPath(); c.ellipse(bx, by + B.r * 0.95, B.l * 0.85, B.r * 0.55, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
+  if (B.pat === 'stripes') { c.strokeStyle = '#17100b'; c.lineWidth = 0.8; for (let i = 0; i < 8; i++) { const x = bx - B.l + 1.2 + i * 1.7; c.beginPath(); c.moveTo(x, by - B.r); c.quadraticCurveTo(x + 0.7, by, x - 0.1, by + B.r * 0.6); c.stroke(); } }
+  if (B.pat === 'dots' || B.pat === 'spots') for (let i = 0; i < 24; i++) disc(c, bx - B.l + 1 + (i % 8) * 1.45 + (i >> 3) * 0.6, by - B.r * 0.62 + (i >> 3) * B.r * 0.55, B.pat === 'dots' ? 0.42 : 0.34, B.pat === 'dots' ? '#21150c' : '#f3e9d2');
+  c.fillStyle = 'rgba(255,240,210,0.16)'; c.beginPath(); c.ellipse(bx, by - B.r * 0.7, B.l * 0.75, B.r * 0.35, 0, 0, TAU); c.fill();
+  c.restore();
+  // hals en kop
+  const nod = walk ? Math.sin(a * 2) * 0.2 : dead ? 0 : Math.sin(a) * 0.5;
+  const nx = bx + B.l * 0.75; const hx = nx + B.nx + (atk ? 0.6 : 0); const hy = dead ? -B.hr - 0.2 : by + B.ny * (atk && B.horn ? 0.35 : 1) + nod;
+  line(c, nx, by - B.r * 0.1, hx, hy, B.c, B.hr * 2.1);
+  const th = dead ? 0.05 : atk && B.horn ? 0.9 : 0.45; const dx = Math.cos(th); const dy = Math.sin(th);
+  line(c, hx, hy, hx + dx * B.hl * 0.55, hy + dy * B.hl * 0.55, B.c, B.hr * 1.9);
+  line(c, hx + dx * B.hl * 0.5, hy + dy * B.hl * 0.5, hx + dx * B.hl, hy + dy * B.hl, B.snout || B.c, look === 'hippo' ? B.hr * 2 : B.hr * 1.25);
+  disc(c, hx + dx * (B.hl + B.hr * 0.45), hy + dy * B.hl, 0.55, '#17100c');
+  disc(c, hx + dx * B.hl * 0.35 + dy * B.hr * 0.5, hy + dy * B.hl * 0.35 - B.hr * 0.45, 0.5, '#0d0907');
+  c.fillStyle = shade(B.c, -0.2); c.beginPath(); c.ellipse(hx - 0.8, hy - B.hr, 0.8, 1.2, -0.4, 0, TAU); c.fill();
+  c.lineCap = 'round';
+  if (B.horn === 'ibex') { c.strokeStyle = '#66543f'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(hx, hy - 1.2); c.bezierCurveTo(hx + 0.4, hy - 6.5, hx - 4.6, hy - 8.4, hx - 7.4, hy - 4); c.stroke(); }
+  if (B.horn === 'antler') { c.strokeStyle = '#c0a273'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(hx, hy - 1); c.quadraticCurveTo(hx - 3, hy - 5, hx - 1, hy - 9.4); c.moveTo(hx - 0.8, hy - 3); c.lineTo(hx + 2, hy - 4.6); c.moveTo(hx - 1.7, hy - 5.6); c.lineTo(hx + 1.6, hy - 7.4); c.moveTo(hx - 1.6, hy - 6.4); c.lineTo(hx - 3.6, hy - 9); c.stroke(); }
+  if (B.horn === 'bull') { c.strokeStyle = '#d6c9a8'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(hx + 0.6, hy - 1.8); c.bezierCurveTo(hx + 0.6, hy - 5, hx + 4, hy - 5.4, hx + 5.4, hy - 3.6); c.stroke(); }
+  if (B.horn === 'palm') { line(c, hx, hy - 1.4, hx - 1, hy - 4, '#c8ad80', 1); c.fillStyle = '#c8ad80'; c.beginPath(); c.ellipse(hx - 2.4, hy - 6.2, 3.7, 2.1, -2.2, 0, TAU); c.fill(); c.strokeStyle = '#d8c39a'; c.lineWidth = 0.6; c.beginPath(); for (let i = 0; i < 5; i++) { const q = -2.7 + i * 0.42; c.moveTo(hx - 2.4 + Math.cos(q) * 2.4, hy - 6.2 + Math.sin(q) * 2.6); c.lineTo(hx - 2.4 + Math.cos(q) * 4.6, hy - 6.2 + Math.sin(q) * 5); } c.stroke(); }
+  c.lineCap = 'butt';
 }
 
-// o.walking = draf, o.attack = kopstoot (0..1, 0 = de stoot), anders wroeten (o.phase laat de snuit bewegen)
-export function boar(ctx, x, y, o = {}) {
-  const s = o.s || 1;
-  if (o.face != null) footShadow(ctx, x, y, s, o.face, 0.03, 0.29, 0.12, 'rgba(15,25,8,0.3)');
-  else { ctx.fillStyle = 'rgba(15,25,8,0.3)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9.5 * s, 3 * s, 0, 0, TAU); ctx.fill(); }
+// Een wild dier. o.look = soort (BEASTS in rules.js), o.walking, o.attack (0..1, 0 = de klap), o.dead = gedood (ligt), anders
+// grazen of rondkijken (o.phase). De schaduw volgt de lengte van het dier.
+export function beast(ctx, x, y, o = {}) {
+  const s = o.s || 1; const B = BEAST2D[o.look] || BEAST2D.ibex; const len = B.l / 26;
+  if (o.face != null) footShadow(ctx, x, y, s, o.face, 0.02, len + 0.06, Math.max(0.08, B.r / 34), 'rgba(15,25,8,0.3)');
+  else { ctx.fillStyle = 'rgba(15,25,8,0.3)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, B.l * 1.3 * s, B.r * 0.7 * s, 0, 0, TAU); ctx.fill(); }
   let [mode, f] = modeOf(o);
-  if (mode === 'idle') f = frameOf(o.phase);
-  // 'z' (zwijn): het nieuwe model; de oude beelden ('b') blijven zo niet in de cache van de browser hangen
-  const f3 = S3.getFig('z', { thumb: o.thumb }, mode, f, needOf(ctx, s), o.face);
+  if (o.dead) { mode = 'dead'; f = 0; } else if (mode === 'idle') f = frameOf(o.phase);
+  const f3 = S3.getFig('a', { look: o.look, thumb: o.thumb }, mode, f, needOf(ctx, s), o.face);
   drawFaced(ctx, x, y, s, o.face, f3, () => {
-    const R = resFor(ctx, s);
-    const m2 = mode === 'idle' ? 'idle' : mode; const f2 = mode === 'idle' ? 0 : f;
-    blit(ctx, sprite(`b2|${m2}${f2}|${R}`, R, B_BOX, (c) => drawBoarFig(c, m2, f2)), B_BOX, x, y, s);
+    const R = resFor(ctx, s); const f2 = mode === 'idle' ? 0 : f;
+    blit(ctx, sprite(`w|${o.look}|${mode}${f2}|${R}`, R, WILD_BOX, (c) => drawBeastFig(c, o.look, mode, f2)), WILD_BOX, x, y, s);
   });
 }
 

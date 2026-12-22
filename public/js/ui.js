@@ -2,7 +2,7 @@
 import * as A from './art.js';
 import * as FIG from './figures.js';
 import {
-  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, buildingOn, techOn, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
+  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, buildingOn, techOn, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, GATE, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
@@ -15,7 +15,7 @@ import {
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
-  unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall,
+  unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge } from '../shared/territory.js';
@@ -729,13 +729,15 @@ export function groupStatus(live, g, now, speed = 0) {
   if (g.pending && now < g.t1) {
     const eta = ` <span class="muted">(<span data-end="${g.t1}"></span>)</span>`;
     if (o === 'home') return `keert terug naar huis${eta}`;
-    if (o === 'boar') return `op jacht naar een everzwijn${eta}`;
+    if (o === 'boar') return `op jacht naar ${beastOf(live.civ).een}${eta}`;
+    if (o === 'prey') return `op weg om ${beastOf(live.civ).het} te slachten${eta}`;
     if (o === 'camp') return `trekt naar het barbarenkamp${eta}`;
     if (o === 'chop') return `op weg om een boom te kappen${eta}`;
     if (o === 'gather') { const d = depositById(live, g.order.id); return `op weg naar ${d ? WILD.deposits[d.kind].name.toLowerCase() : 'een bron'}${eta}`; }
     return `onderweg${eta}`;
   }
   if (g.work && g.work.type === 'chop') return `kapt een boom <span class="muted">(<span data-end="${g.work.end}"></span>)</span>`;
+  if (g.work && g.work.type === 'cut') return `slacht ${beastOf(live.civ).het} <span class="muted">(<span data-end="${g.work.end}"></span>)</span>`;
   if (g.work && g.work.type === 'gather') {
     const d = depositById(live, g.work.id);
     if (d) {
@@ -748,6 +750,19 @@ export function groupStatus(live, g, now, speed = 0) {
     }
   }
   return 'wacht op een opdracht';
+}
+
+// Gedode dieren die nog geslacht moeten worden (of al geslacht worden).
+function preyHtml(app, live, now) {
+  const list = territory(live.terr.seed).boars.filter((b) => preyLies(live, b.id, now));
+  if (!list.length) return '';
+  const B = beastOf(live.civ);
+  return `<div class="field-deps"><div class="small muted">Gedood wild</div>${list.map((b) => {
+    const g = (live.field || []).find((x) => (x.work && x.work.type === 'cut' && x.work.id === b.id) || (x.pending && x.order && x.order.type === 'prey' && x.order.id === b.id));
+    return `<div class="row small">${resImg('food')}<span class="grow"><b>${B.name}</b> · +${fmt(WILD.boar.loot.food)} voedsel<br><span class="muted">${g ? groupStatus(live, g, now) : 'nog te slachten'}</span></span>
+      ${g ? '' : `<button class="btn small green" data-action="preyCut" data-id="${b.id}" ${app.canAct ? '' : 'disabled'}>Slachten</button>`}
+      <button class="btn small" data-action="preyShow" data-id="${b.id}" title="Toon op de kaart">${icon('target')}</button></div>`;
+  }).join('')}</div>`;
 }
 
 // De wilde bronnen die je al ontdekte: hoeveel er nog in zit (balk), wie er verzamelt en wanneer ze leeg is.
@@ -790,7 +805,7 @@ function fieldCardHtml(app, live) {
     html += `<p class="small muted" style="margin:0 0 6px">${calm
       ? 'Rustige stad: dorpelingen en soldaten zijn verborgen. Stel hieronder een groep samen, of houd de kaart ingedrukt om je hele leger te kiezen, en tik dan op de grond.'
       : 'Tik op een dorpeling of soldaat in je stad en daarna op de grond om hem te verplaatsen.'} Waar hij komt, verdwijnt de mist.
-      Dorpelingen kunnen bomen kappen en bronnen ontginnen; soldaten jagen op everzwijnen en vallen barbaren aan.</p>`;
+      Dorpelingen kunnen bomen kappen en bronnen ontginnen; soldaten jagen op ${beastOf(live.civ).many} en vallen barbaren aan.</p>`;
   }
   for (const g of groups) {
     const sel = app.selGroup === g.id;
@@ -809,6 +824,7 @@ function fieldCardHtml(app, live) {
     html += home.length ? `<div class="actions"><button class="btn primary small" data-action="fieldSend">Soldaten op pad</button></div>` : '<p class="small muted">Geen soldaten thuis.</p>';
     html += '</div></details>';
   }
+  html += preyHtml(app, live, now);
   html += depositsHtml(app, live, now);
   const log = (live.terr.log || []).slice(-5).reverse();
   if (log.length) {
@@ -2861,7 +2877,7 @@ export function helpHtml(w, peaceEnd) {
     <ul><li><b>Bomen kappen</b>: stuur een dorpeling naar een boom aan de rand van je bouwgrond. Gekapte grond wordt bouwgrond en levert hout op.</li>
     <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.
       Boven elke ontdekte bron staat hoeveel er nog in zit (en hoe lang het nog duurt als er iemand werkt); onder <b>Op pad in je gebied</b> staan ze allemaal op een rij.</li>
-    <li><b>Everzwijnen</b>: stuur een paar soldaten (twee à drie speerdragers volstaan) en tik op het beest voor extra voedsel.</li>
+    <li><b>Wilde dieren</b>: elk volk heeft een eigen dier in zijn gebied (${CIV_IDS.map((c) => `${civName(c)}: ${beastOf(c).name.toLowerCase()}`).join(', ')}). Kies een paar soldaten (twee à drie speerdragers volstaan) en tik op het dier om het te doden. Tik daarna nog eens op het gedode dier om het te slachten, met dezelfde soldaten of met een dorpeling: +${WILD.boar.loot.food} voedsel. Na een tijd komt er een nieuw dier.</li>
     <li><b>Barbarenkamp</b>: ergens in je gebied woont een bende barbaren die af en toe je stad overvalt en grondstoffen steelt.
     Vind hun kamp en val het aan met een paar soldaten (ongeveer evenveel als er barbaren zijn): dat levert buit op en de overvallen stoppen een tijd.
     Hoe langer je wacht, hoe sterker het kamp en hoe vaker ze komen. Muren en torens helpen ook tegen overvallen.</li></ul>
