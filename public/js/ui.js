@@ -1841,7 +1841,7 @@ function marchItem(m, app = null, btns = true) {
   const label = m.kind === 'intercept' && !back
     ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
       : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
-    : hostile && back ? `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`
+    : hostile && back ? (m.recalled ? `<b>${esc(m.player)} trok zich terug</b>: geen ${m.kind === 'scout' ? 'verkenning' : 'aanval'} op ${esc(m.to.name)}` : `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`)
     : hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
     : m.betray && !back ? `<b style="color:var(--red)">Verraad:</b> ${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`
     : back ? `${m.own ? '' : `${esc(m.player)}: `}Terug van ${esc(m.to.name)}` : `${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`;
@@ -1891,8 +1891,8 @@ function marchCargo(m) {
 
 // soorten meldingen, elk apart aan/uit op dit toestel (zelfde namen als NOTIFY_KINDS op de server)
 const PUSH_KINDS = [
-  ['now', 'shield', 'Aanval op je stad', 'meteen als iemand een leger naar je stad stuurt'],
-  ['ally', 'team', 'Aanval op een clanlid', 'meteen als iemand een leger naar de stad van een clanlid stuurt: tijd om versterking te sturen'],
+  ['now', 'shield', 'Aanval op je stad', 'meteen als iemand een leger naar je stad stuurt, en als hij zich terugtrekt'],
+  ['ally', 'team', 'Aanval op een clanlid', 'meteen als iemand een leger naar de stad van een clanlid stuurt: tijd om versterking te sturen (en als de aanvaller zich terugtrekt)'],
   ['attack', 'hourglass', 'Aanval komt bijna aan', '±2 minuten voor een aanval op je stad aankomt, en bij een overval van de barbaren'],
   ['build', 'hammer', 'Een bouwer is vrij', 'als een bouwwerk klaar is (niet als je het spel open hebt)'],
   ['march', 'swords', 'Je leger komt bijna aan', '±2 minuten vooraf, om zelf te kiezen: zelf besturen of automatisch'],
@@ -2370,8 +2370,9 @@ export function reportDetailHtml(r, opts = {}) {
     const win = (r.kind === 'attack') === d.attWins;
     const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
-    return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'}</p>
+    return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : d.retreat ? 'Teruggetrokken' : 'Nederlaag'}</p>
       <p class="small muted">${when}</p>${replayBtn(d.replay, r.created_at)}
+      ${d.retreat ? `<p>${r.kind === 'attack' ? 'Je blies zelf de aftocht: wie nog leefde, keerde terug naar huis.' : `<b>${esc(d.attacker.name)}</b> trok zich terug uit de slag en keerde met de rest van het leger naar huis.`}</p>` : ''}
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
       ${unitTable(attRows, '#d64545')}<p class="small">Aanvalskracht: <b>${fmt(d.A)}</b></p>
       <h3>Verdediger: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
@@ -2411,6 +2412,7 @@ export function reportDetailHtml(r, opts = {}) {
       : `Het leger van ${esc(d.attacker.name)} keert terug naar huis: ${esc(d.defender.town)} blijft gespaard.`;
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'} <span class="small">· open veldslag</span></p>
       <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtn(d.replay, r.created_at)}
+      ${d.fled ? `<p>${(d.fled === 'att') === att ? 'Je trok je terug uit de slag.' : `<b>${esc(att ? d.defender.name : d.attacker.name)}</b> trok zich terug uit de slag.`}</p>` : ''}
       <p>${next}</p>
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
       ${attHtml}
@@ -2450,6 +2452,10 @@ export function reportDetailHtml(r, opts = {}) {
         : ` De ${d.left} andere trekken verder naar ${esc(d.town)}: verkenners in je stad kunnen ze nog vangen.`}`;
     return `<p class="outcome ${att ? 'lose' : 'win'}">${head}</p><p class="small muted">${when}</p><p>${txt}</p>
       ${!att && d.units ? `<p class="small">Tegemoet: ${unitsText(d.units)} (allemaal terug naar huis).</p>` : ''}`;
+  }
+  if (d.type === 'retreat') { // een aanval op je stad die onderweg teruggeroepen werd (turnBack in game.js)
+    return `<p class="outcome win">${icon('shield')} De aanval gaat niet door</p><p class="small muted">${when}</p>
+      <p><b>${esc(d.attacker)}</b>${d.from ? ` (${esc(d.from)})` : ''} trok zich terug: het leger dat onderweg was naar <b>${esc(d.town)}</b>, keerde ${d.fought ? 'na de open veldslag alsnog om' : 'om'} naar huis.</p>`;
   }
   if (d.type === 'scouted') return `<p class="outcome ${d.success ? 'lose' : 'win'}">${d.success ? 'Je werd bespioneerd' : 'Spionnen gevangen!'}</p><p>${esc(d.attacker)} stuurde ${d.sent} verkenners.</p>`;
   if (d.type === 'support') return `<p class="outcome win">Versterking aangekomen</p><p>${esc(d.from)} stuurde: ${unitsText(d.units)}.</p>`;

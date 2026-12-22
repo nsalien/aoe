@@ -850,6 +850,8 @@ export async function attackHill(db, world, m, t, override, ctx) {
     supporters: wasBot ? [] : groups.filter((g) => g.player !== oldKing).map((g) => g.pname), noble: null, freed: 0, betray: false,
     live: !!(override && override.live),
   };
+  const fled = !!(override && override.retreat && !win); // de aanvaller trok zich terug uit de live slag
+  if (fled) data.retreat = true;
   if (!override && ctx.saveReplay) {
     const humans = [attacker && !attacker.bot ? m.player_id : 0, ...groups.map((g) => (g.bot ? 0 : g.player))];
     if (humans.some((x) => x)) {
@@ -863,13 +865,13 @@ export async function attackHill(db, world, m, t, override, ctx) {
       }, t, humans);
     }
   }
-  await addReport(db, m.player_id, t, 'attack', win ? `${h.name} veroverd! Je bent koning` : `Nederlaag bij ${h.name}`, data);
+  await addReport(db, m.player_id, t, 'attack', win ? `${h.name} veroverd! Je bent koning` : fled ? `Teruggetrokken bij ${h.name}` : `Nederlaag bij ${h.name}`, data);
   const told = new Set([m.player_id]);
   if (!wasBot) {
     for (const g of groups) {
       if (!g.player || told.has(g.player)) continue;
       told.add(g.player);
-      await addReport(db, g.player, t, 'defense', win ? `${h.name} is gevallen` : `${h.name} hield stand tegen ${data.attacker.name}`, data);
+      await addReport(db, g.player, t, 'defense', win ? `${h.name} is gevallen` : fled ? `${data.attacker.name} trok zich terug: ${h.name} hield stand` : `${h.name} hield stand tegen ${data.attacker.name}`, data);
     }
   }
   if (win) {

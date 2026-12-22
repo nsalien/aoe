@@ -175,7 +175,7 @@ function toast(msg, type = '', ic = null, action = null) {
   const box = $('#toasts');
   while (box.children.length >= 4) box.firstElementChild.remove();
   $('#toasts').appendChild(el);
-  setTimeout(() => el.remove(), type === 'err' ? 4500 : 3200);
+  setTimeout(() => el.remove(), / long/.test(type) ? 7000 : type === 'err' ? 4500 : 3200); // 'ok long': belangrijk nieuws blijft wat langer staan
 }
 
 // ---------- opstarten ----------
@@ -413,7 +413,8 @@ function applyState(data, first = false) {
   computeLive(true);
   world.setMarches(data.marches);
   // nieuwe rapporten
-  if (data.unseenReports > app.seenReports) toast(`${data.unseenReports - app.seenReports} nieuw(e) rapport(en)`, '', 'scroll');
+  const told = retreatNews(data, first); // wie zich terugtrok, kreeg net zijn eigen melding: dat rapport niet nog eens melden
+  if (data.unseenReports - told > app.seenReports) toast(`${data.unseenReports - told - app.seenReports} nieuw(e) rapport(en)`, '', 'scroll');
   app.seenReports = data.unseenReports;
   const br = $('#badgeReports');
   br.hidden = !data.unseenReports; br.textContent = data.unseenReports;
@@ -428,6 +429,25 @@ function applyState(data, first = false) {
     }
   }
   renderAll();
+}
+
+// Iemand blies zijn aanval af (m.recalled = wanneer): een melding voor wie aangevallen werd, zijn clan en de clan van de
+// aanvaller. Geeft terug hoeveel ervan ook als rapport binnenkwamen (een aanval op je eigen stad).
+const knownRecalls = new Set();
+function retreatNews(data, first) {
+  let mine = 0;
+  for (const m of data.marches || []) {
+    if (!m.recalled || m.own || knownRecalls.has(m.id)) continue;
+    knownRecalls.add(m.id);
+    if (first || !['attack', 'scout', 'intercept'].includes(m.kind)) continue;
+    if (m.ally) { if (m.kind === 'attack') toast(`${m.player} trekt zich terug: geen aanval op ${m.to.name}.`, '', 'back'); continue; }
+    const own = m.kind === 'attack' && m.to.kind === 'town' && m.to.id === data.town.id;
+    if (own) mine++;
+    toast(m.kind === 'intercept' ? `De troepen van ${m.player} die een leger van je clan tegemoet gingen, trekken zich terug.`
+      : m.kind === 'scout' ? `De verkenners van ${m.player} keren om: ze komen niet naar ${m.to.name}.`
+        : `${m.player} trekt zich terug! De aanval op ${m.to.name} gaat niet door.`, 'ok long', 'shield', own ? 'reports' : null);
+  }
+  return mine;
 }
 
 // ---------- veldslagen ----------
@@ -492,6 +512,11 @@ function handleBattles(data, first) {
     const mine = b.role === 'att' ? b.attMode : b.defMode;
     if (b.kind === 'friendly') { friendlyNews(b, prev, mine, first); continue; }
     if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
+    // de tegenstander blies de aftocht terwijl je niet meekeek (wie meekijkt, leest het op het eindscherm)
+    if (b.status === 'done' && prev && prev !== 'done' && b.result && !first && !(battle && battle.open && battle.id === b.id)) {
+      if (b.role === 'def' && b.result.retreat) toast(`${b.attName || 'De aanvaller'} trok zich terug uit de slag${b.kind === 'field' ? '' : ` bij ${b.title}`}: gewonnen!`, 'ok long', 'shield', 'reports');
+      else if (b.role === 'att' && b.result.dretreat) toast(`${b.defName || 'De verdediger'} trok zich terug uit de open veldslag: je leger trekt verder.`, 'ok long', 'swords', 'reports');
+    }
     // ook boven een oefenslag of vriendschappelijke slag: een echte aanval gaat voor
     const ask = b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inRealBattle();
     // het keuzevenster zegt het al (de melding lag er anders bovenop)

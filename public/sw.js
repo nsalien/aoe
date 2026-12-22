@@ -29,7 +29,12 @@ self.addEventListener('push', (e) => {
 const LIGHT = ['build', 'chat', 'relic'];
 
 async function showPush(d) {
-  if (LIGHT.includes(d.kind) && await gameVisible()) return;
+  const light = d.light || LIGHT.includes(d.kind);
+  if (light && await gameVisible()) {
+    // een aanvaller trok zich terug terwijl je speelt: zijn oude melding 'Aanval op …!' mag weg
+    if (d.light && d.tag) for (const n of await self.registration.getNotifications({ tag: d.tag })) n.close();
+    return;
+  }
   return self.registration.showNotification(fill(d.title, d.at) || 'Rijken van de Vallei', {
     body: fill(d.body, d.at),
     icon: '/icons/icon-192.png',
@@ -37,8 +42,8 @@ async function showPush(d) {
     tag: d.tag || 'rijken',
     renotify: !d.quiet, // een bijwerking vervangt de melding zonder opnieuw te rinkelen
     silent: !!d.quiet,
-    requireInteraction: !LIGHT.includes(d.kind), // een aanval blijft staan tot je ze ziet; een bouwwerk of chatbericht niet
-    vibrate: d.quiet ? undefined : d.kind === 'build' ? [180] : d.kind === 'chat' ? [120, 80, 120] : [300, 120, 300, 120, 500],
+    requireInteraction: !light, // een aanval blijft staan tot je ze ziet; een bouwwerk of chatbericht niet
+    vibrate: d.quiet ? undefined : d.kind === 'build' ? [180] : light && d.kind !== 'relic' ? [120, 80, 120] : [300, 120, 300, 120, 500],
     timestamp: d.at || Date.now(),
     data: { url: d.url || '/' },
   });

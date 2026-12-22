@@ -1,7 +1,8 @@
 // Meldingen op je gsm (Web Push), zonder externe bibliotheek: VAPID-handtekening (ES256) en
 // versleuteling van de inhoud (aes128gcm, RFC 8291), allebei met de WebCrypto van Cloudflare Workers.
 // notifyDue() stuurt ±2 minuten voor een aanval aankomt een melding naar de aanvaller (en de verdediger), notifyBuilds()
-// als een bouwwerk klaar is, notifyAttack() meteen als iemand een aanval op je stad (of die van een clanlid) stuurt. Elke soort staat apart aan/uit
+// als een bouwwerk klaar is, notifyAttack() meteen als iemand een aanval op je stad (of die van een clanlid) stuurt en
+// notifyRetreat() als hij zich terugtrekt. Elke soort staat apart aan/uit
 // per toestel (NOTIFY_KINDS). notifyAll() draait elke minuut in de cron-worker (cron/worker.js) en ook 'lui' bij gewone verzoeken.
 
 import { BUILDINGS, AGES } from '../../public/shared/rules.js';
@@ -99,7 +100,7 @@ export async function sendOne(keys, sub, payload, ttl, auth = null) {
 }
 
 // soorten meldingen, elk apart aan/uit per toestel (kolommen in push_subs, migraties 0008, 0012 en 0015; standaard aan):
-//   now = aanval op je stad, meteen bij vertrek · ally = aanval op een clanlid, meteen bij vertrek
+//   now = aanval op je stad, meteen bij vertrek (en als de aanvaller zich terugtrekt) · ally = hetzelfde voor een clanlid
 //   attack = aanval op je stad ±2 min voor aankomst, en een overval van de barbaren · build = bouwer vrij · march = je leger komt aan
 //   chat = een nieuw chatbericht (privé, clan of iedereen; markChat + notifyChats)
 //   relic = Koning van de Heuvel en relikwieën (een heuvelstad verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen)
@@ -186,17 +187,57 @@ export async function notifyAttack(db, marchId, now) {
   }, ttl, 'now');
   if (m.def_team == null) return sent;
   // clanleden (echte spelers; enkel wie die melding aan heeft, krijgt ze; de verrader zelf niet)
-  const mates = (await db.prepare(
-    `SELECT DISTINCT p.id FROM players p JOIN push_subs s ON s.player_id = p.id
-     WHERE p.team_id = ? AND p.id != ? AND p.id != ? AND p.bot = 0 AND s.n_ally = 1 LIMIT 8`,
-  ).bind(m.def_team, m.def_player, m.att_player).all()).results;
-  for (const r of mates) {
+  for (const r of await allyMates(db, m.def_team, m.def_player, m.att_player)) {
     sent += await notifyPlayer(db, keys, r.id, {
       tag: `ally-${m.id}`, url: `/?march=${m.id}`, at: m.arrive_at,
       title: betray ? `Verraad: ${m.att_name} valt clanlid ${m.def_name} aan!` : `Je clanlid ${m.def_name} wordt aangevallen!`,
       body: `${m.att_name} stuurt een leger naar ${m.town}. Aankomst om {clock} (over {left}). Stuur versterking!`,
     }, ttl, 'ally');
   }
+  return sent;
+}
+
+// Een speler trok zich terug: zijn aanval werd onderweg teruggeroepen, of hij blies in een live slag de aftocht (live). De
+// verdediger hoort het (soort 'now', zelfde tag als 'Aanval op …!', die melding wordt dus vervangen) en zijn clanleden ook
+// (soort 'ally': versterking is niet meer nodig). by = 'def': wie het leger in open veld tegemoet ging, trok zich terug; dan
+// krijgt de aanvaller een melding (soort 'march'). light = de gsm rinkelt kort en toont niets als het spel in beeld is (sw.js).
+export async function notifyRetreat(db, n, now) {
+  const m = await db.prepare(
+    `SELECT m.id, m.player_id AS att_player, t.name AS town, t.player_id AS def_player, d.name AS def_name, d.team_id AS def_team, d.bot AS def_bot, p.name AS att_name, p.bot AS att_bot
+     FROM marches m JOIN towns t ON t.id = m.target_id AND m.target_kind = 'town' JOIN players p ON p.id = m.player_id JOIN players d ON d.id = t.player_id WHERE m.id = ?`,
+  ).bind(n.march).first();
+  if (!m) return 0;
+  const keys = await vapidKeys(db);
+  const base = { url: '/?view=world', at: now, light: true };
+  if (n.by === 'def') {
+    return m.att_bot ? 0 : notifyPlayer(db, keys, m.att_player, {
+      ...base, tag: `march-${m.id}`, title: `${n.foe} trok zich terug!`, body: `De open veldslag is voorbij: je leger trekt verder naar ${m.town}.`,
+    }, CHAT_TTL, 'march');
+  }
+  let sent = m.def_bot ? 0 : await notifyPlayer(db, keys, m.def_player, {
+    ...base, tag: `march-${m.id}`, title: `${m.att_name} trok zich terug!`,
+    body: n.live ? `De slag is voorbij: ${m.town} hield stand en het leger keert naar huis.` : `De aanval op ${m.town} gaat niet door: het leger keert naar huis.`,
+  }, CHAT_TTL, 'now');
+  if (m.def_team == null) return sent;
+  for (const r of await allyMates(db, m.def_team, m.def_player, m.att_player)) {
+    sent += await notifyPlayer(db, keys, r.id, {
+      ...base, tag: `ally-${m.id}`, title: `${m.att_name} trok zich terug`,
+      body: `De aanval op ${m.town} van je clanlid ${m.def_name} is voorbij. Versterking is niet meer nodig.`,
+    }, CHAT_TTL, 'ally');
+  }
+  return sent;
+}
+
+// clanleden van een verdediger die de melding 'aanval op een clanlid' aan hebben (echte spelers, niet de aanvaller zelf)
+const allyMates = async (db, team, def, att) => (await db.prepare(
+  `SELECT DISTINCT p.id FROM players p JOIN push_subs s ON s.player_id = p.id
+   WHERE p.team_id = ? AND p.id != ? AND p.id != ? AND p.bot = 0 AND s.n_ally = 1 LIMIT 8`,
+).bind(team, def, att).all()).results;
+
+// Wat er tijdens een verzoek gebeurde en iemand moet weten (db.ctx.news, bv. in attackTown): na het antwoord versturen.
+export async function tellNews(db, news, now) {
+  let sent = 0;
+  for (const n of news) if (n.type === 'retreat') sent += await notifyRetreat(db, n, now);
   return sent;
 }
 

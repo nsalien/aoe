@@ -26,7 +26,7 @@ export const int = (v, def = 0) => {
 
 // Telt D1-query's: het gratis plan staat maximaal 50 query's per verzoek toe.
 export function wrapDb(raw) {
-  const ctx = { count: 0 };
+  const ctx = { count: 0, news: [] }; // news = meldingen die na dit verzoek de deur uit moeten (tellNews in push.js)
   const wrapStmt = (st) => ({
     _st: st,
     bind: (...a) => wrapStmt(st.bind(...a)),
