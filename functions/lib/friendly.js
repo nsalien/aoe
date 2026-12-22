@@ -23,7 +23,7 @@ import { vapidKeys, notifyPlayer } from './push.js';
 import { ensureTerritory, advance, bLevel, effectiveWall, towerDefense, townBaseDef } from '../../public/shared/sim.js';
 import { resolveBattle, countUnits, subtractUnits } from '../../public/shared/battle.js';
 import { createBattle, battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
-import { FRIENDLY, UNITS, noblesAfter } from '../../public/shared/rules.js';
+import { FRIENDLY, UNITS, noblesAfter, rivalEdge } from '../../public/shared/rules.js';
 
 const roleOf = (b, pid) => (b.att_player === pid ? 'att' : b.def_player === pid ? 'def' : null);
 // wie daagde uit? (die kant heeft al een modus; het uitgedaagde clanlid kiest bij het aanvaarden)
@@ -171,13 +171,13 @@ export async function buildFriendly(db, world, b, now) {
   const defGroups = [{ key: 'home', units: { ...D.s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
   const ctx = {
     attSmithy: bLevel(A.s, 'smithy'), defSmithy: bLevel(D.s, 'smithy'), wall: effectiveWall(D.s), towerDef: towerDefense(D.s), baseDef: townBaseDef(D.s),
-    attTech: A.s.tech || null, defTech: D.s.tech || null,
+    attTech: A.s.tech || null, defTech: D.s.tech || null, edge: rivalEdge(A.s.civ, D.s.civ),
   };
   // wat de automatische slag gezegd had (zoals een echte aanval die niemand zelf bestuurt)
   const auto = resolveBattle({ ...ctx, attUnits: att, groups: defGroups });
   const state = createBattle({
     kind: 'town', att, defGroups, town: D.s, townId: D.id, dir: { x: A.x - D.x, y: A.y - D.y },
-    smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, civA: A.s.civ || null,
+    smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, edge: ctx.edge, civA: A.s.civ || null,
     aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
     wait: [acc !== 'att', acc !== 'def'], // wie aanvaardde, zit er al (zijn slag opent meteen)
   });

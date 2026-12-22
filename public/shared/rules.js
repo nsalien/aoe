@@ -308,38 +308,38 @@ const castle = (civ, o) => ({ building: 'tc', queue: 'castle', bl: CASTLE_LEVEL,
 Object.assign(UNITS, {
   chariot: castle('egypt', {
     name: 'Strijdwagen', type: 'cav', cost: { wood: 90, gold: 75 }, time: 360, pop: 2,
-    atk: 60, def: { inf: 32, cav: 30, rng: 40 }, speed: 18, carry: 90, bonus: { rng: 0.6 },
+    atk: 70, def: { inf: 46, cav: 42, rng: 52 }, speed: 18, carry: 90, bonus: { rng: 0.6 },
     desc: 'Razendsnel. Rijdt boogschutters omver: +60% aanval tegen schutters.',
   }),
   camel: castle('egypt', {
     name: 'Kamelenruiter', type: 'cav', cost: { food: 80, gold: 60 }, time: 300, pop: 2,
-    atk: 42, def: { inf: 22, cav: 52, rng: 24 }, speed: 15, carry: 70, bonus: { cav: 0.8 },
+    atk: 55, def: { inf: 38, cav: 60, rng: 38 }, speed: 15, carry: 70, bonus: { cav: 0.8 },
     desc: 'Paarden schrikken van kamelen: +80% aanval tegen ruiterij.',
   }),
   hoplite: castle('greek', {
     name: 'Hopliet', type: 'inf', cost: { food: 70, gold: 45 }, time: 260, pop: 1,
-    atk: 30, def: { inf: 48, cav: 58, rng: 30 }, speed: 8, carry: 40, tough: 0.4,
-    desc: 'Falanx: schild aan schild, verliest 40% minder manschappen.',
+    atk: 30, def: { inf: 42, cav: 54, rng: 30 }, speed: 8, carry: 40, tough: 0.35,
+    desc: 'Falanx: schild aan schild, verliest 35% minder manschappen.',
   }),
   peltast: castle('greek', {
     name: 'Peltast', type: 'rng', cost: { food: 40, wood: 45 }, time: 200, pop: 1,
-    atk: 30, def: { inf: 24, cav: 20, rng: 34 }, speed: 11, carry: 30, bonus: { inf: 0.5 },
+    atk: 28, def: { inf: 24, cav: 20, rng: 34 }, speed: 11, carry: 30, bonus: { inf: 0.5 },
     desc: 'Lichte speerwerper: +50% aanval tegen voetvolk.',
   }),
   samurai: castle('yamato', {
     name: 'Samoerai', type: 'inf', cost: { food: 80, gold: 60 }, time: 280, pop: 1,
-    atk: 50, def: { inf: 34, cav: 26, rng: 26 }, speed: 9, carry: 50, bonus: { unique: 1.0 },
-    desc: 'Meester van het zwaard: dubbele aanval tegen de elite van andere volkeren.',
+    atk: 46, def: { inf: 36, cav: 28, rng: 28 }, speed: 9, carry: 50, bonus: { unique: 0.35 },
+    desc: 'Meester van het zwaard: +35% aanval tegen de elite van andere volkeren.',
   }),
   yabusame: castle('yamato', {
     name: 'Yabusame', type: 'rng', cost: { wood: 60, gold: 70 }, time: 300, pop: 2, mount: true, // te paard: kan niet op een muur
-    atk: 36, def: { inf: 22, cav: 22, rng: 30 }, speed: 17, carry: 140,
+    atk: 58, def: { inf: 42, cav: 38, rng: 48 }, speed: 17, carry: 140,
     desc: 'Boogschutter te paard en snelle plunderaar: draagt bijzonder veel buit.',
   }),
   lionguard: castle('babylon', {
     name: 'Leeuwenwacht', type: 'inf', cost: { food: 75, gold: 55 }, time: 280, pop: 1,
-    atk: 40, def: { inf: 42, cav: 42, rng: 42 }, speed: 8, carry: 45, defMult: 1.5,
-    desc: 'Paleiswacht van Babylon: 50% sterker wanneer ze je stad verdedigen.',
+    atk: 40, def: { inf: 38, cav: 38, rng: 38 }, speed: 8, carry: 45, defMult: 1.3,
+    desc: 'Paleiswacht van Babylon: 30% sterker wanneer ze je stad verdedigen.',
   }),
   stonethrower: castle('babylon', {
     name: 'Stenenwerper', type: 'rng', cost: { wood: 200, gold: 120 }, time: 600, pop: 3, siege: true,
@@ -348,7 +348,7 @@ Object.assign(UNITS, {
   }),
   elephant: castle('persia', {
     name: 'Oorlogsolifant', type: 'cav', cost: { food: 200, gold: 120 }, time: 600, pop: 3,
-    atk: 95, def: { inf: 60, cav: 58, rng: 40 }, speed: 7, carry: 120, fear: 0.3,
+    atk: 100, def: { inf: 72, cav: 66, rng: 52 }, speed: 7, carry: 120, fear: 0.3,
     desc: 'Een reus die angst zaait: verlaagt de vijandelijke verdediging (tot -30%).',
   }),
   immortal: castle('persia', {
@@ -358,17 +358,17 @@ Object.assign(UNITS, {
   }),
   chukonu: castle('chinese', {
     name: 'Chu Ko Nu', type: 'rng', cost: { wood: 50, gold: 45 }, time: 260, pop: 1,
-    atk: 38, def: { inf: 24, cav: 12, rng: 32 }, speed: 9, carry: 30, multi: 0.5, range: -0.4,
+    atk: 39, def: { inf: 32, cav: 22, rng: 38 }, speed: 9, carry: 30, multi: 0.5, range: -0.4,
     desc: 'Repeteerkruisboog: schiet heel snel salvo\'s pijlen die ook een buurman raken, maar minder ver en kwetsbaar.',
   }),
   firelancer: castle('chinese', {
     name: 'Vuurlansier', type: 'cav', cost: { food: 80, wood: 30, gold: 50 }, time: 300, pop: 2,
-    atk: 66, def: { inf: 22, cav: 28, rng: 26 }, speed: 17, carry: 90, charge: 1.5,
+    atk: 74, def: { inf: 40, cav: 40, rng: 40 }, speed: 17, carry: 90, charge: 1.5,
     desc: 'Ruiter met een vuurlans: de eerste stoot na een aanloop brandt meer dan drie keer zo hard (een gewone ruiter: bijna twee keer).',
   }),
   janissary: castle('turks', {
     name: 'Janitsaar', type: 'rng', cost: { food: 60, gold: 65 }, time: 300, pop: 1,
-    atk: 40, def: { inf: 30, cav: 22, rng: 30 }, speed: 8, carry: 35, pierce: 0.5,
+    atk: 44, def: { inf: 38, cav: 28, rng: 36 }, speed: 8, carry: 35, pierce: 0.5,
     desc: 'Elitesoldaat met een handkanon: traag herladen, maar de kogels gaan door pantser (de verdediging telt maar half).',
   }),
   bombard: castle('turks', {
@@ -378,13 +378,13 @@ Object.assign(UNITS, {
   }),
   berserker: castle('vikings', {
     name: 'Berserker', type: 'inf', cost: { food: 70, gold: 50 }, time: 260, pop: 1,
-    atk: 46, def: { inf: 26, cav: 22, rng: 18 }, speed: 10, carry: 60, regen: 1,
+    atk: 44, def: { inf: 28, cav: 24, rng: 22 }, speed: 10, carry: 60, regen: 0.6,
     desc: 'Vecht in razernij: geneest zijn wonden tijdens de slag (een kwart van de gesneuvelden staat weer op) en plundert snel.',
   }),
   huskarl: castle('vikings', {
     name: 'Huiskarel', type: 'inf', cost: { food: 70, gold: 45 }, time: 260, pop: 1,
-    atk: 32, def: { inf: 36, cav: 26, rng: 60 }, speed: 9, carry: 45, bonus: { rng: 0.6 },
-    desc: 'Lijfwacht met een groot rond schild en een Deense bijl: pijlen deren hem amper, +60% aanval tegen schutters.',
+    atk: 31, def: { inf: 36, cav: 26, rng: 54 }, speed: 9, carry: 45, bonus: { rng: 0.5 },
+    desc: 'Lijfwacht met een groot rond schild en een Deense bijl: pijlen deren hem amper, +50% aanval tegen schutters.',
   }),
 });
 UNITS.ram.walls = 1;
@@ -414,14 +414,32 @@ UNITS.bombard.artillery = true;
 const HP = {
   villager: [25, 3, 1500], spear: [45, 5, 1500], sword: [60, 8, 1500], archer: [35, 6, 1800, true], scout: [45, 2, 1500],
   rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500], catapult: [110, 12, 3400, true],
-  chariot: [90, 11, 1600], camel: [80, 8, 1500], hoplite: [80, 7, 1500], peltast: [40, 7, 1700, true],
-  samurai: [75, 11, 1400], yabusame: [70, 8, 1700, true], lionguard: [85, 8, 1500], stonethrower: [100, 14, 3000, true],
+  chariot: [126, 12.5, 1600], camel: [118, 10, 1500], hoplite: [74, 7, 1500], peltast: [48, 7, 1700, true],
+  samurai: [72, 10, 1400], yabusame: [90, 11.5, 1700, true], lionguard: [74, 7, 1500], stonethrower: [100, 14, 3000, true],
   elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
-  chukonu: [45, 3.5, 750, true], firelancer: [85, 12, 1600], janissary: [55, 14, 2800, true], bombard: [140, 22, 4200, true],
-  berserker: [75, 9, 1400], huskarl: [80, 8, 1500],
+  chukonu: [66, 3.8, 750, true], firelancer: [126, 13, 1600], janissary: [76, 15.5, 2800, true], bombard: [140, 22, 4200, true],
+  berserker: [66, 8.5, 1400], huskarl: [74, 7.5, 1500],
   boar: [75, 7, 1400], barbarian: [32, 5, 1500],
 };
 for (const [k, [hp, dmg, rate, ranged]] of Object.entries(HP)) Object.assign(UNITS[k], { hp, dmg, rate, ranged: !!ranged });
+
+// Oude rivalen: elk volk is iets sterker tegen één volk en iets zwakker tegen een ander, naar wat er echt gebeurde. Alle troepen
+// van het sterkere volk slaan en verdedigen dan RIVAL sterker, automatisch (resolveBattle, edge) en live (createBattle, edge).
+// Telt in een slag om een stad (het volk van de aanvaller tegen dat van de stad), in een open veldslag en in een
+// vriendschappelijke slag; niet bij kampen, overvallen, de oefenslag en de heuvelstad.
+export const RIVAL = 0.06;
+export const RIVALS = {
+  greek: { foe: 'persia', why: 'Marathon, 490 v.Chr.: de Atheners verslaan het veel grotere leger van de Perzische koning.' },
+  persia: { foe: 'babylon', why: '539 v.Chr.: Cyrus de Grote neemt Babylon in, bijna zonder slag.' },
+  babylon: { foe: 'egypt', why: 'Karkemish, 605 v.Chr.: Nebukadnezar verdrijft het leger van de farao uit Syrië.' },
+  egypt: { foe: 'turks', why: 'Konya, 1832: het Egyptische leger van Ibrahim Pasja verslaat de Ottomanen.' },
+  turks: { foe: 'chinese', why: 'Talas, 751: Turkse ruiters kiezen de kant van de vijand en het leger van de Tang verliest.' },
+  chinese: { foe: 'yamato', why: 'Baekgang, 663: de vloot van de Tang verslaat die van Yamato voor de kust van Korea.' },
+  yamato: { foe: 'vikings', why: 'Ze ontmoetten elkaar nooit, maar in 1019 sloegen samoerai zeerovers af die Kyushu plunderden.' },
+  vikings: { foe: 'greek', why: '860: tweehonderd schepen van de Noormannen plunderen de streek rond het Griekse Constantinopel.' },
+};
+// [voordeel van de aanvaller, voordeel van de verdediger]
+export const rivalEdge = (a, b) => [RIVALS[a] && RIVALS[a].foe === b ? RIVAL : 0, RIVALS[b] && RIVALS[b].foe === a ? RIVAL : 0];
 
 export const UNIQUE_UNITS = CIV_IDS.flatMap((c) => CIVS[c].units);
 export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', 'catapult', ...UNIQUE_UNITS, 'priest', 'noble'];

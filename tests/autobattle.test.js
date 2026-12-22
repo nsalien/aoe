@@ -7,7 +7,7 @@ import { handle } from '../functions/lib/routes.js';
 import { restCtx } from '../functions/lib/game.js';
 import { resolveBattle, fateOf } from '../public/shared/battle.js';
 import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
-import { campBaseDef, campNow } from '../public/shared/rules.js';
+import { campBaseDef, campNow, rivalEdge } from '../public/shared/rules.js';
 import { tileIndex } from '../public/shared/territory.js';
 import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
 
@@ -93,7 +93,7 @@ test('automatisch: wie een live slag verlaat, krijgt de rest uitgerekend mét to
     return { cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
   assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7, bots: 0 })).status, 200);
-  const a = await reg('Anna', 'egypt'); await reg('Bert', 'greece'); const c = await reg('Cees', 'persia');
+  const a = await reg('Anna', 'egypt'); await reg('Bert', 'greek'); const c = await reg('Cees', 'persia');
   const now = Date.now();
   const sql = (q, ...v) => db.raw.prepare(q).run(...v);
   const one = (q, ...v) => db.raw.prepare(q).get(...v);
@@ -106,7 +106,7 @@ test('automatisch: wie een live slag verlaat, krijgt de rest uitgerekend mét to
   sql(`UPDATE towns SET state = json_set(state, '$.units.spear', 25, '$.tech', json('{"drill":1}'),
     '$.buildings[#]', json('{"id":901,"type":"tower","x":0,"y":10,"level":3}'), '$.buildings[#]', json('{"id":902,"type":"tower","x":11,"y":0,"level":3}')) WHERE id = ?`, bert);
   const bs = JSON.parse(one('SELECT state FROM towns WHERE id = ?', bert).state);
-  const ctx = { attSmithy: 0, defSmithy: bLevel(bs, 'smithy'), wall: effectiveWall(bs), towerDef: towerDefense(bs), baseDef: townBaseDef(bs), attTech: { warcry: 1 }, defTech: bs.tech };
+  const ctx = { attSmithy: 0, defSmithy: bLevel(bs, 'smithy'), wall: effectiveWall(bs), towerDef: towerDefense(bs), baseDef: townBaseDef(bs), attTech: { warcry: 1 }, defTech: bs.tech, edge: rivalEdge('egypt', bs.civ) };
   const expect = resolveBattle({ ...ctx, attUnits: { sword: 30 }, groups: [{ key: 'home', units: { spear: 25 } }] });
   const stripped = resolveBattle({ attUnits: { sword: 30 }, groups: [{ key: 'home', units: { spear: 25 } }] });
   assert.equal(stripped.attWins, true, 'zonder torens, dorpelingen en onderzoek zou Anna winnen');
@@ -207,7 +207,7 @@ test('computer: een uitval van de verdediger wordt opgevangen door wie op de bre
 
 test('replay: rammen die moeten sneuvelen, worden vernietigd zonder het laatste vangnet', () => {
   const s = town({ walls: 5, towers: 0, tc: 5 });
-  const att = { hoplite: 24, camel: 24, ram: 3 }; const def = { lionguard: 16, priest: 16 };
+  const att = { hoplite: 24, camel: 24, ram: 3 }; const def = { lionguard: 22, priest: 16 };
   const groups = [{ key: 'home', units: def }];
   const rb = resolveBattle({ attUnits: att, groups, wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s) });
   assert.equal(rb.attWins, false); assert.equal(rb.attLeft.ram, 0);

@@ -150,8 +150,8 @@ export function pickUnits(have, want) {
 }
 
 // groups: [{ key, units }] - de eigen troepen van de verdediger en eventuele ondersteuning
-// attTech / defTech: het onderzoek van aanvaller en verdediger (Academie)
-export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null }) {
+// attTech / defTech: het onderzoek van aanvaller en verdediger (Academie); edge = voordeel van een oude rivaal (rivalEdge)
+export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null, edge = null }) {
   const defAll = {};
   for (const g of groups) for (const k of Object.keys(g.units || {})) defAll[k] = (defAll[k] || 0) + (g.units[k] || 0);
   const ta = techMods(attTech); const td = techMods(defTech);
@@ -160,7 +160,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const att = attackPower(fight, attSmithy, composition(defAll), attTech);
   // priesters: geloof geeft moed (tot +15%) en neemt de angst voor olifanten weg
   const fA = faith(fight); const fD = faith(defAll);
-  const A0 = att.total * (1 + PRIEST.auto * fA);
+  const A0 = att.total * (1 + PRIEST.auto * fA) * (1 + ((edge && edge[0]) || 0));
   const shares = { inf: 1, cav: 0, rng: 0 };
   if (A0 > 0) for (const t of TYPES) shares[t] = att.byType[t] / (att.byType.inf + att.byType.cav + att.byType.rng);
   if (wall > 0 && td.wall) wall += td.wall; // kokende pek
@@ -177,6 +177,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   const attComp = composition(fight);
   let du = 0;
   for (const g of groups) du += unitDefense(g.units, shares, attComp, td);
+  du *= 1 + ((edge && edge[1]) || 0);
   du *= 1 - ELITE.pierceK * att.pierce; // kogels door pantser (janitsaren)
   const D = (du * (1 + COMBAT.smithyBonus * defSmithy) * (1 + PRIEST.auto * fD) + baseDef + tDef + COMBAT.wallFlat * wallEff)
     * (1 + COMBAT.wallBonus * wallEff) * (1 - Math.min(0.3, att.fear * (1 - fD)));
