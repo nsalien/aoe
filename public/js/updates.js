@@ -13,6 +13,37 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 69,
+    at: '2026-12-22T13:45:00+01:00',
+    tag: 'Grafisch',
+    icon: 'map',
+    title: 'Paden naar de rovers, en niemand vliegt nog over de bergen',
+    intro: 'Op de wereldkaart loopt er nu een <b>pad naar elk roverskamp</b>, en legers en karavanen volgen de wegen. In je stad gaat de poort open voor '
+      + 'wie erdoor komt, blijven je mensen scherp en ruisen de bomen zoals het hoort.',
+    body: [
+      {
+        h: 'Wegen op de wereldkaart', icon: 'map',
+        ul: [
+          'Tussen de steden liggen wegen, en vanaf nu ook <b>paden naar elk roverskamp</b> en naar de heuvelstad. Ook als je nog alleen op de kaart staat.',
+          'Legers, karavanen en relikwieën <b>volgen die wegen</b>, rond water en bergen. Vroeger trokken ze in een rechte lijn, dwars door alles heen.',
+          'Ga je een leger tegemoet, dan loop je over dezelfde weg tot jullie elkaar ontmoeten.',
+        ],
+      },
+      {
+        h: 'In je stad', icon: 'home',
+        ul: [
+          'De <b>poort gaat open</b> voor iedereen die erdoor komt, ook voor de wacht. En ze stappen door het midden, niet meer door een toren.',
+          'Je mensen en soldaten <b>blijven scherp</b> als je inzoomt en ze rondlopen. De allereerste keer moet je toestel hun beelden nog maken: dat duurt even.',
+          'Bij de bomen beweegt <b>enkel het blad</b> in de wind. De stam staat stil, en een windvlaag trekt over het bos.',
+        ],
+      },
+      {
+        h: 'Goed om te weten', icon: 'clock',
+        p: 'De reistijden zijn niet veranderd. Een leger is even lang onderweg als vroeger, het neemt op de kaart enkel een mooiere weg.',
+      },
+    ],
+  },
+  {
     id: 68,
     at: '2026-12-22T11:40:00+01:00',
     tag: 'Grafisch',
