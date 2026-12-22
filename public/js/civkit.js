@@ -136,4 +136,6 @@ export const plant = {
   cherry: (s, x, y, r = 0.13) => plants.cherry(s, x, y, r * 5),
   pine: (s, x, y, r = 0.1) => plants.pine(s, x, y, r * 6),
   bush: (s, x, y, r = 0.06, c = '#4b6b30') => plants.bush(s, x, y, r, c),
+  birch: plants.birch,
+  spruce: plants.spruce,
 };

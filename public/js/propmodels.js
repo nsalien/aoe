@@ -390,6 +390,35 @@ const MODELS = {
     s.cyl(0.14, 0, 0.035, 0.36, 0.42, plain('#2c5fae'));
     s.poly([[0, 0, -1, -0.24], [0, -1, 0, 0.042], [0, 1, 0, 0.042], [-1, 0, 0, 0.18], [0.5, 0, 1, 0.42]], [-0.18, -0.042, 0.24, 0.06, 0.042, 0.42], st); // vleugel
   },
+  // Vikingen: gesneden paal met een drakenkop en een schild (v = kijkrichting: 0 = +y, 1 = +x)
+  dragonpost(s, v) {
+    const [dx, dy] = v ? [1, 0] : [0, 1]; const Q = (o, z) => [dx * o, dy * o, z]; const w = { k: 'carve', c: rgb('#6a2a1e'), c2: rgb('#d9a83a') }; const m = plain('#8a3524'); const y = plain('#d9a83a');
+    s.box(-0.055, -0.055, 0, 0.055, 0.055, 0.06, { k: 'stone', c: rgb('#8f8a80'), row: 0.03, bw: 0.05 }); s.box(-0.032, -0.032, 0.06, 0.032, 0.032, 0.6, w);
+    s.rcone(Q(-0.01, 0.58), Q(0.03, 0.68), 0.04, 0.032, m); s.rcone(Q(0.03, 0.68), Q(0.07, 0.715), 0.034, 0.036, m); s.rcone(Q(0.07, 0.72), Q(0.17, 0.71), 0.034, 0.018, m); s.rcone(Q(0.07, 0.69), Q(0.145, 0.655), 0.02, 0.01, y); s.rcone(Q(0.06, 0.735), Q(-0.03, 0.77), 0.02, 0.005, y); s.rcone(Q(0.16, 0.715), Q(0.18, 0.745), 0.014, 0.007, y);
+    s.hcyl(v ? 'x' : 'y', 0, 0.36, 0.075, 0.032, 0.05, { k: 'shield', c: rgb('#b3392b'), c3: rgb('#ece3cf'), c2: rgb('#d9a83a'), rm: true, pie: 4 });
+  },
+  // runensteen met rood geverfde tekens in een kransje keien
+  vrune(s, v) {
+    const m = { k: 'rune', c: rgb('#918d84'), c2: rgb('#b03a26') }; const N = (a, b, z, d) => (v ? [b, a, z, d] : [a, b, z, d]); const h = 0.5; const w = 0.15; const t = 0.04;
+    s.poly([N(1, 0, 0.04, w), N(-1, 0, 0.04, w), N(1, 0, 0.55, w * 0.72 + 0.55 * h * 0.86), N(-1, 0, 0.55, w * 0.72 + 0.55 * h * 0.86), N(0, 1, 0.06, t), N(0, -1, 0.06, t), [0, 0, -1, 0], [0, 0, 1, h]], v ? [-t, -w, 0, t, w, h] : [-w, -t, 0, w, t, h], m);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; s.ell(Math.cos(a) * 0.19, Math.sin(a) * 0.14, 0.012, 0.035, 0.03, 0.028, plain(i % 2 ? '#8f8a80' : '#a39d92')); }
+  },
+  // vuurschaal op drie poten
+  firebowl(s) {
+    const ir = metal('#3b3733'); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; s.cap([Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0], [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0.2], 0.01, ir); } s.cyl(0, 0, 0.085, 0.18, 0.22, ir);
+    s.rcone([0, 0, 0.24], [0.01, 0, 0.42], 0.055, 0.005, plain('#ff7a1a', true)); s.rcone([-0.035, 0.015, 0.24], [-0.04, 0.015, 0.34], 0.03, 0.004, plain('#ff8f22', true)); s.rcone([0.025, 0.03, 0.235], [0.03, 0.03, 0.34], 0.032, 0.004, plain('#ffd65a', true));
+  },
+  // gestapeld brandhout onder een dakje van graszoden
+  woodshed(s) {
+    const w = plain('#6b4a2e'); for (const x of [-0.17, 0.17]) for (const y of [-0.06, 0.06]) s.cyl(x, y, 0.012, 0, 0.24, w);
+    for (let k = 0; k < 4; k++) for (let i = 0; i < 6 - (k % 2); i++) s.hcyl('y', -0.125 + i * 0.05 + (k % 2) * 0.025, 0.026 + k * 0.044, 0.025, -0.075, 0.075, bark(i % 2 ? '#9a6e40' : '#8a6038'));
+    s.gable(-0.2, -0.09, 0.2, 0.09, 0.23, 0.07, 'x', { k: 'turf', c: rgb('#5a7437'), fl: 0.08 }, 0.015);
+  },
+  // droogrek met stokvis
+  fishrack(s, v) {
+    const w = plain('#6b4a2e'); const P = (a, b, z) => (v ? [b, a, z] : [a, b, z]); for (const e of [-0.2, 0.2]) for (const d of [-0.07, 0.07]) s.cap(P(e, d, 0), P(e, 0, 0.36), 0.012, w); s.cap(P(-0.24, 0, 0.36), P(0.24, 0, 0.36), 0.012, plain('#7c5836'));
+    for (let i = 0; i < 6; i++) { const a = -0.165 + i * 0.066; s.rcone(P(a, 0.012, 0.345), P(a, 0.012, 0.2), 0.02, 0.007, plain(i % 2 ? '#cfc4a6' : '#b9ae92')); }
+  },
   // Perzische fontein: ronde kom met een turkooise rand en een straal
   fountainp(s) {
     s.cyl(0, 0, 0.2, 0, 0.07, { k: 'stone', c: rgb('#efe6d4'), row: 0.035, bw: 0.06 });
@@ -651,6 +680,8 @@ export const plants = {
   olive: (s, x, y, k = 1) => olive3(s, x, y, k, seedOf(x, y)),
   cherry: (s, x, y, k = 1) => cherry3(s, x, y, k, SAKURA[0], seedOf(x, y)),
   pine: (s, x, y, k = 1) => bonsaiPine3(s, x, y, k, seedOf(x, y)),
+  birch: (s, x, y, k = 1) => birch3(s, x, y, k, LEAF.birch, seedOf(x, y)),
+  spruce: (s, x, y, k = 1) => conifer3(s, x, y, k, LEAF.spruce, 4, 11, 30),
 };
 
 export const HAS_PROP = new Set(Object.keys(MODELS));

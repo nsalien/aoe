@@ -28,6 +28,7 @@ const CIV_DRESS = {
   greek: { plaza: [['cstatue', -2.8, 0.9, 0], ['cstatue', 0.9, -2.8, 1], ['cstatue', 2.8, -0.9, 1]], house: 'amphorae', store: 'amphorae' },
   babylon: { plaza: [['lamassu', -2.8, 0.9], ['lamassu', -2.8, -0.9], ['lamassu', 0.9, -2.8], ['lamassu', -0.9, -2.8]] },
   persia: { well: 'fountainp', plaza: [['fountainp', 2.75, 0.95]], store: 'tent', house: 'tent' },
+  vikings: { plaza: [['dragonpost', -0.75, 2.85, 0], ['dragonpost', 0.75, 2.85, 0], ['dragonpost', 2.85, -0.75, 1], ['dragonpost', 2.85, 0.75, 1], ['vrune', -2.8, 0.9, 0], ['vrune', 0.9, -2.8, 1], ['firebowl', 2.2, 2.2, 0]], house: 'woodshed', store: 'fishrack' },
 };
 
 const onRoad = (gx, gy) => Math.abs(gx - MID) < 0.62 || Math.abs(gy - MID) < 0.62;
@@ -72,7 +73,7 @@ function propSprite(kind, v, PS) {
 
 // spullen van een volk die (nog) geen getekende versie hebben: zolang hun 3D-model niet klaar is, de getekende van
 // een gewone soort (of niets)
-const FALLBACK = { slantern: 'lamp', fountainp: 'well', amphorae: 'barrels', tent: 'crates' };
+const FALLBACK = { slantern: 'lamp', fountainp: 'well', amphorae: 'barrels', tent: 'crates', woodshed: 'logs', fishrack: 'crates' };
 export function drawProp(ctx, p) {
   const m = ctx.getTransform();
   const s = p.s || 1;
