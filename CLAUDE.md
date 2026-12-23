@@ -905,6 +905,17 @@ Daarom:
   `putImageData` in stroken). Meten: zie `context.md` › Testen (Pixel 7-emulatie, CPU 4x, aanraakgebaren via CDP
   `Input.dispatchTouchEvent`). Let op: in de container (geen GPU) kost het vullen van pixels ±100 ms per beeld; kijk naar de
   JS-tijd (`town.workMs`) en de tijd per grondstuk, niet naar de beeldsnelheid.
+- **Een gsm maakt zo weinig mogelijk 3D-beelden** (gemeten 23/12 na de melding "op mijn Android-gsm loopt alles minder vlot"): elk beeld kost een
+  werker 25-120 ms (gsm ±4x), en door de 8 richtingen, de erven en de scherpe versies was het aantal per stad van 440 naar 3300+ gegroeid: minutenlang
+  drie volle kernen, warm toestel, haperen. Regels in `sprite3d.js` als `LOW`: links = spiegelbeeld van rechts (`LEFT`, 5 richtingen), tussenstap 3 in
+  `HI`, meteen de scherpe versie (`direct`) in plaats van eerst de gewone, hooguit 2 beeldpunten per punt (`setNeedScale` in `drawFrame`), 2 uitzichten per
+  beroep (`skinOf` in `town.js`), extraatjes van een erf (`isCalm`: voorrang tussen 0 en 1) door één werker met rust ertussen. **Nieuwe figuur, houding,
+  richting of kleurvariant? Tel hoeveel beelden dat geeft** (uitzichten x houdingen x 5 richtingen x 8 stappen) en kijk of `S3.stats().pending` na het
+  laden naar 0 gaat en daar blijft, ook ingezoomd en in een slag; `figFull`/`full` mag niet blijven staan (dan verdringen beelden elkaar eindeloos).
+- **Niets tekenen buiten beeld**: `onScr(x, y, b, h)` in `town.js` (en vanzelf in `A.prop3d`). `inView`/`viewRect()` heeft een ruime rand: goed om beelden op
+  tijd te vragen, niet om te tekenen. Beelden van bomen één keer per soort per beeld opzoeken (`treeImgs`); sleutels van beelden bewaren (`Outfit.key`, `at`),
+  nooit per figuur per beeld teksten plakken; `save`/`restore` vermijden in wat honderden keren per beeld gebeurt.
+- **Scherpe grondstukken**: `lakeHD` (`water.js`) rekent pixel per pixel, enkel in het vak rond de natte tegels (`wet`) van dat stuk.
 - **Werk bij het opstarten uitstellen**: miniaturen (`lazyThumb` in `ui.js`: eerst een leeg plaatje, de tekening volgt op de
   achtergrond en vervangt alle `<img>` met dat adres), 2D-bomen pas als terugval (`treeSpr`), scherpe grondstukken pas na
   1,2 s en tijdens slepen hooguit één per 3 beelden (`maxNew`). De wereldkaart wordt 6 s na de start op de achtergrond
