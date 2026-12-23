@@ -387,8 +387,8 @@ Object.assign(UNITS, {
   }),
   bombard: castle('turks', {
     name: 'Grote bombarde', type: 'rng', cost: { wood: 240, stone: 60, gold: 240 }, time: 900, pop: 4, siege: true,
-    atk: 45, def: { inf: 14, cav: 8, rng: 50 }, speed: 3, carry: 0, walls: 3, wallRange: 8.5,
-    desc: 'Reusachtig bronzen kanon: schiet muren van ver kapot (telt als 3 stormrammen, verder dan de torens reiken), maar is loodzwaar en traag.',
+    atk: 120, def: { inf: 14, cav: 8, rng: 50 }, speed: 3, carry: 0, walls: 5, wallRange: 11, menRange: 7, ball: { r: 1.2, k: 0.5 }, load: 6000,
+    desc: 'Reusachtig bronzen kanon, het zwaarste geschut van het spel: telt als 5 stormrammen, schiet verder dan een katapult en haar kogel rolt door hele rijen soldaten. Wel loodzwaar en traag: bescherm haar tegen een uitval.',
   }),
   berserker: castle('vikings', {
     name: 'Berserker', type: 'inf', cost: { food: 70, gold: 50 }, time: 260, pop: 1,
@@ -414,6 +414,8 @@ for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast'
 //   walls    muurschade per seconde = walls x die van een stormram (de katapult heeft zijn eigen CATAPULT.wall)
 //   multi    salvo (Chu Ko Nu): elk schot raakt ook de dichtste andere vijand binnen multiR tegels, met multi x de schade
 //   range    tegels verder (+) of minder ver (-) dan een gewone schutter; wallRange = bereik op muren, poorten en torens (geschut)
+//   menRange  (bombarde) bereik op soldaten; ball { r, k } = de kogel rolt door: wie binnen r tegels van de inslag staat, krijgt k x de schade;
+//             load = zoveel ms laden vóór het eerste schot (anders ligt een muur al open voor de verdediger iets kan doen)
 //   charge   extra bij een stormloop (bovenop de x1,8 van ruiters): de vuurlans
 //   pierce   (Janitsaar) het pantser van wie hij raakt telt voor 1 - pierce; in de automatische slag: de verdediging van de
 //            troepen daalt met pierceK x het aandeel van de aanval met kogels x pierce
@@ -432,7 +434,7 @@ const HP = {
   chariot: [125, 12.4, 1600], camel: [123, 10.4, 1500], hoplite: [66, 6.3, 1500], peltast: [63, 9.1, 1700, true],
   samurai: [62, 8.7, 1400], yabusame: [104, 13, 1700, true], lionguard: [78, 7.4, 1500], stonethrower: [100, 14, 3000, true],
   elephant: [250, 18, 2000], immortal: [68, 7.7, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
-  chukonu: [69, 4, 750, true], firelancer: [119, 12.3, 1600], janissary: [76, 15.4, 2800, true], bombard: [140, 22, 4200, true],
+  chukonu: [69, 4, 750, true], firelancer: [119, 12.3, 1600], janissary: [76, 15.4, 2800, true], bombard: [200, 45, 4200, true],
   berserker: [60, 7.7, 1400], huskarl: [69, 7, 1500],
   boar: [75, 7, 1400], barbarian: [32, 5, 1500],
 };
@@ -587,7 +589,7 @@ export const BONUS = {
 
 // Muren in de automatische slag (resolveBattle in battle.js). wall = het muurniveau dat telt (effectiveWall: lager als de muur
 // beschadigd is, 30% met een gat). Belegeringstuig heft een deel op: wallEff = wall - rammen / ramsPerWallLevel (een katapult
-// of stenenwerper telt als 2 rammen, de bombarde als 3). Voetvolk hakt traag op een poort: footPerRam soldaten = één ram
+// of stenenwerper telt als 2 rammen, de bombarde als 5). Voetvolk hakt traag op een poort: footPerRam soldaten = één ram
 // (ruiters de helft), hooguit footRams (er staat maar zoveel volk tegelijk aan een poort).
 //   wallFlat / wallBonus   de verdediging krijgt + wallFlat x wallEff en daarna x (1 + wallBonus x wallEff)
 //   wallAtk                zonder (genoeg) belegeringstuig verliest de aanval per soort dit deel per overblijvend niveau:

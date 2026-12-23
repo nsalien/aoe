@@ -1039,7 +1039,7 @@ export function createBattle(o) {
         for (let i = lo; i < hi; i++) {
           const hp0 = K(k).hp || 30;
           const id = st.uid++;
-          st.units.push({ id, s: side, k, g, n: figs[i], hp: hp0 * figs[i], hp0, x: st.plaza.x, y: st.plaza.y, cd: 400 + ((id * 137) % 700), hx: st.plaza.x, hy: st.plaza.y, oa: 0, ob: 0, tg: null, tw: -1, at: -1, sq: reg.id, mv: 0 });
+          st.units.push({ id, s: side, k, g, n: figs[i], hp: hp0 * figs[i], hp0, x: st.plaza.x, y: st.plaza.y, cd: (K(k).load || 0) + 400 + ((id * 137) % 700), hx: st.plaza.x, hy: st.plaza.y, oa: 0, ob: 0, tg: null, tw: -1, at: -1, sq: reg.id, mv: 0 });
         }
       }
     }
@@ -1715,7 +1715,7 @@ function reachOf(st, nv, u, e) {
   if (u.k === 'tower') r = towerRange(u.L, TK(st, u.s, 'xbow')); // hogere torens schieten verder
   else if (u.k === 'catapult') return e && (e.wall || e.k === 'tower') ? CATAPULT.range : CATAPULT.men; // muren en torens van ver, soldaten minder ver
   else if (K(u.k).wallRange && e && (e.wall || e.k === 'tower')) return K(u.k).wallRange; // bombarde: muren en torens van ver
-  else if (isArt(u.k)) r = FB.siegeRange; // stenenwerper, bombarde
+  else if (isArt(u.k)) r = K(u.k).menRange || FB.siegeRange; // stenenwerper, bombarde (menRange)
   else if (isRangedK(u.k)) r = FB.ranged + (TK(st, u.s, 'yew') ? 1 : 0) + (K(u.k).range || 0); // op de muur even ver als op de grond
   else r = FB.melee;
   if (e && (e.k === 'tower' || e.wall)) r += 0.55; // groot doelwit
@@ -1964,6 +1964,7 @@ function hit(st, nv, u, e, bt) {
   if (isRangedK(u.k) && u.k !== 'tower' && !isSiege(u.k) && TK(st, u.s, 'volley')) u.cd = Math.round(u.cd * TECH_LIVE.volley); // pijlenregen
   u.at = bt; u.ax = R3(e.wall ? e.i + 0.5 : e.x); u.ay = R3(e.wall ? e.j + 0.5 : e.y);
   if (isArt(u.k) && TK(st, u.s, 'firestones')) burnSplash(st, nv, u, e, bt);
+  if (K(u.k).ball) burnSplash(st, nv, u, e, bt, K(u.k).ball.r, K(u.k).ball.k);
   if (e.wall) { if (e.hp <= 0) breakWall(st, e, bt); return; }
   if (K(u.k).multi && e.k !== 'tower') multiShot(st, nv, u, e, bt);
   const re = regOf(st, e);
@@ -1981,11 +1982,12 @@ function hit(st, nv, u, e, bt) {
 }
 
 // brandende projectielen: de vlammen raken ook vijanden vlak bij de inslag (ook schutters op het geraakte muurstuk)
-function burnSplash(st, nv, u, e, bt) {
-  const x = u.ax; const y = u.ay; const R2 = CATAPULT.splash * CATAPULT.splash;
+// en de zware kogel van een bombarde (ball) rolt door de rijen rond de inslag
+function burnSplash(st, nv, u, e, bt, r = CATAPULT.splash, k = CATAPULT.splashK) {
+  const x = u.ax; const y = u.ay; const R2 = r * r;
   for (const o of st.units) {
     if (o === e || o.s === u.s || o.hp <= 0 || !mobile(o) || SQ(o.x - x) + SQ(o.y - y) > R2) continue;
-    const sd = damage(st, nv, u, o) * CATAPULT.splashK;
+    const sd = damage(st, nv, u, o) * k;
     if (sd <= 0) continue;
     o.hp = R3(Math.max(0, o.hp - (st.fate ? fateCap(st, o, sd) : sd)));
     if (o.hp <= 0) o.died = bt;
