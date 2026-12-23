@@ -141,7 +141,7 @@ ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kast
 Wild: het dier van je volk (75), barbaar (32). **Rivalen** (22/12): elk volk +6% tegen één ander, en één ander +6% tegen dat volk.
 
 **Volkeren**: 8 volkeren met elk een eigen bouwstijl (Egypte, Griekenland, Yamato, Babylon, Perzië, en sinds 13/12 China,
-Turkije en de Vikingen). Kiezen bij de registratie; oude spelers kregen een vast willekeurig volk uit de eerste vijf (`LEGACY_CIVS`).
+Turkije en de Vikingen). Kiezen bij de registratie (met twee vaste clans geloot, elk volk één keer, zie §7 punt 169); oude spelers kregen een vast willekeurig volk uit de eerste vijf (`LEGACY_CIVS`).
 Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebouwen, muren, grond, bomen en akkers (PR #1).
 
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
@@ -303,7 +303,7 @@ daarna 24 uur na de relikwie zoals elke wereld (tot 18/12: 3 per week); een reli
 aan): enkel je eigen clan ziet waar haar relikwieën liggen en reizen; andere clans ontdekken een relikwie door een stad aan te vallen of te
 verkennen, en die kennis blijft (verouderd) staan tot ze diezelfde stad opnieuw aanvallen/verkennen. Herauten zonder naam of bestemming;
 bij een diefstal noemt de heraut enkel de clan van de dief.
-**Seizoen 4** (gevraagd 22/12, zie §7 punt 148): 4 tegen 4 met twee vaste clans op een cirkel, en een
+**Seizoen 4** (gevraagd 22/12, zie §7 punt 148; de spelers noemen het 'het tweede seizoen'): 4 tegen 4 met twee vaste clans op een cirkel, elke speler een geloot eigen volk, en een
 relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste clan met 4 punten wint.
 
 **Punten**: opbouwpunten (gebouwen, onderzoek, dorpelingen, troepen; monument +1500/niveau, kathedraal +600/niveau)
@@ -2225,6 +2225,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     water pixelgelijk, stad op zoom 2,2 even scherp, slag, liggend en pc. Meetaanpak: tel `S3.stats()` (ready, pending), CPU van de draden 'DedicatedWorker' uit
     /proc, en maak de tekenopdrachten van `town.ctx` leeg om enkel de rekentijd te meten (de container heeft geen GPU). Eén keer na deze update maakt een gsm een deel van zijn
     beelden opnieuw (nieuwe maat @3). **Nog niet op een echt Android-toestel nagemeten: vraag de gebruiker hoe het loopt.** Nieuwsartikel nr. 85.
+169. **Elke speler een eigen, geloot volk** (gevraagd 23/12: "Er zijn in totaal 8 volkeren. Wanneer een speler zich voor het eerst registreert voor het tweede
+    seizoen, zal er automatisch een volk aan hem worden toegewezen [...] elke speler zal een uniek volk hebben. [...] cirkelvormige structuur op de map, waarbij elke
+    clan in zijn eigen helft van de kaart ligt [...] telkens 2 spelers die naast 2 andere spelers liggen van een andere clan"). Techniek: zie CLAUDE.md, Seizoen 4.
+    - De cirkel met een helft per clan bestond al (punt 148) en was al zoals gevraagd: 8 plaatsen, clanleden ±11 tegels uit elkaar, over de grens ±17,5. Nu ook met
+      een test (4 naast elkaar, dan 4 van de andere; 2 per clan aan de grens).
+    - Keuze van Claude: de loting hoort bij 'Twee vaste clans', niet bij een nieuwe `SEASON_V`. De wereld van 22/12 liep namelijk al, met 2 spelers (Chinezen en Turken, zelf
+      gekozen): zij houden hun volk, de volgende 6 krijgen elk een van de andere 6. Zonder vaste clans kiest de speler nog altijd zelf.
+    - Rivalen kunnen in dezelfde clan zitten: de loting houdt daar geen rekening mee.
+    - Nieuwsartikel nr. 86. Nagekeken op een lokale D1 (6 spelers tegelijk ingeschreven: 6 verschillende volkeren) en op pc, gsm rechtop en liggend.
 
 ## 8. Bekende beperkingen en ideeën
 
