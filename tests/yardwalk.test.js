@@ -17,9 +17,10 @@ const { build } = await import('../public/js/models3d.js');
 const { planLife, ready } = await import('../public/js/yardlife.js');
 
 const tick = () => new Promise((ok) => { setTimeout(ok, 1); });
-async function work(only = () => true) {
+// (op een gsm rust de werker tussen de beelden van een erf: zonder filter wachten tot de rij echt leeg is)
+async function work(only = null) {
   for (let idle = 0; idle < 3;) {
-    await tick(); const k = jobs.findIndex((j) => only(j.m.id)); if (k < 0) { idle++; continue; } idle = 0;
+    await tick(); const k = jobs.findIndex((j) => !only || only(j.m.id)); if (k < 0) { if (only || !S3.stats().queued) idle++; continue; } idle = 0;
     const [j] = jobs.splice(k, 1); const w = 20 * j.m.scale;
     j.w.onmessage({ target: j.w, data: { id: j.m.id, scale: j.m.scale, w, h: w, ox: -10, oy: -18, lights: [], anchors: {}, bmp: { width: w, height: w, id: j.m.id } } });
   }

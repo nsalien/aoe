@@ -133,15 +133,19 @@ const octDist = (a, b) => { const d = (((a - b) % 8) + 8) % 8; return Math.min(d
 function drawFaced(ctx, x, y, s3, face, f3, flat) {
   const got = S3.figFace;
   const mir = face != null && (f3 ? got !== face && octDist(mirrorOct(got), face) < octDist(got, face) : sideOf(face) < 0);
+  if (f3) { // (spiegelen en terug: twee keer dezelfde schaal, goedkoper dan save en restore)
+    if (mir) { ctx.scale(-1, 1); ctx.drawImage(f3.cv, -x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); ctx.scale(-1, 1); } else ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3);
+    return;
+  }
   if (mir) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-  if (f3) ctx.drawImage(f3.cv, x - f3.ax * s3, y - f3.ay * s3, f3.w * s3, f3.h * s3); else flat();
+  flat();
   if (mir) ctx.restore();
 }
 // schaduw onder een lang lichaam (paard, olifant, wagen): een ellips op de grond in de tegelruimte, die meedraait met
 // de richting (cx = midden langs het lichaam, a = halve lengte, b = halve breedte, in tegels; zon van links)
 function footShadow(ctx, x, y, s, face, cx, a, b, col) {
   ctx.fillStyle = col;
-  ctx.save(); ctx.translate(x + 0.8 * s, y); ctx.transform(32 * s, 16 * s, -32 * s, 16 * s, 0, 0); ctx.rotate(face * OCT);
+  ctx.save(); ctx.translate(x + 0.8 * s, y); ctx.transform(32 * s, 16 * s, -32 * s, 16 * s, 0, 0); if (face) ctx.rotate(face * OCT);
   ctx.beginPath(); ctx.ellipse(cx, 0, a, b, 0, 0, TAU);
   ctx.restore(); ctx.fill();
 }

@@ -200,6 +200,10 @@ const GROUND_PAL = {
   persia: { C0: [204, 176, 126], C1: [224, 200, 152], DRY: [234, 216, 180], OUT: [196, 168, 120], FOR: [128, 140, 80], MOSS: [150, 140, 90], SAND: [196, 178, 128], LUSH: [206, 176, 126], SUN: [240, 224, 182], COOL: [160, 140, 110], tex: 'dirt', tufts: 0.12, tuftC: ['#9a8a4c', '#c8b878', '#b0a060', '#e0d098'], clumps: 0.1, flowers: 0.04, spots: ['rgba(255,245,215,0.14)', 'rgba(140,110,70,0.1)'], ripple: 1 },
 };
 
+// Hoe ziet een dorpeling eruit (4 uitzichten)? Op een lichte gsm heeft elk beroep er 2: samen zie je er nog altijd 4, maar er zijn maar
+// half zoveel beelden nodig (elk uitzicht x beroep = een paar honderd beelden om te maken).
+const SKINS = { wood: [2, 3], stone: [1, 3], gold: [1, 3] };
+const skinOf = (job) => (FX.LOW_POWER ? (SKINS[job] || [0, 1])[Math.floor(Math.random() * 2)] : Math.floor(Math.random() * 4));
 const FLAG_CLOTH = OC.solid(16, 10, 0, 0.5); // het doek van een vlag (A.flag), voor de lichten 's nachts
 const spriteQ = (need) => (need > 4.5 ? 6 : need > 3 ? 4 : 2.5);
 
@@ -1059,7 +1063,7 @@ export class TownView {
       const pool = byJob[job];
       if (pool && pool.length) { next.push(pool.pop()); continue; }
       const id = (this.walkerId = (this.walkerId || 0) + 1);
-      next.push({ id, job, gx: door.gx + (Math.random() - 0.5) * 0.6, gy: door.gy + Math.random() * 0.2, phase: 'out', wait: Math.random() * (first ? 14000 : 4000), t: Math.random() * 1500, skin: Math.floor(Math.random() * 4),
+      next.push({ id, job, gx: door.gx + (Math.random() - 0.5) * 0.6, gy: door.gy + Math.random() * 0.2, phase: 'out', wait: Math.random() * (first ? 14000 : 4000), t: Math.random() * 1500, skin: skinOf(job),
         v: 0.41 + Math.random() * 0.12, m: new Mover(`w${id}`) });
     }
     this.walkers = next;
@@ -1496,13 +1500,14 @@ export class TownView {
     for (let d = 1; !g3 && d <= S3.GATE_STATES; d++) g3 = S3.peekGate(level, seg.ax, st - d, civ) || S3.peekGate(level, seg.ax, st + d, civ);
     if (g3) {
       const w = toWorld(seg.cx, seg.cy);
-      A.drawSprite(ctx, g3, w.x, w.y, 1);
+      const seen = this.onScr(w.x - g3.ax, w.y - g3.ay - 20, g3.w + 16, g3.h + 20);
+      if (seen) A.drawSprite(ctx, g3, w.x, w.y, 1);
       // de andere standen alvast laten maken (dan gaan de deuren vloeiend open)
       const pk = `${level}|${seg.ax}|${S3.lookCiv(civ)}`;
       if (!this.gatePre) this.gatePre = new Set();
       if (!this.gatePre.has(pk)) { this.gatePre.add(pk); for (let k = 0; k <= S3.GATE_STATES; k++) S3.getGate(level, seg.ax, k, 0, civ); }
       const a = g3.anchors && g3.anchors.flag;
-      if (a) A.flag(ctx, w.x + a[0], w.y + a[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7, A.civEmb(this.state.civ));
+      if (a && seen) A.flag(ctx, w.x + a[0], w.y + a[1], 16, this.team || '#c0392b', this.calm ? 0 : performance.now(), 0.7, A.civEmb(this.state.civ));
       return;
     }
     const stone = level >= 3;
@@ -1600,6 +1605,7 @@ export class TownView {
     if (c.x < this.wallView.x0 || c.x > this.wallView.x1 || c.y < this.wallView.y0 || c.y > this.wallView.y1) return; // buiten beeld
     const w3 = S3.getWallTile(seg, level, this.treeNeed, this.state.civ || null);
     if (!w3) { for (const b of seg.boxes) this.drawWallBox(ctx, b, level); return; }
+    if (!this.onScr(c.x - w3.ax, c.y - w3.ay - 16, w3.w + 12, w3.h + 16)) return; // (de beelden zijn wel al gevraagd)
     A.drawSprite(ctx, w3, c.x, c.y, 1);
     const a = w3.anchors && w3.anchors.flag; // een wimpel op de hoektorens (vanaf niveau 4)
     if (a) A.flag(ctx, c.x + a[0], c.y + a[1], 13, this.team || '#c0392b', this.calm ? 0 : performance.now() + seg.idx * 97, 0.6, A.civEmb(this.state.civ));
@@ -2498,6 +2504,13 @@ export class TownView {
     }
   }
 
+  // Raakt dit vak (wereldpixels) het scherm? Wat er helemaal buiten valt, tekenen we niet: de browser gooit het toch weg, maar
+  // elke opdracht kost rekentijd. ruim = zoveel keer het scherm erbij aan elke kant.
+  onScr(x, y, w, h, ruim = 0) {
+    const S = this.scr; const mx = (S.x1 - S.x0) * ruim; const my = (S.y1 - S.y0) * ruim;
+    return x < S.x1 + mx && x + w > S.x0 - mx && y < S.y1 + my && y + h > S.y0 - my;
+  }
+
   viewRect(m = 140) {
     const a = this.cam.screenToWorld(0, 0);
     const b = this.cam.screenToWorld(this.cam.w, this.cam.h);
@@ -2564,7 +2577,10 @@ export class TownView {
     const night = light.dark;
     const calm = this.calm && !this.battleMode;
     // gsm: tijdens een gebaar (en 300 ms erna) geen scherpere 3D-beelden laten renderen (zie S3.setHold)
-    S3.setNeedScale(cam.stillDpr() / cam.dpr); // figuren en gebouwen altijd voor de scherpste (stilstaande) stand
+    // Figuren en gebouwen altijd voor de scherpste (stilstaande) stand. Op een lichte gsm hooguit 2 beeldpunten per punt op het scherm,
+    // ook als het canvas zelf fijner is (tot 3): op zo'n klein scherm zie je dat nauwelijks, en anders moest een gsm die het tekenen
+    // vlot aankon álle beelden nog eens maken in een maat die twee keer zoveel geheugen en rekenwerk kost.
+    S3.setNeedScale((FX.LOW_POWER ? Math.min(2, cam.stillDpr()) : cam.stillDpr()) / cam.dpr);
     if (GH.SMALL) S3.setHold(cam.dragging || !!cam.pinch || performance.now() - cam.movedAt < 300);
     const ta = calm ? 0 : t; // tijd voor sfeerbeweging (water, bomen, vlaggen): stil in een rustige stad
     if (!calm) {
@@ -2577,7 +2593,7 @@ export class TownView {
     this.particles.update(dt);
     this.adaptQuality(dt);
     if (this.moveB && this.moveB.dragging) this.moveEdgePan(dt);
-    if (this.battleMode ? !this.fogAt : now - this.fogAt > 120 || now < this.fogAt) this.updateFog(now);
+    if (this.battleMode ? !this.fogAt : now - this.fogAt > ((this.state.field || []).length ? 120 : 1000) || now < this.fogAt) this.updateFog(now); // (zonder groep in het veld verandert de mist niet)
     cam.apply(ctx);
     const gnd = this.ground;
     const vis = this.viewRect(2);
@@ -2599,6 +2615,8 @@ export class TownView {
     const f0 = this.figView = this.viewRect(24); const shown = (gx, gy) => { const x = (gx - gy) * 32; const y = (gx + gy) * 16; return x > f0.x0 && x < f0.x1 && y > f0.y0 && y < f0.y1 + 40; };
     this.treeMip = cam.zoom * cam.dpr < 0.95;
     this.treeNeed = cam.zoom * cam.dpr;
+    this.scr = { x0: vis.x0, y0: vis.y0, x1: vis.x1, y1: vis.y1 - 60 }; // wat er echt te zien is (onScr); viewRect kijkt onderaan 60 verder
+    this.treeImgs = []; // beelden van de bomen in dit beeld: per soort één keer opzoeken
     if (this.battleMode) this.underlay(ctx, t, now, inView); // slagveld: opstelplaats en looplijnen op de grond
     else if (this.placing || this.moveB) this.drawGrid(ctx); else this.drawBuildArea(ctx);
     if (this.landMode) this.drawLandLots(ctx);
@@ -2618,17 +2636,17 @@ export class TownView {
       const i = Math.floor(gx); const j = Math.floor(gy);
       return i >= T_MIN && j >= T_MIN && i < T_MAX && j < T_MAX && dark[tileIndex(i, j)] === 1;
     };
-    for (const d of this.decor) { const p = toWorld(d.gx, d.gy); if (inView(p) && !inDark(d.gx, d.gy)) items.push({ depth: d.gx + d.gy, kind: 'decor', d }); }
+    for (const d of this.decor) { const p = d.p || (d.p = toWorld(d.gx, d.gy)); if (inView(p) && !inDark(d.gx, d.gy)) items.push({ depth: d.gx + d.gy, kind: 'decor', d }); }
     const chopping = new Set((s.field || []).filter((g) => g.work && g.work.type === 'chop').map((g) => `${g.work.i},${g.work.j}`));
     for (const tr of this.visTrees) {
       if (dark && dark[tileIndex(tr.i, tr.j)] === 1) continue;
-      const p = toWorld(tr.gx, tr.gy);
+      const p = tr.p || (tr.p = toWorld(tr.gx, tr.gy));
       if (!inView(p)) continue;
       if (nodes.some((n) => Math.hypot(n.gx - tr.gx, n.gy - tr.gy) < 1)) continue;
       items.push({ depth: tr.gx + tr.gy, kind: 'tree', tr, shake: chopping.has(`${tr.i},${tr.j}`) });
     }
-    for (const st of this.stumps) items.push({ depth: st.gx + st.gy - 0.3, kind: 'stump', st });
-    for (const n of nodes) items.push({ depth: n.gx + n.gy, kind: 'node', n });
+    for (const st of this.stumps) if (inView(toWorld(st.gx, st.gy))) items.push({ depth: st.gx + st.gy - 0.3, kind: 'stump', st });
+    for (const n of nodes) if (inView(toWorld(n.gx, n.gy))) items.push({ depth: n.gx + n.gy, kind: 'node', n });
     for (const hv of s.harvests || []) {
       const pos = this.harvesterPos(hv, now);
       if (pos && shown(pos.gx, pos.gy)) items.push({ depth: gateDepth(gates, pos.gx, pos.gy), kind: 'harvester', hv, pos });
@@ -2684,6 +2702,7 @@ export class TownView {
     this.drawOrderMark(ctx, t);
     this.drawPressMark(ctx);
     for (const [g, q] of groups) this.drawGroupGround(ctx, g, q, t, now);
+    this.baseT = ctx.getTransform(); // voor drawTree
     for (const it of items) {
       switch (it.kind) {
         case 'decor': this.drawDecor(ctx, it.d, ta); break;
@@ -2835,11 +2854,14 @@ export class TownView {
   // stilstaat, rechts het losse blad); de rechterlaag helt over vanaf de onderkant van de kruin en trilt een beetje. Een vlaag
   // trekt traag over het land, dus niet elke boom beweegt even hard. Uitgezoomd zie je dat niet: dan de gewone boom.
   drawTree(ctx, tr, t, shake) {
-    const p = toWorld(tr.gx, tr.gy); const k = tr.kind ?? tr.v; const need = this.treeNeed;
+    const p = tr.p || (tr.p = toWorld(tr.gx, tr.gy)); const k = tr.kind ?? tr.v; const need = this.treeNeed;
+    let im = this.treeImgs[k];
+    if (!im) { const sway = need > 1.35 ? S3.getProp('sway', k, need) : null; im = this.treeImgs[k] = { sway, d3: sway ? null : S3.getProp('tree', k, need > 1.35 ? 0 : need) }; }
     // 3D-boom (zelfde stijl als de gebouwen); de schaduw zit al in de grondlaag
-    const sw = need > 1.35 ? S3.getProp('sway', k, need) : null;
+    const sw = im.sway;
     if (sw) {
       const w = sw.w / 2; const cw = sw.cv.width / 2; const ch = sw.cv.height; const x = p.x - sw.ax; const y = p.y - sw.ay;
+      if (!this.onScr(x - 4, y, w + 8, sw.h)) return;
       ctx.drawImage(sw.cv, 0, 0, cw, ch, x, y, w, sw.h);
       let lean = 0; let dx = 0; let dy = 0;
       if (!this.calm) {
@@ -2850,15 +2872,17 @@ export class TownView {
       }
       if (shake) lean += Math.sin(t * 0.05) * 1.8; // er hakt iemand in de stam
       const top = sw.ay * 0.72; const c = lean / top; const yb = p.y - sw.ay * 0.28; // onderkant van de kruin: daar geen uitslag
-      ctx.save(); ctx.transform(1, 0, -c, 1, c * yb + dx, dy);
+      // (de stand van de kaart rechtstreeks zetten en terugzetten: er zijn veel bomen, en save/transform/restore kost meer)
+      const B = this.baseT;
+      ctx.setTransform(B.a, B.b, B.c - c * B.a, B.d - c * B.b, B.e + (c * yb + dx) * B.a + dy * B.c, B.f + (c * yb + dx) * B.b + dy * B.d);
       ctx.drawImage(sw.cv, cw, 0, cw, ch, x, y, w, sw.h);
-      ctx.restore();
+      ctx.setTransform(B.a, B.b, B.c, B.d, B.e, B.f);
       return;
     }
-    const d3 = S3.getProp('tree', k, need > 1.35 ? 0 : need);
-    if (d3) { ctx.drawImage(d3.cv, p.x - d3.ax, p.y - d3.ay, d3.w, d3.h); return; }
+    const d3 = im.d3;
+    if (d3) { if (this.onScr(p.x - d3.ax, p.y - d3.ay, d3.w, d3.h)) ctx.drawImage(d3.cv, p.x - d3.ax, p.y - d3.ay, d3.w, d3.h); return; }
     const spr = this.treeSpr(k);
-    ctx.drawImage(this.treeMip ? spr.small : spr.cv, p.x - spr.ax, p.y - spr.ay, spr.w, spr.h);
+    if (this.onScr(p.x - spr.ax, p.y - spr.ay, spr.w, spr.h)) ctx.drawImage(this.treeMip ? spr.small : spr.cv, p.x - spr.ax, p.y - spr.ay, spr.w, spr.h);
   }
 
   drawStump(ctx, st) {
@@ -3647,6 +3671,7 @@ export class TownView {
       const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), 0, b.r);
       const spr = s3 || A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id);
       const k = s3 ? 1 : bScale(b);
+      if (!this.onScr(c.x - spr.w * k - 40, c.y - spr.ay * k - 40, 2 * spr.w * k + 80, spr.h * k + 80)) return;
       const kx = !s3 && (b.r || 0) % 2 ? -k : k; // getekende versie: gespiegeld voor een kwartslag
       // verlichte ruitjes en een kleine gloed per raam (enkel de ramen die je echt ziet); de gloed telt op, dus samen hooguit
       // zoveel als NIGHT_WIN ramen per tegel (anders werd een gevel met veel ramen, zoals het Adelshof, één gele vlek)
@@ -3677,6 +3702,7 @@ export class TownView {
       }
       lamps.forEach((l, i) => {
         const p = toWorld(l.gx, l.gy); const [f0, f1] = this.lampFree.f[i];
+        if (!this.onScr(p.x - 24, p.y - 40, 52, 66)) return;
         FX.drawGlow(ctx, p.x + 7.1, p.y - 21.5, 16, FX.WARM, night * (0.85 + Math.sin(t * 0.004 + l.gx * 7) * 0.08) * f0);
         FX.drawGlow(ctx, p.x + 4, p.y, 22, FX.WARM, night * 0.25 * f1);
       });
@@ -3687,6 +3713,7 @@ export class TownView {
         const along = seg.ax === 'x'; const hu = wallLevel >= 3 ? 0.59 : 0.6; const v = wallLevel >= 3 ? 0.37 : 0.33;
         for (const sg of [-1, 1]) {
           const [px, py] = A.P(seg.cx + (along ? sg * hu : v), seg.cy + (along ? v : sg * hu), 20);
+          if (!this.onScr(px - 18, py - 18, 36, 36)) continue;
           FX.drawGlow(ctx, px, py, 18, FX.FIRE, night * (0.75 + Math.sin(t * 0.017 + px) * 0.15) * (cover ? cover.free(px, py, 14, (seg.x0 + seg.x1) / 2 + (seg.y0 + seg.y1) / 2 + 0.2, 10000 + segs.indexOf(seg)) : 1));
         }
         continue;
@@ -3695,6 +3722,7 @@ export class TownView {
       const w3 = S3.getWallTile(seg, wallLevel, 0, s.civ || null); const an = w3 && w3.anchors;
       if (!an) continue;
       const c = toWorld(seg.i + 0.5, seg.j + 0.5); const d = seg.i + seg.j + 1.02;
+      if (!this.onScr(c.x - 60, c.y - 90, 120, 120)) continue;
       for (const q of [an.torch0, an.torch1]) if (q) FX.drawGlow(ctx, c.x + q[0], c.y + q[1], 13, FX.FIRE, night * (0.55 + Math.sin(t * 0.015 + c.x + q[0]) * 0.12) * (cover ? cover.free(c.x + q[0], c.y + q[1], 15, d, 10000 + segs.indexOf(seg)) : 1));
     }
     // lantaarns en vuurkorven op de vissersboten
@@ -3712,7 +3740,7 @@ export class TownView {
     if (!this.calm || this.battleMode) for (const w of this.walkers) {
       if (!(w.wait <= 0 || w.phase === 'work')) continue;
       const p = toWorld(w.gx, w.gy);
-      if (cover) FX.drawGlow(ctx, p.x + 3, p.y - 8, 8, FX.WARM, night * 0.5 * cover.free(p.x + 3, p.y - 8, 8, w.gx + w.gy));
+      if (cover && this.onScr(p.x - 5, p.y - 16, 16, 16)) FX.drawGlow(ctx, p.x + 3, p.y - 8, 8, FX.WARM, night * 0.5 * cover.free(p.x + 3, p.y - 8, 8, w.gx + w.gy));
     }
   }
 
@@ -3895,6 +3923,10 @@ export class TownView {
     const size = BUILDINGS[b.type].size;
     const c = toWorld(b.x + size / 2, b.y + size / 2);
     const sel = this.selected === b.id;
+    // Meer dan een half scherm buiten beeld: niet tekenen, enkel het gewone beeld alvast laten klaarmaken (een scherp beeld van elk
+    // gebouw in de stad vulde het geheugen). Dichterbij maar niet te zien: het scherpe beeld klaarzetten, verder niets.
+    const near = this.onScr(c.x - 32 * size - 20, c.y - 90 - 50 * size, 64 * size + 40, 110 + 66 * size, 0.5);
+    if (!near) { if (b.level > 0) S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), 0, b.r); return; }
     if (sel) {
       const pulse = 0.5 + Math.sin(t * 0.006) * 0.25;
       A.diamond(ctx, c.x, c.y, size * A.TW + 6, size * A.TH + 3, `rgba(255,215,90,${pulse * 0.5})`, `rgba(255,225,120,${pulse + 0.3})`);
@@ -3910,6 +3942,7 @@ export class TownView {
       }
     } else {
       const s3 = S3.get(b.type, b.level, this.state.civ, b.id, this.bVariant(b), this.treeNeed, b.r);
+      if (s3 && !this.onScr(c.x - s3.ax - 24, c.y - s3.ay - 56, s3.w + 48, s3.h + 66)) return; // (met plaats voor vlag en rook)
       if (s3) A.drawSprite(ctx, s3, c.x, c.y, 1);
       else {
         // zolang het 3D-beeld niet klaar is: de getekende versie (bij een kwartslag gespiegeld, dat lijkt er het meest op)
