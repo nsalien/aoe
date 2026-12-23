@@ -930,6 +930,41 @@ export function fmtDuration(ms) {
   return `${m}:${p2(sec)}`;
 }
 
+// ---------- avondklok ----------
+// Belgische tijd: UTC+1, in de zomer UTC+2 (van de laatste zondag van maart tot de laatste zondag van oktober, 1u UTC)
+export function brusselsOffset(t) {
+  const y = new Date(t).getUTCFullYear();
+  const lastSunday = (m) => { const d = new Date(Date.UTC(y, m + 1, 0)); return Date.UTC(y, m, d.getUTCDate() - d.getUTCDay(), 1); };
+  return t >= lastSunday(2) && t < lastSunday(9) ? 2 * 3600000 : 3600000;
+}
+
+// Avondklok (gevraagd 23/12/2026: 'om iedereen zijn rust te gunnen 's nachts'): op de avonden in `days` (0 = zondag) kan niemand
+// nog een aanval sturen vanaf `from` tot de volgende ochtend `to` (Belgische tijd, uren in ms). Vrijdag- en zaterdagavond niet, dus ook
+// zaterdag- en zondagochtend niet. Geldt voor elke mars van de soort 'attack' (stad, heuvelstad, roverskamp), ook van de bots.
+// Wat al onderweg is, komt gewoon aan; verkennen, versterken, karavanen, tegemoet gaan en terugroepen kunnen altijd.
+export const CURFEW = { from: 21.5 * 3600000, to: 6 * 3600000, days: [0, 1, 2, 3, 4] };
+const DAY_MS = 86400000;
+const fromBrussels = (local) => local - brusselsOffset(local - 3600000);
+// het einde van de avondklok die op tijdstip t loopt, of 0 als er dan geen is
+export function curfewEnd(t) {
+  const local = t + brusselsOffset(t);
+  const day = Math.floor(local / DAY_MS) * DAY_MS; // middernacht
+  const wd = new Date(day).getUTCDay();
+  if (local - day >= CURFEW.from && CURFEW.days.includes(wd)) return fromBrussels(day + DAY_MS + CURFEW.to);
+  if (local - day < CURFEW.to && CURFEW.days.includes((wd + 6) % 7)) return fromBrussels(day + CURFEW.to);
+  return 0;
+}
+// het begin van de eerstvolgende avondklok na t
+export function nextCurfew(t) {
+  const today = Math.floor((t + brusselsOffset(t)) / DAY_MS) * DAY_MS;
+  for (let day = today; ; day += DAY_MS) {
+    const at = fromBrussels(day + CURFEW.from);
+    if (at > t && CURFEW.days.includes(new Date(day).getUTCDay())) return at;
+  }
+}
+// '21.30 u'
+export const hourText = (ms) => `${Math.floor(ms / 3600000)}.${String(Math.round((ms % 3600000) / 60000)).padStart(2, '0')} u`;
+
 // ---------- Koning van de Heuvel ----------
 // Op een willekeurige plek verschijnt een volledig uitgebouwde stad (de heuvelstad), bezet door de Wachters (een bot).
 // Wie het laatste leger daar verslaat, neemt ze over; zijn clan verdient tijd. Een clan die er in totaal 24 echte uren zat

@@ -9,7 +9,7 @@ import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, askHtml, raidReplay } from './battleview.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, CURFEW, curfewEnd, hourText } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -778,6 +778,15 @@ function tick() {
     app.inPeace = false;
     toast('Je vrede is voorbij! Je kan nu vijandelijke steden aanvallen, en zij jou.', 'err', 'swords');
     renderAll();
+  }
+  // de avondklok begint of eindigt terwijl je speelt: melden en de knoppen bijwerken
+  const curfew = curfewEnd(now) > 0;
+  if (app.curfew !== curfew) {
+    if (app.curfew != null) {
+      toast(curfew ? `De avondklok begint: tot ${hourText(CURFEW.to)} kan niemand een aanval sturen.` : 'De avondklok is voorbij: je kan weer aanvallen.', '', 'moon');
+      renderPanel();
+    }
+    app.curfew = curfew;
   }
   if (w.phase === 'lobby' && now >= w.startAt) {
     w.phase = 'x';

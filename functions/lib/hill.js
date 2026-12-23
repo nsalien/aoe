@@ -366,13 +366,6 @@ export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
 
 const HOUR = 3600000;
 
-// Belgische tijd: UTC+1, in de zomer UTC+2 (van de laatste zondag van maart tot de laatste zondag van oktober, 1u UTC)
-export function brusselsOffset(t) {
-  const y = new Date(t).getUTCFullYear();
-  const lastSunday = (m) => { const d = new Date(Date.UTC(y, m + 1, 0)); return Date.UTC(y, m, d.getUTCDate() - d.getUTCDay(), 1); };
-  return t >= lastSunday(2) && t < lastSunday(9) ? 2 * HOUR : HOUR;
-}
-
 // world.hill_next = HILL_WAIT: er was al een heuvelstad en de volgende wacht op haar relikwie (de heuvelstad staat er nog,
 // of de relikwie is nog niet in een monument aangekomen). 0 = de eerste heuvelstad (nog) niet gepland, > 0 = het moment.
 export const HILL_WAIT = -1;

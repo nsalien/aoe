@@ -32,7 +32,7 @@ import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../
 import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
-  seasonRules, SEASON_V, LOYALTY,
+  seasonRules, SEASON_V, LOYALTY, CURFEW, curfewEnd, hourText,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -689,6 +689,9 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const kind = String(body.kind);
   if (!['attack', 'scout', 'support', 'trade'].includes(kind)) throw new GameError('Ongeldige opdracht.');
+  if (kind === 'attack' && curfewEnd(now)) {
+    throw new GameError(`Het is avondklok: tussen ${hourText(CURFEW.from)} en ${hourText(CURFEW.to)} kan niemand een aanval sturen. Vanaf ${hourText(CURFEW.to)} kan het weer.`);
+  }
   const home = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(player.id).first();
   const homeTech = JSON.parse(home.state).tech || null;
 

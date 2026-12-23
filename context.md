@@ -191,7 +191,8 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   meer schade/levens per niveau; gesloopt = een niveau minder.
 
 **Wereldkaart en aanvallen**
-- Roverskampen (niveau 1–5; altijd aan te vallen, ook tijdens je vrede) en steden. Legers marcheren in echte tijd
+- **Avondklok** (sinds 23/12, §7 punt 162): zondag- t/m donderdagavond van 21.30 u tot 6 u kan niemand een aanval sturen (Belgische tijd).
+- Roverskampen (niveau 1–5; aan te vallen, ook tijdens je vrede) en steden. Legers marcheren in echte tijd
   (`marches`), komen aan, vechten, keren terug met buit. Verkenners verkennen.
 - **Roverskampen groeien en verhuizen** (sinds 9/12, zie §7 punt 108; `CAMP`, `campNow`, `campLoot` in `rules.js`):
   troepen +20%/speldag tot ×2,5, buit +50%/speldag tot ×5 (8 dagen), gerekend vanaf `state.born`. Wie wint, neemt de
@@ -325,7 +326,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 
 ## 5. Testen
 
-- `npm test` (Node test runner, `tests/game.test.js`, ±60 tests): simulatie, gevechten, gebied, muren/poorten,
+- `npm test` (Node test runner, op een vaste klok: `tests/clock.js`, zie Avondklok in CLAUDE.md): simulatie, gevechten, gebied, muren/poorten,
   afbreken, belegeringen (determinisme na JSON heen en terug, opstelling, AI, bres), meldingen (met `node:sqlite`).
 - Belegering zonder browser: maak een stad met `newTownState` + muren/poorten en speel `createBattle` + `stepTo` af
   (beide kanten AI) om duur en verloop te controleren. Handig: snapshots (`units`, `regs`, `walls`) bewaren en ze in Chromium
@@ -2147,6 +2148,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Olifant: 30 olifanten wonnen van een lege stad met muur 3 en torens omdat ook die 'bang' waren; nu niet meer. Verdedigende olifanten maken de aanvallers bang volgens
       hun aandeel in de hele verdediging. Balans: olifant 1,18 (grens 1,30), Perzië +1%, alle volkeren binnen de grenzen; `fear` bleef 0,3.
     - Nieuwsartikel nr. 78, tests in `tests/autobattle.test.js`.
+162. **Avondklok** (gevraagd 23/12: "spelers kunnen geen aanvallen lanceren vanaf 21u30 op zondag t/m donderdag, tot 6u de ochtend erna; niet op vrijdag- en
+    zaterdagavond, dus ook niet op zaterdag- en zondagochtend; om iedereen zijn rust te gunnen"). Regels en plaatsen in de code: CLAUDE.md › Avondklok.
+    - Zelf gekozen (gemeld aan de gebruiker): letterlijk elke aanval, dus ook op roverskampen en de heuvelstad, en ook voor bots; verkennen mag wel; een leger dat
+      om 21.29 u vertrekt, komt 's nachts gewoon aan (de regel gaat over vertrekken, niet over aankomen).
+    - `npm test` draait sindsdien op een vaste klok (`tests/clock.js`): anders zou elke deploy na 21.30 u falen.
+    - Nieuwsartikel nr. 79, tests in `tests/curfew.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

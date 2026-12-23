@@ -131,6 +131,12 @@ Daarom:
   `attTech`/`defTech`), in de live slag via `st.tk` en `TK()` (`fieldbattle.js`; schildmuur, vuurpijlen, taxusboog, pijlenregen,
   hoefijzers `reg.sp`, lansen, flankrit, krijgsdrill `moLoss`, strijdkreet, kokende pek `pourPitch` → `g.pt`, torenkruisbogen,
   ijzerbeslag). Hoefijzers versnellen ook marsen (`slowestSpeed(units, tech)`).
+- **Avondklok** (`CURFEW`, `curfewEnd(t)`, `nextCurfew(t)` in `rules.js`, Belgische tijd via `brusselsOffset`): op zondag- t/m donderdagavond kan
+  niemand een aanval sturen van 21.30 u tot 6 u de ochtend erna. `/march` weigert `kind: 'attack'` (stad, heuvelstad, roverskamp), bots slaan stap 4
+  van `military` over (`attAt` = 0, dus na 6 u kiest elke bot een nieuw willekeurig moment; de eigen heuvelstad versterken mag). Wat al onderweg is, komt aan; de
+  rest (verkennen, versterken, karavaan, tegemoet, terugroepen) kan altijd. Browser: `curfewHtml` + knoppen uit (`ui.js`), melding bij begin en einde (`tick` in `main.js`).
+  **Tests draaien daarom op een vaste klok** (`tests/clock.js`, geladen door `npm test`: vrijdag 9 u). Eén testbestand:
+  `node --import ./tests/clock.js --test tests/x.test.js`, anders falen aanvallen in de tests 's avonds. SQL met de klok van SQLite: vergelijk met `realNow`.
 - **Groottes van gebouwen** (`size` in `BUILDINGS`): kazerne, schietbaan, stal, markt, belegwerkplaats, Academie, gildehuis,
   bouwloods en stadscentrum 2x2, monument 4x4. Ze groeiden in nov. 2026 (`SIZE_V`, `GREW` in `rules.js`): `growBuildings`
   (in `ensureTerritory`) geeft een oud gebouw dat niet meer past `b.rp` (opnieuw plaatsen) en de stad `s.szm`. Zo'n gebouw werkt

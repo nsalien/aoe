@@ -22,7 +22,7 @@ import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/bat
 import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
 import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow, relicIntel } from './hill.js';
-import { HILL, HILL_TECH, seasonRules, LOYALTY } from '../../public/shared/rules.js';
+import { HILL, HILL_TECH, seasonRules, LOYALTY, curfewEnd } from '../../public/shared/rules.js';
 import { botEconomy, botLevel, armyValue, botStyle, savingFor, BOT_TIERS, tierOf, botTarget, catchUpBoost, catchUp } from './botbrain.js';
 
 export const BOT_MAX = 12;
@@ -394,6 +394,8 @@ async function military(db, world, bot, town, now, ctx) {
   const value = armyValue(send);
   // Koning van de Heuvel (versterken, innemen, aanvallen)
   if (await botHill(db, world, bot, town, now, { ...ctx, out, send, value, H, tier })) return out;
+  // avondklok: ook bots vallen dan niemand aan (geen stad, geen kamp); 's ochtends kiezen ze elk een nieuw moment
+  if (curfewEnd(now)) { mem.attAt = 0; return out; }
   if (value < 60 + 60 * age(s)) { mem.attAt = 0; return out; }
   const smithy = bLevel(s, 'smithy');
   const nextAttAt = () => now + L.attackHours * tier.attack * H * (0.75 + ((now / 1000) % 50) / 100);
@@ -559,6 +561,7 @@ async function botHill(db, world, bot, town, now, c) {
   if (isVassal(s, now)) return false;
   const home = { x: town.x, y: town.y };
   const mine = !h.bot && h.holder_team === bot.team_id;
+  if (!mine && curfewEnd(now)) return false; // avondklok: enkel versterken
   const busy = await db.prepare("SELECT 1 AS x FROM marches WHERE player_id = ? AND target_kind = 'hill' AND status IN ('out', 'battle') LIMIT 1").bind(bot.id).first();
   if (busy) return false;
   const there = await db.prepare('SELECT units FROM hill_troops WHERE hill_id = ? AND player_id = ?').bind(h.id, bot.id).first();
