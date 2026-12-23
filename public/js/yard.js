@@ -16,12 +16,27 @@ const CHAT = [[0, 0], [0.07, 1], [0.14, 2], [0.36, 3], [0.44, 4], [0.64, 5], [0.
 const pace = (T, u) => { let i = 1; while (i < T.length - 1 && T[i][0] < u) i++; const [a, f] = T[i - 1]; const [b, g] = T[i]; return (f + ((g - f) * (u - a)) / (b - a)) / 8; };
 
 // draait iemand om, dan achtste per achtste (en niet in één beeld)
-function turnTo(S, want, now) {
+// (wie stapt, slaat tussenstanden over waarvan zijn stappen er niet zijn: dirs = de richtingen van zijn wandelingen)
+function turnTo(S, want, now, dirs = null) {
   if (S.d === undefined) { S.d = want; S.at = now; return want; }
   if (now < S.at) S.at = 0;
-  if (S.d !== want && now - S.at > 65) { const e = (((want - S.d) % 8) + 8) % 8; S.d = (S.d + (e <= 4 ? 1 : 7)) % 8; S.at = now; }
+  if (S.d !== want && now - S.at > 65) { const e = (((want - S.d) % 8) + 8) % 8; S.d = (S.d + (e <= 4 ? 1 : 7)) % 8; S.at = now; if (dirs && !dirs.includes(S.d)) S.d = want; }
   return S.d;
 }
+
+// Mag figuur a vertrekken? Pas als al zijn stappen klaar zijn, en dan op een moment dat zijn draaiboek hem thuis laat staan (zo
+// verspringt er niets). Tot dan doet hij wat hij thuis doet (praten, schieten, kijken) en verzet hij geen voet. Geeft zijn eigen klok terug.
+const optsOf = (a, L) => (a.k === 's' ? { body: '#f2eee6' } : L); // (zelfde opties als FIG.sheep)
+function clockOf(a, S, now, t) {
+  if (!(t - S.chk < 300)) {
+    const all = (list) => list.map(([w, m, dirs]) => S3.prepare(a.k, optsOf(a, a.L[w]), m, dirs)).every(Boolean);
+    S.chk = t; if (!S.acts) S.acts = all(a.acts); if (!S.ready) S.ready = all(a.steps); if (S.acts && S.ready) S.chk = Infinity;
+  }
+  if (S.go || !a.steps.length) return now;
+  if (S.ready) { const o = actorAt(a, now, probe); if (Math.hypot(o.x - a.home[0], o.y - a.home[1]) < 0.03 && (o.m !== 'walk' || !a.still)) { S.go = true; return now; } }
+  return a.still ? now % a.still : null; // null: zijn lus begint met stappen, dus gewoon stilstaan
+}
+const probe = {};
 
 const pool = []; // toestand van de figuren in dit beeld (hergebruikt)
 
@@ -29,29 +44,31 @@ const pool = []; // toestand van de figuren in dit beeld (hergebruikt)
 // gebouw (dan doen twee gelijke gebouwen niet hetzelfde), turns = geheugen van dit gebouw (voor het omdraaien), calm = stilstaan
 export function drawYard(ctx, cx, cy, spr, t, { off = 0, turns = [], calm = false, zoom = 1 } = {}) {
   const life = spr.life; const list = life.a; const n = list.length; const now = calm ? 0 : t + off;
+  if (turns.life !== life) { if (turns.life && turns.life.sig !== life.sig) turns.length = 0; turns.life = life; } // verbouwd: andere figuren
   while (pool.length < n) pool.push({});
   for (let i = 0; i < n; i++) {
-    const a = list[i]; const o = actorAt(a, now, pool[i]); o.a = a; o.s = o.x + o.y;
-    if (calm) { o.m = 'idle'; o.f = 0; }
+    const a = list[i]; const S = turns[a.i] || (turns[a.i] = {}); const at = calm ? 0 : clockOf(a, S, now, t);
+    const o = actorAt(a, at || 0, pool[i]); o.a = a; o.s = o.x + o.y; o.at = at || 0;
+    if (calm || at === null) { o.m = 'idle'; o.f = 0; }
   }
   if (!calm) for (let i = 0; i < n; i++) { // wie naar een ander kijkt (de staljongen naar het paard aan de lijn)
     const o = pool[i]; if (o.look === undefined) continue;
     for (let k = 0; k < n; k++) if (pool[k].a.i === o.look) o.d = FIG.octant(pool[k].x - o.x, pool[k].y - o.y, turns[o.a.i] ? turns[o.a.i].d : null);
   }
-  for (let i = 0; i < n; i++) if (list[i].tg && list[i].tv && !calm) drawStuck(ctx, cx, cy, list[i], now);
+  for (let i = 0; i < n; i++) if (list[i].tg && list[i].tv && !calm) drawStuck(ctx, cx, cy, list[i], pool[i].at);
   S3.setLazy(true);
   const idx = pool.slice(0, n).sort((p, q) => p.s - q.s);
   for (const o of idx) {
     const a = o.a; const cut = o.q >= 0 ? life.f[o.q] : 0;
     if (cut === -1) continue; // helemaal achter het gebouw
     const x = cx + sx(o.x, o.y); const y = cy + sy(o.x, o.y, a.z);
-    const T = turns[a.i] || (turns[a.i] = {}); drawActor(ctx, a, o, x, y, calm ? o.d : turnTo(T, o.d, t), t);
+    drawActor(ctx, a, o, x, y, calm ? o.d : turnTo(turns[a.i], o.d, t, o.m === 'walk' ? a.steps.find((q) => q[0] === o.w)[2] : null), t);
     if (a.beam) beam(ctx, cx, cy, a, o);
     if (cut && spr.front) ctx.drawImage(spr.front, cut[4], cut[5], cut[6], cut[7], cx + cut[0], cy + cut[1], cut[2], cut[3]);
-    if (a.hp && !calm) straw(ctx, cx, cy, a, lastHit(a, now));
+    if (a.hp && !calm) straw(ctx, cx, cy, a, lastHit(a, o.at));
   }
   S3.setLazy(false);
-  if (!calm) for (let i = 0; i < n; i++) if (list[i].tg && list[i].tv) drawFlying(ctx, cx, cy, list[i], now, zoom);
+  if (!calm) for (let i = 0; i < n; i++) if (list[i].tg && list[i].tv) drawFlying(ctx, cx, cy, list[i], pool[i].at, zoom);
 }
 
 function drawActor(ctx, a, o, x, y, d, t) {
