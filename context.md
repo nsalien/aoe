@@ -2182,7 +2182,9 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     in de 3D-tekening van het gebouw; nu geeft `build()` hun plaats apart door (`scene.actors`), maakt de werker per figuur een draaiboek (`yardlife.js`) en tekent het
     spel ze levend (`yard.js`), met wat ervoor staat (omheining, zuilen, dak) er netjes weer over, in alle vier de richtingen. Zie 'Leven op het erf' in CLAUDE.md. Nieuwe bewegingen: mens `talk`,
     paard `graze`. Kathedraal en belegwerkplaats van volkeren zonder figuren kregen er ook (`GUESTS`). Eerste keer: ±800 extra kleine beelden op een gsm (±1850 op een pc)
-    met lage voorrang, daarna uit de cache. Overzicht bekijken: een losse pagina met `S3.get` + `drawYard` voor alle volkeren naast elkaar werkt vlot (geen stad nodig).
+    daarna uit de cache. Kort na de eerste versie gemeld: "Ze schuiven over het oppervlakte, ze stappen niet met de benen": op een gsm stonden de stapbeelden achteraan in de rij
+    en vielen er telkens uit, dus toonde het spel een stilstaand beeld dat verschoof (gemeten: 95-100%). Opgelost met `S3.prepare` en `clockOf` (wie geen stappen heeft, vertrekt niet).
+    Overzicht bekijken: een losse pagina met `S3.get` + `drawYard` voor alle volkeren naast elkaar werkt vlot (geen stad nodig).
 
 ## 8. Bekende beperkingen en ideeën
 

@@ -816,8 +816,11 @@ Daarom:
   waar iedereen is: enkel uit de klok, geen Math.random. **Wat ervoor staat**: `render()` (`opts.life` → `cutFronts`) knipt per plek uit het beeld wat dichter bij de
   kijker ligt; `drawYard` tekent de figuur en dan dat stukje gebouw er weer over (`spr.life.f[q]`, `spr.front`). In Cache Storage staan gebouw en `front` in één PNG.
   Nieuwe figuur op een erf? Gewoon `K.fig(...)` in het model (z > 0: via `K.lift`), en pas `hasLife` aan als dat gebouw er vroeger geen had (test). Veranderen de
-  draaiboeken? Verhoog `LIFE_REV` in `sprite3d.js`. `S3.setLazy` = lage voorrang voor deze figuren (eerst hun rustige houding), op een gsm links = spiegelbeeld.
-  Rustige stad: iedereen staat stil; in een slag (`battleMode`) is er niemand. Tests: `tests/yardlife.test.js`.
+  draaiboeken? Verhoog `LIFE_REV` in `sprite3d.js`. `S3.setLazy` = deze figuren tellen niet mee voor `busy`; op een gsm links = spiegelbeeld.
+  **Nooit schuiven**: `S3.prepare` vraagt per beweging alle 8 gewone beelden (blijven in de rij); wie zijn stappen nog niet heeft, blijft thuis (`clockOf` in `yard.js`) en vertrekt
+  pas als zijn draaiboek hem daar laat staan. In `getFig` mag wie zich verplaatst hooguit één stap verschillen (anders de wazige juiste stap). Meet dit op een nagebootste gsm
+  (welk beeld wordt gevraagd, welk getoond), niet enkel op een pc waar alles klaarstaat.
+  Rustige stad: iedereen staat stil; in een slag (`battleMode`) is er niemand. Tests: `tests/yardlife.test.js`, `tests/yardwalk.test.js`.
 - **Poorten en figuren** (`motion.js`): in het looprooster is een poorttegel `GATE`: enkel het midden (`GATE_U`) is open, de torens zijn vast. `gateUser`
   in `town.js` kijkt of er iemand door de poort komt (`willPass` op zijn weg, `inGate`): groepen, dorpelingen, wacht en soldaten thuis, oogsters,
   barbaren. Nieuwe soort wandelaar? Zet hem daar ook bij. `gateDepth` = tekenvolgorde (achter het poortgebouw tot je voor de torens staat).

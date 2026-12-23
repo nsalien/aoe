@@ -484,7 +484,14 @@ export function ready(plan) {
     a.T = 0;
     for (const g of a.g) { g.t0 = a.T; a.T += g.t; if (g.m === 'walk') { const p = g.p; g.L = [0]; for (let i = 2; i < p.length; i += 2) g.L.push(g.L[g.L.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); } }
   }
-  plan.by = new Map(plan.a.map((a) => [a.i, a])); plan.ok = true;
+  for (const a of plan.a) {
+    // home = waar zijn lus begint; still = zo lang blijft hij daar voor hij de eerste keer vertrekt; steps = [uitrusting, 'walk', richtingen] van
+    // al zijn wandelingen (yard.js: hij vertrekt pas als die beelden er zijn), acts = zelfde voor wat hij ter plaatse doet
+    const k = a.g.findIndex((g) => g.m === 'walk'); const g0 = a.g[0]; a.home = g0.m === 'walk' ? [g0.p[0], g0.p[1], octOf(g0.p[2] - g0.p[0], g0.p[3] - g0.p[1])] : [g0.x, g0.y, g0.d]; a.still = k < 0 ? a.T : a.g[k].t0; a.steps = []; a.acts = [];
+    const add = (list, w, m, d) => { let e = list.find((q) => q[0] === w && q[1] === m); if (!e) list.push(e = [w, m, []]); if (!e[2].includes(d)) e[2].push(d); };
+    for (const g of a.g) if (g.m === 'walk') for (let i = 2; i < g.p.length; i += 2) add(a.steps, g.w || 0, 'walk', octOf(g.p[i] - g.p[i - 2], g.p[i + 1] - g.p[i - 1])); else if (g.m !== 'idle') add(a.acts, g.w || 0, g.m, g.d);
+  }
+  plan.by = new Map(plan.a.map((a) => [a.i, a])); plan.sig = plan.a.map((a) => `${a.k}${a.i}${a.T}${JSON.stringify(a.L)}`).join('|'); plan.ok = true;
   return plan;
 }
 

@@ -290,7 +290,7 @@ function nextJob(n, held) {
   const first = n === 0; const last = n > 0 && n === workers.length - 1;
   let got = null; let gp = 9;
   for (const q of queue.values()) {
-    if (q.pri && now - q.t > 2500) { queue.delete(q.key); delPending(q.key); continue; }
+    if (q.pri && !q.stay && now - q.t > (q.lazy ? 12000 : 2500)) { queue.delete(q.key); delPending(q.key); continue; }
     const fig = isFig(q.key);
     if (held && q.pri && !(first && fig)) continue; // tijdens een gebaar op een gsm: enkel één werker, voor de figuren
     if (first && workers.length > 1 && !fig && q.pri) continue;
@@ -315,15 +315,16 @@ function pump() {
   });
 }
 
-function request(key, job, scale = SCALE, pri = 0) {
-  if (pending.has(key)) { const q = queue.get(key); if (q) { q.t = performance.now(); if (pri < q.pri) q.pri = pri; } return; }
+// stay = blijft in de rij tot het klaar is, ook als niemand het intussen nog vraagt (stappen op een erf, zie prepareWalk)
+function request(key, job, scale = SCALE, pri = 0, stay = false) {
+  if (pending.has(key)) { const q = queue.get(key); if (q) { q.t = performance.now(); if (pri < q.pri) q.pri = pri; if (stay) q.stay = true; } return; }
   ensureWorker();
   if (!worker) return;
   addPending(key);
-  const t = performance.now();
+  const t = performance.now(); const wasLazy = lazy;
   fromStore(key).then((hit) => {
     if (hit) { delPending(key); return; }
-    queue.set(key, { key, job, scale, pri, t });
+    queue.set(key, { key, job, scale, pri, t, stay, lazy: wasLazy });
     // alles wat in dit beeld gevraagd wordt eerst verzamelen: dan pas telt de voorrang echt
     if (!pumpT) pumpT = setTimeout(() => { pumpT = 0; pump(); }, 0);
   });
@@ -368,6 +369,24 @@ export let figFace = 0;
 const LEFT = [0, 1, 0, 7, 6, 5, 6, 7];
 let lazy = false;
 export function setLazy(on) { lazy = !!on; }
+// Een hele beweging (8 beelden) van een figuur op een erf in de richtingen dirs: klaar (true) of aanvragen? Wie zijn stappen nog niet
+// heeft, mag niet van zijn plaats (yard.js): anders schuift een stilstaand mannetje over de grond. De gewone versie, want die blijft
+// altijd in het geheugen; ze gaat voor op alle scherpe beelden en valt niet uit de rij. Eerst wat ze ter plaatse doen (weinig beelden,
+// en je ziet meteen leven), dan het stappen.
+export function prepare(kind, o, mode, dirs) {
+  if (!enabled()) return true;
+  const L = {}; let rest = ''; let ok = true;
+  for (const k of FIG_KEYS) { const v = o[k]; if (v !== undefined && v !== null && v !== false && v !== '') { L[k] = v; rest += `|${k}=${v}`; } }
+  for (const d0 of dirs) {
+    const d = LOW ? LEFT[d0] : d0;
+    for (let f = 0; f < 8; f++) {
+      const key = `f|${kind}|${mode}${f}${rest}${d ? `|d=${d}` : ''}`; if (cache.has(key)) continue;
+      ok = false; if (!pending.has(key)) soft.add(key);
+      request(key, { fig: { kind, L, mode, f, d } }, SCALE, mode === 'walk' ? 0.6 : 0.5, true);
+    }
+  }
+  return ok;
+}
 export function getFig(kind, o, mode, f, need = 0, d = 0) {
   if (!enabled() || o.thumb) return null;
   let rest = '';
@@ -389,7 +408,7 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
     if (!lazy) { request(k, j); return; }
     const later = (key2, j2, pri) => { if (!pending.has(key2)) soft.add(key2); request(key2, j2, SCALE, pri); };
     const ik = `${head}idle0${sfx(d)}`; if (!cache.has(ik)) later(ik, { fig: { kind, L, mode: 'idle', f: 0, d } }, 0.4);
-    if (k !== ik && (!tier || mode === 'walk')) later(k, j, 2.5);
+    if (k !== ik) later(k, j, 0.7);
   };
   const got = best(key, tier, now);
   if ((!lazy || mode === 'idle') && !usedNow.has(key) && (!tier || cache.has(key))) { usedNow.add(key); usedDirty = true; }
@@ -400,8 +419,8 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   } else if (sc < tier - 0.5 && cache.get(`${key}@${tier}`) !== false && !(HI_FIG.full > now)) {
     // scherpe versie: dit beeld eerst, en meteen ook de rest van de beweging in deze richting
     const hk = `${key}@${tier}`;
-    if (!pending.has(hk) && cycle) for (let n = 1; n < 8; n++) { const k = `${head}${mode}${(f0 + n) & 7}${sfx(d)}`; if (!has3(k, tier)) request(`${k}@${tier}`, job((f0 + n) & 7), tier, lazy ? 2.2 : 1); }
-    request(hk, job(f0), tier, lazy ? (mode === 'idle' ? 1.1 : 2.2) : 1);
+    if (!pending.has(hk) && cycle) for (let n = 1; n < 8; n++) { const k = `${head}${mode}${(f0 + n) & 7}${sfx(d)}`; if (!has3(k, tier)) request(`${k}@${tier}`, job((f0 + n) & 7), tier, lazy ? 1.5 : 1); }
+    request(hk, job(f0), tier, lazy ? (mode === 'idle' ? 1.1 : 1.5) : 1);
   }
   if (got && (!tier || sc >= need * SHARP)) {
     if (tier && (!lazy || mode === 'idle')) { const k = `${key}@${Math.round(sc)}`; if (!sharpNow.has(k) && hiUse.has(k)) { sharpNow.add(k); usedDirty = true; } }
@@ -416,17 +435,20 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
 
   // Dit beeld is er nog niet (of enkel wazig). Liever een ander scherp beeld van dezelfde figuur: een buur in de beweging,
   // het spiegelbeeld, of de richting ernaast (hij draait dan een tel later). Pas daarna het wazige.
+  // Wie zich verplaatst, mag hooguit één stap verschillen: met telkens hetzelfde scherpe beeld lijkt hij te schuiven. Ook op een erf:
+  // daar gaat het om de beweging, dus liever even wazig dan bevroren.
+  const moving = mode === 'walk' || mode === 'run' || (lazy && mode !== 'idle');
   const ok = (o) => o && (!tier || o.cv.width / o.w >= need * SHARP);
   if (tier && mode !== 'die') {
     for (const e of [d, (10 - d) % 8, (d + 1) % 8, (d + 7) % 8]) {
-      for (const dd of cycle ? [0, 1, 7, 2, 6, 3, 5, 4] : [0]) {
+      for (const dd of moving ? [0, 1, 7] : cycle ? [0, 1, 7, 2, 6, 3, 5, 4] : [0]) {
         const o = best(head + mode + ((f0 + dd) & 7) + sfx(e), tier, now);
         if (ok(o)) { figFace = e; return o; }
       }
     }
   }
-  // op een erf: liever scherp en stil dan wazig bewegend (behalve wie stapt: die zou schuiven)
-  if (tier && lazy && mode !== 'walk' && mode !== 'idle') {
+  // op een erf, en de beweging is er nog helemaal niet: zijn rustige houding (behalve wie stapt: die zou schuiven)
+  if (!got && tier && lazy && mode !== 'walk' && mode !== 'idle') {
     const ik = `${head}idle0${sfx(d)}`; const o = best(ik, tier, now);
     if (ok(o)) return o;
     if (!(HI_FIG.full > now)) request(`${ik}@${tier}`, { fig: { kind, L, mode: 'idle', f: 0, d } }, tier, 1.1);

@@ -14,7 +14,8 @@ const S3 = await import('../public/js/sprite3d.js');
 
 const W = 14; const H = 24; // wereldpixels van een figuur
 const O = { body: '#8d6a2c', look: 'hoplite' };
-const tick = () => new Promise((ok) => { setTimeout(ok, 3); });
+// (twee keer na elkaar: op een drukke computer loopt één korte wachttijd soms af vóór de wachtrij van sprite3d.js aan de beurt was)
+const tick = () => new Promise((ok) => { setTimeout(() => setTimeout(() => setImmediate(ok), 2), 2); });
 function finish(j) {
   const big = j.m.id.startsWith('f|') ? 1 : 10; const w = W * big * j.m.scale; const h = H * big * j.m.scale;
   j.w.onmessage({ target: j.w, data: { id: j.m.id, scale: j.m.scale, w, h, ox: -7, oy: -20, lights: [], anchors: {}, bmp: { width: w, height: h } } });
