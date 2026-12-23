@@ -13,6 +13,35 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 82,
+    at: '2026-12-23T08:45:00+01:00',
+    tag: 'Grafisch',
+    icon: 'people',
+    title: 'Je stad leeft: iedereen is aan het werk',
+    intro: 'De mensen en dieren naast je gebouwen stonden vroeger stil. Nu <b>bewegen</b> ze allemaal, elk op hun eigen manier.',
+    body: [
+      {
+        h: 'Wat zie je waar', icon: 'home',
+        ul: [
+          '<b>Schietbaan</b>: de schutters spannen hun boog en schieten op hun schijf. De pijlen blijven steken, tot ze die zelf gaan halen.',
+          '<b>Stal</b>: een paard stapt rondjes in de wei, vaak met een staljongen in het midden. De andere paarden grazen.',
+          '<b>Kazerne</b>: soldaten slaan op strooien poppen of oefenen samen op bevel.',
+          '<b>Markt, Academie, gildehuis en kathedraal</b>: mensen maken een praatje met veel gebaren, wandelen rond en komen weer bij elkaar.',
+          '<b>Bouwloods en belegwerkplaats</b>: de werklui hameren, en gaan af en toe hout of steen halen.',
+          '<b>Molen</b>: bij sommige volkeren trekt een ezel de maalsteen rond.',
+        ],
+      },
+      {
+        h: 'Liever rustig?', icon: 'moon',
+        p: 'Met de knop met het lopende mannetje, rechts in je stad, zet je alle beweging uit. Dan staat iedereen weer stil.',
+      },
+      {
+        h: 'De eerste keer', icon: 'hourglass',
+        p: 'Je toestel moet de nieuwe bewegingen één keer klaarmaken. Daarom staan sommige mensen in het begin nog even stil. Daarna gaat het vanzelf.',
+      },
+    ],
+  },
+  {
     id: 81,
     at: '2026-12-23T08:25:00+01:00',
     tag: 'Grafisch',
