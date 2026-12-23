@@ -2154,6 +2154,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       om 21.29 u vertrekt, komt 's nachts gewoon aan (de regel gaat over vertrekken, niet over aankomen).
     - `npm test` draait sindsdien op een vaste klok (`tests/clock.js`): anders zou elke deploy na 21.30 u falen.
     - Nieuwsartikel nr. 79, tests in `tests/curfew.test.js`.
+163. **Automatische slag opnieuw nagekeken** (gevraagd 23/12: "Verlopen de berekeningen nu volledig eerlijk? [...] welke troepen sterk of zwak zijn tegen welke troepen en welke
+    type volkeren [...] muren, torens, pek [...] Zijn er zaken die niet lopen zoals het hoort?"; daarna "Ja, pas alles aan [...] Laat 4 zoals het is" = de vuurpijlen).
+    - Fouten in wat de server erin stak, opgelost: (1) een smidse, onderzoek, tijdperk of Adelshof dat tijdens de mars klaar raakte, telde niet voor de aanvaller (en in open veld ook
+      niet voor de verdediger), want de bewaarde stad liep achter (`settleWar`); (2) een eigen leger dat vlak vóór de aanval thuiskwam, telde niet mee als enkel de aanvaller peilde
+      (200 speerdragers te laat: stad verloren); (3) het verzendvenster toonde aanvalskracht zonder onderzoek en reistijd zonder hoefijzers.
+    - Verliezen per soort (`lossSpread`): op 900 live slagen gemeten: is soort X 1,4 / 1,9 / 2,7 / 4,7 keer kwetsbaarder dan Y, dan verliest ze 1,3 / 1,7 / 2,0 / 3,2 keer zoveel.
+      Wie wint en hoeveel waarde er samen sneuvelt, bleef gelijk.
+    - Rammen tegen torens (`towerCut`): live hadden 8 extra rammen tegen 4 torens van niveau 5 ±22 zwaardvechters minder nodig, 16 rammen niet meer: vandaar één niveau per ram, hooguit 50%.
+    - Replays (64 willekeurige, oud en nieuw naast elkaar): alle exact zoals het rapport, geen vangnet, zelfde duur. `resolveBattle` warm 0,07 → 0,19 ms.
+    - Nieuwsartikel nr. 80, tests in `tests/autobattle.test.js`, `tests/marches.test.js` en `tests/game.test.js` (verzendvenster).
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -2175,10 +2185,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   sinds de zwakkere schutters op de muur (nr. 95) is dat verschil nog groter.
 - **Muren zonder belegeringstuig**: gebouwd op 15/12 (§7 punt 129). Mogelijke uitbreidingen: ladders/belegeringstorens (op de muur
   zonder bres), kokende olie tegen voetvolk dat aan de poort hakt.
-- **Automatische slag, speciale gevallen die nog niet kloppen** (nagekeken 22/12, voorgelegd aan de gebruiker): (1) vuurpijlen maken torens 25% zwakker zodra er één schutter bij is
-  (100 zwaardvechters verliezen, met 1 boogschutter erbij winnen ze), brandende projectielen idem met één stuk geschut;
-  (2) aanvallende schutters zijn te sterk tegen ruiters (54 boogschutters tegen 40 ridders, live ±155); (3) elke soort in een leger verliest hetzelfde
-  percentage, ook als één soort veel kwetsbaarder is. Bewuste regels: versterking vecht met de smidse en het onderzoek van de gastheer, soldaten op pad in je
+- **Automatische slag, speciale gevallen die nog niet kloppen** (nagekeken 22/12 en 23/12): (1) vuurpijlen maken torens 25% zwakker zodra er één schutter bij is
+  (100 zwaardvechters verliezen, met 1 boogschutter erbij winnen ze), brandende projectielen idem met één stuk geschut: **bewust zo gelaten**
+  (gebruiker, 23/12: "Laat 4 zoals het is"); (2) aanvallende schutters zijn te sterk tegen ruiters (54 boogschutters tegen 40 ridders, live ±155). Voorgelegd op 23/12, nog niet
+  beslist: −30% aanval van schutters tegen ruiters (dan 77 tegen 40 ridders) blijft binnen de grenzen van `tests/elite.test.js`; vanaf −40% niet meer (Egypte tegen Turken 14%).
+  Bewuste regels: versterking vecht met de smidse en het onderzoek van de gastheer, soldaten op pad in je
   eigen gebied verdedigen niet mee, en legers van clanleden vechten elk apart, ook als ze samen aankomen.
 - Replay: blijft een naspeling van een formule. In een op 10 slagen staat de laatste vijand nog even 'onkwetsbaar' (beschermd tot
   de winnaar zijn verliezen heeft; staart > 10 s in ±5%), soms valt er een gerichte klap, en een restje van de winnaar (tot 15%

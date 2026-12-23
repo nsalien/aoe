@@ -189,7 +189,14 @@ Daarom:
   het hele leger (speerdrager `antiCav: 0.8` = +80% aanval tegen ruiters, als aanvaller; niet aan elite geven, zie `tests/elite.test.js`): dan maken extra troepen (of verkenners) een leger zwakker (`tests/autobattle.test.js` bewaakt dat).
   **Stormram** (`wallsOnly`, `atk: 0`): enkel muren, poorten en torens; telt nergens als strijder (`defenseVs`, `faith`, `hitDamage` = 0), ook niet als verdediger.
   **Angst voor olifanten** (`fear`): enkel troepen (geen belegeringstuig, torens, muur of dorpelingen), aan beide kanten (`fearD`/`fearA`), geloof neemt ze weg. Uitslag: `A` = kracht met
-  bonussen, `D` = A / som van de delen, dus A > D blijft 'aanvaller wint'. `attackPower`/`averageDefense` = een leger op zich (verzendvenster).
+  bonussen, `D` = A / som van de delen, dus A > D blijft 'aanvaller wint'. `attackPower`/`averageDefense` = een leger op zich (verzendvenster; geef altijd het onderzoek mee).
+  **Verliezen van de winnaar per soort** (`lossSpread`, sinds 23/12): samen `(D/A)^1,5` van de waarde (`unitValue`), verdeeld volgens `need[k]` = hoeveel soldaten van soort k de
+  hele vijand alleen zouden aankunnen (`needA`/`needD`), hooguit `COMBAT.lossSpread` (3) keer meer of minder dan gemiddeld; wie niet vecht (`bleeds`), verliest het gemiddelde.
+  **Rammen tegen torens** (`towerCut`): belegeringstuig dat over is na de muur schakelt per ram `COMBAT.ramTower` torenniveau uit, hooguit `towerMaxCut` (50%); in het rapport
+  `towerCut`. Enkel tijdens de slag: torens verliezen automatisch geen niveau.
+  **De stad op het moment van de slag** (`game.js`): de bewaarde stad van een aanvaller loopt achter zolang hij niets doet. Gebruik `settleWar(state, t)` (sim.js: bouwwerken en
+  onderzoek die klaar zijn, licht) voor je smidse, onderzoek, tijdperk of Adelshof leest (`participants(db, m, t)`). `resolveMarch` verwerkt vóór een aankomst bij een stad eerst wie er
+  eerder aankwam, ook het eigen leger dat naar huis keerde (`status = 'back'`). Tests: `tests/marches.test.js`.
 - `public/shared/territory.js` — het eigen gebied rond een stad (bomen, meren, bronnen, wilde dieren, barbarenkamp), puur uit
   de seed (= stad-id) en dus nooit opgeslagen. In `towns.state.terr` staat enkel wat veranderde: verkende tegels (bitset `ex`),
   gekapte tegels (`cl`), voorraad van bronnen, kamp en logboek. Groepen in het veld (`state.field`) bewegen in echte tijd:
