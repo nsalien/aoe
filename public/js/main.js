@@ -175,6 +175,7 @@ function toast(msg, type = '', ic = null, action = null) {
   const box = $('#toasts');
   while (box.children.length >= 4) box.firstElementChild.remove();
   $('#toasts').appendChild(el);
+  if (action) el.addEventListener('click', () => setTimeout(() => el.remove(), 0)); // aangetikt: niet over het venster blijven hangen
   setTimeout(() => el.remove(), / long/.test(type) ? 7000 : type === 'err' ? 4500 : 3200); // 'ok long': belangrijk nieuws blijft wat langer staan
 }
 
@@ -424,7 +425,8 @@ function applyState(data, first = false) {
   computeLive(true);
   world.setMarches(data.marches);
   // nieuwe rapporten
-  const told = retreatNews(data, first); // wie zich terugtrok, kreeg net zijn eigen melding: dat rapport niet nog eens melden
+  // wie zich terugtrok en je troepen die elders meevochten, krijgen hun eigen melding: dat rapport niet nog eens melden
+  const told = retreatNews(data, first) + awayFightNews(data);
   if (data.unseenReports - told > app.seenReports) toast(`${data.unseenReports - told - app.seenReports} nieuw(e) rapport(en)`, '', 'scroll');
   app.seenReports = data.unseenReports;
   const br = $('#badgeReports');
@@ -440,6 +442,18 @@ function applyState(data, first = false) {
     }
   }
   renderAll();
+}
+
+// Je versterking (of je garnizoen in de heuvelstad) vocht mee: meteen zeggen wat je kwijt bent, ook als je pas later inlogt
+// (data.awayFight = het laatste ongelezen rapport daarover). Tik = dat rapport. Geeft terug hoeveel rapporten dit meldde.
+let toldFight = 0;
+function awayFightNews(data) {
+  const f = data.awayFight;
+  if (!f || f.id <= toldFight) return 0;
+  toldFight = f.id;
+  const lost = Object.values(f.lost || {}).some((n) => n > 0);
+  toast(`${f.title}${lost ? ` (${UI.unitsText(f.lost)})` : ''}`, lost ? 'err long' : 'ok long', 'shield', `reports:${f.id}`);
+  return 1;
 }
 
 // Iemand blies zijn aanval af (m.recalled = wanneer): een melding voor wie aangevallen werd, zijn clan en de clan van de
@@ -1917,7 +1931,7 @@ const actions = {
     $('#authError').textContent = '';
   },
   view(el) { closeModal(); openPanelMobile(false); switchView(el.dataset.view); },
-  reports() { openModal('reports'); },
+  reports(el) { openModal('reports', Number(el && el.dataset.id) || null); },
   team() { openModal('team'); },
   leaderboard() { openModal('leaderboard'); },
   lbOpen() { openModal('leaderboard'); },

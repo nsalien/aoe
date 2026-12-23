@@ -426,6 +426,39 @@ export async function loadReplay(db, id, playerId, now, via = null) {
   return own ? { ...base, role: rec.attP === playerId ? 'att' : 'def' } : { ...base, role: via.role, by: via.by };
 }
 
+// Verliezen per speler in de verdediging (stad of heuvelstad), voor de rapporten: groups = de legers bij het begin, lost = wat
+// elk leger verloor, owners = [{ id, name }] in dezelfde volgorde. Geeft een Map speler -> { name, units, lost }.
+export function armyLosses(groups, lost, owners) {
+  const out = new Map();
+  const add = (to, u) => { for (const k of Object.keys(u || {})) if (u[k] > 0) to[k] = (to[k] || 0) + u[k]; };
+  groups.forEach((g, i) => {
+    const o = owners[i];
+    if (!o || !o.id) return;
+    if (!out.has(o.id)) out.set(o.id, { name: o.name, units: {}, lost: {} });
+    const a = out.get(o.id);
+    add(a.units, g.units); add(a.lost, lost[i].units);
+  });
+  return out;
+}
+
+// het rapport van één verdediger: `mine` = zijn eigen leger en verliezen (away: ver van huis, als versterking of in de heuvelstad),
+// `helpers` = de legers van de anderen (enkel voor de gastheer of de koning). Wie alleen in zijn eigen stad stond, heeft
+// genoeg aan de gewone tabel.
+export function defenderReport(data, armies, playerId, { away = false, host = false } = {}) {
+  const own = armies.get(playerId) || { units: {}, lost: {} };
+  const helpers = host ? [...armies].filter(([id, a]) => id !== playerId && countUnits(a.units) > 0).map(([, a]) => a) : [];
+  if (!away && !helpers.length) return data;
+  return { ...data, mine: { units: own.units, lost: own.lost, ...(away ? { away: true } : {}) }, ...(helpers.length ? { helpers } : {}) };
+}
+
+// kort voor in een titel: '12 van je 40 troepen verloren'
+export function lossTitle(army) {
+  const n = army ? countUnits(army.units) : 0;
+  const l = army ? countUnits(army.lost) : 0;
+  if (!l) return 'geen verliezen';
+  return l >= n ? (n === 1 ? 'je enige soldaat sneuvelde' : `al je ${n} troepen gesneuveld`) : `${l} van je ${n} troepen verloren`;
+}
+
 async function attackTown(db, world, m, t, override = null) {
   const { attacker, smithy, tech, age: attAge, court, heal, civ: civA } = await participants(db, m, t);
   const lc = m.units.noble ? await lordCount(db, m.player_id) : 0;
@@ -574,12 +607,13 @@ async function attackTown(db, world, m, t, override = null) {
       fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost, loot, bounty: bounty || null, wallDamage, wallHit, wallLost, monumentDamage, healed: b.healed || null },
     }, t, humans);
   }
+  const armies = armyLosses(groups, b.groupsLost, [{ id: def.player_id, name: def.pname }, ...supRows.map((r) => ({ id: r.player_id, name: r.pname }))]);
   const conq = noble && noble.conquered;
   const tr = betray ? 'Verraad: ' : '';
   await addReport(db, m.player_id, t, 'attack',
     tr + (conq ? `${def.name} is nu je vazal!` : b.attWins ? `Overwinning bij ${def.name}` : fled ? `Teruggetrokken bij ${def.name}` : `Nederlaag bij ${def.name}`), data);
   await addReport(db, def.player_id, t, 'defense',
-    tr + (conq ? `${def.name} is nu vazal van ${data.attacker.name}` : b.attWins ? `${data.attacker.name} heeft ${def.name} geplunderd` : fled ? `${data.attacker.name} trok zich terug: ${def.name} hield stand` : `${def.name} hield stand tegen ${data.attacker.name}`), data);
+    tr + (conq ? `${def.name} is nu vazal van ${data.attacker.name}` : b.attWins ? `${data.attacker.name} heeft ${def.name} geplunderd` : fled ? `${data.attacker.name} trok zich terug: ${def.name} hield stand` : `${def.name} hield stand tegen ${data.attacker.name}`), defenderReport(data, armies, def.player_id, { host: true }));
   // de rest van de clan hoort het in de clanchat
   if (betray) {
     await db.prepare("INSERT INTO messages (channel, player_id, name, text, created_at) VALUES (?, 0, 'Clan', ?, ?)").bind(`team:${def.team_id}`,
@@ -589,7 +623,8 @@ async function attackTown(db, world, m, t, override = null) {
   for (const r of supRows) {
     if (notified.has(r.player_id)) continue;
     notified.add(r.player_id);
-    await addReport(db, r.player_id, t, 'defense', `Je troepen vochten mee in ${def.name}`, data);
+    // wie versterking stuurde, ziet meteen (ook in de titel) wat hij zelf kwijt is
+    await addReport(db, r.player_id, t, 'defense', `Versterking in ${def.name}: ${lossTitle(armies.get(r.player_id))}`, defenderReport(data, armies, r.player_id, { away: true }));
   }
   return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost, loot, bounty, healed: b.healed || null, replay: data.replay || null };
 }

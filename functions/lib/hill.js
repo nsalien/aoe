@@ -30,7 +30,7 @@ import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../p
 import { tileIndex } from '../../public/shared/territory.js';
 import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, tendWounded, pickUnits } from '../../public/shared/battle.js';
 import { generateTerrain, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
-import { addReport, travelMs } from './game.js';
+import { addReport, travelMs, armyLosses, defenderReport, lossTitle } from './game.js';
 import { tally, shares } from './stats.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -862,10 +862,13 @@ export async function attackHill(db, world, m, t, override, ctx) {
   await addReport(db, m.player_id, t, 'attack', win ? `${h.name} veroverd! Je bent koning` : fled ? `Teruggetrokken bij ${h.name}` : `Nederlaag bij ${h.name}`, data);
   const told = new Set([m.player_id]);
   if (!wasBot) {
+    const armies = armyLosses(groups, b.groupsLost, groups.map((g) => ({ id: g.player, name: g.pname })));
     for (const g of groups) {
       if (!g.player || told.has(g.player)) continue;
       told.add(g.player);
-      await addReport(db, g.player, t, 'defense', win ? `${h.name} is gevallen` : fled ? `${data.attacker.name} trok zich terug: ${h.name} hield stand` : `${h.name} hield stand tegen ${data.attacker.name}`, data);
+      // elk ziet (ook in de titel) wat hij zelf verloor; de koning ook wat zijn clanleden verloren
+      await addReport(db, g.player, t, 'defense', `${win ? `${h.name} is gevallen` : fled ? `${data.attacker.name} trok zich terug: ${h.name} hield stand` : `${h.name} hield stand tegen ${data.attacker.name}`} · ${lossTitle(armies.get(g.player))}`,
+        defenderReport(data, armies, g.player, { away: true, host: g.player === oldKing }));
     }
   }
   if (win) {
