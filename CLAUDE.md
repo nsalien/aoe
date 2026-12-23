@@ -166,10 +166,17 @@ Daarom:
   plaatsen = `boatsReady(s) * FISH.crew`, opbrengst voedsel in `rates()` (`FISH.rate` per visser, x `fishMult` per niveau).
   Bootjes: `s.boats`, één tegelijk bouwen (`s.boatJob`, `doBoat`/`checkBoat`, route `/boat`, klaar in `advance()` →
   `finishBoat`: vrije dorpelingen gaan aan boord), hooguit `FISH.boats[niveau]` (max. 4). Afbreken = bootjes weg.
-  Tekenen: `harbor` in `models3d.js` (steiger naar het water, per niveau: hut → pannen → kraan/lantaarn → visafslag →
-  vuurtoren), bootje `boat` in `propmodels.js` (v = soort * 2 + bemand), `boatsNow`/`drawBoat` in `town.js` (bemande bootjes
-  varen vaste rondes over het water van het havenhuis: `harborWater`, de rest ligt aan de steiger), `drawShoreSpots` tijdens
-  het plaatsen, `showShore` kijkt naar de dichtste plek. Paneel `harborHtml`, rij 'Vissers' bij de dorpelingen. Geen mist in een
+  Tekenen (sinds 23/12, alles per volk): elk volksbestand heeft zijn eigen `harbor`, `models3d.js` de gewone. Bouw ze met `shore(s, variant)` (`civkit.js`):
+  eigen assen u = naar het water, v = opzij, **v > 0 is altijd de kant die de speler ziet** (het ontwerp wordt gespiegeld), met `pier`, `nets`, `fish`, `crane`,
+  `angler`, `boat` (een boot op de helling), `live` (iemand die op het erf leeft). Hou de aanlegplaatsen vrij (u 0,7-1,4, |v| > 0,27: `tests/harbor.test.js`). Niveau 5 = een
+  vuurtoren op de kop van de steiger (anker `glow` → `FX.drawBeam`, een bundel die 's nachts draait). Nieuwe haven? Verhoog `TYPE_REV.harbor` in `sprite3d.js`.
+  **Boten** = `boats3d.js`: `BOATS[volk][soort]` (soort 0/1/2 = niveau 1, 3, 5), spul `ship` met `v = shipV(volk, soort, toestand, richting 0-7)`; toestand `DOCK` (zeil opgerold,
+  niemand aan boord), `SAIL`, `FISH_A`/`FISH_B`. Romp = `shell` (losse plankgangen), zeilen = `sheet`/`square`/`lateen`/`junkSail` (vakjes die bollen), bemanning = `person`.
+  `shapes.js` = `hull`/`prism`/`turned` (zonder afhankelijkheden: `propmodels.js` → `boats3d.js` mag nooit `civkit.js` invoeren, anders een kring).
+  `fleet.js` = waar ze varen en hoe ze getekend worden: `planFleet` (aanlegplaatsen en vaste rondes; een boot vaart enkel in een van de 8 richtingen, dus altijd met de
+  boeg vooruit, en blijft op haar eigen stuk water), `sailAt` (uit de klok), `drawShip` (kielzog, riemen, kurken van het net), `depth` (voor of achter de steiger). Roeiriemen zijn
+  getekende lijnen (`SHIP[…].oar`), zo bewegen ze zonder extra beelden. Ook de schepen op de wereldkaart (`drawShips`). `shoreSide` = de kant met het meeste open water.
+  `drawShoreSpots` tijdens het plaatsen, `showShore` kijkt naar de dichtste plek. Paneel `harborHtml`, rij 'Vissers' bij de dorpelingen. Geen mist in een
   vierkant van `FISH.sight` (3) tegels rond het havenhuis (`homeSight`, dus ook `exploredNow` en `updateFog`). Bots bouwen
   (nog) geen havenhuis; `doAssign` zonder `fish` laat de vissers staan.
 - **Edelmannen en vazallen** (`functions/lib/vassal.js`, tabel `vassals`, migratie `0007`): trouw `s.loy` (ontbreekt = 100,
@@ -562,7 +569,7 @@ Daarom:
   functie). China: `roof` = hol gebogen dak (drie daken in elkaar, `PROF`) met opwippende hoeken; soorten `hip`/`xie`/`gable`/`hard`, `hall` (zuilen, `screens`,
   `beams` met consoles), `terrace`, `steps` met drakenplaat, `octRoof`, `paifang`, `horseHead`. Turken: `kubbe` (koepel op een trommel), `lead` (materiaal
   `glaze` met `pl` = loden platen), `eaves` (breed pannendak), `cumba` + `struts` (erker), `wall` (banden baksteen, tegelband), `arcade` (materiaal `arcade`
-  tekent de bogen), `minaret`, `roundTower`, `yurt`, `tent`. Gedeeld in `civkit.js`: `hull` (convexe vorm uit losse punten), `prism` (veelhoek), `turned`
+  tekent de bogen), `minaret`, `roundTower`, `yurt`, `tent`. Gedeeld in `civkit.js` (`shapes.js`): `hull` (convexe vorm uit losse punten), `prism` (veelhoek), `turned`
   (gedraaid blok), `pane` (raam of deur op eender welke kant, ook achteraan, met lichtpunt), `figureStatue` (een figuur als beeld), `lamassu`.
   Materialen: `win`/`door` met `sh` (1 spitsboog, 2 rondboog; `wc` = kleur van de muur errond) en `win` met `lat` (1 papier met traliewerk, 2 houten rooster).
   **Drie soorten huizen per volk** (`variant` 0-2 = `b.id % 3`): echt andere huizen, niet enkel een andere kleur (test in `tests/civlook.test.js`).

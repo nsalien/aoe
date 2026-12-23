@@ -2202,6 +2202,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Automatisch sneuvelen priesters even snel als de rest: wie 60% verliest, houdt van 6 priesters er 2 over. Wie zeker 4 wil overhouden, neemt er dus meer mee.
     - Nieuwsartikel nr. 83, tests in `tests/priests.test.js`.
 
+167. **Havenhuis en vissersboten: elk volk zijn eigen haven en boten** (gevraagd 23/12: "Maak het Havenhuis en bootjes mooier, ook apart design per volk"). Vroeger: een doosje
+    met telkens dezelfde plankensteiger, en één bootje (een bruine ellips met kegelpoppetjes) voor iedereen. Nu per volk een haven naar een historisch voorbeeld die per niveau groeit, met
+    op niveau 5 een vuurtoren op de kop van de steiger: Griekse scheepshuizen en de Pharos, Nijlkade met obelisken en een pyloon, karum met een blauwe waterpoort en een ziggoerat, funaya met
+    torii en joyato, Siraf met windtoren, talar en tegeltoren, paalwoning met zigzagsteiger en pagode, yalı met de Meisjestoren, naust met een vuurbaken; plus een nieuwe gewone haven.
+    27 boten (`boats3d.js`: 3 per volk + 3 gewone, volgens het niveau van het havenhuis), in 8 richtingen, met bemanning in de kledij van het volk; ze zeilen, roeien (`fleet.js`), halen hun net
+    binnen en liggen met opgerold zeil aan de steiger. Bij niveau 5 draait 's nachts een lichtbundel over het water. Het paneel toont je boot met haar naam. Regels en vangst: niet veranderd.
+    - De vijver bij het dorp is klein (vaak 15 tegels): boten worden daar tot 0,74× verkleind en krijgen elk hun eigen stuk water (gemeten op 182 plaatsen: nooit op het land, nooit door elkaar).
+    - De steiger wijst nu naar de kant met het meeste water (`shoreSide`): een bestaande haven kan zo een kwartslag gedraaid staan.
+    - Kost: 150-460 ms per boot op 2x in Node (een kazerne 150-270), eenmalig, daarna uit de cache; op een gsm hooguit 4x scherp en één visbeeld in plaats van twee.
+    - Bekijken: een blad met alle volkeren en niveaus via `render()` in Node (werkers, PNG) is veel sneller dan een echte stad. Tests: `tests/harbor.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
