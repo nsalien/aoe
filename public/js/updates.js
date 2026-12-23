@@ -13,6 +13,32 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 86,
+    at: '2026-12-23T14:50:00+01:00',
+    tag: 'Volkeren',
+    icon: 'people',
+    title: 'Elke speler een eigen volk',
+    intro: 'Dit seizoen spelen we met <b>8 spelers</b> en er zijn <b>8 volkeren</b>. Daarom kies je je volk niet meer zelf: wie inschrijft, krijgt er automatisch een '
+      + 'dat nog <b>niemand</b> heeft.',
+    body: [
+      {
+        h: 'Hoe werkt de loting', icon: 'scales',
+        ul: [
+          'Je volk wordt <b>geloot</b> op het moment dat je je rijk sticht. Elk volk komt maar één keer voor.',
+          'Je ziet meteen welk volk je kreeg, met zijn twee elitetroepen en zijn oude rivaal. Later vind je dat terug bovenaan de <b>Hulp</b>.',
+          'Wie al speelde, <b>behoudt</b> zijn volk. Dat volk zit niet meer in de loting.',
+        ],
+      },
+      {
+        h: 'Waar kom je te wonen', icon: 'map',
+        p: [
+          'Ook je clan wordt geloot: <b>4 tegen 4</b>. Alle steden liggen op een <b>cirkel</b>, en elke clan heeft haar eigen helft van de kaart. Je bondgenoten wonen dus dicht bij jou.',
+          'Op de twee plaatsen waar de helften elkaar raken, wonen <b>twee spelers van elke clan</b> naast een vijand. Wie daar woont, kan de hulp van zijn clan goed gebruiken.',
+        ],
+      },
+    ],
+  },
+  {
     id: 85,
     at: '2026-12-23T14:00:00+01:00',
     tag: 'Snelheid',
