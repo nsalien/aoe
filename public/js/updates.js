@@ -13,6 +13,34 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 85,
+    at: '2026-12-23T14:00:00+01:00',
+    tag: 'Snelheid',
+    icon: 'hourglass',
+    title: 'Het spel loopt vlotter op je gsm',
+    intro: 'Door alle nieuwe gebouwen, figuren en bewegingen moest vooral een Android-gsm te hard werken. We hebben alles nagemeten en het zware werk <b>flink verminderd</b>. '
+      + 'Je stad ziet er nog altijd even mooi uit.',
+    body: [
+      {
+        h: 'Wat is er beter', icon: 'up',
+        ul: [
+          'Je gsm heeft voor een grote stad <b>drie keer minder rekenwerk</b> nodig om alle mensen en gebouwen klaar te maken. Hij wordt dus minder warm en houdt meer kracht over voor het spel zelf.',
+          'Minder <b>haperingen</b> als je over de kaart veegt of inzoomt.',
+          'Ingezoomd en tijdens een <b>slag</b> bleef je gsm vroeger beelden bijmaken. Nu is dat na korte tijd klaar.',
+          'Ook op een computer tekent het spel nu enkel nog wat je echt ziet.',
+        ],
+      },
+      {
+        h: 'Goed om te weten', icon: 'clock',
+        p: [
+          'De eerste keer na deze update maakt je gsm een deel van de beelden opnieuw. Geef hem daar <b>een paar minuten</b> voor. Daarna blijven ze bewaard.',
+          'De mensen en dieren naast je gebouwen beginnen op een gsm wat later te bewegen: die doet hij rustig op de achtergrond.',
+          'Hapert het nog? Zet <b>Rustige stad</b> aan met de knop rechts in je stad, en laat weten welke gsm je hebt en wat je net deed.',
+        ],
+      },
+    ],
+  },
+  {
     id: 84,
     at: '2026-12-23T13:33:00+01:00',
     tag: 'Grafisch',
