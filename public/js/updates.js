@@ -13,6 +13,48 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 83,
+    at: '2026-12-23T11:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'star',
+    title: 'Priesters verzorgen je gewonden',
+    intro: 'Neem priesters mee, want ze doen nu veel meer. <b>Win je een slag</b>, als aanvaller of als verdediger, dan halen ze een deel van je gesneuvelden terug. '
+      + 'En in een slag die je zelf bestuurt, loopt elke priester voortaan <b>apart</b>.',
+    body: [
+      {
+        h: 'Gewonden verzorgen', icon: 'heart',
+        p: [
+          'Per priester die de slag <b>overleeft</b>, komt <b>2,5% tot 5%</b> van je gesneuvelde troepen terug. Hooguit <b>4 priesters</b> tellen, dus samen tot <b>20%</b>.',
+          'Het geldt overal waar je wint: bij een stad, een roverskamp, de heuvelstad, in open veld, tegen de barbaren en in je eigen gebied. En het maakt niet uit of je zelf bestuurt of de slag automatisch laat verlopen.',
+          'Priesters kunnen ook sneuvelen. Verwacht je zware verliezen, neem er dan een paar extra mee, zodat er zeker 4 overblijven.',
+          'Rammen, katapulten en ander belegeringstuig, en edelmannen, kunnen ze niet helpen.',
+        ],
+      },
+      {
+        h: 'Zo krijg je meer terug', icon: 'up',
+        ul: [
+          '<b>Kathedraal</b> op niveau 1: 2,5% per priester. Niveau 2: 3%. Niveau 3: 4%.',
+          'Nieuw onderzoek <b>Geneeskunde</b> in de <b>Academie</b> (niveau 2): 1% extra per priester.',
+          'Heb je alles? Dan is het 5% per priester, dus 20% met 4 priesters.',
+          'Vecht je mee in de stad van een clanlid, dan telt zijn kathedraal en zijn onderzoek.',
+        ],
+      },
+      {
+        h: 'Elke priester loopt apart', icon: 'people',
+        p: [
+          'In een slag die je zelf bestuurt, heeft elke priester nu zijn eigen kaartje. Zo zet je bij elk regiment een priester. Vroeger liepen ze allemaal samen en kreeg maar een klein deel van je leger moed.',
+          'Leidt de computer je troepen, dan verdeelt hij de priesters zelf: eerst over het voetvolk, dan over de schutters en de ruiters. Ze blijven achter hun regiment, weg van de vijand.',
+          'Neem je er meer dan 8 mee, dan staat één figuur voor meerdere priesters.',
+        ],
+      },
+      {
+        h: 'Waar zie je het', icon: 'scroll',
+        p: 'In het rapport en op het eindscherm staat hoeveel gewonden je priesters verzorgden. Wie terugkwam, telt niet mee bij je verliezen. '
+          + 'In het venster om troepen te sturen zie je vooraf hoeveel je priesters hooguit terugbrengen. Je kathedraal legt alles nog eens uit.',
+      },
+    ],
+  },
+  {
     id: 82,
     at: '2026-12-23T08:45:00+01:00',
     tag: 'Grafisch',
