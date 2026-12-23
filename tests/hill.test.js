@@ -486,6 +486,14 @@ test('veroveren, versterken, 24 uur houden: relikwie in het monument van de koni
   await w.tick(r.data.arriveAt - Date.now() + 1000);
   h = await activeHill(w.d1);
   assert.equal(h.holder_player, w.id('Anna').id, 'Anna blijft koning');
+  // Bert ziet wat hij zelf verloor, Anna (koning) ook wat Bert verloor
+  const defRep = (n) => { const x = w.one("SELECT title, data FROM reports WHERE player_id = ? AND kind = 'defense' ORDER BY id DESC", w.id(n).id); return { title: x.title, ...JSON.parse(x.data) }; };
+  const bertRep = defRep('Bert');
+  const bertRow = w.one('SELECT units FROM hill_troops WHERE player_id = ?', w.id('Bert').id);
+  assert.deepEqual(bertRep.mine.units, { spear: 30 });
+  assert.equal(30 - (bertRep.mine.lost.spear || 0), bertRow ? JSON.parse(bertRow.units).spear : 0);
+  assert.match(bertRep.title, /hield stand tegen Cas · (\d+ van je 30 troepen verloren|geen verliezen)$/);
+  assert.deepEqual(defRep('Anna').helpers, [{ name: 'Bert', units: { spear: 30 }, lost: bertRep.mine.lost }]);
   // seizoensoverzicht: beide aanvallen tellen (niet als 'binnengekregen'); de verdedigers delen de gesneuvelde aanvallers
   const stat = (n) => JSON.parse(w.one('SELECT stats FROM players WHERE name = ?', n).stats);
   const wachters = sumUnits(JSON.parse(w.one("SELECT data FROM reports WHERE player_id = ? AND kind = 'attack'", w.id('Anna').id).data).defLost);
