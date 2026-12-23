@@ -136,7 +136,7 @@ dorpeling (test). De verborgen voorraad (opslagplaats) blijft het tegengif.
 ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kasteel, IJzertijdperk):
 - Egyptenaren: strijdwagen, kamelenruiter · Grieken: hopliet, peltast · Yamato: samoerai, yabusame
 - Babyloniërs: leeuwenwacht, stenenwerper · Perzen: oorlogsolifant (250), onsterfelijke
-- Chinezen: Chu Ko Nu (salvo), vuurlansier · Turken: janitsaar (kogels door pantser), grote bombarde (140, belegering)
+- Chinezen: Chu Ko Nu (salvo), vuurlansier · Turken: janitsaar (kogels door pantser), grote bombarde (200, belegering)
 - Vikingen: berserker (geneest), huiskarel (schild tegen pijlen)
 Wild: het dier van je volk (75), barbaar (32). **Rivalen** (22/12): elk volk +6% tegen één ander, en één ander +6% tegen dat volk.
 
@@ -180,7 +180,7 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   mag niet. In een volledig ommuurde stad gaan troepen en dorpelingen **enkel via een poort** naar binnen/buiten;
   de deuren gaan open als er iemand door wil. Een gesloten ring verdedigt volledig, een open muur maar 30%.
 - **Muren zonder belegeringstuig** (sinds 15/12, zie §7 punt 129): automatisch heft elke ram één muurniveau op (katapult/stenenwerper 2,
-  bombarde 3); voetvolk hakt hooguit een halve ram bij elkaar (25 man = 1 ram, ruiters de helft). Per overblijvend niveau +40 verdediging
+  bombarde 5); voetvolk hakt hooguit een halve ram bij elkaar (25 man = 1 ram, ruiters de helft). Per overblijvend niveau +40 verdediging
   en ×(1 + 0,12·niveau), en de aanval verliest per niveau 9% (ruiters), 6% (voetvolk), 3% (schutters), hooguit 60%. Live hakt voetvolk
   traag (×0,06, ruiters ×0,03, schutters ×0,02) en hooguit 2 levens per seconde per muurstuk, hoeveel er ook staan.
 - **Staat van de muur** (`s.wallHp`, 'levens' in %): verliest de verdediger, dan verliest de muur levens (automatisch 15% + 12% per
@@ -2251,6 +2251,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       in het veld vecht (de bombarde is belegeringstuig) en staat live met alle onderzoek nog ±6% lager. Rond muren (3 richtingen, 3 rammen) is er geen duidelijk verschil met
       vroeger, maar die meting is ruw. Computer tegen computer: wat een goede speler uit ruiters haalt, zit er niet in.
     - `CAL.v` 6. Nieuwsartikel nr. 87.
+
+171. **De grote bombarde veel sterker dan stormram en katapult** (gevraagd 23/12, na punt 170: "Zorg dan dat de bombarde veel sterker is dan ram en katapult"). Ze kostte het
+    meest, maar schoot minder ver dan een katapult (8,5 tegen 10 tegels). Nu, zelfde prijs: telt als 5 rammen (was 3), 11 tegels ver op muren en torens, 7 op soldaten, aanval 120
+    (was 45), 200 levens (was 140), schade 45 (was 22) en een kogel die door de rijen rolt (`ball`). Blijft loodzwaar (snelheid 3) en kwetsbaar van dichtbij.
+    - Keuze van Claude: ze laadt 6 s vóór het eerste schot (`load`); anders lag een muur van niveau 5 al open in de eerste seconde. Eerste bres met 2 stuks: 14 s (katapult 65 s, ram 109 s).
+    - Gemeten bij gelijke prijs (2 bombardes = 2 katapulten = 4 rammen), 24 bestormingen van muur 5 met alle onderzoek: 22 gewonnen met 78% van de soldaten over (katapult 19 en 63%, ram
+      17 en 60%; vroeger 18 en 67%). Open veld, 20% van het leger in geschut: verliesbalans -3 (vroeger -40; katapult -43, ram -32): geen last meer, geen overwicht.
+    - De stenenwerper (Babylon, 2 rammen) is niet aangepast. `CAL.v` 7. Nieuwsartikel nr. 88.
 
 ## 8. Bekende beperkingen en ideeën
 

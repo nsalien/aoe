@@ -560,7 +560,8 @@ Daarom:
   (Chu Ko Nu, salvo: `multiShot` raakt de dichtste buur binnen `ELITE.multiR`), `range` (tegels t.o.v. een gewone schutter), `charge`
   (vuurlansier, extra stormloop), `pierce` (janitsaar: pantser telt half; automatisch `ELITE.pierceK` × aandeel kogels), `regen`
   (berserker: `regenTick` geeft gewonden hp terug, niet in een replay; automatisch `ELITE.regenTough` als `tough`), `wallRange`
-  (grote bombarde: geschut zoals de katapult via `farGun`, `artillery`, `walls` 3, `CATAPULT.safe` bij een gewonnen aanval). Huiskarel:
+  (grote bombarde: geschut zoals de katapult via `farGun`, `artillery`, `walls` 5, `CATAPULT.safe` bij een gewonnen aanval; sinds 23/12 veel sterker dan ram en katapult: `menRange` op soldaten, `ball` = de kogel
+  rolt door (`burnSplash`), `load` = laadtijd vóór het eerste schot). Huiskarel:
   schild (Schilddak) en `bonus.rng`. Balans: `tests/elite.test.js` (gelijke waarde tegen elke andere elite en de gewone troepen).
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
   **Eigen uitzicht per volk** (PR #1 van een medespeler, 18/12/2026): `civkit.js` + een bestand per volk (`yamato3d.js`, `egypt3d.js`,
