@@ -156,7 +156,7 @@ test('nieuwe elite: berserkers genezen hun wonden, maar wekken geen doden op en 
   assert.ok(res.attWins && res.attLeft.berserker > Math.round(40 * (1 - res.attLoss)));
 });
 
-test('nieuwe elite: de grote bombarde schiet van ver op muren en telt als 3 stormrammen', () => {
+test('nieuwe elite: de grote bombarde schiet van ver op muren en telt als 5 stormrammen', () => {
   const st = createBattle({ kind: 'town', att: { bombard: 1, ram: 1, archer: 1 }, defGroups: [{ key: 'home', units: {} }], town: walled(), townId: 7, dir: { x: -1, y: 0 }, aiAtt: false, aiDef: false, now: 0 });
   const w = st.walls.find((x) => !x.g);
   const ps = (k) => { const u = st.units.find((x) => x.k === k); return FBT.damage(st, u, w) / aliveN(u) / UNITS[k].rate; };
@@ -166,8 +166,29 @@ test('nieuwe elite: de grote bombarde schiet van ver op muren en telt als 3 stor
   assert.ok(FBT.reach(st, bo, ar) < UNITS.bombard.wallRange, 'op soldaten minder ver');
 });
 
+test('de grote bombarde is veel sterker dan de stormram en de katapult, ook voor dezelfde prijs en plaats (gevraagd 23/12)', () => {
+  const b = UNITS.bombard; const price = (k) => Object.entries(UNITS[k].cost).reduce((a, [r, n]) => a + WORK[r] * n, 0);
+  for (const k of ['ram', 'catapult']) {
+    assert.ok(b.walls >= 2.5 * UNITS[k].walls, `per stuk tegen muren: ${k}`);
+    assert.ok(b.walls / price('bombard') >= 2 * (UNITS[k].walls / price(k)), `per prijs tegen muren: ${k}`);
+    assert.ok(b.walls / b.pop >= 1.7 * (UNITS[k].walls / UNITS[k].pop), `per plaats tegen muren: ${k}`);
+    assert.ok(b.atk >= 3 * UNITS[k].atk && b.hp > UNITS[k].hp, `tegen soldaten en in levens: ${k}`);
+  }
+  assert.ok(b.wallRange > CATAPULT.range && b.wallRange > towerRange(5, true) && b.menRange > CATAPULT.men, 'schiet het verst van allemaal');
+  // automatisch: één bombarde helpt een bestorming meer dan twee katapulten of vier rammen
+  const o = (s) => { const r = resolveBattle({ attUnits: { sword: 100, ...s }, groups: [{ key: 'h', units: { archer: 40, sword: 20 } }], wall: 5, towerDef: 1200, baseDef: 400 }); return r.A / r.D; };
+  assert.ok(o({ bombard: 1 }) > o({ catapult: 2 }) && o({ bombard: 1 }) > o({ ram: 4 }));
+  // live: de kogel rolt door (wie naast het doelwit staat, krijgt een deel), en ze moet eerst laden
+  const st = field({ bombard: 1 }, { spear: 3 });
+  const g = st.units.find((u) => u.k === 'bombard'); const [e, near, far] = st.units.filter((u) => u.k === 'spear');
+  assert.ok(g.cd >= b.load, 'laadt vóór het eerste schot');
+  g.x = 0; g.y = 0; e.x = 5; e.y = 0; near.x = 5.8; near.y = 0.2; far.x = 9; far.y = 0;
+  const hp = [near.hp, far.hp]; FBT.hit(st, g, e);
+  assert.ok(near.hp < hp[0], 'de buurman is geraakt'); assert.equal(far.hp, hp[1], 'verder weg niet');
+});
+
 // ---------- balans van de volkeren (22/12/2026, seizoen 4) ----------
-import { CIVS, CIV_IDS, UNIQUE_UNITS, RIVAL, RIVALS, rivalEdge, TECH_IDS } from '../public/shared/rules.js';
+import { CIVS, CIV_IDS, UNIQUE_UNITS, RIVAL, RIVALS, rivalEdge, TECH_IDS, CATAPULT, towerRange } from '../public/shared/rules.js';
 
 // Waarde van een eenheid: het werk van dorpelingen voor haar kosten (steen en goud verzamelen gaat trager) en haar plaats in de
 // bevolking, allebei even zwaar. Hopeloos dure of goedkope troepen vergelijken we zo eerlijk.
