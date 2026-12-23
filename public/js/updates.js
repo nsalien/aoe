@@ -13,6 +13,35 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 79,
+    at: '2026-12-23T07:58:00+01:00',
+    tag: 'Oorlog',
+    icon: 'moon',
+    title: 'Avondklok: \'s nachts worden er geen aanvallen meer gestuurd',
+    intro: 'Van zondag- tot en met donderdagavond kan niemand nog een aanval sturen <b>vanaf 21.30 u tot 6.00 u</b> de volgende ochtend. Zo heeft iedereen een rustige avond en een rustige nacht.',
+    body: [
+      {
+        h: 'Wanneer', icon: 'moon',
+        ul: [
+          'Op <b>zondag, maandag, dinsdag, woensdag en donderdag</b> begint de avondklok om <b>21.30 u</b> (Belgische tijd). De ochtend erna om <b>6.00 u</b> is ze voorbij.',
+          'Op <b>vrijdag- en zaterdagavond</b> is er geen avondklok. Op zaterdag- en zondagochtend kan je dus ook vóór 6.00 u aanvallen.',
+        ],
+      },
+      {
+        h: 'Wat kan niet, en wat wel', icon: 'swords',
+        ul: [
+          'Je kan <b>geen enkele aanval</b> sturen: niet naar een stad, niet naar de heuvelstad en niet naar een roverskamp. Ook de computerspelers doen het dan niet.',
+          'Een leger dat <b>al onderweg</b> is als de avondklok begint, komt gewoon aan. Kijk dus voor je gaat slapen nog eens op de kaart.',
+          '<b>Wel</b> altijd: verkennen, troepen en grondstoffen naar je bondgenoten sturen, een vijandelijk leger tegemoet gaan, je troepen terugroepen, bouwen en trainen.',
+        ],
+      },
+      {
+        h: 'Waar zie je het', icon: 'map',
+        p: 'Tik op de wereldkaart op een stad of een kamp. In de laatste drie uur voor de avondklok zie je daar hoelang je nog hebt, en tijdens de avondklok hoelang ze nog duurt.',
+      },
+    ],
+  },
+  {
     id: 78,
     at: '2026-12-22T21:31:00+01:00',
     tag: 'Gevechten',
