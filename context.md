@@ -2264,6 +2264,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       17 en 60%; vroeger 18 en 67%). Open veld, 20% van het leger in geschut: verliesbalans -3 (vroeger -40; katapult -43, ram -32): geen last meer, geen overwicht.
     - De stenenwerper (Babylon, 2 rammen) is niet aangepast. `CAL.v` 7. Nieuwsartikel nr. 88.
 
+173. **Wat ben je kwijt als je versterking meevocht?** (gevraagd 23/12: "zorg dat diegene die versterking kwijt is, ook duidelijk ziet hoeveel leger en welke troepen hij kwijt
+    is"). Het rapport toonde enkel het totaal van alle verdedigers samen. Nu, voor elke slag (automatisch en live) in een stad en in de heuvelstad:
+    - Titel: 'Versterking in X: 31 van je 60 troepen verloren' (heuvelstad: '… hield stand tegen Y · 12 van je 40 troepen verloren'). Bovenaan het rapport een blok met per
+      soort aantal, verloren en over, en waar de rest nu is. De gastheer (en de koning) ziet zijn eigen verliezen en die van elke helper apart; de aanvaller ziet die verdeling niet.
+    - Melding in het spel (tik = dat rapport), ook bij het inloggen, tot het rapport gelezen is. Geen melding op de gsm (niet gevraagd).
+    - Meteen mee rechtgezet: wie meevocht bij een ander, las 'de muur van je stad' en 'je relikwie'.
+    - **Markt**: de hoeveelheid om te ruilen staat standaard op 1000 (was 100). Het tabelletje 'Voor 100 krijg je' bleef.
+    - Nagekeken in de browser (1440, 390, 360 en 915 breed). Tests: `versterking die meevocht…` en `troepen in de heuvelstad…` in `tests/marches.test.js`. Nieuwsartikel nr. 89.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
