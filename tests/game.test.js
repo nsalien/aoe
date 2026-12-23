@@ -2252,6 +2252,11 @@ test('verzendvenster: met een edelman zie je vooraf of hij de trouw verlaagt (ze
   const app = { now: () => now, live, map: { towns: [t] }, data: { town: { id: 1, x: 0, y: 0 }, me: { peaceEnd: 0 }, world: { speed: 1 }, vassals: [] } };
   assert.equal(nobleWhy(app, t), null);
   const sum = (units) => sendSummaryHtml(app, live, { kind: 'town', id: 2, x: 5, y: 5 }, 'attack', units, {});
+  // het verzendvenster rekent met je onderzoek, zoals de slag en de server: aanvalskracht en (hoefijzers) reistijd
+  const plain = sum({ knight: 300 });
+  live.tech = { lances: 1 }; assert.match(sum({ knight: 300 }), new RegExp(`Aanvalskracht <b>${(300 * 70 * 1.1).toLocaleString('nl-BE').replace(/\W/g, '.')}</b>`));
+  live.tech = { horseshoes: 1 }; assert.notEqual(/Reistijd <b>(.*?)<\/b>/.exec(sum({ knight: 300 }))[1], /Reistijd <b>(.*?)<\/b>/.exec(plain)[1]);
+  delete live.tech;
   // twee edelmannen in één aanval: waarschuwing (de server weigert), en de trouw daalt maar één keer
   assert.match(sum({ knight: 300, noble: 2 }), /Eén edelman per aanval/);
   assert.match(sum({ knight: 300, noble: 2 }), /Trouw van Brabantse Wacht: <b>100<\/b> → <b>50<\/b>/);

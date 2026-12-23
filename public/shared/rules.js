@@ -588,6 +588,11 @@ export const BONUS = {
 //   wallAtk                zonder (genoeg) belegeringstuig verliest de aanval per soort dit deel per overblijvend niveau:
 //                          ruiters kunnen niets tegen een muur, voetvolk moet een poort openhakken, schutters schieten er nog over.
 //                          Belegeringstuig zelf niet; hooguit wallMaxPen (bij muur 5 zonder rammen: ruiters ±x0,6, voetvolk ±x0,73)
+// Belegeringstuig dat over is als de hele muur opgeheven is, beukt op de torens: elke ram schakelt ramTower torenniveaus uit (een
+// katapult 2, ...), samen hooguit towerMaxCut van de torens (ze schieten tot ze vallen). Zo gemeten in de live slag: 8 extra rammen
+// tegen 4 torens van niveau 5 = ±20 zwaardvechters minder nodig, nog meer rammen helpen amper.
+// De winnaar verliest samen lossExponent-gewijs (D/A), maar verdeeld over zijn soorten volgens hun kwetsbaarheid tegen net deze vijand
+// (lossSpread in battle.js), hooguit lossSpread keer meer of minder dan gemiddeld.
 // Wint de aanvaller, dan verliest de muur 'levens' (wallHit, in % van een niveau, zie damageWall in sim.js): wallWear voor de
 // bestorming + ramWear per overlevende ram (en het hakken van het voetvolk), samen hooguit maxWallDamage niveaus: zonder rammen
 // ±21%, met 6 rammen ±93% (bijna een niveau). Per 3 overlevende rammen ligt er ook een muurstuk in puin (een bres, de eerste al met 1 ram,
@@ -605,6 +610,9 @@ export const COMBAT = {
   footRams: 0.5,
   wallAtk: { inf: 0.06, cav: 0.09, rng: 0.03 },
   wallMaxPen: 0.6,
+  ramTower: 1,
+  towerMaxCut: 0.5,
+  lossSpread: 3,
   wallWear: 15,
   ramWear: 12,
   tileWear: 15, // live slag: % levens per muurstuk dat de aanvaller (in totaal) kapotsloeg

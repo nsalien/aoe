@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith, withoutNobles } from './rules.js';
+import { UNITS, BUILDINGS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith, withoutNobles, unitValue } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -70,11 +70,43 @@ function defenseVs(u, units, ta, td, fear = 0) {
   return { full, felt, scare };
 }
 
+// Wie verliest er het meest bij de winnaar? Zijn verliezen samen (loss, deel van de waarde van zijn leger) liggen vast; ze worden
+// verdeeld volgens need[k] = hoeveel soldaten van soort k je zou nodig hebben om deze vijand alleen aan te kunnen. Ridders tegen
+// boogschutters: weinig, dus ze verliezen weinig; speerdragers tegen boogschutters: veel, dus veel. Zo gaat het ook in een live slag
+// (gemeten op 900 slagen: het verlies per soort volgt need bijna één op één). Hooguit COMBAT.lossSpread keer meer of minder dan
+// gemiddeld, nooit meer dan alles. Wie niet in need staat (verkenners, priesters, belegeringstuig, edelmannen), verliest het gemiddelde.
+// Geeft per soort het deel dat sneuvelt.
+export function lossSpread(units, loss, need) {
+  const ks = Object.keys(need || {}).filter((k) => (units[k] || 0) > 0 && need[k] > 0 && need[k] < Infinity);
+  const val = {}; let V = 0; let mean = 0;
+  for (const k of ks) { val[k] = unitValue({ [k]: units[k] }); V += val[k]; mean += val[k] * need[k]; }
+  const out = {};
+  for (const k of Object.keys(units || {})) out[k] = loss;
+  if (ks.length < 2 || !(loss > 0 && loss < 1) || !(V > 0)) return out;
+  mean /= V;
+  const S = COMBAT.lossSpread;
+  const w = {};
+  for (const k of ks) w[k] = Math.min(S, Math.max(1 / S, need[k] / mean));
+  // deel = 1 - (1 - loss)^(c x w): c zo dat de verloren waarde samen gelijk blijft
+  const part = (c, k) => 1 - Math.pow(1 - loss, c * w[k]);
+  let lo = 1 / S; let hi = S;
+  for (let i = 0; i < 40; i++) {
+    const c = (lo + hi) / 2;
+    if (ks.reduce((a, k) => a + val[k] * part(c, k), 0) < loss * V) lo = c; else hi = c;
+  }
+  for (const k of ks) out[k] = part((lo + hi) / 2, k);
+  return out;
+}
+// Wie telt mee in die verdeling: soldaten die echt vechten.
+const bleeds = (u) => u.atk > 0 && !u.siege && !u.support && !u.noble && !u.scout;
+
+// parts: per soort het deel dat sneuvelt (lossSpread), of één getal voor iedereen.
 // safe: de aanvaller won, dus zijn katapulten stonden buiten bereik: ze verliezen maar CATAPULT.safe van de rest
-function survivors(units, loss, safe = false) {
+function survivors(units, parts, safe = false) {
   const out = {};
   for (const k of Object.keys(units || {})) {
     const n = units[k] || 0;
+    const loss = typeof parts === 'number' ? parts : parts[k];
     // taai (hopliet, onsterfelijke) of berserker (geneest: een deel van de gesneuvelden staat weer op)
     const tough = ((UNITS[k] && UNITS[k].tough) || 0) + (UNITS[k] && UNITS[k].regen ? ELITE.regenTough : 0);
     const l = safe && (k === 'catapult' || (UNITS[k] && UNITS[k].wallRange)) ? loss * CATAPULT.safe : loss; // ook de bombarde
@@ -125,6 +157,15 @@ export function wallLeft(units, wall, ta = null, td = null) {
   return Math.max(0, wall - rams / COMBAT.ramsPerWallLevel);
 }
 
+// Welk deel van de torens het belegeringstuig uitschakelt dat overblijft als de hele muur opgeheven is (0..COMBAT.towerMaxCut).
+// wall = het muurniveau dat telt; ijzerbeslag (td.rams) geldt voor de muur, niet voor de torens. Voetvolk raakt geen torens.
+export function towerCut(units, wall, towerDef, ta = null, td = null) {
+  if (!(towerDef > 0)) return 0;
+  const siege = wallBreakers(units, ta ? ta.siegeWalls : 0);
+  const spare = Math.min(siege, siege + footBreakers(units) - (Math.max(0, wall) * COMBAT.ramsPerWallLevel) / (td ? td.rams : 1));
+  return spare > 0 ? Math.min(COMBAT.towerMaxCut, (spare * COMBAT.ramTower * BUILDINGS.tower.defense) / towerDef) : 0;
+}
+
 export function subtractUnits(a, b) {
   const out = {};
   for (const k of Object.keys(a || {})) out[k] = Math.max(0, (a[k] || 0) - ((b && b[k]) || 0));
@@ -151,7 +192,7 @@ export function pickUnits(have, want) {
 //   deel = haar aanvalskracht / de hele verdediging tegen die soort (troepen, dorpelingen, torens en muur)
 // Alle delen samen meer dan 1 = de aanvaller wint. 60% van wat de ruiters nodig hebben + 50% van wat het voetvolk nodig heeft,
 // is dus genoeg. Zo maken extra troepen een leger nooit zwakker, en telt een bonus enkel tegen wie hij geldt, niet tegen torens
-// en muren. Angst voor olifanten idem: enkel soldaten en ruiters zijn bang, nooit torens, muren of dorpelingen, en het geldt aan
+// en muren. Wie wint, verliest vooral de soorten die het zwakst staan tegen deze vijand (lossSpread). Angst voor olifanten idem: enkel soldaten en ruiters zijn bang, nooit torens, muren of dorpelingen, en het geldt aan
 // beide kanten (tot 22/12/2026 met gemiddelden: 20 strijdwagens verloren van een lege stad met torens, maar wonnen als er één
 // boogschutter thuis was). A en D in de uitslag: A = de aanvalskracht met de bonussen, D = A / alle delen samen.
 export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null, edge = null }) {
@@ -172,6 +213,9 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   // geschut) van de aanvaller zwakker, en voetvolk met schildmuur heeft er minder last van
   const has = (f) => Object.keys(fight).some((k) => (fight[k] || 0) > 0 && UNITS[k] && f(UNITS[k]));
   const burn = (has((u) => u.type === 'rng' && !u.siege) ? ta.burn.rng : 0) + (has((u) => u.artillery) ? ta.burn.art : 0);
+  // belegeringstuig dat over is na de muur, schakelt een deel van de torens uit
+  const cut = towerCut(fight, wall, towerDef, ta, td);
+  const towers = towerDef * (1 - cut);
   // de aanvallers, per soort: p = hun aanvalskracht (smidse, onderzoek, priesters, rivaal en wat de muur ervan overlaat)
   const hitters = [];
   let sum = 0; let fear = 0;
@@ -179,17 +223,18 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     const u = UNITS[k]; const n = fight[k] || 0;
     if (!u || !u.atk || n <= 0) continue;
     const p = u.atk * n * (1 + techAtk(u, ta)) * attMult * wallKeep(u, wallEff);
-    hitters.push({ u, p });
+    hitters.push({ k, u, n, p });
     sum += p; fear += (u.fear || 0) * p;
   }
   // aanvallende olifanten: de verdedigers zijn bang volgens hun aandeel in de aanval (geloof neemt de angst weg)
   const fearD = Math.min(0.3, (sum > 0 ? fear / sum : 0) * (1 - fD));
   // de verdediging tegen één soort aanvaller, met zoveel verdediging van de troepen
   const total = (u, troops) => (troops * defMult * (1 - ELITE.pierceK * (u.pierce || 0)) // kogels door pantser (janitsaren)
-    + baseDef + towerDef * Math.max(0, 1 + td.towers - burn - techVs(u, ta, 'rng')) + COMBAT.wallFlat * wallEff)
+    + baseDef + towers * Math.max(0, 1 + td.towers - burn - techVs(u, ta, 'rng')) + COMBAT.wallFlat * wallEff)
     * (1 + COMBAT.wallBonus * wallEff);
   let A = 0; let share = 0;
-  for (const { u, p: p0 } of hitters) {
+  const needA = {}; const needD = {}; // hoeveel er van elke soort nodig zijn om de hele vijand alleen aan te kunnen (lossSpread)
+  for (const { k, u, n, p: p0 } of hitters) {
     const d = defenseVs(u, defAll, ta, td, fearD);
     const felt = total(u, d.felt); const full = total(u, d.full);
     // verdedigende olifanten: de aanvallers zijn bang volgens hun aandeel in de hele verdediging (één olifant achter een muur
@@ -198,6 +243,11 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     const p = p0 * (1 - fearA);
     A += felt > 0 ? (p * full) / felt : p;
     share += felt > 0 ? p / felt : Infinity;
+    if (bleeds(u) && felt > 0) needA[k] = (n * felt) / p;
+    for (const v of Object.keys(defAll)) {
+      if (!(defAll[v] > 0) || !UNITS[v] || !bleeds(UNITS[v])) continue;
+      needD[v] = (needD[v] || 0) + p / (defenseVs(u, { [v]: 1 }, ta, td, fearD).felt * (1 - ELITE.pierceK * (u.pierce || 0)));
+    }
   }
   // geen aanvallers die kunnen slaan (enkel verkenners, edelmannen of stormrammen): de verdediging tegen voetvolk, voor het rapport
   const D = hitters.length ? A / share : total(UNITS.sword, defenseVs(UNITS.sword, defAll, null, td).full);
@@ -212,10 +262,11 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     attLoss = 1;
     defLoss = D > 0 && A > 0 ? Math.pow(A / D, COMBAT.lossExponent) : 0;
   }
-  const attLeft = survivors(attUnits, attLoss, attWins && wall > 0);
+  const attLeft = survivors(attUnits, lossSpread(attUnits, attLoss, needA), attWins && wall > 0);
   // de edelmannen stonden achteraan: na een overwinning komen ze allemaal mee, na een nederlaag sneuvelen ze allemaal
   if (attLeft.noble != null) attLeft.noble = attWins ? attUnits.noble || 0 : 0;
-  const groupsLeft = groups.map((g) => ({ key: g.key, units: survivors(g.units, defLoss) }));
+  const defParts = lossSpread(defAll, defLoss, needD); // de versterking verliest per soort evenveel als de eigen troepen
+  const groupsLeft = groups.map((g) => ({ key: g.key, units: survivors(g.units, defParts) }));
 
   // De muur van de verliezer: wint de aanvaller, dan verliest ze levens (wallHit, % van een niveau: de bestorming + wat zijn
   // overlevende rammen en voetvolk erop beukten) en slaan zijn rammen bressen (breaches muurstukken in puin, zie breachWalls).
@@ -236,6 +287,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     attLost: subtractUnits(attUnits, attLeft),
     groupsLost: groups.map((g, i) => ({ key: g.key, units: subtractUnits(g.units, groupsLeft[i].units) })),
     wallEff: Math.round(wallEff * 100) / 100, wallPen: Math.round(wallPen * 1000) / 1000, wallHit, breaches, monumentDamage,
+    towerCut: Math.round(cut * 1000) / 1000,
   };
 }
 

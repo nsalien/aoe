@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { restCtx } from '../functions/lib/game.js';
-import { resolveBattle, fateOf } from '../public/shared/battle.js';
+import { resolveBattle, fateOf, lossSpread } from '../public/shared/battle.js';
 import { newTownState, effectiveWall, towerDefense, townBaseDef, bLevel, raidDefense } from '../public/shared/sim.js';
-import { UNITS, campBaseDef, campNow, rivalEdge } from '../public/shared/rules.js';
+import { UNITS, COMBAT, campBaseDef, campNow, rivalEdge, unitValue } from '../public/shared/rules.js';
 import { tileIndex } from '../public/shared/territory.js';
 import { hitDamage } from '../public/shared/skirmish.js';
 import { createBattle, stepTo, battleOutcome, replayBattle, calibrate, membersMap, giveOrder, FB, FATE, aliveN } from '../public/shared/fieldbattle.js';
@@ -322,4 +322,54 @@ test('automatisch: een bonus telt enkel tegen wie hij geldt, niet tegen torens, 
   // half schutters, half voetvolk: iets ertussen
   const half = odds(auto({ chariot: 20 }, { archer: 50, spear: 20 })); const plain = odds(auto({ rider: Math.round((20 * UNITS.chariot.atk) / UNITS.rider.atk) }, { archer: 50, spear: 20 }));
   assert.ok(half > plain * 1.1 && half < plain * 1.6, `${half} tegenover ${plain}`);
+});
+
+// ---------- verliezen per soort en rammen tegen torens (gevraagd 23/12) ----------
+test('automatisch: de winnaar verliest vooral de soorten die zwak staan tegen deze vijand, samen even veel als vroeger', () => {
+  const part = (b, k, n) => b.attLost[k] / n;
+  // ridders rijden boogschutters omver, zwaardvechters niet; tegen speerdragers zijn ze ongeveer even kwetsbaar
+  const vsBow = auto({ knight: 200, sword: 300 }, { archer: 300 }); const vsSpear = auto({ knight: 200, sword: 300 }, { spear: 300 });
+  assert.ok(part(vsBow, 'sword', 300) > 3 * part(vsBow, 'knight', 200), JSON.stringify(vsBow.attLost));
+  assert.ok(Math.abs(part(vsSpear, 'sword', 300) - part(vsSpear, 'knight', 200)) < 0.03, JSON.stringify(vsSpear.attLost));
+  // ook bij een verdediger die wint: zwaardvechters vallen aan, speerdragers staan daar zwakker tegen dan ridders
+  const d = auto({ sword: 200 }, { spear: 200, knight: 200 }).groupsLost[0].units;
+  assert.ok(d.spear > 1.5 * d.knight, JSON.stringify(d));
+  // versterking verliest per soort hetzelfde deel als de eigen troepen
+  const two = resolveBattle({ attUnits: { sword: 200 }, groups: [{ key: 'home', units: { spear: 100, knight: 100 } }, { key: 7, units: { spear: 100, knight: 100 } }] });
+  assert.deepEqual(two.groupsLost[0].units, two.groupsLost[1].units);
+  // één soort: niets veranderd. Wie niet vecht (verkenners, rammen, priesters) verliest het gemiddelde
+  assert.equal(auto({ sword: 100 }, { spear: 60 }).attLost.sword, Math.round(100 * (1200 / 3200) ** 1.5));
+  const s = lossSpread({ sword: 50, knight: 50, scout: 10 }, 0.4, { sword: 60, knight: 10 });
+  assert.equal(s.scout, 0.4); assert.ok(s.knight < 0.4 && s.sword > 0.4);
+  // samen even veel waarde verloren, voor elk leger en elk verlies; niemand verliest meer dan alles
+  let seed = 3; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const kinds = ['spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'elephant'];
+  for (let i = 0; i < 500; i++) {
+    const u = {}; const need = {};
+    for (const k of kinds) if (rnd() < 0.6) { u[k] = 1 + Math.floor(rnd() * 200); need[k] = 1 + rnd() * 300; }
+    if (!Object.keys(u).length) continue;
+    const L = rnd(); const o = lossSpread(u, L, need);
+    const V = Object.keys(u).reduce((a, k) => a + unitValue({ [k]: u[k] }), 0);
+    const lost = Object.keys(u).reduce((a, k) => a + unitValue({ [k]: u[k] }) * o[k], 0);
+    assert.ok(Math.abs(lost / V - L) < 1e-6, JSON.stringify({ u, need, L, o }));
+    for (const k of Object.keys(u)) assert.ok(o[k] >= 0 && o[k] <= 1);
+  }
+});
+
+test('automatisch: rammen die over zijn na de muur, schakelen torens uit (hooguit de helft)', () => {
+  const stad = { wall: 3, towerDef: 1600, baseDef: 500 }; // 4 torens van niveau 5
+  const f = (siege, o = {}, st = stad) => auto({ sword: 200, ...siege }, { spear: 30 }, { ...st, ...o });
+  assert.equal(f({}).towerCut, 0); assert.equal(f({ ram: 2 }).towerCut, 0, 'eerst de muur');
+  // geen muur: elke ram één torenniveau (van de 20), een katapult twee
+  const open = { ...stad, wall: 0 };
+  assert.equal(f({ ram: 4 }, {}, open).towerCut, 0.2); assert.equal(f({ catapult: 2 }, {}, open).towerCut, 0.2);
+  assert.equal(f({ ram: 4 }, {}, open).D, f({}, {}, open).D - 4 * 80);
+  assert.equal(f({ ram: 60 }).towerCut, COMBAT.towerMaxCut, 'torens blijven schieten tot ze vallen');
+  // achter een muur: enkel wat over is; ijzerbeslag vraagt meer rammen voor de muur
+  assert.ok(f({ ram: 7 }).towerCut > 0.15 && f({ ram: 7 }).towerCut < 0.3);
+  assert.ok(f({ ram: 7 }, { defTech: { ironbound: 1 } }).towerCut < f({ ram: 7 }).towerCut);
+  assert.ok(f({ ram: 10 }).D < f({ ram: 3 }).D);
+  // geen torens: geen verschil; en zonder soldaten winnen rammen nog altijd niet
+  assert.equal(f({ ram: 10 }, {}, { wall: 3, towerDef: 0, baseDef: 500 }).towerCut, 0);
+  assert.equal(auto({ ram: 50 }, {}, stad).attWins, false);
 });
