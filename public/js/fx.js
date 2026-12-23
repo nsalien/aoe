@@ -144,6 +144,16 @@ export function drawGlow(ctx, x, y, r, color = WARM, alpha = 1) {
   ctx.globalCompositeOperation = prev;
 }
 
+// Lichtbundel van een vuurtoren: vanaf (x, y) naar de kant a (radialen in het vlak van de kaart), lengte r; schuin van boven gezien
+export function drawBeam(ctx, x, y, a, r, alpha) {
+  if (alpha <= 0.01) return;
+  const P = (b, q) => [x + Math.cos(b) * q, y + Math.sin(b) * q * 0.5 + q * 0.14]; // de bundel zakt langzaam naar het water
+  const e = P(a, r); const g = ctx.createLinearGradient(x, y, e[0], e[1]); g.addColorStop(0, 'rgba(255,232,170,0.9)'); g.addColorStop(0.35, 'rgba(255,224,150,0.42)'); g.addColorStop(1, 'rgba(255,215,130,0)');
+  const prev = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+  for (const [w, k] of [[0.17, 0.6], [0.09, 1]]) { ctx.globalAlpha = Math.min(1, alpha * k); ctx.beginPath(); ctx.moveTo(x, y - 1); ctx.lineTo(...P(a - w, r)); ctx.quadraticCurveTo(...P(a, r * 1.04), ...P(a + w, r)); ctx.lineTo(x, y + 1); ctx.closePath(); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = prev;
+}
+
 // ---------- verlichte ramen ('s nachts) ----------
 // lights = spr.lights van een gebouw: [x, y, r] (getekende versie) of [x, y, 1, ux, vh, zicht] (3D, zie render3d.js).
 // Een 3D-raam dat de kijker helemaal ziet, krijgt warm licht achter het glas: vier ruitjes binnen het kozijn en het kruis

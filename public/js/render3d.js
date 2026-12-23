@@ -1359,6 +1359,23 @@ const MAT = {
     alb[0] = c[0] * k; alb[1] = c[1] * k; alb[2] = c[2] * k;
     return 1;
   },
+  // vloer van planken (steigers, dekken): ax = de richting waarin de planken liggen ('x' of 'y'), bw = breedte van een plank
+  boards(m, p, n, u, v) {
+    const c = m.c || [0.62, 0.45, 0.28]; const bw = m.bw || 0.05; const along = m.ax === 'y' ? p[1] : p[0];
+    const side = Math.abs(n[2]) > 0.5 ? (m.ax === 'y' ? p[0] : p[1]) : Math.abs(m.ax === 'y' ? n[1] : n[0]) > 0.7 ? (m.ax === 'y' ? p[0] : p[1]) : p[2] * 0.5;
+    const q = side / bw; const b = Math.floor(q); const f = q - b; const l = 0.34 + hash(b, 3, 80) * 0.3; const w = along / l + hash(b, 5, 81); const e = Math.floor(w); const g = (w - e) * l;
+    let k = (0.8 + 0.34 * hash(b, e, 82)) * (0.86 + 0.24 * vnoise(along * 9, q * 5 + b * 3, 83)) * (0.94 + 0.12 * vnoise(along * 40, q * 26, 84));
+    const d = Math.min(f, 1 - f) * bw;
+    if (d < 0.0035 || g < 0.004) k *= 0.42; else { if (d < 0.007) k *= 0.86; if (Math.abs(g - 0.02) < 0.005 && Math.abs(d - bw * 0.26) < 0.0045) k *= 0.6; }
+    const gr = 0.12 * vnoise(p[0] * 7, p[1] * 7, 85); for (let i = 0; i < 3; i++) alb[i] = (c[i] + (0.62 - c[i]) * gr) * k; // hier en daar vergrijsd
+    return 1;
+  },
+  // visnet: schuine mazen van touw (c) met schaduw ertussen (c2)
+  net(m, p, n, u, v) {
+    const c = m.c || [0.56, 0.52, 0.4]; const d = m.c2 || [0.29, 0.27, 0.21]; const S = m.sz || 0.017; const w = vnoise(u * 30, v * 30, 78) * 0.5;
+    const a = (u + v) / S + w; const b = (u - v) / S + w; const fa = Math.abs(a - Math.round(a)); const fb = Math.abs(b - Math.round(b)); const on = Math.min(fa, fb) < 0.17; const k = 0.85 + 0.3 * vnoise(u * 200, v * 200, 79);
+    const q = on ? c : d; if (on) { bmp[0] = 0.2; bmp[1] = 0.2; } alb[0] = q[0] * k; alb[1] = q[1] * k; alb[2] = q[2] * k; return 1;
+  },
   // bladeren: kleine vlekjes licht en donker (struiken, fruitbomen)
   leaf(m, p, n, u, v) {
     const c = m.c || [0.3, 0.45, 0.2];

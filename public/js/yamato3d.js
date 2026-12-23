@@ -1,6 +1,6 @@
 // Yamato in 3D (zie civkit.js voor de afspraken): grijze kawara-daken met een licht gebogen rand en irimoya-gevels,
 // wit pleister boven zwarte planken, opslagen met namako-tegels, latjesramen, het kasteel op een gebogen stenen voet.
-import { K, M, batter, jpRoof, plant, hull, pane } from './civkit.js';
+import { K, M, batter, jpRoof, plant, hull, pane, shore } from './civkit.js';
 import { ram as figRam } from './figmodels.js';
 import { tuftOf } from './propmodels.js';
 
@@ -729,91 +729,48 @@ function tc(s, st, L) {
 }
 
 // ---------- havenhuis (minato) ----------
-// u wijst naar het water (variant = de kant van het water). 1 houten visschuur met riet en een korte steiger; 2 pleister
-// op planken, pannen, een langere steiger en een bootje; 3 een stenen kade, een hijsbalk, een lantaarn en een boot met
-// een zeil; 4 een opslag (kura) opzij en wimpels; 5 een stenen vuurbaken (joyato) en gouden vissen op de nok.
+// Een funaya zoals in Ine: beneden ligt de boot binnen, erboven wonen de vissers (variant = de kant van het water; assen u en v van
+// shore() in civkit.js). 1 een rieten botenschuur en een korte steiger; 2 een funaya met pannen en papieren ramen; 3 een kade
+// van gestapelde keien, een opslag (kura) en een torii van ruw hout; 4 een vermiljoenrode torii, vaantjes en sakevaten; 5 een rode
+// pier met leuningen en een vuurbaken (joyato) op een stenen voet, gouden dakvissen en een den.
 function harbor(s, st, L, variant = 0) {
-  const side = ((variant % 4) + 4) % 4;
-  const dx = [1, 0, -1, 0][side]; const dy = [0, 1, 0, -1][side];
-  const U = (u, v) => [dx * u - dy * v, dy * u + dx * v];
-  const R = (u0, v0, u1, v1) => { const [a, b] = U(u0, v0); const [c, d] = U(u1, v1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]; };
-  const BX = (u0, v0, z0, u1, v1, z1, m) => { const r = R(u0, v0, u1, v1); s.box(r[0], r[1], z0, r[2], r[3], z1, m); };
-  const CY = (u, v, r, z0, z1, m) => { const [x, y] = U(u, v); s.cyl(x, y, r, z0, z1, m); };
-  // iets op een gevel: (u, v) = midden, (nu, nv) = naar buiten, w = halve breedte; fn(face, c, a0, a1, z0, z1, voorkant)
-  const face = (u, v, nu, nv, w, z0, z1, fn) => {
-    const [x, y] = U(u, v); const [nx, ny] = U(nu, nv);
-    const f = nx ? 'x' : 'y'; const out = nx || ny; const c = (f === 'x' ? x : y) - (out < 0 ? 0.012 : 0); const a = f === 'x' ? y : x;
-    fn(f, c, a - w, a + w, z0, z1, out > 0);
-  };
-  const alongV = dx ? 'y' : 'x'; const alongU = dx ? 'x' : 'y';
-  const plank = wood('#8a6038'); const post = K.mat.logs('#5e4027');
-  const hu0 = -0.44; const hu1 = 0.06; const hv = L >= 3 ? 0.24 : 0.2;
-  const [x0, y0, x1, y1] = R(hu0, -hv, hu1, hv);
-  const H = L <= 1 ? 0.3 : L === 2 ? 0.36 : 0.4;
-  const { top, zb } = hall(s, L, x0, y0, x1, y1, H, { along: alongV, kind: L >= 3 ? 'irimoya' : 'gable', rh: 0.3, f: 0.5, fish: L >= 5, zb: L <= 1 ? 0.03 : undefined });
-  face(hu1, 0, 1, 0, 0.07, zb, zb + 0.24, (f, c, a0, a1, z0, z1, fr) => door(s, f, c, a0, a1, z0, z1, L >= 2 && fr ? C.indigo : null));
-  face(hu0, 0, -1, 0, 0.06, zb + 0.12, zb + 0.22, (f, c, a0, a1, z0, z1, fr) => mado(s, f, c, a0, a1, z0, z1, fr));
-  for (const sv of [-1, 1]) face(-0.2, sv * hv, 0, sv, 0.07, zb + 0.12, zb + 0.22, (f, c, a0, a1, z0, z1, fr) => mado(s, f, c, a0, a1, z0, z1, fr));
-  // kade (vanaf 3) en steiger het water in
-  if (L >= 3) BX(0.3, -0.5, 0, 0.5, 0.5, 0.07, { k: 'stone', c: K.rgb('#9a958b'), row: 0.035, bw: 0.09 });
-  const jl = [0, 0.75, 1.0, 1.15, 1.25, 1.35][L]; const jw = L >= 3 ? 0.13 : 0.1; const dz = 0.09;
-  BX(hu1, -jw, dz - 0.025, hu1 + jl, jw, dz, plank);
-  for (let u = hu1 + 0.5; u <= hu1 + jl; u += 0.3) for (const v of [-jw + 0.02, jw - 0.02]) CY(u, v, 0.02, -0.12, dz - 0.02, post);
-  for (const v of (L >= 2 ? [-jw - 0.03, jw + 0.03] : [jw + 0.03])) { CY(hu1 + jl - 0.04, v, 0.024, -0.1, dz + 0.12, post); CY(hu1 + jl - 0.04, v, 0.028, dz + 0.04, dz + 0.07, plain('#c9b48a')); }
-  // netten op een rek aan de landkant
-  const nv = -hv - 0.16;
-  for (const u of [-0.34, -0.08]) CY(u, nv, 0.012, 0, 0.26, post);
-  BX(-0.34, nv - 0.006, 0.24, -0.08, nv + 0.006, 0.26, post);
-  BX(-0.32, nv - 0.004, 0.12, -0.1, nv + 0.004, 0.24, K.mat.cloth('#6f6a55', '#56523f'));
-  { const [bx, by] = U(hu1 + 0.1, hv + 0.14); K.barrel(s, bx, by); }
-  if (L >= 2) { // manden met vis en een bootje naast de steiger
-    const [fx, fy] = U(0.2, jw + 0.16);
-    s.cyl(fx, fy, 0.055, 0, 0.07, wood('#9c7a4c'));
-    for (let k = 0; k < 3; k++) s.ell(fx - 0.025 + k * 0.025, fy, 0.075, 0.022, 0.012, 0.01, K.mat.metal('#a9b4bd'));
-    boat(s, U, dx, dy, hu1 + jl * 0.6, jw + 0.13, L >= 3);
+  const h = shore(s, variant).as('yamato'); const g = L >= 5; const A = {}; const P = (u, v) => h.U(u, v); const red = '#c23a22'; const F = (n, c, a, w, z0, z1, fn) => { const [f, q, m] = h.on(n, c, a); fn(f[1], f[0] === '-' ? q - 0.012 : q, m - w, m + w, z0, z1, f[0] === '+'); };
+  const keien = { k: 'stone', c: K.rgb('#8f8b83'), row: 0.06, bw: 0.1 };
+  yard(s, ...h.R(-0.48, -0.48, 0.44, 0.48)); if (L >= 3) { h.box(0.36, -0.5, -0.14, 0.5, 0.5, 0.034, keien); h.box(0.35, -0.505, 0.03, 0.512, 0.505, 0.047, stone('#b0aca2')); } else if (L === 2) h.box(0.4, -0.48, -0.12, 0.48, 0.48, 0.04, wood(C.brown));
+  // funaya: botenhuis open naar het water, met de boeg van de boot erin
+  const u0 = -0.45; const u1 = L <= 1 ? 0.12 : 0.24; const v0 = -0.46; const v1 = -0.06; const vm = (v0 + v1) / 2; const z1 = L <= 1 ? 0.3 : 0.27; const wm = L >= 2 ? M.clap(C.dark, 0) : wood('#7a5a3a');
+  for (const [a, b, c, d] of [[u0, v0, u1, v0 + 0.02], [u0, v1 - 0.02, u1, v1], [u0, v0, u0 + 0.02, v1]]) h.box(a, b, 0, c, d, z1, wm); for (const v of [v0 + 0.012, v1 - 0.012]) h.cyl(u1 - 0.012, v, 0.02, 0, z1, wood(C.dark)); h.box(u0, v0, z1 - 0.03, u1, v1, z1, wood(C.dark)); h.box(u0 + 0.02, v0 + 0.02, 0, u1 - 0.02, v1 - 0.02, 0.012, plain('#2a211a'));
+  h.boat('yamato', 0, u1 - 0.16, vm, 0.035, 0, L <= 1 ? 0.78 : 0.86, 0.04); for (const u of [u1 + 0.04, u1 - 0.1]) h.hcyl('v', u, 0.02, 0.018, v0 + 0.05, v1 - 0.05, K.mat.logs('#6b4a2e')); let top;
+  if (L <= 1) top = jpRoof(s, ...h.R(u0, v0, u1, v1), z1, 0.27, { along: h.al, kind: 'gable', m: thatch(), ridge: wood('#5a4030'), oh: 0.07 });
+  else { // bovenverdieping met papieren ramen, een balkonnetje boven het water
+    const z2 = L >= 4 ? 0.56 : 0.52; const r = h.R(u0, v0, u1 + 0.02, v1); kabe(s, ...r, z1, z2, L >= 4 ? 0.2 : 0.4); F('+u', u1 + 0.02, vm, 0.12, z1 + 0.06, z2 - 0.06, (f, c, a0, a1, a, b) => shoji(s, f, c, a0, a1, a, b)); { const [f, q, m] = h.on('+u', u1 + 0.02, vm); s.lights.push([f[1] === 'x' ? q : m, f[1] === 'x' ? m : q, (z1 + z2) / 2, f[1] === 'x' ? 1 : 0, 0.1, 0.06]); }
+    for (const u of [-0.3, -0.08, 0.12]) { F('+v', v1, u, 0.05, z1 + 0.09, z2 - 0.07, (f, c, a0, a1, a, b, fr) => mado(s, f, c, a0, a1, a, b, fr)); F('-v', v0, u, 0.05, z1 + 0.09, z2 - 0.07, (f, c, a0, a1, a, b, fr) => mado(s, f, c, a0, a1, a, b, fr)); } F('-u', u0, vm + 0.08, 0.05, z1 + 0.09, z2 - 0.07, (f, c, a0, a1, a, b, fr) => mado(s, f, c, a0, a1, a, b, fr)); F('-u', u0, vm - 0.06, 0.055, 0.02, 0.23, (f, c, a0, a1, a, b, fr) => door(s, f, c, a0, a1, a, b, fr ? C.indigo : null));
+    h.box(u1 + 0.02, v0 + 0.03, z1 + 0.005, u1 + 0.1, v1 - 0.03, z1 + 0.02, wood(C.brown)); h.box(u1 + 0.088, v0 + 0.03, z1 + 0.02, u1 + 0.1, v1 - 0.03, z1 + 0.075, M.bars(L >= 4 ? red : '#3a2a1e')); for (const v of [v0 + 0.04, v1 - 0.04]) h.cap([u1, v, z1 - 0.07], [u1 + 0.09, v, z1 + 0.008], 0.008, wood(C.dark));
+    top = jpRoof(s, ...r, z2, 0.25, roofOpts({ along: h.al, kind: L >= 3 ? 'irimoya' : 'gable', oh: 0.075, fish: g })); if (L >= 2) { const n = 3; for (let i = 0; i < n; i++) { const [x, y] = P(u1 + 0.03, vm - 0.1 + i * 0.1); s.ell(x, y, z1 - 0.055, 0.018, 0.018, 0.024, plain(L >= 4 ? '#d8402a' : '#f3e6c8')); s.cyl(x, y, 0.003, z1 - 0.03, z1, plain('#2a211c')); } }
   }
-  if (L >= 3) { // hijsbalk op de kade en een lantaarn aan het eind van de steiger
-    const [kx, ky] = U(0.38, -jw - 0.1); K.hoist(s, kx, ky, 0.62, 'sack', dx || 1);
-    const [lx, ly] = U(hu1 + jl - 0.1, jw - 0.02); K.lampPost(s, lx, ly, 0.42);
+  // voorkant: netten, een opslag (kura), vaten en een den
+  if (L <= 2) { h.nets(-0.4, 0.42, 0.06, 0.42, 0.26); h.nets(-0.44, 0.06, -0.44, 0.36, 0.24, { c: '#8f9a86', c2: '#4e564c' }); for (const [u, v] of [[-0.24, 0.2], [-0.02, 0.18]]) { // vis te drogen op rekken
+    h.box(u - 0.09, v - 0.06, 0.1, u + 0.09, v + 0.06, 0.11, { k: 'wicker', c: K.rgb('#c2a868') }); for (const a of [-0.08, 0.08]) for (const b of [-0.05, 0.05]) h.cap([u + a, v + b, 0], [u + a, v + b, 0.1], 0.007, wood(C.brown)); for (let i = 0; i < 6; i++) h.ell(u - 0.06 + (i % 3) * 0.06, v - 0.025 + Math.floor(i / 3) * 0.05, 0.114, 0.022, 0.009, 0.006, K.mat.metal(i % 2 ? '#b9c4ca' : '#9aabb5')); } } else {
+    const a = h.R(-0.45, 0.06, -0.1, 0.4); kiso(s, a[0] - 0.012, a[1] - 0.012, a[2] + 0.012, a[3] + 0.012, 0.045); kuraWall(s, ...a, 0.045, 0.36); F('+u', -0.1, 0.23, 0.06, 0.045, 0.24, (f, c, p0, p1, z0, zz, fr) => { s.win(f, c, p0 - 0.015, p1 + 0.015, z0, zz + 0.02, plain('#e8e4da'), 0.01); s.win(f, c, p0, p1, z0, zz, K.mat.door('#33302e'), 0.015); }); F('+v', 0.4, -0.275, 0.04, 0.24, 0.32, (f, c, p0, p1, z0, zz, fr) => mado(s, f, c, p0, p1, z0, zz, fr)); F('-u', -0.45, 0.23, 0.04, 0.24, 0.32, (f, c, p0, p1, z0, zz, fr) => mado(s, f, c, p0, p1, z0, zz, fr)); jpRoof(s, ...a, 0.36, 0.19, roofOpts({ along: h.ac, kind: 'gable', oh: 0.05 }));
+    if (L === 3) { h.nets(-0.02, 0.44, 0.28, 0.44, 0.25); const [x, y] = P(0.08, 0.26); tawara(s, x, y, 3); } else { for (let i = 0; i < 3; i++) for (let j = 0; j < 2 - (i > 1 ? 1 : 0); j++) { const u = 0.0 + i * 0.085; const v = 0.4; h.cyl(u, v, 0.038, j * 0.075, j * 0.075 + 0.07, wood('#d9c49a')); h.cyl(u, v, 0.0395, j * 0.075 + 0.02, j * 0.075 + 0.05, plain(['#f1ece0', '#c23a22', '#26365e'][(i + j) % 3])); } const [x, y] = P(0.3, 0.45); nobori(s, x, y, 0.62, C.red, h.ac); const [a2, b2] = P(-0.02, 0.24); if (g) pine(s, a2, b2, 0.1); else tawara(s, a2, b2, 3); const [c2, d2] = P(-0.47, 0.45); nobori(s, c2, d2, 0.62, C.indigo, h.ac); }
+    { const [x, y] = P(0.43, -0.4); toro(s, x, y, 0.34, L >= 4); if (g) { const [a3, b3] = P(0.43, 0.38); toro(s, a3, b3, 0.34, true); } }
   }
-  if (L >= 4) { // opslag (kura) opzij, aan de landkant
-    const [a0, b0, a1, b1] = R(-0.44, hv + 0.04, -0.12, 0.49);
-    kiso(s, a0, b0, a1, b1, 0.05);
-    kuraWall(s, a0 + 0.01, b0 + 0.01, a1 - 0.01, b1 - 0.01, 0.05, 0.38);
-    face(-0.12, hv + 0.26, 1, 0, 0.06, 0.05, 0.27, (f, c, p0, p1, z0, z1) => s.win(f, c, p0, p1, z0, z1, K.mat.door('#3a3a3a')));
-    jpRoof(s, a0, b0, a1, b1, 0.38, 0.18, roofOpts({ along: alongU, kind: 'gable', oh: 0.04 }));
-    const [nx, ny] = U(0.24, -hv - 0.1); nobori(s, nx, ny, 0.6, C.red, alongU === 'x' ? 'y' : 'x');
-    const [tx, ty] = U(0.2, hv + 0.2); tawara(s, tx, ty, 3);
+  // steiger; vanaf 4 rood gelakt met een leuning
+  const jl = [0, 1.12, 1.3, 1.4, 1.46, 1.4][L]; const jw = L >= 3 ? 0.12 : 0.1; h.pier(L >= 3 ? 0.46 : 0.36, jl, { w: jw, z: L >= 3 ? 0.075 : 0.085, c: g ? '#8a4a34' : '#a27a4e', post: L >= 4 ? plain(red) : { k: 'bark', c: K.rgb('#5e4430') }, h: L >= 4 ? 0.09 : 0.04, endH: L >= 4 ? 0.12 : 0.11, rope: L < 4, cap: L >= 4 ? (u, v, z) => { h.cyl(u, v, 0.024, z - 0.004, z + 0.012, plain('#26201c')); h.ell(u, v, z + 0.02, 0.015, 0.015, 0.018, g ? gold() : plain('#26201c')); } : null });
+  if (L >= 4) for (const sg of [-1, 1]) for (const z of g ? [0.115, 0.15] : [0.14]) h.cap([0.53, sg * (jw + 0.01), z], [jl - 0.05, sg * (jw + 0.01), z], 0.0075, plain(red));
+  // torii aan het begin van de pier
+  if (L >= 3) { const u = 0.56; const w = 0.2; const H = L >= 4 ? 0.7 : 0.6; const m = L >= 4 ? plain(red) : wood('#8a6a4a'); const k = L >= 4 ? plain('#26201c') : wood('#6b4f38'); for (const sg of [-1, 1]) { h.rcone([u, sg * (w + 0.012), -0.1], [u, sg * (w - 0.012), H - 0.03], 0.024, 0.02, m); h.cyl(u, sg * w, 0.031, -0.1, 0.05, L >= 4 ? k : stone()); }
+    h.box(u - 0.016, -w - 0.05, H - 0.16, u + 0.016, w + 0.05, H - 0.125, m); h.box(u - 0.02, -w - 0.07, H - 0.045, u + 0.02, w + 0.07, H - 0.01, m); h.box(u - 0.01, -0.03, H - 0.125, u + 0.01, 0.03, H - 0.045, L >= 4 ? k : m); if (g) h.box(u - 0.013, -0.022, H - 0.115, u + 0.013, 0.022, H - 0.055, gold());
+    for (const sg of [-1, 1]) h.hull([[u - 0.032, 0, H - 0.012], [u + 0.032, 0, H - 0.012], [u - 0.032, sg * (w + 0.12), H + 0.012], [u + 0.032, sg * (w + 0.12), H + 0.012], [u - 0.034, 0, H + 0.018], [u + 0.034, 0, H + 0.018], [u - 0.034, sg * (w + 0.13), H + 0.05], [u + 0.034, sg * (w + 0.13), H + 0.05]], k); const y0 = H - 0.17; for (let i = 0; i < 8; i++) { const a = -w + (i * 2 * w) / 8; const b = a + (2 * w) / 8; const q = (v) => y0 - 0.045 * (1 - (v / w) ** 2); h.cap([u + 0.02, a, q(a)], [u + 0.02, b, q(b)], 0.011, K.mat.hay()); if (i % 2) h.hull([[u + 0.022, a - 0.008, q(a)], [u + 0.022, a + 0.012, q(a)], [u + 0.024, a - 0.008, q(a)], [u + 0.024, a + 0.012, q(a)], [u + 0.022, a - 0.004, q(a) - 0.06], [u + 0.024, a + 0.016, q(a) - 0.05]], plain('#f7f4ec')); } }
+  h.fish(0.28, L >= 3 ? 0.06 : 0.0, 0.012, 1); h.fish(0.3, L >= 3 ? 0.17 : 0.12, 0.012, 0.85); if (L >= 3) h.coil(0.98, 0.04, 0.075, 0.9);
+  h.angler(g ? 1.18 : jl - 0.12, 0.02, L >= 3 ? 0.075 : 0.085, g ? -1 : 1, { body: '#3a5a6a', skin: 1, hat: '#d9b45a' }); if (L >= 2) h.live(0.3, 0.3, { body: '#2b4a7a', carry: 'sack', skin: 2 }, 'walk', 0);
+  if (g) { // joyato: stenen voet met gebogen flanken, een houten vakwerk en een lichtkamer met papieren ramen onder een pannendak
+    const u = 1.57; const [x, y] = P(u, 0); batter(s, x - 0.2, y - 0.2, x + 0.2, y + 0.2, -0.16, 0.1, 0.035, 0.035, keien); batter(s, x - 0.165, y - 0.165, x + 0.165, y + 0.165, 0.1, 0.24, 0.03, 0.03, keien); s.box(x - 0.14, y - 0.14, 0.24, x + 0.14, y + 0.14, 0.258, stone('#c2beb4'));
+    batter(s, x - 0.105, y - 0.105, x + 0.105, y + 0.105, 0.258, 0.7, 0.025, 0.025, M.white(C.white, 0.25, 0.7)); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.cap([x + a * 0.105, y + b * 0.105, 0.258], [x + a * 0.08, y + b * 0.08, 0.7], 0.012, wood(C.dark)); for (const z of [0.4, 0.55]) s.box(x - 0.1 + (z - 0.4) * 0.05, y - 0.1 + (z - 0.4) * 0.05, z, x + 0.1 - (z - 0.4) * 0.05, y + 0.1 - (z - 0.4) * 0.05, z + 0.018, wood(C.dark)); h.pane('-u', u - 0.1, -0.03, 0.03, 0.26, 0.38, K.mat.door('#2c2018'), 0.016);
+    s.box(x - 0.13, y - 0.13, 0.7, x + 0.13, y + 0.13, 0.722, wood(C.dark)); for (const sg of [-1, 1]) { s.box(x - 0.13, y + sg * 0.124 - 0.006, 0.722, x + 0.13, y + sg * 0.124 + 0.006, 0.77, M.bars(red)); s.box(x + sg * 0.124 - 0.006, y - 0.13, 0.722, x + sg * 0.124 + 0.006, y + 0.13, 0.77, M.bars(red)); } s.box(x - 0.07, y - 0.07, 0.722, x + 0.07, y + 0.07, 0.9, plain('#ffd98f')); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.box(x + a * 0.072 - 0.009, y + b * 0.072 - 0.009, 0.722, x + a * 0.072 + 0.009, y + b * 0.072 + 0.009, 0.9, wood(C.dark)); for (const f of ['x', 'y']) for (const sg of [-1, 1]) { s.box(...(f === 'x' ? [x + sg * 0.072 - 0.004, y - 0.07, 0.8, x + sg * 0.072 + 0.004, y + 0.07, 0.808] : [x - 0.07, y + sg * 0.072 - 0.004, 0.8, x + 0.07, y + sg * 0.072 + 0.004, 0.808]), wood(C.dark)); s.box(...(f === 'x' ? [x + sg * 0.072 - 0.004, y - 0.004, 0.722, x + sg * 0.072 + 0.004, y + 0.004, 0.9] : [x - 0.004, y + sg * 0.072 - 0.004, 0.722, x + 0.004, y + sg * 0.072 + 0.004, 0.9]), wood(C.dark)); }
+    const t2 = jpRoof(s, x - 0.08, y - 0.08, x + 0.08, y + 0.08, 0.9, 0.17, roofOpts({ kind: 'hip', oh: 0.075 })); s.ell(x, y, t2 + 0.012, 0.024, 0.024, 0.036, gold()); s.cyl(x, y, 0.007, t2 + 0.03, t2 + 0.1, gold()); A.glow = [x, y, 0.81];
   }
-  if (L >= 5) { // vuurbaken (joyato): stenen voet, witte schacht, brandend licht onder een pannendak
-    const [rx, ry] = U(0.36, -0.36);
-    batter(s, rx - 0.1, ry - 0.1, rx + 0.1, ry + 0.1, 0, 0.14, 0.02, 0.02, { k: 'stone', c: K.rgb('#a8a398'), row: 0.05, bw: 0.1 });
-    s.box(rx - 0.055, ry - 0.055, 0.14, rx + 0.055, ry + 0.055, 0.66, M.white(C.white, 0.14, 0.66));
-    s.box(rx - 0.07, ry - 0.07, 0.64, rx + 0.07, ry + 0.07, 0.67, wood(C.dark));
-    s.box(rx - 0.05, ry - 0.05, 0.67, rx + 0.05, ry + 0.05, 0.8, plain('#ffd27a'));
-    for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.box(rx + px * 0.055 - 0.01, ry + py * 0.055 - 0.01, 0.67, rx + px * 0.055 + 0.01, ry + py * 0.055 + 0.01, 0.8, wood(C.dark));
-    s.hip(rx - 0.1, ry - 0.1, rx + 0.1, ry + 0.1, 0.8, 0.11, M.kawara(C.roof), 0);
-    s.ell(rx, ry, 0.93, 0.022, 0.022, 0.035, gold());
-    return { glow: [rx, ry, 0.74] };
-  }
-  return {};
-}
-// houten boot (wasen) langs u; zeil = mast met een wit vierkant zeil
-function boat(s, U, dx, dy, cu, cv, sail) {
-  const lu = 0.2; const w = 0.06; const z0 = -0.03; const z1 = 0.07;
-  const [cx, cy] = U(cu, cv); const eu = U(1, 0); const ev = U(0, 1);
-  const pl = (n, d0, a) => [n[0], n[1], -a, n[0] * cx + n[1] * cy + d0];
-  const hull = (lu2, w2, zt, m) => s.poly([
-    [0, 0, -1, -z0], [0, 0, 1, zt],
-    pl(eu, lu2, 1.2), pl([-eu[0], -eu[1]], lu2, 1.2), pl(ev, w2, 0.35), pl([-ev[0], -ev[1]], w2, 0.35),
-  ], [cx - lu2 - 0.1, cy - lu2 - 0.1, z0, cx + lu2 + 0.1, cy + lu2 + 0.1, zt], m);
-  hull(lu, w, z1, wood('#7a5a3a'));
-  hull(lu - 0.03, w - 0.02, z1 + 0.003, plain('#3a2a1e'));
-  if (sail) {
-    s.cyl(cx, cy, 0.008, 0, 0.42, wood(C.dark));
-    const [a, b] = U(cu + 0.012, cv - 0.1); const [c, d] = U(cu + 0.02, cv + 0.1);
-    s.box(Math.min(a, c), Math.min(b, d), 0.16, Math.max(a, c), Math.max(b, d), 0.4, K.mat.cloth('#efe8d8', '#d8cfbc'));
-  }
+  return A;
 }
 
 // ---------- molen: watermolen (mizuguruma) ----------

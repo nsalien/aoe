@@ -8,6 +8,8 @@ import { bakeWorldGen, drawOcean, tree3, WTW, WTH } from './worldmap.js';
 import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
+import * as S3 from './sprite3d.js';
+import { shipV, SAIL } from './boats3d.js';
 import { roadNetGen, alongRoute, cutRoute, lineFrac, shownPart } from './roads.js';
 import * as RL from './routelanes.js';
 
@@ -633,6 +635,7 @@ export class WorldView {
   // Een paar vissersboten en handelsschepen die traag rond het eiland varen (enkel sfeer)
   drawShips(ctx, t, layer) {
     const z = this.size; const o = 4.4; const per = 4 * (z + 2 * o);
+    const fleets = [...new Set(this.towns.map((q) => S3.lookCiv(q.civ) || 'none'))].sort(); if (!fleets.length) fleets.push('none');
     for (let k = 0; k < (FX.LOW_POWER ? 3 : 5); k++) {
       const dir = k % 2 ? 1 : -1; const v = 0.00006 + k * 0.000009;
       let d = ((t * v * dir + k * per * 0.21) % per + per) % per; const L = z + 2 * o; const side = Math.floor(d / L); d -= side * L;
@@ -646,8 +649,8 @@ export class WorldView {
       // kielzog
       ctx.save(); ctx.strokeStyle = 'rgba(232,244,246,0.5)'; ctx.lineCap = 'round';
       for (let q = 1; q <= 4; q++) { ctx.globalAlpha = 0.5 - q * 0.1; ctx.lineWidth = 0.9; for (const w of [-1, 1]) { ctx.beginPath(); ctx.moveTo(p.x - sx * q * 6, p.y - sy * q * 3 + w * q * 1.1); ctx.lineTo(p.x - sx * (q * 6 + 4), p.y - sy * (q * 3 + 2) + w * (q * 1.1 + 0.8)); ctx.stroke(); } }
-      ctx.translate(p.x, y); if (side & 1) ctx.scale(-1, 1); // het model ligt langs de x-as
-      ctx.globalAlpha = 1; A.prop3d(ctx, 'boat', (k % 3) * 2 + 1, 0, 0, 0.72);
+      // schepen van de volkeren die op deze kaart wonen, met de boeg naar waar ze varen
+      ctx.globalAlpha = 1; A.prop3d(ctx, 'ship', shipV(fleets[k % fleets.length], [2, 1, 1, 2, 1][k % 5], SAIL, side * 2 + (dir < 0 ? 4 : 0)), p.x, y, 0.5);
       ctx.restore();
     }
   }

@@ -561,14 +561,16 @@ details.friendly summary svg { width: 16px; height: 16px; }
 .toast.ok { border-left-color: #6db35a; }
 @keyframes tin { from { opacity: 0; transform: translateY(-8px); } }
 /* havenhuis: plaatsen voor bootjes */
-.boat-slots { display: flex; gap: 6px; margin: 4px 0 8px; }
-.boat-slot { display: inline-grid; place-items: center; width: 36px; height: 30px; border-radius: 8px; border: 1px solid #c9b48a; background: #f6ecd4; }
-.boat-slot svg { width: 22px; height: 22px; }
-.boat-slot.on { background: #d7ebf7; border-color: #4f8fbd; box-shadow: inset 0 0 0 1px #8fc0e0; }
-.boat-slot.idle { background: #efe2c3; }
-.boat-slot.free { opacity: 0.55; border-style: dashed; }
-.boat-slot.locked { opacity: 0.25; filter: grayscale(1); }
-.boat-slot.free svg, .boat-slot.locked svg { opacity: 0.6; }
+.boat-slots { display: flex; gap: 6px; margin: 4px 0 6px; }
+.boat-slot { display: grid; place-items: center; flex: 1 1 0; max-width: 84px; height: 62px; border-radius: 8px; border: 1px solid #c9b48a; background: #f6ecd4; overflow: hidden; }
+.boat-slot img { display: block; width: 100%; height: 60px; object-fit: contain; }
+.boat-slot.on { background: linear-gradient(#cfe6f2, #8fc0d6); border-color: #4f8fbd; box-shadow: inset 0 0 0 1px #8fc0e0; }
+.boat-slot.idle { background: linear-gradient(#e6e6d4, #c3d3cf); }
+.boat-slot.free { opacity: 0.6; border-style: dashed; }
+.boat-slot.free img { opacity: 0.35; filter: grayscale(0.6); }
+.boat-slot.locked { opacity: 0.3; filter: grayscale(1); }
+.boat-slot.locked img { opacity: 0.35; }
+.boat-name { margin: 0 0 8px; }
 /* chat: melding van een nieuw bericht (tik = naar de chat) */
 .toast.chatmsg { border-left-color: #4fa3e0; }
 .toasts .toast.tap { pointer-events: auto; cursor: pointer; }
