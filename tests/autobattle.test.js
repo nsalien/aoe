@@ -208,7 +208,7 @@ test('computer: een uitval van de verdediger wordt opgevangen door wie op de bre
 
 test('replay: rammen die moeten sneuvelen, worden vernietigd zonder het laatste vangnet', () => {
   const s = town({ walls: 5, towers: 0, tc: 5 });
-  const att = { hoplite: 24, camel: 24, ram: 3 }; const def = { lionguard: 22, priest: 16 };
+  const att = { hoplite: 24, camel: 24, ram: 3 }; const def = { lionguard: 28, priest: 16 };
   const groups = [{ key: 'home', units: def }];
   const rb = resolveBattle({ attUnits: att, groups, wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s) });
   assert.equal(rb.attWins, false); assert.equal(rb.attLeft.ram, 0);
@@ -241,8 +241,8 @@ test('automatisch: extra troepen maken een leger nooit zwakker (ook geen verkenn
   // zo ging het mis met gemiddelden: 20 speerdragers erbij en de ridders verloren, 40 verkenners erbij en de verdediger verloor
   assert.equal(auto({ knight: 100 }, { archer: 580 }).attWins, true);
   assert.equal(auto({ knight: 100, spear: 20 }, { archer: 580 }).attWins, true);
-  assert.equal(auto({ camel: 60 }, { spear: 75 }).attWins, false);
-  assert.equal(auto({ camel: 60 }, { spear: 75, scout: 40 }).attWins, false);
+  assert.equal(auto({ camel: 60 }, { spear: 79 }).attWins, false);
+  assert.equal(auto({ camel: 60 }, { spear: 79, scout: 40 }).attWins, false);
   let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   // zonder olifanten en priesters: hun angst en moed hangen af van hun aandeel in het leger

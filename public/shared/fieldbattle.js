@@ -12,7 +12,7 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as townAge } from './sim.js';
@@ -110,7 +110,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 5, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 6, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -1697,10 +1697,25 @@ function eliteArm(u, e, re) {
   return m;
 }
 
+// Lange speren tegen ruiters: wie te voet (of met een boog) goed tegen ruiters verdedigt, slaat ze ook harder. De speerdrager
+// (antiCav) x3; de elite half zo sterk (ELITE.counter): een hopliet deed anders x3,9 en geen ruiter kon hem aan (23/12/2026).
 function counter(ka, kb) {
   const a = UNITS[ka]; const b = UNITS[kb];
   if (!a || !b || !a.def || b.type !== 'cav' || a.type === 'cav') return 1;
-  return 1 + Math.max(0, (a.def.cav || 0) - 25) / 10;
+  return 1 + (Math.max(0, (a.def.cav || 0) - 25) / 10) * (a.antiCav ? 1 : ELITE.counter);
+}
+
+// Moed per klap (flank, rug, strijdkreet) telt per plaats in de bevolking: een regiment van 8 olifanten krijgt evenveel klappen
+// als een van 24 zwaardvechters en sloeg anders al op de vlucht met nog 80% van zijn levens.
+const bulk = (k) => Math.max(1, K(k).pop || 1);
+// onderzoek dat elke klap of elk schot sterker maakt (niet voor belegeringstuig)
+function techHit(st, u) {
+  const L = TECH_LIVE; const has = (t) => TK(st, u.s, t);
+  const ro = role(u.k);
+  if (ro === 'cav') return (has('lances') ? L.cav : 1) * (has('flank') ? L.cav : 1);
+  if (ro === 'rng') return has('yew') ? L.yew : 1;
+  if (ro === 'inf') return (has('drill') ? L.inf : 1) * (has('warcry') ? L.inf : 1);
+  return 1;
 }
 
 function damage(st, nv, u, e) {
@@ -1719,7 +1734,7 @@ function damage(st, nv, u, e) {
   }
   const re = regOf(st, e); const fe = fxOf(re);
   // schildmuur: voetvolk in linie of blok krijgt minder schade van pijlen en torens
-  const shield = re && role(e.k) === 'inf' && (re.f === 'line' || re.f === 'block') && TK(st, e.s, 'shieldwall') ? 0.7 : 1;
+  const shield = re && role(e.k) === 'inf' && (re.f === 'line' || re.f === 'block') && TK(st, e.s, 'shieldwall') ? TECH_LIVE.shield : 1;
   if (u.k === 'tower') {
     const def = K(e.k).def ? K(e.k).def.rng : 10;
     return TOWER.dmg[u.L] * (TK(st, u.s, 'xbow') ? 1.2 : 1) * (FIELD.armorK / (FIELD.armorK + def)) * cover(st, nv, e) * (fe.missile || 1) * shield;
@@ -1727,6 +1742,7 @@ function damage(st, nv, u, e) {
   if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 * burn : isRangedK(u.k) ? 0.15 * fire : 0.5);
   let d = hitDamage(u.k, e.k, mult, eliteArm(u, e, re)) * counter(u.k, e.k) * n * FB.pace;
   if (u.s === 1 && K(u.k).defMult) d *= K(u.k).defMult; // leeuwenwacht als verdediger: meer schade (en pantser, moed)
+  d *= techHit(st, u);
   const ru = regOf(st, u); const fu = fxOf(ru);
   // schutters: dekking, schutters op de muur, formatie van het doelwit (los, schilddak) en van de schutter zelf (schilddak)
   if (isRangedK(u.k)) return d * cover(st, nv, e) * (onWall(st, nv, u) ? FB.wallShot : 1) * (fe.missile || 1) * (fu.dealt || 1) * shield * (e.k === 'ram' ? fire : 1);
@@ -1736,13 +1752,13 @@ function damage(st, nv, u, e) {
   if (re && !re.spread) {
     const vx = u.x - e.x; const vy = u.y - e.y; const vl = Math.sqrt(vx * vx + vy * vy) || 1;
     const dot = (vx * re.fx + vy * re.fy) / vl;
-    const fl = (fe.flank ?? 1) * (isCav(u.k) && TK(st, u.s, 'flank') ? 1.5 : 1); // flankrit
+    const fl = (fe.flank ?? 1) * (isCav(u.k) && TK(st, u.s, 'flank') ? TECH_LIVE.flank : 1); // flankrit
     if (dot < -0.45) d *= 1 + 0.5 * fl; else if (dot < 0.3) d *= 1 + 0.2 * fl;
   }
   // stormloop: de eerste klap na een aanloop (lansen: sterker; strijdkreet: kost de vijand moed)
   if (u.mv >= 0.8) {
-    d *= ((isCav(u.k) ? 1.8 : 1.3) + (fu.charge || 0) + (K(u.k).charge || 0)) * (isCav(u.k) && TK(st, u.s, 'lances') ? 1.25 : 1);
-    if (!isCav(u.k) && re && re.st !== 'rout' && TK(st, u.s, 'warcry')) re.mo = R3(Math.max(0, (re.mo ?? 100) - 3));
+    d *= ((isCav(u.k) ? 1.8 : 1.3) + (fu.charge || 0) + (K(u.k).charge || 0)) * (isCav(u.k) && TK(st, u.s, 'lances') ? TECH_LIVE.charge : 1);
+    if (!isCav(u.k) && re && re.st !== 'rout' && TK(st, u.s, 'warcry')) re.mo = R3(Math.max(0, (re.mo ?? 100) - TECH_LIVE.warcry / bulk(e.k)));
     u.mv = 0;
   }
   return d;
@@ -1890,7 +1906,7 @@ function hit(st, nv, u, e, bt) {
   if (e.wall && !isSiege(u.k)) dmg = crowdCap(st, u.s, e, bt, dmg);
   e.hp = R3(Math.max(0, e.hp - dmg));
   u.cd = u.k === 'tower' ? TOWER.rate : K(u.k).rate || 1500;
-  if (isRangedK(u.k) && u.k !== 'tower' && !isSiege(u.k) && TK(st, u.s, 'volley')) u.cd = Math.round(u.cd * 0.85); // pijlenregen
+  if (isRangedK(u.k) && u.k !== 'tower' && !isSiege(u.k) && TK(st, u.s, 'volley')) u.cd = Math.round(u.cd * TECH_LIVE.volley); // pijlenregen
   u.at = bt; u.ax = R3(e.wall ? e.i + 0.5 : e.x); u.ay = R3(e.wall ? e.j + 0.5 : e.y);
   if (isArt(u.k) && TK(st, u.s, 'firestones')) burnSplash(st, nv, u, e, bt);
   if (e.wall) { if (e.hp <= 0) breakWall(st, e, bt); return; }
@@ -1905,7 +1921,7 @@ function hit(st, nv, u, e, bt) {
   if (re && !re.spread && re.st !== 'rout' && meleeK(u.k) && FORMS[re.f] && (FORMS[re.f].fx.flank ?? 1) > 0) {
     const vx = u.x - e.x; const vy = u.y - e.y; const vl = Math.sqrt(vx * vx + vy * vy) || 1;
     const dot = (vx * re.fx + vy * re.fy) / vl;
-    if (dot < 0.3) re.mo = R3(Math.max(0, (re.mo ?? 100) - moLoss(st, re, dot < -0.45 ? 1.2 : 0.5)));
+    if (dot < 0.3) re.mo = R3(Math.max(0, (re.mo ?? 100) - moLoss(st, re, (dot < -0.45 ? 1.2 : 0.5) / bulk(e.k))));
   }
 }
 

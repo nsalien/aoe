@@ -259,7 +259,7 @@ import {
   ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, campSize, raidSize, depositInfo, preyLies,
 } from '../public/shared/sim.js';
 import { territory, exHas, exDecode, T_MIN, tileIndex, TILE } from '../public/shared/territory.js';
-import { WILD, FIELD, BEASTS } from '../public/shared/rules.js';
+import { WILD, FIELD, BEASTS, TECH_LIVE } from '../public/shared/rules.js';
 
 function terrTown(seed = 5) {
   const s = newTownState(0);
@@ -1789,7 +1789,7 @@ test('Academie: vuurpijlen, taxusboog, schildmuur, lansen en kokende pek in de l
   const ea = a.units.find((u) => u.s === 1 && u.k === 'sword'); const ec = c.units.find((u) => u.s === 1 && u.k === 'sword');
   a.regs[ea.sq - 1].f = 'line'; c.regs[ec.sq - 1].f = 'line';
   const uc = c.units.find((u) => u.s === 0);
-  assert.ok(FBT.damage(c, uc, ec) < FBT.damage(a, ua, ea) * 0.75);
+  assert.ok(Math.abs(FBT.damage(c, uc, ec) / FBT.damage(a, ua, ea) - TECH_LIVE.shield) < 1e-6);
   // lansen: een sterkere stormloop
   const d = mk(null, null, { knight: 2 }); const e = mk({ lances: 1 }, null, { knight: 2 });
   const kd = d.units.find((u) => u.s === 0); const ke = e.units.find((u) => u.s === 0);
