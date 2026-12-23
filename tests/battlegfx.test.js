@@ -17,6 +17,8 @@ function fakeCtx() {
   return new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
 }
 globalThis.document = { addEventListener() {}, hidden: false, createElement: () => { const c = fakeCtx(); return { width: 1, height: 1, style: {}, addEventListener() {}, getContext: () => c }; } };
+let made = 0;
+globalThis.Worker = class { postMessage(m) { made++; setTimeout(() => this.onmessage({ target: this, data: { id: m.id, scale: m.scale, w: 20, h: 30, ox: -5, oy: -20, lights: [], anchors: {}, bmp: { width: 20, height: 30 } } }), 0); } };
 globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} };
 
 const SV = await import('../public/js/siegeview.js');
@@ -29,8 +31,12 @@ const { render } = await import('../public/js/render3d.js');
 const sim = await import('../public/shared/sim.js');
 const { territory, tileIndex, TILE } = await import('../public/shared/territory.js');
 
-test('wie net gaat vallen (klok een tik achter) laat het beeld niet mislukken', () => {
-  for (const die of [-0.2, -0.01, 0, 0.5, 1, 1.2]) A.person(fakeCtx(), 0, 0, { s: 1, body: '#555', die, face: 3 });
+test('wie nog moet vallen (de klok van de browser loopt achter op de slag) laat het beeld niet mislukken', async () => {
+  // met een klaar 3D-beeld (een nepwerker 'maakt' het meteen): dan tekent het spel er een liggende schaduw onder
+  const FIG = await import('../public/js/figures.js');
+  const draw = () => { for (const k of ['hoplite', 'berserker', 'yabusame']) for (const die of [-3, -0.5, 0, 0.5, 1, 1.2]) FIG.uniqueUnit(fakeCtx(), k, 0, 0, { s: 1, team: '#336699', die, face: 3 }); A.person(fakeCtx(), 0, 0, { s: 1, body: '#555', die: -0.1, face: 3 }); };
+  draw(); await new Promise((ok) => { setTimeout(ok, 30); });
+  assert.ok(made > 0, 'er zijn 3D-beelden gevraagd en gemaakt'); draw();
 });
 
 test('bordje van een regiment: altijd bij zijn eigen soldaten, ook als het rond een hoek van de muur staat', () => {
