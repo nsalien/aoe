@@ -13,6 +13,40 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 80,
+    at: '2026-12-23T08:20:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Automatische slag: eerlijkere verliezen, en alles wat klaar is telt mee',
+    intro: 'We keken de <b>automatische</b> slag opnieuw na. Enkele fouten zijn opgelost, de verliezen worden eerlijker verdeeld en rammen helpen nu ook tegen torens.',
+    body: [
+      {
+        h: 'Opgelost', icon: 'check',
+        ul: [
+          'Raakt je <b>smidse of onderzoek</b> klaar terwijl je leger onderweg is, dan telt dat nu altijd mee in de slag. Vroeger werd het soms vergeten. Dat geldt ook als je de slag zelf bestuurt.',
+          'Troepen die <b>net voor een aanval thuiskomen</b>, verdedigen nu altijd mee. Vroeger kon de aanval verwerkt worden voordat ze binnen waren.',
+          'Het venster waarin je een leger verstuurt, toont je <b>aanvalskracht met je onderzoek</b> erbij, en je reistijd met <b>hoefijzers</b>.',
+        ],
+      },
+      {
+        h: 'Verliezen per soort', icon: 'scales',
+        p: [
+          'Won je een slag, dan verloor elke soort in je leger hetzelfde deel. Nu verliest de soort die het <b>zwakst</b> staat tegen deze vijand het meest. Dat geldt ook voor een verdediger die wint.',
+          'Een voorbeeld: 50 ridders en 100 zwaardvechters verslaan 100 boogschutters. Vroeger sneuvelden er 6 ridders en 13 zwaardvechters, nu <b>2 ridders en 24 zwaardvechters</b>: ridders rijden boogschutters omver.',
+          'Alles samen verlies je even veel waarde als vroeger. Wie wint, verandert hierdoor niet.',
+        ],
+      },
+      {
+        h: 'Rammen tegen torens', icon: 'castle',
+        ul: [
+          'Elke ram heft nog altijd eerst <b>één muurniveau</b> op. Heb je er daarna nog over, dan schakelt elke ram <b>één torenniveau</b> uit tijdens de slag. Een katapult telt als 2 rammen.',
+          'Hooguit de <b>helft</b> van de torens valt zo uit: ze blijven schieten tot ze vallen. De torens zelf verliezen na een automatische slag geen niveau.',
+          'In je rapport lees je hoeveel van de torens er uitgeschakeld werd.',
+        ],
+      },
+    ],
+  },
+  {
     id: 79,
     at: '2026-12-23T07:58:00+01:00',
     tag: 'Oorlog',
