@@ -167,7 +167,7 @@ test('nieuwe elite: de grote bombarde schiet van ver op muren en telt als 3 stor
 });
 
 // ---------- balans van de volkeren (22/12/2026, seizoen 4) ----------
-import { CIVS, CIV_IDS, UNIQUE_UNITS, RIVAL, RIVALS, rivalEdge } from '../public/shared/rules.js';
+import { CIVS, CIV_IDS, UNIQUE_UNITS, RIVAL, RIVALS, rivalEdge, TECH_IDS } from '../public/shared/rules.js';
 
 // Waarde van een eenheid: het werk van dorpelingen voor haar kosten (steen en goud verzamelen gaat trager) en haar plaats in de
 // bevolking, allebei even zwaar. Hopeloos dure of goedkope troepen vergelijken we zo eerlijk.
@@ -178,20 +178,23 @@ const BASIC = ['spear', 'sword', 'archer', 'rider', 'knight'];
 const gm = (a) => Math.exp(a.reduce((x, y) => x + Math.log(y), 0) / a.length);
 // hoe sterk is k tegen f, bij gelijke waarde, gemiddeld als aanvaller en als verdediger (1 = even sterk); taai telt voor een deel
 const tough = (k) => (1 - ((UNITS[k].tough || 0) + (UNITS[k].regen ? ELITE.regenTough : 0))) ** (-1 / 3);
-const power = (k, f) => {
+const ALL_TECH = Object.fromEntries(TECH_IDS.map((t) => [t, 1]));
+const power = (k, f, o = {}) => {
   const me = { [k]: 600000 / val(k) }; const th = { [f]: 600000 / val(f) };
-  const a = resolveBattle({ attUnits: me, groups: [{ key: 'h', units: th }] });
-  const d = resolveBattle({ attUnits: th, groups: [{ key: 'h', units: me }] });
+  const a = resolveBattle({ attUnits: me, groups: [{ key: 'h', units: th }], ...o });
+  const d = resolveBattle({ attUnits: th, groups: [{ key: 'h', units: me }], ...o });
   return (Math.sqrt((a.A / a.D) * (d.D / d.A)) * tough(k)) / tough(f);
 };
 
 test('balans: geen enkele elite-eenheid is een zwakke of te sterke uitschieter (automatische slag, gelijke waarde)', () => {
   for (const k of FIGHTERS) {
-    const all = gm([...BASIC, ...FIGHTERS].filter((f) => f !== k).map((f) => power(k, f)));
-    const std = gm(BASIC.map((f) => power(k, f)));
-    // de Yabusame plundert (draagt het meest, heel snel) en mag dus iets minder sterk zijn
-    assert.ok(all >= (k === 'yabusame' ? 0.8 : 0.95) && all <= 1.3, `${k}: ${all.toFixed(2)}`);
-    assert.ok(std >= 1.1, `${k} is beter dan de gewone troepen: ${std.toFixed(2)}`);
+    // strenger sinds 23/12/2026 ("te veel uitschieters"): iedereen binnen ±8%, zonder en met alle onderzoek (vroeger 0,91 tot 1,22)
+    for (const o of [{}, { attTech: ALL_TECH, defTech: ALL_TECH }]) {
+      const all = gm([...BASIC, ...FIGHTERS].filter((f) => f !== k).map((f) => power(k, f, o)));
+      const std = gm(BASIC.map((f) => power(k, f, o)));
+      assert.ok(all >= 1 && all <= 1.17, `${k}: ${all.toFixed(2)}`);
+      assert.ok(std >= 1.1, `${k} is beter dan de gewone troepen: ${std.toFixed(2)}`);
+    }
   }
 });
 
@@ -230,6 +233,32 @@ test('balans in de live slag: in open veld (computer tegen computer) wordt geen 
     const s = BASIC.reduce((a, f) => a + fight(k, f) - fight(f, k), 0) / (2 * BASIC.length);
     assert.ok(s >= 0.1 && s <= 0.7, `${k}: ${s.toFixed(2)}`);
   }
+});
+
+// Elite tegen elite, live, met alle onderzoek (daar liep het vroeger het verst uit elkaar: -0,44 tot +0,31). Per slag van gelijke waarde:
+// het verschil in verliezen (wat de vijand verliest min wat jij verliest, deel van het leger), gemiddeld over alle andere elite.
+test('balans in de live slag: elite tegen elite met alle onderzoek, niemand wint of verliest het altijd', () => {
+  const V = 2400; const sum = Object.fromEntries(FIGHTERS.map((k) => [k, 0]));
+  for (const A of FIGHTERS) for (const D of FIGHTERS) {
+    if (A === D) continue;
+    const st = createBattle({ kind: 'field', att: { [A]: Math.round(V / val(A)) }, defGroups: [{ key: 'h', units: { [D]: Math.round(V / val(D)) } }], campSeed: 50003, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0, techA: ALL_TECH, techD: ALL_TECH });
+    for (let t = 5000; st.over == null && t < 420000; t += 5000) stepTo(st, t);
+    const o = battleOutcome(st); const s = ((o.attLeft[A] || 0) * val(A) - ((o.defLeft.h || {})[D] || 0) * val(D)) / V;
+    sum[A] += s; sum[D] -= s;
+  }
+  for (const k of FIGHTERS) { const s = sum[k] / (2 * (FIGHTERS.length - 1)); assert.ok(Math.abs(s) <= 0.3, `${k}: ${s.toFixed(2)}`); }
+});
+
+test('live: moed per klap in de flank telt per plaats in de bevolking, dus een olifant vlucht niet al na een paar klappen', () => {
+  const lost = (k) => {
+    const st = field({ sword: 1 }, { [k]: 2 });
+    const u = st.units.find((x) => x.s === 0); const e = st.units.find((x) => x.s === 1); const re = st.regs.find((r) => r.id === e.sq);
+    re.fx = 1; re.fy = 0; re.f = 'line'; re.mo = 100; e.x = 0; e.y = 0; u.x = -0.8; u.y = 0; u.mv = 0; // in de rug
+    FBT.hit(st, u, e);
+    return 100 - re.mo;
+  };
+  assert.ok(lost('sword') > 0);
+  assert.ok(Math.abs(lost('elephant') * UNITS.elephant.pop - lost('sword')) < 0.01, `${lost('elephant')} tegen ${lost('sword')}`);
 });
 
 test('oude rivalen: een kring van 8 volkeren, elk iets sterker tegen één ander; telt automatisch en live', () => {
