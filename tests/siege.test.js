@@ -3,7 +3,7 @@
 // tegen en elk stuk belegeringstuig is een eigen regiment.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBattle, stepTo, giveOrder, membersMap, aliveN, nav, cellOf, onWall, FB, FORMS, formsFor, _t as FBT } from '../public/shared/fieldbattle.js';
+import { createBattle, stepTo, giveOrder, membersMap, aliveN, nav, cellOf, onWall, FB, FORMS, formsFor, breachOpens, breachBlock, battleOutcome, _t as FBT } from '../public/shared/fieldbattle.js';
 import { newTownState } from '../public/shared/sim.js';
 import { tileIndex } from '../public/shared/territory.js';
 
@@ -162,4 +162,65 @@ test('zelf besturen: schutters die op een poort afgestuurd worden, schieten op d
   const hp0 = defHp(st);
   stepTo(st, st.t + 30000);
   assert.ok(defHp(st) < hp0, 'de verdedigers bij de poort worden geraakt');
+});
+
+// ---------- een bres is een echte opening (melding 23/12: een hoek van de muur kapot, maar niemand kon erdoor) ----------
+const open = (st) => { const nv = nav(st); return nv.lab0[cellOf(st, -6.5, 5.5)] === nv.lab0[cellOf(st, st.plaza.x, st.plaza.y)]; };
+const smash = (st, i, j) => { const w = st.walls.find((x) => x.i === i && x.j === j); w.hp = 0.01; FBT.hit(st, { ...st.units.find((u) => u.s === 0), k: 'ram' }, w); };
+const inTown = (st) => st.units.filter((u) => u.s === 0 && u.hp > 0 && nav(st).ins[cellOf(st, u.x, u.y)] === '1').length;
+
+test('bres in een hoek: het stuk ernaast stort mee in, zodat je er echt door kan; een recht stuk valt alleen', () => {
+  for (const [i, j] of [[-2, -2], [13, -2], [-2, 13], [13, 13]]) {
+    const st = siege({ sword: 20 }, { spear: 2 });
+    start(st);
+    assert.ok(!open(st));
+    smash(st, i, j);
+    const down = st.walls.filter((w) => w.hp <= 0);
+    assert.equal(down.length, 2, `hoek ${i},${j}: twee stukken`);
+    assert.ok(down.every((w) => !w.g && Math.abs(w.i - i) + Math.abs(w.j - j) <= 1), 'de hoek en een buur, geen poort');
+    assert.ok(open(st), 'er is een doorgang');
+    assert.equal(battleOutcome(st).wallsDown.length, 2, 'beide stukken tellen als puin in de stad');
+  }
+  const st = siege({ sword: 20 }, { spear: 2 });
+  start(st);
+  smash(st, -2, 3);
+  assert.equal(st.walls.filter((w) => w.hp <= 0).length, 1);
+  assert.ok(open(st));
+});
+
+test('bres bij een toren in de hoek: dicht zolang de toren staat, daarna loopt het leger over het puin naar binnen', () => {
+  const town = walled();
+  town.buildings.push({ id: 90, type: 'tower', x: -1, y: -1, level: 3 });
+  const st = siege({ archer: 40 }, { spear: 2 }, { town });
+  start(st);
+  const k = (i, j) => st.walls.findIndex((w) => w.i === i && w.j === j);
+  for (const [i, j] of [[-2, -2], [-1, -2], [-2, -1]]) { assert.ok(!breachOpens(st, nav(st), k(i, j))); assert.equal(breachBlock(st, nav(st), k(i, j)), 'tower'); }
+  assert.ok(breachOpens(st, nav(st), k(-2, 3))); assert.equal(breachBlock(st, nav(st), k(-2, 3)), null);
+  smash(st, -2, -2);
+  assert.ok(!open(st), 'de toren staat er nog');
+  const tw = st.units.find((u) => u.k === 'tower' && u.x === -0.5 && u.y === -0.5);
+  tw.hp = 0.01; FBT.hit(st, st.units.find((u) => u.s === 0), tw);
+  stepTo(st, st.t + 200);
+  assert.ok(open(st), 'over het puin van de toren naar binnen');
+  giveOrder(st, 0, null, { x: st.plaza.x, y: st.plaza.y });
+  let most = 0;
+  for (let n = 0; n < 40 && st.over == null; n++) { stepTo(st, st.t + 1000); most = Math.max(most, inTown(st)); }
+  assert.ok(most >= 20, `het leger staat binnen (${most})`);
+});
+
+test('de computer en het voetvolk kiezen een muurstuk waar ze daarna door kunnen, niet een met een gebouw erachter', () => {
+  const town = walled();
+  // achter de hele westmuur (behalve onderaan) staan huizen tegen de muur; de poort is weg (gewoon muur)
+  town.walls.push(...town.gates.filter((g) => [6, 7].some((j) => g === tileIndex(-2, j)))); town.gates = town.gates.filter((g) => !town.walls.includes(g));
+  let id = 100; for (let j = -1; j <= 9; j++) town.buildings.push({ id: id++, type: 'house', x: -1, y: j, level: 1 });
+  const st = siege({ sword: 30, ram: 2 }, { spear: 2 }, { town, aiAtt: true });
+  const k = st.walls.findIndex((w) => w.i === -2 && w.j === 5);
+  assert.equal(breachBlock(st, nav(st), k), 'building');
+  start(st);
+  const aimed = new Set();
+  for (let n = 0; n < 60 && !open(st) && st.over == null; n++) { stepTo(st, st.t + 1000); for (const r of st.regs) if (r.s === 0 && r.st === 'wall' && st.walls[r.tw].hp > 0) aimed.add(r.tw); }
+  assert.ok(aimed.size > 0);
+  const nv = nav(siege({ sword: 30, ram: 2 }, { spear: 2 }, { town }));
+  const fresh = siege({ sword: 30, ram: 2 }, { spear: 2 }, { town });
+  for (const x of aimed) assert.ok(breachOpens(fresh, nv, x), `stuk ${st.walls[x].i},${st.walls[x].j} geeft doorgang`);
 });

@@ -250,6 +250,10 @@ Daarom:
   **Zonder belegeringstuig**: automatisch `wallLeft` (1 ram = 1 niveau, voetvolk via `footBreakers` hooguit een halve ram) en
   `wallPenalty` (`COMBAT.wallAtk`); live `FB.wallMelee` en `crowdCap` (hooguit `FB.wallCrowd` levens/s per muurstuk, rammen niet).
   `tryMove`/`shove` ronden af (`R3`) vóór ze de tegel kiezen, anders glipt een soldaat door de muur. Tests: `tests/wallimpact.test.js`.
+  **Een bres is een echte opening** (live, sinds 23/12): valt een hoek, dan stort het muurstuk ernaast mee in (`cornerPartner` in `breakWall`: een hoek
+  raakt binnen en buiten enkel schuin, en schuin tussen twee muurstukken door kan niemand); een gesloopte toren is puin waar je over loopt (`nav` leest dode
+  torens, `st.tr` = aantal; `st.grid` verandert nooit). `breachOpens(st, nv, k)` = kan je na dit stuk tot op het plein? De computer (`breachWall`) kiest liefst zo'n
+  stuk; wijst de speler er een aan met een toren, gebouw of water erbij, dan zegt een hint dat (`breachBlock`, `BLOCKED` in `battleview.js`). Tests: `tests/siege.test.js`.
   **Uitzicht van de muur** (sinds 22/12, `walls3d.js` + `wallring.js`): één beeld per tegel. `wallPieces(walls, gates)` geeft per muurtegel een stuk
   `{ m: buren [+x, +y, -x, -y] (0/1/2 = poort), o: buitenkant (weg van het centrum), t: 0/1 muurtoren/2 hoektoren, v: afwisseling }`;
   `S3.getWallTile(q, level, need, civ, front)` → `wallTileScene`. **Naadloos** = de scène loopt voorbij de tegel door en `keepTile` (render-optie `keep`)
@@ -533,6 +537,10 @@ Daarom:
 - **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
   `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).
   Balans van de elite en de volkeren: `tests/elite.test.js` (pas cijfers nooit aan zonder die test).
+  **Balans sinds 23/12** (context.md §7 punt 170): `atk`/`def`/`bonus`/`tough` bepalen de automatische slag, `hp`/`dmg`/`rate` (plus `def` als pantser) de live
+  slag: stel eerst de automatische af, daarna de live met `hp` en `dmg`. Live sterkte van het onderzoek = `TECH_LIVE` (`rules.js`; `techHit` in `fieldbattle.js`):
+  elke soort (voetvolk, schutters, ruiterij) wint er ±20% mee, zoals automatisch. Moed per klap (flank, rug, strijdkreet) wordt gedeeld door de plaats in de
+  bevolking (`bulk`), anders vluchten olifanten met 80% van hun levens. `counter`: enkel de speerdrager krijgt de volle klap tegen ruiters, de elite `ELITE.counter`.
 - **Wild per volk** (`BEASTS`/`beastOf(civ)` in `rules.js`, modellen `beastmodels.js`, figuursoort `a`, materiaal `pelt`; sleutel blijft 'boar').
   Soldaten doden het (`finishFight` → `terr.prey[id] = 1`, geen buit), daarna slacht een groep het: bevel `{ type: 'prey', id }` → werk `cut`
   (`WILD.boar.cutMs` echte tijd) → `cutDone` geeft de buit. `preyLies(s, id, t)` = ligt er nog. Browser: `drawPrey`, `preyHtml`, acties
@@ -556,7 +564,8 @@ Daarom:
   (Chu Ko Nu, salvo: `multiShot` raakt de dichtste buur binnen `ELITE.multiR`), `range` (tegels t.o.v. een gewone schutter), `charge`
   (vuurlansier, extra stormloop), `pierce` (janitsaar: pantser telt half; automatisch `ELITE.pierceK` × aandeel kogels), `regen`
   (berserker: `regenTick` geeft gewonden hp terug, niet in een replay; automatisch `ELITE.regenTough` als `tough`), `wallRange`
-  (grote bombarde: geschut zoals de katapult via `farGun`, `artillery`, `walls` 3, `CATAPULT.safe` bij een gewonnen aanval). Huiskarel:
+  (grote bombarde: geschut zoals de katapult via `farGun`, `artillery`, `walls` 5, `CATAPULT.safe` bij een gewonnen aanval; sinds 23/12 veel sterker dan ram en katapult: `menRange` op soldaten, `ball` = de kogel
+  rolt door (`burnSplash`), `load` = laadtijd vóór het eerste schot). Huiskarel:
   schild (Schilddak) en `bonus.rng`. Balans: `tests/elite.test.js` (gelijke waarde tegen elke andere elite en de gewone troepen).
   Bouwstijl per volk: `STYLES` en de kastelen (`TC_CIV`) in `art.js`; elite-figuren in `figures.js` (`uniqueUnit`).
   **Eigen uitzicht per volk** (PR #1 van een medespeler, 18/12/2026): `civkit.js` + een bestand per volk (`yamato3d.js`, `egypt3d.js`,
@@ -645,6 +654,9 @@ Daarom:
   Team-knop (pulseert), knop `#chatPill` bovenaan op de kaart ('3 nieuwe berichten', tik = `openChat`), '(3)' in de titel
   van het tabblad, getal per kanaal in de chat, en een melding (`toast(..., 'chatmsg', 'chat', 'openChat:team')`) met wie
   wat schreef. Let op: geef een toast nooit de klasse `chat` (dat is het chatvenster).
+- **Eigen verliezen in een rapport** (`armyLosses`, `defenderReport`, `lossTitle` in `game.js`, ook gebruikt door `attackHill`): elk rapport van een verdediger met troepen ver van
+  huis krijgt `data.mine` = `{ units, lost, away: true }` (versterking, heuvelstad); de gastheer of koning ook `data.helpers` = `[{ name, units, lost }]` (en `mine` zonder `away` in zijn
+  eigen stad). Zet dit nooit in het rapport van de aanvaller. `/state` geeft `awayFight` (laatste ongelezen rapport met `mine.away`) → `awayFightNews` in `main.js`; tonen = `ownLossHtml` in `ui.js`.
 - **Rapporten delen met je clan**: `POST /report/share` {id, note} zet een kopie van het rapport in de clanchat (`messages.report` =
   JSON `{ rid, kind, title, res, at, note, data }`, migratie `0025`; `reports.shared` = team_id waarmee het al gedeeld werd). Berichten
   gaan via `postChat` (opruimen, `markChat`, meldingen). `GET /chat` geeft enkel een kaartje (`rep`), `GET /chat/report?id=<bericht>`

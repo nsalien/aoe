@@ -322,37 +322,37 @@ const castle = (civ, o) => ({ building: 'tc', queue: 'castle', bl: CASTLE_LEVEL,
 Object.assign(UNITS, {
   chariot: castle('egypt', {
     name: 'Strijdwagen', type: 'cav', cost: { wood: 90, gold: 75 }, time: 360, pop: 2,
-    atk: 70, def: { inf: 46, cav: 42, rng: 52 }, speed: 18, carry: 90, bonus: { rng: 0.6 },
+    atk: 65, def: { inf: 48, cav: 44, rng: 54 }, speed: 18, carry: 90, bonus: { rng: 0.6 },
     desc: 'Razendsnel. Rijdt boogschutters omver: +60% aanval tegen schutters.',
   }),
   camel: castle('egypt', {
-    name: 'Kamelenruiter', type: 'cav', cost: { food: 80, gold: 60 }, time: 300, pop: 2,
-    atk: 55, def: { inf: 38, cav: 60, rng: 38 }, speed: 15, carry: 70, bonus: { cav: 0.8 },
+    name: 'Kamelenruiter', type: 'cav', cost: { food: 85, gold: 70 }, time: 300, pop: 2,
+    atk: 57, def: { inf: 44, cav: 69, rng: 44 }, speed: 15, carry: 70, bonus: { cav: 0.8 },
     desc: 'Paarden schrikken van kamelen: +80% aanval tegen ruiterij.',
   }),
   hoplite: castle('greek', {
     name: 'Hopliet', type: 'inf', cost: { food: 70, gold: 45 }, time: 260, pop: 1,
-    atk: 30, def: { inf: 42, cav: 54, rng: 30 }, speed: 8, carry: 40, tough: 0.35,
-    desc: 'Falanx: schild aan schild, verliest 35% minder manschappen.',
+    atk: 33, def: { inf: 35, cav: 42, rng: 25 }, speed: 8, carry: 40, tough: 0.25,
+    desc: 'Falanx: schild aan schild, verliest 25% minder manschappen.',
   }),
   peltast: castle('greek', {
-    name: 'Peltast', type: 'rng', cost: { food: 40, wood: 45 }, time: 200, pop: 1,
-    atk: 28, def: { inf: 24, cav: 20, rng: 34 }, speed: 11, carry: 30, bonus: { inf: 0.5 },
+    name: 'Peltast', type: 'rng', cost: { food: 50, wood: 55 }, time: 220, pop: 1,
+    atk: 32, def: { inf: 26, cav: 21, rng: 36 }, speed: 11, carry: 30, bonus: { inf: 0.5 },
     desc: 'Lichte speerwerper: +50% aanval tegen voetvolk.',
   }),
   samurai: castle('yamato', {
-    name: 'Samoerai', type: 'inf', cost: { food: 80, gold: 60 }, time: 280, pop: 1,
-    atk: 46, def: { inf: 36, cav: 28, rng: 28 }, speed: 9, carry: 50, bonus: { unique: 0.35 },
+    name: 'Samoerai', type: 'inf', cost: { food: 75, gold: 55 }, time: 280, pop: 1,
+    atk: 41, def: { inf: 32, cav: 25, rng: 25 }, speed: 9, carry: 50, bonus: { unique: 0.35 },
     desc: 'Meester van het zwaard: +35% aanval tegen de elite van andere volkeren.',
   }),
   yabusame: castle('yamato', {
-    name: 'Yabusame', type: 'rng', cost: { wood: 60, gold: 70 }, time: 300, pop: 2, mount: true, // te paard: kan niet op een muur
-    atk: 58, def: { inf: 42, cav: 38, rng: 48 }, speed: 17, carry: 140,
+    name: 'Yabusame', type: 'rng', cost: { wood: 70, gold: 80 }, time: 320, pop: 2, mount: true, // te paard: kan niet op een muur
+    atk: 70, def: { inf: 51, cav: 46, rng: 59 }, speed: 17, carry: 140,
     desc: 'Boogschutter te paard en snelle plunderaar: draagt bijzonder veel buit.',
   }),
   lionguard: castle('babylon', {
     name: 'Leeuwenwacht', type: 'inf', cost: { food: 75, gold: 55 }, time: 280, pop: 1,
-    atk: 40, def: { inf: 38, cav: 38, rng: 38 }, speed: 8, carry: 45, defMult: 1.3,
+    atk: 38, def: { inf: 31, cav: 31, rng: 31 }, speed: 8, carry: 45, defMult: 1.3,
     desc: 'Paleiswacht van Babylon: 30% sterker wanneer ze je stad verdedigen.',
   }),
   stonethrower: castle('babylon', {
@@ -362,43 +362,43 @@ Object.assign(UNITS, {
   }),
   elephant: castle('persia', {
     name: 'Oorlogsolifant', type: 'cav', cost: { food: 200, gold: 120 }, time: 600, pop: 3,
-    atk: 100, def: { inf: 72, cav: 66, rng: 52 }, speed: 7, carry: 120, fear: 0.3,
+    atk: 90, def: { inf: 71, cav: 65, rng: 51 }, speed: 7, carry: 120, fear: 0.3,
     desc: 'Een reus die angst zaait: vijandelijke soldaten en ruiters vechten tot 30% zwakker. Torens en muren zijn niet bang.',
   }),
   immortal: castle('persia', {
     name: 'Onsterfelijke', type: 'inf', cost: { food: 70, gold: 60 }, time: 280, pop: 1,
-    atk: 38, def: { inf: 36, cav: 34, rng: 44 }, speed: 9, carry: 45, tough: 0.3,
+    atk: 38, def: { inf: 31, cav: 29, rng: 38 }, speed: 9, carry: 45, tough: 0.3,
     desc: 'Elitegarde die nooit lijkt te slinken: verliest 30% minder manschappen.',
   }),
   chukonu: castle('chinese', {
-    name: 'Chu Ko Nu', type: 'rng', cost: { wood: 50, gold: 45 }, time: 260, pop: 1,
-    atk: 39, def: { inf: 32, cav: 22, rng: 38 }, speed: 9, carry: 30, multi: 0.5, range: -0.4,
+    name: 'Chu Ko Nu', type: 'rng', cost: { wood: 55, gold: 50 }, time: 250, pop: 1,
+    atk: 41, def: { inf: 33, cav: 23, rng: 40 }, speed: 9, carry: 30, multi: 0.5, range: -0.4,
     desc: 'Repeteerkruisboog: schiet heel snel salvo\'s pijlen die ook een buurman raken, maar minder ver en kwetsbaar.',
   }),
   firelancer: castle('chinese', {
     name: 'Vuurlansier', type: 'cav', cost: { food: 80, wood: 30, gold: 50 }, time: 300, pop: 2,
-    atk: 74, def: { inf: 40, cav: 40, rng: 40 }, speed: 17, carry: 90, charge: 1.5,
+    atk: 72, def: { inf: 49, cav: 49, rng: 49 }, speed: 17, carry: 90, charge: 1.5,
     desc: 'Ruiter met een vuurlans: de eerste stoot na een aanloop brandt meer dan drie keer zo hard (een gewone ruiter: bijna twee keer).',
   }),
   janissary: castle('turks', {
-    name: 'Janitsaar', type: 'rng', cost: { food: 60, gold: 65 }, time: 300, pop: 1,
-    atk: 44, def: { inf: 38, cav: 28, rng: 36 }, speed: 8, carry: 35, pierce: 0.5,
+    name: 'Janitsaar', type: 'rng', cost: { food: 60, gold: 65 }, time: 280, pop: 1,
+    atk: 37, def: { inf: 37, cav: 27, rng: 35 }, speed: 8, carry: 35, pierce: 0.5,
     desc: 'Elitesoldaat met een handkanon: traag herladen, maar de kogels gaan door pantser (de verdediging telt maar half).',
   }),
   bombard: castle('turks', {
     name: 'Grote bombarde', type: 'rng', cost: { wood: 240, stone: 60, gold: 240 }, time: 900, pop: 4, siege: true,
-    atk: 45, def: { inf: 14, cav: 8, rng: 50 }, speed: 3, carry: 0, walls: 3, wallRange: 8.5,
-    desc: 'Reusachtig bronzen kanon: schiet muren van ver kapot (telt als 3 stormrammen, verder dan de torens reiken), maar is loodzwaar en traag.',
+    atk: 120, def: { inf: 14, cav: 8, rng: 50 }, speed: 3, carry: 0, walls: 5, wallRange: 11, menRange: 7, ball: { r: 1.2, k: 0.5 }, load: 6000,
+    desc: 'Reusachtig bronzen kanon, het zwaarste geschut van het spel: telt als 5 stormrammen, schiet verder dan een katapult en haar kogel rolt door hele rijen soldaten. Wel loodzwaar en traag: bescherm haar tegen een uitval.',
   }),
   berserker: castle('vikings', {
     name: 'Berserker', type: 'inf', cost: { food: 70, gold: 50 }, time: 260, pop: 1,
-    atk: 44, def: { inf: 28, cav: 24, rng: 22 }, speed: 10, carry: 60, regen: 0.6,
+    atk: 42, def: { inf: 31, cav: 26, rng: 24 }, speed: 10, carry: 60, regen: 0.6,
     desc: 'Vecht in razernij: geneest zijn wonden tijdens de slag (een kwart van de gesneuvelden staat weer op) en plundert snel.',
   }),
   huskarl: castle('vikings', {
     name: 'Huiskarel', type: 'inf', cost: { food: 70, gold: 45 }, time: 260, pop: 1,
-    atk: 31, def: { inf: 36, cav: 26, rng: 54 }, speed: 9, carry: 45, bonus: { rng: 0.5 },
-    desc: 'Lijfwacht met een groot rond schild en een Deense bijl: pijlen deren hem amper, +50% aanval tegen schutters.',
+    atk: 34, def: { inf: 34, cav: 26, rng: 44 }, speed: 9, carry: 45, bonus: { rng: 0.35 },
+    desc: 'Lijfwacht met een groot rond schild en een Deense bijl: pijlen deren hem amper, +35% aanval tegen schutters.',
   }),
 });
 UNITS.ram.walls = 1;
@@ -414,12 +414,15 @@ for (const k of ['spear', 'sword', 'hoplite', 'lionguard', 'immortal', 'peltast'
 //   walls    muurschade per seconde = walls x die van een stormram (de katapult heeft zijn eigen CATAPULT.wall)
 //   multi    salvo (Chu Ko Nu): elk schot raakt ook de dichtste andere vijand binnen multiR tegels, met multi x de schade
 //   range    tegels verder (+) of minder ver (-) dan een gewone schutter; wallRange = bereik op muren, poorten en torens (geschut)
+//   menRange  (bombarde) bereik op soldaten; ball { r, k } = de kogel rolt door: wie binnen r tegels van de inslag staat, krijgt k x de schade;
+//             load = zoveel ms laden vóór het eerste schot (anders ligt een muur al open voor de verdediger iets kan doen)
 //   charge   extra bij een stormloop (bovenop de x1,8 van ruiters): de vuurlans
 //   pierce   (Janitsaar) het pantser van wie hij raakt telt voor 1 - pierce; in de automatische slag: de verdediging van de
 //            troepen daalt met pierceK x het aandeel van de aanval met kogels x pierce
 //   regen    (Berserker) levenspunten per seconde terug tijdens de slag (enkel gewonden, wie dood is blijft dood; niet in
 //            een replay); in de automatische slag: regenTough van de gesneuvelden staat weer op (zoals tough)
-export const ELITE = { def: 0.5, aura: 4, mo: 1.5, multiR: 1.2, pierceK: 0.5, regenTough: 0.25 };
+//   counter  hoeveel van de extra klap tegen ruiters de elite te voet krijgt (de speerdrager alles, zie counter in fieldbattle.js)
+export const ELITE = { def: 0.5, aura: 4, mo: 1.5, multiR: 1.2, pierceK: 0.5, regenTough: 0.25, counter: 0.5 };
 UNITS.stonethrower.artillery = true; // schiet van op afstand op muren (zoals de katapult)
 UNITS.bombard.artillery = true;
 
@@ -428,11 +431,11 @@ UNITS.bombard.artillery = true;
 const HP = {
   villager: [25, 3, 1500], spear: [45, 5, 1500], sword: [60, 8, 1500], archer: [35, 6, 1800, true], scout: [45, 2, 1500],
   rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500], catapult: [110, 12, 3400, true],
-  chariot: [126, 12.5, 1600], camel: [118, 10, 1500], hoplite: [74, 7, 1500], peltast: [48, 7, 1700, true],
-  samurai: [72, 10, 1400], yabusame: [90, 11.5, 1700, true], lionguard: [74, 7, 1500], stonethrower: [100, 14, 3000, true],
-  elephant: [250, 18, 2000], immortal: [70, 8, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
-  chukonu: [66, 3.8, 750, true], firelancer: [126, 13, 1600], janissary: [76, 15.5, 2800, true], bombard: [140, 22, 4200, true],
-  berserker: [66, 8.5, 1400], huskarl: [74, 7.5, 1500],
+  chariot: [125, 12.4, 1600], camel: [123, 10.4, 1500], hoplite: [66, 6.3, 1500], peltast: [63, 9.1, 1700, true],
+  samurai: [62, 8.7, 1400], yabusame: [104, 13, 1700, true], lionguard: [78, 7.4, 1500], stonethrower: [100, 14, 3000, true],
+  elephant: [250, 18, 2000], immortal: [68, 7.7, 1500], noble: [110, 4, 1800], priest: [45, 2, 2000],
+  chukonu: [69, 4, 750, true], firelancer: [119, 12.3, 1600], janissary: [76, 15.4, 2800, true], bombard: [200, 45, 4200, true],
+  berserker: [60, 7.7, 1400], huskarl: [69, 7, 1500],
   boar: [75, 7, 1400], barbarian: [32, 5, 1500],
 };
 for (const [k, [hp, dmg, rate, ranged]] of Object.entries(HP)) Object.assign(UNITS[k], { hp, dmg, rate, ranged: !!ranged });
@@ -586,7 +589,7 @@ export const BONUS = {
 
 // Muren in de automatische slag (resolveBattle in battle.js). wall = het muurniveau dat telt (effectiveWall: lager als de muur
 // beschadigd is, 30% met een gat). Belegeringstuig heft een deel op: wallEff = wall - rammen / ramsPerWallLevel (een katapult
-// of stenenwerper telt als 2 rammen, de bombarde als 3). Voetvolk hakt traag op een poort: footPerRam soldaten = één ram
+// of stenenwerper telt als 2 rammen, de bombarde als 5). Voetvolk hakt traag op een poort: footPerRam soldaten = één ram
 // (ruiters de helft), hooguit footRams (er staat maar zoveel volk tegelijk aan een poort).
 //   wallFlat / wallBonus   de verdediging krijgt + wallFlat x wallEff en daarna x (1 + wallBonus x wallEff)
 //   wallAtk                zonder (genoeg) belegeringstuig verliest de aanval per soort dit deel per overblijvend niveau:
@@ -713,32 +716,32 @@ const T2 = { food: 2400, wood: 2000, gold: 3200 };
 const T3 = { food: 6000, wood: 5000, stone: 2000, gold: 8000 };
 export const TECHS = {
   shieldwall: { line: 'inf', row: 1, name: 'Schildmuur', cost: T1, time: 2 * 3600, auto: { def: { inf: { rng: 0.3 } } },
-    live: 'Voetvolk in blok of linie sluit de schilden: 30% minder schade van pijlen en torens.',
+    live: 'Voetvolk in blok of linie sluit de schilden: 20% minder schade van pijlen en torens.',
     autoTxt: 'Voetvolk 30% sterker tegen schutters, als aanvaller en als verdediger. Valt je voetvolk aan, dan doen de torens ook minder (tot 30%).' },
   drill: { line: 'inf', row: 2, name: 'Krijgsdrill', cost: T2, time: 5 * 3600, auto: { def: { inf: { inf: 0.08, cav: 0.08 } } },
-    live: 'Voetvolk staat 20% sneller in formatie en verliest een kwart minder moed.',
+    live: 'Voetvolk doet 7% meer schade, staat 20% sneller in formatie en verliest een kwart minder moed.',
     autoTxt: 'Voetvolk 8% sterker tegen voetvolk en ruiterij, als aanvaller en als verdediger.' },
   warcry: { line: 'inf', row: 3, name: 'Strijdkreet', cost: T3, time: 10 * 3600, auto: { atk: { inf: 0.1 } },
-    live: 'Elke stormloop van je voetvolk kost de vijand moed.',
+    live: 'Voetvolk doet 7% meer schade, en elke stormloop kost de vijand moed (ruiters en olifanten minder dan voetvolk).',
     autoTxt: 'Voetvolk 10% sterker, als aanvaller en als verdediger.' },
   firearrows: { line: 'rng', row: 1, name: 'Vuurpijlen', cost: { wood: 900, food: 600, gold: 800 }, time: 2 * 3600, auto: { atk: { rng: 0.05 }, burn: { rng: 0.25 } },
     live: 'Brandende pijlen: 60% meer schade tegen rammen, torens, muren en poorten.',
     autoTxt: 'Schutters 5% sterker, als aanvaller en als verdediger. Val je aan met schutters, dan zijn de torens van de vijand 25% zwakker.' },
   yew: { line: 'rng', row: 2, name: 'Taxusboog', cost: T2, time: 5 * 3600, auto: { atk: { rng: 0.1 } },
-    live: 'Schutters schieten een tegel verder.',
+    live: 'Schutters schieten een tegel verder en 15% harder.',
     autoTxt: 'Schutters 10% sterker, als aanvaller en als verdediger.' },
   volley: { line: 'rng', row: 3, name: 'Pijlenregen', cost: T3, time: 10 * 3600, auto: { atk: { rng: 0.15 } },
-    live: 'Schutters schieten 15% sneller.',
+    live: 'Schutters schieten 25% sneller.',
     autoTxt: 'Schutters 15% sterker, als aanvaller en als verdediger.' },
   horseshoes: { line: 'cav', row: 1, name: 'Hoefijzers', cost: { food: 1000, wood: 300, gold: 900 }, time: 2 * 3600, auto: { atk: { cav: 0.05 } },
     live: 'Ruiterij is 10% sneller in de slag.',
     autoTxt: 'Ruiterij 5% sterker, als aanvaller en als verdediger.',
     note: 'Op de wereldkaart rijdt ruiterij 10% sneller (een leger gaat zo snel als zijn traagste soldaat).' },
   lances: { line: 'cav', row: 2, name: 'Lansen', cost: T2, time: 5 * 3600, auto: { atk: { cav: 0.1 } },
-    live: 'De stormloop van je ruiterij is 25% sterker.',
+    live: 'Ruiterij doet 15% meer schade, en haar stormloop is nog eens 25% sterker.',
     autoTxt: 'Ruiterij 10% sterker, als aanvaller en als verdediger.' },
   flank: { line: 'cav', row: 3, name: 'Flankrit', cost: T3, time: 10 * 3600, auto: { atk: { cav: 0.1 } },
-    live: 'Ruiterij die in de flank of de rug aanvalt, doet 50% meer extra schade: in de rug +75% in plaats van +50%, in de flank +30% in plaats van +20%.',
+    live: 'Ruiterij doet 15% meer schade. Valt ze aan in de flank of de rug, dan is ook de extra schade 50% groter: in de rug +75% in plaats van +50%, in de flank +30% in plaats van +20%.',
     autoTxt: 'Ruiterij 10% sterker, als aanvaller en als verdediger.' },
   pitch: { line: 'town', row: 1, name: 'Kokende pek', cost: { food: 500, wood: 900, stone: 800, gold: 500 }, time: 2 * 3600, auto: { wall: 0.5 },
     live: 'Wie aan je poort staat, krijgt om de 2 seconden kokende pek over zich heen (4 schade per soldaat).',
@@ -764,6 +767,13 @@ export const TECHS = {
   oxwagons: { line: 'trade', row: 2, name: 'Ossenwagens', cost: { food: 1800, wood: 3000, stone: 600, gold: 2000 }, time: 5 * 3600, auto: {}, ship: 0.5,
     desc: 'Zware wagens met een span ossen: nog eens 50% meer per karavaan (samen dubbel zoveel als zonder onderzoek).' },
 };
+// Hoe sterk het onderzoek is in een live slag (fieldbattle.js). Zo gekozen dat alle onderzoek van een soort live ongeveer evenveel
+// oplevert, zoals in de automatische slag (gemeten 23/12/2026: vroeger voetvolk +25%, schutters +8%, ruiterij +1%; nu elk ±+20%):
+//   shield  schade van pijlen en torens op voetvolk met Schildmuur     inf     schade van voetvolk, per onderzoek (Krijgsdrill, Strijdkreet)
+//   warcry  moed die een stormloop te voet de vijand kost (gedeeld door de plaats die de getroffene in de bevolking inneemt)
+//   yew     schade van schutters met Taxusboog     volley  tijd tussen twee schoten met Pijlenregen
+//   cav     schade van ruiterij, per onderzoek (Lansen, Flankrit)     charge, flank  extra bij een stormloop en in de flank
+export const TECH_LIVE = { shield: 0.8, inf: 1.07, warcry: 1.5, yew: 1.15, volley: 0.8, cav: 1.15, charge: 1.25, flank: 1.5 };
 export const TECH_IDS = Object.keys(TECHS);
 export const techAt = (line, row) => TECH_IDS.find((id) => TECHS[id].line === line && TECHS[id].row === row);
 // hoeveel onderzoeken van een soort klaar zijn (0-3): bepaalt ook hoe de troepen eruitzien

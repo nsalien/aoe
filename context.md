@@ -136,7 +136,7 @@ dorpeling (test). De verborgen voorraad (opslagplaats) blijft het tegengif.
 ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kasteel, IJzertijdperk):
 - Egyptenaren: strijdwagen, kamelenruiter · Grieken: hopliet, peltast · Yamato: samoerai, yabusame
 - Babyloniërs: leeuwenwacht, stenenwerper · Perzen: oorlogsolifant (250), onsterfelijke
-- Chinezen: Chu Ko Nu (salvo), vuurlansier · Turken: janitsaar (kogels door pantser), grote bombarde (140, belegering)
+- Chinezen: Chu Ko Nu (salvo), vuurlansier · Turken: janitsaar (kogels door pantser), grote bombarde (200, belegering)
 - Vikingen: berserker (geneest), huiskarel (schild tegen pijlen)
 Wild: het dier van je volk (75), barbaar (32). **Rivalen** (22/12): elk volk +6% tegen één ander, en één ander +6% tegen dat volk.
 
@@ -180,7 +180,7 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   mag niet. In een volledig ommuurde stad gaan troepen en dorpelingen **enkel via een poort** naar binnen/buiten;
   de deuren gaan open als er iemand door wil. Een gesloten ring verdedigt volledig, een open muur maar 30%.
 - **Muren zonder belegeringstuig** (sinds 15/12, zie §7 punt 129): automatisch heft elke ram één muurniveau op (katapult/stenenwerper 2,
-  bombarde 3); voetvolk hakt hooguit een halve ram bij elkaar (25 man = 1 ram, ruiters de helft). Per overblijvend niveau +40 verdediging
+  bombarde 5); voetvolk hakt hooguit een halve ram bij elkaar (25 man = 1 ram, ruiters de helft). Per overblijvend niveau +40 verdediging
   en ×(1 + 0,12·niveau), en de aanval verliest per niveau 9% (ruiters), 6% (voetvolk), 3% (schutters), hooguit 60%. Live hakt voetvolk
   traag (×0,06, ruiters ×0,03, schutters ×0,02) en hooguit 2 levens per seconde per muurstuk, hoeveel er ook staan.
 - **Staat van de muur** (`s.wallHp`, 'levens' in %): verliest de verdediger, dan verliest de muur levens (automatisch 15% + 12% per
@@ -2234,6 +2234,44 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       gekozen): zij houden hun volk, de volgende 6 krijgen elk een van de andere 6. Zonder vaste clans kiest de speler nog altijd zelf.
     - Rivalen kunnen in dezelfde clan zitten: de loting houdt daar geen rekening mee.
     - Nieuwsartikel nr. 86. Nagekeken op een lokale D1 (6 spelers tegelijk ingeschreven: 6 verschillende volkeren) en op pc, gsm rechtop en liggend.
+170. **Elite opnieuw in balans, automatisch en live** (gevraagd 23/12: eerst "Vergelijk alle elite-troepen van alle verschillende volkeren onderling", dan "Er lijken me te
+    veel uitschieters te zijn in die sterk is en wie minder. Zorg voor betere en eerlijkere balans"). 100 = gemiddelde elite, legers van gelijke waarde (`val` in
+    `tests/elite.test.js`: kosten en bevolking even zwaar), tegen alle andere elite en de gewone troepen; taaiheid telt mee.
+    - Automatisch 85-114 → 99-106; bij gelijke bevolking 69-132 → 85-117 (ruiters blijven daar lager: ze zijn sneller en dragen meer buit).
+    - Live 85-128 zonder en 71-142 met alle onderzoek → 95-109. Verliezen in gemengde legers: van -40 tot +27 naar -16 tot +12 (% van het leger).
+    - Per volk, gemengde legers, live met alle onderzoek: Egypte -14%, China -12%, Turkije -11%, Vikingen +12% → alles binnen -6% (Turkije) en +2%; automatisch binnen ±2%.
+    - Oorzaken live: (1) alle onderzoek samen gaf voetvolk +25%, schutters +8% en ruiterij +1% (nu elk ±20%, `TECH_LIVE`); (2) flankaanvallen en Strijdkreet kostten per klap
+      een vast stuk moed, dus kleine regimenten van dure troepen vluchtten meteen (8 olifanten tegen 25 zwaardvechters: weg met 82% levens); (3) `counter` gaf een hopliet
+      x3,9 tegen ruiters. Daarna `atk`/`def` (automatisch) en `hp`/`dmg` (live) van alle 14 elites bijgesteld, met kleine prijswijzigingen (peltast, yabusame, kameel, Chu Ko Nu
+      duurder en sterker; samoerai goedkoper) zodat een plaats in de bevolking bij elk volk ongeveer evenveel waard is.
+    - Meten: zoek per paar het evenwichtspunt (bij welke verhouding in waarde wint de aanvaller net), 3 slagvelden, beide rollen, met 4 werkers ±1 min per ronde.
+      Kijk naar `st.over` (wie wint) én naar de verliezen: wie vlucht, leeft nog, en taaie troepen houden ook na een nederlaag volk over.
+    - Bewust gebleven: wie sterk is tegen wie (strijdwagen tegen peltast x1,8, peltast tegen hopliet x1,6, kameel tegen strijdwagen x1,5). Turkije heeft maar één elite die
+      in het veld vecht (de bombarde is belegeringstuig) en staat live met alle onderzoek nog ±6% lager. Rond muren (3 richtingen, 3 rammen) is er geen duidelijk verschil met
+      vroeger, maar die meting is ruw. Computer tegen computer: wat een goede speler uit ruiters haalt, zit er niet in.
+    - `CAL.v` 6. Nieuwsartikel nr. 87.
+171. **Een bres in een hoek was geen doorgang** (melding 23/12 met een schermafbeelding van de Kroonheuvel: "Ik maakte een stuk van de muur kapot, maar de troepen
+    konden er niet door?"). Oorzaak, nagerekend per muurstuk van de heuvelstad: de hoek en de stukken ernaast (3 per hoek) gaven na een bres geen doorgang. Een hoek
+    raakt binnen en buiten enkel schuin, en de tegel van een gesloopte toren bleef geblokkeerd. Nu: een hoek neemt het stuk ernaast mee, puin van een toren is begaanbaar,
+    de computer kiest een muurstuk waar hij door kan, en een hint waarschuwt bij een stuk met een toren, gebouw of water erbij. `CAL.v` 7 (motor veranderd).
+    Vergeleken met de oude motor (±60-130 willekeurige belegeringen): evenveel gewonnen, even lang, replays exact. Nagekeken met het echte slagscherm op gsm-formaat.
+
+172. **De grote bombarde veel sterker dan stormram en katapult** (gevraagd 23/12, na punt 170: "Zorg dan dat de bombarde veel sterker is dan ram en katapult"). Ze kostte het
+    meest, maar schoot minder ver dan een katapult (8,5 tegen 10 tegels). Nu, zelfde prijs: telt als 5 rammen (was 3), 11 tegels ver op muren en torens, 7 op soldaten, aanval 120
+    (was 45), 200 levens (was 140), schade 45 (was 22) en een kogel die door de rijen rolt (`ball`). Blijft loodzwaar (snelheid 3) en kwetsbaar van dichtbij.
+    - Keuze van Claude: ze laadt 6 s vóór het eerste schot (`load`); anders lag een muur van niveau 5 al open in de eerste seconde. Eerste bres met 2 stuks: 14 s (katapult 65 s, ram 109 s).
+    - Gemeten bij gelijke prijs (2 bombardes = 2 katapulten = 4 rammen), 24 bestormingen van muur 5 met alle onderzoek: 22 gewonnen met 78% van de soldaten over (katapult 19 en 63%, ram
+      17 en 60%; vroeger 18 en 67%). Open veld, 20% van het leger in geschut: verliesbalans -3 (vroeger -40; katapult -43, ram -32): geen last meer, geen overwicht.
+    - De stenenwerper (Babylon, 2 rammen) is niet aangepast. `CAL.v` 7. Nieuwsartikel nr. 88.
+
+173. **Wat ben je kwijt als je versterking meevocht?** (gevraagd 23/12: "zorg dat diegene die versterking kwijt is, ook duidelijk ziet hoeveel leger en welke troepen hij kwijt
+    is"). Het rapport toonde enkel het totaal van alle verdedigers samen. Nu, voor elke slag (automatisch en live) in een stad en in de heuvelstad:
+    - Titel: 'Versterking in X: 31 van je 60 troepen verloren' (heuvelstad: '… hield stand tegen Y · 12 van je 40 troepen verloren'). Bovenaan het rapport een blok met per
+      soort aantal, verloren en over, en waar de rest nu is. De gastheer (en de koning) ziet zijn eigen verliezen en die van elke helper apart; de aanvaller ziet die verdeling niet.
+    - Melding in het spel (tik = dat rapport), ook bij het inloggen, tot het rapport gelezen is. Geen melding op de gsm (niet gevraagd).
+    - Meteen mee rechtgezet: wie meevocht bij een ander, las 'de muur van je stad' en 'je relikwie'.
+    - **Markt**: de hoeveelheid om te ruilen staat standaard op 1000 (was 100). Het tabelletje 'Voor 100 krijg je' bleef.
+    - Nagekeken in de browser (1440, 390, 360 en 915 breed). Tests: `versterking die meevocht…` en `troepen in de heuvelstad…` in `tests/marches.test.js`. Nieuwsartikel nr. 89.
 
 ## 8. Bekende beperkingen en ideeën
 

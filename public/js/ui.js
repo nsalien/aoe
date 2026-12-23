@@ -1720,7 +1720,7 @@ function marketHtml(app, live) {
       ${RES.map((g) => `<tr><td>100 ${resImg(g)}</td>${RES.map((r) => `<td>${g === r ? '<span class="muted">·</span>' : Math.floor(tradeRate(live, g, r) * 100 + 1e-6)}</td>`).join('')}</tr>`).join('')}</table>
     <div class="trainrow"><select class="field" id="tr-give" style="width:auto">${opts('food')}</select> →
       <select class="field" id="tr-get" style="width:auto">${opts('gold')}</select></div>
-    <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="100">
+    <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="1000">
       <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div></div>
     <div class="card"><h3>${icon('cart')} Karavaan naar bondgenoot</h3>
     <p class="small muted" style="margin:0 0 6px">Max. ${fmt(shipMax(L, live.tech))} grondstoffen per karavaan${shipNote(live)}, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
@@ -2453,7 +2453,7 @@ export function sharedReportHtml(r) {
   return `<h2>${icon(RICON[r.kind] || 'scroll')} ${esc(r.title)}</h2>
     <p class="shared-by">${icon('team')} <span>${r.mine ? 'Jij deelde' : `<b>${esc(r.by)}</b> deelde`} dit rapport in de clanchat · ${at}</span></p>
     ${r.note ? `<p class="share-note">${esc(r.note)}</p>` : ''}
-    <div class="shared-report">${reportDetailHtml(r, { share: r.msg })}</div>
+    <div class="shared-report">${reportDetailHtml(r, { share: r.msg, who: r.mine ? null : r.by })}</div>
     <div class="actions"><button class="btn" data-action="openChat" data-chan="team">${icon('back')} Terug naar de clanchat</button></div>`;
 }
 
@@ -2481,9 +2481,41 @@ function replayBtnHtml(id, at, attrs = `data-action="replay" data-id="${id}"`) {
     <span class="small muted">De slag verliep automatisch. Nog ${h ? `${h} u ` : ''}${m} min te bekijken.</span></div>`;
 }
 
+// Wat je zelf verloor in een verdediging met meer legers: je versterking bij een clanlid, je troepen in de heuvelstad, of (gastheer)
+// je eigen troepen naast die van je helpers. who = wie het rapport deelde (null = je kijkt naar je eigen rapport).
+function ownLossHtml(d, who) {
+  if (!d.mine) return '';
+  const { units, lost, away } = d.mine;
+  const n = soldierCount(units); const l = soldierCount(lost); const left = n - l;
+  const place = esc(d.defender.town);
+  const army = away && !d.hill ? 'versterking' : 'troepen';
+  const title = `${who ? `${army === 'troepen' ? 'Troepen' : 'Versterking'} van ${esc(who)}` : `Jouw ${army}`} in ${place}`;
+  const all = who ? 'alle' : 'al je'; // 'al je 40 troepen', of in een gedeeld rapport 'alle 40 troepen'
+  // wie de heuvelstad verliest, trekt met de overlevenden naar huis; anders blijven ze staan waar ze staan
+  const stay = (k) => (d.hill && d.attWins ? `${k === 1 ? 'keerde' : 'keerden'} terug naar huis` : `${k === 1 ? 'bleef' : 'bleven'} in ${place}`);
+  let text;
+  if (n === 1 && l) text = `${who ? 'De' : 'Je'} enige soldaat is <b>gesneuveld</b>.`;
+  else if (!n) text = `${who ? `${esc(who)} had` : 'Je had'} zelf geen troepen in de stad.`;
+  else if (!l) text = `Geen verliezen: ${all} <b>${fmt(n)}</b> troepen ${stay(n)}.`;
+  else if (!left) text = `${all[0].toUpperCase()}${all.slice(1)} <b>${fmt(n)}</b> troepen zijn <b>gesneuveld</b>.`;
+  else text = `<b>${fmt(l)}</b> van ${who ? 'de' : 'je'} <b>${fmt(n)}</b> troepen ${l === 1 ? 'is' : 'zijn'} <b>gesneuveld</b>. De ${left === 1 ? 'laatste' : `andere <b>${fmt(left)}</b>`} ${stay(left)}.`;
+  const rows = Object.keys(units).filter((k) => units[k] > 0 && UNITS[k]).map((k) => {
+    const x = lost[k] || 0;
+    return `<tr><td><img src="${unitThumb(k, '#3f7fd9')}" alt="">${UNITS[k].name}</td><td>${fmt(units[k])}</td><td class="${x ? 'lost' : ''}">${fmt(x)}</td><td>${fmt(units[k] - x)}</td></tr>`;
+  }).join('');
+  const helpers = (d.helpers || []).map((h) => {
+    const hn = soldierCount(h.units); const hl = soldierCount(h.lost);
+    return `<li><b>${esc(h.name)}</b>: ${hl ? `<b>${fmt(hl)}</b> van ${fmt(hn)} troepen verloren (${unitsText(h.lost)})` : `geen verliezen (${fmt(hn)} troepen)`}</li>`;
+  }).join('');
+  return `<div class="ownloss${l ? ' hurt' : ''}"><h3>${icon('shield')} ${title}</h3><p>${text}</p>
+    ${rows ? `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th><th>Over</th></tr>${rows}</table>` : ''}
+    ${helpers ? `<p class="ownhelp">Troepen van clanleden die meevochten:</p><ul>${helpers}</ul>` : ''}</div>`;
+}
+
 // de muur in een rapport: zwakkere aanval zonder (genoeg) rammen, en wat de verliezer aan zijn muur verloor
 function wallReportHtml(d, kind) {
   const att = kind === 'attack';
+  const guest = !!(d.mine && d.mine.away); // je vocht mee in de stad van een ander: het is niet jouw muur
   let html = '';
   if (d.wallPen != null && d.wallPen < 1) {
     html += `<p class="small">${icon('castle')} ${att ? 'Je had te weinig rammen of katapulten' : 'De aanvaller had te weinig rammen of katapulten'}:
@@ -2496,8 +2528,8 @@ function wallReportHtml(d, kind) {
   if (!d.wallHit && !d.wallDamage && !d.wallLost) return html;
   const lvl = d.wallDamage ? ` en zakte <b>${d.wallDamage} niveau${d.wallDamage > 1 ? 's' : ''}</b>` : '';
   const ruin = d.wallLost ? ` <b>${d.wallLost} muurstuk${d.wallLost > 1 ? 'ken' : ''}</b> ${d.wallLost > 1 ? 'liggen' : 'ligt'} in puin.` : '';
-  html += `<p class="req">${icon('castle')} De muur van ${att ? esc(d.defender.town) : 'je stad'} verloor <b>${d.wallHit}%</b> van haar levens${lvl}.${ruin}</p>`;
-  if (!att) html += `<p class="small muted">Herstel ze in het muurpaneel${d.wallLost ? ' en plaats de muurstukken opnieuw' : ''}${d.wallDamage ? '; een verloren niveau herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs' : ''}. De levens herstellen ook vanzelf, traag.</p>`;
+  html += `<p class="req">${icon('castle')} De muur van ${att || guest ? esc(d.defender.town) : 'je stad'} verloor <b>${d.wallHit}%</b> van haar levens${lvl}.${ruin}</p>`;
+  if (!att && !guest) html += `<p class="small muted">Herstel ze in het muurpaneel${d.wallLost ? ' en plaats de muurstukken opnieuw' : ''}${d.wallDamage ? '; een verloren niveau herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs' : ''}. De levens herstellen ook vanzelf, traag.</p>`;
   return html;
 }
 
@@ -2508,11 +2540,13 @@ export function reportDetailHtml(r, opts = {}) {
   const replayBtn = (id, at) => replayBtnHtml(id, at, opts.share ? `data-action="replay" data-id="${id}" data-share="${opts.share}"` : undefined);
   if (d.type === 'battle') {
     const win = (r.kind === 'attack') === d.attWins;
+    const guest = !!(d.mine && d.mine.away); // je troepen vochten mee bij een ander
     const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : d.retreat ? 'Teruggetrokken' : 'Nederlaag'}</p>
       <p class="small muted">${when}</p>${replayBtn(d.replay, r.created_at)}
       ${d.retreat ? `<p>${r.kind === 'attack' ? 'Je blies zelf de aftocht: wie nog leefde, keerde terug naar huis.' : `<b>${esc(d.attacker.name)}</b> trok zich terug uit de slag en keerde met de rest van het leger naar huis.`}</p>` : ''}
+      ${ownLossHtml(d, opts.who || null)}
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
       ${unitTable(attRows, '#d64545')}<p class="small">Aanvalskracht: <b>${fmt(d.A)}</b></p>
       <h3>Verdediger: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
@@ -2529,8 +2563,8 @@ export function reportDetailHtml(r, opts = {}) {
         : `<div class="row small"><span>${d.noble.before}</span><span class="grow">${loyBar(d.noble.after, d.noble.after < 50 ? 'low' : '')}</span></div>
         <p class="small">${d.noble.conquered ? `<b>${esc(d.defender.town)} is nu vazal van ${esc(d.attacker.name)}!</b>` : `De edelm${(d.noble.used ?? d.noble.nobles) > 1 ? 'annen' : 'an'} verlaagde${(d.noble.used ?? d.noble.nobles) > 1 ? 'n' : ''} de trouw van ${d.noble.before} naar ${d.noble.after}.`}${d.noble.first ? ` De eerste edelman zorgde voor extra veel onrust (−${LOYALTY.first}).` : ''}${d.noble.used != null && d.noble.nobles > d.noble.used ? ` Er telt maar één edelman per aanval: de ${d.noble.nobles - d.noble.used === 1 ? 'andere keert' : `${d.noble.nobles - d.noble.used} andere keren`} terug naar huis.` : ''}${d.noble.unrest ? ` ${LOYALTY.unrestMs / 3600000} uur onrust: de trouw herstelt pas weer vanaf ${new Date(d.noble.unrest).toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}${d.noble.slow ? ` Tot de trouw weer ${LOYALTY.max} is, traint de stad haar leger op ${TRAIN_SLOW} van de gewone snelheid.` : ''}</p>`}` : ''}
       ${d.freed ? `<p class="outcome win">${icon('crown')} ${d.freed > 1 ? `${d.freed} vazallen zijn` : 'Een vazal is'} bevrijd!</p>` : ''}
-      ${d.relics && d.relics.stolen ? `<p class="outcome ${r.kind === 'attack' ? 'win' : 'lose'}">${icon('relic')} ${r.kind === 'attack' ? `Je troepen nemen ${d.relics.stolen > 1 ? `${d.relics.stolen} relikwieën` : 'een relikwie'} mee naar je monument!` : `${esc(d.attacker.name)} versloeg al je troepen en neemt je relikwie${d.relics.stolen > 1 ? 'ën' : ''} mee.`}</p>` : ''}
-      ${d.relics && d.relics.noMonument ? `<p class="small">${icon('relic')} ${r.kind === 'attack' ? 'Er lag een relikwie, maar je hebt geen monument: je kon ze niet meenemen.' : 'De aanvaller had geen monument en kon je relikwie niet meenemen.'}</p>` : ''}
+      ${d.relics && d.relics.stolen ? `<p class="outcome ${r.kind === 'attack' ? 'win' : 'lose'}">${icon('relic')} ${r.kind === 'attack' ? `Je troepen nemen ${d.relics.stolen > 1 ? `${d.relics.stolen} relikwieën` : 'een relikwie'} mee naar je monument!` : `${esc(d.attacker.name)} versloeg ${guest ? 'de verdedigers' : 'al je troepen'} en neemt ${guest ? 'de' : 'je'} relikwie${d.relics.stolen > 1 ? 'ën' : ''} mee.`}</p>` : ''}
+      ${d.relics && d.relics.noMonument ? `<p class="small">${icon('relic')} ${r.kind === 'attack' ? 'Er lag een relikwie, maar je hebt geen monument: je kon ze niet meenemen.' : 'De aanvaller had geen monument en kon ' + (guest ? 'de' : 'je') + ' relikwie niet meenemen.'}</p>` : ''}
       ${r.kind === 'attack' && d.relicSeen != null && !(d.relics && (d.relics.stolen || d.relics.noMonument)) ? `<p class="small">${icon('relic')} ${d.relicSeen
         ? `Je troepen zagen een <b>relikwie</b> in ${esc(d.defender.town)}. Je clan ziet ze nu op de kaart (tot jullie die stad opnieuw aanvallen of verkennen).`
         : `Je troepen zagen geen relikwie in ${esc(d.defender.town)}.`}</p>` : ''}

@@ -462,6 +462,22 @@ table.bt th, table.bt td { padding: 4px 6px; text-align: right; border-bottom: 1
 table.bt th:first-child, table.bt td:first-child { text-align: left; }
 table.bt td img { width: 24px; height: 24px; vertical-align: middle; margin-right: 4px; }
 .lost { color: var(--red); font-weight: 700; }
+/* rapport: wat je zelf verloor (versterking, heuvelstad, of als gastheer naast je helpers) */
+.ownloss { border: 1px solid #d3bb8a; border-left: 4px solid var(--green); border-radius: 10px; background: rgba(255, 252, 242, 0.85); padding: 8px 12px 10px; margin: 8px 0 12px; }
+.ownloss.hurt { border-left-color: var(--red); }
+.ownloss h3 { margin: 0 0 4px; }
+.ownloss p { margin: 0 0 6px; }
+.ownloss table.bt th, .ownloss table.bt td { padding: 4px; }
+.ownloss table.bt td:first-child { position: relative; padding-left: 32px; height: 26px; }
+.ownloss table.bt td:first-child img { position: absolute; left: 2px; top: 50%; margin: -12px 0 0; }
+.ownloss .ownhelp { margin: 8px 0 2px; font-size: 13px; }
+.ownloss ul { margin: 0; padding-left: 18px; font-size: 13px; }
+@media (max-width: 420px) {
+  .ownloss { padding: 8px; }
+  .ownloss table.bt { font-size: 12.5px; }
+  .ownloss table.bt th, .ownloss table.bt td { padding: 4px 3px; }
+  .ownloss table.bt td:first-child { padding-left: 30px; }
+}
 .outcome { font-family: 'Cinzel', serif; font-size: 20px; font-weight: 800; margin: 0 0 6px; }
 .outcome.win { color: var(--green); }
 .outcome.lose { color: var(--red); }

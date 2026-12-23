@@ -348,9 +348,12 @@ route('GET', '/state', { auth: true }, async (ctx) => {
             (SELECT COUNT(*) FROM (SELECT 1 FROM dms WHERE to_id = ? AND seen = 0 LIMIT 9)) AS nd,
             (SELECT json_object('id', id, 'from', from_id, 'name', name, 'text', substr(text, 1, 90)) FROM dms WHERE to_id = ? AND seen = 0 ORDER BY id DESC LIMIT 1) AS pd,
             (SELECT COUNT(*) FROM clan_invites WHERE player_id = ? AND kind = 'invite' AND created_at > ?) AS ci,
-            (SELECT COUNT(*) FROM clan_invites WHERE team_id = ? AND kind = 'request' AND created_at > ?) AS cr`,
+            (SELECT COUNT(*) FROM clan_invites WHERE team_id = ? AND kind = 'request' AND created_at > ?) AS cr,
+            (SELECT json_object('id', id, 'title', title, 'lost', json_extract(data, '$.mine.lost'))
+               FROM (SELECT id, title, data FROM reports WHERE player_id = ? AND seen = 0 ORDER BY id DESC LIMIT 5)
+               WHERE json_extract(data, '$.mine.away') = 1 ORDER BY id DESC LIMIT 1) AS pa`,
   ).bind(player.id, teamCh, seenW, player.id, teamCh, seenT, player.id, player.id, player.id, teamCh,
-    player.id, player.id, player.id, now - CLAN.inviteMs, player.team_id, now - CLAN.inviteMs).first();
+    player.id, player.id, player.id, now - CLAN.inviteMs, player.team_id, now - CLAN.inviteMs, player.id).first();
   const unseen = { c: counts.unseen };
   const lastWorld = { last: counts.lw };
   const lastTeam = { last: counts.lt };
@@ -387,7 +390,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
-    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, battles, vassals, myHill, relics, hill,
+    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill,
     chat: {
       world: lastWorld.last || 0, team: lastTeam.last || 0, newWorld: counts.nw || 0, newTeam: counts.nt || 0,
       lastWorld: preview(counts.pw), lastTeam: preview(counts.pt),

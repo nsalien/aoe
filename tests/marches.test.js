@@ -500,3 +500,97 @@ test('slag: troepen die vóór de aanval thuiskwamen, verdedigen mee, ook als en
     assert.equal(rep.attWins, !early);
   }
 });
+
+// ---------- wat ben je kwijt als je troepen elders meevochten (gevraagd 23/12/2026) ----------
+
+test('versterking die meevocht: haar eigenaar ziet in titel, rapport en peiling wat hij zelf verloor; de gastheer ziet het per leger', async () => {
+  const { reportDetailHtml, sharedReportHtml } = await import('../public/js/ui.js');
+  const w = await world(); const { call, p, town, one, sql } = w;
+  const count = (u) => Object.values(u || {}).reduce((a, n) => a + n, 0);
+  sql('INSERT INTO support (player_id, from_town, host_town, units) VALUES ((SELECT id FROM players WHERE name = ?), ?, ?, ?)', 'Cees', town('Cees'), town('Bert'), JSON.stringify({ sword: 30, spear: 25 }));
+  const hit = async (units) => {
+    const r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units }, p.Anna.cookie);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    sql('UPDATE players SET last_seen = 0');
+    sql("UPDATE marches SET arrive_at = ? WHERE kind = 'attack' AND status = 'out'", Date.now() - 1000);
+    await call('GET', '/state', null, p.Dirk.cookie);
+  };
+  const last = (n, kind) => { const r = one('SELECT * FROM reports WHERE player_id = (SELECT id FROM players WHERE name = ?) AND kind = ? ORDER BY id DESC', n, kind); return r && { ...r, data: JSON.parse(r.data) }; };
+  const support = () => { const r = one('SELECT units FROM support'); return r ? JSON.parse(r.units) : {}; };
+
+  // 1. de stad houdt stand: een deel van de versterking sneuvelt
+  await hit({ sword: 40, spear: 30 });
+  let cees = last('Cees', 'defense');
+  assert.equal(cees.data.attWins, false);
+  const m = cees.data.mine;
+  assert.deepEqual(m.units, { sword: 30, spear: 25 }, 'wat er stond');
+  const lost = count(m.lost);
+  assert.ok(lost > 0 && lost < 55, `een deel: ${lost}`);
+  for (const k of ['sword', 'spear']) assert.equal(support()[k], m.units[k] - (m.lost[k] || 0), `${k}: het rapport klopt met wat er nog staat`);
+  assert.match(cees.title, new RegExp(`^Versterking in .*: ${lost} van je 55 troepen verloren$`));
+  assert.ok(!cees.data.helpers, 'enkel de gastheer ziet de andere legers apart');
+  let html = reportDetailHtml(cees);
+  assert.match(html, /Jouw versterking in /);
+  assert.ok(html.includes(`<b>${lost}</b> van je <b>55</b> troepen`));
+  assert.ok(!html.includes('De muur van je stad'));
+  // de gastheer: zijn eigen verliezen en die van Cees; samen de verliezen in de tabel
+  const bert = last('Bert', 'defense');
+  assert.deepEqual(bert.data.helpers, [{ name: 'Cees', units: m.units, lost: m.lost }]);
+  assert.equal(count(bert.data.mine.lost) + lost, count(bert.data.defLost));
+  assert.ok(!bert.data.mine.away);
+  html = reportDetailHtml(bert);
+  assert.match(html, /Jouw troepen in /);
+  assert.ok(html.includes(`<b>Cees</b>: <b>${lost}</b> van 55 troepen verloren`));
+  // de aanvaller ziet niet welk leger wat verloor
+  const anna = last('Anna', 'attack');
+  assert.ok(!anna.data.mine && !anna.data.helpers);
+  assert.ok(!reportDetailHtml(anna).includes('ownloss'));
+  // in de peiling: een melding tot het rapport gelezen is, enkel voor wie versterking stuurde
+  let st = (await call('GET', '/state', null, p.Cees.cookie)).data;
+  assert.deepEqual(st.awayFight, { id: cees.id, title: cees.title, lost: m.lost });
+  assert.equal((await call('GET', '/state', null, p.Bert.cookie)).data.awayFight, null);
+  await call('GET', `/report?id=${cees.id}`, null, p.Cees.cookie);
+  st = (await call('GET', '/state', null, p.Cees.cookie)).data;
+  assert.equal(st.awayFight, null, 'gelezen');
+  // gedeeld in de clanchat: het zijn de troepen van wie deelde, niet van wie leest
+  const shared = { kind: 'defense', title: cees.title, created_at: cees.created_at, data: cees.data, by: 'Cees', sharedAt: Date.now(), msg: 1 };
+  assert.match(sharedReportHtml({ ...shared, mine: false }), /Versterking van Cees in /);
+  assert.match(sharedReportHtml({ ...shared, mine: true }), /Jouw versterking in /);
+
+  // 2. een groot leger: alles weg
+  sql("UPDATE towns SET state = json_set(state, '$.units.knight', 400, '$.units.ram', 10) WHERE id = ?", town('Anna'));
+  const before = count(support());
+  await hit({ knight: 400, ram: 10 });
+  cees = last('Cees', 'defense');
+  assert.equal(cees.data.attWins, true);
+  assert.equal(count(cees.data.mine.lost), before);
+  assert.deepEqual(support(), {}, 'de versterking is weg');
+  assert.match(cees.title, new RegExp(`: al je ${before} troepen gesneuveld$`));
+  assert.ok(reportDetailHtml(cees).includes(`Al je <b>${before}</b> troepen zijn <b>gesneuveld</b>`));
+
+  // 3. alleen in je eigen stad: de gewone tabel volstaat
+  sql("UPDATE towns SET state = json_set(state, '$.units.sword', 5) WHERE id = ?", town('Anna'));
+  await hit({ sword: 5 });
+  assert.ok(!last('Bert', 'defense').data.mine, 'zonder versterking geen apart blok');
+});
+
+test('troepen in de heuvelstad: elke verdediger ziet zijn eigen verliezen, de koning ook die van zijn clanleden', async () => {
+  const { reportDetailHtml } = await import('../public/js/ui.js');
+  const { armyLosses, defenderReport, lossTitle } = await import('../functions/lib/game.js');
+  const groups = [{ units: { sword: 50 } }, { units: { spear: 20, archer: 10 } }, { units: { spear: 5 } }];
+  const lost = [{ units: { sword: 10 } }, { units: { spear: 20, archer: 10 } }, { units: {} }];
+  const armies = armyLosses(groups, lost, [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bert' }, { id: 2, name: 'Bert' }]);
+  assert.deepEqual(armies.get(2), { name: 'Bert', units: { spear: 25, archer: 10 }, lost: { spear: 20, archer: 10 } }, 'twee rijen van dezelfde speler samen');
+  assert.equal(lossTitle(armies.get(1)), '10 van je 50 troepen verloren');
+  assert.equal(lossTitle({ units: { spear: 3 }, lost: {} }), 'geen verliezen');
+  const base = { type: 'battle', hill: true, attWins: true, A: 10, D: 5, attacker: { name: 'Cas', town: 'Casstad' }, defender: { name: 'Anna', town: 'Kroonheuvel' }, attUnits: { sword: 90 }, attLost: {}, defUnits: {}, defLost: {}, loot: {} };
+  const king = defenderReport(base, armies, 1, { away: true, host: true });
+  assert.equal(king.helpers.length, 1);
+  const bert = defenderReport(base, armies, 2, { away: true });
+  assert.ok(!bert.helpers);
+  const html = (data) => reportDetailHtml({ id: 1, kind: 'defense', title: 'x', created_at: Date.now(), data });
+  assert.match(html(king), /Jouw troepen in Kroonheuvel/);
+  assert.match(html(king), /De andere <b>40<\/b> keerden terug naar huis/);
+  assert.match(html(king), /<b>Bert<\/b>: <b>30<\/b> van 35 troepen verloren \(20 speerdrager, 10 boogschutter\)/);
+  assert.match(html(bert), /<b>30<\/b> van je <b>35<\/b> troepen/);
+});

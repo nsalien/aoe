@@ -13,6 +13,105 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 89,
+    at: '2026-12-23T18:40:00+01:00',
+    tag: 'Gevechten',
+    icon: 'shield',
+    title: 'Zie wat je versterking verloor',
+    intro: 'Vochten je troepen mee in de stad van een clanlid? Dan stond in het rapport enkel het totaal van iedereen samen. Nu zie je meteen <b>hoeveel</b> en <b>welke troepen</b> '
+      + 'je zelf kwijt bent.',
+    body: [
+      {
+        h: 'Bij een clanlid', icon: 'team',
+        ul: [
+          'De titel van het rapport zegt het al, bijvoorbeeld <b>31 van je 60 troepen verloren</b>.',
+          'Bovenaan in het rapport staat een blok <b>Jouw versterking</b>: per soort hoeveel er stonden, hoeveel er sneuvelden en hoeveel er over zijn.',
+          'Je krijgt ook een <b>melding in het spel</b>, ook als je pas later inlogt. Tik erop en het rapport gaat open.',
+        ],
+      },
+      {
+        h: 'In de heuvelstad en in je eigen stad', icon: 'castle',
+        p: [
+          'In de <b>heuvelstad</b> werkt het net zo: elke verdediger ziet zijn eigen verliezen. De koning ziet ook wat zijn clanleden verloren.',
+          'Kreeg jij hulp in je <b>eigen stad</b>? Dan staan jouw verliezen en die van elke helper nu apart in het rapport.',
+        ],
+      },
+      {
+        h: 'Markt', icon: 'scales',
+        p: 'Als je ruilt met de handelaars, staat de hoeveelheid nu standaard op <b>1000</b> in plaats van 100. Je kan ze nog altijd zelf aanpassen.',
+      },
+    ],
+  },
+  {
+    id: 88,
+    at: '2026-12-23T16:45:00+01:00',
+    tag: 'Balans',
+    icon: 'target',
+    title: 'De grote bombarde buldert',
+    intro: 'Het bronzen kanon van de <b>Turken</b> kostte veel, maar schoot minder ver dan een gewone katapult. Dat klopte niet. De <b>grote bombarde</b> is nu met voorsprong het '
+      + '<b>zwaarste geschut</b> van het spel, voor dezelfde prijs.',
+    body: [
+      {
+        h: 'Wat kan ze nu', icon: 'hammer',
+        ul: [
+          'Ze telt tegen muren als <b>5 stormrammen</b> (was 3). Een katapult telt als 2.',
+          'Ze schiet <b>11 tegels</b> ver op muren, poorten en torens: verder dan een katapult en verder dan elke toren.',
+          'Ook tegen <b>soldaten</b> is ze gevaarlijk: de zware kogel rolt door en raakt iedereen die vlak bij de inslag staat.',
+          'Ze heeft <b>200 levens</b> (was 140).',
+        ],
+      },
+      {
+        h: 'Wat kan je ertegen doen', icon: 'shield',
+        p: [
+          'De bombarde blijft <b>loodzwaar en traag</b>: een leger met een bombarde is lang onderweg. In een slag die je zelf bestuurt, moet ze bovendien eerst <b>laden</b> voor haar eerste schot.',
+          'Van dichtbij is ze kwetsbaar. Doe een <b>uitval</b> met ruiters, of ga het leger onderweg tegemoet. Speel je zelf met de Turken, laat dan altijd soldaten bij je kanon.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 87,
+    at: '2026-12-23T15:45:00+01:00',
+    tag: 'Balans',
+    icon: 'scales',
+    title: 'Elitetroepen: eerlijker verdeeld',
+    intro: 'Je volk wordt geloot, dus moet elk volk <b>evenveel kans</b> hebben. We hebben alle elitetroepen in duizenden slagen tegen elkaar laten vechten en de grote verschillen '
+      + '<b>weggewerkt</b>. Dat geldt voor de slagen die je zelf bestuurt én voor de automatische.',
+    body: [
+      {
+        h: 'Wie wordt sterker, wie iets minder', icon: 'swords',
+        ul: [
+          '<b>Sterker:</b> de <b>peltast</b>, de <b>yabusame</b>, de <b>kamelenruiter</b> en de <b>Chu Ko Nu</b>. De <b>vuurlansier</b> verdedigt beter.',
+          '<b>Iets minder sterk:</b> de <b>samoerai</b>, de <b>hopliet</b>, de <b>leeuwenwacht</b>, de <b>Onsterfelijke</b> en de <b>janitsaar</b>. Zij staken er te ver bovenuit.',
+          'De hopliet verliest nu <b>25%</b> minder manschappen (was 35%). De huiskarel doet <b>+35%</b> aanval tegen schutters (was +50%).',
+          'De <b>oorlogsolifant</b> valt automatisch iets minder hard aan, maar slaat in een slag die je zelf bestuurt niet meer zo snel <b>op de vlucht</b>.',
+        ],
+      },
+      {
+        h: 'Je onderzoek is overal evenveel waard', icon: 'book',
+        p: [
+          'In een slag die je zelf bestuurt, had voetvolk veel aan de Academie en ruiterij bijna niets. Nu levert het onderzoek voor <b>voetvolk, schutters en ruiterij</b> ongeveer evenveel op.',
+          'Zo doet ruiterij met Lansen en Flankrit altijd meer schade, en schieten je schutters met Taxusboog harder en met Pijlenregen nog sneller. Schildmuur en Strijdkreet zijn wat zwakker geworden. '
+            + 'De juiste cijfers staan bij elk onderzoek in de Academie.',
+        ],
+      },
+      {
+        h: 'Nieuwe prijzen', icon: 'cart',
+        ul: [
+          'Peltast: 50 voedsel en 55 hout. Yabusame: 70 hout en 80 goud. Kamelenruiter: 85 voedsel en 70 goud. Chu Ko Nu: 55 hout en 50 goud.',
+          'De samoerai wordt goedkoper: 75 voedsel en 55 goud.',
+        ],
+      },
+      {
+        h: 'Wat betekent dit voor jou', icon: 'shield',
+        p: [
+          'Je hoeft niets te doen: de troepen die je al hebt, vechten meteen met de nieuwe cijfers.',
+          'Kiezen blijft belangrijk. Strijdwagens rijden schutters omver, kamelen zijn sterk tegen ruiters en strijdwagens, en peltasten tegen voetvolk. Een <b>gemengd leger</b> blijft het veiligst.',
+        ],
+      },
+    ],
+  },
+  {
     id: 86,
     at: '2026-12-23T14:50:00+01:00',
     tag: 'Volkeren',
