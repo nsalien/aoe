@@ -2235,6 +2235,23 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Rivalen kunnen in dezelfde clan zitten: de loting houdt daar geen rekening mee.
     - Nieuwsartikel nr. 86. Nagekeken op een lokale D1 (6 spelers tegelijk ingeschreven: 6 verschillende volkeren) en op pc, gsm rechtop en liggend.
 
+170. **Elite opnieuw in balans, automatisch en live** (gevraagd 23/12: eerst "Vergelijk alle elite-troepen van alle verschillende volkeren onderling", dan "Er lijken me te
+    veel uitschieters te zijn in die sterk is en wie minder. Zorg voor betere en eerlijkere balans"). 100 = gemiddelde elite, legers van gelijke waarde (`val` in
+    `tests/elite.test.js`: kosten en bevolking even zwaar), tegen alle andere elite en de gewone troepen; taaiheid telt mee.
+    - Automatisch 85-114 → 99-106; bij gelijke bevolking 69-132 → 85-117 (ruiters blijven daar lager: ze zijn sneller en dragen meer buit).
+    - Live 85-128 zonder en 71-142 met alle onderzoek → 95-109. Verliezen in gemengde legers: van -40 tot +27 naar -16 tot +12 (% van het leger).
+    - Per volk, gemengde legers, live met alle onderzoek: Egypte -14%, China -12%, Turkije -11%, Vikingen +12% → alles binnen -6% (Turkije) en +2%; automatisch binnen ±2%.
+    - Oorzaken live: (1) alle onderzoek samen gaf voetvolk +25%, schutters +8% en ruiterij +1% (nu elk ±20%, `TECH_LIVE`); (2) flankaanvallen en Strijdkreet kostten per klap
+      een vast stuk moed, dus kleine regimenten van dure troepen vluchtten meteen (8 olifanten tegen 25 zwaardvechters: weg met 82% levens); (3) `counter` gaf een hopliet
+      x3,9 tegen ruiters. Daarna `atk`/`def` (automatisch) en `hp`/`dmg` (live) van alle 14 elites bijgesteld, met kleine prijswijzigingen (peltast, yabusame, kameel, Chu Ko Nu
+      duurder en sterker; samoerai goedkoper) zodat een plaats in de bevolking bij elk volk ongeveer evenveel waard is.
+    - Meten: zoek per paar het evenwichtspunt (bij welke verhouding in waarde wint de aanvaller net), 3 slagvelden, beide rollen, met 4 werkers ±1 min per ronde.
+      Kijk naar `st.over` (wie wint) én naar de verliezen: wie vlucht, leeft nog, en taaie troepen houden ook na een nederlaag volk over.
+    - Bewust gebleven: wie sterk is tegen wie (strijdwagen tegen peltast x1,8, peltast tegen hopliet x1,6, kameel tegen strijdwagen x1,5). Turkije heeft maar één elite die
+      in het veld vecht (de bombarde is belegeringstuig) en staat live met alle onderzoek nog ±6% lager. Rond muren (3 richtingen, 3 rammen) is er geen duidelijk verschil met
+      vroeger, maar die meting is ruw. Computer tegen computer: wat een goede speler uit ruiters haalt, zit er niet in.
+    - `CAL.v` 6. Nieuwsartikel nr. 87.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
