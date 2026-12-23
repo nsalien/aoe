@@ -13,6 +13,42 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 81,
+    at: '2026-12-23T08:25:00+01:00',
+    tag: 'Grafisch',
+    icon: 'map',
+    title: 'Grote opkuis: tekenfouten weg in de stad, in gevechten en op de wereldkaart',
+    intro: 'We zijn het hele spel afgegaan op zoek naar dingen die er <b>niet juist uitzagen</b>. De regels en de sterktes zijn niet veranderd, enkel wat je ziet.',
+    body: [
+      {
+        h: 'Gevechten', icon: 'swords',
+        ul: [
+          'Een <b>roverskamp</b> en een <b>open veldslag</b> liggen nu echt in het wild. Vroeger lag daar een stadsplein met een kruispunt. De rovers wonen in hutten in plaats van in platte tenten.',
+          'Het <b>bordje</b> van een regiment hangt altijd bij zijn eigen soldaten. Bij schutters op de muur zweefde het soms boven de vijand.',
+          'Wie op de muur sneuvelt, <b>valt eraf</b> en blijft niet meer in de lucht hangen.',
+          'Een gesloopte muur of toren laat een echte <b>puinhoop</b> achter, in de kleur van jouw muren.',
+        ],
+      },
+      {
+        h: 'Je stad', icon: 'castle',
+        ul: [
+          'Een gebouw in aanbouw zie je nu <b>groeien</b>: eerst de fundering, dan de muren met een stelling, en op het einde de kap van het dak.',
+          'Het paadje naar het <b>havenhuis</b> loopt rond het meer in plaats van over het water. Bootjes liggen netjes langs de steiger en varen met de boeg vooruit.',
+          'Een verwoest barbarenkamp is een <b>afgebrande ruïne</b>.',
+          'De uitleg bij het plaatsen van een muur of poort verdwijnt niet meer achter een gebouw.',
+        ],
+      },
+      {
+        h: 'Wereldkaart', icon: 'map',
+        ul: [
+          'Legers en karavanen vertrekken en stoppen aan de <b>rand</b> van een stad. Ze lopen niet meer over de muren. Hun reistijd blijft dezelfde.',
+          'De lijnen van legers lopen <b>\'s nachts</b> niet meer over soldaten en steden heen.',
+          'Karavanen hebben een echte kar, en bamboe en palmen zien er ook tijdens het laden goed uit.',
+        ],
+      },
+    ],
+  },
+  {
     id: 80,
     at: '2026-12-23T08:20:00+01:00',
     tag: 'Gevechten',
