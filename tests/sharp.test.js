@@ -83,3 +83,15 @@ test('een gsm maakt op de gewone zoom elk beeld maar één keer: meteen de scher
   assert.ok(ids.size && [...ids].every((k) => k.endsWith('@3')), [...ids].join());
   assert.equal(res(S3.getFig('p', O5, 'walk', 4, 2.9, 0)), 3); assert.ok(!S3.busy());
 });
+
+test('bewegingen op een erf houden een gsm niet bezig: één werker, met rust na elk beeld', async () => {
+  await work(); const O6 = { ...O, look: 'chukonu' };
+  S3.setLazy(true); for (let f = 0; f < 8; f++) S3.getFig('p', O6, 'talk', f, 2, 0); S3.setLazy(false);
+  await tick(); const mine = () => jobs.filter((j) => j.m.id.includes('chukonu'));
+  assert.equal(mine().length, 1, 'niet meer dan één tegelijk'); assert.equal(mine()[0].w, workers[0]);
+  assert.ok(!S3.busy(), 'telt niet mee als laden');
+  await new Promise((ok) => { setTimeout(ok, 40); }); finish(jobs.shift()); await tick();
+  assert.equal(mine().length, 0, 'eerst rusten'); await new Promise((ok) => { setTimeout(ok, 90); });
+  assert.equal(mine().length, 1, 'dan het volgende');
+  while (S3.stats().queued || jobs.length) { while (jobs.length) finish(jobs.shift()); await tick(); }
+});
