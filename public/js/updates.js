@@ -13,6 +13,33 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 88,
+    at: '2026-12-23T16:45:00+01:00',
+    tag: 'Balans',
+    icon: 'target',
+    title: 'De grote bombarde buldert',
+    intro: 'Het bronzen kanon van de <b>Turken</b> kostte veel, maar schoot minder ver dan een gewone katapult. Dat klopte niet. De <b>grote bombarde</b> is nu met voorsprong het '
+      + '<b>zwaarste geschut</b> van het spel, voor dezelfde prijs.',
+    body: [
+      {
+        h: 'Wat kan ze nu', icon: 'hammer',
+        ul: [
+          'Ze telt tegen muren als <b>5 stormrammen</b> (was 3). Een katapult telt als 2.',
+          'Ze schiet <b>11 tegels</b> ver op muren, poorten en torens: verder dan een katapult en verder dan elke toren.',
+          'Ook tegen <b>soldaten</b> is ze gevaarlijk: de zware kogel rolt door en raakt iedereen die vlak bij de inslag staat.',
+          'Ze heeft <b>200 levens</b> (was 140).',
+        ],
+      },
+      {
+        h: 'Wat kan je ertegen doen', icon: 'shield',
+        p: [
+          'De bombarde blijft <b>loodzwaar en traag</b>: een leger met een bombarde is lang onderweg. In een slag die je zelf bestuurt, moet ze bovendien eerst <b>laden</b> voor haar eerste schot.',
+          'Van dichtbij is ze kwetsbaar. Doe een <b>uitval</b> met ruiters, of ga het leger onderweg tegemoet. Speel je zelf met de Turken, laat dan altijd soldaten bij je kanon.',
+        ],
+      },
+    ],
+  },
+  {
     id: 87,
     at: '2026-12-23T15:45:00+01:00',
     tag: 'Balans',
