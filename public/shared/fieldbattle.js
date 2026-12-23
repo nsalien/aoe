@@ -110,7 +110,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 5, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 6, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -239,8 +239,11 @@ export function nav(st) {
   // 0 geblokkeerd, 1 vrij, 2 bos, 3 op de muur, 4 poort (enkel verdediger). Op de muur klim je enkel van binnenuit:
   // de verdediger altijd, de aanvaller pas als hij binnen is (na een bres), en enkel voetvolk (zie canStep en climbs).
   const p0 = new Uint8Array(N); const p1 = new Uint8Array(N);
+  // een gesloopte toren is een hoop puin: daar loop je over (st.grid blijft zoals bij het begin)
+  const ruin = new Set();
+  for (const u of st.units || []) if (u.k === 'tower' && u.hp <= 0) ruin.add(cellOf(st, u.x, u.y));
   for (let c = 0; c < N; c++) {
-    const ch = st.grid[c];
+    const ch = st.grid[c] === 'b' && ruin.has(c) ? '.' : st.grid[c];
     if (ch === '~' || ch === 'b' || ch === 'x') continue;
     if ((ch === 'w' || ch === 'g') && wallAt[c] >= 0) { p1[c] = ch === 'g' ? 4 : st.enc ? 3 : 0; p0[c] = ch === 'w' && st.enc ? 3 : 0; continue; }
     p0[c] = p1[c] = ch === 'f' ? 2 : 1;
@@ -251,6 +254,56 @@ export function nav(st) {
   return n;
 }
 const inside = (nv, c) => !!nv.ins && nv.ins.charCodeAt(c) === 49;
+
+// ---------- waar geeft een bres doorgang? ----------
+const near4 = (nv, c) => [c + 1, c - 1, c + nv.w, c - nv.w].filter((b) => b >= 0 && b < nv.N && Math.abs((b % nv.w) - (c % nv.w)) <= 1);
+// Een hoek van de muur raakt binnen en buiten enkel schuin, en schuin tussen twee muurstukken door kan niemand. Valt een hoek,
+// dan stort daarom ook een muurstuk ernaast mee in (partner): zo is elke bres een echte opening. Geeft dat stuk, of null
+// (geen hoek, een open stad, er ligt al een bres naast, of er staat toch een gebouw achter).
+function cornerPartner(st, nv, w) {
+  if (!st.enc || !nv.ins || w.g) return null;
+  const c = cellOf(st, w.i + 0.5, w.j + 0.5);
+  if (c < 0) return null;
+  const isWall = (b) => st.grid[b] === 'w' || st.grid[b] === 'g';
+  const around = near4(nv, c);
+  const has = (list, ins) => list.some((b) => !isWall(b) && inside(nv, b) === ins);
+  if (has(around, true) && has(around, false)) return null; // een recht stuk: binnen en buiten liggen ernaast
+  if (around.some((b) => isWall(b) && nv.wallAt[b] < 0)) return null; // de bres ernaast is er al
+  // achter het stuk ernaast: vrije grond (2), een toren die nog kan vallen (1) of een gebouw (0)
+  const room = (b) => (nv.p0[b] === 1 || nv.p0[b] === 2 ? 2 : st.units.some((u) => u.k === 'tower' && !u.tc && cellOf(st, u.x, u.y) === b) ? 1 : 0);
+  let best = null; let bs = 0;
+  for (const b of around) {
+    const k = nv.wallAt[b];
+    if (k < 0 || st.walls[k].g) continue;
+    const list = [...around, ...near4(nv, b)].filter((q) => !isWall(q));
+    if (!has(list, false)) continue;
+    const s = Math.max(0, ...list.filter((q) => inside(nv, q)).map(room));
+    if (s > bs || (s === bs && best && s > 0 && st.walls[k].hp < best.hp)) { bs = s; best = st.walls[k]; }
+  }
+  return best;
+}
+// Kan de aanvaller tot op het plein als dit muurstuk (st.walls[k]) valt? Niet als er een gebouw, een toren of water achter of
+// voor ligt. Bewaard in nav (per toestand van de muren).
+export function breachOpens(st, nv, k) {
+  if (!nv.op) nv.op = new Int8Array(st.walls.length).fill(-1);
+  if (nv.op[k] >= 0) return !!nv.op[k];
+  const w = st.walls[k]; const pc = cellOf(st, st.plaza.x, st.plaza.y); const pl = pc >= 0 ? nv.lab0[pc] : -1;
+  const o = cornerPartner(st, nv, w);
+  const list = [w, ...(o ? [o] : []), ...(w.g ? st.walls.filter((x) => x.g && Math.abs(x.i - w.i) + Math.abs(x.j - w.j) === 1) : [])]
+    .flatMap((x) => { const c = cellOf(st, x.i + 0.5, x.j + 0.5); return c >= 0 ? near4(nv, c) : []; })
+    .filter((b) => nv.p0[b] === 1 || nv.p0[b] === 2);
+  nv.op[k] = pl >= 0 && list.some((b) => nv.lab0[b] === pl) && list.some((b) => nv.lab0[b] !== pl && !inside(nv, b)) ? 1 : 0;
+  return !!nv.op[k];
+}
+// Wat houdt je tegen achter een muurstuk dat geen doorgang geeft: 'tower' (sloop die ook), 'building' of 'water' (voor de browser)
+export function breachBlock(st, nv, k) {
+  if (breachOpens(st, nv, k)) return null;
+  const w = st.walls[k]; const c = cellOf(st, w.i + 0.5, w.j + 0.5); const o = cornerPartner(st, nv, w);
+  const cells = [...near4(nv, c), ...(o ? near4(nv, cellOf(st, o.i + 0.5, o.j + 0.5)) : [])];
+  if (!o && st.enc) cells.push(...[c + nv.w + 1, c + nv.w - 1, c - nv.w + 1, c - nv.w - 1].filter((b) => b >= 0 && b < nv.N && inside(nv, b)));
+  if (st.units.some((u) => u.k === 'tower' && !u.tc && u.hp > 0 && cells.includes(cellOf(st, u.x, u.y)))) return 'tower';
+  return cells.some((b) => st.grid[b] === '~') && !cells.some((b) => st.grid[b] === 'b') ? 'water' : 'building';
+}
 
 // mag een eenheid van kant 'side' van tegel a naar tegel b stappen?
 function canStep(nv, side, k, a, b) {
@@ -1793,20 +1846,22 @@ function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false, keepLevel =
   return best;
 }
 
-// muur waar de aanvaller het best een bres slaat (bereikbaar vanaf zijn kant; rammen kiezen liefst een poort)
+// muur waar de aanvaller het best een bres slaat (bereikbaar vanaf zijn kant; rammen kiezen liefst een poort). Stukken waar
+// je daarna niet door kan (een toren of gebouw erachter), enkel als er geen ander is.
 function breachWall(st, nv, u, toward) {
   const uc = cellOf(st, u.x, u.y);
   const l = uc >= 0 ? nv.lab0[uc] : -1;
   if (l < 0) return -1;
   const w = st.box.w;
-  let best = -1; let bd = Infinity;
+  let best = -1; let bd = Infinity; let bo = false;
   st.walls.forEach((wl, k) => {
     if (wl.hp <= 0) return;
     const c = cellOf(st, wl.i + 0.5, wl.j + 0.5);
     if (![c + 1, c - 1, c + w, c - w].some((b) => b >= 0 && b < nv.N && nv.lab0[b] === l)) return;
     const d = Math.sqrt(SQ(wl.i + 0.5 - u.x) + SQ(wl.j + 0.5 - u.y)) + 0.5 * Math.sqrt(SQ(wl.i + 0.5 - toward.x) + SQ(wl.j + 0.5 - toward.y))
       - (wl.g && isSiege(u.k) ? 4 : 0) - (wl.hp < wl.hp0 ? 1.5 : 0);
-    if (d < bd) { bd = d; best = k; }
+    const op = breachOpens(st, nv, k);
+    if (op === bo ? d < bd : op) { bd = d; best = k; bo = op; }
   });
   return best;
 }
@@ -1949,14 +2004,16 @@ function regenTick(st, alive) {
 }
 
 function breakWall(st, w, bt) {
+  const pal = cornerPartner(st, nav(st), w); // een hoek: het stuk ernaast stort mee in
   w.hp = 0; w.died = bt;
+  if (pal) { pal.hp = 0; pal.died = bt; }
   // een poort valt in zijn geheel (2 tegels breed)
   if (w.g) for (const o of st.walls) if (o.g && o.hp > 0 && Math.abs(o.i - w.i) + Math.abs(o.j - w.j) === 1) { o.hp = 0; o.died = bt; }
   st.nv++;
   for (const u of st.units) {
     if (u.hp <= 0 || !mobile(u)) continue;
     // wie op dit muurstuk stond, valt naar beneden
-    if (Math.floor(u.x) === w.i && Math.floor(u.y) === w.j) { u.hp = R3(u.hp - (st.fate ? fateCap(st, u, u.hp * 0.3) : u.hp * 0.3)); u.hx = u.x; u.hy = u.y; }
+    if ([w, pal].some((x) => x && Math.floor(u.x) === x.i && Math.floor(u.y) === x.j)) { u.hp = R3(u.hp - (st.fate ? fateCap(st, u, u.hp * 0.3) : u.hp * 0.3)); u.hx = u.x; u.hy = u.y; }
     u.path = null; u.np = 0; // de weg is veranderd
   }
   for (const r of st.regs) if (r.st === 'move' && r.gx != null) r.rp = 1; // route van het vaandel opnieuw zoeken
@@ -2654,6 +2711,12 @@ function step(st) {
     if (u.hp <= 0) continue;
     actUnit(st, nv, u, alive, byId, bt, regOf(st, u), M);
     if (st.nv !== nv.nv) nv = nav(st);
+  }
+  // een gesloopte toren wordt puin waar je over kan: het raster is veranderd (zie nav), wie op weg is, zoekt opnieuw
+  let ruins = 0; for (const u of st.units) if (u.k === 'tower' && u.hp <= 0) ruins++;
+  if (ruins !== (st.tr || 0)) {
+    st.tr = ruins; st.nv++; nv = nav(st);
+    for (const r of st.regs) if (r.st === 'move' && r.gx != null) r.rp = 1;
   }
   separate(st, nv, alive);
   st.n++;

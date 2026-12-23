@@ -5,7 +5,7 @@
 // (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
 import { UNITS, FRIENDLY } from '../shared/rules.js';
-import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
+import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
 import { healedText } from '../shared/battle.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
@@ -23,6 +23,13 @@ const coarse = () => matchMedia('(pointer: coarse)').matches;
 const FORM_ICON = { line: 'fline', block: 'fblock', wedge: 'fwedge', loose: 'floose', ring: 'fring', roof: 'froof' };
 // wat een regiment nu doet (klein tekentje op het kaartje)
 const doing = (r) => (r.st === 'rout' ? 'vlucht' : r.st === 'move' ? 'loopt' : r.st === 'wall' ? 'muur' : (r.st === 'attack' || r.st === 'charge') ? (r.eng ? 'vecht' : 'valt aan') : '');
+
+// muurstuk aangewezen waar je na een bres nog niet door kan (breachBlock in fieldbattle.js)
+const BLOCKED = {
+  tower: 'Achter dit muurstuk staat een toren. Je kan er pas door als die ook gesloopt is, of kies een ander stuk.',
+  building: 'Achter dit muurstuk staat een gebouw: daar geraak je niet door. Kies een stuk met vrije grond erachter.',
+  water: 'Bij dit muurstuk ligt water: daar geraak je niet door. Kies een ander stuk.',
+};
 
 // ---------- keuzevenster: zelf besturen of automatisch ----------
 export function askHtml(b, now) {
@@ -646,6 +653,11 @@ export class BattleView {
     if (battle && wk >= 0 && this.side === 0) {
       this.order({ wall: wk });
       const w = st.walls[wk];
+      // achter sommige stukken kan je niet door, ook niet na een bres: zeg dat meteen (tenzij je al binnen kan)
+      const nv = nav(st); const pl = nv.lab0[cellOf(st, st.plaza.x, st.plaza.y)];
+      const inAlready = this.myUnits().some((x) => { const q = cellOf(st, x.x, x.y); return q >= 0 && nv.lab0[q] === pl; });
+      const stop = st.enc && !inAlready ? breachBlock(st, nv, wk) : null;
+      if (stop) this.flashHint(BLOCKED[stop]);
       this.mark = { x: w.i + 0.5, y: w.j + 0.5, at: performance.now(), attack: true };
       return;
     }
