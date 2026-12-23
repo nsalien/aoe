@@ -8,12 +8,24 @@ import { bakeWorldGen, drawOcean, tree3, WTW, WTH } from './worldmap.js';
 import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
-import { roadNetGen, alongRoute, cutRoute, lineFrac } from './roads.js';
+import { roadNetGen, alongRoute, cutRoute, lineFrac, shownPart } from './roads.js';
 import * as RL from './routelanes.js';
 
 export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
+const TOWN_EDGE = 1.9; // rand van een stad (tegels vanaf haar midden): daar vertrekken legers en komen ze aan
 const LANE = 7.5; // afstand tussen twee stroken (kaartpixels)
+
+// Gaten om uit te knippen ([x0, y0, x1, y1, ...]) in groepjes die elkaar niet raken: twee gaten die elkaar in één 'evenodd'-knip
+// overlappen, heffen elkaar daar op (en dan liep de lijn 's nachts toch over een leger of een stad).
+export function apart(holes) {
+  const sets = [];
+  for (const q of holes) {
+    const set = sets.find((l) => l.every((o) => q[0] >= o[2] || q[2] <= o[0] || q[1] >= o[3] || q[3] <= o[1]));
+    if (set) set.push(q); else sets.push([q]);
+  }
+  return sets;
+}
 
 export class WorldView {
   constructor(canvas) {
@@ -408,7 +420,8 @@ export class WorldView {
     if (A) { f = lineFrac(A.from, m.from, m.to); if (f != null) src = A.from; }
     // dat leger is er niet meer (verslagen of teruggekeerd): uit welke stad kwam het? Die ligt in het verlengde
     if (!src) { let best = 0.05; for (const t of this.towns) { if (t.x === m.from.x && t.y === m.from.y) continue; const q = lineFrac(t, m.from, m.to, best); if (q == null) continue; const d = Math.hypot(t.x + (m.from.x - t.x) * q - m.to.x, t.y + (m.from.y - t.y) * q - m.to.y); if (d <= best) { best = d; src = t; f = q; } } }
-    const R = src ? cutRoute(this.way(src, m.from), 1, f) : this.way(m.from, m.to);
+    const W = src && this.way(src, m.from); // (dezelfde plek als waar het vijandige leger dan getekend wordt: marchPos)
+    const R = src ? cutRoute(W, 1, shownPart(W.len, f, TOWN_EDGE, TOWN_EDGE)) : this.way(m.from, m.to);
     this.cuts.set(m.id, { key, R });
     return R;
   }
@@ -547,12 +560,18 @@ export class WorldView {
   drawLinesNight(ctx, t, night, now) {
     const k = this.laneK(); const w = 0.75 + k * 0.25 + (k > 1.5 ? 0.35 : 0); const V = this.view;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.rect(V.x0, V.y0, V.x1 - V.x0, V.y1 - V.y0);
-    for (const m of this.marches) { const p = this.marchAt(m, now); if (p) { ctx.moveTo(p.x + 21, p.y - 7); ctx.ellipse(p.x, p.y - 7, 21, 13, 0, 0, Math.PI * 2); } }
-    ctx.clip('evenodd');
-    ctx.beginPath(); ctx.rect(V.x0, V.y0, V.x1 - V.x0, V.y1 - V.y0); // en niet over een stad waar een lijn achter doorloopt
-    for (const tw of this.towns) { const p = this.townPos(tw); ctx.moveTo(p.x + 47, p.y - 12); ctx.ellipse(p.x, p.y - 12, 47, 33, 0, 0, Math.PI * 2); }
-    ctx.clip('evenodd');
+    const holes = []; // [x0, y0, x1, y1, teken]
+    for (const m of this.marches) { const p = this.marchAt(m, now); if (p) holes.push([p.x - 21, p.y - 20, p.x + 21, p.y + 6, () => { ctx.moveTo(p.x + 21, p.y - 7); ctx.ellipse(p.x, p.y - 7, 21, 13, 0, 0, Math.PI * 2); }]); }
+    // en niet over een stad (ruit van haar muren, met de hoogte van de gebouwen erbij): daar loopt een lijn achter of onder door
+    for (const tw of this.hill ? [...this.towns, this.hill] : this.towns) {
+      const p = this.townPos(tw); const m = tw === this.hill ? null : this.miniOf(tw); const k = m ? m.k : tw === this.hill ? 0.357 : 0.275; const a = 216 * k; const b = a / 2; const h = 46 * k; // muurring op ±3 tegels (worldtown.js)
+      holes.push([p.x - a, p.y - b - h, p.x + a, p.y + b, () => { ctx.moveTo(p.x, p.y - b - h); ctx.lineTo(p.x + a, p.y - h); ctx.lineTo(p.x + a, p.y); ctx.lineTo(p.x, p.y + b); ctx.lineTo(p.x - a, p.y); ctx.lineTo(p.x - a, p.y - h); ctx.closePath(); }]);
+    }
+    for (const set of apart(holes.filter((q) => q[2] > V.x0 && q[0] < V.x1 && q[3] > V.y0 && q[1] < V.y1))) {
+      ctx.beginPath(); ctx.rect(V.x0, V.y0, V.x1 - V.x0, V.y1 - V.y0);
+      for (const q of set) q[4]();
+      ctx.clip('evenodd');
+    }
     for (const l of this.lines || []) {
       const r = this.routePath(l, k); const on = !this.focus || this.focus.has(l);
       ctx.globalAlpha = night * (l.back ? 0.35 : 0.68) * (on ? 1 : 1 - 0.84 * this.focusA);
@@ -638,8 +657,9 @@ export class WorldView {
 
   marchPos(m, now) {
     // plaats op de weg, met de richting op het scherm (vx, vy) en waar de figuren naar kijken (face)
+    const e1 = m.to.kind === 'march' ? 0 : m.to.kind === 'camp' ? 0.75 : m.to.kind === 'hill' ? TOWN_EDGE * 1.3 : TOWN_EDGE;
     const at = (R, f, back) => {
-      const q = alongRoute(R, f); const dx = back ? -q.dx : q.dx; const dy = back ? -q.dy : q.dy;
+      const q = alongRoute(R, shownPart(R.len, f, TOWN_EDGE, e1)); const dx = back ? -q.dx : q.dx; const dy = back ? -q.dy : q.dy;
       const face = FIG.octant(dx, dy, m._face); Object.defineProperty(m, '_face', { value: face, configurable: true, enumerable: false });
       const ex = (dx - dy) * 2; const ey = dx + dy; const el = Math.hypot(ex, ey) || 1;
       return { gx: q.x, gy: q.y, dir: FIG.sideOf(face), face, vx: ex / el, vy: ey / el };
@@ -669,14 +689,22 @@ export class WorldView {
       // een volle karavaan (grote markt, onderzoek Handel) krijgt extra wagens: één per begonnen 2500, hooguit 3
       const load = m.res ? Object.values(m.res).reduce((a, b) => a + (+b || 0), 0) : 0;
       const carts = Math.min(3, Math.max(1, Math.ceil(load / 2500)));
-      for (let i = carts - 1; i >= 0; i--) {
+      // langs de weg: de ruiter voorop, de wagens (3D, propmodels.js) erachter in de richting waarin de stoet trekt
+      const dx = pos.vx * (pos.dir < 0 ? -1 : 1); const dy = pos.vy; const r = m.res || {}; const mx = Math.max(r.food || 0, r.gold || 0);
+      const load3 = (r.wood || 0) > Math.max(mx, r.stone || 0) ? 1 : (r.stone || 0) > mx ? 2 : 0; // hout, steen of zakken
+      ctx.fillStyle = 'rgba(16,20,10,0.16)'; ctx.beginPath(); ctx.ellipse(0, 1, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+      const parts = [{ y: dy * 11, draw: () => A.horseman(ctx, dx * 11, dy * 11, { s: 0.55, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' }) }];
+      for (let i = 0; i < carts; i++) { const u = -7 - i * 19; parts.push({ y: dy * u, draw: () => A.prop3d(ctx, 'cart', load3, dx * u, dy * u + 1, 0.62) }); }
+      const s3 = A.propReady(ctx, 'cart', load3, 0.62);
+      if (s3) { parts.sort((a, b) => a.y - b.y); for (const q of parts) q.draw(); }
+      if (!s3) for (let i = carts - 1; i >= 0; i--) {
         const x = -i * 15;
         ctx.fillStyle = '#7a5129'; ctx.fillRect(x - 6, -9, 12, 6);
         ctx.fillStyle = '#e6c45a'; ctx.beginPath(); ctx.ellipse(x, -9, 5, 2.5, 0, Math.PI, 0); ctx.fill();
         ctx.fillStyle = '#3a2716'; ctx.beginPath(); ctx.arc(x - 4, -2.5, 2.4, 0, 7); ctx.arc(x + 4, -2.5, 2.4, 0, 7); ctx.fill();
         if (i) { ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 6, -5); ctx.lineTo(x + 9, -5); ctx.stroke(); }
       }
-      A.horseman(ctx, 11, 0, { s: 0.5, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' });
+      if (!s3) A.horseman(ctx, 11, 0, { s: 0.5, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' });
     } else if (m.kind === 'scout') {
       A.horseman(ctx, 0, 0, { s: 0.6, walking: true, phase: ph, face, team: col, body: '#8a6a43', hat: '#6b4a2b' });
     } else {

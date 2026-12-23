@@ -16,6 +16,9 @@ export function prop3d(ctx, kind, v, x, y, s = 1) {
   return true;
 }
 
+// is dit model al klaar? (vraagt het meteen aan)
+export function propReady(ctx, kind, v, s = 1) { const m = ctx.getTransform(); return !!S3.getProp(kind, v, Math.hypot(m.a, m.b) * s); }
+
 export const TW = 64;
 export const TH = 32;
 // sprites worden op hogere resolutie gecachet voor scherpte bij inzoomen (nog scherper op grote retina-schermen)

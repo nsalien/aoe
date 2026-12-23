@@ -166,6 +166,15 @@ export function* roadNetGen({ tiles, size, towns, camps, hill = null }) {
   return net;
 }
 
+// Waar op de weg tekenen we een leger dat deel f (0..1) van zijn weg aflegde? Het vertrekt aan de rand van de stad en komt aan de
+// rand van het doel aan (e0, e1 in tegels), net als zijn lijn: anders loopt het over de muren en de daken. Bij twee plaatsen vlak naast
+// elkaar worden de randen smaller. Hetzelfde deel geeft altijd dezelfde plek, dus een ontmoeting onderweg blijft kloppen.
+export function shownPart(len, f, e0, e1) {
+  if (!(len > 0)) return f;
+  const k = Math.min(1, (len * 0.6) / (e0 + e1 || 1)); const a = (e0 * k) / len; const b = 1 - (e1 * k) / len;
+  return a + (b - a) * f;
+}
+
 // Waar is een leger dat deel f (0..1) van zijn weg aflegde, en welke kant stapt het op? (tegels)
 export function alongRoute(R, f) {
   const d = R.len * Math.min(1, Math.max(0, f)); const p = pathAt(R, d);
