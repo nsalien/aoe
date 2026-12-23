@@ -2272,6 +2272,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Meteen mee rechtgezet: wie meevocht bij een ander, las 'de muur van je stad' en 'je relikwie'.
     - **Markt**: de hoeveelheid om te ruilen staat standaard op 1000 (was 100). Het tabelletje 'Voor 100 krijg je' bleef.
     - Nagekeken in de browser (1440, 390, 360 en 915 breed). Tests: `versterking die meevocht…` en `troepen in de heuvelstad…` in `tests/marches.test.js`. Nieuwsartikel nr. 89.
+174. **Niemand hetzelfde volk als vorig seizoen** (gevraagd 23/12, na punt 169: "Zorg dat elke speler ander volk heeft dan vorig seizoen"). Techniek: zie CLAUDE.md, Seizoen 4.
+    - In december 2026 kon je tot 13/12 enkel uit de eerste vijf volkeren kiezen, en er waren 5 Yamato en 4 Grieken: gewoon 'niet je oude volk' loten kan dan op
+      het einde vastlopen. Daarom kijkt de loting vooruit.
+    - De spelers van toen waren al gewist (wereld van 22/12). Hun volk komt uit de reservekopie `rijken-db` van 1/12: 11 spelers. Wie pas na 1/12 begon, staat er niet in:
+      voor hem weet het spel niet welk volk hij had. Vraagt de gebruiker het, zet hem dan bij in `config` `civs:prev`.
+    - Wie zich met een andere naam inschrijft, wordt niet herkend (het inschrijfscherm zegt: gebruik dezelfde naam).
+    - De 2 spelers die al ingeschreven waren, hadden al een ander volk dan in december. `rijken-db` mag weg zodra `civs:prev` bestaat.
+    - Nieuwsartikel nr. 90. Tests: `tests/season4.test.js`, `tests/prevcivs.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

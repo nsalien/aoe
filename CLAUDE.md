@@ -525,8 +525,11 @@ Daarom:
   **Seizoen 4** (`HILL.season4`, `SEASON_V` = 4, migratie `0032`): `seasonRules(world)` geeft ook `clans` (2 = vaste clans, `opts.clans`),
   en `relicScoreMs`. Vinkjes in `/admin.html` (`fixedClans`, `hiddenRelics`; niets meegegeven aan `/admin/reset` = clans naar keuze). *Vaste clans*: `fixedClanSpot` (routes.js) kiest de kleinste van twee clans
   (gelijk = toeval), plek `clanSeats` op een cirkel met elke clan in haar helft (`clanSide`, worldgen.js); vol = weigeren; geen bots;
-  **het volk wordt geloot** (`rules.drawCiv` = zelfde keuze als vaste clans, dus ook in de wereld van 22/12; `drawCiv(used)`: een willekeurig volk dat nog
-  niemand heeft, na 8 een nieuwe ronde; wat de browser als `civ` stuurt, telt dan niet). `/register` voegt speler en stad samen toe in één batch, enkel als er
+  **het volk wordt geloot** (`rules.drawCiv` = zelfde keuze als vaste clans, dus ook in de wereld van 22/12; `drawCiv` in `civdraw.js`: een willekeurig volk dat nog
+  niemand heeft, na 8 een nieuwe ronde; wat de browser als `civ` stuurt, telt dan niet) en is **nooit het volk van vorig seizoen**: `config` `civs:prev` = `{ naam: volk }`,
+  bewaard door `/admin/reset` vóór het wissen (enkel als de wereld ≥ `SEASON_MIN_MS` = 3 dagen liep), speler herkend aan `nameKey(naam)`. De loting kijkt vooruit (`risk`):
+  per vrij volk het aantal spelers dat het had en nog niet inschreef, oplopend gesorteerd, i-de (vanaf 0) ≤ i = niemand kan vastlopen (nagerekend voor alle gevallen).
+  De lijst van december 2026 haalt `scripts/prev-civs.sh` één keer uit de reservekopie `rijken-db` (tijdens de deploy; nooit namen in de log of in git: die zijn openbaar). `/register` voegt speler en stad samen toe in één batch, enkel als er
   sinds het lezen niemand bij kwam (anders opnieuw kijken, hooguit 6 keer): zo krijgen twee die tegelijk inschrijven nooit hetzelfde volk of dezelfde plek.
   Browser: `fillCivPicker` (main.js) toont `civDrawHtml` in plaats van de keuze, `myCivHtml` = kaartje 'Jouw volk' bovenaan de hulp;
   `noSwitch` (clan.js) en `/march` weigeren wisselen, uitnodigen, buitenzetten en verraad. *Wachttorens* doen **altijd** mee (het
