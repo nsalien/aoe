@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { handle, drawCiv } from '../functions/lib/routes.js';
+import { handle } from '../functions/lib/routes.js';
+import { drawCiv, prevCivs } from '../functions/lib/civdraw.js';
 import { HILL, TECHS, CIV_IDS, seasonRules } from '../public/shared/rules.js';
 import { hillTown, hillTick, hillSpot, activeHill, halfFor } from '../functions/lib/hill.js';
 import { processDue, getWorld, mutateTown } from '../functions/lib/game.js';
@@ -140,6 +141,50 @@ test('de loting: het volk van wie al speelt valt weg, de rest is toeval; na 8 vo
   assert.equal(drawCiv(CIV_IDS.filter((c) => c !== 'greek')), 'greek');
   assert.ok(CIV_IDS.includes(drawCiv(CIV_IDS)));
   assert.equal(drawCiv([...CIV_IDS, ...CIV_IDS.slice(1)]), CIV_IDS[0]);
+});
+
+test('nooit het volk van vorig seizoen, in welke volgorde ze ook inschrijven (5 Yamato en 4 Grieken, zoals in december 2026)', () => {
+  // twee spelers hebben al een ander volk; van de 9 anderen (en nieuwe spelers) schrijven er zich 6 in
+  const had = { A1: 'greek', A2: 'greek', A3: 'greek', 'A 4': 'greek', B1: 'yamato', B2: 'yamato', B3: 'yamato', B4: 'yamato', B5: 'yamato', C1: 'persia', D1: 'egypt' };
+  const prev = prevCivs(JSON.stringify(had));
+  const got = new Set();
+  for (let n = 0; n < 3000; n++) {
+    const used = ['chinese', 'turks']; const here = ['A1', 'B1'];
+    const pool = [...Object.keys(had).filter((k) => !here.includes(k)), 'Nieuw1', 'Nieuw2', 'Nieuw3', 'Nieuw4', 'Nieuw5', 'Nieuw6'].map((k) => [Math.random(), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    if (n % 3 === 0) pool.sort((a, b) => (had[a] === 'yamato' ? 1 : 0) - (had[b] === 'yamato' ? 1 : 0)); // de moeilijkste groep het laatst
+    if (n % 3 === 1) pool.sort((a, b) => (had[b] === 'yamato' ? 1 : 0) - (had[a] === 'yamato' ? 1 : 0)); // of eerst
+    for (const name of pool.slice(0, 6)) {
+      const c = drawCiv(used, prev, name, here);
+      assert.notEqual(c, had[name], `${name}: ${used.join()}`);
+      assert.ok(!used.includes(c));
+      used.push(c); here.push(name);
+    }
+    got.add(used[2]);
+  }
+  assert.ok(got.size >= 4, `het blijft een loting: ${[...got]}`);
+});
+
+test('nieuw seizoen: het beheer onthoudt wie welk volk had, en een naam wordt herkend zonder hoofdletters, spaties of accenten', async () => {
+  const names = ['Anna', 'Bert', 'Cas', 'Dirk', 'Eva', 'Fién', 'Jan Willem', 'Hanne'];
+  const w = await world({}, names);
+  const civs = () => Object.fromEntries(w.all("SELECT p.name, json_extract(t.state, '$.civ') AS civ FROM towns t JOIN players p ON p.id = t.player_id").map((r) => [r.name, r.civ]));
+  let before = civs();
+  for (let season = 0; season < 6; season++) {
+    assert.equal((await w.call('POST', '/admin/reset', { teamSize: 4, seed: 11, fixedClans: true })).status, 200);
+    const again = { Anna: 'ANNA', 'Fién': 'fien', 'Jan Willem': 'janwillem' };
+    for (const n of [...names].sort(() => Math.random() - 0.5)) assert.equal((await w.call('POST', '/register', { name: again[n] || n, password: 'geheim123' })).status, 200);
+    const now = civs();
+    assert.equal(new Set(Object.values(now)).size, 8);
+    for (const n of names) assert.notEqual(now[again[n] || n], before[n], n);
+    // meteen opnieuw gestart (verkeerd ingesteld): dat was geen seizoen, de lijst blijft die van ervoor
+    const list = w.one("SELECT v FROM config WHERE k = 'civs:prev'").v;
+    await w.call('POST', '/admin/reset', { teamSize: 4, seed: 11, fixedClans: true });
+    assert.equal(w.one("SELECT v FROM config WHERE k = 'civs:prev'").v, list);
+    await w.call('POST', '/admin/reset', { teamSize: 4, seed: 11, fixedClans: true });
+    for (const n of names) await w.call('POST', '/register', { name: n, password: 'geheim123' });
+    w.sql('UPDATE world SET start_at = ?', clock - 30 * 24 * H);
+    before = civs();
+  }
 });
 
 test('allemaal tegelijk inschrijven: toch elk een ander volk, een eigen plaats en 4 tegen 4', async () => {

@@ -29,6 +29,7 @@ import {
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
+import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
@@ -160,7 +161,7 @@ route('GET', '/info', { noWorld: true, process: false }, async ({ world, now, db
 
 // Twee vaste clans (seizoen 4, seasonRules(world).clans): wie inschrijft, komt in de kleinste clan (even groot: willekeurig) en
 // krijgt een vrije plaats op de cirkel, in de helft van zijn clan (clanSeats). Zitten beide clans vol, dan is de wereld vol.
-async function fixedClanSpot(db, world, terrain) {
+async function fixedClanSpot(db, world, terrain, name, prev) {
   const load = async () => (await db.prepare('SELECT t.id, t.slot, COUNT(p.id) AS c FROM teams t LEFT JOIN players p ON p.team_id = t.id WHERE t.slot IN (0, 1) GROUP BY t.id ORDER BY t.slot').all()).results;
   let teams = await load();
   for (const slot of [0, 1]) {
@@ -172,22 +173,14 @@ async function fixedClanSpot(db, world, terrain) {
   if (least >= world.team_size) throw new GameError(`De wereld is vol: beide clans hebben al ${world.team_size} spelers.`);
   const cand = teams.filter((t) => t.c === least);
   const team = cand[Math.floor(Math.random() * cand.length)];
-  const towns = (await db.prepare("SELECT x, y, json_extract(state, '$.civ') AS civ FROM towns").all()).results;
+  const towns = (await db.prepare("SELECT t.x, t.y, json_extract(t.state, '$.civ') AS civ, p.name FROM towns t JOIN players p ON p.id = t.player_id").all()).results;
   const taken = [...towns, ...(await db.prepare('SELECT x, y FROM camps').all()).results];
   const seats = clanSeats(world.seed, world.size, team.slot, world.team_size);
   const free = (q) => towns.reduce((m, t) => Math.min(m, Math.hypot(t.x - q.x, t.y - q.y)), Infinity);
   const seat = seats.find((q) => free(q) >= CLAN_SEAT) || [...seats].sort((a, b) => free(b) - free(a))[0];
   const spot = findSpot(terrain, seat.x, seat.y, taken, 3.5);
   if (!spot) throw new GameError('De wereld is vol.');
-  return { team, spot, civ: drawCiv(towns.map((t) => t.civ)) };
-}
-// Het volk loten (seasonRules(world).drawCiv): een willekeurig volk dat nog niemand heeft. Met 4 tegen 4 krijgen de 8 spelers zo elk
-// een ander volk; in een grotere wereld begint na het achtste volk een nieuwe ronde (telkens een van de minst gebruikte volkeren).
-export function drawCiv(used) {
-  const n = (c) => used.filter((u) => u === c).length;
-  const least = Math.min(...CIV_IDS.map(n));
-  const free = CIV_IDS.filter((c) => n(c) === least);
-  return free[Math.floor(Math.random() * free.length)];
+  return { team, spot, civ: drawCiv(towns.map((t) => t.civ), prev, name, towns.map((t) => t.name)) };
 }
 const CLAN_SEAT = 5; // een plaats op de cirkel is bezet als er zo dichtbij (tegels) al een stad ligt
 
@@ -246,10 +239,10 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
   // toegevoegd als er intussen niemand bij kwam (n), samen met zijn stad (één batch). De tweede kijkt opnieuw wat er nog vrij is.
   let pid = 0;
   for (let i = 0; i < 6 && !pid; i++) {
-    const cur = await db.prepare('SELECT (SELECT COUNT(*) FROM players) AS n, (SELECT id FROM players WHERE name = ?) AS dup').bind(name).first();
+    const cur = await db.prepare('SELECT (SELECT COUNT(*) FROM players) AS n, (SELECT id FROM players WHERE name = ?) AS dup, (SELECT v FROM config WHERE k = ?) AS prev').bind(name, PREV_KEY).first();
     if (cur.dup) throw new GameError('Die naam is al bezet.');
     terrain ??= generateTerrain(world.seed, world.size);
-    const at = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain) : await autoClanSpot(db, world, terrain);
+    const at = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain, name, prevCivs(cur.prev)) : await autoClanSpot(db, world, terrain);
     hash ??= await hashPassword(pw, salt);
     // het gelote volk, anders het gekozen volk (of een willekeurig als er niets gekozen is)
     const civ = at.civ || (CIV_IDS.includes(body.civ) ? body.civ : CIV_IDS[Math.floor(Math.random() * CIV_IDS.length)]);
@@ -1276,6 +1269,12 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
     'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel', 'relic_points']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
+  // welk volk had elke speler? De loting van het nieuwe seizoen geeft hem een ander (civdraw.js)
+  const last = await getWorld(db);
+  if (last && now - last.start_at >= SEASON_MIN_MS) {
+    const had = (await db.prepare("SELECT p.name, json_extract(t.state, '$.civ') AS civ FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 0").all()).results;
+    if (had.length) stmts.push(db.prepare('INSERT OR REPLACE INTO config (k, v) VALUES (?, ?)').bind(PREV_KEY, JSON.stringify(Object.fromEntries(had.map((r) => [r.name, r.civ])))));
+  }
   // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt 24 uur nadat de
   // eerste speler een monument heeft (hill_next = 0 tot dat monument er is, zie hillTick), daarna telkens 24 uur nadat de relikwie aankwam. 'Relikwieën verborgen' kiest de beheerder.
   // 'Twee vaste clans' idem (niets meegegeven = clans naar keuze).

@@ -39,6 +39,8 @@ db_id() { "${W[@]}" d1 list --json | json_find name "$1" uuid; }
 
 # shellcheck source=scripts/d1-move.sh
 source scripts/d1-move.sh
+# shellcheck source=scripts/prev-civs.sh
+source scripts/prev-civs.sh
 
 echo "▶ Pages-project '$PROJECT' controleren…"
 if [ -z "$("${W[@]}" pages project list --json | json_find "Project Name" "$PROJECT" "Project Name")" ]; then
@@ -73,6 +75,7 @@ done
 
 echo "▶ Database-migraties uitvoeren…"
 "${W[@]}" d1 migrations apply DB --remote
+prev_civs || echo "::warning::De volkeren van vorig seizoen konden niet overgenomen worden (de volgende deploy probeert het opnieuw)."
 
 echo "▶ Publiceren…"
 # versie voor de browser: een spel dat al lang openstaat, ziet zo dat er een nieuwe versie is en laadt opnieuw (main.js)

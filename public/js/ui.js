@@ -135,7 +135,8 @@ export function civPickerHtml() {
 // inschrijven met loting (rules.drawCiv): de 8 volkeren waaruit je er een krijgt
 export function civDrawHtml() {
   return `<p class="small">Er zijn ${CIV_IDS.length} volkeren en elk volk komt maar <b>één keer</b> voor. Je krijgt er vanzelf een dat nog niemand heeft:</p>
-    <div class="civ-chips">${CIV_IDS.map((c) => `<span class="civ-chip">${civEmblem(c, 16)} ${civName(c)}</span>`).join('')}</div>`;
+    <div class="civ-chips">${CIV_IDS.map((c) => `<span class="civ-chip">${civEmblem(c, 16)} ${civName(c)}</span>`).join('')}</div>
+    <p class="small">Speelde je vorig seizoen mee? Gebruik <b>dezelfde naam</b>: dan krijg je zeker een ander volk dan toen.</p>`;
 }
 
 // bovenaan de hulp (die een nieuwe speler meteen ziet): welk volk heb ik, en wat is er bijzonder aan
@@ -2960,7 +2961,7 @@ export function helpHtml(w, peaceEnd) {
     alle steden liggen op een cirkel rond het midden: elke clan heeft haar eigen helft, zodat je bondgenoten dichtbij wonen. De clans liggen vast: van clan
     wisselen of een bondgenoot aanvallen kan niet.</p>` : ''}
     ${sr.drawCiv ? `<p>Je <b>volk</b> kies je niet zelf: het wordt geloot als je inschrijft. Elk van de ${CIV_IDS.length} volkeren komt één keer voor, dus geen twee spelers
-    hebben hetzelfde.</p>` : ''}
+    hebben hetzelfde, en je krijgt nooit het volk dat je vorig seizoen had.</p>` : ''}
     <p>Het seizoen heeft <b>geen vaste einddatum</b>: het loopt tot een clan <b>${HILL.relics} ${sr.relicScoreMs ? 'relikwiepunten' : 'relikwieën'}</b> heeft (zie Koning van de Heuvel).</p>
     <h3>1. Bouw je economie</h3>
     <ul><li>Je <b>dorpelingen</b> verzamelen voedsel, hout, steen en goud — ook als je offline bent.</li>
