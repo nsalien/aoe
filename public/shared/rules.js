@@ -1056,7 +1056,8 @@ export const HILL = {
 // v >= 4 (elke wereld die na 22/12/2026 gemaakt wordt): relikwiepunten (HILL.season4). Daarnaast een keuze in het beheer:
 //   clans   2 = twee vaste clans die tegenover elkaar op een cirkel liggen (elk een helft van de kaart, clanSeats in worldgen.js):
 //           wie inschrijft, komt willekeurig in de kleinste clan; niemand wisselt van clan of valt een clanlid aan. 0 = zoals vroeger.
-//           Het volk wordt dan geloot (drawCiv): elke speler krijgt er een dat nog niemand heeft (8 spelers = 8 volkeren).
+//           Het volk wordt dan geloot (drawCiv): elke speler krijgt er een dat nog niemand heeft (8 spelers = 8 volkeren) en dat
+//           hij vorig seizoen niet had (functions/lib/civdraw.js).
 // (Tot 22/12/2026 kon het beheer ook de wachttorens uitzetten: opts.towers. Dat was een misverstand: wachttorens doen altijd mee.)
 export const SEASON_V = 4;
 export function seasonRules(w) {
