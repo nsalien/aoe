@@ -2256,7 +2256,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     de computer kiest een muurstuk waar hij door kan, en een hint waarschuwt bij een stuk met een toren, gebouw of water erbij. `CAL.v` 7 (motor veranderd).
     Vergeleken met de oude motor (±60-130 willekeurige belegeringen): evenveel gewonnen, even lang, replays exact. Nagekeken met het echte slagscherm op gsm-formaat.
 
-171. **De grote bombarde veel sterker dan stormram en katapult** (gevraagd 23/12, na punt 170: "Zorg dan dat de bombarde veel sterker is dan ram en katapult"). Ze kostte het
+172. **De grote bombarde veel sterker dan stormram en katapult** (gevraagd 23/12, na punt 170: "Zorg dan dat de bombarde veel sterker is dan ram en katapult"). Ze kostte het
     meest, maar schoot minder ver dan een katapult (8,5 tegen 10 tegels). Nu, zelfde prijs: telt als 5 rammen (was 3), 11 tegels ver op muren en torens, 7 op soldaten, aanval 120
     (was 45), 200 levens (was 140), schade 45 (was 22) en een kogel die door de rijen rolt (`ball`). Blijft loodzwaar (snelheid 3) en kwetsbaar van dichtbij.
     - Keuze van Claude: ze laadt 6 s vóór het eerste schot (`load`); anders lag een muur van niveau 5 al open in de eerste seconde. Eerste bres met 2 stuks: 14 s (katapult 65 s, ram 109 s).
