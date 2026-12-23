@@ -450,3 +450,53 @@ test('terugtocht uit een live slag: rapporten zeggen wie zich terugtrok, en de a
   assert.match(last('Anna').title, /^Teruggetrokken bij /);
   assert.equal(JSON.parse(last('Bert').data).retreat, true);
 });
+
+// ---------- de stad zoals ze is op het moment van de slag (nagekeken 23/12) ----------
+test('slag: een smidse en onderzoek van de aanvaller die tijdens de mars klaar zijn, tellen mee', async () => {
+  const fight = async (during) => {
+    const { call, p, sql, one, town, now } = await world();
+    const H = 3600000; const anna = town('Anna');
+    const s = JSON.parse(one('SELECT state FROM towns WHERE id = ?', anna).state);
+    s.units = { sword: 100 };
+    s.buildings.push({ id: 900, type: 'smithy', x: 0, y: 0, level: during ? 1 : 2 });
+    // tijdens de mars klaar: de mars vertrok 2 uur geleden, de smidse en de strijdkreet waren een uur geleden klaar
+    if (during) {
+      s.builds.push({ bid: 900, type: 'smithy', to: 2, start: now - 3 * H, end: now + H });
+      s.research = { id: 'warcry', start: now - 3 * H, end: now + H };
+    } else s.tech = { warcry: 1 };
+    sql('UPDATE towns SET state = ? WHERE id = ?', JSON.stringify(s), anna);
+    assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units: { sword: 100 } }, p.Anna.cookie)).status, 200);
+    const s2 = JSON.parse(one('SELECT state FROM towns WHERE id = ?', anna).state);
+    s2.t -= 2 * H;
+    for (const j of s2.builds) { j.start -= 2 * H; j.end -= 2 * H; }
+    if (s2.research) { s2.research.start -= 2 * H; s2.research.end -= 2 * H; }
+    sql('UPDATE towns SET state = ? WHERE id = ?', JSON.stringify(s2), anna);
+    sql('UPDATE marches SET depart_at = ?, arrive_at = ?', now - 2 * H, now - 1000);
+    sql('UPDATE players SET last_seen = 0');
+    await call('GET', '/state', null, p.Dirk.cookie);
+    return JSON.parse(one("SELECT data FROM reports WHERE kind = 'attack' ORDER BY id DESC LIMIT 1").data);
+  };
+  const a = await fight(true); const b = await fight(false);
+  assert.equal(b.A, Math.round(100 * 32 * 1.1 * 1.1), 'smidse 2 en strijdkreet');
+  assert.equal(a.A, b.A); assert.deepEqual(a.attLost, b.attLost);
+});
+
+test('slag: troepen die vóór de aanval thuiskwamen, verdedigen mee, ook als enkel de aanvaller peilt', async () => {
+  for (const early of [true, false]) {
+    const { call, p, sql, one, town, now } = await world();
+    const bert = town('Bert'); const H = 3600000;
+    sql("UPDATE towns SET state = json_set(state, '$.units', json('{\"sword\":100}')) WHERE id = ?", town('Anna'));
+    sql("UPDATE towns SET state = json_set(state, '$.units', json('{\"spear\":200}')) WHERE id = ?", bert);
+    assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { sword: 100 } }, p.Anna.cookie)).status, 200);
+    const camp = one('SELECT id FROM camps LIMIT 1').id;
+    assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'camp', targetId: camp, units: { spear: 200 } }, p.Bert.cookie)).status, 200);
+    sql("UPDATE marches SET depart_at = ?, arrive_at = ?, pref_mode = 'auto' WHERE target_kind = 'town'", now - 2 * H, now - 1000);
+    // Berts leger is 20 seconden te vroeg of een halve seconde te laat thuis
+    sql("UPDATE marches SET status = 'back', depart_at = ?, arrive_at = ? WHERE target_kind = 'camp'", now - 2 * H, early ? now - 21000 : now - 500);
+    sql('UPDATE players SET last_seen = 0'); sql('UPDATE world SET cron_at = ?', now); // de cron draait: Anna verwerkt enkel haar eigen legers
+    for (let i = 0; i < 3; i++) await call('GET', '/state', null, p.Anna.cookie);
+    const rep = JSON.parse(one("SELECT data FROM reports WHERE kind = 'attack' ORDER BY id DESC LIMIT 1").data);
+    assert.deepEqual(rep.defUnits, early ? { spear: 200 } : {});
+    assert.equal(rep.attWins, !early);
+  }
+});

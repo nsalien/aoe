@@ -2507,6 +2507,14 @@ export function settleBuilds(s, t) {
   return s;
 }
 
+// De stad van iemand die elders vecht, op tijdstip t: bouwwerken én onderzoek die intussen klaar zijn (smidse, Academie, Adelshof,
+// tijdperk). De bewaarde stad loopt achter zolang de speler niets doet: zonder dit telde een smidse die tijdens de mars klaar was, niet.
+export function settleWar(s, t) {
+  settleBuilds(s, t);
+  if (s.research && s.research.end <= t) finishResearch(s);
+  return s;
+}
+
 export function publicSummary(s) {
   return {
     age: age(s),
