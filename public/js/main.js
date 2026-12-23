@@ -211,6 +211,16 @@ function hideSplash() {
   if (s) { s.classList.add('hide'); setTimeout(() => s.remove(), 700); }
 }
 
+// inschrijven: zelf een volk kiezen, of (twee vaste clans) de uitleg dat het volk geloot wordt
+function fillCivPicker() {
+  const w = app.info && app.info.world;
+  const draw = !!(w && w.rules && w.rules.drawCiv);
+  $('#civTitle').textContent = draw ? 'Je volk wordt geloot' : 'Kies je volk';
+  $('#civPicker').className = draw ? 'civ-draw' : 'civ-grid';
+  $('#civPicker').innerHTML = draw ? UI.civDrawHtml() : UI.civPickerHtml();
+  if (draw) $('#clanHint').textContent = 'Je komt vanzelf in een van de twee clans. Je stad ligt op een cirkel, in de helft van jouw clan: je bondgenoten wonen dus dicht bij jou.';
+}
+
 function showAuth(msg) {
   hideSplash();
   $('#auth').hidden = false;
@@ -1903,7 +1913,7 @@ const actions = {
     for (const t of document.querySelectorAll('.tab[data-tab]')) t.classList.toggle('active', t === el);
     $('#loginForm').hidden = el.dataset.tab !== 'login';
     $('#registerForm').hidden = el.dataset.tab !== 'register';
-    if (!$('#registerForm').hidden && !$('#civPicker').children.length) $('#civPicker').innerHTML = UI.civPickerHtml();
+    if (!$('#registerForm').hidden && !$('#civPicker').children.length) fillCivPicker();
     $('#authError').textContent = '';
   },
   view(el) { closeModal(); openPanelMobile(false); switchView(el.dataset.view); },

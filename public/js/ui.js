@@ -132,6 +132,23 @@ export function civPickerHtml() {
   }).join('');
 }
 
+// inschrijven met loting (rules.drawCiv): de 8 volkeren waaruit je er een krijgt
+export function civDrawHtml() {
+  return `<p class="small">Er zijn ${CIV_IDS.length} volkeren en elk volk komt maar <b>één keer</b> voor. Je krijgt er vanzelf een dat nog niemand heeft:</p>
+    <div class="civ-chips">${CIV_IDS.map((c) => `<span class="civ-chip">${civEmblem(c, 16)} ${civName(c)}</span>`).join('')}</div>`;
+}
+
+// bovenaan de hulp (die een nieuwe speler meteen ziet): welk volk heb ik, en wat is er bijzonder aan
+function myCivHtml(sr) {
+  const v = CIVS[myCiv];
+  if (!v) return '';
+  return `<div class="card my-civ"><img src="${buildingThumb('tc', CASTLE_LEVEL, v.color, myCiv)}" alt="">
+    <div class="grow"><h3>${civEmblem(myCiv, 18)} Jouw volk: ${v.name}</h3>
+    <p class="small">${sr.drawCiv ? 'Elke speler heeft dit seizoen een ander volk. ' : ''}${v.desc}</p>
+    <p class="civ-units">${v.units.map((k) => `<span><img src="${unitThumb(k, v.color)}" alt="">${UNITS[k].name}</span>`).join('')}</p>
+    <p class="small muted">${rivalText(myCiv)}</p></div></div>`;
+}
+
 // volk van de eigen stad (bepaalt de bouwstijl van de afbeeldingen in de panelen)
 let myCiv = null;
 export function setCiv(civ) { myCiv = civ; }
@@ -2902,11 +2919,14 @@ export function helpHtml(w, peaceEnd) {
     <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
     <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button>
     <button class="btn small" data-action="helpJump" data-to="help-heuvel">${icon('play')} Filmpje: Koning van de Heuvel</button></p>
+    ${myCivHtml(sr)}
     ${w.peaceMs > 0 ? `<div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>` : ''}
     ${sr.clans ? `<h3>Twee clans</h3>
     <p>Dit seizoen spelen <b>twee clans van ${w.teamSize || 4}</b> tegen elkaar. Wie inschrijft, komt willekeurig in een van beide (altijd in de kleinste), en
     alle steden liggen op een cirkel rond het midden: elke clan heeft haar eigen helft, zodat je bondgenoten dichtbij wonen. De clans liggen vast: van clan
     wisselen of een bondgenoot aanvallen kan niet.</p>` : ''}
+    ${sr.drawCiv ? `<p>Je <b>volk</b> kies je niet zelf: het wordt geloot als je inschrijft. Elk van de ${CIV_IDS.length} volkeren komt één keer voor, dus geen twee spelers
+    hebben hetzelfde.</p>` : ''}
     <p>Het seizoen heeft <b>geen vaste einddatum</b>: het loopt tot een clan <b>${HILL.relics} ${sr.relicScoreMs ? 'relikwiepunten' : 'relikwieën'}</b> heeft (zie Koning van de Heuvel).</p>
     <h3>1. Bouw je economie</h3>
     <ul><li>Je <b>dorpelingen</b> verzamelen voedsel, hout, steen en goud — ook als je offline bent.</li>
