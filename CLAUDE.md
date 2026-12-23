@@ -533,6 +533,10 @@ Daarom:
 - **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
   `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).
   Balans van de elite en de volkeren: `tests/elite.test.js` (pas cijfers nooit aan zonder die test).
+  **Balans sinds 23/12** (context.md §7 punt 170): `atk`/`def`/`bonus`/`tough` bepalen de automatische slag, `hp`/`dmg`/`rate` (plus `def` als pantser) de live
+  slag: stel eerst de automatische af, daarna de live met `hp` en `dmg`. Live sterkte van het onderzoek = `TECH_LIVE` (`rules.js`; `techHit` in `fieldbattle.js`):
+  elke soort (voetvolk, schutters, ruiterij) wint er ±20% mee, zoals automatisch. Moed per klap (flank, rug, strijdkreet) wordt gedeeld door de plaats in de
+  bevolking (`bulk`), anders vluchten olifanten met 80% van hun levens. `counter`: enkel de speerdrager krijgt de volle klap tegen ruiters, de elite `ELITE.counter`.
 - **Wild per volk** (`BEASTS`/`beastOf(civ)` in `rules.js`, modellen `beastmodels.js`, figuursoort `a`, materiaal `pelt`; sleutel blijft 'boar').
   Soldaten doden het (`finishFight` → `terr.prey[id] = 1`, geen buit), daarna slacht een groep het: bevel `{ type: 'prey', id }` → werk `cut`
   (`WILD.boar.cutMs` echte tijd) → `cutDone` geeft de buit. `preyLies(s, id, t)` = ligt er nog. Browser: `drawPrey`, `preyHtml`, acties
