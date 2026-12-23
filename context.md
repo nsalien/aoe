@@ -2225,6 +2225,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     water pixelgelijk, stad op zoom 2,2 even scherp, slag, liggend en pc. Meetaanpak: tel `S3.stats()` (ready, pending), CPU van de draden 'DedicatedWorker' uit
     /proc, en maak de tekenopdrachten van `town.ctx` leeg om enkel de rekentijd te meten (de container heeft geen GPU). Eén keer na deze update maakt een gsm een deel van zijn
     beelden opnieuw (nieuwe maat @3). **Nog niet op een echt Android-toestel nagemeten: vraag de gebruiker hoe het loopt.** Nieuwsartikel nr. 85.
+169. **Een bres in een hoek was geen doorgang** (melding 23/12 met een schermafbeelding van de Kroonheuvel: "Ik maakte een stuk van de muur kapot, maar de troepen
+    konden er niet door?"). Oorzaak, nagerekend per muurstuk van de heuvelstad: de hoek en de stukken ernaast (3 per hoek) gaven na een bres geen doorgang. Een hoek
+    raakt binnen en buiten enkel schuin, en de tegel van een gesloopte toren bleef geblokkeerd. Nu: een hoek neemt het stuk ernaast mee, puin van een toren is begaanbaar,
+    de computer kiest een muurstuk waar hij door kan, en een hint waarschuwt bij een stuk met een toren, gebouw of water erbij. `CAL.v` 6 (motor veranderd).
+    Vergeleken met de oude motor (±60-130 willekeurige belegeringen): evenveel gewonnen, even lang, replays exact. Nagekeken met het echte slagscherm op gsm-formaat.
 
 ## 8. Bekende beperkingen en ideeën
 
