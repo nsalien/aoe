@@ -654,6 +654,9 @@ Daarom:
   Team-knop (pulseert), knop `#chatPill` bovenaan op de kaart ('3 nieuwe berichten', tik = `openChat`), '(3)' in de titel
   van het tabblad, getal per kanaal in de chat, en een melding (`toast(..., 'chatmsg', 'chat', 'openChat:team')`) met wie
   wat schreef. Let op: geef een toast nooit de klasse `chat` (dat is het chatvenster).
+- **Eigen verliezen in een rapport** (`armyLosses`, `defenderReport`, `lossTitle` in `game.js`, ook gebruikt door `attackHill`): elk rapport van een verdediger met troepen ver van
+  huis krijgt `data.mine` = `{ units, lost, away: true }` (versterking, heuvelstad); de gastheer of koning ook `data.helpers` = `[{ name, units, lost }]` (en `mine` zonder `away` in zijn
+  eigen stad). Zet dit nooit in het rapport van de aanvaller. `/state` geeft `awayFight` (laatste ongelezen rapport met `mine.away`) → `awayFightNews` in `main.js`; tonen = `ownLossHtml` in `ui.js`.
 - **Rapporten delen met je clan**: `POST /report/share` {id, note} zet een kopie van het rapport in de clanchat (`messages.report` =
   JSON `{ rid, kind, title, res, at, note, data }`, migratie `0025`; `reports.shared` = team_id waarmee het al gedeeld werd). Berichten
   gaan via `postChat` (opruimen, `markChat`, meldingen). `GET /chat` geeft enkel een kaartje (`rep`), `GET /chat/report?id=<bericht>`
