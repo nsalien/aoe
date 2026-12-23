@@ -13,6 +13,48 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 87,
+    at: '2026-12-23T15:45:00+01:00',
+    tag: 'Balans',
+    icon: 'scales',
+    title: 'Elitetroepen: eerlijker verdeeld',
+    intro: 'Je volk wordt geloot, dus moet elk volk <b>evenveel kans</b> hebben. We hebben alle elitetroepen in duizenden slagen tegen elkaar laten vechten en de grote verschillen '
+      + '<b>weggewerkt</b>. Dat geldt voor de slagen die je zelf bestuurt én voor de automatische.',
+    body: [
+      {
+        h: 'Wie wordt sterker, wie iets minder', icon: 'swords',
+        ul: [
+          '<b>Sterker:</b> de <b>peltast</b>, de <b>yabusame</b>, de <b>kamelenruiter</b> en de <b>Chu Ko Nu</b>. De <b>vuurlansier</b> verdedigt beter.',
+          '<b>Iets minder sterk:</b> de <b>samoerai</b>, de <b>hopliet</b>, de <b>leeuwenwacht</b>, de <b>Onsterfelijke</b> en de <b>janitsaar</b>. Zij staken er te ver bovenuit.',
+          'De hopliet verliest nu <b>25%</b> minder manschappen (was 35%). De huiskarel doet <b>+35%</b> aanval tegen schutters (was +50%).',
+          'De <b>oorlogsolifant</b> valt automatisch iets minder hard aan, maar slaat in een slag die je zelf bestuurt niet meer zo snel <b>op de vlucht</b>.',
+        ],
+      },
+      {
+        h: 'Je onderzoek is overal evenveel waard', icon: 'book',
+        p: [
+          'In een slag die je zelf bestuurt, had voetvolk veel aan de Academie en ruiterij bijna niets. Nu levert het onderzoek voor <b>voetvolk, schutters en ruiterij</b> ongeveer evenveel op.',
+          'Zo doet ruiterij met Lansen en Flankrit altijd meer schade, en schieten je schutters met Taxusboog harder en met Pijlenregen nog sneller. Schildmuur en Strijdkreet zijn wat zwakker geworden. '
+            + 'De juiste cijfers staan bij elk onderzoek in de Academie.',
+        ],
+      },
+      {
+        h: 'Nieuwe prijzen', icon: 'cart',
+        ul: [
+          'Peltast: 50 voedsel en 55 hout. Yabusame: 70 hout en 80 goud. Kamelenruiter: 85 voedsel en 70 goud. Chu Ko Nu: 55 hout en 50 goud.',
+          'De samoerai wordt goedkoper: 75 voedsel en 55 goud.',
+        ],
+      },
+      {
+        h: 'Wat betekent dit voor jou', icon: 'shield',
+        p: [
+          'Je hoeft niets te doen: de troepen die je al hebt, vechten meteen met de nieuwe cijfers.',
+          'Kiezen blijft belangrijk. Strijdwagens rijden schutters omver, kamelen zijn sterk tegen ruiters en strijdwagens, en peltasten tegen voetvolk. Een <b>gemengd leger</b> blijft het veiligst.',
+        ],
+      },
+    ],
+  },
+  {
     id: 86,
     at: '2026-12-23T14:50:00+01:00',
     tag: 'Volkeren',
