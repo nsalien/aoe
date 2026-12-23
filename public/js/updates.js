@@ -13,6 +13,36 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 89,
+    at: '2026-12-23T18:40:00+01:00',
+    tag: 'Gevechten',
+    icon: 'shield',
+    title: 'Zie wat je versterking verloor',
+    intro: 'Vochten je troepen mee in de stad van een clanlid? Dan stond in het rapport enkel het totaal van iedereen samen. Nu zie je meteen <b>hoeveel</b> en <b>welke troepen</b> '
+      + 'je zelf kwijt bent.',
+    body: [
+      {
+        h: 'Bij een clanlid', icon: 'team',
+        ul: [
+          'De titel van het rapport zegt het al, bijvoorbeeld <b>31 van je 60 troepen verloren</b>.',
+          'Bovenaan in het rapport staat een blok <b>Jouw versterking</b>: per soort hoeveel er stonden, hoeveel er sneuvelden en hoeveel er over zijn.',
+          'Je krijgt ook een <b>melding in het spel</b>, ook als je pas later inlogt. Tik erop en het rapport gaat open.',
+        ],
+      },
+      {
+        h: 'In de heuvelstad en in je eigen stad', icon: 'castle',
+        p: [
+          'In de <b>heuvelstad</b> werkt het net zo: elke verdediger ziet zijn eigen verliezen. De koning ziet ook wat zijn clanleden verloren.',
+          'Kreeg jij hulp in je <b>eigen stad</b>? Dan staan jouw verliezen en die van elke helper nu apart in het rapport.',
+        ],
+      },
+      {
+        h: 'Markt', icon: 'scales',
+        p: 'Als je ruilt met de handelaars, staat de hoeveelheid nu standaard op <b>1000</b> in plaats van 100. Je kan ze nog altijd zelf aanpassen.',
+      },
+    ],
+  },
+  {
     id: 88,
     at: '2026-12-23T16:45:00+01:00',
     tag: 'Balans',
