@@ -13,6 +13,44 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 84,
+    at: '2026-12-23T13:33:00+01:00',
+    tag: 'Grafisch',
+    icon: 'fish',
+    title: 'Een eigen haven en eigen boten voor elk volk',
+    intro: 'Het <b>Havenhuis</b> en de <b>vissersbootjes</b> zijn helemaal opnieuw gemaakt. Elk volk heeft nu zijn eigen haven en <b>drie eigen soorten boten</b>. De regels en de vangst zijn niet veranderd.',
+    body: [
+      {
+        h: 'De havens', icon: 'home',
+        ul: [
+          '<b>Grieken</b>: scheepshuizen op zuilen en de vuurtoren van Alexandrië.',
+          '<b>Egyptenaren</b>: een kade met trappen en obelisken, en een beschilderde lichttoren.',
+          '<b>Babyloniërs</b>: een blauwe waterpoort en een trappentoren met een vuur erop.',
+          '<b>Yamato</b>: een huis waar de boot binnen ligt, een rode torii en een rode steiger.',
+          '<b>Perzen</b>: een windtoren, een zuilenhal met tapijten en een toren vol blauwe tegels.',
+          '<b>Chinezen</b>: een paalwoning, een steiger in zigzag en een pagode als vuurtoren.',
+          '<b>Turken</b>: een rood houten huis aan het water, een koffiekiosk en de Meisjestoren op zijn rots.',
+          '<b>Vikingen</b>: botenhuizen met gras op het dak, schilden langs de steiger en een vuurbaken.',
+        ],
+      },
+      {
+        h: 'De boten', icon: 'fish',
+        p: [
+          'Op niveau 1 heb je een kleine boot, op niveau 3 een grotere en op niveau 5 een echt schip. Van papyrusboot en ronde rieten mand tot jonk en langschip. In het paneel van je Havenhuis zie je welke boot je nu hebt.',
+          'De vissers roeien, zeilen en halen hun net binnen. Boten die niemand gebruikt, liggen met opgerold zeil aan de steiger. Elke boot heeft haar eigen stuk water.',
+        ],
+      },
+      {
+        h: 'Kijk ook eens in het donker', icon: 'moon',
+        p: 'De vuurtoren (niveau 5) laat zijn licht traag over het water draaien. Op veel boten brandt een lantaarn, en de Yamato vissen bij het licht van een vuurkorf.',
+      },
+      {
+        h: 'Goed om te weten', icon: 'hourglass',
+        p: 'Je steiger wijst nu naar de kant met het meeste water. Zo kan je haven een kwartslag gedraaid staan. De eerste keer moet je toestel de nieuwe beelden klaarmaken: dat duurt even.',
+      },
+    ],
+  },
+  {
     id: 83,
     at: '2026-12-23T11:30:00+01:00',
     tag: 'Gevechten',
