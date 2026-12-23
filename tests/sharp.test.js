@@ -36,9 +36,17 @@ test('een lopende figuur: eerst iets, dan snel scherp, en daarna nooit meer wazi
     const im = S3.getFig('p', O, 'walk', 3, need, d);
     assert.ok(im && res(im) >= need * 0.6, `richting ${d}`);
     await work();
-    assert.equal(res(S3.getFig('p', O, 'walk', 3, need, d)), 6); assert.equal(S3.figFace, d);
+    // (op een gsm zijn de richtingen naar links het spiegelbeeld van rechts: geen aparte beelden)
+    assert.equal(res(S3.getFig('p', O, 'walk', 3, need, d)), 6); assert.equal(S3.figFace, S3.LEFT[d]);
     await work();
   }
+});
+
+test('een gsm maakt voor een figuur hooguit 5 van de 8 richtingen', async () => {
+  const O4 = { ...O, look: 'immortal' }; const ids = new Set();
+  for (let d = 0; d < 8; d++) { S3.getFig('p', O4, 'walk', 0, 2, d); await tick(); for (const j of jobs) if (j.m.id.includes('immortal')) ids.add(j.m.id.match(/\|d=(\d)/)?.[1] || '0'); await work(); }
+  assert.deepEqual([...ids].sort(), ['0', '1', '5', '6', '7']);
+  for (let d = 0; d < 8; d++) assert.ok(S3.getFig('p', O4, 'walk', 0, 2, d), `richting ${d} heeft een beeld`);
 });
 
 test('zoomen of bewegen: een scherpere versie die er al is, wordt gewoon gebruikt', async () => {
@@ -66,4 +74,12 @@ test('een stad vol gebouwen houdt de figuren niet op', async () => {
   assert.ok(jobs.some((j) => j.w === workers[workers.length - 1] && !j.m.id.startsWith('f|') && j.m.id.endsWith('@6')), 'een andere werkt verder aan de gebouwen');
   assert.ok(!jobs.some((j) => j.w === first && !j.m.id.startsWith('f|')), 'geen gebouwen bij de eerste werker');
   await work();
+});
+
+test('een gsm maakt op de gewone zoom elk beeld maar één keer: meteen de scherpe versie', async () => {
+  await work(); const O5 = { ...O, look: 'lionguard' }; const ids = new Set();
+  const see = () => { for (let f = 0; f < 8; f++) S3.getFig('p', O5, 'walk', f, 2.9, 0); for (const j of jobs) if (j.m.id.includes('lionguard')) ids.add(j.m.id); };
+  see(); await tick(); assert.ok(S3.busy(), 'wat nog ontbreekt, telt mee als laden'); see(); await work(); see(); await work(); see();
+  assert.ok(ids.size && [...ids].every((k) => k.endsWith('@3')), [...ids].join());
+  assert.equal(res(S3.getFig('p', O5, 'walk', 4, 2.9, 0)), 3); assert.ok(!S3.busy());
 });

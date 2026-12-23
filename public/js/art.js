@@ -12,7 +12,12 @@ export function prop3d(ctx, kind, v, x, y, s = 1) {
   const m = ctx.getTransform();
   const d3 = S3.getProp(kind, v, Math.hypot(m.a, m.b) * s);
   if (!d3) return false;
-  ctx.drawImage(d3.cv, x - d3.ax * s, y - d3.ay * s, d3.w * s, d3.h * s);
+  const px = x - d3.ax * s; const py = y - d3.ay * s; const w = d3.w * s; const h = d3.h * s;
+  if (m.b === 0 && m.c === 0 && m.a > 0) { // helemaal buiten het canvas: niets te tekenen
+    const X = m.a * px + m.e; const Y = m.d * py + m.f;
+    if (X + m.a * w < 0 || Y + m.d * h < 0 || X > ctx.canvas.width || Y > ctx.canvas.height) return true;
+  }
+  ctx.drawImage(d3.cv, px, py, w, h);
   return true;
 }
 
@@ -1828,11 +1833,11 @@ function rockSprite(v, R) {
 }
 
 export function rock(ctx, x, y, s = 1) {
+  const v = Math.abs(Math.round(x * 3.7 + y * 7.3)) % 8;
+  if (prop3d(ctx, 'rock', v, x, y + 1.2 * s, s)) return;
   const m = ctx.getTransform();
   const sc = Math.hypot(m.a, m.b) * s;
   const R = sc <= 1.5 ? 1.5 : sc <= 3 ? 3 : sc <= 5 ? 5 : 8;
-  const v = Math.abs(Math.round(x * 3.7 + y * 7.3)) % 8;
-  if (prop3d(ctx, 'rock', v, x, y + 1.2 * s, s)) return;
   ctx.drawImage(rockSprite(v, R), x - 8 * s, y - 9.5 * s, 16 * s, 11 * s);
 }
 
