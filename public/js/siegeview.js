@@ -34,29 +34,57 @@ function fakeTown(v) {
     terr: { seed: v.seed, cl: v.cl || [], lots: v.lots || [], fights: [] } };
 }
 
-// hoop puin van een gesloopte muur, poort of toren (bewaard als afbeelding)
+// hoop puin van een gesloopte muur, poort of toren (bewaard als afbeelding): blokken en brokken die kriskras op elkaar liggen, met
+// een lichte bovenkant, een zon- en een schaduwkant. De steen heeft de kleur van de muren van het volk.
 const RUB = 3; const rubble = new Map();
 onLost(() => rubble.clear());
-function paintRubble(ctx, x, y, seed, s, stone, tower) {
+const RUB_TONE = { egypt: [212, 184, 132], greek: [206, 200, 186], yamato: [176, 170, 156], babylon: [184, 146, 100], persia: [216, 203, 176], chinese: [134, 130, 126], turks: [196, 180, 152], vikings: [146, 140, 130] };
+const poly = (ctx, P, col) => { ctx.fillStyle = col; ctx.beginPath(); P.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill(); };
+// een blok (of balk) op de grond: middelpunt (x, y), halve lengte a, halve breedte b, hoogte h, gedraaid over an. De twee kanten
+// naar de kijker krijgen licht volgens hun richting (zon van links), dan de bovenkant.
+function chunk(ctx, x, y, a, b, h, an, rgb, tilt = 0) {
+  const c = Math.cos(an); const s = Math.sin(an); const tone = (k) => `rgb(${rgb.map((v) => Math.min(255, v * k) | 0).join()})`;
+  const Q = [[a, b], [-a, b], [-a, -b], [a, -b]].map(([u, v]) => [x + u * c - v * s, y + (u * s + v * c) * 0.5 - (u / a) * tilt]);
+  for (let i = 0; i < 4; i++) {
+    const p = Q[i]; const q = Q[(i + 1) % 4]; const nx = [0, -1, 0, 1][i]; const ny = [1, 0, -1, 0][i]; // buitenkant van deze zijde
+    const wx = nx * c - ny * s; const wy = nx * s + ny * c; if (wy <= 0) continue; // van de kijker weg
+    poly(ctx, [p, q, [q[0], q[1] - h], [p[0], p[1] - h]], tone(0.6 - wx * 0.17));
+  }
+  const T = Q.map(([u, v]) => [u, v - h]); poly(ctx, T, tone(1.02));
+  ctx.strokeStyle = 'rgba(28,20,12,0.4)'; ctx.lineWidth = 0.35; ctx.beginPath(); T.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke();
+}
+function paintRubble(ctx, x, y, seed, s, stone, tower, civ) {
   let r = (((Math.floor(seed) * 9301 + 49297) % 233280) + 233280) % 233280; // ook voor negatieve tegels positief
   const R = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };
-  ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.5); FX.puff(ctx, 'dust', 0, 0, 27 * s, 0.75, Math.floor(seed)); ctx.restore();
-  // stenen (of gebroken balken) met een lichte boven- en een donkere zijkant, van achter naar voor
-  const list = []; for (let i = 0; i < (tower ? 26 : 17); i++) { const a = R() * TAU; const d = Math.sqrt(R()); list.push([x + Math.cos(a) * d * 17 * s, y + Math.sin(a) * d * 7.5 * s, (2.4 + R() * 3.4) * s, R(), (1 - d) * 7 * s]); }
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.5); FX.puff(ctx, 'dust', 0, 0, 27 * s, 0.75, Math.floor(seed)); FX.puff(ctx, 'dark', 1, 1, 21 * s, 0.4, Math.floor(seed) + 1); ctx.restore();
+  const base = RUB_TONE[civ] || [172, 164, 150]; const wood = [[138, 95, 52], [111, 74, 39], [161, 116, 63]];
+  // van achter naar voor; naar het midden toe ligt het hoger
+  const list = []; const n = stone ? (tower ? 46 : 30) : tower ? 26 : 17;
+  for (let i = 0; i < n; i++) { const a = R() * TAU; const d = Math.sqrt(R()); list.push([x + Math.cos(a) * d * 18 * s, y + Math.sin(a) * d * 8 * s, R(), R() * Math.PI, (1 - d) * 7.5 * s, d, R()]); }
   list.sort((a, b) => a[1] - b[1]);
-  for (const [x0, y0, q, v, up] of list) {
-    const px = x0; const py = y0 - up;
-    if (stone) {
-      const g = 128 + v * 60; const w = q * 1.15; const h = q * 0.75;
-      ctx.fillStyle = `rgb(${g * 0.62},${g * 0.58},${g * 0.5})`; ctx.beginPath(); ctx.moveTo(px - w, py - h * 0.2); ctx.lineTo(px, py + h * 0.5); ctx.lineTo(px + w, py - h * 0.1); ctx.lineTo(px + w * 0.9, py + h * 0.6); ctx.lineTo(px, py + h * 1.25); ctx.lineTo(px - w * 0.9, py + h * 0.5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = `rgb(${g * 0.86},${g * 0.81},${g * 0.71})`; ctx.beginPath(); ctx.moveTo(px - w, py - h * 0.2); ctx.lineTo(px, py + h * 0.5); ctx.lineTo(px, py + h * 1.25); ctx.lineTo(px - w * 0.9, py + h * 0.5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = `rgb(${g * 1.12},${g * 1.06},${g * 0.94})`; ctx.beginPath(); ctx.moveTo(px - w, py - h * 0.2); ctx.lineTo(px - w * 0.1, py - h * 0.75); ctx.lineTo(px + w, py - h * 0.1); ctx.lineTo(px, py + h * 0.5); ctx.closePath(); ctx.fill();
-    } else {
-      const a = v * 3.1; const l = q * 2.2; ctx.lineCap = 'round';
-      ctx.strokeStyle = '#33210f'; ctx.lineWidth = q * 0.75; ctx.beginPath(); ctx.moveTo(px - Math.cos(a) * l, py - Math.sin(a) * l * 0.4); ctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l * 0.4); ctx.stroke();
-      ctx.strokeStyle = ['#8a5f34', '#6f4a27', '#a1743f'][Math.floor(v * 3)]; ctx.lineWidth = q * 0.5; ctx.stroke();
+  for (const [px, y0, v, an, up, d, q] of list) {
+    const py = y0 - up;
+    if (stone && q > 0.12) {
+      const big = d < 0.7 && v > 0.45; const k = (big ? 2.5 : 1.3) * Math.sqrt(s) * (0.8 + v * 0.45); const g = 0.84 + q * 0.26;
+      chunk(ctx, px, py, k * 1.25, k * 0.85, k * (0.75 + q * 0.4), an, base.map((c) => c * g), (v - 0.5) * k * 0.7);
+    } else { // gebroken balken (houten muur), en in steenpuin hier en daar een plank
+      const l = (stone ? 4.5 : 7) * (0.7 + v * 0.6) * Math.sqrt(s);
+      chunk(ctx, px, py, l, 0.95 * Math.sqrt(s), 1.5 * Math.sqrt(s), an, wood[Math.floor(v * 3)], (q - 0.5) * 3.4);
     }
   }
+}
+
+// Waar komt het bordje van een regiment? Boven zijn midden, net boven wie daar staat. Een regiment dat verspreid staat (langs de
+// muur, om een hoek) heeft in het midden vaak niemand: dan bij de soldaat die er het dichtst bij staat, anders zweeft het bordje
+// ergens in het veld. at = [x, y, bovenkant] van elke soldaat (schermpunten), r = hoe ver 'daar' reikt.
+export function bannerSpot(at, cx, cy, r) {
+  let near = at[0]; let bd = Infinity; let far = 0;
+  for (const q of at) { const d = Math.hypot(q[0] - cx, (q[1] - cy) * 1.6); if (d < bd) { bd = d; near = q; } far = Math.max(far, d); }
+  const x = bd > r ? near[0] : cx; const y = bd > r ? near[1] : cy;
+  let top = Infinity;
+  // dicht bij elkaar: boven de hele groep; verspreid: enkel boven wie vlak bij het bordje staat
+  for (const q of at) if (far < r * 2.6 ? Math.abs(q[0] - x) < r * 1.2 : Math.abs(q[0] - x) < r && Math.abs(q[1] - y) < r * 1.3) top = Math.min(top, q[2]);
+  return { x, y, top: top === Infinity ? near[2] : top };
 }
 
 export class SiegeView extends TownView {
@@ -66,6 +94,7 @@ export class SiegeView extends TownView {
     this.mist = new Mist(FX.LOW_POWER, true); // rond het slagveld hangt lichte ochtendnevel
     this.bv = bv;
     this.key = null;
+    this.falls = new Map(); // wie van de muur viel (fallen)
     this.fx = new BattleFX(this.particles); // rook, stof, brokstukken, pijlen in de grond (battlefx.js)
     this.cam.onClick = (sx, sy, e) => bv.click(sx, sy, e);
     this.cam.onRightClick = (sx, sy) => bv.command(sx, sy);
@@ -93,11 +122,14 @@ export class SiegeView extends TownView {
     const key = `${v.seed}|${st.t0}`;
     const defColor = (meta.def && meta.def.color) || '#c0392b';
     if (this.key !== key) {
-      this.key = key;
+      this.key = key; this.falls = new Map(); this.zs = new Map();
       this.view = v;
       this.fake = fakeTown(v);
       this.wallsOrig = [...this.fake.walls]; this.gatesOrig = [...this.fake.gates];
       this.townKey = null;
+      // roverskamp of open veld: geen stadsplein met een kruispunt, enkel de weg waarlangs de aanvaller komt (bakeGround)
+      const d = st.dir || { x: -1, y: 0 }; const ax = Math.abs(d.x) >= Math.abs(d.y); const ri = ax ? (d.x > 0 ? 2 : 3) : d.y > 0 ? 0 : 1;
+      this.wild = !v.camp ? null : v.field ? { roads: ax ? [2, 3] : [0, 1] } : { roads: [ri], camp: st.tents || [] };
       this.bst = st;
       this.setTown(v.seed, defColor);
       this.setState(this.fake);
@@ -247,6 +279,7 @@ export class SiegeView extends TownView {
 
   // waar en hoe hoog een soldaat getekend wordt; smooth = vloeiend op- en afklimmen (enkel bij het tekenen)
   drawPos(u, p, smooth = false) {
+    if (u.hp <= 0) return this.fallen(u, p) || { x: p.x, y: p.y, z: 0, ax: null, f: 0 };
     const z = smooth ? this.zSmooth(u, p) : this.zOf(u, p);
     if (z <= 0) return { x: p.x, y: p.y, z: 0, ax: null, f: 0 };
     const sp = this.wallSpot(p.x, p.y);
@@ -261,7 +294,33 @@ export class SiegeView extends TownView {
       if (o) { const tn = performance.now(); const step = Math.min(0.2, (tn - (o.dat || tn)) / 1000) * 1.5; o.dat = tn; o.da = o.da === undefined ? da : o.da + Math.max(-step, Math.min(step, da - o.da)); da = o.da; }
       if (X) sp.x += da; else sp.y += da;
     }
-    return { x: p.x + (sp.x - p.x) * f, y: p.y + (sp.y - p.y) * f, z, ax: sp.ax, f, i: sp.i, j: sp.j };
+    const d = { x: p.x + (sp.x - p.x) * f, y: p.y + (sp.y - p.y) * f, z, ax: sp.ax, f, i: sp.i, j: sp.j };
+    if (smooth) { const o = this.zs.get(u.id); if (o) { o.px = d.x; o.py = d.y; } } // van hier valt hij als hij sneuvelt
+    return d;
+  }
+
+  // Wie op de muur sneuvelt, valt eraf en blijft aan de binnenkant op de grond liggen: de weergang is te smal voor een lichaam, en
+  // stort het muurstuk later in, dan zou hij in de lucht blijven hangen. null = hij stond gewoon op de grond.
+  fallen(u, p) {
+    let q = this.falls.get(u.id);
+    if (q === undefined) {
+      const o = this.zs && this.zs.get(u.id); const z0 = o && performance.now() - o.at < 1500 ? o.z : this.zOf(u, p);
+      q = null;
+      if (z0 > 0) {
+        const st = this.bv.state; const sp = this.wallSpot(p.x, p.y); const X = sp.ax === 'x'; const w = this.pieceAt(sp.i, sp.j);
+        // naar binnen: weg van de buitenkant van het muurstuk (of anders naar het plein)
+        const out = (w && w.o[X ? 0 : 1]) || 0; const dir = out ? -Math.sign(out) : (X ? st.plaza.y - p.y : st.plaza.x - p.x) >= 0 ? 1 : -1;
+        const c = cellOf(st, sp.i + 0.5 + (X ? 0 : dir), sp.j + 0.5 + (X ? dir : 0));
+        const off = dir * (c >= 0 && st.grid[c] !== 'b' && st.grid[c] !== '~' ? 0.58 + ((u.id * 37) % 11) * 0.025 : 0.4); // tegen een gebouw: vlak naast de muur
+        const x0 = o && o.px != null ? o.px : sp.x; const y0 = o && o.py != null ? o.py : sp.y;
+        q = { x0, y0, z0, x1: X ? x0 : sp.i + 0.5 + off, y1: X ? sp.j + 0.5 + off : y0, front: dir > 0, d: sp.i + sp.j + 1 };
+      }
+      this.falls.set(u.id, q);
+    }
+    if (!q) return null;
+    const f = Math.max(0, Math.min(1, (this.bv.clock() - this.bv.state.t0 - u.died) / 420));
+    const x = q.x0 + (q.x1 - q.x0) * f; const y = q.y0 + (q.y1 - q.y0) * f;
+    return { x, y, z: q.z0 * (1 - f * f), ax: null, f: 0, dep: q.front ? Math.max(x + y, q.d + 0.6) : Math.min(x + y, q.d - 0.1) };
   }
 
   // De borstwering (kantelen, palen) aan de kant van de kijker staat vóór de benen van wie op de muur staat: na de soldaat tekenen
@@ -281,7 +340,7 @@ export class SiegeView extends TownView {
   zSmooth(u, p) {
     if (!this.zs) this.zs = new Map();
     const o = this.zs.get(u.id);
-    const zt = u.hp > 0 ? this.zOf(u, p) : o ? o.z : 0; // wie op de muur sneuvelt, valt daar
+    const zt = this.zOf(u, p);
     const tnow = performance.now();
     if (!o || tnow - o.at > 500) { this.zs.set(u.id, { z: zt, at: tnow }); return zt; }
     const step = ((tnow - o.at) / 1000) * 70; // ±70 pixels per seconde naar boven of beneden
@@ -409,12 +468,13 @@ export class SiegeView extends TownView {
       items.push({ depth: w.i + w.j + 1, kind: 'x', draw: (ctx) => this.drawRubble(ctx, w.i + 0.5, w.j + 0.5, w.i * 31 + w.j, w.g ? 1.2 : 1, bt - (w.died || 0)) });
     }
     // tenten en een kampvuur bij een roverskamp
-    if (st.tents) {
-      for (const tn of st.tents) {
+    if (st.tents && st.tents.length) { // (open veld: geen)
+      st.tents.forEach((tn, k) => {
         const p = toWorld(tn.i + 0.5, tn.j + 0.5);
-        items.push({ depth: tn.i + tn.j + 1, kind: 'x', draw: (ctx) => A.tent(ctx, p.x, p.y + 4, 2.1, '#7a1b12') });
-      }
+        items.push({ depth: tn.i + tn.j + 1, kind: 'x', draw: (ctx) => { if (!A.prop3d(ctx, 'hut', k % 3, p.x, p.y)) A.tent(ctx, p.x, p.y + 4, 2.1, '#7a1b12'); if (k % 3 === 0) A.smoke(ctx, p.x, p.y - 44, t, k + 3, 0.7); } });
+      });
       const fp = toWorld(st.plaza.x, st.plaza.y);
+      for (const [dx, dy, col] of [[1.3, -1.3, '#1c1c1c'], [-1.4, 1.1, '#5a1a12']]) { const q = toWorld(st.plaza.x + dx, st.plaza.y + dy); items.push({ depth: st.plaza.x + st.plaza.y + dx + dy, kind: 'x', draw: (ctx) => A.flag(ctx, q.x, q.y, 34, col, t + dx * 500, 1) }); }
       items.push({ depth: st.plaza.x + st.plaza.y - 0.5, kind: 'x', draw: (ctx) => A.fire(ctx, fp.x, fp.y, 1.6, t) });
     }
     for (const b of this.fx.fires()) { const g = toGrid(b.x, b.y); items.push({ depth: g.gx + g.gy, kind: 'x', draw: (ctx) => this.fx.drawFire(ctx, b, t) }); }
@@ -432,18 +492,18 @@ export class SiegeView extends TownView {
       const d = this.drawPos(u, p, true);
       const w = toWorld(d.x, d.y);
       // op de muur: net na het muurstuk waarop hij staat (wie op de grond vóór de muur staat, komt er nog vóór)
-      items.push({ depth: d.x + d.y + (d.z ? 0.8 : 0), kind: 'x', draw: (ctx) => this.drawUnit(ctx, u, p, w, d.z, t, bt, d) });
+      items.push({ depth: d.dep ?? d.x + d.y + (d.z ? 0.8 : 0), kind: 'x', draw: (ctx) => this.drawUnit(ctx, u, p, w, d.z, t, bt, d) });
     }
   }
 
   drawRubble(ctx, x, y, seed, s, age, tower = false) {
     const c = toWorld(x, y);
     const stone = (this.bv.state.wallL || 1) >= 3 || tower;
-    const key = `${seed}|${stone}|${s}`;
+    const civ = S3.lookCiv(this.state && this.state.civ); const key = `${seed}|${stone}|${s}|${civ}`;
     let cv = rubble.get(key);
     if (!cv) {
       cv = document.createElement('canvas'); cv.width = 100 * RUB; cv.height = 60 * RUB;
-      const g = cv.getContext('2d'); g.scale(RUB, RUB); paintRubble(g, 50, 36, seed, s, stone, tower);
+      const g = cv.getContext('2d'); g.scale(RUB, RUB); paintRubble(g, 50, 36, seed, s, stone, tower, civ);
       if (rubble.size > 90) rubble.delete(rubble.keys().next().value);
       rubble.set(key, cv);
     }
@@ -468,7 +528,7 @@ export class SiegeView extends TownView {
     const face = m.face != null ? m.face : look;
     const moving = u.hp > 0 && m.moving;
     if (u.hp <= 0) {
-      const age = bt - u.died;
+      const age = Math.max(0, bt - u.died); // (de klok van de browser kan een tik achterlopen op de slag)
       ctx.save(); ctx.globalAlpha = Math.min(1, (DEAD_MS - age) / 4000);
       if (u.k === 'ram' || u.k === 'stonethrower' || u.k === 'catapult' || u.k === 'bombard') this.drawWreck(ctx, x, y, u.id, age, t);
       else this.figure(ctx, u, x, y, t, { die: Math.min(1, age / 700), face: FX.LOW_POWER ? face : (face + [0, 1, 7, 2, 0][u.id % 5]) & 7 }, color); // niet iedereen valt dezelfde kant op
@@ -643,9 +703,9 @@ export class SiegeView extends TownView {
     for (const u of st.units) {
       if (u.hp <= 0 || !u.sq) continue;
       let g = groups.get(u.sq);
-      if (!g) { g = { n: 0, hp: 0, hp0: 0, x: 0, y: 0, c: 0, top: Infinity }; groups.set(u.sq, g); }
-      const p = bv.pos(u); const w = toWorld(p.x, p.y); const sp = cam.worldToScreen(w.x, w.y - this.zOf(u, p));
-      g.x += sp.x; g.y += sp.y; g.c++; g.top = Math.min(g.top, sp.y - (isCav(u.k) ? 40 : 32) * cam.zoom);
+      if (!g) { g = { n: 0, hp: 0, hp0: 0, x: 0, y: 0, c: 0, at: [] }; groups.set(u.sq, g); }
+      const p = this.drawPos(u, bv.pos(u)); const w = toWorld(p.x, p.y); const sp = cam.worldToScreen(w.x, w.y - p.z);
+      g.x += sp.x; g.y += sp.y; g.c++; g.at.push([sp.x, sp.y, sp.y - (isCav(u.k) ? 40 : 32) * cam.zoom]);
       g.n += aliveN(u); g.hp += u.hp; g.hp0 += u.hp0 * (u.n || 1);
     }
     ctx.save();
@@ -656,7 +716,7 @@ export class SiegeView extends TownView {
     for (const [id, g] of groups) {
       const r = st.regs[id - 1];
       if (!r) continue;
-      const x = g.x / g.c; const yb = g.top - 6;
+      const { x, top } = bannerSpot(g.at, g.x / g.c, g.y / g.c, 30 * Math.max(0.6, cam.zoom)); const yb = top - 6;
       if (x < -40 || x > cam.w + 40 || yb < -40 || yb > cam.h + 40) continue;
       items.push({ id, g, r, x, yb, by: yb - bh - 8 });
     }

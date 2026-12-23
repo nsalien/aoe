@@ -148,7 +148,9 @@ function footShadow(ctx, x, y, s, face, cx, a, b, col) {
 
 // beeld in de cyclus: 8 hele beelden (getekende figuren, dieren) of 16 (halve stappen, 3D-mensen en ruiters)
 // wie valt, ligt achterover: de schaduw wordt lang
-const lyingShadow = (ctx, x, y, s, o) => footShadow(ctx, x, y, s, o.face || 0, -0.17 * o.die, 0.07 + 0.17 * o.die, 0.07, 'rgba(0,0,0,0.24)');
+// (nooit onder nul: in een slag kan iemand volgens de klok van de browser 'zo meteen' vallen, en een negatieve straal is een fout
+// die de rest van het beeld laat wegvallen)
+const lyingShadow = (ctx, x, y, s, o) => { const k = Math.max(0, Math.min(1, o.die)); footShadow(ctx, x, y, s, o.face || 0, -0.17 * k, 0.07 + 0.17 * k, 0.07, 'rgba(0,0,0,0.24)'); };
 const cyc = (u, n) => (Math.floor((u - Math.floor(u)) * n) % n) * (FR / n);
 const frameOf = (phase) => cyc((phase || 0) / TAU, FR);
 const FRW = S3.FR16 ? 16 : FR;

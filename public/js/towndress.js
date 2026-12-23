@@ -8,7 +8,8 @@
 import * as A from './art.js';
 import { isoFns, hashInt } from './iso.js';
 import { BUILDINGS, TOWN_GRID } from '../shared/rules.js';
-import { ringOf, ringForAge } from '../shared/territory.js';
+import { ringOf, ringForAge, territory, tileIndex, inTerr, TILE } from '../shared/territory.js';
+import { shoreSide } from '../shared/sim.js';
 import * as S3 from './sprite3d.js';
 import { stone } from './groundhd.js';
 import { onLost } from './canvasloss.js';
@@ -312,7 +313,9 @@ export function buildDress(o) {
   }
   const wallTiles = new Set();
   for (const t of o.wallTiles || []) wallTiles.add(`${t[0]},${t[1]}`);
-  const free = (i, j) => !occ.has(`${i},${j}`) && !wallTiles.has(`${i},${j}`);
+  // (en niet in een meer: het paadje naar het havenhuis liep vroeger dwars over het water)
+  const tiles = s.terr ? territory(s.terr.seed).tiles : null;
+  const free = (i, j) => !occ.has(`${i},${j}`) && !wallTiles.has(`${i},${j}`) && !(tiles && inTerr(i, j) && tiles[tileIndex(i, j)] === TILE.WATER);
 
   // gebied van de afbeelding: het bouwvierkant + alle gebouwen + marge
   let L = -ring - 4; let R = N + ring + 4;
@@ -350,7 +353,8 @@ export function buildDress(o) {
   for (const b of placed) {
     if (['tc', 'farm', 'monument', 'tower'].includes(b.type)) continue;
     const size = BUILDINGS[b.type].size || 1;
-    const door = doorOf(b, size);
+    // het havenhuis kijkt naar het water: het paadje begint aan de landkant
+    const door = doorOf(b.type === 'harbor' ? { ...b, r: [1, 2, 3, 0][shoreSide(s, b.x, b.y)] } : b, size);
     const mid = Math.floor(size / 2);
     const start = door.d[1] ? [b.x + mid, door.d[1] > 0 ? b.y + size : b.y - 1] : [door.d[0] > 0 ? b.x + size : b.x - 1, b.y + mid];
     if (!free(...start) && !goal(...start)) continue;
@@ -674,5 +678,5 @@ export function buildDress(o) {
       }
     }
   }
-  return { cv, x: xa, y: ya, W, H, scale: DS, props, lamps, paint };
+  return { cv, x: xa, y: ya, W, H, scale: DS, props, lamps, paths, paint };
 }
