@@ -2,7 +2,7 @@
 // tonnen, kisten, hooi, karren, banken, houtstapels, vogelverschrikkers, hekjes, rotsblokken, goudaders, stronken en
 // bessenstruiken. Voet op (0, 0, 0); x, y in tegels, z omhoog (zie render3d.js). Zelfde maten als de getekende versies
 // in towndress.js en art.js, zodat ze er naadloos in passen.
-import { Scene, rgb } from './render3d.js';
+import { Scene, rgb, rotateScene } from './render3d.js';
 
 const TAU = Math.PI * 2;
 const plain = (c, shiny = false) => ({ k: 'plain', c: rgb(c), shiny });
@@ -605,6 +605,70 @@ const MODELS = {
     for (const [y, z] of [[-0.035, 0.026], [0.035, 0.026], [0, 0.072]]) logX(s, -0.11, 0.11, y, z, 0.026, '#6b4523');
   },
   campback(s) { campBack(s); },
+  // platgebrand barbarenkamp (in je gebied, tot het weer opgebouwd wordt): as op de grond, verkoolde palen (sommige omgevallen),
+  // drie ingezakte hutten en wat beenderen
+  campruin(s) {
+    const R = rnd(77); const ash = plain('#2b2520'); const char = bark('#2e241c'); const burnt = bark('#4a3624');
+    s.ell(0, 0, 0, CAMP_R - 0.05, CAMP_R - 0.05, 0.01, { k: 'dirt', c: [0.3, 0.25, 0.19] }, 0);
+    for (let i = 0; i < 9; i++) { const an = R() * TAU; const d = R() * 0.9; s.ell(Math.cos(an) * d, Math.sin(an) * d, 0.006, 0.16 + R() * 0.2, 0.12 + R() * 0.16, 0.008, { k: 'dirt', c: [0.17, 0.145, 0.12] }, 0); }
+    for (let i = 0; i < 34; i++) {
+      const th = (i / 34) * TAU; if (Math.abs(((th - Math.PI / 4 + Math.PI) % TAU + TAU) % TAU - Math.PI) < 0.26) continue;
+      const q = R(); if (q < 0.24) continue; // helemaal weg
+      const x = Math.cos(th) * CAMP_R; const y = Math.sin(th) * CAMP_R; const h = 0.07 + R() * 0.2;
+      if (q > 0.84) s.cap([x, y, 0.03], [x + Math.cos(th + 1.1 + R()) * 0.34, y + Math.sin(th + 1.1 + R()) * 0.34, 0.03], 0.03, char); // omgevallen
+      else { s.cap([x, y, 0], [x + (R() - 0.5) * 0.07, y + (R() - 0.5) * 0.07, h], 0.032, q > 0.6 ? burnt : char); s.cone(x, y, 0.024, h, h + 0.05, char); }
+    }
+    for (const [x, y, r] of [[-0.72, 0.22, 0.24], [0.03, -0.78, 0.28], [-0.62, -0.5, 0.2]]) { // hutten: een stuk wand en balken kriskras
+      s.cyl(x, y, r, 0, 0.05 + r * 0.2, wood('#3a2c1e', 0.03)); s.cyl(x, y, r * 0.86, 0.05, 0.055 + r * 0.2, ash);
+      for (let k = 0; k < 6; k++) { const an = R() * TAU; const l = r * (0.8 + R() * 0.6); s.cap([x + Math.cos(an) * r, y + Math.sin(an) * r, 0.03 + R() * 0.05], [x - Math.cos(an + 0.5) * l * 0.5, y - Math.sin(an + 0.5) * l * 0.5, 0.12 + R() * 0.16], 0.018, k % 3 ? char : burnt); }
+    }
+    for (let k = 0; k < 12; k++) { const an = R() * TAU; const d = 0.3 + R() * 0.8; const bn = an + R() * 3; s.cap([Math.cos(an) * d, Math.sin(an) * d, 0.015], [Math.cos(an) * d + Math.cos(bn) * 0.16, Math.sin(an) * d + Math.sin(bn) * 0.16, 0.02], 0.014, k % 2 ? char : burnt); }
+    for (const [x, y] of [[-0.25, 0.6], [0.45, 0.55], [0.6, -0.4]]) { s.cap([x - 0.05, y, 0.012], [x + 0.04, y - 0.02, 0.012], 0.009, plain('#d8cfba')); s.ell(x + 0.06, y - 0.02, 0.02, 0.02, 0.02, 0.018, plain('#d8cfba')); }
+  },
+  // bouwplaats: v = grootte (1-4 tegels) x 10 + stadium (0 uitgraven, 1 lage muren, 2 muren met stijlen, 3 kap en stelling)
+  site(s, v) {
+    const n = Math.max(1, Math.floor(v / 10)); const st = v % 10; const e = n * 0.5 - 0.1; const k = [1, 1, 1.35, 1.6, 1.85][n];
+    const R = rnd(v * 3 + 1); const stn = { k: 'stone', c: rgb('#b3a68c'), row: 0.05, bw: 0.1 }; const beam = wood('#8f6236', 0.03); const pale = wood('#b98a52', 0.03);
+    s.box(-e - 0.04, -e - 0.04, 0, e + 0.04, e + 0.04, 0.012, { k: 'dirt', c: [0.5, 0.4, 0.27] });
+    const w = 0.07; const hw = [0.045, 0.16, 0.34, 0.42][st] * k; const g = 0.1 * k; // muren rondom, met een opening voor de deur vooraan
+    s.box(-e, -e, 0, e, -e + w, hw, stn); s.box(-e, -e, 0, -e + w, e, hw, stn); s.box(e - w, -e, 0, e, e, hw * 0.92, stn);
+    s.box(-e, e - w, 0, -g, e, hw * 0.92, stn); s.box(g, e - w, 0, e, e, hw * 0.92, stn);
+    const N = n + 1; const post = (x, y, z) => s.box(x - 0.02, y - 0.02, 0, x + 0.02, y + 0.02, z, beam);
+    const hp = [0.2, 0.34, 0.5, 0.56][st] * k;
+    for (let i = 0; i <= N; i++) { const q = -e + 0.04 + ((2 * e - 0.08) * i) / N; if (st >= 1 || i % N === 0) { post(q, -e + 0.04, hp); post(-e + 0.04, q, hp); if (st >= 2) { post(e - 0.04, q, hp); if (Math.abs(q) > g) post(q, e - 0.04, hp); } } }
+    if (st >= 2) { // zolderbalken
+      for (let i = 0; i <= N * 2; i++) { const q = -e + 0.05 + ((2 * e - 0.1) * i) / (N * 2); s.box(-e, q - 0.013, hw, e, q + 0.013, hw + 0.03, pale); }
+    } else for (let i = 0; i < n * 3; i++) { const x = (R() - 0.5) * 1.3 * e; const y = (R() - 0.5) * 1.3 * e; rockShape(s, i, x, y, 0.045, 0.04, 0.05, rockM('#a7a08f')); }
+    if (st >= 3) { // spanten van het dak
+      const zr = hp + e * 0.62; s.cap([0, -e - 0.03, zr], [0, e + 0.03, zr], 0.018, beam);
+      for (let i = 0; i <= N * 2; i++) { const q = -e + ((2 * e) * i) / (N * 2); for (const d of [-1, 1]) s.cap([d * (e + 0.03), q, hp], [0, q, zr], 0.014, pale); }
+      for (const d of [-1, 1]) s.cap([d * e * 0.5, -e, hp + (zr - hp) * 0.5], [d * e * 0.5, e, hp + (zr - hp) * 0.5], 0.011, beam);
+    }
+    // stelling langs de twee voorkanten: palen, planken en een ladder
+    if (st >= 1) {
+      const o = e + 0.07; const zs = [0, 0.2, 0.36, 0.46][st] * k; const zt = zs + 0.16;
+      for (let i = 0; i <= n + 1; i++) { const q = -e + ((2 * e) * i) / (n + 1); s.cap([o, q, 0], [o, q, zt], 0.011, beam); s.cap([q, o, 0], [q, o, zt], 0.011, beam); }
+      s.box(e + 0.005, -e, zs, o + 0.03, e, zs + 0.014, pale); s.box(-e, e + 0.005, zs, e, o + 0.03, zs + 0.014, pale);
+      s.cap([o, -e, zt - 0.02], [o, e, zt - 0.02], 0.008, beam); s.cap([-e, o, zt - 0.02], [e, o, zt - 0.02], 0.008, beam);
+      const lx = -e * 0.55; for (const d of [-0.035, 0.035]) s.cap([lx + d, o + 0.12, 0], [lx + d, o + 0.02, zt], 0.007, pale);
+      for (let i = 1; i < 6; i++) { const f = i / 6; s.cap([lx - 0.035, o + 0.12 - 0.1 * f, zt * f], [lx + 0.035, o + 0.12 - 0.1 * f, zt * f], 0.005, pale); }
+    }
+    // bouwstof: planken en een stapeltje stenen
+    if (n > 1 || st < 2) { const px = -e * 0.2; const py = -e * 0.1; for (let i = 0; i < 4; i++) s.box(px - 0.16, py - 0.05 + i * 0.012, st >= 2 ? hw + 0.03 + i * 0.012 : 0.012 + i * 0.012, px + 0.16, py + 0.03 + i * 0.01, (st >= 2 ? hw + 0.03 : 0.012) + (i + 1) * 0.012, i % 2 ? pale : beam); }
+  },
+  // één hut van de barbaren (slagveld in een roverskamp, siegeview.js), in dezelfde stijl als het barbarenkamp in je gebied
+  hut(s, v) {
+    hut(s, 0, -0.03, [0.35, 0.31, 0.33][v % 3], ['#c9a24a', '#b8913e', '#d0ab55'][v % 3]);
+    if (v % 3 === 0) { // paal met een schedel en hoorns
+      s.cap([0.42, -0.3, 0], [0.42, -0.3, 0.62], 0.018, bark('#5e4027')); s.ell(0.42, -0.3, 0.66, 0.045, 0.045, 0.05, plain('#efe6d2'));
+      for (const sd of [1, -1]) s.cap([0.42, -0.3 + sd * 0.04, 0.67], [0.4, -0.3 + sd * 0.1, 0.75], 0.008, plain('#efe6d2'));
+    } else if (v % 3 === 1) for (const [y, z] of [[0.33, 0.026], [0.4, 0.026], [0.365, 0.072]]) logX(s, -0.3, 0.02, y, z, 0.026, '#6b4826'); // brandhout
+    else { // speren tegen de wand en een vel op een rek
+      for (const [y, l] of [[0.02, 0.62], [0.08, 0.66]]) { s.cap([0.44, y, 0], [0.33, y - 0.02, l], 0.008, bark('#7a5a36')); s.cone(0.33, y - 0.02, 0.018, l, l + 0.08, plain('#b9bcc0')); }
+      s.cap([-0.28, 0.36, 0], [-0.28, 0.36, 0.34], 0.013, bark('#5e4027')); s.cap([0.02, 0.4, 0], [0.02, 0.4, 0.34], 0.013, bark('#5e4027')); s.cap([-0.29, 0.36, 0.33], [0.03, 0.4, 0.33], 0.011, bark('#5e4027'));
+      s.box(-0.25, 0.374, 0.08, -0.01, 0.386, 0.32, leather('#c9a77a'));
+    }
+  },
   campfront(s) { campStakes(s, true); },
   // boom (v = soort 0..15, zelfde nummers als nature.js); zonder slagschaduw, die zit al in de grondlaag
   tree(s, v) { (TREES[v] || TREES[0])(s); },
@@ -620,7 +684,7 @@ const MODELS = {
 // vissersbootje (havenhuis): v = soort * 2 + bemand. Soort 0 roeiboot, 1 met mast en zeil, 2 groter met kajuit en lantaarn.
 // Langs x (de boeg naar +x); het spel spiegelt het beeld voor de andere richting.
 MODELS.boat = (s, v) => {
-  const kind = Math.min(2, Math.floor(v / 2)); const crew = v % 2 === 1;
+  const kind = Math.min(2, Math.floor((v % 6) / 2)); const crew = v % 2 === 1; // (v + 6 = de andere richting, zie propScene)
   const len = kind === 2 ? 0.34 : 0.27; const w = kind === 2 ? 0.11 : 0.09;
   const hull = wood(kind === 0 ? '#7a4a24' : kind === 1 ? '#6b4224' : '#5e3a1e');
   s.ell(0, 0, 0.06, len, w, 0.07, hull, 0); // romp
@@ -693,5 +757,5 @@ export const HAS_PROP = new Set(Object.keys(MODELS));
 export function propScene(kind, v = 0) {
   const s = new Scene();
   (MODELS[kind] || MODELS.bush)(s, v);
-  return s;
+  return kind === 'boat' && v >= 6 ? rotateScene(s, 3) : s; // bootje dat van de kijker weg vaart: de boeg naar -y
 }
