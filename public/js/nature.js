@@ -170,18 +170,37 @@ function pads(c, x, y, s, pal) { // gesnoeide den: platte wolken naalden
   trunk(c, x, y, s, 16, '#4a3428');
   canopy(c, x, y, s, [[-7, -14, 5.5], [6, -19, 5], [-2, -26, 6], [4, -11, 4]], pal, 77);
 }
+// palm: gebogen stam met een kroon van gebogen, hangende bladeren
 function palm(c, x, y, s, pal) {
-  c.strokeStyle = '#7a5c3a'; c.lineWidth = 2.2 * s; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 1 * s, y - 16 * s, x + 4 * s, y - 30 * s); c.stroke();
-  for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; disc(c, x + 4 * s + Math.cos(a) * 7 * s, y - 30 * s + Math.sin(a) * 3 * s, 3.4 * s, pal[k % 3]); }
+  const tx = x + 4 * s; const ty = y - 30 * s; c.lineCap = 'round';
+  c.strokeStyle = '#4e3a22'; c.lineWidth = 2.6 * s; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 1 * s, y - 16 * s, tx, ty); c.stroke();
+  c.strokeStyle = '#8a6a44'; c.lineWidth = 1.4 * s; c.beginPath(); c.moveTo(x - 0.4 * s, y); c.quadraticCurveTo(x + 0.6 * s, y - 16 * s, tx - 0.4 * s, ty); c.stroke();
+  for (let k = 0; k < 11; k++) {
+    const a = (k / 11) * TAU + 0.3; const dx = Math.cos(a) * 11 * s; const dy = Math.sin(a) * 5 * s; const mx = tx + dx * 0.55; const my = ty + dy * 0.5 - 5 * s; const ex = tx + dx; const ey = ty + dy + 4.5 * s;
+    c.fillStyle = pal[Math.sin(a) > 0.2 ? 1 : dx < 0 ? 2 : 0]; c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo(mx, my - 1.6 * s, ex, ey); c.quadraticCurveTo(mx, my + 2.2 * s, tx, ty); c.fill();
+  }
 }
+// bamboe (en papyrus): losse halmen van verschillende hoogte met knopen en smalle blaadjes langs de bovenste helft
 function stalks(c, x, y, s, col, tip, n, h) {
-  for (let k = 0; k < n; k++) { const dx = (k - n / 2) * 1.6 * s; c.strokeStyle = col; c.lineWidth = 0.9 * s; c.beginPath(); c.moveTo(x + dx, y); c.lineTo(x + dx * 1.3, y - h * s); c.stroke(); disc(c, x + dx * 1.3, y - h * s, 2.2 * s, tip); }
+  const R = rnd(Math.round(n * 131 + h * 17)); const list = [];
+  for (let k = 0; k < n * 2; k++) list.push([(R() - 0.5) * 11 * s, (R() - 0.5) * 4 * s, h * (0.62 + R() * 0.4) * s, (R() - 0.5) * 5 * s, R()]);
+  list.sort((a, b) => a[1] - b[1]); c.lineCap = 'round';
+  const dark = shade(col, -0.35);
+  for (const [dx, dy, hh, lean, v] of list) {
+    const bx = x + dx; const by = y + dy; const tx = bx + lean; const ty = by - hh;
+    c.strokeStyle = dark; c.lineWidth = 1.25 * s; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx, by - hh * 0.5, tx, ty); c.stroke();
+    c.strokeStyle = v < 0.5 ? col : shade(col, 0.18); c.lineWidth = 0.7 * s; c.beginPath(); c.moveTo(bx - 0.2 * s, by); c.quadraticCurveTo(bx - 0.2 * s, by - hh * 0.5, tx - 0.2 * s, ty); c.stroke();
+    for (let q = 0; q < 9; q++) { // blaadjes
+      const f = 0.42 + R() * 0.6; const lx = bx + lean * f * f; const ly = by - hh * Math.min(1, f); const a = (R() < 0.5 ? Math.PI : 0) + (R() - 0.5) * 1.1; const l = (2.2 + R() * 2.4) * s;
+      c.fillStyle = R() < 0.4 ? dark : R() < 0.6 ? tip : shade(tip, -0.15); c.beginPath(); c.ellipse(lx + Math.cos(a) * l * 0.6, ly + Math.abs(Math.sin(a)) * l * 0.4 + 0.5 * s, l * 0.62, 0.62 * s, a * 0.5, 0, TAU); c.fill();
+    }
+  }
 }
 const NEW = [
   (c, x, y, k) => roundTree(c, x, y, 1.05, LEAF.cherry, k), (c, x, y, k) => roundTree(c, x, y, 0.95, LEAF.cherryW, k), (c, x, y, k) => oak(c, x, y, 1.0, LEAF.cherry, k),
   (c, x, y) => pads(c, x, y, 1, LEAF.pine), (c, x, y, k) => roundTree(c, x, y, 0.9, LEAF.maple, k), (c, x, y) => stalks(c, x, y, 1, '#6b9440', '#7fb048', 6, 30),
   (c, x, y) => { disc(c, x, y - 4, 6, '#3e6a2c'); disc(c, x - 2, y - 6, 3.4, '#e0459a'); disc(c, x + 3, y - 5, 3, '#f070b8'); },
-  (c, x, y) => palm(c, x, y, 1, LEAF.palm), (c, x, y, k) => canopy(c, x, y, 1, [[-6, -24, 5], [5, -25, 5], [0, -27, 6]], LEAF.acacia, k),
+  (c, x, y) => palm(c, x, y, 1, LEAF.palm), (c, x, y, k) => { trunk(c, x, y, 1, 22); canopy(c, x, y, 1, [[-6, -24, 5], [5, -25, 5], [0, -27, 6]], LEAF.acacia, k); },
   (c, x, y) => stalks(c, x, y, 1, '#4f7a2c', '#8fbf4a', 6, 16), (c, x, y, k) => roundTree(c, x, y, 0.95, LEAF.olive, k),
   (c, x, y, k) => poplar(c, x, y, 0.9, LEAF.dark, k), (c, x, y, k) => poplar(c, x, y, 0.95, LEAF.birch, k), (c, x, y, k) => roundTree(c, x, y, 0.8, LEAF.pom, k),
 ];
