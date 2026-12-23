@@ -863,9 +863,8 @@ function mill(s, st, L) {
   s.cyl(qx, qy, 0.13, 0, 0.06, sand('#b9a582'));
   s.cyl(qx, qy, 0.085, 0.06, 0.13, sand('#9a8a70'));
   s.cyl(qx, qy, 0.012, 0.13, 0.3, K.mat.wood('#6b4523'));
-  s.cap([qx, qy, 0.26], [qx - 0.3, qy, 0.2], 0.01, K.mat.wood('#6b4523'));
-  K.horse(K.figXf(s, qx - 0.3, qy + 0.03, 0.62), { horse: '#8b8178', noRider: true }, 'walk', 2);
-  K.sacks(s, qx + 0.12, qy + 0.18);
+  K.donkey(s, qx, qy, 0.26, qx - 0.3, qy + 0.03, 0.62);
+  K.sacks(s, -0.32, 0.1); // (rond de maalsteen blijft vrij: daar loopt de ezel)
   let smoke = null;
   if (L <= 1) {
     shade(s, -0.4, -0.4, 0.0, -0.06, 0, 0.36);

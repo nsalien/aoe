@@ -170,11 +170,12 @@ export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'y
 function modeOf(o, n = FRW) {
   if (o.die != null) return ['die', Math.max(0, Math.min(7, Math.round(o.die * 7)))];
   if (o.attack != null) return ['atk', cyc(o.attack, n)];
+  if (o.pose) return [o.pose, cyc(o.pf || 0, n)]; // praten, grazen
   const mode = o.working ? 'work' : o.walking ? (o.run ? 'run' : 'walk') : 'idle';
   return [mode, mode === 'idle' ? (S3.FR16 && o.breath != null ? cyc(o.breath, 8) : 0) : cyc((o.phase || 0) / TAU, n)];
 }
 // zelfde voor de getekende (2D) figuren: die kennen enkel hele beelden, geen lopen en geen vallen
-const flatMode = (mode, f) => (mode === 'die' ? ['idle', 0] : [mode === 'run' ? 'walk' : mode, Math.floor(f)]);
+const flatMode = (mode, f) => (mode === 'die' ? ['idle', 0] : mode === 'talk' || mode === 'graze' ? ['idle', 0] : [mode === 'run' ? 'walk' : mode, Math.floor(f)]);
 // gesneuveld zonder 3D-beeld: de getekende figuur kantelt om
 function fallen(ctx, x, y, o, draw) {
   if (o.die == null) { draw(); return; }
@@ -594,10 +595,11 @@ function drawPerson(c, o, mode, f) {
 
 export function person(ctx, x, y, o = {}) {
   const s = sz(o);
-  ctx.fillStyle = 'rgba(0,0,0,0.24)';
-  if (o.die != null) lyingShadow(ctx, x, y, s, o); else { ctx.beginPath(); ctx.ellipse(x + 0.4 * s, y, 4.4 * s, 1.9 * s, 0, 0, TAU); ctx.fill(); }
   const [m3, f3i] = modeOf(o);
   const f3 = S3.getFig('p', o, m3, f3i, needOf(ctx, s), o.face);
+  if (!f3 && o.only3d && S3.enabled()) return; // enkel als het 3D-beeld er is
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
+  if (o.die != null) lyingShadow(ctx, x, y, s, o); else { ctx.beginPath(); ctx.ellipse(x + 0.4 * s, y, 4.4 * s, 1.9 * s, 0, 0, TAU); ctx.fill(); }
   drawFaced(ctx, x, y, s, o.face, f3, () => fallen(ctx, x, y, o, () => {
     const R = resFor(ctx, s); const [mode, f] = flatMode(m3, f3i);
     const key = `p|${mode}${f}|${R}|${o.body || ''}|${o.leg || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.tool || ''}|${o.carry || ''}|${o.team || ''}|${o.barb ? 1 : 0}|${o.plate ? 1 : 0}|${o.kit || ''}|${o.look || ''}|${o.roof ? 1 : 0}`;
@@ -758,10 +760,11 @@ function drawHorse(c, o, mode, f) {
 
 export function horseman(ctx, x, y, o = {}) {
   const s = sz(o);
-  if (o.face != null) footShadow(ctx, x, y, s, o.face, -0.04, 0.3, 0.1, 'rgba(0,0,0,0.24)');
-  else { ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 0.8 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill(); }
   const [m3, f3i] = modeOf(o);
   const f3 = S3.getFig('h', o, m3, f3i, needOf(ctx, s), o.face);
+  if (!f3 && o.only3d && S3.enabled()) return;
+  if (o.face != null) footShadow(ctx, x, y, s, o.face, -0.04, 0.3, 0.1, 'rgba(0,0,0,0.24)');
+  else { ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(x + 0.8 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill(); }
   drawFaced(ctx, x, y, s, o.face, f3, () => fallen(ctx, x, y, o, () => {
     const R = resFor(ctx, s); const [mode, f] = flatMode(m3, f3i);
     const key = `h|${mode}${f}|${R}|${o.body || ''}|${o.horse || ''}|${o.armor ? 1 : 0}|${o.skin || 0}|${o.helmet || ''}|${o.hat || ''}|${o.weapon || ''}|${o.team || ''}|${o.look || ''}|${o.plate ? 1 : 0}|${o.kit || ''}`;
@@ -1247,7 +1250,8 @@ export function camel(ctx, x, y, o = {}) {
   if (o.face != null) footShadow(ctx, x, y, s3, o.face, 0, 0.3, 0.1, 'rgba(0,0,0,0.22)');
   else { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 9 * s, 2.6 * s, 0, 0, TAU); ctx.fill(); }
   const [m3, f3i] = modeOf(o);
-  const f3 = S3.getFig('k', { team: o.team, thumb: o.thumb }, m3, f3i, needOf(ctx, s3), o.face);
+  const f3 = S3.getFig('k', { team: o.team, noRider: o.noRider, thumb: o.thumb }, m3, f3i, needOf(ctx, s3), o.face);
+  if (!f3 && o.only3d && S3.enabled()) return;
   drawFaced(ctx, x, y, s3, o.face, f3, () => fallen(ctx, x, y, o, () => {
     const mode = o.walking && o.die == null ? 'walk' : 'idle'; const f = mode === 'idle' ? 0 : frameOf(o.phase); const R = resFor(ctx, s);
     blit(ctx, sprite(`k|${mode}${f}|${R}|${o.team || ''}`, R, C_BOX, (c) => drawCamel(c, o, mode, f), [-11, 12]), C_BOX, x, y, s);

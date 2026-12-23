@@ -3,7 +3,7 @@
 // raampjes, potloodminaretten, banden van rode baksteen en tegels uit Iznik. Elk soort gebouw heeft zijn eigen voorbeeld: een
 // karavanserai als gildehuis, het Topkapı-paleis als Adelshof, het Mevlana-klooster met zijn turkooise kegel, de Galatatoren.
 import { K, hull, prism, turned, pane, plant, batter } from './civkit.js';
-import { camel as figCamel, bombard as figBombard } from './figmodels.js';
+import { bombard as figBombard } from './figmodels.js';
 
 const rgb = (c) => K.rgb(c);
 const plain = (c) => K.mat.plain(c);
@@ -108,7 +108,7 @@ function cesme(s, x, y, L, k = 1, f = 'y') { const w = 0.15 * k; const d = 0.075
 // tulpen in een rij of een perk
 function tulips(s, x0, x1, y, n, c, z = 0, h = 0.075) { for (let i = 0; i < n; i++) { const x = x0 + ((x1 - x0) * (i + 0.5)) / n; const q = ((i * 37) % 7) / 7; const hh = h * (0.85 + q * 0.3); s.cap([x, y, z], [x + 0.003, y, z + hh], 0.0036, plain('#5a8a3a')); s.rcone([x, y, z], [x + 0.012, y + 0.008, z + hh * 0.7], 0.006, 0.002, plain('#6a9a44')); s.ell(x + 0.003, y, z + hh + 0.008, 0.0105, 0.0105, 0.016, plain(Array.isArray(c) ? c[i % c.length] : c)); } }
 const lantern = (s, x, y, h = 0.34) => { s.cyl(x, y, 0.01, 0, h, iron('#3a3c40')); s.cap([x, y, h - 0.01], [x + 0.045, y + 0.02, h + 0.01], 0.006, iron('#3a3c40')); s.ell(x + 0.045, y + 0.02, h - 0.045, 0.022, 0.022, 0.03, plain('#ffd27a')); s.cone(x + 0.045, y + 0.02, 0.024, h - 0.025, h + 0.008, gold()); s.cyl(x + 0.045, y + 0.02, 0.014, h - 0.08, h - 0.068, gold()); };
-const camel = (s, x, y, m = 'idle', f = 0, k = 1) => figCamel(K.figXf(s, x, y, k), { team: C.red, noRider: true }, m, f);
+const camel = (s, x, y, m = 'idle', f = 0, k = 1) => K.camel(K.figXf(s, x, y, k), { team: C.red, noRider: true }, m, f);
 const gun = (s, x, y, k = 1, g = false) => figBombard(K.figXf(s, x, y, k), { team: g ? '#d9a83a' : C.red, noCrew: true }, 'idle', 0);
 const yeni = { body: '#a82a2c', leg: '#e6dcc4', look: 'janissary', armor: false, weapon: 'bow', team: C.red };
 

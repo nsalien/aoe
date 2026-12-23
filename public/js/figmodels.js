@@ -34,6 +34,13 @@ const THRUST = { lean: [0.27, 0.24, 0.14, 0.06, 0.02, 0.0, 0.0, 0.14], twist: [0
 const THROW = { lean: [0.3, 0.32, 0.2, 0.05, -0.08, -0.2, -0.22, 0.05], twist: [0.5, 0.55, 0.35, 0.05, -0.35, -0.6, -0.7, -0.15], step: [0.036, 0.036, 0.02, 0, -0.01, -0.02, -0.022, 0.01] };
 const WORK = { lean: [0.06, -0.04, -0.12, -0.16, -0.02, 0.34, 0.46, 0.26], twist: [0.05, -0.15, -0.3, -0.36, -0.1, 0.25, 0.32, 0.18], step: [0, 0, -0.006, -0.01, 0, 0.012, 0.014, 0.006] };
 
+// Praten (mode 'talk'): de rechterhand komt op, wijst iets aan en draait open, de linker doet later even mee. Handen t.o.v. de
+// schouder [vooruit, opzij, omhoog]; beeld 0 en 7 = armen omlaag. nod = het hoofd knikt.
+const TALK_R = [[0.028, 0.012, -0.128], [0.075, 0.012, -0.07], [0.108, 0.03, -0.028], [0.112, -0.012, -0.012], [0.095, -0.05, -0.03], [0.108, -0.004, -0.02], [0.085, 0.02, -0.062], [0.04, 0.016, -0.118]];
+const TALK_L = [[0.024, 0, -0.13], [0.026, 0, -0.128], [0.036, 0.002, -0.112], [0.072, 0.006, -0.07], [0.1, 0.042, -0.036], [0.09, 0.03, -0.05], [0.05, 0.008, -0.1], [0.028, 0, -0.127]];
+const TALK_NOD = [0, 0.06, -0.05, 0.1, -0.02, 0.09, 0, 0.03];
+const KV = (A, f) => [0, 1, 2].map((k) => K(A.map((q) => q[k]), f));
+
 const shade = (hex, a) => {
   const n = parseInt(hex.slice(1), 16); const f = (c) => Math.round(a < 0 ? c * (1 + a) : c + (255 - c) * a);
   return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.max(0, Math.min(255, f(c))).toString(16).padStart(2, '0')).join('');
@@ -778,13 +785,14 @@ function head(s, L, hz, skin, capped = false) {
 }
 
 // kledij, wapens en houding volgens de opties van de getekende figuur (zelfde namen)
-// mode: idle (rustig ademen en van been wisselen), walk, run, work, atk, die (vallen: f 0..7, blijft liggen)
+// mode: idle (rustig ademen en van been wisselen), talk (praten met gebaren), walk, run, work, atk, die (vallen: f 0..7, blijft liggen)
 const HIP = 0.225; // hoogte van de heupen als hij recht staat
 export function person(s, L, mode, f, seated = null) {
   const ph = f / 8; // plaats in de cyclus
   const run = mode === 'run' && !seated; const walk = (mode === 'walk' || run) && !seated; const work = mode === 'work'; const atk = mode === 'atk';
   const die = mode === 'die' && !seated; const dt = die ? Math.min(1, (f + 1) / 7.5) : 0;
   const idle = !walk && !work && !atk && !die;
+  const talk = mode === 'talk' && !seated;
   const G = run ? GAITS.run : GAITS.walk;
   const sw = walk ? Math.cos(TAU * (ph - 0.06)) : 0; // armen: + = rechterarm naar voren (samen met het linkerbeen)
   const br = idle ? Math.sin(ph * TAU) : 0; // ademen
@@ -812,6 +820,7 @@ export function person(s, L, mode, f, seated = null) {
     if (!seated) { bob = -0.014 - Math.max(0, step) * 0.25; hipTw = twist * 0.35; }
   } else if (die) { const q = sm(dt / 0.45); const e = sm((dt - 0.5) / 0.5); bob = -0.085 * q * (1 - e * 0.75); lean = -0.35 * q * (1 - e * 0.6); twist = -0.3 * q; step = -0.02 * q; } else if (!seated) { roll = 0.018 + br * 0.006; bob = -0.001 + br * 0.0008; hipTw = 0.1; twist = -0.06; lean = 0.015 + br * 0.008; } else lean = br * 0.008;
   if (seated && mode === 'ride') lean = 0.22;
+  if (talk) { twist += K([0, 0.05, 0.12, 0.14, 0.02, -0.06, -0.04, 0], f); lean += K([0, 0.01, 0.03, 0.045, 0.02, 0.03, 0.01, 0], f); }
   if (L.push) { lean = walk ? 0.42 : 0.2; twist *= 0.3; bob -= walk ? 0.016 : 0.006; step = walk ? 0.02 : 0; }
   const hipZ = base + (seated ? 0.04 : HIP + bob); const shZ = hipZ + 0.145 + br * 0.0012; const hz = shZ + 0.052;
   const i0 = s.prims.length; // vanaf hier: de vormen van deze figuur
@@ -1200,6 +1209,7 @@ export function person(s, L, mode, f, seated = null) {
     else if (carry === 'food' || carry === 'stone' || carry === 'gold') armTo(s, shL, [0.085, 0.032, hipZ + (carry === 'food' ? 0.03 : 0.07)], sleeve, skin, [-0.5, 0.8, -0.4]);
     else if (work || (atk && L.weapon === 'tool')) { const h = chopHand(work ? f : (f + 6) % 8); armTo(s, shL, add(h.p, [-Math.sin(h.rot) * 0.028, 0.022, -Math.cos(h.rot) * 0.028]), sleeve, skin, [-0.4, 0.9, -0.2]); } // tweede hand aan de steel
     else if (die) armTo(s, shL, [0.02, 0.2, shZ + 0.03], sleeve, skin, [-0.5, 0.3, 0.3]);
+    else if (talk && carry !== 'wood') armTo(s, shL, add(shL, KV(TALK_L, f)), sleeve, skin, [-0.4, 0.7, -0.6]);
     else arm(s, shL, leftAng, sleeve, skin, carry === 'wood' ? 0.2 : elb);
   }
   // rechts: wapen of gereedschap
@@ -1329,6 +1339,7 @@ export function person(s, L, mode, f, seated = null) {
   } else if (L.push) armTo(s, shR, W([0.155, -0.045, L.push]), sleeve, skin, [-0.2, -0.7, -0.7]);
   else if (!seated || L.weapon !== 'bow') {
     if (die) armTo(s, shR, [0.02, -0.2, shZ + 0.05], sleeve, skin, [-0.5, -0.3, 0.3]);
+    else if (talk) armTo(s, shR, add(shR, KV(TALK_R, f)), sleeve, skin, [-0.4, -0.7, -0.6]);
     else arm(s, shR, walk ? sw * swing1 : -0.02, sleeve, skin, walk ? elb : 0.3);
   }
   const fighter = shielded && L.weapon !== 'tool' && !L.barb;
@@ -1348,7 +1359,7 @@ export function person(s, L, mode, f, seated = null) {
   // ---------- houding ----------
   // het hoofd blijft vooruit kijken; de romp helt, draait en wiegt rond de heupen; rok en gordel volgen de heupen
   const PR = s.prims; const n1 = PR.length;
-  const nod = work ? 0.12 : 0; const look = idle ? 0.1 + Math.sin(ph * TAU + 0.8) * 0.06 : aim ? 0 : 0;
+  const nod = work ? 0.12 : talk ? K(TALK_NOD, f) : 0; const look = idle ? 0.1 + Math.sin(ph * TAU + 0.8) * 0.06 : aim ? 0 : 0;
   poseRange(PR, iH, iH1, mulM(rotZ(-twist * 0.85 + look), rotY(-lean * 0.75 + nod)), s.pt([0.002, 0, shZ + 0.004]));
   const O = s.pt([0, 0, 0]); const dS = sub(s.pt([step, 0, 0]), O);
   poseRange(PR, iUp, n1, upM, s.pt(upC), dS, (p) => !p.lo);

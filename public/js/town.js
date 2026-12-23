@@ -15,6 +15,7 @@ import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, i
 import { ICON } from './ui.js';
 import * as NAT from './nature.js';
 import * as FIG from './figures.js';
+import { drawYard } from './yard.js';
 import { fbm } from '../shared/worldgen.js';
 import { buildDress, drawProp, dressKey } from './towndress.js';
 import * as S3 from './sprite3d.js';
@@ -232,7 +233,7 @@ export class TownView {
     this.flutter = null;
     // rustige stad (knop in het scherm, per toestel): geen dorpelingen, soldaten, dieren, vlinders, eendjes, rook,
     // draaiende wieken of wapperende vlaggen. Vondsten, groepen in je gebied, gevechten en overvallen blijven gewoon.
-    this.calm = false;
+    this.calm = false; this.yardTurns = new Map(); // gebouw -> hoe zijn figuren op het erf gedraaid staan (yard.js)
     this.prevLevels = null;
     this.fireworks = [];
     this.emitT = 0;
@@ -2593,7 +2594,7 @@ export class TownView {
     const v = this.viewRect();
     const inView = (p) => p.x > v.x0 && p.x < v.x1 && p.y > v.y0 && p.y < v.y1;
     // figuren buiten beeld: niet tekenen, en dus ook geen (scherpe) beelden voor hen laten maken
-    const f0 = this.viewRect(24); const shown = (gx, gy) => { const x = (gx - gy) * 32; const y = (gx + gy) * 16; return x > f0.x0 && x < f0.x1 && y > f0.y0 && y < f0.y1 + 40; };
+    const f0 = this.figView = this.viewRect(24); const shown = (gx, gy) => { const x = (gx - gy) * 32; const y = (gx + gy) * 16; return x > f0.x0 && x < f0.x1 && y > f0.y0 && y < f0.y1 + 40; };
     this.treeMip = cam.zoom * cam.dpr < 0.95;
     this.treeNeed = cam.zoom * cam.dpr;
     if (this.battleMode) this.underlay(ctx, t, now, inView); // slagveld: opstelplaats en looplijnen op de grond
@@ -4000,6 +4001,13 @@ export class TownView {
         if (flip) { ctx.save(); ctx.translate(c.x, 0); ctx.scale(-1, 1); ctx.translate(-c.x, 0); }
         A.drawSprite(ctx, A.buildingSprite(b.type, b.level, this.team, this.state.civ, b.id, S3.has(b.type) ? 0 : this.treeNeed * bScale(b)), c.x, c.y, bScale(b));
         if (flip) ctx.restore();
+      }
+      if (s3 && s3.life && !this.battleMode) { // mensen en dieren op het erf (enkel in beeld)
+        const F = this.figView; const w = size * 32;
+        if (F && c.x + w > F.x0 && c.x - w < F.x1 && c.y + w > F.y0 && c.y - w < F.y1) {
+          let turns = this.yardTurns.get(b.id); if (!turns) this.yardTurns.set(b.id, turns = []);
+          drawYard(ctx, c.x, c.y, s3, t, { off: b.id * 7919, turns, calm: this.calm, zoom: this.cam.zoom });
+        }
       }
       if (s3) this.drawOverlay3d(ctx, b, c, t, s3); else this.drawOverlay(ctx, b, c, t);
       if (sel) {

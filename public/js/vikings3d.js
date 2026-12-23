@@ -4,7 +4,7 @@
 // omgekeerd schip als kazerne, een wal van koopmanshuizen, een staafkerk en de wereldboom als monument.
 import { K, batter, plant } from './civkit.js';
 import { mapSkin, mapClip } from './render3d.js';
-import { ram as figRam, sheep as figSheep } from './figmodels.js';
+import { ram as figRam } from './figmodels.js';
 import { tuftOf, plants as PL } from './propmodels.js';
 
 const C = {
@@ -596,7 +596,6 @@ function tower(s, st, L) {
     s.box(-q, q - 0.022, H + 0.035, q, q, H + 0.15, pc); s.box(q - 0.022, -q, H + 0.035, q, q, H + 0.15, pc); s.box(-q, -q, H + 0.035, -q + 0.022, q, H + 0.15, pc); s.box(-q, -q, H + 0.035, q, -q + 0.022, H + 0.15, pc);
     if (L > 1) { for (const x of [-q + 0.02, q - 0.02]) for (const y of [-q + 0.02, q - 0.02]) s.box(x - 0.018, y - 0.018, H, x + 0.018, y + 0.018, H + 0.32, wood(C.tar)); for (const a of [-0.17, 0, 0.17]) { shield(s, 'y', q, a, H + 0.09, 0.052, Math.round(a * 6) + 3); shield(s, 'x', q, a, H + 0.09, 0.052, Math.round(a * 6) + 2); } }
     s.hip(-q + 0.02, -q + 0.02, q - 0.02, q - 0.02, H + 0.3, L <= 1 ? 0.28 : 0.3, roofM(L <= 1 ? 'thatch' : 'shake'), 0.07);
-    K.fig(s, 0.02, 0.03, { body: '#8e3a2a', leg: '#4a3a2a', weapon: 'spear', team: C.red }, 'idle', 0); s.prims.pop();
     return { flag: K.flagPole(s, 0, 0, H + 0.6, 0.3) };
   }
   const H = [0, 0, 0, 0.7, 0.82, 0.86][L]; const R0 = 0.31; const R1 = 0.235;
@@ -956,7 +955,7 @@ function farm(s, st, L) {
   const rack = (x, y, l) => { for (const e of [-1, 0, 1]) s.cyl(x + e * l / 2, y, 0.01, 0, 0.2, wood('#6b4a2e')); s.box(x - l / 2, y - 0.03, 0.05, x + l / 2, y + 0.03, 0.18, { k: 'thatch', c: rgb('#b9a24e') }); s.gable(x - l / 2, y - 0.045, x + l / 2, y + 0.045, 0.17, 0.045, 'x', { k: 'thatch', c: rgb('#c9b25e') }, 0.01); }; // hooi over een rek (hesje)
   if (L >= 2) rack(0.2, 0.42, 0.36); else campfire(s, -0.3, -0.36, 0.7);
   if (L >= 3) { const r = hall(s, -0.43, -0.43, -0.03, -0.12, 'x', { wall: L >= 4 ? C.red : 'log', roof: 'turf', z0: 0.03, h: 0.22, rh: 0.22, bow: 0.1, oh: 0.045, oa: 0.03, trim: C.white, barge: g ? carve('#4a3020', '#f0c04a', true) : wood(L >= 4 ? C.white : C.tar), bd: 0.024 }); portal(s, 'y', -0.12, -0.23, 0.03, 0.1, 0.13, { t: 0.018, m: wood(L >= 4 ? C.white : C.tarD), door: '#5a3a22' }); win(s, 'x', -0.03, -0.275, 0.1, 0.08, 0.08); if (g) ridgeDragons(s, r, 0.5, gold(), gold()); }
-  if (L >= 4) { K.fig(s, -0.12, 0.42, { body: '#5a7f8a', leg: '#4a3a2a', hat: '#d8ae52', weapon: 'tool', tool: 'hoe' }, 'work', 2); figSheep(K.figXf(s, -0.35, 0.43, 0.8), {}, 'graze', 0); }
+  if (L >= 4) { K.fig(s, -0.12, 0.42, { body: '#5a7f8a', leg: '#4a3a2a', hat: '#d8ae52', weapon: 'tool', tool: 'hoe' }, 'work', 2); K.sheep(K.figXf(s, -0.35, 0.43, 0.8), {}, 'graze', 0); }
   else if (L >= 2) K.barrel(s, -0.38, 0.42);
   if (g) { for (const x of [0.1, 0.24]) { s.ell(x, -0.44, 0.012, 0.04, 0.04, 0.075, { k: 'thatch', c: rgb('#d8b45a') }, 0.012); s.box(x - 0.012, -0.402, 0.02, x + 0.012, -0.398, 0.036, plain('#1f1712')); } A.glow = [-0.23, -0.08, 0.14]; } // bijenkorven
   if (L <= 2) wattle(s, -0.47, 0.475, 0.47, 0.475, 0.09); else { wattle(s, 0.475, -0.47, 0.475, 0.47, 0.09); if (L >= 4) wattle(s, -0.47, -0.475, 0.47, -0.475, 0.09); }

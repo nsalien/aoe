@@ -806,6 +806,18 @@ Daarom:
 - **Tekst bij de muis** op de kaart (muur, poort): zet `this.modeTip`, dan komt hij bovenop alles (`drawModeTip`), niet in de grondlaag.
 - **Gaten uitknippen** met `clip('evenodd')`: overlappende gaten heffen elkaar op. Gebruik `apart(holes)` (`world.js`). Waar een leger op zijn weg getekend wordt: altijd via `shownPart`
   (`roads.js`), ook het punt van een ontmoeting. Tests: `tests/battlegfx.test.js`.
+- **Leven op het erf** (`yardlife.js` = wat ze doen, `yard.js` = tekenen; gevraagd 23/12: "laat de mannetjes naast de gebouwen animeren"): mensen en dieren op
+  het erf zitten **niet** in het beeld van het gebouw. `K.fig`/`K.horse`/`K.camel`/`K.sheep`/`K.donkey` schrijven in `build()` enkel op wie waar staat
+  (`scene.actors`; `still: true` = toch in het beeld, bv. de dragers van de draak; `build(..., baked = true)` = alles in het beeld). De werker maakt er met
+  `planLife` een **draaiboek** van: per figuur een gesloten lus van stukken (`idle`, `talk`, `work`, `atk`, `graze`, `walk` met punten) over plekken die vrij zijn
+  (`Yard`: raster uit de vormen van het gebouw; `see` = ziet de speler dit punt). De rol volgt uit de uitrusting (`roleOf`): schutters schieten op de dichtste
+  schijf (`ev` = schoten, `tg` = doel) en halen hun pijlen, soldaten slaan op een pop of oefenen samen, één paard stapt rondjes (`findRing`) met de staljongen in het
+  midden (`look`), ezels draaien de maalsteen, werklui halen iets op, volk praat om beurten (`gossip`) en maakt een ommetje. Het spel vraagt met `actorAt(a, t)`
+  waar iedereen is: enkel uit de klok, geen Math.random. **Wat ervoor staat**: `render()` (`opts.life` → `cutFronts`) knipt per plek uit het beeld wat dichter bij de
+  kijker ligt; `drawYard` tekent de figuur en dan dat stukje gebouw er weer over (`spr.life.f[q]`, `spr.front`). In Cache Storage staan gebouw en `front` in één PNG.
+  Nieuwe figuur op een erf? Gewoon `K.fig(...)` in het model (z > 0: via `K.lift`), en pas `hasLife` aan als dat gebouw er vroeger geen had (test). Veranderen de
+  draaiboeken? Verhoog `LIFE_REV` in `sprite3d.js`. `S3.setLazy` = lage voorrang voor deze figuren (eerst hun rustige houding), op een gsm links = spiegelbeeld.
+  Rustige stad: iedereen staat stil; in een slag (`battleMode`) is er niemand. Tests: `tests/yardlife.test.js`.
 - **Poorten en figuren** (`motion.js`): in het looprooster is een poorttegel `GATE`: enkel het midden (`GATE_U`) is open, de torens zijn vast. `gateUser`
   in `town.js` kijkt of er iemand door de poort komt (`willPass` op zijn weg, `inGate`): groepen, dorpelingen, wacht en soldaten thuis, oogsters,
   barbaren. Nieuwe soort wandelaar? Zet hem daar ook bij. `gateDepth` = tekenvolgorde (achter het poortgebouw tot je voor de torens staat).

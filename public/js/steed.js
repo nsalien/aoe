@@ -43,10 +43,11 @@ const FEM = 0.101; const GAS = 0.1165; const CAN = 0.104; // dijbeen, schenkel, 
 const DEL = 0.21; // zoveel (rad) staat het dijbeen schuiner naar voren dan de pijp
 const LM = Math.hypot(FEM * Math.cos(DEL) + CAN, FEM * Math.sin(DEL)); const EPS = Math.atan2(FEM * Math.sin(DEL), FEM * Math.cos(DEL) + CAN);
 
+// mode: idle, walk (draf), run (galop), atk, die, graze (kop naar de grond en weer op)
 // tekent het paard met zijn tuig; geeft { bit, bz, rock, i0, iB } terug. L: horse = kleur, team, armor, plate, kit, span
 export function steed(s, L, mode, f) {
   const ph = f / 8; const a = ph * TAU;
-  const run = mode === 'run'; const die = mode === 'die'; const dt = die ? Math.min(1, (f + 1) / 7.5) : 0; const idle = mode === 'idle' || mode === 'atk';
+  const run = mode === 'run'; const die = mode === 'die'; const dt = die ? Math.min(1, (f + 1) / 7.5) : 0; const graze = mode === 'graze'; const idle = mode === 'idle' || mode === 'atk' || graze;
   const walk = mode === 'walk' || run; const G = run ? GAITS.gallop : GAITS.trot;
   const C = coatOf(L.horse || '#7b4f2c');
   const leather = (c) => ({ k: 'leather', c: rgb(c) }); const lth = leather('#4a2c16'); const brass = { k: 'gold', c: rgb('#c99a3a') };
@@ -81,15 +82,21 @@ export function steed(s, L, mode, f) {
     trunk.push({ c: R(-0.1, y * 0.042, 0.056), r: [0.026, 0.018, 0.018], k: 0.02 }); // heuppunt
   }
   // ---------- hals en kop ----------
-  const pz = 0.196 + nod + (run ? -0.012 : 0); const px = 0.228 + (run ? 0.02 : 0); // nek (achter de oren)
-  const mid = [0.186 + (run ? 0.012 : 0), 0, 0.118 + nod * 0.6];
+  // grazen: de hals draait rond de borst naar beneden (beeld 0-1), hij plukt en kauwt (2-5) en kijkt weer op (6-7)
+  const gz = graze ? [0.18, 0.72, 1, 0.97, 1, 0.98, 0.74, 0.2][Math.floor(f) & 7] * (1 - (f % 1)) + [0.72, 1, 0.97, 1, 0.98, 0.74, 0.2, 0][Math.floor(f) & 7] * (f % 1) : 0;
+  const gc = Math.cos(gz * 1.95); const gs = Math.sin(gz * 1.95);
+  const down = (x, z) => (gz ? [0.12 + (x - 0.12) * gc + (z - 0.026) * gs, 0.026 - (x - 0.12) * gs + (z - 0.026) * gc] : [x, z]);
+  const [px, pz] = down(0.228 + (run ? 0.02 : 0), 0.196 + nod + (run ? -0.012 : 0)); // nek (achter de oren)
+  const [mx, mz] = down(0.186 + (run ? 0.012 : 0), 0.118 + nod * 0.6); const mid = [mx, 0, mz];
+  const [kx, kz] = down(0.17, 0.158 + nod * 0.6); const [k2x, k2z] = down(0.22 + (run ? 0.02 : 0), 0.208 + nod + (run ? -0.012 : 0)); // de kam: halverwege en achter de oren
+  const [k3x, k3z] = down(0.216 + (run ? 0.02 : 0), 0.222 + nod + (run ? -0.012 : 0));
   const neck = [
     { a: R(0.12, 0, 0.026), b: R(...mid), ra: 0.064, rb: 0.044, sc: [1, 0.6, 1], k: 0.03 },
     { a: R(...mid), b: R(px, 0, pz - 0.006), ra: 0.043, rb: 0.03, sc: [1, 0.62, 1], k: 0.02 },
-    { a: R(0.09, 0, 0.074), b: R(0.17, 0, 0.158 + nod * 0.6), ra: 0.02, rb: 0.018, k: 0.02 }, // kam van de hals
-    { a: R(0.17, 0, 0.158 + nod * 0.6), b: R(px - 0.008, 0, pz + 0.012), ra: 0.018, rb: 0.016, k: 0.02 },
+    { a: R(0.09, 0, 0.074), b: R(kx, 0, kz), ra: 0.02, rb: 0.018, k: 0.02 }, // kam van de hals
+    { a: R(kx, 0, kz), b: R(k2x, 0, k2z), ra: 0.018, rb: 0.016, k: 0.02 },
   ];
-  const ha = 0.9 - nod * 2 + (run ? -0.24 : 0) + (idle && !die ? Math.sin(a + 0.6) * 0.03 : 0); // hoek van de kop: naar beneden
+  const ha = 0.9 + gz * 0.42 - nod * 2 + (run ? -0.24 : 0) + (idle && !die ? Math.sin(a + 0.6) * 0.03 : 0); // hoek van de kop: naar beneden
   const hd = [Math.cos(ha), -Math.sin(ha)]; const hu = [Math.sin(ha), Math.cos(ha)];
   const H = (x, y, z) => R(px + 0.012 + hd[0] * x + hu[0] * z, y, pz + 0.002 + hd[1] * x + hu[1] * z); // x = naar de neus, z = naar het voorhoofd
   const hax = [V(hd[0], 0, hd[1]), [0, 1, 0], V(hu[0], 0, hu[1])];
@@ -179,7 +186,7 @@ export function steed(s, L, mode, f) {
   const wind = run ? 1 : walk ? 0.3 : 0; const hairM = (d) => ({ k: 'hair', c: C.hair, d });
   const mane = []; const n = 8; let pT = null;
   for (let i = 0; i < n; i++) {
-    const q = i / (n - 1); const cz = q < 0.5 ? 0.086 + (0.172 - 0.086 + nod * 0.6) * (q / 0.5) : 0.172 + nod * 0.6 + (pz + 0.026 - 0.172 - nod * 0.6) * ((q - 0.5) / 0.5); const cx = q < 0.5 ? 0.092 + 0.08 * (q / 0.5) : 0.172 + (px - 0.012 - 0.172) * ((q - 0.5) / 0.5);
+    const q = i / (n - 1); const [ux, uz] = gz ? down(0.172, 0.172) : [0.172, 0.172 + nod * 0.6]; const cz = q < 0.5 ? 0.086 + (uz - 0.086) * (q / 0.5) : uz + (k3z - uz) * ((q - 0.5) / 0.5); const cx = q < 0.5 ? 0.092 + (ux - 0.092) * (q / 0.5) : ux + (k3x - ux) * ((q - 0.5) / 0.5);
     const fl = Math.sin(a * (run ? 1 : 2) - i * 0.9); const len = 0.056 + 0.012 * ((i * 7) % 3) / 2; const w = wind * (0.026 + 0.008 * fl);
     const c = mix(C.hair, [C.hair[0] * 1.5 + 0.03, C.hair[1] * 1.45 + 0.02, C.hair[2] * 1.4 + 0.01], ((i * 5) % 4) / 5);
     const T = R(cx - 0.002, 0.0, cz + 0.009);
@@ -216,7 +223,7 @@ export function steed(s, L, mode, f) {
     s.oell(H(0.012, y * 0.0285, 0.0015), hax, [0.0048, 0.0024, 0.0048], brass); // rozet
   }
   if (!L.span) for (const y of [1, -1]) { // teugels: hangen met een boog naar de handen
-    const A = H(0.119, y * 0.02, -0.0095); const B = R(0.082, y * 0.03, 0.17); const M = mix(A, B, 0.5); M[2] -= 0.016; M[1] = y * 0.034;
+    const A = H(0.119, y * 0.02, -0.0095); const B = L.noRider ? R(0.05, y * 0.022, 0.112) : R(0.082, y * 0.03, 0.17); /* zonder ruiter: over de zadelknop */ const M = mix(A, B, 0.5); M[2] -= 0.016; M[1] = y * (gz > 0.3 ? 0.052 : 0.034);
     s.cap(A, M, 0.0023, hb); s.cap(M, B, 0.0023, hb);
   }
   const TX = (x, d) => PL([d, 0, 0], [x, 0, 0]); const TZ = (z, d) => PL([0, 0, d], [0, 0, z]);

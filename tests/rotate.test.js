@@ -118,9 +118,12 @@ test('schaal: figuren op het erf zijn even groot, hoe het gebouw ook geschaald i
   const mill = build('mill', 3, null);
   assert.ok(top(cat) > top(mill) * 1.8, 'kathedraal (niveau 1) veel hoger dan een molen');
   // de priester op het voorplein (ontwerp x 0,72 -> 1,08 na de schaal): even hoog als dezelfde figuur in het spel
-  const ps = cat.prims.filter((p) => p.bb[0] > 0.95 && p.bb[3] < 1.25 && p.bb[1] > -0.15 && p.bb[4] < 0.15);
-  assert.ok(ps.length > 10, 'priester gevonden');
-  const ref = top(figureScene('p', { body: '#ece4d0', look: 'priest', weapon: 'staff' }, 'idle', 0));
-  const ph = Math.max(...ps.map((p) => p.bb[5]));
-  assert.ok(Math.abs(ph - ref) < 0.03, `priester even groot als in het spel (${ph.toFixed(3)} / ${ref.toFixed(3)})`);
+  // (figuren op het erf zitten niet in het beeld: build() geeft hun plaats en grootte in scene.actors, zie yardlife.js)
+  const pr = cat.actors.find((a) => a.L.look === 'priest' && Math.abs(a.x - 1.08) < 0.01 && Math.abs(a.y) < 0.01);
+  assert.ok(pr, 'priester gevonden');
+  assert.ok(Math.abs(pr.s - 1) < 1e-6 && Math.abs(pr.z) < 1e-6, `priester even groot als in het spel (${pr.s})`);
+  // hetzelfde gebouw mét de figuren in het beeld (baked)
+  const ps = build('cathedral', 1, null, 0, 0, false, true).prims.filter((p) => p.bb[0] > 0.95 && p.bb[3] < 1.25 && p.bb[1] > -0.15 && p.bb[4] < 0.15);
+  const ref = top(figureScene('p', { body: '#ece4d0', look: 'priest', weapon: 'staff' }, 'idle', 0)); const ph = Math.max(...ps.map((p) => p.bb[5]));
+  assert.ok(ps.length > 10 && Math.abs(ph - ref) < 0.03, `ook als hij in het beeld staat (${ph.toFixed(3)} / ${ref.toFixed(3)})`);
 });
