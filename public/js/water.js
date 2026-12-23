@@ -74,6 +74,7 @@ export function lakeField(lakes, sd, RS) {
   const fcv = make(); const fc = fcv.getContext('2d'); const fimg = fc.createImageData(W, H); const fd = fimg.data;
   for (let i = 3; i < fd.length; i += 4) fd[i] = 255;
   const F = new Float32Array(W * H);
+  const wet = new Uint8Array(TW * TH); // tegels waar iets van een meer (water of oever) te zien is
   const T = table();
   const R2 = 1.3 * 1.3;
   for (let v = 0; v < H; v++) {
@@ -91,6 +92,7 @@ export function lakeField(lakes, sd, RS) {
       fd[o] = fv; fd[o + 1] = Math.round(deep * 255); fd[o + 2] = fv;
       const a = T[fv * 4 + 3];
       if (!a) continue;
+      wet[Math.floor(gy - y0) * TW + Math.floor(gx - x0)] = 1;
       const wave = f > 0.47 ? (fbm(gx * 3, gy * 6, sd + 143, 2) - 0.5) * 16 : 0;
       const k = f > SHORE ? deep * 0.82 : 0;
       d[o] = T[fv * 4] + (DEEP[0] - T[fv * 4]) * k + wave * 0.6; d[o + 1] = T[fv * 4 + 1] + (DEEP[1] - T[fv * 4 + 1]) * k + wave * 0.8; d[o + 2] = T[fv * 4 + 2] + (DEEP[2] - T[fv * 4 + 2]) * k + wave; d[o + 3] = a;
@@ -98,8 +100,20 @@ export function lakeField(lakes, sd, RS) {
   }
   c.putImageData(img, 0, 0);
   fc.putImageData(fimg, 0, 0);
-  return { img: [cv, x0, y0, TW, TH], field: fcv, box: [x0, y0, x1, y1], comps: shoreWaves(F, W, H, RS, x0, y0, TW, near, at, nComp, sd) };
+  return { img: [cv, x0, y0, TW, TH], field: fcv, wet: wetTiles(wet, x0, y0, TW), comps: shoreWaves(F, W, H, RS, x0, y0, TW, near, at, nComp, sd) };
 }
+
+// de natte tegels als [links, boven] van hun ruit in wereldpixels (64 x 32)
+function wetTiles(wet, x0, y0, TW) {
+  const out = [];
+  wet.forEach((on, k) => { if (on) { const p = toWorld(x0 + (k % TW), y0 + Math.floor(k / TW)); out.push([p.x - A.TW / 2, p.y]); } });
+  return out;
+}
+
+// sinus uit een tabel: lakeHD heeft er vier nodig per pixel (het verschil met Math.sin is onzichtbaar klein)
+const SIN_N = 8192; const SIN_K = SIN_N / (Math.PI * 2);
+const SIN = Float32Array.from({ length: SIN_N }, (_, i) => Math.sin(i / SIN_K));
+const sin = (x) => SIN[Math.floor(x * SIN_K) & (SIN_N - 1)];
 
 // Golflijnen langs de oever: hoogtelijnen van het oeverveld (marching squares), per meer in één pad per lijn.
 const LEVELS = [0.98, 0.8, 0.65, 0.53]; // van diep naar de kant
@@ -150,28 +164,32 @@ onLost(() => { tmp = null; }); // het werkcanvas opnieuw maken (zie canvasloss.j
 // Meren in een scherp stuk grond: het veld (zacht, vergroot) per pixel omzetten naar kleur. Omdat het veld glad verloopt,
 // worden de randen haarscherp op elke resolutie.
 export function lakeHD(g, L) {
-  const T = g.getTransform();
-  const [x0, y0, x1, y1] = L.box;
-  let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
-  for (const [gx, gy] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
-    const w = toWorld(gx, gy);
-    const dx = T.a * w.x + T.c * w.y + T.e; const dy = T.b * w.x + T.d * w.y + T.f;
-    bx0 = Math.min(bx0, dx); by0 = Math.min(by0, dy); bx1 = Math.max(bx1, dx); by1 = Math.max(by1, dy);
-  }
+  const T = g.getTransform(); // (enkel schaal en verschuiving)
   const UP = Math.max(2, Math.round(11 * T.a)); // zo ver naar boven kijken voor de weerspiegeling van de overkant
   const cw = g.canvas.width; const ch = g.canvas.height + UP;
-  const bx = Math.max(0, Math.floor(bx0)); const by = Math.max(-UP, Math.floor(by0) - UP);
-  const bw = Math.min(cw, Math.ceil(bx1)) - bx; const bh = Math.min(g.canvas.height, Math.ceil(by1)) - by;
-  if (bw <= 0 || bh <= 0) return;
+  // Enkel het vak rond de natte tegels in dit stuk: de meeste stukken hebben geen water, en dit rekent pixel per pixel (op een
+  // gsm was het drie vierde van de tijd van elk nieuw grondstuk, een hapering na elke veeg)
+  let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
+  for (const [wx, wy] of L.wet) {
+    const X0 = T.a * wx + T.e; const Y0 = T.d * wy + T.f; const X1 = X0 + T.a * A.TW; const Y1 = Y0 + T.d * A.TH;
+    if (X1 < 0 || Y1 < 0 || X0 > cw || Y0 > g.canvas.height) continue;
+    bx0 = Math.min(bx0, X0); by0 = Math.min(by0, Y0); bx1 = Math.max(bx1, X1); by1 = Math.max(by1, Y1);
+  }
+  const side = 3 * T.a + 2; const pad = Math.ceil(2 * T.a); // de golfjes breken de weerspiegeling zover opzij; pad = zachte rand van het veld
+  const bx = Math.max(0, Math.floor(bx0 - side)); const by = Math.max(-UP, Math.floor(by0) - UP - pad);
+  const bw = Math.min(cw, Math.ceil(bx1 + side)) - bx; const bh = Math.min(g.canvas.height, Math.ceil(by1) + pad) - by;
+  if (!(bw > 0 && bh > 0)) return;
   if (!tmp) tmp = document.createElement('canvas');
   if (tmp.width < cw || tmp.height < ch) { tmp.width = Math.max(tmp.width, cw); tmp.height = Math.max(tmp.height, ch); }
   const t = tmp.getContext('2d', { willReadFrequently: true });
-  t.setTransform(1, 0, 0, 1, 0, 0);
-  t.clearRect(0, 0, tmp.width, tmp.height);
+  t.save(); t.setTransform(1, 0, 0, 1, 0, 0);
+  t.beginPath(); t.rect(bx, by + UP, bw, bh); t.clip();
+  t.clearRect(bx, by + UP, bw, bh);
   t.setTransform(T.a, T.b, T.c, T.d, T.e, T.f + UP); t.transform(A.TW / 2, A.TH / 2, -A.TW / 2, A.TH / 2, 0, 0);
   t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
   const [, ix, iy, iw, ih] = L.img;
   t.drawImage(L.field, ix, iy, iw, ih);
+  t.restore();
   const id = t.getImageData(bx, by + UP, bw, bh);
   const d = id.data; const N = bw * bh;
   if (!up || up.length < N) up = new Uint8Array(N);
@@ -180,7 +198,7 @@ export function lakeHD(g, L) {
   if (!any) return;
   const lt = table();
   const ia = 1 / T.a; const RW = UP * bw; const WV = Math.round((0.5 / FMAX) * 255);
-  for (let k = 0, i = 0; k < N; k++, i += 4) {
+  for (let k = Math.max(0, -by) * bw, i = k * 4; k < N; k++, i += 4) { // (wat boven het stuk ligt, telt enkel voor de weerspiegeling)
     const v = up[k];
     const a = v ? lt[v * 4 + 3] : 0;
     if (!a) { d[i + 3] = 0; continue; }
@@ -193,7 +211,7 @@ export function lakeHD(g, L) {
         const px = bx + (k % bw); const py = by + ((k / bw) | 0);
         const wx = (px - T.e) * ia; const wy = (py - T.f) * ia;
         // golfslag: twee schuine deiningen over elkaar, met lichte koppen en donkere dalen
-        const w = Math.sin(wx * 0.09 + wy * 0.5 + Math.sin(wx * 0.041 + wy * 0.03) * 2.6) * 0.6 + Math.sin(wx * -0.13 + wy * 0.78 + Math.sin(wx * 0.06 - wy * 0.05) * 1.9) * 0.4;
+        const w = sin(wx * 0.09 + wy * 0.5 + sin(wx * 0.041 + wy * 0.03) * 2.6) * 0.6 + sin(wx * -0.13 + wy * 0.78 + sin(wx * 0.06 - wy * 0.05) * 1.9) * 0.4;
         const s = Math.min(1, (v - WV) / 60);
         let l = w * 5 * s;
         if (w > 0.72) l += (w - 0.72) * 90 * s;
