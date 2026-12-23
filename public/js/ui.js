@@ -1559,7 +1559,8 @@ function buildingInfo(app, live, b) {
         <dt>Schiet om de</dt><dd>${TOWER.rate / 1000} s</dd><dt>Verdediging (automatisch)</dt><dd>+${80 * L}</dd></dl>
       <p class="small muted" style="margin:6px 0 0">Tijdens een veldslag schiet de toren op de dichtstbijzijnde vijand. Wordt hij gesloopt, dan verliest hij een niveau.
       Een hogere toren schiet verder. Een katapult schiet van ${dec(CATAPULT.range)} tegels ver op je muur en torens, buiten het bereik van elke toren:
-      daartegen helpt enkel een uitval door je poort.</p></div>`;
+      daartegen helpt enkel een uitval door je poort.</p>
+      <p class="small muted" style="margin:6px 0 0">In een automatische slag schakelen rammen en katapulten die over zijn na je muur, een deel van je torens uit: één torenniveau per ram, hooguit ${Math.round(COMBAT.towerMaxCut * 100)}%.</p></div>`;
     }
     case 'wall': {
       const n = wallCount(live); const cap = wallCap(live);
@@ -2249,7 +2250,7 @@ const canFight = (units) => Object.keys(units || {}).some((k) => units[k] > 0 &&
 // stormrammen zonder soldaten verliezen altijd, en als versterking helpen ze niet
 const ramNote = (units, kind) => {
   if (!(units && units.ram > 0)) return '';
-  if (kind === 'support') return `<span class="req">${icon('shield')} Stormrammen verdedigen niet: ze slaan enkel op muren.</span>`;
+  if (kind === 'support') return `<span class="req">${icon('shield')} Stormrammen verdedigen niet: ze slaan enkel op muren en torens.</span>`;
   return canFight(units) ? '' : `<span class="req">${icon('swords')} Stormrammen vechten niet tegen soldaten: stuur ook een leger mee, anders verlies je ze.</span>`;
 };
 
@@ -2276,7 +2277,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     return html;
   }
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
-  const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units);
+  const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units, live.tech || null); // met hoefijzers, zoals de server
   if (!speed) return '<span class="muted">Kies wat je wil sturen.</span>';
   const ms = Math.max(10000, (dist / speed) * 3600000 / d.world.speed);
   let arrive = new Date(app.now() + ms);
@@ -2300,7 +2301,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   }
   if (queued > 1000) html += `<span class="req">${icon('hourglass')} Wachtrij: ${fmtDuration(queued)} later dan normaal (hooguit één aanval per ${HILL.attackGapMs / 60000} minuten)</span>`;
   if (kind === 'attack') {
-    const p = attackPower(units, bLevel(live, 'smithy'));
+    const p = attackPower(units, bLevel(live, 'smithy'), live.tech || null); // met je onderzoek, zoals in de slag
     const cm = carryMult(age(live));
     html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(p.total)}</b></span>`;
     html += target.kind === 'camp'
@@ -2429,6 +2430,9 @@ function wallReportHtml(d, kind) {
   if (d.wallPen != null && d.wallPen < 1) {
     html += `<p class="small">${icon('castle')} ${att ? 'Je had te weinig rammen of katapulten' : 'De aanvaller had te weinig rammen of katapulten'}:
       tegen de muur telde ${att ? 'je' : 'zijn'} aanval maar <b>${Math.round(d.wallPen * 100)}%</b>.</p>`;
+  }
+  if (d.towerCut > 0) {
+    html += `<p class="small">${icon('swords')} ${att ? 'Je rammen of katapulten' : 'Zijn rammen of katapulten'} die over waren na de muur, schakelden <b>${Math.round(d.towerCut * 100)}%</b> van de torens uit tijdens de slag.</p>`;
   }
   if (d.wallHit == null) return html + (d.wallDamage ? `<p class="req">De muur werd ${d.wallDamage} niveau(s) beschadigd.</p>` : ''); // oud rapport
   if (!d.wallHit && !d.wallDamage && !d.wallLost) return html;
@@ -3044,8 +3048,10 @@ export function helpHtml(w, peaceEnd) {
     <p>Speerdragers zijn sterk tegen ruiters, boogschutters verdedigen goed tegen voetvolk. Muren, torens en de smidse versterken je verdediging. De sterkste kant wint; de winnaar verliest minder naarmate zijn overmacht groter is.</p>
     <p>In een <b>automatische</b> slag weegt het spel soort tegen soort. Elke aanvaller telt met zijn aanval, elke verdediger met zijn verdediging tegen net dat soort vijand:
     200 speerdragers zijn ${fmt(200 * UNITS.spear.def.cav)} waard tegen ridders, maar ${fmt(200 * UNITS.spear.def.inf)} tegen zwaardvechters. In een gemengd leger levert elke soort haar deel.
-    Vallen speerdragers zelf ruiters aan, dan telt hun aanval ${Math.round(UNITS.spear.antiCav * 100)}% zwaarder. Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Stormrammen tellen enkel tegen muren, niet tegen soldaten.
+    Vallen speerdragers zelf ruiters aan, dan telt hun aanval ${Math.round(UNITS.spear.antiCav * 100)}% zwaarder. Een bonus (zoals de strijdwagen tegen schutters) telt enkel tegen wie hij geldt, niet tegen torens en muren. Stormrammen tellen enkel tegen muren en torens, niet tegen soldaten: elke ram heft één muurniveau op, en wat daarna over is, schakelt torens uit (één torenniveau per ram, hooguit ${Math.round(COMBAT.towerMaxCut * 100)}% van de torens; een katapult telt als 2 rammen).
     Olifanten maken vijandelijke soldaten en ruiters bang (tot ${Math.round(UNITS.elephant.fear * 100)}% zwakker), ook als de olifanten verdedigen; torens en muren nooit. Er is geen toeval.</p>
+    <p>Ook bij de <b>verliezen</b> van de winnaar telt wie zwak staat tegen wie: vallen ridders en zwaardvechters samen boogschutters aan, dan sneuvelen er vooral zwaardvechters.
+    De verliezen samen blijven even groot, maar de soort die het zwakst staat tegen deze vijand, verliest het grootste deel.</p>
     <h3>Open veldslag</h3>
     <p>Komt er een aanval op je stad af, tik dan het leger aan op de <b>wereldkaart</b> (of kies <b>Tegemoet gaan</b> bij de aanval) en stuur
     troepen van thuis het leger tegemoet. Ze ontmoeten het onderweg voor een slag in open veld, zonder muren of torens (zelf besturen of
