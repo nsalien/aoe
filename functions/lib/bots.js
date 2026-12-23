@@ -230,12 +230,12 @@ export async function botTick(db, world, now) {
     catchUp(s, t0, speed, boost);
     // wie komt eraan (aanvallen op de clan) en welke troepen zijn er niet
     const incoming = (await db.prepare(
-      "SELECT id, from_town, target_id, target_team, to_x, to_y, arrive_at FROM marches WHERE target_team = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
+      "SELECT id, from_town, target_id, target_team, to_x, to_y, depart_at, arrive_at FROM marches WHERE target_team = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
     ).bind(row.team_id, now).all()).results;
     // een vazal helpt ook zijn heer
     if (isVassal(s, now)) {
       incoming.push(...(await db.prepare(
-        "SELECT id, from_town, target_id, target_team, to_x, to_y, arrive_at FROM marches WHERE target_id = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
+        "SELECT id, from_town, target_id, target_team, to_x, to_y, depart_at, arrive_at FROM marches WHERE target_id = ? AND kind = 'attack' AND target_kind = 'town' AND status = 'out' AND arrive_at > ?",
       ).bind(s.vas.ltown, now).all()).results);
     }
     const marchRows = (await db.prepare('SELECT units FROM marches WHERE player_id = ?').bind(row.id).all()).results;
@@ -336,7 +336,8 @@ async function military(db, world, bot, town, now, ctx) {
   // 1. een clanlid wordt aangevallen: de helft van het leger (zonder belegeringstuig) als versterking
   if (!onMe.length) {
     for (const m of ctx.incoming) {
-      if (m.target_id === town.id || mem.sup[m.id]) continue;
+      // al versterkt tegen deze aanval? (de database hergebruikt nummers van legers: een hulp van vóór haar vertrek was voor een ander)
+      if (m.target_id === town.id || mem.sup[m.id] >= m.depart_at) continue;
       const send = part(armyHome(s, false), 0.5);
       if (armyValue(send) < 60) break;
       const dur = travelMs(world, home, { x: m.to_x, y: m.to_y }, slowestSpeed(send, s.tech));

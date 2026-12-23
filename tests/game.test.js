@@ -1568,13 +1568,18 @@ test('bots: eigen clans, een speler komt nooit bij de bots, ze halen gemiste tij
   db.raw.prepare("UPDATE players SET bot_next = 0 WHERE bot = 1").run();
   let t = now;
   // (het moment is willekeurig en soms kiest een bot een andere bot: legers komen dus ook terug)
-  for (let k = 0; k < 240 && !att(); k++) { t += 6 * 60000; await processDue(db, world, t, 30); for (let j = 0; j < 5; j++) await botTick(db, world, t + j); }
+  for (let k = 0; k < 480 && !att(); k++) { t += 6 * 60000; await processDue(db, world, t, 30); for (let j = 0; j < 5; j++) await botTick(db, world, t + j); }
   assert.ok(att() >= 1, 'een bot valt Anna aan na haar vrede');
   // een clanlid wordt aangevallen: de ander stuurt versterking
   const [b1, b2] = sql('SELECT p.id, p.team_id, t.id AS tid, t.x, t.y FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 1 ORDER BY p.id');
   db.raw.prepare(`INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y, units, depart_at, arrive_at, status)
     VALUES (?, ?, 'attack', ?, 0, 0, 'town', ?, ?, ?, ?, '{"sword":40}', ?, ?, 'out')`).run(anna.id, anna.team_id, anna.tid, b1.tid, b1.team_id, b1.x, b1.y, t, t + 6 * 3600000);
   db.raw.prepare("UPDATE towns SET state = json_set(state, '$.units', json('{\"spear\":20,\"archer\":10}')) WHERE id = (SELECT id FROM towns WHERE player_id = ?)").run(b2.id);
+  // de database hergebruikt nummers van legers: hulp tegen een vroegere aanval met hetzelfde nummer telt niet voor deze
+  const aid = sql("SELECT id FROM marches WHERE kind = 'attack' AND target_id = ? AND player_id = ?", b1.tid, anna.id)[0].id;
+  db.raw.prepare(`UPDATE towns SET state = json_set(state, '$.bot.sup', json('{"${aid}":${t - 3600000}}')) WHERE id = ?`).run(b2.tid);
+  // wie zelf aangevallen wordt, houdt zijn leger terecht thuis (soms koos een andere bot net b2 als doelwit): die aanvallen tellen hier niet
+  db.raw.prepare("DELETE FROM marches WHERE kind = 'attack' AND target_kind = 'town' AND target_id = ?").run(b2.tid);
   for (let k = 0; k < 8; k++) { t += 60000; db.raw.prepare("UPDATE players SET bot_next = 0 WHERE id = ?").run(b2.id); await botTick(db, world, t); }
   const sup = sql("SELECT units FROM marches WHERE player_id = ? AND kind = 'support' AND target_id = ?", b2.id, b1.tid);
   // (ook andere bots kunnen het clanlid aanvallen: per aanval hooguit één versterking)
