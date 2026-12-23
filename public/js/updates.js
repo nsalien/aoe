@@ -13,6 +13,24 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 90,
+    at: '2026-12-23T19:30:00+01:00',
+    tag: 'Volkeren',
+    icon: 'scales',
+    title: 'Elk seizoen een ander volk',
+    intro: 'Bij de loting krijg je nu <b>nooit het volk dat je vorig seizoen had</b>. Zo speelt iedereen dit seizoen met iets nieuws.',
+    body: [
+      {
+        h: 'Wat betekent dit voor jou', icon: 'people',
+        ul: [
+          'Was je vorig seizoen bijvoorbeeld <b>Yamato</b>, dan krijg je nu een van de andere volkeren. Elk volk komt nog altijd maar één keer voor.',
+          'Schrijf je in met <b>dezelfde naam</b> als vorig seizoen: daaraan herkent het spel je. Hoofdletters en spaties maken niet uit.',
+          'Wie al ingeschreven is, houdt zijn volk.',
+        ],
+      },
+    ],
+  },
+  {
     id: 89,
     at: '2026-12-23T18:40:00+01:00',
     tag: 'Gevechten',
