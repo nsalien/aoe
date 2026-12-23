@@ -2213,6 +2213,19 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Kost: 150-460 ms per boot op 2x in Node (een kazerne 150-270), eenmalig, daarna uit de cache; op een gsm hooguit 4x scherp en één visbeeld in plaats van twee.
     - Bekijken: een blad met alle volkeren en niveaus via `render()` in Node (werkers, PNG) is veel sneller dan een echte stad. Tests: `tests/harbor.test.js`.
 
+168. **Android vlotter na de visuele upgrades** (gevraagd 23/12: "Na alle visuele upgrades, valideer performantie issues. Ik merk bv op mijn android gsm
+    dat alles wat minder vlot lijkt te lopen"). Gemeten met dezelfde grote stad (tijdperk 5, 49 gebouwen, Chinezen, Pixel 7-emulatie) in de versies van 18/12, 22/12
+    en 23/12. **Oorzaak 1, de grootste**: het aantal 3D-beelden dat de werkers moeten maken: 18/12 440, 23/12 3300 en nog groeiend (vooral de 8
+    richtingen van 19/12 x 4 uitzichten x 4 beroepen, gewoon én scherp; daarna de erven). Ingezoomd en in een slag kwam de rij nooit leeg en verdrongen scherpe
+    beelden elkaar uit het geheugen. **Oorzaak 2**: 50% meer tekenopdrachten per beeld (bomen in twee lagen, erven), waarvan een derde buiten beeld.
+    **Oorzaak 3**: haperingen na elke veeg: driekwart van een nieuw grondstuk was water, ook waar geen water ligt.
+    Resultaat (eerst → nu): beelden bij een koude start 3300+ → 1500, werkerstijd 130+ → 42 s, scherpe beelden in het geheugen op de gewone zoom ±50 → 1 MB,
+    ingezoomd en in een slag is de rij na een tijdje leeg, rekentijd per beeld 's nachts 3,3 → 2,0 ms, lange taken op een 4x vertraagde proef-gsm
+    1.150 → 290-420 ms per 14 s. De wereldkaart was al sneller dan vroeger (1,8 → 0,5 ms) en is niet aangepast. Nagekeken: overslaan buiten beeld verandert geen pixel,
+    water pixelgelijk, stad op zoom 2,2 even scherp, slag, liggend en pc. Meetaanpak: tel `S3.stats()` (ready, pending), CPU van de draden 'DedicatedWorker' uit
+    /proc, en maak de tekenopdrachten van `town.ctx` leeg om enkel de rekentijd te meten (de container heeft geen GPU). Eén keer na deze update maakt een gsm een deel van zijn
+    beelden opnieuw (nieuwe maat @3). **Nog niet op een echt Android-toestel nagemeten: vraag de gebruiker hoe het loopt.** Nieuwsartikel nr. 85.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
