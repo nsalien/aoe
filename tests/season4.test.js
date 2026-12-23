@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { handle } from '../functions/lib/routes.js';
-import { HILL, TECHS, seasonRules } from '../public/shared/rules.js';
+import { handle, drawCiv } from '../functions/lib/routes.js';
+import { HILL, TECHS, CIV_IDS, seasonRules } from '../public/shared/rules.js';
 import { hillTown, hillTick, hillSpot, activeHill, halfFor } from '../functions/lib/hill.js';
 import { processDue, getWorld, mutateTown } from '../functions/lib/game.js';
 import { ensureBots } from '../functions/lib/bots.js';
@@ -22,12 +22,14 @@ async function memoryD1() {
     bind: (...a) => stmt(sql, a),
     first: async () => raw.prepare(sql).get(...args) ?? null,
     all: async () => ({ results: raw.prepare(sql).all(...args) }),
-    run: async () => {
-      const r = raw.prepare(sql).run(...args);
-      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
-    },
+    run: async () => now(sql, args),
+    now: () => now(sql, args),
   });
-  return { raw, prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const st of list) out.push(await st.run()); return out; } };
+  const now = (sql, args) => {
+    const r = raw.prepare(sql).run(...args);
+    return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+  };
+  return { raw, prepare: (sql) => stmt(sql), batch: async (list) => list.map((st) => st.now()) }; // zoals D1: niets komt tussen de opdrachten van één batch
 }
 
 const realNow = Date.now;
@@ -118,6 +120,47 @@ test('4 tegen 4: wie inschrijft, komt om de beurt in de kleinste van twee clans;
   wr.bots = 6;
   await ensureBots(w.d1, wr, clock);
   assert.equal(w.one('SELECT COUNT(*) AS c FROM players WHERE bot = 1').c, 0);
+});
+
+test('elke speler krijgt automatisch een ander volk, wat de browser ook vraagt; wie wegvalt, geeft zijn volk en plaats vrij', async () => {
+  const w = await world(); // iedereen vraagt 'greek'
+  assert.equal(w.rules.drawCiv, true);
+  const civs = () => w.all("SELECT json_extract(state, '$.civ') AS c FROM towns").map((t) => t.c);
+  assert.deepEqual(civs().sort(), [...CIV_IDS].sort(), '8 spelers, 8 volkeren');
+  const gone = w.one("SELECT t.x, t.y, p.team_id, json_extract(t.state, '$.civ') AS civ FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Cas'");
+  assert.equal((await w.call('POST', '/admin/remove', { name: 'Cas' })).status, 200);
+  assert.equal((await w.call('POST', '/register', { name: 'Ivo', password: 'geheim123' })).status, 200);
+  assert.deepEqual(w.one("SELECT t.x, t.y, p.team_id, json_extract(t.state, '$.civ') AS civ FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Ivo'"), gone);
+});
+
+test('de loting: het volk van wie al speelt valt weg, de rest is toeval; na 8 volkeren begint een nieuwe ronde', () => {
+  const rest = new Set();
+  for (let i = 0; i < 400; i++) rest.add(drawCiv(['chinese', 'turks']));
+  assert.deepEqual([...rest].sort(), CIV_IDS.filter((c) => c !== 'chinese' && c !== 'turks').sort());
+  assert.equal(drawCiv(CIV_IDS.filter((c) => c !== 'greek')), 'greek');
+  assert.ok(CIV_IDS.includes(drawCiv(CIV_IDS)));
+  assert.equal(drawCiv([...CIV_IDS, ...CIV_IDS.slice(1)]), CIV_IDS[0]);
+});
+
+test('allemaal tegelijk inschrijven: toch elk een ander volk, een eigen plaats en 4 tegen 4', async () => {
+  const w = await world({}, []);
+  const res = await Promise.all(NAMES.slice(0, 5).map((name) => w.call('POST', '/register', { name, password: 'geheim123' })));
+  for (const r of res) assert.equal(r.status, 200, JSON.stringify(r.data));
+  for (const name of NAMES.slice(5)) assert.equal((await w.call('POST', '/register', { name, password: 'geheim123' })).status, 200);
+  assert.equal(w.all('SELECT DISTINCT x, y FROM towns').length, 8);
+  assert.equal(w.all("SELECT DISTINCT json_extract(state, '$.civ') AS c FROM towns").length, 8);
+  assert.deepEqual(w.all('SELECT COUNT(*) AS c FROM players GROUP BY team_id').map((t) => t.c), [4, 4]);
+});
+
+test('de cirkel rond: 4 van de ene clan naast elkaar, dan 4 van de andere; twee per clan wonen naast een vijand', async () => {
+  const w = await world();
+  const { size } = await getWorld(w.d1);
+  const ring = w.all('SELECT t.x, t.y, p.team_id AS team FROM towns t JOIN players p ON p.id = t.player_id')
+    .map((t) => ({ ...t, a: Math.atan2(t.y - size / 2, t.x - size / 2), r: Math.hypot(t.x - size / 2, t.y - size / 2) })).sort((p, q) => p.a - q.a);
+  for (const t of ring) assert.ok(Math.abs(t.r - size * 0.31) < 4, `op de cirkel (${t.r.toFixed(1)})`);
+  const border = ring.filter((t, i) => ring[(i + 1) % 8].team !== t.team || ring[(i + 7) % 8].team !== t.team);
+  assert.equal(border.length, 4);
+  for (const team of new Set(ring.map((t) => t.team))) assert.equal(border.filter((t) => t.team === team).length, 2);
 });
 
 test('de toewijzing is willekeurig: de eerste speler komt niet altijd in dezelfde clan', async () => {
@@ -282,7 +325,9 @@ test('nieuw seizoen: de punten van het vorige zijn weg; zonder de keuzes werkt a
   const w = await world({}, ['Anna', 'Bert']);
   w.sql('INSERT INTO relic_points (round, team_id, player_id, town, at) VALUES (1, 1, 1, ?, 1)', 'X');
   const r = await w.call('POST', '/admin/reset', { peaceHours: 24, teamSize: 2, seed: 11, bots: 0 });
-  assert.equal(r.data.rules.clans, 0);
+  assert.equal(r.data.rules.clans, 0); assert.equal(r.data.rules.drawCiv, false);
+  assert.equal((await w.call('POST', '/register', { name: 'Zoe', password: 'geheim123', civ: 'vikings' })).status, 200);
+  assert.equal(w.one("SELECT json_extract(state, '$.civ') AS c FROM towns").c, 'vikings', 'dan kies je zelf');
   assert.equal(w.one('SELECT COUNT(*) AS c FROM relic_points').c, 0);
   assert.equal(HILL.relics, 4);
 });

@@ -31,7 +31,7 @@ import {
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
-  RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIVS, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
+  RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
   seasonRules, SEASON_V, LOYALTY, CURFEW, curfewEnd, hourText,
 } from '../../public/shared/rules.js';
 
@@ -172,14 +172,22 @@ async function fixedClanSpot(db, world, terrain) {
   if (least >= world.team_size) throw new GameError(`De wereld is vol: beide clans hebben al ${world.team_size} spelers.`);
   const cand = teams.filter((t) => t.c === least);
   const team = cand[Math.floor(Math.random() * cand.length)];
-  const towns = (await db.prepare('SELECT x, y FROM towns').all()).results;
+  const towns = (await db.prepare("SELECT x, y, json_extract(state, '$.civ') AS civ FROM towns").all()).results;
   const taken = [...towns, ...(await db.prepare('SELECT x, y FROM camps').all()).results];
   const seats = clanSeats(world.seed, world.size, team.slot, world.team_size);
   const free = (q) => towns.reduce((m, t) => Math.min(m, Math.hypot(t.x - q.x, t.y - q.y)), Infinity);
   const seat = seats.find((q) => free(q) >= CLAN_SEAT) || [...seats].sort((a, b) => free(b) - free(a))[0];
   const spot = findSpot(terrain, seat.x, seat.y, taken, 3.5);
   if (!spot) throw new GameError('De wereld is vol.');
-  return { team, spot };
+  return { team, spot, civ: drawCiv(towns.map((t) => t.civ)) };
+}
+// Het volk loten (seasonRules(world).drawCiv): een willekeurig volk dat nog niemand heeft. Met 4 tegen 4 krijgen de 8 spelers zo elk
+// een ander volk; in een grotere wereld begint na het achtste volk een nieuwe ronde (telkens een van de minst gebruikte volkeren).
+export function drawCiv(used) {
+  const n = (c) => used.filter((u) => u === c).length;
+  const least = Math.min(...CIV_IDS.map(n));
+  const free = CIV_IDS.filter((c) => n(c) === least);
+  return free[Math.floor(Math.random() * free.length)];
 }
 const CLAN_SEAT = 5; // een plaats op de cirkel is bezet als er zo dichtbij (tegels) al een stad ligt
 
@@ -232,21 +240,30 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
   // geen stuurtekens of < > (het spel toont namen al veilig, maar zo kan er zeker geen HTML in een stadsnaam)
   let townName = typeof body.townName === 'string' ? body.townName.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
   if (townName.length < 2) townName = `Burcht van ${name}`;
-  if (await db.prepare('SELECT id FROM players WHERE name = ?').bind(name).first()) throw new GameError('Die naam is al bezet.');
-
-  const terrain = generateTerrain(world.seed, world.size);
-  const { team, spot } = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain) : await autoClanSpot(db, world, terrain);
-
   const salt = newSalt();
-  const hash = await hashPassword(pw, salt);
-  const p = await db.prepare('INSERT INTO players (name, pass_hash, salt, team_id, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(name, hash, salt, team.id, now, now).run();
-  const pid = p.meta.last_row_id;
-  // het gekozen volk (of een willekeurig als er niets gekozen is)
-  const civ = CIVS[body.civ] ? body.civ : CIV_IDS[Math.floor(Math.random() * CIV_IDS.length)];
-  const state = newTownState(Math.max(now, world.start_at), civ);
-  await db.prepare('INSERT INTO towns (player_id, name, x, y, state) VALUES (?, ?, ?, ?, ?)')
-    .bind(pid, townName, spot.x, spot.y, JSON.stringify(state)).run();
+  let terrain = null; let hash = null; // rekenwerk: pas als de naam vrij is en er nog plaats is
+  // Clan, plek en volk hangen af van wie er al is. Schrijven er twee tegelijk in, dan lukt enkel de eerste: de speler wordt maar
+  // toegevoegd als er intussen niemand bij kwam (n), samen met zijn stad (één batch). De tweede kijkt opnieuw wat er nog vrij is.
+  let pid = 0;
+  for (let i = 0; i < 6 && !pid; i++) {
+    const cur = await db.prepare('SELECT (SELECT COUNT(*) FROM players) AS n, (SELECT id FROM players WHERE name = ?) AS dup').bind(name).first();
+    if (cur.dup) throw new GameError('Die naam is al bezet.');
+    terrain ??= generateTerrain(world.seed, world.size);
+    const at = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain) : await autoClanSpot(db, world, terrain);
+    hash ??= await hashPassword(pw, salt);
+    // het gelote volk, anders het gekozen volk (of een willekeurig als er niets gekozen is)
+    const civ = at.civ || (CIV_IDS.includes(body.civ) ? body.civ : CIV_IDS[Math.floor(Math.random() * CIV_IDS.length)]);
+    const state = newTownState(Math.max(now, world.start_at), civ);
+    await db.batch([
+      db.prepare('INSERT INTO players (name, pass_hash, salt, team_id, created_at, last_seen) SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM players) = ?')
+        .bind(name, hash, salt, at.team.id, now, now, cur.n),
+      db.prepare('INSERT INTO towns (player_id, name, x, y, state) SELECT id, ?, ?, ?, ? FROM players WHERE name = ? AND salt = ?')
+        .bind(townName, at.spot.x, at.spot.y, JSON.stringify(state), name, salt),
+    ]);
+    const made = await db.prepare('SELECT id FROM players WHERE name = ? AND salt = ?').bind(name, salt).first();
+    if (made) pid = made.id;
+  }
+  if (!pid) throw new GameError('Er schrijven net veel spelers tegelijk in. Probeer het nog eens.', 503);
   // met Turnstile moet ook een nieuwe sessie eerst de menscontrole doen (een script dat aanmeldt, raakt zo niet binnen)
   const sess = await createSession(db, pid, now, turnstileSite(env) ? 0 : now);
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie(sess.token, request) });

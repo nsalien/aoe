@@ -1046,6 +1046,7 @@ export const HILL = {
 // v >= 4 (elke wereld die na 22/12/2026 gemaakt wordt): relikwiepunten (HILL.season4). Daarnaast een keuze in het beheer:
 //   clans   2 = twee vaste clans die tegenover elkaar op een cirkel liggen (elk een helft van de kaart, clanSeats in worldgen.js):
 //           wie inschrijft, komt willekeurig in de kleinste clan; niemand wisselt van clan of valt een clanlid aan. 0 = zoals vroeger.
+//           Het volk wordt dan geloot (drawCiv): elke speler krijgt er een dat nog niemand heeft (8 spelers = 8 volkeren).
 // (Tot 22/12/2026 kon het beheer ook de wachttorens uitzetten: opts.towers. Dat was een misverstand: wachttorens doen altijd mee.)
 export const SEASON_V = 4;
 export function seasonRules(w) {
@@ -1064,6 +1065,7 @@ export function seasonRules(w) {
     civLook: v >= 3, // eigen uitzicht per volk (seizoen 3)
     relicScoreMs: v >= 4 ? HILL.season4.relicScoreMs : 0, // zo lang onafgebroken bij een clan = een vast punt (0 = oude regels)
     clans: Number(o.clans) === 2 ? 2 : 0, // vaste clans (0 = clans naar keuze)
+    drawCiv: Number(o.clans) === 2, // het volk wordt geloot bij het inschrijven, elk volk één keer (anders kiest de speler zelf)
   };
 }
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af
