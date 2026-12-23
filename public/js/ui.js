@@ -1720,7 +1720,7 @@ function marketHtml(app, live) {
       ${RES.map((g) => `<tr><td>100 ${resImg(g)}</td>${RES.map((r) => `<td>${g === r ? '<span class="muted">·</span>' : Math.floor(tradeRate(live, g, r) * 100 + 1e-6)}</td>`).join('')}</tr>`).join('')}</table>
     <div class="trainrow"><select class="field" id="tr-give" style="width:auto">${opts('food')}</select> →
       <select class="field" id="tr-get" style="width:auto">${opts('gold')}</select></div>
-    <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="100">
+    <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="1000">
       <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div></div>
     <div class="card"><h3>${icon('cart')} Karavaan naar bondgenoot</h3>
     <p class="small muted" style="margin:0 0 6px">Max. ${fmt(shipMax(L, live.tech))} grondstoffen per karavaan${shipNote(live)}, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
