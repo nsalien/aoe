@@ -6,6 +6,7 @@
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
 import { UNITS, FRIENDLY } from '../shared/rules.js';
 import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
+import { healedText } from '../shared/battle.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
 import { setHTML } from './dom.js';
@@ -15,6 +16,8 @@ import * as FX from './fx.js';
 const PREP_KINDS = ['practice', 'raid', 'friendly'];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// gewonden die jouw priesters (kant side) na de slag verzorgden: een rij in de uitslag
+const healedRow = (r, side, list) => (r.healed && r.healed.side === side ? `<dt>Verzorgd</dt><dd>${list(r.healed.units)} <span class="muted">door ${r.healed.priests} priester${r.healed.priests === 1 ? '' : 's'}, niet meer bij je verliezen</span></dd>` : '');
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 const FORM_ICON = { line: 'fline', block: 'fblock', wedge: 'fwedge', loose: 'floose', ring: 'fring', roof: 'froof' };
@@ -859,7 +862,7 @@ export class BattleView {
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
       ${practice ? '<p class="small muted" style="margin:0">Oefenslag: je stad en je leger blijven zoals ze waren.</p>' : ''}
       <p>${text}</p>
-      <dl class="kv"><dt>Jouw verliezen</dt><dd>${list(lost)}</dd><dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
+      <dl class="kv"><dt>Jouw verliezen</dt><dd>${list(lost)}</dd>${healedRow(r, att ? 0 : 1, list)}<dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${this.b.role === 'att' ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
       <div class="bt-ask-btns">${r.replay ? `<button class="btn primary" data-bact="replay" data-id="${r.replay}">${icon('play')} Bekijk de replay</button>` : ''}${practice ? `<button class="btn primary" data-bact="again">${icon('swords')} Nog eens</button>` : raid ? '' : `<button class="btn${r.replay ? '' : ' primary'}" data-bact="reports">${icon('scroll')} Rapport</button>`}<button class="btn${raid ? ' primary' : ''}" data-bact="close">Sluiten</button></div></div>`;
@@ -889,6 +892,7 @@ export class BattleView {
       <p class="small muted" style="margin:0">Vriendschappelijke slag tegen ${other}: niemand verliest echt troepen of grondstoffen.${r.auto ? ' Niemand keek nog mee: de rest van de slag werd automatisch uitgerekend.' : ''}</p>
       <p>${text}</p>
       ${lost(r.att, 'aanvaller', r.attLost, r.attN)}${lost(r.def, 'verdediger', r.defLost, r.defN)}
+      ${r.healed ? `<p class="small" style="margin:0">${icon('star')} ${healedText(r.healed, esc(r.healed.side ? r.def : r.att))}</p>` : ''}
       ${pred}
       <div class="bt-ask-btns">${again}<button class="btn" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
@@ -931,7 +935,7 @@ export class BattleView {
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
       <p class="small muted" style="margin:0">${by ? `Replay uit het rapport van ${by} (gedeeld in de clanchat)` : 'Replay van een automatisch verlopen slag'}${hours ? ` · nog ${hours} u te bekijken` : ''}</p>
       <p>${text}</p>
-      <dl class="kv"><dt>${by ? `Verliezen van ${by}` : 'Jouw verliezen'}</dt><dd>${list(lost)}</dd><dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
+      <dl class="kv"><dt>${by ? `Verliezen van ${by}` : 'Jouw verliezen'}</dt><dd>${list(lost)}</dd>${healedRow(r, att ? 0 : 1, list)}<dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${att ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
       <p class="small muted" style="margin:0">${wounds}De aantallen zijn die van het rapport.</p>

@@ -21,9 +21,9 @@ import { GameError } from './http.js';
 import { loadBattle, saveBattle, publicBattle, sides, townView, restCtx } from './game.js';
 import { vapidKeys, notifyPlayer } from './push.js';
 import { ensureTerritory, advance, bLevel, effectiveWall, towerDefense, townBaseDef } from '../../public/shared/sim.js';
-import { resolveBattle, countUnits, subtractUnits } from '../../public/shared/battle.js';
+import { resolveBattle, countUnits, subtractUnits, tendWounded } from '../../public/shared/battle.js';
 import { createBattle, battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
-import { FRIENDLY, UNITS, noblesAfter, rivalEdge } from '../../public/shared/rules.js';
+import { FRIENDLY, UNITS, noblesAfter, rivalEdge, healPer } from '../../public/shared/rules.js';
 
 const roleOf = (b, pid) => (b.att_player === pid ? 'att' : b.def_player === pid ? 'def' : null);
 // wie daagde uit? (die kant heeft al een modus; het uitgedaagde clanlid kiest bij het aanvaarden)
@@ -174,7 +174,8 @@ export async function buildFriendly(db, world, b, now) {
     attTech: A.s.tech || null, defTech: D.s.tech || null, edge: rivalEdge(A.s.civ, D.s.civ),
   };
   // wat de automatische slag gezegd had (zoals een echte aanval die niemand zelf bestuurt)
-  const auto = resolveBattle({ ...ctx, attUnits: att, groups: defGroups });
+  const heal = [healPer(bLevel(A.s, 'cathedral'), A.s.tech), healPer(bLevel(D.s, 'cathedral'), D.s.tech)]; // priesters verzorgen gewonden (tendWounded)
+  const auto = tendWounded(resolveBattle({ ...ctx, attUnits: att, groups: defGroups }), heal);
   const state = createBattle({
     kind: 'town', att, defGroups, town: D.s, townId: D.id, dir: { x: A.x - D.x, y: A.y - D.y },
     smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, edge: ctx.edge, civA: A.s.civ || null,
@@ -185,7 +186,7 @@ export async function buildFriendly(db, world, b, now) {
   state.meta = {
     friendly: true, attInit: att, defInit: Object.fromEntries(defGroups.map((g) => [g.key, g.units])),
     style: { civ: D.s.civ, age: bLevel(D.s, 'tc') }, level: 0, view: townView(D.s, D.id), att: sd.att, def: sd.def,
-    ctx, players: { att: A.pid, def: D.pid },
+    ctx, heal, players: { att: A.pid, def: D.pid },
     auto: { attWins: !!auto.attWins, attLost: auto.attLost, defLost: sumGroups(auto.groupsLost.map((g) => g.units)) },
   };
   b.status = 'live';
@@ -270,10 +271,15 @@ export async function finishFriendly(db, world, b, state, now, abandoned) {
   attLeft = noblesAfter(attLeft, meta.attInit, attWins); // edelmannen stonden achter de linies
   const defInit = sumGroups(Object.values(meta.defInit || {}));
   const defLeft = sumGroups(defLeftG.map((g) => g.units));
-  const attLost = subtractUnits(meta.attInit || {}, attLeft); const defLost = subtractUnits(defInit, defLeft);
+  // de priesters van de winnaar verzorgen een deel van zijn gewonden, zoals in een echte slag
+  const end = tendWounded({
+    attWins, attLeft, attLost: subtractUnits(meta.attInit || {}, attLeft),
+    groupsLeft: [{ key: 'all', units: defLeft }], groupsLost: [{ key: 'all', units: subtractUnits(defInit, defLeft) }],
+  }, meta.heal || [0, 0]);
+  const attLost = end.attLost; const defLost = end.groupsLost[0].units;
   b.status = 'done';
   b.result = {
-    friendly: true, auto: abandoned, attWins: !!attWins, attLost, defLost, loot: {}, retreat: o.retreat,
+    friendly: true, auto: abandoned, attWins: !!attWins, attLost, defLost, healed: end.healed || null, loot: {}, retreat: o.retreat,
     att: meta.att ? meta.att.name : '?', def: meta.def ? meta.def.name : '?', attN: troops(meta.attInit), defN: troops(defInit),
     pred: meta.auto || null, players: meta.players || null,
   };

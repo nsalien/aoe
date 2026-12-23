@@ -75,7 +75,16 @@ Daarom:
   × (1 + `auto` × faith) en de angst voor olifanten × (1 − faith van de verdediger). Live slag (`fieldbattle.js`): `blessTick` zet
   elke tik `r.bl` (regiment binnen `aura` van een levende priester van zijn kant); `moLoss` × `PRIEST.moLoss`, vluchten onder
   `PRIEST.rout` i.p.v. `FB.rout`, moed `regen`× sneller terug. `isSup(k)`: priesters staan in `groupPlan` achter de schutters
-  en worden door de AI niet in de aanval gestuurd maar volgen het grootste eigen regiment (`aiFollow`). Vaandel: zon-teken
+  en worden door de AI niet in de aanval gestuurd. **Elke priester loopt apart** (sinds 23/12): een eigen figuur en regiment, tot
+  `FB.priestSolo` (8) per kant (meer = een figuur voor meerdere); de AI geeft elk zijn regiment (`r.fo`, `aiFollow`: voetvolk, schutters,
+  ruiters, `FOLLOW` tegels weg van de vijand). Wie zelf kiest, mikt eerst op soldaten (`pickEnemy`, `nearestFoeReg`), en een figuur voor n
+  soldaten slaat er met hooguit zoveel man als er priesters staan (`damage`); anders sneuvelen losse priesters meteen.
+  **Gewonden verzorgen** (`tendWounded` in `battle.js`, `healPer(kathedraal, tech)` in `rules.js`): wie wint (beide kanten, live en
+  automatisch) krijgt per overlevende priester `PRIEST.heal` (2,5/3/4% volgens de kathedraal) + 1% (onderzoek `healing`, soort `faith`) van zijn
+  gesneuvelden terug, hooguit `PRIEST.healMax` (4) priesters; niet voor belegeringstuig en edelmannen. Roep het op **na** `resolveBattle` of
+  `fieldResult` en vóór `fateOf`, rapport en punten: `attLeft`/`attLost` zijn daarna al de definitieve cijfers, `b.healed` = wat er terugkwam
+  (rapport `data.healed`, `battles.result.healed`, replay `res.healed`; `healedText`). Stad = kathedraal en onderzoek van de gastheer, heuvelstad =
+  alles maximaal (de Wachters niets), ook bij een overval (`raidAuto`, `finishRaid`) en in je eigen gebied (`finishFight`). Tests: `tests/priests.test.js`. Vaandel: zon-teken
   (`glyph` 'sup') en een gouden puntje bij `r.bl` (`siegeview.js`). Uitzicht: `look: 'priest'`, `weapon: 'staff'` (`troops.js`,
   `figmodels.js`, `figures.js`). De oefenslag (`PRACTICE`) heeft 2 priesters per kant.
   **Katapult** (`UNITS.catapult`, belegwerkplaats, `tech: 'catapult'` = vraagt dat onderzoek, `checkTrain`; `artillery: true` zoals
@@ -126,7 +135,7 @@ Daarom:
   aanvaller vanaf `FB.fieldGap`), in de browser als 'kamp' zonder tenten (`view: { camp, field }`). Browser: legers aantikken op
   de wereldkaart (`pick` → `{ kind: 'march' }`, `marchPanelHtml`), knop Tegemoet gaan (`canIntercept`, venster `sendHtml` met
   `kind: 'intercept'` en ontmoetingstijd in `sendSummaryHtml`), Terugkeren in `marchItem`; een aanval in een open slag staat
-  op de kaart stil op het slagveld (`marchPos`). **Onderzoek**: `TECHS` (4 soorten × 3 rijen, `techAt`, `techTier`), in de stad `s.tech` en
+  op de kaart stil op het slagveld (`marchPos`). **Onderzoek**: `TECHS` (4 soorten × 3 rijen, plus Belegering, Geloof (enkel rij 2) en Handel, `techAt`, `techTier`), in de stad `s.tech` en
   `s.research` (`doResearch`/`checkResearch`, klaar in `advance()`); in de automatische slag via `auto` → `techMods` (`battle.js`:
   `attTech`/`defTech`), in de live slag via `st.tk` en `TK()` (`fieldbattle.js`; schildmuur, vuurpijlen, taxusboog, pijlenregen,
   hoefijzers `reg.sp`, lansen, flankrit, krijgsdrill `moLoss`, strijdkreet, kokende pek `pourPitch` → `g.pt`, torenkruisbogen,

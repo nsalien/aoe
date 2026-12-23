@@ -130,7 +130,7 @@ export const BUILDINGS = {
   cathedral: {
     name: 'Kathedraal', size: 3, max: 1, maxLevel: 3, age: 4, cost: { food: 4000, wood: 6000, stone: 15000, gold: 12000 },
     time: 12 * 3600, growth: 1.5, score: 600, loyalty: 1, trains: true,
-    desc: 'Leidt priesters op die je leger moed geven. Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
+    desc: 'Leidt priesters op die je leger moed geven en na een gewonnen slag gewonden verzorgen (hoe hoger het niveau, hoe meer). Je volk blijft je trouw: de trouw herstelt per niveau 1 per uur sneller. Elk niveau levert 600 extra punten op.',
   },
 };
 
@@ -205,7 +205,7 @@ export const UNITS = {
   priest: {
     name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 4, cost: { food: 100, gold: 180 }, time: 600,
     atk: 2, def: { inf: 8, cav: 8, rng: 10 }, speed: 8, carry: 0, pop: 1, support: true,
-    desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, verliest minder moed en slaat pas veel later op de vlucht.',
+    desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, slaat pas veel later op de vlucht. Win je de slag en leeft hij nog, dan verzorgt hij een deel van je gewonden.',
   },
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 4000, wood: 3000, stone: 2000, gold: 5000 },
@@ -463,7 +463,11 @@ export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight
 // en krijgen hun moed sneller terug (`regen`). In een automatisch uitgerekende slag: `faith` = priesters × `per` / soldaten
 // (hooguit 1) geeft tot `auto` extra aanval of verdediging en neemt evenveel van de angst (olifanten) weg.
 // Sinds 17/12 per 30 soldaten en tot +15% (was 15 en +10%: spelers namen 1-5 priesters mee, ±+1,6% in de praktijk).
-export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 30, auto: 0.15 };
+// Gewonden verzorgen (gevraagd 23/12): wie een slag wint, als aanvaller of als verdediger, krijgt per priester die de slag
+// overleeft een deel van zijn gesneuvelden terug; hooguit healMax priesters tellen. heal = dat deel volgens het niveau van
+// de kathedraal (1, 2, 3); het onderzoek Geneeskunde (TECHS.healing) doet er 1% bij, dus samen hooguit 4 x 5% = 20%.
+// Live en automatisch gelijk (healPer hieronder, tendWounded in battle.js).
+export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 30, auto: 0.15, heal: [0.025, 0.03, 0.04], healMax: 4 };
 
 // Troepen onderweg terugroepen (turnBack in game.js): deze soorten legers kunnen omkeren zolang ze niet aankwamen of vechten.
 export const RECALL_KINDS = ['attack', 'scout', 'support', 'intercept'];
@@ -697,12 +701,13 @@ export const MARKET = { rate: 0.6, ratePerLevel: 0.07, shipPerLevel: 1000, merch
 //   troepen (rng = schutters, art = geschut); towers/wall/rams = torens, muur en poorten van de verdediger; siegeWalls = geschut
 //   breekt muren sneller af. Pas je een getal aan, pas dan ook autoTxt aan (een test controleert de percentages).
 // Belegering heeft 2 rijen: de katapult (belegwerkplaats) en daarna brandende projectielen.
+// Geloof heeft enkel rij 2 (Academie niveau 2 = Gildentijd, zoals de kathedraal): Geneeskunde voor de priesters (heal, zie healPer).
 // Handel heeft 2 rijen: grotere karavanen (ship = extra deel bovenop MARKET.shipPerLevel, zie shipMax); desc = wat het doet.
 export const TECH_LINES = {
   inf: { name: 'Voetvolk' }, rng: { name: 'Schutters' }, cav: { name: 'Ruiterij' }, town: { name: 'Stad' }, siege: { name: 'Belegering' },
-  trade: { name: 'Handel' },
+  faith: { name: 'Geloof' }, trade: { name: 'Handel' },
 };
-export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town', 'siege', 'trade'];
+export const TECH_LINE_IDS = ['inf', 'rng', 'cav', 'town', 'siege', 'faith', 'trade'];
 const T1 = { food: 800, wood: 600, gold: 900 };
 const T2 = { food: 2400, wood: 2000, gold: 3200 };
 const T3 = { food: 6000, wood: 5000, stone: 2000, gold: 8000 };
@@ -751,6 +756,9 @@ export const TECHS = {
   ironbound: { line: 'town', row: 3, name: 'IJzerbeslag', cost: { food: 3000, wood: 5000, stone: 8000, gold: 6000 }, time: 10 * 3600, auto: { rams: 0.67 },
     live: 'Poorten hebben 50% meer levens: ze houden langer stand tegen rammen en soldaten.',
     autoTxt: 'Als verdediger: je muur houdt 50% langer stand tegen rammen, geschut en voetvolk.' },
+  healing: { line: 'faith', row: 2, name: 'Geneeskunde', cost: { food: 3000, wood: 1500, gold: 3500 }, time: 5 * 3600, auto: { heal: 0.01 },
+    live: 'Win je, dan verzorgt elke priester die overleeft nog eens 1% van je gesneuvelden extra (hooguit 4 priesters tellen).',
+    autoTxt: 'Precies hetzelfde: 1% extra per priester. Met een kathedraal op niveau 3 geven 4 priesters zo 20% van je gesneuvelden terug.' },
   carts: { line: 'trade', row: 1, name: 'Grote karren', cost: { food: 600, wood: 1200, gold: 600 }, time: 2 * 3600, auto: {}, ship: 0.5,
     desc: 'Je karavanen rijden met grotere karren: 50% meer grondstoffen per karavaan.' },
   oxwagons: { line: 'trade', row: 2, name: 'Ossenwagens', cost: { food: 1800, wood: 3000, stone: 600, gold: 2000 }, time: 5 * 3600, auto: {}, ship: 0.5,
@@ -761,6 +769,11 @@ export const techAt = (line, row) => TECH_IDS.find((id) => TECHS[id].line === li
 // hoeveel onderzoeken van een soort klaar zijn (0-3): bepaalt ook hoe de troepen eruitzien
 export const techTier = (tech, line) => { let n = 0; for (let r = 1; r <= 3; r++) if (tech && tech[techAt(line, r)]) n = r; else break; return n; };
 export const hasTech = (tech, id) => !!(tech && tech[id]);
+// Welk deel van de gesneuvelden één priester na een gewonnen slag verzorgt: volgens de kathedraal en het onderzoek
+// Geneeskunde van wie de slag voert. Staat er (nog of weer) geen kathedraal, dan zoals op niveau 1. In een stad geldt de
+// kathedraal van de gastheer ook voor de versterking (zoals zijn smidse en onderzoek).
+export const healPer = (cathedral, tech) => PRIEST.heal[Math.max(1, Math.min(PRIEST.heal.length, cathedral || 1)) - 1]
+  + (hasTech(tech, 'healing') ? TECHS.healing.auto.heal : 0);
 // hoeveel grondstoffen één karavaan meekan: per marktniveau, meer met het onderzoek Handel (Grote karren, Ossenwagens)
 export const shipMult = (tech) => 1 + TECH_IDS.reduce((a, id) => a + ((tech && tech[id] && TECHS[id].ship) || 0), 0);
 export const shipMax = (level, tech) => Math.round(MARKET.shipPerLevel * (level || 0) * shipMult(tech));
