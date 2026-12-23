@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { shares, tally, parseStats, PLAY_GAP } from '../functions/lib/stats.js';
+import { realNow } from './clock.js';
 
 const dir = new URL('../migrations/', import.meta.url);
 const migrations = () => readdirSync(dir).filter((n) => n.endsWith('.sql')).sort();
@@ -220,7 +221,7 @@ test('statistieken: /leaderboard toont ze pas als het spel gedaan is, met vanaf 
 test('statistieken: migratie 0023 vult het lopende seizoen aan uit de rapporten van de laatste 14 dagen', async () => {
   const raw = await rawDb();
   for (const f of migrations().filter((f) => f < '0023')) raw.exec(readFileSync(new URL(f, dir), 'utf8'));
-  const now = Date.now();
+  const now = realNow(); // de migratie rekent met de klok van SQLite
   raw.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, created_at) VALUES (1, 1, 56, ?, 0, 0, ?)').run(now - 30 * 86400000, now);
   for (const [id, n] of [[1, 'Anna'], [2, 'Bert'], [3, 'Cas']]) {
     raw.prepare("INSERT INTO players (id, name, pass_hash, salt, team_id, created_at) VALUES (?, ?, '-', '-', 1, 0)").run(id, n);
@@ -304,10 +305,10 @@ test('seizoen afsluiten zonder winnaar: migratie 0031 sluit de lopende wereld af
     raw.exec(readFileSync(new URL('0031_season_end.sql', dir), 'utf8'));
     return raw;
   };
-  const before = Date.now() - 1000;
+  const before = realNow() - 1000; // de migratie rekent met de klok van SQLite
   let raw = await run((d) => d.prepare('INSERT INTO world (id, seed, size, start_at, prep_ms, war_ms, created_at) VALUES (1, 1, 56, 0, 0, 0, 0)').run());
   const wr = raw.prepare('SELECT ended_at, winner_team, winner_name FROM world').get();
-  assert.ok(wr.ended_at >= before && wr.ended_at <= Date.now() + 1000, 'nu, in ms');
+  assert.ok(wr.ended_at >= before && wr.ended_at <= realNow() + 1000, 'nu, in ms');
   assert.equal(wr.winner_name, null);
   assert.equal(raw.prepare("SELECT COUNT(*) AS c FROM messages WHERE name = 'Heraut'").get().c, 1);
   assert.equal(raw.prepare("SELECT COUNT(*) AS c FROM hill_log WHERE kind = 'end'").get().c, 1);
