@@ -4,7 +4,6 @@
 // Niveaus: 1 zandkleurige leem, klein; 2 groter, licht pleister op een stenen voet; 3 wit met een blauwe tegelband en
 // een iwan; 4 een aanbouw rechts of vooraan en vaandels; 5 turkooise koepels met goud, lantaarns.
 import { K, M, plant, pane, stepCrenels, lamassu } from './civkit.js';
-import { camel as figCamel } from './figmodels.js';
 
 const C = { turq: '#1f9a9a', dome: '#2aa3a3', blue: '#2a64a8', niche: '#1f3550', base: '#c4ad86', white: '#f4efe4', pot: '#b0643a', wood: '#6b4523' };
 const WALL = [null, '#d4bb8a', '#e2cfa6', '#ece1c7', '#f0e8d5', '#f5f0e5'];
@@ -870,7 +869,7 @@ function guild(s, st, L) {
   if (L >= 2) { K.crate(s, -0.85, 0.55, 0.06); bale(-0.68, 0.24, '#c0392b'); K.fig(s, 0.0, 0.42, { body: '#2e6a6a', hat: '#efe6d2', carry: 'gold' }); }
   if (L >= 3) { K.cart(s, 0.3, 0.84, 'crates'); }
   // het tapijtengilde: rekken met tapijten, en vanaf 3 grote tapijten aan de gevel, een weefgetouw en een karavaan
-  rack(s, 0.72, 0.2, 0.42, 0.42, 0, '+x'); if (L >= 2) rack(s, 0.6, 0.52, 0.34, 0.38, 1, '+x'); if (L >= 3) { for (const [a, i] of [[X0 + 0.24, 2], [X1 - 0.24, 3]]) hung(s, '+y', Y1 + 0.012, a, 0.22, 0.3, H - 0.12, i); hung(s, '+x', X1, -0.55, 0.26, 0.28, H - 0.14, 0); figCamel(K.figXf(s, -0.3, 0.62), { team: C.turq, noRider: true }, 'idle', 0); }
+  rack(s, 0.72, 0.2, 0.42, 0.42, 0, '+x'); if (L >= 2) rack(s, 0.6, 0.52, 0.34, 0.38, 1, '+x'); if (L >= 3) { for (const [a, i] of [[X0 + 0.24, 2], [X1 - 0.24, 3]]) hung(s, '+y', Y1 + 0.012, a, 0.22, 0.3, H - 0.12, i); hung(s, '+x', X1, -0.55, 0.26, 0.28, H - 0.14, 0); K.camel(K.figXf(s, -0.3, 0.62), { team: C.turq, noRider: true }, 'idle', 0); }
   let flag = K.flagPole(s, X0 + 0.08, Y0 + 0.08, z, 0.4);
   if (L >= 4) { // pakhuis met een tongewelf rechts
     const wx0 = 0.46; const wx1 = 0.92; const wy0 = -0.92; const wy1 = -0.3; const wc = (wx0 + wx1) / 2; const r = (wx1 - wx0) / 2;

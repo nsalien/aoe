@@ -733,8 +733,7 @@ function mill(s, st, L) {
   s.cyl(qx, qy, 0.08, 0.12, 0.19, K.mat.stone('#a39a89'));
   if (L >= 5) s.cyl(qx, qy, 0.083, 0.17, 0.19, K.mat.gold());
   s.cyl(qx, qy, 0.014, 0.19, 0.34, wd);
-  s.hcyl('x', qy, 0.3, 0.012, qx - 0.02, qx + 0.24, wd);
-  K.horse(K.figXf(s, qx + 0.24, qy - 0.02, 0.7), { horse: '#8a8178', noRider: true }, 'walk', 2);
+  K.donkey(s, qx, qy, 0.3, qx + 0.24, qy - 0.02, 0.7);
   K.sacks(s, 0.32, -0.3); jar(s, -0.06, 0.08);
   const A = {};
   if (L >= 3) {

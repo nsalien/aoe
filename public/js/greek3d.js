@@ -680,13 +680,13 @@ function harbor(s, st, L, variant = 0) {
 // een stenen rosmolen (twee molenstenen als een zandloper, rondgedraaid met een trekboom) naast een maalhuis.
 // 1 met de hand gedraaid naast een leemhuisje; 2 gewit maalhuis en een ezel aan de boom; 3 gehouwen steen, een
 // broodoven en voorraadkruiken; 4 een graanschuur rechts en een vaandel; 5 een torentje, goud en lantaarns.
-function quern(s, x, y, L) {
+function quern(s, x, y, L, bar = true) { // bar = de stok waarmee je hem met de hand draait
   const m = K.mat.stone(L >= 3 ? '#cfc7b6' : '#a89f8e');
   s.cyl(x, y, 0.17, 0, 0.03, K.mat.stone('#bdb5a4'));
   s.cyl(x, y, 0.065, 0.03, 0.08, m);
   s.frustum(x, y, 0.075, 0.04, 0.08, 0.15, m);
   s.frustum(x, y, 0.04, 0.075, 0.15, 0.22, m);
-  s.box(x - 0.2, y - 0.012, 0.14, x + 0.2, y + 0.012, 0.165, K.mat.wood('#5a3a1e'));
+  if (bar) s.box(x - 0.2, y - 0.012, 0.14, x + 0.2, y + 0.012, 0.165, K.mat.wood('#5a3a1e'));
   if (L >= 5) s.cyl(x, y, 0.078, 0.2, 0.215, K.mat.gold());
 }
 function mill(s, st, L) {
@@ -698,17 +698,17 @@ function mill(s, st, L) {
   door(s, 'y', y1, -0.26, 0.01, 0.12, 0.22, '#5a3a1e');
   win(s, 'y', y1, (x1 - 0.1), h * 0.5); win(s, '-y', y0, -0.2, h * 0.5); win(s, '-x', x0, (y0 + y1) / 2, h * 0.5); win(s, 'x', x1, (y0 + y1) / 2, h * 0.5);
   const qx = 0.2; const qy = 0.24;
-  quern(s, qx, qy, L);
-  if (L >= 2) K.horse(K.figXf(s, qx + 0.17, qy + 0.1), { horse: '#8a8078', noRider: true }, 'walk', 2);
+  quern(s, qx, qy, L, L < 2);
+  if (L >= 2) K.donkey(s, qx, qy, 0.27, qx + 0.17, qy + 0.1, 0.66);
   else K.fig(s, qx - 0.2, qy + 0.06, { body: '#8a6a3a', hat: '#d8c39a' }, 'work', 1);
   K.sacks(s, -0.3, 0.2);
   amph(s, -0.42, 0.42); amph(s, -0.32, 0.44, 0.85);
   const A = {};
   if (L >= 3) { // broodoven en voorraadkruiken
-    s.cyl(-0.08, 0.36, 0.09, 0, 0.05, K.mat.stone('#bdb5a4'));
-    s.ell(-0.08, 0.36, 0.05, 0.085, 0.085, 0.09, K.mat.plaster('#e6d8bc', 0, 0.15), 0.05);
-    s.box(-0.1, 0.43, 0.05, -0.06, 0.448, 0.1, K.mat.plain('#2a1d12'));
-    A.smoke = [-0.08, 0.36, 0.15];
+    s.cyl(-0.17, 0.35, 0.09, 0, 0.05, K.mat.stone('#bdb5a4'));
+    s.ell(-0.17, 0.35, 0.05, 0.085, 0.085, 0.09, K.mat.plaster('#e6d8bc', 0, 0.15), 0.05);
+    s.box(-0.19, 0.43, 0.05, -0.15, 0.448, 0.1, K.mat.plain('#2a1d12'));
+    A.smoke = [-0.17, 0.35, 0.15];
     K.hoist(s, x1 - 0.04, y1, h + 0.06, 'sack', 1);
   }
   if (L >= 4) { // graanschuur rechts

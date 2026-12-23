@@ -2177,6 +2177,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Wereldkaart: lijnen 's nachts over legers (twee gaten in één `evenodd`-knip heffen elkaar op: `apart`) en over stadsmuren, legers over de daken (`shownPart`), 2D-kar, getekende
       bamboe/palm/acacia (te zien zolang de 3D-bomen nog laden, de eerste keer ±30 s).
     - Niet veranderd: spelregels, reistijden, het slagveld zelf (raster) en `VERSION` (enkel nieuwe sleutels). Nieuwsartikel nr. 81, tests in `tests/battlegfx.test.js`.
+165. **De mensen en dieren naast de gebouwen bewegen** (gevraagd 23/12, met twee schermafbeeldingen: "Sommige gebouwen hebben mannetjes naast het gebouw. Laat deze
+    animeren om het wat levendiger te laten lijken. Bv. boogschutters die aan het oefenen zijn, paarden die rondjes lopen, mensen die praten"). Ze zaten als stilstaand beeld
+    in de 3D-tekening van het gebouw; nu geeft `build()` hun plaats apart door (`scene.actors`), maakt de werker per figuur een draaiboek (`yardlife.js`) en tekent het
+    spel ze levend (`yard.js`), met wat ervoor staat (omheining, zuilen, dak) er netjes weer over, in alle vier de richtingen. Zie 'Leven op het erf' in CLAUDE.md. Nieuwe bewegingen: mens `talk`,
+    paard `graze`. Kathedraal en belegwerkplaats van volkeren zonder figuren kregen er ook (`GUESTS`). Eerste keer: ±800 extra kleine beelden op een gsm (±1850 op een pc)
+    met lage voorrang, daarna uit de cache. Overzicht bekijken: een losse pagina met `S3.get` + `drawYard` voor alle volkeren naast elkaar werkt vlot (geen stad nodig).
 
 ## 8. Bekende beperkingen en ideeën
 

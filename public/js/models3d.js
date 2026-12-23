@@ -4,7 +4,7 @@
 // (rook, vlag, gloed) die het spel gebruikt voor bewegende stukjes.
 import { Scene, rgb, rotateScene, mapSkin, mapClip } from './render3d.js';
 import { rockShape, plants } from './propmodels.js';
-import { person as figPerson, horse as figHorse, ram as figRam } from './figmodels.js';
+import { person as figPerson, horse as figHorse, ram as figRam, camel as figCamel, sheep as figSheep, at } from './figmodels.js';
 import { setKit, batter, dome } from './civkit.js';
 import { CIV_GATES } from './civwalls.js';
 import { CIV_FARMS } from './civfields.js';
@@ -2377,7 +2377,23 @@ function ground(s, x0, y0, x1, y1, c = '#c2a271') { s.box(x0, y0, 0, x1, y1, 0.0
 function paving(s, x0, y0, x1, y1, c = '#bdb4a2', z = 0.016) { s.box(x0, y0, 0, x1, y1, z, { k: 'stone', c: rgb(c), row: 0.07, bw: 0.1 }); }
 // een figuur op het erf (zelfde 3D-mensen als in het spel, iets groter zodat ze even groot lijken als de lopende figuren)
 const FK = 1.0;
-function fig(s, x, y, L, mode = 'idle', f = 0) { figPerson(figXf(s, x, y), curCiv && !L.civ ? { civ: curCiv, ...L } : L, mode, f); }
+// Mensen en dieren op een erf komen niet in het beeld van het gebouw: build() houdt bij wie waar staat (scene.actors) en het
+// spel tekent ze levend op die plaats (yardlife.js: wat ze doen; town.js drawYard). kk = soort zoals in figureScene.
+let actors = null;
+function live(kk, bake) {
+  return (s, L, mode = 'idle', f = 0) => {
+    if (!actors || L.still) { bake(s, L, mode, f); return; }
+    const o = s.pt([0, 0, 0]).slice(); const u = s.pt([1, 0, 0]); const v = s.pt([0, 0, 1]);
+    actors.push({ k: kk, x: o[0], y: o[1], z: o[2], s: v[2] - o[2], d: ((Math.round(Math.atan2(u[1] - o[1], u[0] - o[0]) / (Math.PI / 4)) % 8) + 8) % 8, L, m: mode, f });
+  };
+}
+// ezel (k = grootte) die op (x, y) aan een maalsteen in (qx, qy) trekt; h = hoogte van de trekboom. Die boom tekent het spel mee.
+function donkey(s, qx, qy, h, x, y, k = 0.66) {
+  liveHorse(figXf(s, x, y, k), { horse: '#5d564e', noRider: true }, 'walk', 2);
+  if (actors) actors[actors.length - 1].mill = s.pt([qx, qy, h]).slice(); else s.cap([qx, qy, h], [x, y, h * 0.8], 0.01, mat.wood('#6b4523'));
+}
+const livePerson = live('p', figPerson); const liveHorse = live('h', figHorse); const liveCamel = live('k', figCamel); const liveSheep = live('s', figSheep);
+function fig(s, x, y, L, mode = 'idle', f = 0) { livePerson(figXf(s, x, y), curCiv && !L.civ ? { civ: curCiv, ...L } : L, mode, f); }
 function trainingDummy(s, x, y) {
   s.cyl(x, y, 0.012, 0, 0.36, mat.wood('#6b4523'));
   s.ell(x, y, 0.3, 0.05, 0.05, 0.08, mat.hay());
@@ -2512,12 +2528,12 @@ function stableYard(s, st, L) {
   fenceLine(s, fx0, fy1, 0.92, fy1, 0.2); fenceLine(s, fx1, -0.9, fx1, fy1, 0.2); fenceLine(s, fx0, fy0, fx0, fy1, 0.2);
   const coats = ['#7b4f2c', '#3d3530', '#c9b48a', '#8a5a3a'];
   const horses = [[-0.35, 0.62, 'idle', 0], [0.35, 0.7, 'walk', 3], [0.55, -0.35, 'idle', 0], [-0.2, 0.42, 'walk', 6]].slice(0, Math.min(4, L));
-  horses.forEach(([x, y, m, f], i) => figHorse(figXf(s, x, y), { horse: coats[i % coats.length], noRider: true }, m, f));
+  horses.forEach(([x, y, m, f], i) => liveHorse(figXf(s, x, y), { horse: coats[i % coats.length], noRider: true }, m, f));
   trough(s, 0.7, 0.85, 'x', L >= 3);
   s.box(-0.85, 0.82, 0, -0.65, 0.92, 0.1, mat.hay()); s.box(-0.84, 0.83, 0.1, -0.68, 0.91, 0.17, mat.hay());
   if (L >= 2) s.box(0.78, -0.85, 0, 0.92, -0.65, 0.12, mat.hay());
   if (L >= 3) fig(s, 0.1, 0.9, { body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hoe' }, 'idle', 0);
-  if (L >= 5) figHorse(figXf(s, -0.05, 0.6), { horse: '#efe6d6', team: st.trim || '#7a2b2b', body: '#9aa1ab', helmet: '#c9ced6', armor: true, plate: true, weapon: 'lance', civ: curCiv || undefined }, 'idle', 0);
+  if (L >= 5) liveHorse(figXf(s, -0.05, 0.6), { horse: '#efe6d6', team: st.trim || '#7a2b2b', body: '#9aa1ab', helmet: '#c9ced6', armor: true, plate: true, weapon: 'lance', civ: curCiv || undefined }, 'idle', 0);
   yardBanners(s, st, L, [[0.95, -0.95, 'x'], [-0.95, 0.96, 'y']]);
   return {};
 }
@@ -2655,12 +2671,12 @@ function courtYard(s, st, L) {
   const guard = { body: trim2, weapon: 'spear', helmet: '#b8bec6', team: trim2 };
   fig(s, px0 + 0.06, 0.86, guard); fig(s, px1 - 0.06, 0.86, guard);
   if (L === 2) { // een edelman met zijn paard
-    figHorse(figXf(s, 0.15, 0.72), { horse: '#efe6d6', noRider: true }, 'idle', 0);
+    liveHorse(figXf(s, 0.15, 0.72), { horse: '#efe6d6', noRider: true }, 'idle', 0);
     fig(s, -0.04, 0.6, { body: '#5b2a7a', look: 'noble' });
   }
   if (L >= 3) { // de koets van de edelman, gouden beelden en lantaarns langs het pad
     coach(s, 0.03, 0.7, trim2);
-    figHorse(figXf(s, 0.36, 0.7), { horse: '#efe6d6', noRider: true }, 'idle', 0);
+    liveHorse(figXf(s, 0.36, 0.7), { horse: '#efe6d6', noRider: true }, 'idle', 0);
     fig(s, -0.39, 0.56, { body: '#5b2a7a', look: 'noble' }, 'walk', 2);
     for (const y of [0.52, 0.86]) { lampPost(s, px0 - 0.035, y, 0.3); lampPost(s, px1 + 0.035, y, 0.3); }
     statue(s, 0.7, 0.18, true, 0.3); statue(s, 0.7, -0.78, true, 0.3);
@@ -3397,9 +3413,14 @@ const FIT = { monument: 0.75, cathedral: 1.5 };
 // (het monument zonder volk is een hoge obelisk: die hoeft minder)
 const TALL = { cathedral: 1.4, monument: 1.75, monumentNone: 1.3, court: 1.2, tc: 1.15 };
 
+// wie er op het erf rondloopt als het ontwerp van het volk zelf niemand zet (yardlife.js zoekt er een vrije plek voor)
+const GUESTS = {
+  cathedral: [[0.15, 1.25, { body: '#ece4d0', look: 'priest', weapon: 'staff' }, 'idle'], [0.45, 1.25, { body: '#4a5a7a', skin: 1 }, 'walk']],
+  workshop: [[-0.2, 0.5, { body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer' }, 'work']],
+};
 // stijl + kleine variatie per huis (muur- en dakkleur), zodat een straat niet eentonig is
 // own = het eigen ontwerp van het volk gebruiken (civkit.js, yamato3d.js, ...); enkel in een seizoen met civLook (sprite3d.js)
-export function build(type, level, civ = null, variant = 0, rot = 0, own0 = false) {
+export function build(type, level, civ = null, variant = 0, rot = 0, own0 = false, baked = false) {
   const base = STYLES[civ] || STYLES.none;
   const L0 = Math.max(1, level);
   const st = { ...base, civ: STYLES[civ] ? civ : 'none', L: L0, type }; // L: muren en daken kiezen er materiaal en versiering mee
@@ -3412,6 +3433,7 @@ export function build(type, level, civ = null, variant = 0, rot = 0, own0 = fals
   const kz = fit * ((type === 'monument' && !WONDER[st.civ] ? TALL.monumentNone : TALL[type]) || 1);
   const s = fit === 1 && kz === 1 ? s0 : xf(s0, fit, 0, 0, kz);
   let anchors;
+  actors = baked ? null : [];
   const own = own0 && ((CIV_BUILD[st.civ] && CIV_BUILD[st.civ][type]) || (type === 'farm' && CIV_FARMS[st.civ]));
   if (own) {
     anchors = own(s, st, L, variant) || {}; // eigen ontwerp van het volk (yamato3d.js, ...), op het hele grondvlak
@@ -3432,7 +3454,9 @@ export function build(type, level, civ = null, variant = 0, rot = 0, own0 = fals
   if (fit !== 1 || kz !== 1) for (const k of Object.keys(anchors)) anchors[k] = xfPoint(anchors[k], { k: fit, kz, dx: 0, dy: 0 });
   finishFacades(s0); // ook de gevels die je pas ziet als het gebouw gedraaid staat
   s0.anchors = anchors;
-  const z = SIZE[type] || 1;
+  if (actors && !actors.length && GUESTS[type]) for (const [x, y, L2, m] of GUESTS[type]) fig(s0, x, y, L2, m); // een erf zonder volk
+  s0.actors = actors || []; actors = null;
+  const z = SIZE[type] || 1; s0.size = z;
   s0.apron = z > 1 ? z / 2 + 0.05 : type === 'quarry' || type === 'goldmine' ? 0.55 : 0.52;
   // in een van de vier richtingen (rot = aantal kwartslagen met de klok mee, zie rotateScene)
   return rot ? rotateScene(s0, rot) : s0;
@@ -3467,5 +3491,5 @@ setKit({
   mat, rgb, tint, xf, xfPoint, figXf, fig, ground, paving, walls, roof, door, window2, barrel, crate, sacks, logPile, planks,
   blocks, hoist, lampPost, goldVane, fenceLine, trainingDummy, weaponRack, target, trough, stallAt, cart, fountain, statue,
   brazier, water, pyramid, bannerPlate, bannerCloth, wallBanner, flagPole, crown, dressHigh, rocks,
-  person: figPerson, horse: figHorse, ram: figRam, cnRoof, alem,
+  person: livePerson, horse: liveHorse, camel: liveCamel, sheep: liveSheep, donkey, lift: at, ram: figRam, cnRoof, alem,
 });

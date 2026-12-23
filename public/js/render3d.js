@@ -234,6 +234,7 @@ export function rotateScene(scene, q) {
   // een lichtpunt met de vorm van zijn raam: na een kwartslag ligt het raam langs de andere as
   scene.lights = scene.lights.map((a) => (a.length > 3 ? [...P3(a), odd ? 1 - a[3] : a[3], a[4], a[5]] : P3(a)));
   if (scene.anchors) for (const k of Object.keys(scene.anchors)) if (Array.isArray(scene.anchors[k])) scene.anchors[k] = P3(scene.anchors[k]);
+  for (const a of scene.actors || []) { [a.x, a.y] = R(a.x, a.y); a.d = (a.d + 2 * q) % 8; if (a.mill) a.mill = P3(a.mill); } // figuren op het erf
   return scene;
 }
 
@@ -2298,7 +2299,67 @@ export function render(scene, scale = 2, opts = {}) {
     }
     return [...p, (ax ? -32 : 32) * hw, hh * ZPX, n / 5];
   });
-  return { w: W, h: H, ox: x0, oy: y0, data, lights };
+  const res = { w: W, h: H, ox: x0, oy: y0, data, lights };
+  // Figuren op het erf (yardlife.js): opts.life(seen) geeft het draaiboek met de plekken waar iemand komt; per plek knippen we uit
+  // het beeld wat vóór die plek staat. Het spel tekent eerst de figuur en dan dat stukje gebouw er weer over.
+  const life = opts.life && ids ? opts.life(seen) : null;
+  if (life) { res.life = life; cutFronts(res, life, scale, ids, dep, ZT); }
+  return res;
+}
+
+// Voor elke plek q (x, y op hoogte z; k = soort figuur, s = grootte): de pixels rond die plek waarvan het geraakte punt dichter bij
+// de kijker ligt dan de figuur. Plekken met hetzelfde voor zich delen een stuk (bv. een hele wandeling achter dezelfde omheining). Alles
+// komt naast elkaar in één tweede beeld: res.front = { w, h, data }. life.f[i] = 0 (niets ervoor), -1 (helemaal verborgen) of
+// [x, y, w, h (wereldpixels vanaf het midden van het gebouw), x, y, w, h (pixels in het tweede beeld)].
+function cutFronts(res, life, scale, ids, dep, ZT) {
+  const { w: W, h: H, ox, oy, data } = res; const VS = VX + VY; const parts = []; life.f = [];
+  const depth = new Float32Array(W * H).fill(-99); const high = new Float32Array(W * H); // x + y en hoogte van wat elke pixel toont
+  for (let j = 0; j < H; j++) {
+    const sum = (oy + (j + 0.5) / scale + ZT * ZPX) / 16;
+    for (let i = 0; i < W; i++) { const k = j * W + i; if (ids[k] >= 0) { depth[k] = sum - VS * dep[k]; high[k] = ZT - VZ * dep[k]; } }
+  }
+  const boxes = life.q.map((q, n) => {
+    if (q.hid) { life.f[n] = -1; return null; }
+    life.f[n] = 0;
+    const big = q.k !== 'p'; const cx = (q.x - q.y) * 32; const cy = (q.x + q.y) * 16 - q.z * ZPX; const s = q.s;
+    const hw = (big ? 24 : 15) * s + 4; const up = (q.r ? 52 : big ? 30 : 34) * s + 4; const dn = (big ? 12 : 6) * s + 4;
+    const i0 = Math.max(0, Math.floor((cx - hw - ox) * scale)); const i1 = Math.min(W - 1, Math.ceil((cx + hw - ox) * scale)); const j0 = Math.max(0, Math.floor((cy - up - oy) * scale)); const j1 = Math.min(H - 1, Math.ceil((cy + dn - oy) * scale));
+    const S = q.x + q.y + (big ? 0.11 : 0.055) * Math.min(1, s); const Z = q.z + 0.045; let a0 = W; let a1 = -1; let b0 = H; let b1 = -1;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (depth[k] > S && high[k] > Z) { if (i < a0) a0 = i; if (i > a1) a1 = i; if (j < b0) b0 = j; if (j > b1) b1 = j; } }
+    return a1 < 0 ? null : { n, S, Z, i0, i1, j0, j1, a0: Math.max(i0, a0 - 1), a1: Math.min(i1, a1 + 1), b0: Math.max(j0, b0 - 1), b1: Math.min(j1, b1 + 1) };
+  }).filter(Boolean).sort((p, q) => p.S - q.S);
+  delete life.q;
+  if (!boxes.length) return;
+  const area = (a0, a1, b0, b1) => (a1 - a0 + 1) * (b1 - b0 + 1); const slack = 2 * scale;
+  for (const b of boxes) {
+    let best = null; let cost = area(b.a0, b.a1, b.b0, b.b1) * 1.05;
+    for (const p of parts) {
+      if (p.Z !== b.Z) continue;
+      const grow = area(Math.min(p.a0, b.a0), Math.max(p.a1, b.a1), Math.min(p.b0, b.b0), Math.max(p.b1, b.b1)) - area(p.a0, p.a1, p.b0, p.b1); if (grow >= cost) continue;
+      // hetzelfde ervoor? dan ligt er in dit vak niets tussen de twee dieptes (een klein verschil in diepte mag altijd: iedereen
+      // houdt zoveel afstand van muren en palen dat er dan toch niets tussen past)
+      let diff = 0; const lo = Math.min(p.S, b.S); const hi = Math.max(p.S, b.S);
+      if (hi - lo > 0.09) for (let j = b.j0; j <= b.j1 && diff <= slack; j++) for (let i = b.i0; i <= b.i1; i++) { const d = depth[j * W + i]; if (d > lo && d <= hi && high[j * W + i] > b.Z) diff++; }
+      if (diff <= slack) { best = p; cost = grow; }
+    }
+    if (best) { best.a0 = Math.min(best.a0, b.a0); best.a1 = Math.max(best.a1, b.a1); best.b0 = Math.min(best.b0, b.b0); best.b1 = Math.max(best.b1, b.b1); best.m.push(b); } else parts.push({ S: b.S, Z: b.Z, a0: b.a0, a1: b.a1, b0: b.b0, b1: b.b1, m: [b] });
+  }
+  // op rijen leggen, de hoogste eerst
+  for (const p of parts) { p.w = p.a1 - p.a0 + 1; p.h = p.b1 - p.b0 + 1; }
+  parts.sort((a, b) => b.h - a.h);
+  const FW = Math.max(64, parts.reduce((m, p) => Math.max(m, p.w), 0), Math.min(2048, Math.ceil(Math.sqrt(parts.reduce((m, p) => m + (p.w + 1) * (p.h + 1), 0)) * 1.1)));
+  let x = 0; let y = 0; let row = 0;
+  for (const p of parts) { if (x + p.w > FW) { x = 0; y += row + 1; row = 0; } p.x = x; p.y = y; x += p.w + 1; row = Math.max(row, p.h); }
+  const FH = y + row; const out = new Uint8ClampedArray(FW * FH * 4); const r3 = (v) => Math.round(v * 1000) / 1000;
+  for (const p of parts) {
+    const inFront = (i, j) => i >= p.a0 && i <= p.a1 && j >= p.b0 && j <= p.b1 && depth[j * W + i] > p.S && high[j * W + i] > p.Z;
+    for (let j = p.b0; j <= p.b1; j++) for (let i = p.a0; i <= p.a1; i++) {
+      const al = inFront(i, j) ? 1 : inFront(i - 1, j) || inFront(i + 1, j) || inFront(i, j - 1) || inFront(i, j + 1) ? 0.5 : 0; if (!al) continue; // zachte rand
+      const o = (j * W + i) * 4; const e = ((p.y + j - p.b0) * FW + p.x + i - p.a0) * 4; out[e] = data[o]; out[e + 1] = data[o + 1]; out[e + 2] = data[o + 2]; out[e + 3] = data[o + 3] * al;
+    }
+    for (const b of p.m) { const w = b.a1 - b.a0 + 1; const h = b.b1 - b.b0 + 1; life.f[b.n] = [r3(ox + b.a0 / scale), r3(oy + b.b0 / scale), r3(w / scale), r3(h / scale), p.x + b.a0 - p.a0, p.y + b.b0 - p.b0, w, h]; }
+  }
+  res.front = { w: FW, h: FH, data: out };
 }
 
 function tone(c) {

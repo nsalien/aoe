@@ -10,6 +10,7 @@ import { HAS_3D, GATE_STATES } from './models3d.js';
 export { GATE_STATES };
 import { HAS_PROP } from './propmodels.js';
 import { onLost, addProbe, blank } from './canvasloss.js';
+import { hasLife, ready as readyLife } from './yardlife.js';
 
 const SCALE = typeof window !== 'undefined' && (window.devicePixelRatio || 1) > 1.5 && window.innerWidth > 900 ? 3 : 2;
 const cache = new Map();
@@ -52,7 +53,7 @@ function dropHi(P, key) {
   if (!P.keys.delete(key)) return;
   hiUse.delete(key);
   const o = cache.get(key);
-  if (o && o.cv) P.px -= o.cv.width * o.cv.height;
+  if (o && o.cv) P.px -= o.cv.width * o.cv.height + (o.front ? o.front.width * o.front.height : 0);
 }
 function trimHi(P) {
   const now = performance.now();
@@ -82,15 +83,16 @@ function outlined(cv, scale) {
 
 // img = canvas of ImageBitmap (beide gaan rechtstreeks in drawImage)
 // stored: uit Cache Storage (in het gewone geheugen gedecodeerd); anders deze sessie gemaakt door een werker (of hier)
-function finish(key, img, meta, stored = false) {
+// front = tweede beeld bij een gebouw met figuren op het erf (meta.life): wat er voor hen staat (yardlife.js, yard.js)
+function finish(key, img, meta, stored = false, front = null) {
   const sc = meta.sc || SCALE;
   // lichtpunten: [x, y, 1, ux, vh, zicht] (zie render3d.js); ramen die de kijker niet ziet, vallen weg
   const lights = meta.lights.filter((l) => !(l[4] < 0.2)).map(([x, y, ux = 0, vh = 0, v = 1]) => [x, y, 1, ux, vh, v]);
-  cache.set(key, { cv: img, w: img.width / sc, h: img.height / sc, ax: -meta.ox, ay: -meta.oy, lights, anchors: meta.anchors, d3: true, stored });
+  cache.set(key, { cv: img, w: img.width / sc, h: img.height / sc, ax: -meta.ox, ay: -meta.oy, lights, anchors: meta.anchors, d3: true, stored, life: meta.life ? readyLife(meta.life) : null, front });
   if (!stored) addWitness(key, img, meta);
   if (key.includes('@')) {
     const P = poolOf(key);
-    P.px += img.width * img.height;
+    P.px += img.width * img.height + (front ? front.width * front.height : 0);
     touch(P, key, performance.now());
     trimHi(P);
   }
@@ -103,7 +105,10 @@ async function loadStored(c, key) {
   if (!r) return false;
   const meta = JSON.parse(r.headers.get('x-meta'));
   const bmp = await createImageBitmap(await r.blob());
-  finish(key, bmp, meta, true);
+  if (meta.fh) { // gebouw en 'wat ervoor staat' zitten samen in één beeld
+    const [a, b] = await Promise.all([createImageBitmap(bmp, 0, 0, meta.mw, meta.mh), createImageBitmap(bmp, 0, meta.mh, meta.fw, meta.fh)]);
+    bmp.close(); finish(key, a, meta, true, b);
+  } else finish(key, bmp, meta, true);
   return true;
 }
 
@@ -212,15 +217,17 @@ function onMsg(e) {
   if (e.target) { e.target.busy = Math.max(0, (e.target.busy || 0) - 1); e.target.heavy = false; }
   pump();
   if (m.error) { console.warn('3D-model mislukt', m.id, m.error); cache.set(m.id, false); return; }
-  const meta = { ox: m.ox, oy: m.oy, lights: m.lights, anchors: m.anchors, sc: m.scale };
+  const meta = { ox: m.ox, oy: m.oy, lights: m.lights, anchors: m.anchors, sc: m.scale, ...(m.life ? { life: m.life, mw: m.mw, mh: m.mh, fw: m.fw, fh: m.fh } : {}) };
   // de werker maakte het beeld zelf af en bewaarde het al
-  if (m.bmp) { finish(m.id, m.bmp, meta); return; }
-  let cv = document.createElement('canvas');
-  cv.width = m.w; cv.height = m.h;
-  cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.data.buffer), m.w, m.h), 0, 0);
+  if (m.bmp) { finish(m.id, m.bmp, meta, false, m.front || null); return; }
+  const canvasOf = (data, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), w, h), 0, 0); return c; };
+  let cv = canvasOf(m.data, m.w, m.h);
   if (m.id.startsWith('f|')) cv = outlined(cv, m.scale);
-  finish(m.id, cv, meta);
-  toStore(m.id, cv, meta);
+  const front = m.fdata ? canvasOf(m.fdata, m.fw, m.fh) : null;
+  finish(m.id, cv, meta, false, front);
+  let all = cv;
+  if (front) { all = document.createElement('canvas'); all.width = Math.max(m.w, m.fw); all.height = m.h + m.fh; const g = all.getContext('2d'); g.drawImage(cv, 0, 0); g.drawImage(front, 0, m.h); }
+  toStore(m.id, all, meta);
 }
 function ensureWorker() {
   if (workers.length || failed) return;
@@ -256,6 +263,9 @@ export const lookCiv = (civ) => ((civLook || civ === 'vikings') && civ) || null;
 // nieuwe VERSION alles opnieuw maken)
 const OWN_REV = { chinese: 2, turks: 2, egypt: 2, greek: 2, yamato: 2, babylon: 2, persia: 2 };
 
+// Gebouwen met figuren op hun erf: verhoog dit als hun draaiboeken (yardlife.js) veranderen, dan maakt elk toestel enkel die opnieuw
+const LIFE_REV = '|y1';
+
 // v: variant voor gebouwen die er anders uitzien volgens de stad (Academie: welke soorten onderzoek klaar zijn)
 // need = schermpixels per wereldpixel: bij inzoomen een scherpere versie (zoals bij de figuren)
 // rot = richting (0-3 kwartslagen met de klok mee, b.r): elk een eigen beeld
@@ -264,7 +274,7 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   const variant = type === 'house' ? Math.abs(id) % 3 : v || 0;
   const r = rot & 3;
   const own = !!lookCiv(civ); // eigen gebouwen van het volk (civkit.js) of de gewone stijl van het volk
-  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}`, { type, level, civ, variant, rot: r, own }, need);
+  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}${hasLife(type, civ, own) ? LIFE_REV : ''}`, { type, level, civ, variant, rot: r, own }, need);
 }
 
 // Wachtrij. Voorrang: 0 = gewone beelden, 1 = scherpe figuren die nu in beeld zijn, 2 = scherpe gebouwen en spullen,
@@ -349,15 +359,22 @@ export function peekGate(level, ax, st, civ0 = null) {
 // 0 = +x (rechtsonder op het scherm, de oude richting: zelfde sleutel als vroeger), 1 = naar beneden, 2 = linksonder, ...
 // Zolang de gevraagde richting niet klaar is, komt een andere terug die er al is (eerst het spiegelbeeld, dan een buur,
 // dan richting 0): figFace zegt welke richting het beeld heeft (figures.js spiegelt het als dat dichter bij d komt).
-const FIG_KEYS = ['body', 'leg', 'armor', 'skin', 'helmet', 'hat', 'weapon', 'tool', 'carry', 'team', 'barb', 'look', 'horse', 'plate', 'kit', 'fire', 'roof', 'civ'];
+const FIG_KEYS = ['body', 'leg', 'armor', 'skin', 'helmet', 'hat', 'weapon', 'tool', 'carry', 'team', 'barb', 'look', 'horse', 'plate', 'kit', 'fire', 'roof', 'civ', 'noRider'];
 export const FR16 = !LOW; // op een gsm of een lichte pc enkel de 8 gewone beelden per cyclus
 export let figFace = 0;
+// Figuren op een erf (yard.js) zijn een extraatje: enkel hun rustige houding komt vlot, hun bewegingen pas als al het andere klaar is
+// (en ze tellen niet mee voor `busy` of voor wat bij de volgende start meteen geladen wordt). Op een gsm bovendien geen aparte beelden
+// voor de richtingen naar links: die zijn het spiegelbeeld van rechts (figures.js drawFaced). Scheelt meer dan de helft van het werk.
+const LEFT = [0, 1, 0, 7, 6, 5, 6, 7];
+let lazy = false;
+export function setLazy(on) { lazy = !!on; }
 export function getFig(kind, o, mode, f, need = 0, d = 0) {
   if (!enabled() || o.thumb) return null;
   let rest = '';
   const L = {};
   for (const k of FIG_KEYS) { const v = o[k]; if (v !== undefined && v !== null && v !== false && v !== '') { L[k] = v; rest += `|${k}=${v}`; } }
   d = ((d | 0) % 8 + 8) % 8;
+  if (lazy && LOW) d = LEFT[d];
   const head = `f|${kind}|`;
   const sfx = (e) => rest + (e ? `|d=${e}` : '');
   const job = (n) => ({ fig: { kind, L, mode, f: n, d } });
@@ -367,20 +384,27 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   const key = head + mode + f0 + sfx(d);
   figFace = d;
 
+  // een beweging van iemand op een erf: eerst zijn rustige houding in deze richting, de rest als de werkers niets anders te doen hebben
+  const ask = (k, j) => {
+    if (!lazy) { request(k, j); return; }
+    const later = (key2, j2, pri) => { if (!pending.has(key2)) soft.add(key2); request(key2, j2, SCALE, pri); };
+    const ik = `${head}idle0${sfx(d)}`; if (!cache.has(ik)) later(ik, { fig: { kind, L, mode: 'idle', f: 0, d } }, 0.4);
+    if (k !== ik && (!tier || mode === 'walk')) later(k, j, 2.5);
+  };
   const got = best(key, tier, now);
-  if (!usedNow.has(key) && (!tier || cache.has(key))) { usedNow.add(key); usedDirty = true; }
+  if ((!lazy || mode === 'idle') && !usedNow.has(key) && (!tier || cache.has(key))) { usedNow.add(key); usedDirty = true; }
   const sc = got ? got.cv.width / got.w : 0;
   const cycle = mode !== 'idle' && mode !== 'die' && mode !== 'dead';
   if (!tier) {
-    if (!cache.has(key) && !(got && sc < need * 2)) request(key, job(f0));
+    if (!cache.has(key) && !(got && sc < need * 2)) ask(key, job(f0));
   } else if (sc < tier - 0.5 && cache.get(`${key}@${tier}`) !== false && !(HI_FIG.full > now)) {
     // scherpe versie: dit beeld eerst, en meteen ook de rest van de beweging in deze richting
     const hk = `${key}@${tier}`;
-    if (!pending.has(hk) && cycle) for (let n = 1; n < 8; n++) { const k = `${head}${mode}${(f0 + n) & 7}${sfx(d)}`; if (!has3(k, tier)) request(`${k}@${tier}`, job((f0 + n) & 7), tier, 1); }
-    request(hk, job(f0), tier, 1);
+    if (!pending.has(hk) && cycle) for (let n = 1; n < 8; n++) { const k = `${head}${mode}${(f0 + n) & 7}${sfx(d)}`; if (!has3(k, tier)) request(`${k}@${tier}`, job((f0 + n) & 7), tier, lazy ? 2.2 : 1); }
+    request(hk, job(f0), tier, lazy ? (mode === 'idle' ? 1.1 : 2.2) : 1);
   }
   if (got && (!tier || sc >= need * SHARP)) {
-    if (tier) { const k = `${key}@${Math.round(sc)}`; if (!sharpNow.has(k) && hiUse.has(k)) { sharpNow.add(k); usedDirty = true; } }
+    if (tier && (!lazy || mode === 'idle')) { const k = `${key}@${Math.round(sc)}`; if (!sharpNow.has(k) && hiUse.has(k)) { sharpNow.add(k); usedDirty = true; } }
     if (f !== f0) { // tussenbeeld: enkel als het minstens zo scherp is als het gewone (anders flikkert de figuur)
       const hk = head + mode + f + sfx(d) + (tier ? `@${tier}` : '');
       const half = cache.get(hk);
@@ -401,9 +425,15 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
       }
     }
   }
+  // op een erf: liever scherp en stil dan wazig bewegend (behalve wie stapt: die zou schuiven)
+  if (tier && lazy && mode !== 'walk' && mode !== 'idle') {
+    const ik = `${head}idle0${sfx(d)}`; const o = best(ik, tier, now);
+    if (ok(o)) return o;
+    if (!(HI_FIG.full > now)) request(`${ik}@${tier}`, { fig: { kind, L, mode: 'idle', f: 0, d } }, tier, 1.1);
+  }
   if (got) return got;
   // er is nog niets van dit beeld: de gewone versie is het snelst klaar
-  if (tier && !cache.has(key)) request(key, job(f0));
+  if (tier && !cache.has(key)) ask(key, job(f0));
   const near = (e) => {
     const x = sfx(e);
     if (mode === 'die') { for (let n = f0 - 1; n >= 0; n--) { const a = best(head + 'die' + n + x, tier, now); if (a) return a; } return null; }
