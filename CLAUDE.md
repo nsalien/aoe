@@ -521,6 +521,10 @@ Daarom:
   **Seizoen 4** (`HILL.season4`, `SEASON_V` = 4, migratie `0032`): `seasonRules(world)` geeft ook `clans` (2 = vaste clans, `opts.clans`),
   en `relicScoreMs`. Vinkjes in `/admin.html` (`fixedClans`, `hiddenRelics`; niets meegegeven aan `/admin/reset` = clans naar keuze). *Vaste clans*: `fixedClanSpot` (routes.js) kiest de kleinste van twee clans
   (gelijk = toeval), plek `clanSeats` op een cirkel met elke clan in haar helft (`clanSide`, worldgen.js); vol = weigeren; geen bots;
+  **het volk wordt geloot** (`rules.drawCiv` = zelfde keuze als vaste clans, dus ook in de wereld van 22/12; `drawCiv(used)`: een willekeurig volk dat nog
+  niemand heeft, na 8 een nieuwe ronde; wat de browser als `civ` stuurt, telt dan niet). `/register` voegt speler en stad samen toe in één batch, enkel als er
+  sinds het lezen niemand bij kwam (anders opnieuw kijken, hooguit 6 keer): zo krijgen twee die tegelijk inschrijven nooit hetzelfde volk of dezelfde plek.
+  Browser: `fillCivPicker` (main.js) toont `civDrawHtml` in plaats van de keuze, `myCivHtml` = kaartje 'Jouw volk' bovenaan de hulp;
   `noSwitch` (clan.js) en `/march` weigeren wisselen, uitnodigen, buitenzetten en verraad. *Wachttorens* doen **altijd** mee (het
   vinkje om ze uit te zetten was een misverstand en bestaat niet meer; `opts.towers` en `hills.towers` van oude werelden tellen niet). *Punten*: `scoreRelics` (hill.js) maakt van een
   relikwie die `relicScoreMs` (24 u) onafgebroken bij een clan lag een rij in `relic_points` en wist ze; diefstal = nieuwe `stored_at`; een
@@ -548,7 +552,7 @@ Daarom:
   leeuwenwacht als verdediger, angst), `fearTick` → `r.fear` (rood bolletje bij het vaandel), `tough` in `battleOutcome` (niet in
   een replay), `asRams` = stenenwerper tegen muren). Het volk zit in `towns.state.civ`; oude steden krijgen er een in `ensureTerritory()`
   (uit `LEGACY_CIVS` = de eerste vijf, zodat hun volk niet verandert nu er meer zijn). **8 volkeren** (sinds 13/12 ook `chinese`, `turks`,
-  `vikings`; enkel te kiezen bij de registratie, ook voor nieuwe bots). Nieuwe eigenschappen van de elite (uitleg bij `ELITE` in `rules.js`): `multi`
+  `vikings`; enkel te kiezen bij de registratie, ook voor nieuwe bots; met vaste clans wordt het volk geloot, zie Seizoen 4). Nieuwe eigenschappen van de elite (uitleg bij `ELITE` in `rules.js`): `multi`
   (Chu Ko Nu, salvo: `multiShot` raakt de dichtste buur binnen `ELITE.multiR`), `range` (tegels t.o.v. een gewone schutter), `charge`
   (vuurlansier, extra stormloop), `pierce` (janitsaar: pantser telt half; automatisch `ELITE.pierceK` × aandeel kogels), `regen`
   (berserker: `regenTick` geeft gewonden hp terug, niet in een replay; automatisch `ELITE.regenTough` als `tough`), `wallRange`
