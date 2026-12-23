@@ -102,6 +102,8 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
   priester per 15 soldaten geeft tot +10% kracht en neemt de angst voor olifanten weg. Gemeten (15 proefslagen, 38 tegen 42, computer
   tegen computer): de aanvaller sloeg 41 keer op de vlucht zonder en 26 keer met 3 priesters, ±50% van de tijd bij een priester.
   Sinds 17/12 (§7 punt 137): één priester per **30** soldaten geeft tot **+15%** (was 15 en +10%); edelmannen tellen niet als soldaat.
+  Sinds 23/12 (§7 punt 166): elke priester loopt apart en wie wint, krijgt per overlevende priester 2,5% (alles op zijn best 5%) van zijn gesneuvelden
+  terug, hooguit 4 priesters tellen (max. 20%).
   **Edelmannen blijven achter de linies** (sinds 17/12, punt 137): ze vechten niet mee (niet in de kracht, niet op het slagveld),
   wint het leger dan leven ze allemaal, verliest het dan sneuvelen ze allemaal.
   Een gewonnen aanval met een edelman (`applyNobles` in `functions/lib/vassal.js`): op een stad met volle trouw −50, anders
@@ -2185,6 +2187,20 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     daarna uit de cache. Kort na de eerste versie gemeld: "Ze schuiven over het oppervlakte, ze stappen niet met de benen": op een gsm stonden de stapbeelden achteraan in de rij
     en vielen er telkens uit, dus toonde het spel een stilstaand beeld dat verschoof (gemeten: 95-100%). Opgelost met `S3.prepare` en `clockOf` (wie geen stappen heeft, vertrekt niet).
     Overzicht bekijken: een losse pagina met `S3.get` + `drawYard` voor alle volkeren naast elkaar werkt vlot (geen stad nodig).
+166. **Priesters verzorgen gewonden en lopen apart** (gevraagd 23/12, na de vraag "Ik denk dat de priester niet relevant genoeg is. Ga dit na"). De gebruiker koos: "Elke
+    priester loopt apart, zodat de computer ze over je regimenten verdeelt" en "Per priester die de aanval overleeft 5%. Maximum 20%. [...] Hetzelfde geldt voor verdediging.
+    [...] laat dit percentage beginnen bij 2.5%, verhogen door de kathedraal en eventueel de Academie. Als alles gemaxed is, komen we op 5% per".
+    - Nagekeken vóór de wijziging (180 tegen 180, computer tegen computer): live gaven 6 priesters minder dan voor hetzelfde geld gewone soldaten, en één priester deed in een dorp
+      evenveel als zes (één regiment, enkel bij het grootste regiment). Automatisch zijn ze al de moeite (+15% bij volle steun). Nog **niet** gebouwd, wel voorgesteld: de +15% ook in
+      een live slag, het geloof tonen in het verzendvenster, relikwieën enkel stelen met een priester, vijanden bekeren, trouw beschermen.
+    - Zelf gekozen (gemeld): 2,5 / 3 / 4% per kathedraalniveau + 1% met Geneeskunde (Academie rij 2, 3000/1500/3500, 5 u); hooguit 4 priesters tellen op elk niveau (dus eerst 10%);
+      geen belegeringstuig of edelmannen; de Wachters verzorgen niet; wie terugkomt, telt niet als verloren (ook niet voor de punten van de vijand).
+    - Losse priesters sneuvelden eerst veel vaker (van 4 bleef er 0,6-0,9 over, vroeger 1,8-2,4): een priester van 45 levens tegen figuren die voor 5 soldaten slaan, en torens en ridders
+      kozen hen omdat ze het dichtst stonden. Opgelost (zie CLAUDE.md). Gemeten met 4 priesters: open veld 81% → 100% gewonnen (120 slagen), gelijke slag in een dorp zonder muren
+      64% → 56% (geen echt verschil, ±5%), bij een sterkere aanvaller leven er na de overwinning nog 2,7 (open dorp), 3,8 (muren) en 3,5 (veld) van de 4.
+      Eigen regimenten vluchten veel minder (4,1 → 0,4 per slag in het veld). Rekentijd per peiling gelijk. `CAL.v` 5.
+    - Automatisch sneuvelen priesters even snel als de rest: wie 60% verliest, houdt van 6 priesters er 2 over. Wie zeker 4 wil overhouden, neemt er dus meer mee.
+    - Nieuwsartikel nr. 83, tests in `tests/priests.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

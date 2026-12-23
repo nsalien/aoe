@@ -37,6 +37,7 @@ export const FB = {
   maxPerSide: 64, // grote legers: één figuur staat dan voor meerdere soldaten
   squad: 12, // hooguit zoveel figuren per regiment (kaartje onderaan)
   siegeSolo: 16, // belegeringstuig (rammen, katapulten, stenenwerpers): tot zoveel per kant elk een eigen figuur en regiment
+  priestSolo: 8, // priesters lopen apart: tot zoveel per kant elk een eigen figuur en regiment (meer: een figuur staat voor meerdere)
   margin: 11, // zoveel tegels rond de stad horen bij het slagveld
   zone: 9, // hooguit zo diep is de opstelplaats van de aanvaller (en minstens 4 tegels van de stad)
   melee: 0.85, ranged: 4.4, siegeRange: 5.6,
@@ -109,7 +110,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 4, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 5, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -882,7 +883,7 @@ export function raidReplay(s, e, me) {
     dir: camp ? { x: camp.x - (TC_POS.x + 1), y: camp.y - (TC_POS.y + 1) } : { x: -1, y: 0 },
     view: replayLook(s), style: { civ: s.civ, age: tc ? tc.level : 1 },
     side: { att: { name: 'Barbaren', color: '#6b4a2b' }, def: { name: me.name, color: me.color || '#2e6fb5' } },
-    fate: rp.fate, res: { attWins: rp.fate.win === 0, attLost: { barbarian: Math.max(0, rp.n - (left['0||barbarian'] || 0)) }, defLost, loot: rp.loot || {} },
+    fate: rp.fate, res: { attWins: rp.fate.win === 0, attLost: { barbarian: Math.max(0, rp.n - (left['0||barbarian'] || 0)) }, defLost, loot: rp.loot || {}, healed: rp.healed || null },
   };
 }
 
@@ -949,12 +950,14 @@ export function createBattle(o) {
   // troepen: grote legers krijgen figuren die voor meerdere soldaten staan; per soort regimenten van hooguit
   // FB.squad figuren, zo gelijk mogelijk verdeeld (13 figuren = 7 + 6). Belegeringstuig niet: elke ram, katapult of
   // stenenwerper is een eigen figuur en een eigen regiment (tot FB.siegeSolo per kant), zodat je ze los van elkaar stuurt.
-  const total = (u, sg) => Object.keys(u || {}).reduce((a, k) => a + (!!isSiege(k) === sg ? u[k] || 0 : 0), 0);
+  // Priesters idem (tot FB.priestSolo per kant): elk loopt bij een ander regiment (aiFollow), of waar jij hem stuurt.
+  const kindOf = (k) => (isSiege(k) ? 'ss' : isSup(k) ? 'sp' : 's');
+  const total = (groups, t) => groups.reduce((n, u) => n + Object.keys(u || {}).reduce((a, k) => a + (kindOf(k) === t ? u[k] || 0 : 0), 0), 0);
   const scales = (groups) => {
-    const sg = groups.reduce((a, g) => a + total(g, true), 0);
+    const sg = total(groups, 'ss'); const pr = total(groups, 'sp');
     const ss = Math.max(1, Math.ceil(sg / FB.siegeSolo));
-    const sgFigs = Math.ceil(sg / ss);
-    return { ss, s: Math.max(1, Math.ceil(groups.reduce((a, g) => a + total(g, false), 0) / Math.max(FB.maxPerSide / 2, FB.maxPerSide - sgFigs))) };
+    const solo = Math.ceil(sg / ss) + Math.min(pr, FB.priestSolo);
+    return { ss, pr, s: Math.max(1, Math.ceil(total(groups, 's') / Math.max(FB.maxPerSide / 2, FB.maxPerSide - solo))) };
   };
   // edelmannen blijven achter de linies: ze staan niet op het slagveld (zie withoutNobles; na een overwinning komen ze mee)
   const att = withoutNobles(o.att);
@@ -965,9 +968,15 @@ export function createBattle(o) {
     const kinds = Object.keys(units || {}).filter((k) => units[k] > 0 && UNITS[k]).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
     for (const k of kinds) {
       const figs = []; let n = units[k];
-      const scale = isSiege(k) ? sc.ss : sc.s;
+      const solo = isSiege(k) || isSup(k); const scale = isSiege(k) ? sc.ss : sc.s;
+      if (isSup(k)) {
+        // meer dan FB.priestSolo: gelijk verdeeld over de figuren (elke groep van de verdediger krijgt haar deel)
+        const m = sc.pr > FB.priestSolo ? Math.max(1, Math.floor((FB.priestSolo * n) / sc.pr)) : n;
+        for (let i = 0; i < m; i++) figs.push(Math.floor(((i + 1) * n) / m) - Math.floor((i * n) / m));
+        n = 0;
+      }
       while (n > 0) { const m = Math.min(scale, n); n -= m; figs.push(m); }
-      const nr = isSiege(k) ? figs.length : Math.ceil(figs.length / FB.squad);
+      const nr = solo ? figs.length : Math.ceil(figs.length / FB.squad);
       for (let r = 0; r < nr; r++) {
         const lo = Math.floor((r * figs.length) / nr); const hi = Math.floor(((r + 1) * figs.length) / nr);
         const f0 = face0(side);
@@ -1696,7 +1705,8 @@ function counter(ka, kb) {
 
 function damage(st, nv, u, e) {
   const mult = u.s ? st.md : st.ma;
-  const n = aliveN(u);
+  // een priester loopt alleen: van een figuur die voor meer soldaten staat, slaan er hooguit zoveel op hem als er priesters staan
+  const n = !e.wall && isSup(e.k) ? Math.min(aliveN(u), aliveN(e)) : aliveN(u);
   // vuurpijlen: schutters doen veel meer schade aan muren, poorten, torens en rammen
   const fire = isRangedK(u.k) && !isSiege(u.k) && u.k !== 'tower' && TK(st, u.s, 'firearrows') ? 1.6 : 1;
   // brandende projectielen (onderzoek): geschut doet meer schade aan muren, poorten en torens
@@ -1774,7 +1784,8 @@ function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false, keepLevel =
     if (keepLevel && offLevel(st, nv, u, e)) continue;
     const d = Math.sqrt(SQ(e.x - from.x) + SQ(e.y - from.y));
     if (d > maxD) continue;
-    const score = d + (e.k === 'tower' ? 2.5 : 0) + fateAim(st, u, e);
+    // wie zelf kiest, mikt eerst op soldaten: een priester pas als er niemand anders in de buurt is (een toren nog veel later)
+    const score = d + (e.k === 'tower' ? 2.5 : isSup(e.k) ? (u.k === 'tower' ? 6 : 2.5) : 0) + fateAim(st, u, e);
     if (score >= bd) continue;
     if (!canHit(st, nv, u, e, uc)) continue;
     bd = score; best = e;
@@ -2146,7 +2157,7 @@ function nearestFoeReg(st, nv, r, list, M, c) {
     const ol = M.get(o.id);
     if (!ol || !ol.length) continue;
     if (fateSkip(st, r, ol[0])) continue;
-    const oc = centroid(ol); const d = Math.sqrt(SQ(oc.x - c.x) + SQ(oc.y - c.y)) + (o.st === 'rout' ? 6 : 0) + fateAim(st, r, ol[0]);
+    const oc = centroid(ol); const d = Math.sqrt(SQ(oc.x - c.x) + SQ(oc.y - c.y)) + (o.st === 'rout' ? 6 : 0) + (isSup(o.k) ? 5 : 0) + fateAim(st, r, ol[0]);
     if (d >= bd) continue;
     if (!ranged && !ol.some((e) => e.hp > 0 && canHit(st, nv, lead, e, lc))) continue;
     bd = d; best = { id: o.id, d };
@@ -2417,19 +2428,34 @@ function fearTick(st, alive, M) {
   }
 }
 
-// De computer laat priesters het grootste eigen regiment volgen, een paar stappen erachter (ze vallen zelf niet aan).
+// De computer verdeelt de priesters over zijn regimenten: elk volgt er één (r.fo) en vecht zelf niet. Eerst het voetvolk (dat
+// slaat het vaakst op de vlucht), dan de schutters, dan de ruiters (te snel om bij te houden), telkens de grootste eerst. Een
+// priester blijft bij zijn regiment tot het verslagen is of vlucht. Hij staat FOLLOW tegels erachter: weg van de vijanden in de
+// buurt, want enkel een priester die de slag overleeft, verzorgt daarna gewonden (tendWounded).
+const FOLLOW = 3; const NEED = { inf: 0, rng: 1, cav: 2 };
 function aiFollow(st, nv, sup, regs, M) {
+  const go = sup.filter((r) => r.st !== 'rout' && r.st !== 'attack' && r.st !== 'charge');
+  if (!go.length) return;
   const main = regs.filter((r) => !isSup(r.k) && role(r.k) !== 'siege' && r.st !== 'rout' && M.has(r.id))
-    .sort((a, b) => M.get(b.id).length - M.get(a.id).length || a.id - b.id)[0];
-  if (!main) return;
-  const ml = M.get(main.id); const c = centroid(ml);
-  const f = unitVec(main.fx, main.fy, { x: 0, y: 1 });
-  for (const r of sup) {
-    if (r.st === 'rout' || r.st === 'attack' || r.st === 'charge') continue;
-    const list = M.get(r.id);
-    const gx = c.x - f.x * 2.5; const gy = c.y - f.y * 2.5;
+    .sort((a, b) => NEED[role(a.k)] - NEED[role(b.k)] || M.get(b.id).length - M.get(a.id).length || a.id - b.id);
+  if (!main.length) return;
+  const n = new Map(main.map((r) => [r.id, 0]));
+  const max = Math.ceil(go.length / main.length); // zoveel priesters hooguit bij één regiment
+  const free = go.filter((r) => { const k = n.get(r.fo); if (k == null || k >= max) return true; n.set(r.fo, k + 1); return false; });
+  for (const r of free) {
+    let best = main[0];
+    for (const m of main) if (n.get(m.id) < n.get(best.id)) best = m;
+    r.fo = best.id; n.set(best.id, n.get(best.id) + 1);
+  }
+  const foes = st.units.filter((u) => u.s !== go[0].s && u.hp > 0 && mobile(u) && !(regOf(st, u) && regOf(st, u).st === 'rout'));
+  for (const r of go) {
+    const mr = st.regs[r.fo - 1]; const c = centroid(M.get(mr.id)); const list = M.get(r.id);
+    let f = unitVec(mr.fx, mr.fy, { x: 0, y: 1 });
+    const near = foes.filter((e) => SQ(e.x - c.x) + SQ(e.y - c.y) < 81);
+    if (near.length) { const e = centroid(near); f = unitVec(e.x - c.x, e.y - c.y, f); }
+    const gx = c.x - f.x * FOLLOW; const gy = c.y - f.y * FOLLOW;
     const goal = r.st === 'move' && r.gx != null ? { x: r.gx, y: r.gy } : centroid(list);
-    if (SQ(goal.x - gx) + SQ(goal.y - gy) < 4) continue;
+    if (SQ(goal.x - gx) + SQ(goal.y - gy) < 2) continue;
     regMove(st, nv, r, list, gx, gy, f.x, f.y, regSpeed(r));
   }
 }

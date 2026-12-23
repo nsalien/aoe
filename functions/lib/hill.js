@@ -24,11 +24,11 @@
 //   opnieuw aanvalt of verkent. Verplaatsen wordt aangekondigd zonder wie of waarheen; bij een diefstal noemt de heraut enkel
 //   de clan van de dief (niet wie bestolen werd of waarheen).
 import {
-  HILL, HILL_TECH, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration, seasonRules,
+  HILL, HILL_TECH, healPer, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration, seasonRules,
 } from '../../public/shared/rules.js';
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
-import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, pickUnits } from '../../public/shared/battle.js';
+import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, tendWounded, pickUnits } from '../../public/shared/battle.js';
 import { generateTerrain, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
 import { addReport, travelMs } from './game.js';
 import { tally, shares } from './stats.js';
@@ -777,7 +777,8 @@ export async function attackHill(db, world, m, t, override, ctx) {
   const bctx = {
     attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
   };
-  const b = override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg });
+  // priesters: de aanvaller volgens zijn eigen kathedraal; in de heuvelstad is alles op zijn best, ook de verzorging (niet voor de Wachters)
+  const b = tendWounded(override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg }), [ctx.heal || 0, wasBot ? 0 : healPer(HILL.level, HILL_TECH)]);
   const attLeft = clean(b.attLeft);
   const win = b.attWins && countUnits(attLeft) > 0;
   // de heuvel bijwerken (Wachters: hun garnizoen; nieuwe koning)
@@ -841,6 +842,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
     attUnits: m.units, attLost: b.attLost, defUnits, defLost, loot: {}, bounty: null, wallDamage: 0, monumentDamage: 0,
     supporters: wasBot ? [] : groups.filter((g) => g.player !== oldKing).map((g) => g.pname), noble: null, freed: 0, betray: false,
     live: !!(override && override.live),
+    ...(b.healed ? { healed: b.healed } : {}),
   };
   const fled = !!(override && override.retreat && !win); // de aanvaller trok zich terug uit de live slag
   if (fled) data.retreat = true;
@@ -853,7 +855,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
         smithyA: smithy, smithyD: HILL_DEF.smithy, techA: tech || null, techD: HILL_TECH, dir: { x: (m.from_x ?? h.x) - h.x, y: (m.from_y ?? h.y) - h.y },
         view: hillView(h), style: { civ: h.civ, age: 5 }, side: ctx.sides, civA: ctx.civ || null,
         fate: fateOf(b, groups.map((g) => ({ key: g.key, units: g.units }))),
-        res: { attWins: win, attLost: b.attLost, defLost, loot: {}, bounty: null, wallDamage: 0, monumentDamage: 0 },
+        res: { attWins: win, attLost: b.attLost, defLost, loot: {}, bounty: null, wallDamage: 0, monumentDamage: 0, healed: b.healed || null },
       }, t, humans);
     }
   }
@@ -873,7 +875,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
       ? `${data.attacker.name} (${tn}) versloeg het laatste leger van de Wachters en is de eerste koning van ${h.name}!`
       : `${data.attacker.name} (${tn}) veroverde ${h.name} op ${kingRow ? kingRow.name : '?'} (${await teamName(db, oldTeam)})!`, true);
   }
-  return { attWins: win, attLeft, attLost: b.attLost, defLost, loot: {}, bounty: null, replay: data.replay || null };
+  return { attWins: win, attLeft, attLost: b.attLost, defLost, loot: {}, bounty: null, healed: b.healed || null, replay: data.replay || null };
 }
 
 // ---------- spelers: troepen terughalen, vazal, clan verlaten, verwijderd ----------

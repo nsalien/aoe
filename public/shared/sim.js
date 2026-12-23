@@ -5,12 +5,12 @@ import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
-  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP,
+  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer,
 } from './rules.js';
 import {
   territory, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exDecode, exEncode, revealCircle, revealSegment,
 } from './territory.js';
-import { resolveBattle, computeLoot, carryCapacity, fateOf } from './battle.js';
+import { resolveBattle, computeLoot, carryCapacity, fateOf, tendWounded, healedText, subtractUnits } from './battle.js';
 import { combatants, runFight, fightEnd, survivorsByGroup } from './skirmish.js';
 
 export class GameError extends Error {
@@ -1735,6 +1735,25 @@ function finishFight(s, f, t, speed) {
   const r = runFight(f, t);
   s.terr.fights = s.terr.fights.filter((x) => x !== f);
   const surv = survivorsByGroup(r.a);
+  const won = r.b.every((u) => u.hp <= 0);
+  let healed = null;
+  if (won) {
+    // gewonnen: de priesters die nog leven, verzorgen een deel van de gesneuvelden (tendWounded); die zijn dan nog half gewond
+    const gs = s.field.filter((x) => x.fight === f.id && surv[x.id]);
+    const b = tendWounded({
+      attWins: false, groupsLeft: gs.map((g) => ({ key: g.id, units: surv[g.id].units })),
+      groupsLost: gs.map((g) => ({ key: g.id, units: subtractUnits(g.units, surv[g.id].units) })),
+    }, [0, healPer(bLevel(s, 'cathedral'), s.tech)]);
+    healed = b.healed || null;
+    if (healed) {
+      gs.forEach((g, i) => {
+        const sv = surv[g.id]; const units = b.groupsLeft[i].units;
+        for (const k of Object.keys(units)) for (let n = sv.units[k] || 0; n < units[k]; n++) (sv.hp[k] || (sv.hp[k] = [])).push(Math.round(UNITS[k].hp / 2));
+        sv.units = units;
+      });
+    }
+  }
+  const tended = healed ? ` ${healedText(healed)}` : '';
   let survivors = 0;
   for (const g of s.field.filter((x) => x.fight === f.id)) {
     g.fight = null;
@@ -1743,14 +1762,13 @@ function finishFight(s, f, t, speed) {
     g.units = sv.units; g.hp = sv.hp;
     survivors += Object.values(sv.units).reduce((a, b) => a + b, 0);
   }
-  const won = r.b.every((u) => u.hp <= 0);
   const killed = (f.killed || 0) + r.b.filter((u) => u.hp <= 0).length;
   if (f.foe.type === 'boar') {
     if (won) {
       s.terr.boar[f.foe.id] = t + Math.round((WILD.boar.respawnHours * 3600000) / speed);
       if (!s.terr.prey) s.terr.prey = {};
       s.terr.prey[f.foe.id] = 1;
-      pushLog(s, t, 'prey', `${beastOf(s.civ).name} gedood! Laat een groep ${beastOf(s.civ).het} slachten voor ${resText(WILD.boar.loot)}.`);
+      pushLog(s, t, 'prey', `${beastOf(s.civ).name} gedood! Laat een groep ${beastOf(s.civ).het} slachten voor ${resText(WILD.boar.loot)}.${tended}`);
     } else {
       const b = beastOf(s.civ).een;
       pushLog(s, t, 'boar-lost', `${b[0].toUpperCase()}${b.slice(1)} heeft je groep verslagen. Stuur een sterkere groep!`);
@@ -1767,7 +1785,7 @@ function finishFight(s, f, t, speed) {
     c.since = c.down; // het nieuwe kamp begint weer klein
     if (!c.raid) scheduleRaid(s, c.down);
     addRes(s, loot);
-    pushLog(s, t, 'camp', `Barbarenkamp verwoest! Buit: ${resText(loot)}. De overvallen stoppen voorlopig.`);
+    pushLog(s, t, 'camp', `Barbarenkamp verwoest! Buit: ${resText(loot)}. De overvallen stoppen voorlopig.${tended}`);
   } else {
     c.loss = (c.loss || 0) + killed;
     pushLog(s, t, 'camp-lost', survivors ? `Je groep moest wijken voor de barbaren (${killed} barbaren gesneuveld).`
@@ -1816,16 +1834,17 @@ function raidAuto(s, t) {
   const n = s.terr.camp.raid.n;
   const groups = [{ key: 'home', units: { ...s.units } }];
   const smithy = bLevel(s, 'smithy');
-  const r = resolveBattle({ ...raidDefense(s), attUnits: { barbarian: n }, groups });
-  const loot = applyRaid(s, t, r.attWins, r.attLeft, r.groupsLeft[0].units);
+  // hield het dorp stand, dan verzorgen je priesters een deel van je gewonden
+  const r = tendWounded(resolveBattle({ ...raidDefense(s), attUnits: { barbarian: n }, groups }), [0, healPer(bLevel(s, 'cathedral'), s.tech)]);
+  const loot = applyRaid(s, t, r.attWins, r.attLeft, r.groupsLeft[0].units, r.healed);
   // recept voor de replay (24 uur achteraf te bekijken in de browser, met de stad zoals ze dan is)
   const e = s.terr.log[s.terr.log.length - 1];
-  if (e && e.t === t && /^raid-/.test(e.kind)) e.rp = { n, home: groups[0].units, smithy, fate: fateOf(r, groups), loot };
+  if (e && e.t === t && /^raid-/.test(e.kind)) e.rp = { n, home: groups[0].units, smithy, fate: fateOf(r, groups), loot, ...(r.healed ? { healed: r.healed } : {}) };
 }
 
 // Uitslag van een overval verwerken (automatisch, of na de slag die je zelf speelde: de server roept dit dan op).
-// home = de soldaten die thuis overblijven. Geeft de buit van de barbaren terug.
-export function applyRaid(s, t, attWins, attLeft, home) {
+// home = de soldaten die thuis overblijven (met de verzorgde gewonden: healed, zie tendWounded). Geeft de buit van de barbaren terug.
+export function applyRaid(s, t, attWins, attLeft, home, healed = null) {
   const c = s.terr.camp;
   const n = c.raid ? c.raid.n : 0;
   s.units = {};
@@ -1839,7 +1858,7 @@ export function applyRaid(s, t, attWins, attLeft, home) {
     for (const k of RES) s.res[k] -= loot[k];
     pushLog(s, t, 'raid-lost', `${n} barbaren overvielen je stad en stalen ${resText(loot) || 'niets'}. Verwoest hun kamp of bouw je verdediging uit!`);
   } else {
-    pushLog(s, t, 'raid-won', `Je stad sloeg een overval van ${n} barbaren af!`);
+    pushLog(s, t, 'raid-won', `Je stad sloeg een overval van ${n} barbaren af!${healed ? ` ${healedText(healed)}` : ''}`);
   }
   c.raids++;
   c.raid = null;

@@ -291,6 +291,43 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
   };
 }
 
+// Priesters verzorgen de gewonden van wie de slag won (aanvaller of verdediger, live en automatisch): per priester die de slag
+// overleeft komt een deel 'per' van de gesneuvelden terug, hooguit PRIEST.healMax priesters tellen. Iedereen behalve
+// belegeringstuig en edelmannen. b = de uitslag (resolveBattle of fieldResult), per = [aanvaller, verdediger] (healPer in
+// rules.js; 0 = niet). Verdedigen er meerdere legers samen, dan tellen al hun priesters samen en krijgt elk leger zijn deel.
+// Geeft de uitslag met de nieuwe overlevenden en verliezen, en healed = { side, priests, pct, n, units } (of geen healed).
+export function tendWounded(b, per) {
+  const side = b.attWins ? 0 : 1;
+  const left = side ? b.groupsLeft : [{ key: 'att', units: b.attLeft }];
+  const lost = side ? b.groupsLost : [{ key: 'att', units: b.attLost }];
+  const priests = Math.min(PRIEST.healMax, left.reduce((a, g) => a + ((g.units && g.units.priest) || 0), 0));
+  const pct = priests * ((per && per[side]) || 0);
+  if (!(pct > 0)) return b;
+  const pools = [];
+  lost.forEach((g, i) => {
+    for (const k of Object.keys(g.units || {})) if (g.units[k] > 0 && UNITS[k] && !UNITS[k].siege && !UNITS[k].noble) pools.push({ i, k, n: g.units[k] });
+  });
+  const n = Math.round(pools.reduce((a, p) => a + p.n, 0) * pct);
+  if (n <= 0) return b;
+  // eerlijk verdeeld over de soorten: eerst de hele aantallen, wat rest naar de grootste resten
+  let rest = n;
+  for (const p of pools) { p.give = Math.floor(p.n * pct); p.r = p.n * pct - p.give; rest -= p.give; }
+  for (const p of [...pools].sort((x, y) => y.r - x.r || x.i - y.i || (x.k < y.k ? -1 : 1))) if (rest > 0 && p.give < p.n) { p.give++; rest--; }
+  const back = lost.map(() => ({})); const units = {};
+  for (const p of pools) if (p.give) { back[p.i][p.k] = p.give; units[p.k] = (units[p.k] || 0) + p.give; }
+  const plus = (o, a) => { const r = { ...o }; for (const k of Object.keys(a)) r[k] = (r[k] || 0) + a[k]; return r; };
+  const nl = left.map((g, i) => ({ ...g, units: plus(g.units, back[i]) }));
+  const ns = lost.map((g, i) => ({ ...g, units: subtractUnits(g.units, back[i]) }));
+  const healed = { side, priests, pct: Math.round(pct * 1000) / 1000, n: Object.values(units).reduce((a, v) => a + v, 0), units };
+  return side ? { ...b, groupsLeft: nl, groupsLost: ns, healed } : { ...b, attLeft: nl[0].units, attLost: ns[0].units, healed };
+}
+
+// 'Je priesters verzorgden 12 gewonden: ze staan er weer bij.' (name = de priesters van iemand anders; al veilig voor HTML)
+export function healedText(h, name = null) {
+  const one = h.priests === 1; const of = name ? ` van ${name}` : '';
+  return `${name ? 'De' : 'Je'} priester${one ? '' : 's'}${of} verzorgde${one ? '' : 'n'} ${h.n} gewonde${h.n === 1 ? ': die staat' : 'n: ze staan'} er weer bij.`;
+}
+
 // De vaste uitslag van een automatisch uitgerekende slag, voor de replay (setFate in fieldbattle.js): wie wint en hoeveel er
 // per soort overleven, met dezelfde sleutels als battleOutcome (aanvaller '0||soort', verdediger '1|groep|soort').
 export function fateOf(b, groups) {

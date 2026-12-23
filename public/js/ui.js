@@ -7,7 +7,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
-  HILL, FRIENDLY, seasonRules, WALL_HP, CURFEW, curfewEnd, nextCurfew, hourText,
+  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, nextCurfew, hourText,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -21,7 +21,7 @@ import {
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/territory.js';
-import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits } from '../shared/battle.js';
+import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
 
 export { icon };
@@ -965,8 +965,8 @@ function loyaltyCardHtml(app, live) {
 }
 
 // ---------- Academie ----------
-const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer', trade: 'cart' };
-// onderzoeken van één soort, rij per rij (Belegering en Handel hebben er maar 2)
+const LINE_ICON = { inf: 'shield', rng: 'target', cav: 'horse', town: 'castle', siege: 'hammer', faith: 'star', trade: 'cart' };
+// onderzoeken van één soort, rij per rij (Belegering en Handel hebben er maar 2, Geloof maar 1)
 const lineTechs = (line) => TECH_IDS.filter((id) => TECHS[id].line === line).sort((a, b) => TECHS[a].row - TECHS[b].row);
 // namen van de onderzoeken in rij 'row' (enkel de soorten die zo'n rij hebben)
 const rowNames = (row) => TECH_LINE_IDS.map((line) => techAt(line, row)).filter(Boolean).map((id) => TECHS[id].name).join(', ');
@@ -986,7 +986,7 @@ function academyHtml(app, live, b) {
     automatisch uitgerekende slag: bij elk onderzoek staat wat het in beide doet.</p><div class="techgrid">`;
   for (const line of TECH_LINE_IDS) {
     const ids = lineTechs(line);
-    html += `<div class="techline${ids.length < 3 ? ' short' : ''}"><div class="tl-head">${icon(LINE_ICON[line] || 'book')} ${TECH_LINES[line].name}</div>`;
+    html += `<div class="techline${ids.length < 3 ? ' short' : ''}${ids.length < 2 ? ' one' : ''}"><div class="tl-head">${icon(LINE_ICON[line] || 'book')} ${TECH_LINES[line].name}</div>`;
     for (const id of ids) {
       const T = TECHS[id]; const row = T.row;
       const done = techDone(live, id);
@@ -1206,6 +1206,7 @@ export function gainsHtml(app, live, b, to) {
       trainRows(rows, notes, live, nx, ['villager', ...(CIVS[live.civ] ? CIVS[live.civ].units : [])], L, to, speed);
       break;
     case 'barracks': case 'range': case 'stable': case 'workshop': case 'cathedral':
+      if (b.type === 'cathedral' && L) add('Gewonden verzorgd per priester (na een gewonnen slag)', pct1(healPer(L, live.tech)), pct1(healPer(to, live.tech)));
       trainRows(rows, notes, live, nx, Object.keys(UNITS).filter((k) => UNITS[k].building === b.type), L, to, speed);
       break;
     case 'smithy': {
@@ -1485,16 +1486,24 @@ function siegeHelpHtml(live) {
     </ul></div>`;
 }
 
-// Wat een priester doet (kathedraal): in gewone taal, met de getallen uit de regels
-function priestHelpHtml() {
+// een percentage met hooguit één cijfer na de komma (2,5%)
+const pct1 = (v) => `${dec(v * 100)}%`;
+
+// Wat een priester doet (kathedraal): in gewone taal, met de getallen uit de regels en van deze stad
+function priestHelpHtml(live) {
+  const per = healPer(bLevel(live, 'cathedral'), live.tech); const top = healPer(PRIEST.heal.length, { healing: 1 });
   return `<div class="card"><h3>${icon('star')} Wat doet een priester?</h3>
     <p class="small" style="margin:0 0 4px">Stuur priesters mee met je leger (of hou ze thuis bij je verdedigers). Ze vechten zelf amper, maar hun geloof geeft je soldaten moed:</p>
     <ul class="small unlock-list">
       <li>In een slag die je <b>zelf bestuurt</b>: elk regiment binnen ${PRIEST.aura} tegels van een priester verliest ${Math.round((1 - PRIEST.moLoss) * 100)}% minder moed,
         slaat pas op de vlucht onder ${PRIEST.rout}% moed (anders ${FB.rout}%) en krijgt zijn moed ${PRIEST.regen}× zo snel terug. Je ziet het aan een <b>gouden zonnetje</b> boven de vlag.
-        Laat je de computer sturen, dan volgen de priesters je grootste regiment.</li>
+        Elke priester loopt apart, met zijn eigen kaartje. Laat je de computer sturen, dan verdeelt hij ze over je regimenten.</li>
       <li>In een <b>automatische</b> slag: één priester per ${PRIEST.per} soldaten geeft volle steun: +${Math.round(PRIEST.auto * 100)}% kracht, en je soldaten zijn niet bang van olifanten.</li>
-    </ul></div>`;
+      <li><b>Gewonden verzorgen</b>: win je een slag, als aanvaller of als verdediger, dan komt per priester die overleeft <b>${pct1(per)}</b> van je gesneuvelden terug.
+        Hooguit ${PRIEST.healMax} priesters tellen: nu dus tot <b>${pct1(per * PRIEST.healMax)}</b>. Belegeringstuig en edelmannen kunnen ze niet helpen.</li>
+    </ul>
+    <p class="small muted" style="margin:4px 0 0">Per priester: ${PRIEST.heal.map((v, i) => `${pct1(v)} met een kathedraal op niveau ${i + 1}`).join(', ')}. Het onderzoek <b>${TECHS.healing.name}</b> in de Academie${techDone(live, 'healing') ? ' (heb je al)' : ''} doet er ${pct1(TECHS.healing.auto.heal)} bij.
+      Met alles erop en eraan: ${pct1(top)} per priester, dus tot ${pct1(top * PRIEST.healMax)}.</p></div>`;
 }
 
 // Molen en gildehuis werken vanzelf: je maakt of traint er niets. Toon wat ze nu per uur opleveren (de stad met en
@@ -1549,7 +1558,7 @@ function buildingInfo(app, live, b) {
     case 'lodge': return `<div class="card"><dl class="kv"><dt>Bouwers</dt><dd>${maxBuilds(live)} (+${BUILDINGS.lodge.builders})</dd><dt>Sneller bouwen</dt><dd>${L * 5}%</dd></dl></div>`;
     case 'academy': return academyHtml(app, live, b);
     case 'court': return courtHtml(app, live, b);
-    case 'cathedral': return trainHtml(app, live, b, ['priest']) + priestHelpHtml() + `<div class="card"><dl class="kv"><dt>Trouw van je volk</dt><dd>${Math.floor(loyalty(live))}/100</dd>
+    case 'cathedral': return trainHtml(app, live, b, ['priest']) + priestHelpHtml(live) + `<div class="card"><dl class="kv"><dt>Trouw van je volk</dt><dd>${Math.floor(loyalty(live))}/100</dd>
       <dt>Herstel</dt><dd>${dec(loyaltyRegen(live))} per uur</dd><dt>Punten</dt><dd>+${fmt(600 * L)}</dd></dl></div>`;
     case 'tower': {
       const top = TOWER.hp.length - 1;
@@ -2248,6 +2257,11 @@ export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
 // Zit er iemand bij die tegen soldaten vecht? (niet: stormram, verkenner, priester, edelman)
 const canFight = (units) => Object.keys(units || {}).some((k) => units[k] > 0 && UNITS[k] && UNITS[k].atk > 0 && !UNITS[k].noble && !UNITS[k].support);
 // stormrammen zonder soldaten verliezen altijd, en als versterking helpen ze niet
+// priesters mee: hoeveel gewonden verzorgen ze als dit leger wint (hooguit, als ze het allemaal overleven)?
+const healNote = (units, live) => {
+  const n = Math.min(PRIEST.healMax, units.priest || 0);
+  return n ? `<span>${icon('star')} Priesters: win je, dan komt tot <b>${pct1(n * healPer(bLevel(live, 'cathedral'), live.tech))}</b> van je gesneuvelden terug (${pct1(healPer(bLevel(live, 'cathedral'), live.tech))} per priester die overleeft${units.priest > n ? `; hooguit ${PRIEST.healMax} tellen` : ''})</span>` : '';
+};
 const ramNote = (units, kind) => {
   if (!(units && units.ram > 0)) return '';
   if (kind === 'support') return `<span class="req">${icon('shield')} Stormrammen verdedigen niet: ze slaan enkel op muren en torens.</span>`;
@@ -2272,7 +2286,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
       html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
       <span>${icon('shield')} Verdediging <b>${fmt(averageDefense(units))}</b></span>`;
     }
-    if (m.kind !== 'scout') html += ramNote(units, kind);
+    if (m.kind !== 'scout') html += ramNote(units, kind) + healNote(units, live);
     if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: ${m.kind === 'scout' ? 'de verkenners staan' : 'het leger staat'} al bijna aan je poort.</span>`;
     return html;
   }
@@ -2310,6 +2324,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     if (target.kind === 'camp' && target.camp) html += campForecastHtml(app, live, target.camp, units, app.now() + ms);
   }
   if (kind === 'attack' || kind === 'support') html += ramNote(units, kind);
+  if (kind === 'attack') html += healNote(units, live);
   if (kind === 'trade') html += `<span>Totaal <b>${fmt(Object.values(res).reduce((a, b) => a + b, 0))}</b></span>`;
   if ((kind === 'attack' || kind === 'scout') && target.kind === 'town') {
     const peace = Math.max(d.me.peaceEnd, target.peaceEnd || 0);
@@ -2338,7 +2353,8 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
 function campForecastHtml(app, live, c, units, at) {
   if (!countUnits(units)) return '';
   const cn = roverCamp(app, c, at);
-  const b = resolveBattle({ attUnits: units, attSmithy: bLevel(live, 'smithy'), attTech: live.tech || null, baseDef: cn.def, groups: [{ key: 'camp', units: cn.units }] });
+  const b = tendWounded(resolveBattle({ attUnits: units, attSmithy: bLevel(live, 'smithy'), attTech: live.tech || null, baseDef: cn.def, groups: [{ key: 'camp', units: cn.units }] }),
+    [healPer(bLevel(live, 'cathedral'), live.tech), 0]);
   const lost = unitValue(b.attLost);
   const nLost = countUnits(b.attLost);
   if (!b.attWins) {
@@ -2409,6 +2425,14 @@ export function sharedReportHtml(r) {
 
 const bountySum = (b) => (b ? RES.reduce((a, r) => a + (b[r] || 0), 0) : 0);
 
+// rapport: gewonden die de priesters van de winnaar verzorgden (zitten al niet meer bij de verliezen in de tabel)
+function healedHtml(d, kind) {
+  const h = d.healed;
+  if (!h) return '';
+  const mine = (kind === 'attack') === (h.side === 0) && !(h.side && d.supporters && d.supporters.length);
+  return `<p class="small">${icon('star')} ${healedText(h, mine ? null : esc(h.side ? d.defender.name : d.attacker.name))} Dat is ${pct1(h.pct)} van de gesneuvelden: ${unitsText(h.units)}. Ze tellen hierboven niet meer mee als verloren.</p>`;
+}
+
 function unitTable(rows, teamColor) {
   return `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${rows.map(([k, n, l]) => `<tr><td><img src="${unitThumb(k, teamColor)}" alt="">${UNITS[k].name}</td><td>${fmt(n)}</td><td class="${l ? 'lost' : ''}">${l ? fmt(l) : '0'}</td></tr>`).join('')}</table>`;
 }
@@ -2460,6 +2484,7 @@ export function reportDetailHtml(r, opts = {}) {
       <h3>Verdediger: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
       ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen aanwezig.</p>'}
       <p class="small">Verdedigingskracht: <b>${fmt(d.D)}</b>${d.supporters && d.supporters.length ? ` · met steun van ${d.supporters.map(esc).join(', ')}` : ''}</p>
+      ${healedHtml(d, r.kind)}
       ${d.attWins ? `<h3>Buit</h3>${costHtml(d.loot)}` : ''}
       ${d.rovers ? roverReportHtml(d) : ''}
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en raapte de wapens en uitrusting van de gesneuvelde ${d.attWins ? 'verdedigers' : 'aanvallers'} op (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}
@@ -2500,6 +2525,7 @@ export function reportDetailHtml(r, opts = {}) {
       ${attHtml}
       <h3>Tegemoet: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
       ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen.</p>'}
+      ${healedHtml(d, r.kind)}
       ${rivalReportHtml(d.civs)}
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en neemt de wapens en uitrusting van de gesneuvelden mee naar huis (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}`;
   }
@@ -2828,13 +2854,13 @@ function buildingWiki() {
     harbor: `Bouw het op een blauwe plek aan de vijver bij je dorp. Maak er vissersbootjes (één per niveau, hooguit ${FISH.boats[FISH.boats.length - 1]}) en geef dorpelingen de taak <b>Vissers</b> (${FISH.crew} per bootje):
       een visser vangt ${FISH.rate} voedsel per uur, een boer ${GATHER_RATE.food}. Elk niveau vist ${Math.round(FISH.levelBonus * 100)}% sneller.`,
     workshop: `Bouw <b>stormrammen</b> (slaan bressen in muren en poorten en beschadigen monumenten) en, na onderzoek in de Academie, <b>katapulten</b> die van ${dec(CATAPULT.range)} tegels ver op muren, poorten en torens schieten.`,
-    academy: `Onderzoek in zes soorten (voetvolk, schutters, ruiterij, stad, belegering, handel): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer, en grotere karavanen (<b>${TECHS.carts.name}</b>, <b>${TECHS.oxwagons.name}</b>).
+    academy: `Onderzoek in zeven soorten (voetvolk, schutters, ruiterij, stad, belegering, geloof, handel): geen ruwe kracht maar nieuwe vaardigheden, zoals ${Object.values(TECHS).slice(0, 6).map((T) => `<b>${T.name}</b>`).join(', ')} en meer, en grotere karavanen (<b>${TECHS.carts.name}</b>, <b>${TECHS.oxwagons.name}</b>).
       Elk onderzoek voor de strijd werkt in een live slag én in een automatische slag (daar als wat extra kracht). Elk niveau (in het IJzer, de Gilden en de Kroon) opent een nieuwe rij onderzoek.`,
     guild: `Werkt vanzelf (je maakt er niets): +${pctW(B.guild.boost.food)} van alle grondstoffen per niveau.`,
     lodge: `${B.lodge.builders === 1 ? 'Eén bouwer' : `${B.lodge.builders} bouwers`} extra (je bouwt één ding meer tegelijk) en elk niveau bouwt ${pctW(B.lodge.buildSpeed)} sneller.`,
     monument: `Een wereldwonder: ${fmt(B.monument.score)} punten per niveau, en de trouw van je volk herstelt per niveau ${dec(B.monument.loyalty)} per uur sneller. Duur, maar wint seizoenen. Rammen kunnen het beschadigen.`,
     court: `Train <b>edelmannen</b> (${B.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}). Stuur er één mee met een aanval (hij blijft achteraan): wint je leger, dan daalt de trouw van die stad en herstelt ze ${LOYALTY.unrestMs / 3600000} uur lang niet (onrust). Verder verlagen = een nieuwe aanval met een edelman. Bij 0 wordt ze je <b>vazal</b>.`,
-    cathedral: `Train <b>priesters</b>: ze vechten amper, maar wie bij hen staat, houdt langer moed (in een automatische slag tot +${Math.round(PRIEST.auto * 100)}% kracht).
+    cathedral: `Train <b>priesters</b>: ze vechten amper, maar wie bij hen staat, houdt langer moed (in een automatische slag tot +${Math.round(PRIEST.auto * 100)}% kracht). Win je, dan verzorgt elke priester die overleeft ${pct1(PRIEST.heal[0])} van je gesneuvelden (niveau 2: ${pct1(PRIEST.heal[1])}, niveau 3: ${pct1(PRIEST.heal[2])}; hooguit ${PRIEST.healMax} priesters tellen).
       De trouw van je volk herstelt per niveau ${dec(B.cathedral.loyalty)} per uur sneller, en elk niveau levert ${fmt(B.cathedral.score)} punten op.`,
   };
 }
@@ -2892,7 +2918,8 @@ export function helpHtml(w, peaceEnd) {
     <p class="small muted">Wat elk gebouw doet en waarom je het bouwt. Tik in je stad op een gebouw en kies Verbeteren: daar zie je precies wat het volgende niveau oplevert.</p>
     ${buildingWikiHtml()}
     <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen. Elk onderzoek voor de strijd werkt in een live slag én in een automatische slag; in de Academie staat bij elk onderzoek wat het in beide doet.
-    <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.</p>
+    <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.
+    Win je een slag, als aanvaller of als verdediger, dan verzorgen ze gewonden: per priester die overleeft komt ${pct1(PRIEST.heal[0])} tot ${pct1(healPer(PRIEST.heal.length, { healing: 1 }))} van je gesneuvelden terug (betere kathedraal, onderzoek ${TECHS.healing.name}). Hooguit ${PRIEST.healMax} priesters tellen.</p>
     <h3>Edelmannen en vazallen</h3>
     <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur er <b>één per aanval</b> mee op een speler.
     Een edelman blijft <b>achter de linies</b> en vecht niet mee. Wint je leger, dan komt hij de stad in; verliest het, dan sneuvelt hij.

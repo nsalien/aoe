@@ -11,11 +11,11 @@ import {
 } from './hill.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
-  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, slowestSpeed, catchScouts, pickUnits,
+  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits,
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -388,7 +388,7 @@ async function participants(db, m, t) {
     'SELECT p.id, p.name, p.team_id, p.bot, tm.color, tm.name AS tname, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
   ).bind(m.from_town, m.player_id).first();
   const as = attacker ? settleWar(JSON.parse(attacker.state), t) : null;
-  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0, civ: (as && as.civ) || null };
+  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0, heal: as ? healPer(bLevel(as, 'cathedral'), as.tech) : 0, civ: (as && as.civ) || null };
 }
 
 const sumRes = (o) => RES.reduce((a, r) => a + (o[r] || 0), 0);
@@ -427,7 +427,7 @@ export async function loadReplay(db, id, playerId, now, via = null) {
 }
 
 async function attackTown(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, age: attAge, court, civ: civA } = await participants(db, m, t);
+  const { attacker, smithy, tech, age: attAge, court, heal, civ: civA } = await participants(db, m, t);
   const lc = m.units.noble ? await lordCount(db, m.player_id) : 0;
   const def = await db.prepare(
     'SELECT t.id, t.name, t.x, t.y, t.player_id, p.name AS pname, p.bot, p.team_id, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
@@ -451,7 +451,8 @@ async function attackTown(db, world, m, t, override = null) {
       attSmithy: smithy, defSmithy: bLevel(s, 'smithy'), wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s),
       attTech: tech, defTech: s.tech || null, edge: rivalEdge(civA, s.civ),
     };
-    const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
+    // (de priesters van de winnaar verzorgen daarna een deel van zijn gewonden: tendWounded)
+    const b = tendWounded(override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups }), [heal, healPer(bLevel(s, 'cathedral'), s.tech)]);
     // automatisch uitgerekend: de stad zoals ze er tijdens de slag bij lag (vóór de schade), voor de replay
     const look = override ? null : { view: townView(s, m.target_id), smithyD: bLevel(s, 'smithy'), techD: s.tech || null, style: { civ: s.civ, age: bLevel(s, 'tc') } };
     // torens die in de veldslag sneuvelden, verliezen een niveau (of vallen helemaal om)
@@ -555,6 +556,7 @@ async function attackTown(db, world, m, t, override = null) {
     ...(b.wallPen != null && b.wallPen < 1 ? { wallPen: b.wallPen } : {}), // zonder genoeg rammen: zoveel bleef er van de aanval over
     ...(b.towerCut > 0 ? { towerCut: b.towerCut } : {}), // rammen die over waren na de muur: zoveel van de torens schakelden ze uit
     supporters: supRows.map((r) => r.pname), noble, freed: freed.length, betray,
+    ...(b.healed ? { healed: b.healed } : {}), // gewonden die de priesters van de winnaar verzorgden (al bij de overlevenden)
     relics: relics.n ? { stolen: relics.n } : relics.noMonument ? { noMonument: true } : null,
     ...(hidden ? { relicSeen: relicsHere > 0 } : {}), // verborgen relikwieën: lag er een (voor het rapport van de aanvaller)
   };
@@ -569,7 +571,7 @@ async function attackTown(db, world, m, t, override = null) {
       att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })),
       smithyA: smithy, smithyD: look.smithyD, techA: tech || null, techD: look.techD, dir: marchDir(m), view: look.view, style: look.style, civA,
       side: sides(data.attacker.name, attacker && attacker.color, def.pname, def.color),
-      fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost, loot, bounty: bounty || null, wallDamage, wallHit, wallLost, monumentDamage },
+      fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost, loot, bounty: bounty || null, wallDamage, wallHit, wallLost, monumentDamage, healed: b.healed || null },
     }, t, humans);
   }
   const conq = noble && noble.conquered;
@@ -589,7 +591,7 @@ async function attackTown(db, world, m, t, override = null) {
     notified.add(r.player_id);
     await addReport(db, r.player_id, t, 'defense', `Je troepen vochten mee in ${def.name}`, data);
   }
-  return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost, loot, bounty, replay: data.replay || null };
+  return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost, loot, bounty, healed: b.healed || null, replay: data.replay || null };
 }
 
 // ---------- roverskampen ----------
@@ -651,7 +653,7 @@ async function campGoneReport(db, playerId, t, c, kind, winner, early) {
 }
 
 async function attackCamp(db, world, m, t, override = null) {
-  const { attacker, smithy, tech, civ: civA } = await participants(db, m, t);
+  const { attacker, smithy, tech, heal, civ: civA } = await participants(db, m, t);
   for (let i = 0; i < 4; i++) {
     const c = await loadCamp(db, world, m.target_id, t);
     if (!c) {
@@ -664,7 +666,7 @@ async function attackCamp(db, world, m, t, override = null) {
     const groups = [{ key: 'camp', units: { ...cn.units } }];
     // het onderzoek van de aanvaller telt ook tegen rovers (zoals in de live slag)
     const ctx = { attSmithy: smithy, baseDef: cn.def, attTech: tech };
-    const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups });
+    const b = tendWounded(override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups }), [heal, 0]);
     let loot = { food: 0, wood: 0, stone: 0, gold: 0 };
     let bounty = null;
     if (b.attWins) {
@@ -695,7 +697,7 @@ async function attackCamp(db, world, m, t, override = null) {
       att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })), smithyA: smithy, techA: tech || null, dir: marchDir(m), civA,
       view: { seed: 50000 + c.id, camp: true },
       side: { att: { name: attacker.name, color: attacker.color || '#2e6fb5' }, def: { name: 'Rovers', color: '#7a1b12' } },
-      fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty: bounty || null },
+      fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty: bounty || null, healed: b.healed || null },
     }, t, [m.player_id]) : null;
     await addReport(db, m.player_id, t, 'attack', b.attWins ? `${name} verslagen` : `Nederlaag bij ${name}`, {
       type: 'battle', camp: true, attWins: b.attWins, A: b.A, D: b.D,
@@ -703,10 +705,11 @@ async function attackCamp(db, world, m, t, override = null) {
       defender: { name: 'Rovers', town: name },
       attUnits: m.units, attLost: b.attLost, defUnits: groups[0].units, defLost: b.groupsLost[0].units, loot, bounty,
       wallDamage: 0, monumentDamage: 0, supporters: [], live: !!(override && override.live), replay,
+      ...(b.healed ? { healed: b.healed } : {}),
       // hoe oud en hoe gegroeid het kamp was, en waar de volgende rovers opdoken
       rovers: { ...roverInfo(cn.grow), spawn },
     });
-    return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty, replay };
+    return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty, healed: b.healed || null, replay };
   }
   return null;
 }
@@ -951,7 +954,7 @@ export function glimpse(units) {
 
 // De slag in open veld uitrekenen (of de uitslag van een live slag verwerken: override) en beide legers verder sturen.
 async function fieldClash(db, world, A, I, t, override = null) {
-  const { attacker, smithy, tech, civ: civA } = await participants(db, A, t);
+  const { attacker, smithy, tech, heal, civ: civA } = await participants(db, A, t);
   const dt = await db.prepare(
     'SELECT t.id, t.name, t.state, p.id AS pid, p.name AS pname, p.bot, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
   ).bind(I.from_town).first();
@@ -959,7 +962,7 @@ async function fieldClash(db, world, A, I, t, override = null) {
   const smithyD = ds ? bLevel(ds, 'smithy') : 0; const techD = (ds && ds.tech) || null;
   const groups = [{ key: 'field', units: { ...I.units } }];
   const ctx = { attSmithy: smithy, defSmithy: smithyD, attTech: tech, defTech: techD, edge: rivalEdge(civA, ds && ds.civ) };
-  const b = override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: A.units, groups });
+  const b = tendWounded(override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: A.units, groups }), [heal, ds ? healPer(bLevel(ds, 'cathedral'), ds.tech) : 0]);
   const attLeft = b.attLeft; const defLeft = b.groupsLeft[0].units; const defLost = b.groupsLost[0].units;
   const from = { x: A.from_x, y: A.from_y }; const to = { x: A.to_x, y: A.to_y };
   const fm = routeFrac(A, { x: I.to_x, y: I.to_y });
@@ -988,6 +991,7 @@ async function fieldClash(db, world, A, I, t, override = null) {
     type: 'field', civs: [civA, (ds && ds.civ) || null], attWins: !!b.attWins, live: !!(override && override.live),
     attacker: { name: attName, town: attacker ? attacker.town : '?' }, defender: { name: dt ? dt.pname : '?', town },
     attUnits: A.units, attLost: b.attLost, defUnits: I.units, defLost, bounty, cont: go ? { at: arriveAt, town } : null,
+    ...(b.healed ? { healed: b.healed } : {}),
   };
   // wie zich uit de live slag terugtrok (de andere kant krijgt er een melding van)
   const fled = override && override.retreat && !b.attWins ? 'att' : override && override.dretreat && b.attWins ? 'def' : null;
@@ -1002,15 +1006,15 @@ async function fieldClash(db, world, A, I, t, override = null) {
       v: 1, kind: 'field', title: `Open veld bij ${town}`, attP: A.player_id, att: A.units, defGroups: groups,
       smithyA: smithy, smithyD, techA: tech || null, techD, dir: marchDir(A), campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
       side: sides(attName, attacker && attacker.color, dt ? dt.pname : '?', dt && dt.color),
-      fate: fateOf(b, groups), res: { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty },
+      fate: fateOf(b, groups), res: { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, healed: b.healed || null },
     }, t, humans);
   }
   await addReport(db, A.player_id, t, 'attack', fled === 'def' ? `Open veldslag bij ${town}: ${dt ? dt.pname : '?'} trok zich terug` : fled ? `Open veldslag bij ${town}: je trok je terug`
     : b.attWins ? `Open veldslag gewonnen bij ${town}` : `Open veldslag verloren bij ${town}`, data);
-  const dData = intel === 'full' ? data : { ...data, intel, attUnits: intel === 'partial' ? glimpse(A.units) : null, attLost: null, replay: null };
+  const dData = intel === 'full' ? data : { ...data, intel, attUnits: intel === 'partial' ? glimpse(A.units) : null, attLost: null, healed: null, replay: null };
   if (dt) await addReport(db, I.player_id, t, 'defense', fled === 'att' ? `Open veldslag: ${attName} trok zich terug` : fled ? `Open veldslag: je trok je terug voor ${attName}`
     : b.attWins ? `Open veldslag verloren tegen ${attName}` : `Open veldslag gewonnen tegen ${attName}`, dData);
-  return { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, replay: data.replay || null };
+  return { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, healed: b.healed || null, replay: data.replay || null };
 }
 
 // Troepen terugroepen die nog onderweg zijn (aanval, verkenning, versterking, tegemoet gaan; ook na een open slag): ze keren om
@@ -1353,9 +1357,9 @@ async function finishRaid(db, world, b, state, now, abandoned) {
   const o = battleOutcome(state);
   let attWins = o.attWins; let attLeft = o.attLeft; let survived = (o.defLeft && o.defLeft.home) || {};
   const init = (state.meta.defInit && state.meta.defInit.home) || {};
-  let loot = {}; let applied = false;
+  let loot = {}; let applied = false; let healed = null;
   await mutateTown(db, world, b.target_id, now, (s) => {
-    attWins = o.attWins; attLeft = o.attLeft; survived = (o.defLeft && o.defLeft.home) || {}; // (mutateTown kan opnieuw proberen)
+    attWins = o.attWins; attLeft = o.attLeft; survived = (o.defLeft && o.defLeft.home) || {}; healed = null; // (mutateTown kan opnieuw proberen)
     const raid = raidNow(s);
     applied = !!(raid && raid.battle === b.id);
     if (!applied) return; // al automatisch afgehandeld (vangnet)
@@ -1365,18 +1369,22 @@ async function finishRaid(db, world, b, state, now, abandoned) {
       attWins = rr.attWins; attLeft = rr.attLeft; survived = rr.groupsLeft[0].units;
     }
     const before = raid.init || init;
+    // hield het dorp stand, dan verzorgen je priesters een deel van je gewonden
+    const hb = tendWounded({ attWins, groupsLeft: [{ key: 'home', units: survived }], groupsLost: [{ key: 'home', units: subtractUnits(before, survived) }] },
+      [0, healPer(bLevel(s, 'cathedral'), s.tech)]);
+    survived = hb.groupsLeft[0].units; healed = hb.healed || null;
     // overlevenden van de slag + wat er intussen bij kwam (getraind) of wegging (op pad gestuurd)
     const home = {};
     for (const k of new Set([...Object.keys(s.units), ...Object.keys(before)])) {
       const cur = s.units[k] || 0;
       home[k] = Math.max(0, Math.min(cur, (survived[k] || 0) + Math.max(0, cur - (before[k] || 0))));
     }
-    loot = applyRaid(s, now, attWins, attLeft, home);
+    loot = applyRaid(s, now, attWins, attLeft, home, healed);
   });
   b.status = 'done';
   b.result = {
     raid: true, auto: abandoned, attWins, attLost: subtractUnits(state.meta.attInit, attLeft), defLost: subtractUnits(init, survived),
-    loot, retreat: o.retreat, late: !applied,
+    healed, loot, retreat: o.retreat, late: !applied,
   };
   b.state = state;
   await saveBattle(db, b, now);
@@ -1401,7 +1409,7 @@ async function autoBattle(db, world, b, now) {
     r = await attackHill(db, world, m, now, null, await hillCtx(db, m, now));
   } else if (m) r = b.target_kind === 'town' ? await attackTown(db, world, m, now) : await attackCamp(db, world, m, now);
   b.status = 'done';
-  b.result = { auto: true, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, replay: (r && r.replay) || null };
+  b.result = { auto: true, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, healed: (r && r.healed) || null, replay: (r && r.replay) || null };
   b.state = null;
   await saveBattle(db, b, now);
 }
@@ -1458,8 +1466,13 @@ async function finishBattle(db, world, b, now, abandoned = false) {
     const defInit = {}; const defLeft = {};
     for (const g of Object.values(state.meta.defInit || {})) for (const [k, n] of Object.entries(g)) defInit[k] = (defInit[k] || 0) + n;
     for (const g of Object.values(o.defLeft)) for (const [k, n] of Object.entries(g)) defLeft[k] = (defLeft[k] || 0) + n;
+    // de priesters van de winnaar tonen wat ze kunnen (zoals met een kathedraal op niveau 1)
+    const r = tendWounded({
+      attWins: o.attWins, attLeft: o.attLeft, attLost: subtractUnits(state.meta.attInit, o.attLeft),
+      groupsLeft: [{ key: 'home', units: defLeft }], groupsLost: [{ key: 'home', units: subtractUnits(defInit, defLeft) }],
+    }, [healPer(1), healPer(1)]);
     b.status = 'done';
-    b.result = { practice: true, auto: abandoned, attWins: o.attWins, attLost: subtractUnits(state.meta.attInit, o.attLeft), defLost: subtractUnits(defInit, defLeft), loot: {}, retreat: o.retreat };
+    b.result = { practice: true, auto: abandoned, attWins: o.attWins, attLost: r.attLost, defLost: r.groupsLost[0].units, healed: r.healed || null, loot: {}, retreat: o.retreat };
     b.state = state;
     await saveBattle(db, b, now);
     return;
@@ -1486,7 +1499,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
     } else r = b.target_kind === 'town' ? await attackTown(db, world, m, now, override) : await attackCamp(db, world, m, now, override);
   }
   b.status = 'done';
-  b.result = { auto: abandoned, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, retreat: o.retreat, dretreat: o.dretreat };
+  b.result = { auto: abandoned, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, healed: (r && r.healed) || null, retreat: o.retreat, dretreat: o.dretreat };
   await saveBattle(db, b, now);
 }
 

@@ -1740,7 +1740,7 @@ test('Academie: elk onderzoek voor de strijd werkt in beide soorten slag en zegt
     assert.ok(T.live && T.autoTxt, `${id}: tekst voor de live en de automatische slag`);
     const a = T.auto || {};
     const nums = [...Object.values(a.atk || {}), ...Object.values(a.def || {}).flatMap((d) => Object.values(d)), ...Object.values(a.burn || {}),
-      ...(a.towers ? [a.towers] : []), ...(a.siegeWalls ? [a.siegeWalls] : [])];
+      ...(a.towers ? [a.towers] : []), ...(a.siegeWalls ? [a.siegeWalls] : []), ...(a.heal ? [a.heal] : [])];
     for (const v of nums) assert.ok(T.autoTxt.includes(pct(v)), `${id}: ${pct(v)} staat in de tekst (${T.autoTxt})`);
     assert.ok(nums.length || a.wall || a.rams || id === 'catapult', `${id}: doet iets in een automatische slag`);
   }
