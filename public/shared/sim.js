@@ -123,8 +123,10 @@ export function shoreSide(s, i, j) {
   if (!s.terr) return 0;
   const tiles = territory(s.terr.seed).tiles;
   const w = (a, b) => inTerr(a, b) && tiles[tileIndex(a, b)] === TILE.WATER;
-  if (w(i + 1, j)) return 0; if (w(i, j + 1)) return 1; if (w(i - 1, j)) return 2; if (w(i, j - 1)) return 3;
-  return 0;
+  // de kant met het meeste open water (de steiger met zijn vuurtoren is bijna 2 tegels lang); gelijk = de kant die je het best ziet
+  let best = 0; let most = 0;
+  for (const [k, dx, dy] of [[0, 1, 0], [1, 0, 1], [2, -1, 0], [3, 0, -1]]) { let n = 0; while (n < 4 && w(i + dx * (n + 1), j + dy * (n + 1))) n++; if (n > most) { most = n; best = k; } }
+  return best;
 }
 
 export function popCap(s) {

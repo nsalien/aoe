@@ -2221,21 +2221,14 @@ function cathedral(ctx, L) {
 }
 
 // havenhuis (getekende versie, o.a. voor het kaartje in het bouwmenu): water, een steiger, een vissershuisje en een bootje
-function harbor(ctx, L) {
-  poly(ctx, [P(0.1, -0.5, 0), P(0.75, -0.5, 0), P(0.75, 0.5, 0), P(0.1, 0.5, 0)], '#4f8fc0', null);
-  ctx.strokeStyle = 'rgba(230,245,255,0.6)'; ctx.lineWidth = 0.8;
-  for (const [u, v] of [[0.45, -0.3], [0.6, 0.25]]) { const [x, y] = P(u, v, 0); ctx.beginPath(); ctx.ellipse(x, y, 5, 1.6, 0, 0, Math.PI * 2); ctx.stroke(); }
-  box(ctx, 0.05, -0.08, 0.62, 0.06, 0, 3, C.wood); // steiger
-  shadow(ctx, 0.3);
-  box(ctx, -0.36, -0.26, 0.06, 0.2, 0, 14 + L * 2, L >= 2 ? C.plaster : C.wood);
-  doorL(ctx, 0.06, -0.06, 0.1, 9);
-  const h = 14 + L * 2;
-  poly(ctx, [P(-0.4, -0.3, h), P(0.1, -0.3, h), P(0.1, 0.24, h), P(-0.4, 0.24, h), P(-0.15, -0.03, h + 14)], L >= 2 ? '#a9502f' : C.thatch, EDGE);
-  // bootje naast de steiger
-  const [bx, by] = P(0.45, 0.25, 0);
-  ctx.fillStyle = '#7a4a24'; ctx.beginPath(); ctx.ellipse(bx, by, 7, 2.6, -0.45, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bx, by - 1); ctx.lineTo(bx, by - 11); ctx.stroke();
-  ctx.fillStyle = '#e8dcc0'; ctx.beginPath(); ctx.moveTo(bx + 0.6, by - 10); ctx.lineTo(bx + 6, by - 3); ctx.lineTo(bx + 0.6, by - 3); ctx.closePath(); ctx.fill();
+function harbor(ctx, L) { // (terugval tot het 3D-beeld klaar is)
+  shadow(ctx, 0.34);
+  const h = 13 + L * 1.6; const wall = L >= 2 ? C.plaster : C.wood;
+  if (L >= 2) box(ctx, -0.42, -0.42, 0.14, 0.02, 0, 3, C.stone);
+  box(ctx, -0.4, -0.4, 0.1, 0, L >= 2 ? 3 : 0, h, wall); doorL(ctx, 0, -0.2, 0.12, 9);
+  gableX(ctx, -0.4, -0.4, 0.1, 0, h, 13, L >= 2 ? '#a9502f' : C.thatch, wall);
+  box(ctx, 0.12, 0.05, 0.62, 0.22, 2, 4, C.wood); for (const [x, y] of [[0.6, 0.06], [0.6, 0.21], [0.36, 0.21]]) box(ctx, x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0, 8, C.wood); // steiger
+  const [bx, by] = P(-0.12, 0.3, 0); ctx.save(); ctx.translate(bx, by); ctx.rotate(0.46); ctx.fillStyle = '#6b4220'; ctx.beginPath(); ctx.moveTo(-12, -2); ctx.quadraticCurveTo(0, 6, 12, -2); ctx.quadraticCurveTo(0, 0.5, -12, -2); ctx.fill(); ctx.strokeStyle = '#d0a468'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore(); // boot op de oever
 }
 
 const DRAW = { house, farm, lumber, quarry, goldmine, storage, barracks, range, stable, smithy, market, tower, workshop, monument, tc, mill, academy, guild, lodge, court, cathedral, harbor };

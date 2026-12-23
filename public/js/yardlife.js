@@ -20,7 +20,7 @@ const DX = [1, 1, 0, -1, -1, -1, 0, 1]; const DY = [0, 1, 1, 1, 0, -1, -1, -1];
 // Welke gebouwen hebben figuren op hun erf? (anders verandert hun beeld niet, en hoeft geen toestel het opnieuw te maken)
 // Een test vergelijkt dit met de modellen. own = het eigen ontwerp van het volk.
 const NEVER = new Set(['house', 'quarry', 'goldmine']);
-const SMALL = { farm: ['chinese', 'turks', 'vikings'], lumber: ['chinese', 'turks', 'vikings'], smithy: ['chinese', 'turks', 'vikings'], tower: ['chinese'], storage: ['chinese'], harbor: ['egypt'], mill: ['egypt', 'greek', 'babylon', 'chinese'],
+const SMALL = { farm: ['chinese', 'turks', 'vikings'], lumber: ['chinese', 'turks', 'vikings'], smithy: ['chinese', 'turks', 'vikings'], tower: ['chinese'], storage: ['chinese'], harbor: ['yamato', 'egypt', 'greek', 'babylon', 'persia', 'chinese', 'turks', 'vikings'], mill: ['egypt', 'greek', 'babylon', 'chinese'],
   tc: ['chinese', 'turks', 'vikings'], monument: ['egypt', 'chinese', 'turks', 'vikings'] };
 export const hasLife = (type, civ, own) => !NEVER.has(type) && (!SMALL[type] || (!!own && SMALL[type].includes(civ)));
 

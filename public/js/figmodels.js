@@ -148,7 +148,7 @@ const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 // dezelfde scène, verkleind rond punt c (factor k): zo krijgt het hoofd met alles erop (helm, hoed, haar) de juiste maat
-function scl(s, c, k) {
+export function scl(s, c, k) {
   const P = (a) => [c[0] + (a[0] - c[0]) * k, c[1] + (a[1] - c[1]) * k, c[2] + (a[2] - c[2]) * k];
   const Z = (z) => c[2] + (z - c[2]) * k;
   return {

@@ -2,6 +2,8 @@
 import * as A from './art.js';
 import * as FIG from './figures.js';
 import * as S3 from './sprite3d.js';
+import { SHIP_NAMES, shipV, SAIL } from './boats3d.js';
+import { kindOf, fleetCiv } from './fleet.js';
 import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
@@ -156,21 +158,33 @@ const thumb3d = new Map(); // sleutel -> wat nog gevraagd moet worden, of null a
 let thumb3dT = null;
 function nextThumb3d() {
   thumb3dT = null;
-  let key = null; let q = null; for (const [k, v] of thumb3d) if (v) { key = k; q = v; break; }
+  let key = null; let q = null; for (const [k, v] of thumb3d) if (v && (!q || v.ship !== undefined)) { key = k; q = v; if (v.ship !== undefined) break; } // (de boten in het open paneel eerst)
   if (!q || !S3.enabled()) return;
   let wait = 400;
   if ((q.asked || !S3.busy()) && thumbs.has(key)) { // (eerst moet de getekende versie er staan)
     q.asked = true;
-    const s = S3.get(q.type, q.lv, q.civ);
-    if (s && s.d3) { thumb3d.set(key, null); try { showThumb(key, draw3d(s, q.type).toDataURL()); } catch { /* geen canvas */ } wait = 40; } else if (++q.n > 80) thumb3d.set(key, null);
+    const s = q.ship !== undefined ? S3.getProp('ship', q.ship) : S3.get(q.type, q.lv, q.civ);
+    if (s && s.d3) { thumb3d.set(key, null); try { showThumb(key, (q.ship !== undefined ? drawShipThumb(s) : draw3d(s, q.type)).toDataURL()); } catch { /* geen canvas */ } wait = 40; } else if (++q.n > 80) thumb3d.set(key, null);
   }
   thumb3dT = setTimeout(nextThumb3d, wait);
+}
+// kaartje van een vissersboot van jouw volk (boats3d.js): leeg tot het 3D-beeld klaar is
+export function shipThumb(kind, civ = myCiv) {
+  const c = fleetCiv(civ); const key = `s:${c}:${kind}`;
+  const url = lazyThumb(key, () => { const cv = document.createElement('canvas'); cv.width = 150; cv.height = 110; return cv; });
+  if (S3.enabled() && !thumb3d.has(key)) { thumb3d.set(key, { ship: shipV(c, kind, SAIL, 0), n: 0 }); if (!thumb3dT) thumb3dT = setTimeout(nextThumb3d, 300); }
+  return url;
+}
+function drawShipThumb(s) {
+  const cv = document.createElement('canvas'); cv.width = 150; cv.height = 110; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; const w = Math.min(s.w, s.ax + 30); // (de slagschaduw rechts mag eraf)
+  const k = Math.min(146 / w, 106 / s.h, 2.4); g.drawImage(s.cv, 75 - (w * k) / 2, 55 - (s.h * k) / 2, s.w * k, s.h * k); return cv;
 }
 // het 3D-beeld passend op het kaartje: het grondvlak in het midden, de slagschaduw mag eraf vallen
 function draw3d(s, type) {
   const n = BUILDINGS[type].size || 1; const cv = document.createElement('canvas'); cv.width = 160; cv.height = 140;
-  const below = n * 16 + 5; const k = Math.min(146 / (n * 64 + 8), 136 / (s.ay + below), 2.1); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
-  g.drawImage(s.cv, 80 - s.ax * k, 70 + ((s.ay + below) * k) / 2 - below * k - s.ay * k, s.w * k, s.h * k);
+  const sea = type === 'harbor'; // (de steiger steekt rechts vooraan uit)
+  const below = n * 16 + (sea ? 24 : 5); const k = Math.min(146 / (n * 64 + (sea ? 24 : 8)), 136 / (s.ay + below), 2.1); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(s.cv, (sea ? 65 : 80) - s.ax * k, 70 + ((s.ay + below) * k) / 2 - below * k - s.ay * k, s.w * k, s.h * k);
   const f = g.createLinearGradient(138, 0, 160, 0); f.addColorStop(0, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = f; g.fillRect(0, 0, 160, 140); // de schaduw loopt zacht uit aan de rand
   return cv;
 }
@@ -1451,9 +1465,12 @@ function harborHtml(app, live, b) {
   const farm = GATHER_RATE.food * (1 + 0.1 * (age(live) - 1)) * d.world.speed * (1 + boost(live).food);
   const job = live.boatJob;
   const err = checkBoat(live);
-  const boatIcons = Array.from({ length: FISH.boats[FISH.boats.length - 1] }, (_, k) => `<span class="boat-slot ${k < ready ? (k < Math.ceil(fish / FISH.crew) ? 'on' : 'idle') : k < max ? 'free' : 'locked'}" title="${k < ready ? (k < Math.ceil(fish / FISH.crew) ? 'vaart uit' : 'ligt aan de steiger: geef vissers') : k < max ? 'plaats voor een bootje' : 'meer bootjes op een hoger niveau'}">${icon('fish')}</span>`).join('');
+  const kind = kindOf(b.level); const names = SHIP_NAMES[fleetCiv(live.civ)]; const img = `<img src="${shipThumb(kind, live.civ)}" alt="">`;
+  const boatIcons = Array.from({ length: FISH.boats[FISH.boats.length - 1] }, (_, k) => `<span class="boat-slot ${k < ready ? (k < Math.ceil(fish / FISH.crew) ? 'on' : 'idle') : k < max ? 'free' : 'locked'}" title="${k < ready ? (k < Math.ceil(fish / FISH.crew) ? 'vaart uit' : 'ligt aan de steiger: geef vissers') : k < max ? 'plaats voor een bootje' : 'meer bootjes op een hoger niveau'}">${img}</span>`).join('');
+  const next = kind < 2 ? `<span class="muted">· vanaf niveau ${kind ? 5 : 3}: ${names[kind + 1]}</span>` : '';
   return `<div class="card"><h3>${icon('fish')} Vissersbootjes <span class="right">${boats}/${max}</span></h3>
     <div class="boat-slots">${boatIcons}</div>
+    <p class="small boat-name"><b>${names[kind][0].toUpperCase() + names[kind].slice(1)}</b> ${next}</p>
     <dl class="kv"><dt>Vissers</dt><dd>${fish}/${ready * FISH.crew} (${FISH.crew} per bootje)</dd>
       <dt>Vangst per visser</dt><dd>${fmt(per)} voedsel/u <span class="muted">(boer: ${fmt(farm)})</span></dd>
       <dt>Vangst in totaal</dt><dd>+${fmt(per * fish)} voedsel/u</dd></dl>
@@ -1463,7 +1480,7 @@ function harborHtml(app, live, b) {
       ${err && !/grondstoffen/.test(err) ? `<p class="small muted" style="margin:4px 0 0">${err}</p>` : ''}`}
     ${ready && fish < ready * FISH.crew ? `<p class="small" style="margin:6px 0 0">Er is nog plaats aan boord: geef dorpelingen de taak <b>Vissers</b>.</p>` : ''}
     <div class="actions"><button class="btn" data-action="deselect">Dorpelingen verdelen</button></div>
-    <p class="small muted" style="margin:6px 0 0">Elk niveau: een bootje meer (hooguit ${FISH.boats[FISH.boats.length - 1]}) en ${Math.round(FISH.levelBonus * 100)}% sneller vissen. Niveau 3: kraan en lantaarn, 4: visafslag, 5: vuurtoren.</p></div>`;
+    <p class="small muted" style="margin:6px 0 0">Elk niveau: een bootje meer (hooguit ${FISH.boats[FISH.boats.length - 1]}) en ${Math.round(FISH.levelBonus * 100)}% sneller vissen. Op niveau 3 en 5 krijg je grotere boten, op niveau 5 ook een vuurtoren.</p></div>`;
 }
 
 // Ram of katapult? (belegwerkplaats) In gewone taal, met de getallen uit de regels.

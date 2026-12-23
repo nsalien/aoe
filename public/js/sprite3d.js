@@ -263,6 +263,9 @@ export const lookCiv = (civ) => ((civLook || civ === 'vikings') && civ) || null;
 // nieuwe VERSION alles opnieuw maken)
 const OWN_REV = { chinese: 2, turks: 2, egypt: 2, greek: 2, yamato: 2, babylon: 2, persia: 2 };
 
+// Kreeg één soort gebouw nieuwe modellen (bij elk volk)? Verhoog dan enkel dit
+const TYPE_REV = { harbor: '|h2' };
+
 // Gebouwen met figuren op hun erf: verhoog dit als hun draaiboeken (yardlife.js) veranderen, dan maakt elk toestel enkel die opnieuw
 const LIFE_REV = '|y1';
 
@@ -274,7 +277,7 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   const variant = type === 'house' ? Math.abs(id) % 3 : v || 0;
   const r = rot & 3;
   const own = !!lookCiv(civ); // eigen gebouwen van het volk (civkit.js) of de gewone stijl van het volk
-  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}${hasLife(type, civ, own) ? LIFE_REV : ''}`, { type, level, civ, variant, rot: r, own }, need);
+  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}${TYPE_REV[type] || ''}${hasLife(type, civ, own) ? LIFE_REV : ''}`, { type, level, civ, variant, rot: r, own }, need);
 }
 
 // Wachtrij. Voorrang: 0 = gewone beelden, 1 = scherpe figuren die nu in beeld zijn, 2 = scherpe gebouwen en spullen,
@@ -536,9 +539,13 @@ function tiered(key, job, need) {
 export function getProp(kind, v = 0, need = 0) {
   if (!enabled() || !HAS_PROP.has(kind)) return null;
   // bomen in twee lagen zijn dubbel zo breed: op een gsm hooguit 4x, dan nemen ze niet meer geheugen dan één laag op 6x
-  if (kind === 'sway' && LOW) need = Math.min(need, 4.5 / needK);
+  // (en een boot is een groot model met bemanning: scherper dan 4x kost een gsm te veel tijd)
+  if ((kind === 'sway' || kind === 'ship') && LOW) need = Math.min(need, 4.5 / needK);
   return tiered(`p|${kind}|${v}`, { prop: { kind, v } }, need);
 }
+
+// hetzelfde, maar enkel als het beeld er al is (vraagt niets aan)
+export function peekProp(kind, v = 0, need = 0) { if (LOW) need = Math.min(need, 4.5 / needK); const key = `p|${kind}|${v}`; return best(key, tierOf(need), performance.now()); }
 
 // voor metingen in de console: wat er klaar is en wat nog wacht
 export const stats = () => ({ ready, cached: cache.size, hi: HI_BIG.keys.size, hiMpx: Math.round(HI_BIG.px / 1e5) / 10, full: HI_BIG.full > performance.now(), figs: HI_FIG.keys.size, figMpx: Math.round(HI_FIG.px / 1e5) / 10, figFull: HI_FIG.full > performance.now(), pending: pending.size, queued: queue.size, workers: workers.length, scale: SCALE, low: LOW, witnesses: witnesses.map((w) => w.key), witnessTries });
