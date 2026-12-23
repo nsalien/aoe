@@ -250,6 +250,10 @@ Daarom:
   **Zonder belegeringstuig**: automatisch `wallLeft` (1 ram = 1 niveau, voetvolk via `footBreakers` hooguit een halve ram) en
   `wallPenalty` (`COMBAT.wallAtk`); live `FB.wallMelee` en `crowdCap` (hooguit `FB.wallCrowd` levens/s per muurstuk, rammen niet).
   `tryMove`/`shove` ronden af (`R3`) vóór ze de tegel kiezen, anders glipt een soldaat door de muur. Tests: `tests/wallimpact.test.js`.
+  **Een bres is een echte opening** (live, sinds 23/12): valt een hoek, dan stort het muurstuk ernaast mee in (`cornerPartner` in `breakWall`: een hoek
+  raakt binnen en buiten enkel schuin, en schuin tussen twee muurstukken door kan niemand); een gesloopte toren is puin waar je over loopt (`nav` leest dode
+  torens, `st.tr` = aantal; `st.grid` verandert nooit). `breachOpens(st, nv, k)` = kan je na dit stuk tot op het plein? De computer (`breachWall`) kiest liefst zo'n
+  stuk; wijst de speler er een aan met een toren, gebouw of water erbij, dan zegt een hint dat (`breachBlock`, `BLOCKED` in `battleview.js`). Tests: `tests/siege.test.js`.
   **Uitzicht van de muur** (sinds 22/12, `walls3d.js` + `wallring.js`): één beeld per tegel. `wallPieces(walls, gates)` geeft per muurtegel een stuk
   `{ m: buren [+x, +y, -x, -y] (0/1/2 = poort), o: buitenkant (weg van het centrum), t: 0/1 muurtoren/2 hoektoren, v: afwisseling }`;
   `S3.getWallTile(q, level, need, civ, front)` → `wallTileScene`. **Naadloos** = de scène loopt voorbij de tegel door en `keepTile` (render-optie `keep`)

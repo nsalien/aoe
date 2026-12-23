@@ -2234,7 +2234,6 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       gekozen): zij houden hun volk, de volgende 6 krijgen elk een van de andere 6. Zonder vaste clans kiest de speler nog altijd zelf.
     - Rivalen kunnen in dezelfde clan zitten: de loting houdt daar geen rekening mee.
     - Nieuwsartikel nr. 86. Nagekeken op een lokale D1 (6 spelers tegelijk ingeschreven: 6 verschillende volkeren) en op pc, gsm rechtop en liggend.
-
 170. **Elite opnieuw in balans, automatisch en live** (gevraagd 23/12: eerst "Vergelijk alle elite-troepen van alle verschillende volkeren onderling", dan "Er lijken me te
     veel uitschieters te zijn in die sterk is en wie minder. Zorg voor betere en eerlijkere balans"). 100 = gemiddelde elite, legers van gelijke waarde (`val` in
     `tests/elite.test.js`: kosten en bevolking even zwaar), tegen alle andere elite en de gewone troepen; taaiheid telt mee.
@@ -2251,6 +2250,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       in het veld vecht (de bombarde is belegeringstuig) en staat live met alle onderzoek nog ±6% lager. Rond muren (3 richtingen, 3 rammen) is er geen duidelijk verschil met
       vroeger, maar die meting is ruw. Computer tegen computer: wat een goede speler uit ruiters haalt, zit er niet in.
     - `CAL.v` 6. Nieuwsartikel nr. 87.
+171. **Een bres in een hoek was geen doorgang** (melding 23/12 met een schermafbeelding van de Kroonheuvel: "Ik maakte een stuk van de muur kapot, maar de troepen
+    konden er niet door?"). Oorzaak, nagerekend per muurstuk van de heuvelstad: de hoek en de stukken ernaast (3 per hoek) gaven na een bres geen doorgang. Een hoek
+    raakt binnen en buiten enkel schuin, en de tegel van een gesloopte toren bleef geblokkeerd. Nu: een hoek neemt het stuk ernaast mee, puin van een toren is begaanbaar,
+    de computer kiest een muurstuk waar hij door kan, en een hint waarschuwt bij een stuk met een toren, gebouw of water erbij. `CAL.v` 7 (motor veranderd).
+    Vergeleken met de oude motor (±60-130 willekeurige belegeringen): evenveel gewonnen, even lang, replays exact. Nagekeken met het echte slagscherm op gsm-formaat.
 
 ## 8. Bekende beperkingen en ideeën
 
