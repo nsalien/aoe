@@ -448,8 +448,7 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   const job = (n) => ({ fig: { kind, L, mode, f: n, d } });
   const f0 = mode === 'idle' ? 0 : Math.floor(f); // stilstaan: de ademhaling (1-7) is een extraatje
   const now = performance.now();
-  // 0 = de gewone versie volstaat (op een gsm ook voor wie op een erf staat, zolang je niet inzoomt: 2 px waar er 3 nodig zijn)
-  const tier = lazy && LOW && need * needK < 3.2 ? 0 : tierOf(need);
+  const tier = tierOf(need); // 0 = de gewone versie volstaat
   // op een gsm meteen de scherpe versie maken in plaats van eerst de gewone (dat was elk beeld twee keer), behalve de zwaarste
   const direct = LOW && tier > 0 && tier <= 4;
   const key = Q.key(mode, f0, d);
