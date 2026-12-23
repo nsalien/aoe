@@ -799,6 +799,13 @@ Daarom:
   neemt ook een scherpere versie die er al is. `setNeedScale` = altijd rekenen met de resolutie van de stilstaande kaart (anders vraagt elke
   veeg andere versies). Figuren buiten beeld worden niet getekend (`shown` in `drawFrame`), anders vragen ze voor niets beelden aan. De
   scherpe figuren van vorige keer worden na de start rustig voorgeladen (`sharpNow`). Tests: `tests/sharp.test.js`.
+- **Slagveld in beeld** (`siegeview.js`): in een kamp of open veld zet `setBattle` `this.wild = { roads, camp }` vóór `setTown`; `bakeGround` tekent dan geen plein en enkel die wegen
+  (nummers 0-3 = +y, -y, +x, -x). Wie op de muur sneuvelt, valt naar binnen (`fallen`, met een eigen diepte `dep`): laat nooit een lijk op de weergang liggen. Het bordje van een regiment
+  komt uit `bannerSpot` (bij een echte soldaat, nooit in het lege midden). Puin: `paintRubble` (kleur per volk `RUB_TONE`).
+  **3D-spullen** hiervoor (`propmodels.js`): `site` (v = grootte x 10 + stadium 0-3), `campruin`, `hut` (0-2), `boat` (v + 6 = van de kijker weg).
+- **Tekst bij de muis** op de kaart (muur, poort): zet `this.modeTip`, dan komt hij bovenop alles (`drawModeTip`), niet in de grondlaag.
+- **Gaten uitknippen** met `clip('evenodd')`: overlappende gaten heffen elkaar op. Gebruik `apart(holes)` (`world.js`). Waar een leger op zijn weg getekend wordt: altijd via `shownPart`
+  (`roads.js`), ook het punt van een ontmoeting. Tests: `tests/battlegfx.test.js`.
 - **Poorten en figuren** (`motion.js`): in het looprooster is een poorttegel `GATE`: enkel het midden (`GATE_U`) is open, de torens zijn vast. `gateUser`
   in `town.js` kijkt of er iemand door de poort komt (`willPass` op zijn weg, `inGate`): groepen, dorpelingen, wacht en soldaten thuis, oogsters,
   barbaren. Nieuwe soort wandelaar? Zet hem daar ook bij. `gateDepth` = tekenvolgorde (achter het poortgebouw tot je voor de torens staat).

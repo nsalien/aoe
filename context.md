@@ -2166,6 +2166,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Gevonden door een deploy die op een bottest strandde: `marches.id` heeft geen AUTOINCREMENT, dus nummers van legers komen terug. Een bot hield per nummer bij waar hij al
       hielp (`mem.sup`) en liet zo soms een clanlid in de steek. Nu telt hulp enkel als ze na het vertrek van die aanval kwam. Bewaar nooit lang iets enkel op het nummer van een mars.
     - Nieuwsartikel nr. 80, tests in `tests/autobattle.test.js`, `tests/marches.test.js` en `tests/game.test.js` (verzendvenster).
+164. **Grafische fouten opgespoord en opgelost** (gevraagd 23/12: "Ga het spel na en zoek voor grafische bugs die nog bestaan en los ze op. Tijdens gevechten, of in je
+    eigen stad of op de wereldkaart"). Werkwijze: een lokale wereld met 8 uitgebouwde steden (elk volk), beelden op alle zooms, dag en nacht, en slagen met een eigen klok
+    (`new BattleView({ now: () => klok })` + `createBattle` in de pagina: zo spring je naar elke seconde van een slag, zonder te wachten).
+    - Slag: lijken op de muur hingen naast de richel of in de lucht na een bres (`fallen`), bordje van verspreide schutters boven de vijand (`bannerSpot`), stadsplein met
+      kruispunt en kampvuur in kampen en in het open veld (`this.wild`), platte tenten, puin als grijze platen, en een vangnet: een negatieve straal bij wie valt brak het hele beeld af
+      (enkel als de klok van de browser > 0,3 s achterloopt).
+    - Stad: bouwplaats (`site`), verwoest kamp (`campruin`), pad naar het havenhuis door het meer, bootjes dwars op de steiger en achteruit varend, tekst van muur- en poortstand
+      achter gebouwen (`drawModeTip`), gele vlek op kleine daken met een gouden spits, lantaarngloed zonder dorpelingen in een rustige stad, fakkels van een poort door een gebouw heen.
+    - Wereldkaart: lijnen 's nachts over legers (twee gaten in één `evenodd`-knip heffen elkaar op: `apart`) en over stadsmuren, legers over de daken (`shownPart`), 2D-kar, getekende
+      bamboe/palm/acacia (te zien zolang de 3D-bomen nog laden, de eerste keer ±30 s).
+    - Niet veranderd: spelregels, reistijden, het slagveld zelf (raster) en `VERSION` (enkel nieuwe sleutels). Nieuwsartikel nr. 81, tests in `tests/battlegfx.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
