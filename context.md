@@ -2163,6 +2163,8 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       Wie wint en hoeveel waarde er samen sneuvelt, bleef gelijk.
     - Rammen tegen torens (`towerCut`): live hadden 8 extra rammen tegen 4 torens van niveau 5 ±22 zwaardvechters minder nodig, 16 rammen niet meer: vandaar één niveau per ram, hooguit 50%.
     - Replays (64 willekeurige, oud en nieuw naast elkaar): alle exact zoals het rapport, geen vangnet, zelfde duur. `resolveBattle` warm 0,07 → 0,19 ms.
+    - Gevonden door een deploy die op een bottest strandde: `marches.id` heeft geen AUTOINCREMENT, dus nummers van legers komen terug. Een bot hield per nummer bij waar hij al
+      hielp (`mem.sup`) en liet zo soms een clanlid in de steek. Nu telt hulp enkel als ze na het vertrek van die aanval kwam. Bewaar nooit lang iets enkel op het nummer van een mars.
     - Nieuwsartikel nr. 80, tests in `tests/autobattle.test.js`, `tests/marches.test.js` en `tests/game.test.js` (verzendvenster).
 
 ## 8. Bekende beperkingen en ideeën
