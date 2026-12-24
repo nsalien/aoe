@@ -129,3 +129,17 @@ test('elk volk heeft een eigen omgeving, en alles wat daarin staat bestaat', asy
   // het licht van een lantaarn hangt in de lantaarn
   for (const [k, l] of Object.entries(LAMP)) assert.ok(propScene(k).prims.some((p) => p.bb.slice(0, 3).every((q, i) => q <= l[i] + 1e-6) && p.bb.slice(3).every((q, i) => q >= l[i] - 1e-6)), k);
 });
+
+// Gevonden bij het opnemen van het filmpje (24/12/2026): zodra een relikwie over de kaart reisde, liep het tekenen van de hele
+// wereldkaart vast (routePath kreeg een weg in plaats van een lijn).
+test('wereldkaart: een reizende relikwie volgt de weg en laat het tekenen niet vastlopen', async () => {
+  const { WorldView } = await import('../public/js/world.js');
+  const v = Object.create(WorldView.prototype); const spots = []; const lines = [];
+  Object.assign(v, { routes: new Map(), hAt: () => 0, way: () => makePath([{ x: 5.5, y: 5.5 }, { x: 15.5, y: 5.5 }, { x: 15.5, y: 12.5 }]),
+    sparkle: (c, x, y) => spots.push([x, y]), relicIcon: (c, x, y) => spots.push([x, y]) });
+  const ctx = fakeCtx(); ctx.stroke = (p) => lines.push(p);
+  const mv = { id: 1, from: { x: 5, y: 5 }, to: { x: 15, y: 12 }, departAt: 0, arriveAt: 1000 };
+  for (const now of [0, 500, 1000]) v.drawRelicMove(ctx, mv, now, now);
+  assert.equal(lines.length, 3); assert.ok(lines[0] instanceof Path2D, 'de weg is getekend');
+  assert.ok(spots.length >= 18 && spots.flat().every(Number.isFinite), 'het lichtje heeft altijd een plaats');
+});
