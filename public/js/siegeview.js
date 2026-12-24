@@ -394,19 +394,21 @@ export class SiegeView extends TownView {
       for (const [i0, j0, i1, j1] of this.zoneEdge) { const a = toWorld(i0, j0); const b = toWorld(i1, j1); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
       ctx.stroke();
     }
-    // het plein: wie het lang genoeg houdt, wint
-    const P = toWorld(st.plaza.x, st.plaza.y);
-    const rx = FB.capR * A.TW * 0.5 * 1.41; const ry = rx / 2;
-    ctx.save();
-    ctx.setLineDash([6, 6]); ctx.lineWidth = 1.6;
-    ctx.strokeStyle = st.cap > 0 ? 'rgba(255,90,60,0.85)' : 'rgba(255,240,200,0.45)';
-    ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, TAU); ctx.stroke();
-    ctx.setLineDash([]);
-    if (st.cap > 0) {
-      ctx.strokeStyle = 'rgba(255,90,60,0.95)'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(P.x, P.y, rx + 4, ry + 2, 0, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, st.cap / FB.capMs)); ctx.stroke();
+    // het plein: wie het lang genoeg houdt, wint (niet in de Slag om de Vallei: twee gelijke legers)
+    if (!st.even) {
+      const P = toWorld(st.plaza.x, st.plaza.y);
+      const rx = FB.capR * A.TW * 0.5 * 1.41; const ry = rx / 2;
+      ctx.save();
+      ctx.setLineDash([6, 6]); ctx.lineWidth = 1.6;
+      ctx.strokeStyle = st.cap > 0 ? 'rgba(255,90,60,0.85)' : 'rgba(255,240,200,0.45)';
+      ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      if (st.cap > 0) {
+        ctx.strokeStyle = 'rgba(255,90,60,0.95)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(P.x, P.y, rx + 4, ry + 2, 0, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, st.cap / FB.capMs)); ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
     // gekozen regimenten op weg: hun route, de plaatsen waar ze komen te staan en hun richting (zoals in Rome: Total War)
     if (bv.sel.size && st.regs) {
       ctx.save();

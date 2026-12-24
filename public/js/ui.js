@@ -8,14 +8,14 @@ import {
   RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
-  fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS,
+  fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS, buffMult,
   HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, nextCurfew, hourText,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, tradeRate, maxBuilds, checkHarvest, homeVillagers,
   depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
-  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor,
+  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor, drillFactor,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
@@ -26,7 +26,11 @@ import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/ter
 import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
 
+import {
+  questCardHtml, questPanelHtml, caravanPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
+} from './questui.js';
 export { icon };
+export { questBoardHtml, questBarHtml, questById } from './questui.js';
 export const AGES_NAME = (a) => AGES[a].name;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -253,7 +257,7 @@ export function costHtml(cost, res, mult = 1) {
   }).join('')}</div>`;
 }
 
-const timer = (end, start) => `<span class="timer" data-end="${end}"${start ? ` data-start="${start}"` : ''}></span>`;
+export const timer = (end, start) => `<span class="timer" data-end="${end}"${start ? ` data-start="${start}"` : ''}></span>`;
 const bar = (start, end) => `<div class="bar"><i data-bstart="${start}" data-bend="${end}" style="width:0"></i></div>`;
 const ageWord = (a) => ['', 'eerste', 'tweede', 'derde', 'vierde', 'vijfde'][a];
 
@@ -404,6 +408,7 @@ export function armySummary(live, data) {
   for (const m of (data && data.marches) || []) if (m.own && m.units) for (const [k, n] of Object.entries(m.units)) add(k, 'away', n);
   for (const sp of (data && data.mySupport) || []) for (const [k, n] of Object.entries(sp.units || {})) add(k, 'away', n);
   if (data && data.myHill) for (const [k, n] of Object.entries(data.myHill.units || {})) add(k, 'away', n); // in de heuvelstad
+  for (const q of (data && data.quests && data.quests.cur) || []) for (const t of q.troops || []) if (data.me && t.playerId === data.me.id) for (const [k, n] of Object.entries(t.units)) add(k, 'away', n); // op het veld (Slag om de Vallei)
   for (const q of Object.values(live.queues || {})) for (const it of q) add(it.unit, 'train', it.n - it.done);
   const order = (k) => { const i = ARMY_UNITS.indexOf(k); return i < 0 ? 99 : i; };
   return [...rows.values()].sort((a, b) => order(a.k) - order(b.k));
@@ -442,6 +447,11 @@ export function awayArmies(app, live) {
   if (d.myHill) {
     out.push({ key: 'hill', icon: 'crown', tone: 'hill', label: 'Heuvelstad', dest: d.myHill.name, note: 'verdedigt mee', units: d.myHill.units, n: soldierCount(d.myHill.units),
       act: { action: 'hillRecall', label: 'Terugroepen' }, go: { what: 'hill' } });
+  }
+  const mf = myField(app);
+  if (mf) {
+    out.push({ key: 'quest', icon: 'swords', tone: 'hill', label: 'Slag om de Vallei', dest: mf.q.status === 'open' ? 'wacht op het veld' : 'in de slag', note: mf.q.status === 'open' ? 'slag over' : '', end: mf.q.status === 'open' ? mf.q.startAt : null,
+      units: mf.units, n: soldierCount(mf.units), act: mf.q.status === 'open' ? { action: 'questRecall', label: 'Terugroepen' } : null, go: { what: 'quest', id: mf.q.id } });
   }
   for (const g of live.field || []) {
     const n = soldierCount(g.units);
@@ -692,6 +702,7 @@ export function townOverviewHtml(app, live) {
       ${placeListHtml(live, d.team.color)}</div>`;
   }
   html += relicCardHtml(app);
+  html += myBuffsHtml(app, live);
   html += loyaltyCardHtml(app, live);
   html += bonusCardHtml(app, live);
   html += `<div class="card"><h3>${icon('people')} Dorpelingen <span class="right">${total + away} totaal · ${idle} vrij${away ? ` · ${away} op pad` : ''}</span></h3>`;
@@ -1170,7 +1181,7 @@ function trainRows(rows, notes, live, nx, units, lvlNow, lvlNext, speed) {
     }
     if (age(live) < u.age) continue;
     const lv = (x) => (u.queue === 'castle' ? x - CASTLE_LEVEL + 1 : x);
-    rows.push([`${u.name} trainen`, fmtDuration(unitTime(k, lv(lvlNow), speed)), fmtDuration(unitTime(k, lv(lvlNext), speed))]);
+    rows.push([`${u.name} trainen`, fmtDuration(unitTime(k, lv(lvlNow), speed) * drillFactor(live, k)), fmtDuration(unitTime(k, lv(lvlNext), speed) * drillFactor(live, k))]);
   }
 }
 
@@ -1249,7 +1260,7 @@ export function gainsHtml(app, live, b, to) {
     }
     case 'market':
       add('Handelaars geven (van de waarde)', `${fmt(marketRate(live) * 100)}%`, `${fmt(marketRate(nx) * 100)}%`);
-      add('Max. per karavaan', fmt(shipMax(L, live.tech)), fmt(shipMax(to, live.tech)));
+      add('Max. per karavaan', fmt(shipMax(L, live.tech, live.buffs)), fmt(shipMax(to, live.tech, live.buffs)));
       break;
     case 'tower': {
       const n = Math.max(1, L);
@@ -1677,7 +1688,7 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
     const locked = age(live) < u.age || bLevel(live, u.building) < u.bl;
     const max = u.noble ? (err ? 0 : 1) : maxTrain(live, k, d.awayPop);
     const lvl = u.queue === 'castle' ? b.level - CASTLE_LEVEL + 1 : b.level;
-    const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed * trainFactor(live, k));
+    const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed * trainFactor(live, k) * drillFactor(live, k));
     html += `<div class="urow"><img src="${unitThumb(k, d.team.color)}" alt="">
       <div><div class="nm">${u.name}${u.unique ? ` <span class="elite-tag">${icon('star')} elite</span>` : ''}</div>
       ${u.atk !== undefined && ARMY_UNITS.includes(k) ? unitStatsHtml(u) : ''}
@@ -1705,8 +1716,8 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
 // grotere karavanen dankzij onderzoek (Handel in de Academie), of een tip als je het nog niet hebt
 function shipNote(live) {
   const m = shipMult(live.tech);
-  if (m > 1) return ` (+${Math.round((m - 1) * 100)}% dankzij ${TECH_IDS.filter((id) => TECHS[id].ship && live.tech[id]).map((id) => TECHS[id].name).join(' en ')})`;
-  return bLevel(live, 'academy') ? ' (meer met het onderzoek Handel in de Academie)' : '';
+  if (m > 1) return ` (+${Math.round((m - 1) * 100)}% dankzij ${TECH_IDS.filter((id) => TECHS[id].ship && live.tech[id]).map((id) => TECHS[id].name).join(' en ')})${shipBuffNote(live)}`;
+  return shipBuffNote(live) || (bLevel(live, 'academy') ? ' (meer met het onderzoek Handel in de Academie)' : '');
 }
 
 function marketHtml(app, live) {
@@ -1724,7 +1735,7 @@ function marketHtml(app, live) {
     <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="1000">
       <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div></div>
     <div class="card"><h3>${icon('cart')} Karavaan naar bondgenoot</h3>
-    <p class="small muted" style="margin:0 0 6px">Max. ${fmt(shipMax(L, live.tech))} grondstoffen per karavaan${shipNote(live)}, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
+    <p class="small muted" style="margin:0 0 6px">Max. ${fmt(shipMax(L, live.tech, live.buffs))} grondstoffen per karavaan${shipNote(live)}, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
     <div id="allyList" class="small muted">Bondgenoten laden…</div></div>`;
 }
 
@@ -1739,7 +1750,7 @@ function marchPanelHtml(app, m) {
   const vs = foe && foe.kind === 'scout' ? 'verkenners' : 'leger';
   const title = m.kind === 'intercept' ? (m.ally ? `Je troepen gaan ${vs === 'leger' ? 'een leger' : 'verkenners'} tegemoet` : `${esc(m.player)} gaat je ${vs} tegemoet`)
     : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
-  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  const where = m.kind === 'ambush' ? `vanuit ${esc(m.from.name)}` : m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
   let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
     <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
   if (!m.ally && m.kind === 'scout' && mineTown && m.status !== 'back') {
@@ -1849,6 +1860,8 @@ export function worldPanelHtml(app, sel) {
   const d = app.data;
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
+  if (sel.kind === 'quest' || (sel.kind === 'march' && sel.obj.kind === 'royal')) return questPanelHtml(app, sel.kind === 'quest' ? sel.obj : { id: sel.obj.to.id });
+  if (sel.kind === 'march' && sel.obj.caravan) return caravanPanelHtml(app, sel.obj);
   if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
   if (sel.kind === 'hill') return hillPanelHtml(app, sel.obj);
   const me = d.town;
@@ -1920,7 +1933,7 @@ export function worldPanelHtml(app, sel) {
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
-const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'] };
+const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'], ambush: ['swords', 'Overval'] };
 
 // Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
 export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
@@ -1944,7 +1957,8 @@ function marchItem(m, app = null, btns = true, go = false) {
   const back = m.status === 'back';
   const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
   const sc = foe && foe.kind === 'scout';
-  const label = m.kind === 'intercept' && !back
+  const label = m.kind === 'ambush' && !back ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} overvalt je clan: een karavaan naar het bouwwerk</b>` : `${m.own ? '' : `${esc(m.player)}: `}Overval op een karavaan`)
+    : m.kind === 'intercept' && !back
     ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
       : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
     : hostile && back ? (m.recalled ? `<b>${esc(m.player)} trok zich terug</b>: geen ${m.kind === 'scout' ? 'verkenning' : 'aanval'} op ${esc(m.to.name)}` : `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`)
@@ -1973,14 +1987,14 @@ function tradeNoteHtml(app, t) {
 }
 
 // klokuur (en dag als het niet vandaag is), bv. 'om 14:05' of 'ma om 09:30'
-function clockTime(t) {
+export function clockTime(t) {
   const d = new Date(t);
   const hm = d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
   return new Date().toDateString() === d.toDateString() ? `om ${hm}` : `${d.toLocaleDateString('nl-BE', { weekday: 'short' })} om ${hm}`;
 }
 
 // legers die op weg zijn naar deze stad of dit kamp (je eigen aanvallen, die van bondgenoten en vijandelijke)
-function targetMarchesHtml(app, kind, id) {
+export function targetMarchesHtml(app, kind, id) {
   const ms = app.data.marches.filter((m) => m.to.kind === kind && m.to.id === id && m.status !== 'back').sort((a, b) => a.arriveAt - b.arriveAt);
   if (!ms.length) return '';
   const first = ms[0];
@@ -2004,7 +2018,7 @@ const PUSH_KINDS = [
   ['build', 'hammer', 'Een bouwer is vrij', 'als een bouwwerk klaar is (niet als je het spel open hebt)'],
   ['march', 'swords', 'Je leger komt bijna aan', '±2 minuten vooraf, om zelf te kiezen: zelf besturen of automatisch'],
   ['chat', 'chat', 'Nieuw chatbericht', 'een privébericht, in de clanchat of aan iedereen (niet als je het spel open hebt)'],
-  ['relic', 'relic', 'Koning van de Heuvel', 'een heuvelstad is op komst, verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen'],
+  ['relic', 'relic', 'Koning van de Heuvel en clanuitdagingen', 'een heuvelstad is op komst, verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen, en als een clanuitdaging aangekondigd wordt, begint of gewonnen is'],
 ];
 
 function pushPrefsHtml(app) {
@@ -2070,6 +2084,7 @@ function worldOverviewHtml(app) {
   return `<div class="ph"><div><h2>De Vallei</h2><div class="lvl">Wereldkaart</div></div></div>
     <p class="desc">Klik op een stad of roverskamp. Bondgenoten herken je aan de kleur van hun gebied: <span class="pill" style="background:${d.team.color}">${esc(d.team.name)}</span></p>
     ${curfewHtml(app)}
+    ${questCardHtml(app)}
     ${hillCardHtml(app)}
     <div class="card"><h3>${icon('flag')} Onderweg</h3>${marchesHtml(app)}</div>
     ${pushCardHtml(app)}
@@ -2080,6 +2095,7 @@ function worldOverviewHtml(app) {
 
 // ---------- leger sturen ----------
 export function sendHtml(app, live, target, kind) {
+  if (target.kind === 'quest' || kind === 'ambush') return questSendHtml(app, live, target, kind); // clanuitdagingen
   const d = app.data;
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
@@ -2124,7 +2140,7 @@ export function sendHtml(app, live, target, kind) {
       return html + `<p class="req">${icon('clock')} Je stuurde ${esc(target.player || 'deze speler')} al een karavaan. Naar dezelfde speler kan je
         maar één karavaan per ${gap} uur sturen: de volgende kan <b>${clockTime(Date.now() + wait)}</b> (nog ${fmtDuration(wait)}).</p>`;
     }
-    html += `<p class="small muted">Je markt kan ${fmt(shipMax(L, live.tech))} grondstoffen per karavaan versturen${shipNote(live)}.
+    html += `<p class="small muted">Je markt kan ${fmt(shipMax(L, live.tech, live.buffs))} grondstoffen per karavaan versturen${shipNote(live)}.
       Naar eenzelfde speler kan maar één karavaan per ${gap} uur.</p>`;
     for (const r of RES) {
       html += `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${fmt(live.res[r])} beschikbaar</div></div>
@@ -2204,6 +2220,7 @@ export function recallSource(app, arg) {
   const d = app.data;
   if (!arg) return null;
   if (arg.kind === 'hill') return d.myHill ? { where: d.myHill.name, x: d.myHill.x, y: d.myHill.y, units: d.myHill.units || {}, hill: true } : null;
+  if (arg.kind === 'quest') { const f = myField(app); return f ? { where: 'het veld', x: f.q.x, y: f.q.y, units: f.units, quest: true } : null; }
   if (arg.kind === 'host') {
     const s = (d.supportHere || []).find((x) => x.id === arg.id);
     return s ? { where: 'je stad', x: s.x, y: s.y, units: s.units || {}, hill: false, host: true, player: s.player, from: s.from } : null;
@@ -2225,7 +2242,7 @@ export function recallHtml(app, arg) {
   const pre = host ? src.units : {};
   const desc = host
     ? `Troepen van <b>${esc(src.player)}</b>${src.from ? ` (uit ${esc(src.from)})` : ''} in je stad. Kies welke je naar huis stuurt: de rest blijft en verdedigt je stad mee.`
-    : `Je troepen in <b>${esc(src.where)}</b>. Kies welke naar huis gaan: de rest blijft er en verdedigt mee${src.hill ? ' (de koning bestuurt ze in een live slag)' : ''}.`;
+    : `Je troepen in <b>${esc(src.where)}</b>. Kies welke naar huis gaan: de rest blijft er en ${src.quest ? 'vecht mee in de Slag om de Vallei' : `verdedigt mee${src.hill ? ' (de koning bestuurt ze in een live slag)' : ''}`}.`;
   let html = `${head}<p class="desc">${desc}</p>
     <div class="actions recall-quick"><button class="btn small" data-action="recallFill" data-all="1">${icon('check')} Alles</button>
       <button class="btn small" data-action="recallFill">Niets</button></div>`;
@@ -2235,9 +2252,9 @@ export function recallHtml(app, arg) {
       <input class="num" type="number" min="0" max="${n}" value="${pre[k] || 0}" data-recall-unit="${k}">
       <button class="btn small" data-action="recallUnit" data-unit="${k}" data-n="${n}">alle</button></div>`;
   }
-  const kind = arg.kind === 'hill' ? 'hill' : host ? 'host' : 'support';
+  const kind = arg.kind === 'hill' || arg.kind === 'quest' ? arg.kind : host ? 'host' : 'support';
   html += `<div id="recallSummary" class="summary">${recallSummaryHtml(app, arg, pre)}</div>
-    <div class="actions"><button class="btn primary big" data-action="doRecall" data-kind="${kind}"${arg.kind === 'hill' ? '' : ` data-id="${arg.id}"`} ${app.canAct ? '' : 'disabled'}>${icon('home')} ${host ? 'Terugsturen' : 'Terughalen'}</button></div>`;
+    <div class="actions"><button class="btn primary big" data-action="doRecall" data-kind="${kind}"${arg.id == null ? '' : ` data-id="${arg.id}"`} ${app.canAct ? '' : 'disabled'}>${icon('home')} ${host ? 'Terugsturen' : 'Terughalen'}</button></div>`;
   return html;
 }
 
@@ -2248,7 +2265,7 @@ export function recallSummaryHtml(app, arg, units) {
   const n = soldierCount(units);
   if (!n) return '<span class="muted">Kies welke troepen naar huis gaan.</span>';
   const stay = soldierCount(src.units) - n;
-  const speed = slowestSpeed(units) || 6;
+  const speed = (slowestSpeed(units) || 6) * (src.host ? 1 : buffMult(app.live && app.live.buffs, 'roads'));
   const ms = Math.max(10000, (Math.hypot(src.x - d.town.x, src.y - d.town.y) / speed) * 3600000 / d.world.speed);
   // (terugsturen: de reistijd naar hun stad; zonder hun stad, bv. verdwenen, geen tijd)
   const known = Number.isFinite(src.x) && Number.isFinite(src.y);
@@ -2304,11 +2321,12 @@ const ramNote = (units, kind) => {
 };
 
 export function sendSummaryHtml(app, live, target, kind, units, res) {
+  if (target.kind === 'quest' || kind === 'ambush') return questSummaryHtml(app, live, target, kind, units, res);
   const d = app.data;
   const me = d.town;
   if (kind === 'intercept') {
     const m = target.march;
-    const speed = slowestSpeed(units, live.tech || null);
+    const speed = slowestSpeed(units, live.tech || null) * buffMult(live.buffs, 'roads');
     if (!speed || !m) return '<span class="muted">Kies welke troepen het leger tegemoet gaan.</span>';
     const now = app.now();
     const p = interceptPlan({ fx: m.from.x, fy: m.from.y, tx: m.to.x, ty: m.to.y, dep: m.departAt, arr: m.arriveAt }, me, speed, now, d.world.speed);
@@ -2326,7 +2344,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     return html;
   }
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
-  const speed = kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units, live.tech || null); // met hoefijzers, zoals de server
+  const speed = (kind === 'trade' ? MARKET.merchantSpeed : slowestSpeed(units, live.tech || null)) * buffMult(live.buffs, 'roads'); // met hoefijzers en Snelle wegen, zoals de server
   if (!speed) return '<span class="muted">Kies wat je wil sturen.</span>';
   const ms = Math.max(10000, (dist / speed) * 3600000 / d.world.speed);
   let arrive = new Date(app.now() + ms);
@@ -2468,7 +2486,7 @@ function healedHtml(d, kind) {
   return `<p class="small">${icon('star')} ${healedText(h, mine ? null : esc(h.side ? d.defender.name : d.attacker.name))} Dat is ${pct1(h.pct)} van de gesneuvelden: ${unitsText(h.units)}. Ze tellen hierboven niet meer mee als verloren.</p>`;
 }
 
-function unitTable(rows, teamColor) {
+export function unitTable(rows, teamColor) {
   return `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${rows.map(([k, n, l]) => `<tr><td><img src="${unitThumb(k, teamColor)}" alt="">${UNITS[k].name}</td><td>${fmt(n)}</td><td class="${l ? 'lost' : ''}">${l ? fmt(l) : '0'}</td></tr>`).join('')}</table>`;
 }
 
@@ -2571,6 +2589,7 @@ export function reportDetailHtml(r, opts = {}) {
         : `Je troepen zagen geen relikwie in ${esc(d.defender.town)}.`}</p>` : ''}
       ${d.hill ? `<p class="small muted">${icon('crown')} ${d.attWins ? `${esc(d.attacker.name)} is nu koning van ${esc(d.defender.town)}. Zijn overlevenden blijven in de stad.` : `${esc(d.defender.town)} hield stand.`}</p>` : ''}`;
   }
+  if (d.type === 'quest') return questReportHtml(r, replayBtn); // clanuitdagingen
   if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
     const att = r.kind === 'attack';
     const win = att === d.attWins;
@@ -3008,6 +3027,8 @@ export function helpHtml(w, peaceEnd) {
     <p>Een vazal is na <b>${VASSAL.ms / 86400000} dagen</b> vanzelf vrij, of eerder als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer). Vrijkopen kan niet.
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
     Stuur je een edelman mee, dan zie je in het venster <b>Vertrekken</b> meteen of hij er iets kan doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
+    ${w.quests ? `<h3 id="help-uitdagingen">${icon('trophy')} Clanuitdagingen</h3>
+    <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op de wereldkaart en op het <b>buffbord</b>.</p>${questRulesHtml()}` : ''}
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     <figure class="upd-video"><video controls playsinline preload="none" poster="/media/koning-van-de-heuvel.jpg">
       <source src="/media/koning-van-de-heuvel.mp4" type="video/mp4"></video>

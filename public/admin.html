@@ -49,6 +49,7 @@
     </div>
     <label class="check"><input id="r-clans" type="checkbox" checked> <span><b>Twee vaste clans</b> (4 tegen 4): wie inschrijft, komt willekeurig in de kleinste van de twee clans, tot ze allebei vol zijn. Alle steden liggen op een cirkel, elke clan in haar eigen helft van de kaart. Elke speler krijgt automatisch een ander volk (geloot uit de 8, nooit het volk dat hij vorig seizoen had; bij meer dan 8 spelers begint de loting opnieuw). Niemand kan van clan wisselen of een bondgenoot aanvallen. Er zijn dan geen computerspelers.</span></label>
     <label class="check"><input id="r-hidden" type="checkbox" checked> <span><b>Relikwieën verborgen</b>: een vijandelijke clan ziet pas waar een relikwie ligt als ze die stad aanvalt of verkent, en blijft ze daar zien tot ze die stad opnieuw aanvalt of verkent (ook als de relikwie al weg is). Bij een diefstal hoort iedereen welke clan ze stal, maar niet waar ze ligt.</span></label>
+    <label class="check"><input id="r-quests" type="checkbox"> <span><b>Clanuitdagingen</b>: zes rondes (dinsdag, donderdag en zaterdag, twee weken lang) waarin clans strijden om zes buffs. De eerste ronde komt ten vroegste op dag 3. Je kan ze ook later aanzetten, hieronder.</span></label>
     <p class="note"><b>Regels van het nieuwe seizoen</b> (altijd): de eerste heuvelstad verschijnt 24 uur nadat de eerste speler een monument heeft gebouwd (iedereen ziet de aftelling; computerspelers tellen niet). Elke volgende verschijnt 24 uur nadat de relikwie van de vorige in een monument aankwam. Een clan die de heuvelstad in totaal 24 uur houdt, krijgt de relikwie in een monument van de clan. Blijft ze daar 24 uur onafgebroken bij die clan, dan verdwijnt ze en krijgt de clan een <b>vast punt</b>; wordt ze gestolen, dan begint die tijd opnieuw. De eerste clan met 4 punten wint.</p>
     <p class="note">Snelheid 1 = normaal (bouwtijden van minuten tot uren). Elke speler heeft vrede vanaf zijn start (of de start van het seizoen): zo lang kan niemand hem aanvallen en kan hij zelf geen spelers aanvallen. Om te testen kan je bv. snelheid 50 met 0,1 uur vrede gebruiken. Het seizoen heeft geen vast einde.</p>
     <div class="actions"><button class="btn danger" id="btnReset">Wereld (opnieuw) aanmaken</button></div>
@@ -73,6 +74,15 @@
     <h2>Seizoen afsluiten (zonder winnaar)</h2>
     <p class="note">Het spel stopt meteen, zoals wanneer een clan 4 punten heeft, maar zonder winnaar. Iedereen kan nog rondkijken en chatten en ziet het seizoensoverzicht; niemand kan nog bouwen of aanvallen. Daarna kan je hierboven een nieuw seizoen starten. Dit kan je niet ongedaan maken.</p>
     <div class="actions"><button class="btn danger" id="btnEnd">Seizoen afsluiten</button></div>
+  </div>
+
+  <div class="box">
+    <h2>Clanuitdagingen</h2>
+    <p class="note">Zes rondes met elk één buff voor de clan die wint: het Koninklijke Bouwwerk (dinsdag 18 u), de Slag om de Vallei (donderdag 20 u) en de Koninklijke Karavaan (zaterdag 10 u), twee keer. Zet je ze aan, dan worden de rondes ingepland vanaf de eerstvolgende dinsdag. Zet je ze uit, dan vervallen de rondes die nog moeten komen; gewonnen buffs blijven.</p>
+    <div id="quests" class="note">Druk bovenaan op Status.</div>
+    <div class="actions"><button class="btn primary" id="btnQOn">Aanzetten</button><button class="btn danger" id="btnQOff">Uitzetten</button></div>
+    <p class="note">Om te proberen: laat de volgende ronde versneld beginnen.</p>
+    <div class="row"><input id="qMin" class="field" type="number" min="0" value="5" style="width:90px"> minuten <button class="btn" id="btnQNext">Starten</button></div>
   </div>
 
   <div class="box">
@@ -128,6 +138,9 @@ async function status() {
       <p><b>Menscontrole:</b> enkel browsers ${s.guard.strict ? 'aan' : 'UIT'} · 'Speel je nog?' ${s.guard.human ? 'aan' : 'UIT'} · Turnstile ${s.guard.turnstile ? 'ingesteld (niet te omzeilen door scripts)' : 'NIET ingesteld (een klik volstaat)'}</p>
       <p><b>${s.players.length} spelers</b>, ${s.marches} legers onderweg</p>
       <pre>${s.players.map((p) => `${p.team || '?'} — ${esc(p.name)}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}, speeltijd ${hm(p.play)}, laatst bevestigd ${p.human_at ? f(p.human_at) : 'nog niet'}${p.hc_n ? `, ${p.hc_n} min. 'Speel je nog?' niet beantwoord` : ''}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}${p.odd_n ? `\n    LET OP: ${p.odd_n} min. verzoeken niet uit een gewone browser (script of gestuurde browser), laatst ${f(p.odd_at)}, user-agent: ${esc(p.odd_ua)}${(p.odd_log || []).slice(-15).reverse().map(([t, q, x]) => `\n      ${f(t)}  ${esc(q)}${x ? ` (${esc(x)})` : ''}`).join('')}` : ''}`).join('\n') || 'Nog geen spelers.'}</pre>`;
+    const Q = s.quests; const KN = { site: 'Koninklijke Bouwwerk', field: 'Slag om de Vallei', convoy: 'Koninklijke Karavaan' };
+    const BN = { ship: 'Grote karavanen', cellar: 'Geheime kelders', roads: 'Snelle wegen', harvest: 'Rijke oogst', build: 'Vlijtige bouwers', drill: 'Strenge drill' };
+    $('#quests').innerHTML = !Q ? '<b>Uit.</b>' : `<b>${Q.on === 2 ? 'Alle rondes zijn gespeeld.' : 'Aan.'}</b><br>${Q.rounds.map((r) => `Ronde ${r.n}: ${KN[r.kind]} (${BN[r.buff]}) · ${f(r.startAt)} · ${r.status === 'done' ? (r.winner ? `gewonnen door <b>${esc(r.winner.name)}</b>` : 'geen winnaar') : { planned: 'gepland', open: 'aangekondigd', active: '<b>bezig</b>' }[r.status]}`).join('<br>')}`;
     $('#u-start').value = toLocal(w.startAt);
     $('#g-strict').checked = s.guard.strict; $('#g-human').checked = s.guard.human;
   } catch (e) { $('#status').textContent = 'Fout: ' + e.message; }
@@ -138,7 +151,7 @@ $('#r-clans').onchange = () => { const on = $('#r-clans').checked; $('#r-bots').
 $('#btnReset').onclick = async () => {
   if (!confirm('Alles wissen en een nieuw seizoen starten?')) return;
   try {
-    const body = { startAt: new Date($('#r-start').value).getTime(), peaceHours: $('#r-prep').value, speed: $('#r-speed').value, teamSize: $('#r-team').value, joinCode: $('#r-code').value, seed: $('#r-seed').value, bots: $('#r-bots').value, botLevel: $('#r-botlevel').value, hiddenRelics: $('#r-hidden').checked, fixedClans: $('#r-clans').checked };
+    const body = { startAt: new Date($('#r-start').value).getTime(), peaceHours: $('#r-prep').value, speed: $('#r-speed').value, teamSize: $('#r-team').value, joinCode: $('#r-code').value, seed: $('#r-seed').value, bots: $('#r-bots').value, botLevel: $('#r-botlevel').value, hiddenRelics: $('#r-hidden').checked, fixedClans: $('#r-clans').checked, quests: $('#r-quests').checked };
     const r = await call('POST', '/admin/reset', body);
     alert(`Nieuwe wereld aangemaakt (seed ${r.seed}, ${r.camps} roverskampen). ${r.rules && r.rules.clans ? `Twee vaste clans van ${body.teamSize}` : 'Clans naar keuze'}, relikwieën ${r.rules && r.rules.hiddenRelics ? 'verborgen' : 'zichtbaar'}.`);
     status();
@@ -155,6 +168,10 @@ $('#btnUpdate').onclick = async () => {
     status();
   } catch (e) { alert('Fout: ' + e.message); }
 };
+const quests = async (body, ask) => { if (ask && !confirm(ask)) return; try { await call('POST', '/admin/quests', body); status(); } catch (e) { alert('Fout: ' + e.message); } };
+$('#btnQOn').onclick = () => quests({ on: true }, 'De clanuitdagingen aanzetten? Alle spelers zien ze meteen in het spel.');
+$('#btnQOff').onclick = () => quests({ on: false }, 'De clanuitdagingen uitzetten? Een ronde die bezig is, stopt zonder winnaar en alles gaat terug naar de spelers.');
+$('#btnQNext').onclick = () => quests({ next: Number($('#qMin').value) || 0 }, 'De volgende ronde versneld laten beginnen? Ze wordt meteen aangekondigd.');
 $('#btnGuard').onclick = async () => {
   try { await call('POST', '/admin/guard', { strict: $('#g-strict').checked, human: $('#g-human').checked }); alert('Opgeslagen.'); status(); } catch (e) { alert('Fout: ' + e.message); }
 };

@@ -423,6 +423,11 @@ function applyState(data, first = false) {
   if (data.world.ended && !app.endShown) { app.endShown = true; setTimeout(() => openModal('end'), first ? 1500 : 0); }
   town.setTown(data.town.id, data.team.color);
   computeLive(true);
+  // clanuitdagingen: het bouwwerk, het veld en de karavaan op de kaart, met vijandelijke karavanen; begint of eindigt er een: kaart opnieuw
+  world.setQuests(data.quests);
+  const qk = data.quests ? data.quests.cur.map((q) => `${q.id}${q.status}`).join('|') : '';
+  if (app.questKey != null && app.questKey !== qk) setTimeout(() => loadMap(true), 0);
+  app.questKey = qk;
   world.setMarches(data.marches);
   // nieuwe rapporten
   // wie zich terugtrok en je troepen die elders meevochten, krijgen hun eigen melding: dat rapport niet nog eens melden
@@ -436,6 +441,11 @@ function applyState(data, first = false) {
   handleBattles(data, first);
   // inkomende aanvallen
   for (const m of data.marches) {
+    if (!m.ally && m.kind === 'ambush' && m.status === 'out' && !app.knownHostile.has(m.id)) {
+      app.knownHostile.add(m.id);
+      const own = data.marches.find((x) => x.id === m.to.id);
+      if (!first) toast(`${m.player} probeert ${own && own.own ? 'jouw karavaan' : `de karavaan van ${own ? own.player : 'een clanlid'}`} te overvallen!`, 'err', 'swords');
+    }
     if (!m.ally && m.status === 'out' && (m.kind === 'attack' || m.kind === 'scout') && !app.knownHostile.has(m.id)) {
       app.knownHostile.add(m.id);
       if (!first) toast(`${m.betray ? `Verraad! Je bondgenoot ${m.player}` : m.player} stuurt een ${m.kind === 'scout' ? 'verkenning' : 'aanval'} naar ${m.to.name}!`, 'err', 'swords');
@@ -536,6 +546,7 @@ function handleBattles(data, first) {
     knownBattles.set(b.id, b.status);
     const mine = b.role === 'att' ? b.attMode : b.defMode;
     if (b.kind === 'friendly') { friendlyNews(b, prev, mine, first); continue; }
+    if (b.kind === 'valley') { valleyNews(b, prev, first); continue; }
     if (b.kind === 'practice' || b.kind === 'raid') continue; // oefenslag en overval: geen meldingen, die open je zelf
     // de tegenstander blies de aftocht terwijl je niet meekeek (wie meekijkt, leest het op het eindscherm)
     if (b.status === 'done' && prev && prev !== 'done' && b.result && !first && !(battle && battle.open && battle.id === b.id)) {
@@ -568,6 +579,19 @@ function handleBattles(data, first) {
   // Team-venster open: de openstaande uitdagingen bijwerken
   const fa = $('#friendlyAsk');
   if (fa) setHTML(fa, UI.friendlyAskHtml(app));
+}
+
+// De Slag om de Vallei: de bevelhebber krijgt de slag meteen te zien (ze wacht even op hem), de anderen kunnen meekijken
+function valleyNews(b, prev, first) {
+  if (b.status === 'done') {
+    if (prev && prev !== 'done' && b.result && !first && !(battle && battle.id === b.id && battle.resultShown)) {
+      toast(`De Slag om de Vallei is voorbij: jullie ${(b.role === 'att') === !!b.result.attWins ? 'wonnen' : 'verloren'}. Bekijk het rapport.`, '', 'trophy', 'reports');
+    }
+    return;
+  }
+  if (readyBattles.has(b.id)) return;
+  readyBattles.add(b.id);
+  if (!b.watch && !inLiveBattle()) { closeModal(); openBattle(b.id); } else toast(b.watch ? `De Slag om de Vallei begint! ${b.role === 'att' ? b.attName : b.defName} voert het bevel. Klik bovenaan om live mee te kijken.` : 'De Slag om de Vallei wacht op jou: jij voert het bevel! Klik bovenaan.', b.watch ? 'long' : 'err long', 'swords');
 }
 
 // ---------- vriendschappelijke slag (clanleden dagen elkaar uit; zonder gevolgen) ----------
@@ -927,12 +951,13 @@ function renderResBar() {
 
 function renderPhase() {
   // vrede (of de start) gaat voor; daarna de heuvelstad: countdown, wie ze houdt en hoe lang nog, of de winnaar
-  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || UI.hillBarHtml(app);
+  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || UI.questBarHtml(app) || UI.hillBarHtml(app);
   const el = $('#phase');
   el.hidden = !p;
   if (!p) return;
   el.className = `phase ${p.cls}`;
   if (p.action) el.dataset.action = p.action; else delete el.dataset.action;
+  if (p.id) el.dataset.id = p.id; else delete el.dataset.id;
   setHTML(el, p.html);
 }
 
@@ -952,10 +977,10 @@ function renderAlert() {
     el.hidden = false;
     el.dataset.action = 'battleGo';
     el.dataset.id = lb.id;
-    setHTML(el, `${UI.icon('swords')}<span class="at">${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}${lb.status === 'live' ? ' is bezig' : ''}</span><b class="ago">bekijken</b>`);
+    setHTML(el, `${UI.icon('swords')}<span class="at">${lb.kind === 'valley' ? UI.esc(lb.title) : `${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}`}${lb.status === 'live' ? ' is bezig' : ''}</span><b class="ago">${lb.kind === 'valley' && !lb.watch ? 'jij voert het bevel' : lb.watch ? 'meekijken' : 'bekijken'}</b>`);
     return;
   }
-  const hostile = app.data.marches.filter((m) => !m.ally && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
+  const hostile = app.data.marches.filter((m) => !m.ally && m.kind !== 'ambush' && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
   // overval van de barbaren: eerst kiezen (zelf verdedigen of automatisch), dat kan maar 15 minuten
   const raid = raidIncoming();
   if (raid) {
@@ -1642,6 +1667,7 @@ async function openModal(type, arg) {
       if (top) markNewsSeen(top.id);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
+  if (type === 'quests') body.innerHTML = UI.questBoardHtml(app);
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
   if (type === 'recall') { recallArg = arg; body.innerHTML = UI.recallHtml(app, arg); }
   if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
@@ -1948,6 +1974,51 @@ const actions = {
     renderPanel();
     openPanelMobile(true);
   },
+  // clanuitdagingen: het buffbord, naar de uitdaging op de kaart, sturen, terughalen en de bevelhebber
+  async questBoard() { openModal('quests'); if (!app.map) { await loadMap(true); if (app.modal === 'quests') openModal('quests'); } },
+  async questGo(el) {
+    const id = Number(el.dataset.id);
+    closeModal();
+    if (app.view !== 'world') switchView('world');
+    await loadMap(true);
+    const q = UI.questById(app, id);
+    if (q) world.selectQuest(q, app.now()); else world.selected = null;
+    renderPanel();
+    openPanelMobile(true);
+  },
+  questSend(el) {
+    const q = UI.questById(app, Number(el.dataset.id));
+    if (q) openSend({ kind: 'quest', id: q.id, x: q.x, y: q.y }, el.dataset.kind);
+  },
+  questRecall() { openModal('recall', { kind: 'quest' }); },
+  async questCmd(el) {
+    if (await act('/quest/commander', { id: Number(el.dataset.id), player: Number(el.dataset.player) }, 'Bevelhebber aangeduid')) { await refresh(); renderPanel(); }
+  },
+  // een vijandelijke karavaan tonen of overvallen
+  questCaravan(el) {
+    const m = world.marches.find((x) => x.id === Number(el.dataset.id) && x.caravan);
+    if (!m) return;
+    const p = world.marchPos(m, app.now());
+    world.centerOnTile(Math.floor(p.gx), Math.floor(p.gy));
+    world.selected = { kind: 'march', obj: m };
+    renderPanel();
+  },
+  ambush(el) {
+    const m = world.marches.find((x) => x.id === Number(el.dataset.id) && x.caravan);
+    if (m) openSend({ kind: 'march', id: m.id, x: m.to.x, y: m.to.y, march: m }, 'ambush');
+  },
+  // heel het leger aanvinken in het verzendvenster, of de karavaan gelijk vullen
+  sendWhole() { for (const i of document.querySelectorAll('[data-send-unit]')) i.value = i.max; updateSendSummary(); },
+  questFill(el) {
+    const list = [...document.querySelectorAll('[data-send-res]')].map((i) => ({ i, max: Number(i.max) || 0, v: 0 }));
+    let left = Number(el.dataset.cap);
+    for (let open = list.filter((x) => x.max > 0); left >= open.length && open.length; open = open.filter((x) => x.v < x.max)) {
+      const each = Math.floor(left / open.length);
+      for (const x of open) { const a = Math.min(each, x.max - x.v); x.v += a; left -= a; }
+    }
+    for (const x of list) x.i.value = x.v;
+    updateSendSummary();
+  },
   hillEnd() { openModal('end'); },
   // seizoensoverzicht: enkel echte spelers, of ook de computerspelers
   seasonWho(el) {
@@ -2238,7 +2309,8 @@ const actions = {
     const src = UI.recallSource(app, recallArg);
     el.disabled = true;
     try {
-      await post(hill ? '/hill/recall' : '/recall', hill ? { units } : { id: Number(el.dataset.id), units });
+      const quest = el.dataset.kind === 'quest';
+      await post(hill ? '/hill/recall' : quest ? '/quest/recall' : '/recall', hill || quest ? { units } : { id: Number(el.dataset.id), units });
       toast(`${n} ${n > 1 ? 'troepen keren' : 'soldaat keert'} ${el.dataset.kind === 'host' && src ? `terug naar ${src.player}` : 'naar huis'}.`, 'ok');
       closeModal();
       await refresh();
@@ -2297,6 +2369,7 @@ const actions = {
       return;
     }
     if (what === 'hill') { await actions.hillGo(el); return; }
+    if (what === 'quest') { await actions.questGo(el); return; }
     closeModal();
     if (app.view !== 'world') switchView('world');
     if (!app.map) await loadMap();
@@ -2340,6 +2413,17 @@ const actions = {
         toast(e.message, 'err');
         el.disabled = false;
       }
+      return;
+    }
+    if (kind === 'ambush') {
+      el.disabled = true;
+      try {
+        await post('/quest/ambush', { march: t.id, units });
+        toast('Je troepen vertrekken om de karavaan te overvallen!', 'ok', 'swords');
+        closeModal();
+        await refresh();
+        if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
+      } catch (e) { toast(e.message, 'err'); el.disabled = false; }
       return;
     }
     if (t.betray && !confirm(`${t.player || 'Deze speler'} is je bondgenoot. Wil je hem echt verraden en ${kind === 'scout' ? 'verkennen' : 'aanvallen'}?`)) return;
