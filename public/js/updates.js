@@ -14,6 +14,27 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 96,
+    at: '2026-12-25T00:30:00+01:00',
+    tag: 'Uitleg',
+    icon: 'play',
+    title: 'Het filmpje: zo werkt het spel, en dit is nieuw in seizoen 2',
+    intro: 'Zet je geluid aan: een verteller neemt je mee door de vallei, van je eerste dorpelingen tot de laatste relikwie. Na dit filmpje ben je helemaal mee met het spel en met alles wat er dit seizoen veranderde.',
+    body: [
+      { film: 'seizoen-2' },
+      { h: 'Wat zie je?', icon: 'castle', ul: [
+        'Hoe het spel in elkaar zit: je stad en de vijf tijdperken, je volk, je gebied met de barbaren, je leger, muren, de wereldkaart en hoe een slag verloopt.',
+        'Alles wat nieuw is in seizoen 2. Je herkent het aan het rode lint <b>Nieuw in seizoen 2</b>: wegen en paden, priesters die gewonden verzorgen, de edelman, de twee vaste clans, de zes buffs, de heuvelstad, relikwiepunten en de avondklok.',
+        'Op het einde staat al het nieuws nog eens op één blad. Zet het filmpje daar gerust even op pauze.',
+      ] },
+      { h: 'Waar vind je het terug?', icon: 'book', ul: [
+        'Bovenaan in de <b>Hulp</b>. Onder het filmpje staat een knop per hoofdstuk: zo spring je meteen naar wat je wil weten.',
+        'Op het aanmeldscherm, voor wie nog moet beginnen.',
+        'Alles is ondertiteld, dus je kan het ook zonder geluid volgen.',
+      ] },
+    ],
+  },
+  {
     id: 95,
     at: '2026-12-24T20:15:00+01:00',
     tag: 'Clans',
