@@ -652,6 +652,11 @@ Daarom:
   het opstarten met een dynamische `import()` (`checkNews`: getal + één melding per nieuw artikel; localStorage `rvs-news-seen` en
   `rvs-news-told`; artikels van vóór de start van de speler tellen niet als nieuw). Los, zonder aanmelden: `/updates` (link op het
   aanmeldscherm; `/updates#update-3` opent één artikel). `tests/updates.test.js` controleert de artikels.
+- **Filmpjes** (`public/js/films.js`, `functions/film/[[path]].js`): Cloudflare Pages neemt hooguit 25 MiB per bestand, dus een groot filmpje staat in stukken van
+  `FILM_PART` (4 MiB) in `public/media/<naam>/000.bin …`, met `public/media/<naam>.jpg` als stilstaand beeld. `/film/<naam>.mp4` maakt er weer één geheel van, met Range (nodig om te
+  spoelen, en voor Safari). `FILMS[naam]` = grootte, duur, hoofdstukken (seconden) en naamsvermelding; `filmHtml(naam)` = speler met een knop per hoofdstuk (`data-film-at`, luisteraar in
+  `films.js` zelf), in de hulp (`#help-film`) en in een nieuwsartikel (blok `{ film: naam }`). Een nieuw of aangepast filmpje krijgt een **nieuwe naam** (de browser bewaart het een week).
+  Tests: `tests/films.test.js`. Zelf een filmpje maken (echte spelbeelden, Nederlandse verteller, muziek): `scripts/film/README.md`.
 - `public/js/canvasloss.js` — **bewaarde canvassen kunnen leeg raken** (gsm uren op de achtergrond: Android maakt het GPU-geheugen
   vrij; zo werd de grond zwart). Het kijkt bij terugkomen en om de 30 s één pixel na van een proefcanvas en van wat weergaven opgeven
   (`addProbe`), en roept dan alle `onLost`-functies op (caches weg, grond en wereldkaart opnieuw bakken). Wie tekenwerk in een canvas
