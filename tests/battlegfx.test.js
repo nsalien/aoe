@@ -115,16 +115,17 @@ test('elk volk heeft een eigen omgeving, en alles wat daarin staat bestaat', asy
   for (const c of CIV_IDS) {
     const g = GROUND_PAL[c]; assert.ok(g && BIOME[c] && EARTH[c], `${c}: grond en streek`); looks.add(g.C0.join()); assert.equal(Object.keys(GROUND_PAL.none).filter((k) => !(k in g)).join(), '', `${c}: volledige grond`);
     const t = CIV_TREES[c]; assert.ok(t, `${c}: bomen`);
-    for (const l of [t.leafy, t.conifer, t.autumn, t.clump.leafy, t.clump.conifer, t.clump.mixed]) { assert.ok(l.length); for (const k of l) assert.ok(Number.isInteger(k) && k < TREE_COUNT, `${c}: boom ${k}`); }
+    for (const l of [t.leafy, t.conifer, t.autumn, t.shore || t.leafy, t.clump.leafy, t.clump.conifer, t.clump.mixed]) { assert.ok(l.length); for (const k of l) assert.ok(Number.isInteger(k) && k < TREE_COUNT, `${c}: boom ${k}`); }
     const d = CIV_DRESS[c]; assert.ok(d && d.plaza.length, `${c}: plein`);
     for (const [k, , , v] of [...d.plaza, ...[d.lamp, d.well, d.house, d.store].flat().filter(Boolean).flatMap((q) => [[q, 0, 0, 0], [q, 0, 0, 1], [q, 0, 0, 2]])]) {
       assert.ok(HAS_PROP.has(k), `${c}: ${k} heeft een model`); const sc = propScene(k, v || 0); assert.ok(sc.prims.length > 1); for (const p of sc.prims) assert.ok(p.bb.every(Number.isFinite), `${k} ${v}: geldige vorm`);
     }
   }
   assert.equal(looks.size, CIV_IDS.length, 'geen twee volkeren op dezelfde grond');
-  // de Vikingen, Chinezen en Turken delen geen enkele eigen boom met een ander volk (de gewone berk en de cipres daargelaten)
+  // de Vikingen, Chinezen, Turken en Babylon delen geen enkele eigen boom met een ander volk (de gewone berk en de cipres daargelaten)
   const all = (c) => new Set(Object.values(CIV_TREES[c]).flatMap((l) => (Array.isArray(l) ? l : Object.values(l).flat())));
-  for (const c of ['vikings', 'chinese', 'turks']) { const own = [...all(c)].filter((k) => k > 35); assert.ok(own.length >= 8, `${c}: eigen bomen`); for (const o of CIV_IDS) if (o !== c) for (const k of own) assert.ok(!all(o).has(k), `boom ${k} van ${c} staat ook bij ${o}`); }
+  for (const c of ['vikings', 'chinese', 'turks', 'babylon']) { const own = [...all(c)].filter((k) => k > 35); assert.ok(own.length >= 8, `${c}: eigen bomen`); for (const o of CIV_IDS) if (o !== c) for (const k of own) assert.ok(!all(o).has(k), `boom ${k} van ${c} staat ook bij ${o}`); }
+  assert.ok([...all('babylon')].every((k) => k > 35), 'Babylon: niets meer gedeeld met Egypte');
   // het licht van een lantaarn hangt in de lantaarn
   for (const [k, l] of Object.entries(LAMP)) assert.ok(propScene(k).prims.some((p) => p.bb.slice(0, 3).every((q, i) => q <= l[i] + 1e-6) && p.bb.slice(3).every((q, i) => q >= l[i] - 1e-6)), k);
 });

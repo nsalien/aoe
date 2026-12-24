@@ -30,6 +30,7 @@ const LEAF = {
   willow: ['#465a22', '#7c9438', '#b9c868'], plum: ['#8f1f45', '#d23b6c', '#f58fae'], mount: ['#1b3a26', '#34603a', '#6f9150'], ginkgo: ['#94701a', '#d9a727', '#f8df72'],
   plane: ['#2c4a1f', '#5b7d34', '#a6b85c'], cedar: ['#1d3a2e', '#43694c', '#8fa97c'], judas: ['#8a2768', '#c94b96', '#f0a0cd'], kavak: ['#6d7430', '#a9ab48', '#e3d988'],
   scots: ['#18352c', '#335c46', '#74966a'], fjell: ['#8c741e', '#c9a936', '#f0dc7c'], rowan: ['#2a4a26', '#527a38', '#98b05c'], fjord: ['#10281f', '#20483a', '#4d7a62'], ash: ['#223f22', '#466d34', '#86a452'],
+  tamarisk: ['#7d7a6e', '#b99aa0', '#f0cbd6'], fig: ['#26431f', '#4c7631', '#8dac50'], granate: ['#1f3f20', '#3f6a30', '#7f9f48'], euphrat: ['#66702a', '#a29f3b', '#dfce69'], date: ['#2f5038', '#5a7c50', '#a0b07c'],
 };
 
 function trunk(c, x, y, s, h, col = '#6b4423') {
@@ -244,14 +245,30 @@ const NEW2_CLUMPS = [ // 53-61
   (c, x, y, k) => { birch(c, x - 11, y - 6, 0.85, LEAF.fjell, k + 1); birch(c, x + 10, y - 8, 0.95, LEAF.birch, k + 2); birch(c, x, y, 1, LEAF.fjell, k); },
   (c, x, y, k) => { conifer(c, x - 11, y - 6, 0.9, LEAF.fjord, 5, 9, 40); conifer(c, x + 10, y - 9, 0.95, LEAF.fjord, 6, 9, 42); roundTree(c, x, y, 0.8, LEAF.rowan, k); berries(c, x, y, 0.8); },
 ];
-const ALL = [...KINDS.map((f) => [f, false]), ...CLUMPS.map((f) => [f, true]), ...NEW.map((f) => [f, false]), ...NEW_CLUMPS.map((f) => [f, true]), ...NEW2.map((f) => [f, false]), ...NEW2_CLUMPS.map((f) => [f, true])];
+// Babylon (62-71)
+const fruits = (c, x, y, s, col) => { for (const [a, b] of [[-7, -14], [-3, -12], [3, -13], [7, -15], [0, -18], [-6, -20], [6, -21]]) { disc(c, x + a * s, y + b * s, 1.5 * s, shade(col, -0.3)); disc(c, x + (a - 0.3) * s, y + (b - 0.3) * s, 1.15 * s, col); } };
+const granate = (c, x, y, s, k) => { roundTree(c, x, y, s, LEAF.granate, k); fruits(c, x, y, s, '#c8351f'); };
+function dates(c, x, y, s) { palm(c, x, y, s, LEAF.date); for (const [a, b] of [[1.5, -26], [4, -25], [6.5, -26]]) for (const d of [0, 1.6, 3.2]) disc(c, x + a * s, y + (b + d) * s, 1.1 * s, '#dd8424'); }
+const plumes = (c, x, y, n, h) => { stalks(c, x, y, 0.9, '#98a45c', '#a9b560', n, h); const R = rnd(n * 31 + h); for (let i = 0; i < n + 3; i++) { c.fillStyle = i % 2 ? '#e6d5ac' : '#c9ad7c'; c.beginPath(); c.ellipse(x + (R() - 0.5) * 13, y - h * (0.72 + R() * 0.3), 1.1, 3.2, 0.3, 0, TAU); c.fill(); } };
+const oleander = (c, x, y) => { disc(c, x, y - 5, 5.5, '#4f7444'); low(c, x, y, '#4f7444', ['#f7a9c0', '#d8577f', '#ffffff', '#f7a9c0', '#d8577f']); disc(c, x - 2, y - 9, 1.8, '#f7a9c0'); disc(c, x + 2.5, y - 8.4, 1.6, '#ffffff'); };
+const NEW3 = [
+  (c, x, y, k) => roundTree(c, x, y, 0.85, LEAF.tamarisk, k), (c, x, y, k) => { oak(c, x, y, 0.9, LEAF.fig, k); fruits(c, x, y, 0.9, '#6d3560'); }, (c, x, y, k) => granate(c, x, y, 0.85, k), (c, x, y, k) => oak(c, x, y, 1.0, LEAF.euphrat, k), // 62-65
+  (c, x, y) => plumes(c, x, y, 6, 23), (c, x, y) => dates(c, x, y, 1), oleander, // 66-68
+];
+const NEW3_CLUMPS = [ // 69-71
+  (c, x, y, k) => { dates(c, x - 13, y - 7, 0.9); dates(c, x + 10, y - 9, 1.02); granate(c, x, y, 0.75, k); },
+  (c, x, y, k) => { oak(c, x + 6, y - 9, 0.95, LEAF.euphrat, k + 1); roundTree(c, x, y, 0.8, LEAF.tamarisk, k); },
+  (c, x, y) => { plumes(c, x - 9, y - 5, 5, 23); plumes(c, x + 8, y - 6, 5, 25); oleander(c, x, y); },
+];
+const ALL = [...KINDS.map((f) => [f, false]), ...CLUMPS.map((f) => [f, true]), ...NEW.map((f) => [f, false]), ...NEW_CLUMPS.map((f) => [f, true]), ...NEW2.map((f) => [f, false]), ...NEW2_CLUMPS.map((f) => [f, true]), ...NEW3.map((f) => [f, false]), ...NEW3_CLUMPS.map((f) => [f, true])];
 // welke bomen rond de stad van elk volk groeien (in plaats van eiken en sparren); zonder volk de gewone lijsten.
-// clump = in dicht bos (groepjes, met losse bomen ertussen zodat niet overal hetzelfde groepje staat)
+// clump = in dicht bos (groepjes, met losse bomen ertussen zodat niet overal hetzelfde groepje staat); shore = vlak naast een meer
 export const CIV_TREES = {
   yamato: { leafy: [16, 17, 18, 16, 17, 18, 20, 22], conifer: [19, 19, 21], autumn: [20], clump: { leafy: [30], conifer: [31], mixed: [35] } },
   egypt: { leafy: [23, 23, 24, 25], conifer: [23, 24], autumn: [25], clump: { leafy: [32], conifer: [32], mixed: [32] } },
   greek: { leafy: [26, 26, 27, 26], conifer: [27, 27, 26], autumn: [26], clump: { leafy: [33], conifer: [34], mixed: [33] } },
-  babylon: { leafy: [23, 24, 23, 25], conifer: [24, 23], autumn: [24], clump: { leafy: [32], conifer: [32], mixed: [32] } },
+  // vijg, granaatappel, tamarisk en Eufraatpopulier; dadelpalm; langs het water riet en oleander
+  babylon: { leafy: [63, 64, 62, 65, 67, 68, 63, 67], conifer: [67, 67, 62], autumn: [65], shore: [66, 71, 66, 68, 62], clump: { leafy: [69, 63, 64, 65], conifer: [69, 67, 62], mixed: [70, 69, 67, 63] } },
   persia: { leafy: [27, 28, 29, 23], conifer: [27, 28], autumn: [29], clump: { leafy: [32], conifer: [34], mixed: [34] } },
   // bergberk, lijsterbes, oude es, jeneverbes met heide; grove den en fjordspar
   vikings: { leafy: [48, 49, 6, 51, 52, 6, 48, 49], conifer: [47, 50, 47, 50, 52], autumn: [49, 48], clump: { leafy: [60, 6, 51, 60, 49], conifer: [59, 50, 47], mixed: [61, 47, 48, 61] } },
@@ -349,6 +366,18 @@ export function reed(c, x, y, s) {
   c.moveTo(x - 0.8 * s, y); c.lineTo(x - 3.4 * s, y - 6 * s);
   c.stroke();
   c.fillStyle = '#6b4523'; c.fillRect(x - 1.9 * s, y - 12 * s, 1.5 * s, 4 * s);
+}
+
+// rietkraag met pluimen langs de oever (Babylon): dunne halmen, lange bladeren die overbuigen en zachte pluimen
+export function reedbed(c, x, y, s, h) {
+  const R = rnd(Math.floor(h * 1e6) + 7); c.lineCap = 'round';
+  c.fillStyle = 'rgba(30,38,16,0.22)'; c.beginPath(); c.ellipse(x + 2 * s, y + 0.6 * s, 7 * s, 2.2 * s, 0, 0, TAU); c.fill();
+  const L = []; for (let i = 0; i < 9; i++) L.push([(R() - 0.5) * 11, (R() - 0.5) * 3.4, 10 + R() * 8, (R() - 0.5) * 4, R()]); L.sort((a, b) => a[1] - b[1]);
+  for (const [dx, dy, t, l, v] of L) {
+    const bx = x + dx * s; const by = y + dy * s; const tx = bx + l * s; const ty = by - t * s; c.strokeStyle = v < 0.5 ? '#6f8240' : '#96a054'; c.lineWidth = 0.6 * s; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx, by - t * 0.6 * s, tx, ty); c.stroke();
+    c.lineWidth = 0.75 * s; for (const q of [-1, 1]) { const w = (3 + v * 2.5) * q; c.strokeStyle = q > 0 ? '#5a7034' : '#a9b364'; c.beginPath(); c.moveTo(bx, by - t * 0.15 * s); c.quadraticCurveTo(bx + w * 0.3 * s, by - t * 0.62 * s, bx + w * s, by - t * 0.58 * s); c.stroke(); }
+    if (v < 0.75) { c.save(); c.translate(tx, ty - 1.6 * s); c.rotate(l * 0.09 + 0.15); c.fillStyle = v < 0.35 ? '#c9ad7c' : '#e2d0a4'; c.beginPath(); c.ellipse(0, 0, 0.95 * s, 2.9 * s, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,246,220,0.5)'; c.beginPath(); c.ellipse(-0.3 * s, -0.4 * s, 0.35 * s, 1.9 * s, 0, 0, TAU); c.fill(); c.restore(); }
+  }
 }
 
 // lotus: ronde bladeren op het water en een roze bloem die erboven uitsteekt (meren en vijver bij de Chinezen)
