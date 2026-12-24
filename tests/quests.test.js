@@ -6,7 +6,7 @@ import { handle } from '../functions/lib/routes.js';
 import { cronTick } from '../functions/lib/crontick.js';
 import { wrapDb } from '../functions/lib/http.js';
 import { BUFFS, QUEST, RES, MARKET, LOYALTY, questNeed, questGuards, unitValue, shipMax, nextWeekly, nextDayAt, UNITS } from '../public/shared/rules.js';
-import { newTownState, rates, buildTime, protectAmount, doTrain } from '../public/shared/sim.js';
+import { newTownState, rates, buildTime, boatTime, protectAmount, doTrain } from '../public/shared/sim.js';
 import { chasePlan, resolveBattle, countUnits } from '../public/shared/battle.js';
 import { createBattle, stepTo, battleOutcome, sideValue, FB } from '../public/shared/fieldbattle.js';
 import { generateTerrain, borderRoute, clanSide, isBuildable } from '../public/shared/worldgen.js';
@@ -103,6 +103,7 @@ test('buffs: elk effect klopt, en Geheime kelders staat stil zolang je vazal ben
   assert.equal(protectAmount(b), 2 * protectAmount(s));
   assert.equal(protectAmount({ ...b, vas: { lord: 1, until: 0 } }), protectAmount(s), 'vazal: de gewone bescherming');
   assert.ok(Math.abs(buildTime(b, 'tc', 3) / buildTime(s, 'tc', 3) - 0.9) < 1e-6);
+  assert.ok(Math.abs(boatTime(b) / boatTime(s) - 0.9) < 1e-6, 'ook een bootje');
   assert.equal(shipMax(3, null, b.buffs), 3600);
   doTrain(s, 'spear', 2, 0, 1); doTrain(b, 'spear', 2, 0, 1); doTrain(s, 'villager', 1, 0, 1); doTrain(b, 'villager', 1, 0, 1);
   assert.equal(b.queues.barracks[0].dur, Math.round(s.queues.barracks[0].dur * 0.9));
@@ -477,4 +478,31 @@ test('beheer: de volgende ronde versneld starten, en uitzetten tijdens een ronde
   const back = w.one("SELECT res FROM marches WHERE player_id = ? AND status = 'back'", w.pl(w.A[0]).id);
   assert.equal(JSON.parse(back.res).food, 400, 'alles terug');
   assert.ok(w.all('SELECT state FROM towns').every((t) => !JSON.parse(t.state).buffs));
+});
+
+test('buffbord: knop in het menu, altijd een kaartje in de stad, en de balk telt af naar de volgende ronde', async () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="navBuffs"[^>]*data-action="questBoard"/);
+  const w = await world();
+  const { questBarHtml } = await import('../public/js/ui.js'); const { myBuffsHtml, questBoardHtml } = await import('../public/js/questui.js');
+  const see = async (n) => { const data = (await w.call('GET', '/state?v=1', null, w.P[n])).data; return { data, live: data.town.state, map: null, now: () => clock }; };
+  let app = await see(w.A[0]);
+  // nog niets gewonnen of aangekondigd: het kaartje staat er al, met de zes zegels
+  assert.equal((myBuffsHtml(app, app.live).match(/class="bf-mini /g) || []).length, 6);
+  assert.match(myBuffsHtml(app, app.live), /Het Koninklijke Bouwwerk.*Grote karavanen/s);
+  assert.equal(questBarHtml(app).action, 'questBoard');
+  // een aftellende of lopende heuvelstad gaat voor op een ronde die enkel gepland is
+  assert.equal(questBarHtml({ ...app, data: { ...app.data, hill: { next: clock + H } } }), null);
+  assert.equal(questBarHtml({ ...app, data: { ...app.data, hill: { id: 1 } } }), null);
+  await w.go(w.quest(1).announce_at + 1000); await w.go(w.quest(1).start_at + 1000);
+  app = await see(w.A[0]);
+  assert.equal(questBarHtml(app).action, 'questGo');
+  assert.equal(questBarHtml({ ...app, data: { ...app.data, hill: { id: 1 } } }).action, 'questGo', 'wat bezig is, gaat altijd voor');
+  w.sql("UPDATE quests SET status = 'done', winner_team = ?, winner_name = 'x', give = 1 WHERE n = 1", w.T1); await w.cron(2);
+  const a = await see(w.A[0]); const b = await see(w.B[0]);
+  assert.match(myBuffsHtml(a, a.live), /bf-mini won.*bf-chip/s); assert.match(myBuffsHtml(b, b.live), /bf-mini lost/); assert.ok(!myBuffsHtml(b, b.live).includes('bf-chip'));
+  assert.match(questBoardHtml(a), /Van jullie/); assert.match(questBoardHtml(b), /Gewonnen door/);
+  // uitdagingen uit: geen kaartje en geen balk
+  const off = { ...b, data: { ...b.data, quests: null } };
+  assert.equal(myBuffsHtml(off, off.live), ''); assert.equal(questBarHtml(off), null);
 });
