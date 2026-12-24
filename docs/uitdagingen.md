@@ -1,6 +1,6 @@
 # Clanuitdagingen: zes rondes, zes buffs
 
-Afgesproken met de gebruiker op 23 en 24/12/2026. Doel: clans hebben iets om voor te vechten in de weken vóór de eerste heuvelstad.
+Afgesproken met de gebruiker op 23 en 24/12/2026, gebouwd op 24/12 (techniek: CLAUDE.md, Clanuitdagingen). Doel: clans hebben iets om voor te vechten in de weken vóór de eerste heuvelstad.
 Geen plek die je bezet moet houden (dat is de heuvelstad al).
 
 ## Buffs
@@ -57,3 +57,14 @@ Geen plek die je bezet moet houden (dat is de heuvelstad al).
   Dat vraagt ±3 zulke legers na elkaar.
 - De grondstoffen worden verdeeld volgens wie hoeveel wachters versloeg, ook bij de verliezende clan.
 - Raakt ze zaterdag aan de overkant, dan rijdt ze zondag één keer terug. Leven er dan nog wachters, dan wint de clan die er het meest versloeg.
+
+## Keuzes van Claude bij het bouwen (nog niet voorgelegd)
+
+- Overvallen op een karavaan en de aanval van een escorte verlopen altijd automatisch; de karavaan van zaterdag en de Slag om de Vallei kan je zelf besturen.
+- Een vijandelijke karavaan zie je rijden, maar niet wat ze meeheeft of dat er een escorte bij is. Van het vijandelijke leger op het veld zie je hoeveel, niet wat.
+- Smidse, onderzoek en kathedraal in de Slag om de Vallei zijn die van de bevelhebber. Het voordeel tussen rivaliserende volkeren telt daar niet.
+- Edelmannen, rammen en verkenners gaan niet mee naar het veld.
+- De bevelhebber krijgt 3 minuten om de slag te openen; daarna leidt de computer het leger (overnemen kan nog).
+- Heer en vazal overvallen elkaars karavanen niet, en een vazal niet die van de clan van zijn heer. Voor hun eigen clan doen ze gewoon mee.
+- Bouwtijd en trainingstijd worden korter voor wat je begint nadat je clan de buff won, niet voor wat al bezig was.
+- Zonder vaste clans vechten in de Slag om de Vallei de twee grootste legers; computerspelers doen nergens mee.

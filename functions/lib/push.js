@@ -147,7 +147,7 @@ export async function notifyDue(db, now, max = 6) {
     const claim = await db.prepare('UPDATE marches SET notified = ? WHERE id = ? AND notified = ?').bind(next, m.id, m.notified).run();
     if (!claim.meta.changes) continue;
     const quiet = m.notified > 0; // bijwerking: zonder geluid
-    const where = m.target_kind === 'town' ? m.town : 'het roverskamp';
+    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : 'het roverskamp';
     const data = { tag: `march-${m.id}`, url: `/?march=${m.id}`, at: m.arrive_at, quiet };
     sent += await notifyPlayer(db, keys, m.player_id, {
       ...data, title: 'Je leger komt over {left} aan',
@@ -416,13 +416,13 @@ export async function notifyRelics(db, now, max = CHAT_CRON) {
   for (const r of rows) {
     const claim = await db.prepare('UPDATE push_subs SET relic_at = NULL WHERE id = ? AND relic_at = ?').bind(r.id, r.relic_at).run();
     if (!claim.meta.changes) continue;
-    const news = (await db.prepare('SELECT text, (SELECT COUNT(*) FROM hill_log WHERE push = 1 AND at >= ?) AS n FROM hill_log WHERE push = 1 AND at >= ? ORDER BY id DESC LIMIT 1')
+    const news = (await db.prepare('SELECT text, kind, (SELECT COUNT(*) FROM hill_log WHERE push = 1 AND at >= ?) AS n FROM hill_log WHERE push = 1 AND at >= ? ORDER BY id DESC LIMIT 1')
       .bind(r.relic_at, r.relic_at).first());
     if (!news || !news.n) continue;
     const more = news.n - 1;
     const payload = {
       kind: 'relic', tag: 'relic', url: '/?view=world',
-      title: 'Koning van de Heuvel', body: more > 0 ? `${news.text}\n(+${more} ${more === 1 ? 'andere gebeurtenis' : 'andere gebeurtenissen'})` : news.text,
+      title: news.kind === 'quest' ? 'Clanuitdaging' : 'Koning van de Heuvel', body: more > 0 ? `${news.text}\n(+${more} ${more === 1 ? 'andere gebeurtenis' : 'andere gebeurtenissen'})` : news.text,
     };
     if (!keys) keys = await vapidKeys(db);
     try {

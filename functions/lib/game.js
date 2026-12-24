@@ -1196,7 +1196,7 @@ async function startBattle(db, world, b, now) {
     const g = await convoyGuards(db, b.target_id);
     if (!g) return autoBattle(db, world, b, now);
     const seed = questSeed(g.q);
-    setup = { kind: 'field', att: m.units, defGroups: [{ key: 'guard', units: { ...g.units } }], smithyA, techA, civA, campSeed: seed, view: { seed, camp: true, field: true } };
+    setup = { kind: 'field', even: 2, att: m.units, defGroups: [{ key: 'guard', units: { ...g.units } }], smithyA, techA, civA, campSeed: seed, view: { seed, camp: true, field: true } };
   } else {
     const c = await loadCamp(db, world, b.target_id, now);
     if (!c) return autoBattle(db, world, b, now);

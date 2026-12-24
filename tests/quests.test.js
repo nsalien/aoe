@@ -1,4 +1,4 @@
-// Clanuitdagingen (functions/lib/quest.js, docs/idee-uitdagingen.md): zes rondes met elk één buff. Via de echte routes met een eigen klok.
+// Clanuitdagingen (functions/lib/quest.js, docs/uitdagingen.md): zes rondes met elk één buff. Via de echte routes met een eigen klok.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -18,16 +18,17 @@ async function memoryD1() {
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) raw.exec(readFileSync(new URL(f, dir), 'utf8'));
   const run = (sql, args) => { const r = raw.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; };
   const stmt = (sql, args = []) => ({
-    bind: (...a) => stmt(sql, a), first: async () => raw.prepare(sql).get(...args) ?? null, all: async () => ({ results: raw.prepare(sql).all(...args) }),
-    run: async () => run(sql, args), now: () => run(sql, args),
+    bind: (...a) => stmt(sql, a), first: async () => { asked++; return raw.prepare(sql).get(...args) ?? null; }, all: async () => { asked++; return { results: raw.prepare(sql).all(...args) }; },
+    run: async () => { asked++; return run(sql, args); }, now: () => run(sql, args),
   });
-  return { raw, prepare: (sql) => stmt(sql), batch: async (list) => list.map((st) => st.now()) };
+  return { raw, prepare: (sql) => stmt(sql), batch: async (list) => { asked++; return list.map((st) => st.now()); } };
 }
+let asked = 0; // databasevragen
 
 const base = Date.now; // de vaste klok van tests/clock.js: vrijdag 9 uur
-let clock = base();
+let clock = base(); let peak = 0;
 Date.now = () => clock;
-test.after(() => { Date.now = base; });
+test.after(() => { Date.now = base; assert.ok(peak < 45, `hooguit ${peak} databasevragen per beurt`); if (process.env.PEAK) console.log('meeste vragen in één beurt:', peak); });
 const H = 3600000;
 const NAMES = ['Anna', 'Bert', 'Cas', 'Dirk', 'Eva', 'Fien', 'Gust', 'Hanne'];
 
@@ -37,7 +38,9 @@ async function world({ quests = true, units = { sword: 40, archer: 30 } } = {}) 
   const env = { DB: db, ADMIN_KEY: 'k' };
   const call = async (method, path, b, cookie) => {
     const headers = { 'content-type': 'application/json', 'x-admin-key': 'k', ...(cookie ? { cookie } : {}) };
+    const q0 = asked;
     const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: b && JSON.stringify(b) }), env });
+    if (!path.startsWith('/admin')) { peak = Math.max(peak, asked - q0); assert.ok(asked - q0 <= 50, `${asked - q0} vragen in ${method} ${path}`); }
     return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
   };
   assert.equal((await call('POST', '/admin/reset', { peaceHours: 0, teamSize: 4, seed: 11, bots: 0, fixedClans: true })).status, 200);
@@ -65,7 +68,8 @@ async function world({ quests = true, units = { sword: 40, archer: 30 } } = {}) 
   const [T1, T2] = all('SELECT id FROM teams ORDER BY id').map((t) => t.id);
   // de cron-worker, een paar keer op dit moment (hij verwerkt hooguit 3 legers per keer)
   // (de steden springen mee zonder dat er iets gebeurt: geen overvallen, geen opbrengst)
-  const cron = async (n = 6) => { for (let i = 0; i < n; i++) { sql("UPDATE towns SET state = json_set(json_remove(state, '$.terr.camp.raid', '$.terr.camp.next'), '$.t', ?)", clock); await cronTick(wrapDb(db), clock); } };
+  // (en een beurt of verzoek doet nooit meer dan de 50 databasevragen van het gratis plan)
+  const cron = async (n = 6) => { for (let i = 0; i < n; i++) { sql("UPDATE towns SET state = json_set(json_remove(state, '$.terr.camp.raid', '$.terr.camp.next'), '$.t', ?)", clock); const d = wrapDb(db); await cronTick(d, clock); peak = Math.max(peak, d.ctx.count); assert.ok(d.ctx.count <= 50, `${d.ctx.count} vragen in één beurt`); } };
   const go = async (t, n) => { clock = t; await cron(n); };
   const quest = (n) => { const q = one('SELECT * FROM quests WHERE n = ?', n); if (q) q.data = JSON.parse(q.data); return q; };
   if (quests) assert.equal((await call('POST', '/admin/quests', { on: true })).status, 200);
@@ -419,6 +423,43 @@ test('karavaan: niemand valt aan = na zondag is ze weg en de buff ook; daarna zi
   assert.equal(w.one('SELECT quests FROM world').quests, 2);
   const st = (await w.call('GET', '/state?v=1', null, w.P.Anna)).data.quests;
   assert.equal(st.on, 2); assert.equal(st.rounds.length, 6); assert.equal(st.cur.length, 0, 'het buffbord blijft staan');
+});
+
+test('karavaan live: geen plein te veroveren; wie de laatste wachters verslaat of verjaagt, heeft de karavaan', async () => {
+  const w = await world({ units: { knight: 300 } });
+  w.sql("UPDATE quests SET status = 'done' WHERE n IN (1, 2)");
+  await w.go(w.quest(3).announce_at + 1000); await w.go(w.quest(3).start_at + 1000);
+  w.sql("UPDATE quests SET data = json_set(data, '$.units', json('{\"spear\":30,\"archer\":20}')) WHERE n = 3");
+  const q = w.quest(3); let n = null;
+  for (const x of NAMES) if ((await march(w, x, { kind: 'attack', targetKind: 'quest', targetId: q.id, units: { knight: 300 } })).status === 200) { n = x; break; }
+  const m = w.one("SELECT id, arrive_at FROM marches WHERE kind = 'attack'");
+  clock = m.arrive_at + 500; w.sql('UPDATE players SET last_seen = ? WHERE name = ?', clock, n); await w.cron(2);
+  const b = w.one("SELECT * FROM battles WHERE target_kind = 'convoy'");
+  assert.equal(b.status, 'choose', 'de aanvaller is online en mag kiezen');
+  assert.equal((await w.call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, w.P[n])).status, 200);
+  const st = (await w.call('GET', `/battle?id=${b.id}`, null, w.P[n])).data.battle.state;
+  assert.equal(st.even, 2);
+  await w.call('POST', '/battle/mode', { id: b.id, mode: 'auto' }, w.P[n]); // de computer leidt je leger
+  let r = null;
+  for (let i = 0; i < 1500 && !r; i++) { clock += 900; const v = (await w.call('GET', `/battle?id=${b.id}&have=${st.t0}`, null, w.P[n])).data.battle; assert.ok(!v.state || !v.state.cap); if (v.status === 'done') r = v.result; }
+  assert.equal(r.attWins, true);
+  const done = w.quest(3);
+  assert.equal(done.status, 'done'); assert.equal(done.winner_team, w.pl(n).team_id); assert.deepEqual(done.data.units, {});
+});
+
+test('wie later bij een clan komt, krijgt haar buffs; wie van clan wisselt, verliest de oude', async () => {
+  const w = await world();
+  w.sql("UPDATE world SET opts = '{\"v\":4}', team_size = 6"); // clans naar keuze
+  w.sql("UPDATE quests SET status = 'done', winner_team = ?, winner_name = 'x', give = 1 WHERE n = 1", w.T1);
+  await w.cron(2);
+  for (const n of w.A) assert.deepEqual(w.state(n).buffs, { ship: 1 });
+  w.sql('UPDATE players SET clan_at = 0');
+  assert.equal((await w.call('POST', '/clan/leave', {}, w.P[w.A[0]])).status, 200);
+  assert.equal(w.state(w.A[0]).buffs, undefined, 'een eigen clan begint zonder buffs');
+  for (let i = 0; i < 6; i++) await w.call('POST', '/register', { name: `Nieuw${i}`, password: 'geheim123', civ: 'greek' });
+  const late = w.all("SELECT p.team_id, json_extract(t.state, '$.buffs.ship') AS b FROM players p JOIN towns t ON t.player_id = p.id WHERE p.name LIKE 'Nieuw%'");
+  assert.ok(late.some((r) => r.team_id === w.T1), 'iemand kwam bij de clan met de buff');
+  for (const r of late) assert.equal(!!r.b, r.team_id === w.T1);
 });
 
 test('beheer: de volgende ronde versneld starten, en uitzetten tijdens een ronde geeft alles terug', async () => {

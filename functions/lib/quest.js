@@ -1,4 +1,4 @@
-// Clanuitdagingen: zes rondes, elk met één buff voor de clan die ze wint (docs/idee-uitdagingen.md; regels in QUEST en BUFFS in
+// Clanuitdagingen: zes rondes, elk met één buff voor de clan die ze wint (docs/uitdagingen.md; regels in QUEST en BUFFS in
 // public/shared/rules.js; tabellen quests en quest_troops, migratie 0035).
 //
 // - De beheerder zet ze aan (world.quests = 1, planQuests). Elke ronde: planned -> open (aangekondigd en opgemeten) -> active -> done.
@@ -24,7 +24,7 @@ import { generateTerrain, findSpot, borderRoute } from '../../public/shared/worl
 import {
   addReport, travelMs, mutateTown, participants, sendBack, saveReplay, saveBattle, sides, peaceBlock, restCtx,
 } from './game.js';
-import { tally, shares } from './stats.js';
+import { tally, tallyStmt, shares } from './stats.js';
 import { herald } from './hill.js';
 import { vassalTies } from './vassal.js';
 
@@ -210,7 +210,7 @@ async function run(db, world, q, now) {
       x.end_at = x.data.arr;
       return true;
     });
-    if (ok) await herald(db, now, 'quest', `De Koninklijke Karavaan is ontsnapt, met nog ${countUnits(q.data.units)} wachters. Ze rijdt ${when(dep)} terug!`, true);
+    if (ok) await herald(db, now, 'quest', `De Koninklijke Karavaan is ontsnapt, met nog ${countUnits(q.data.units)} wachters. Ze rijdt ${when(dep)} terug!`); // (geen melding op de gsm: dat is om middernacht)
     return;
   }
   // tijd voorbij: wie het verst staat (gelijk: wie daar het eerst was)
@@ -248,7 +248,8 @@ async function afterClose(db, world, q, t, { off = false } = {}) {
   await herald(db, t, 'quest', q.winner_team
     ? `${q.winner_name} wint ${questName(q)} en krijgt voorgoed de buff "${b.name}" (${b.short})!`
     : `${questName(q)} is voorbij zonder winnaar: de buff "${b.name}" verdwijnt.`, true);
-  if (q.give) await handOut(db, world, q, t);
+  // (deed dit verzoek al veel databasevragen, dan deelt questTick de buff een minuut later uit)
+  if (q.give && !(db.ctx && db.ctx.count > 24)) await handOut(db, world, q, t);
   await checkEnd(db, world);
 }
 
@@ -332,20 +333,26 @@ async function goHome(db, m, units, res, t) {
   return null;
 }
 
-// iets naar de stad van een speler sturen (terugbetaling, buit, troepen van het veld)
-async function sendHome(db, world, q, p, units, res, t) {
-  if (!countUnits(units) && !sumRes(res)) return;
-  const h = await db.prepare(
-    "SELECT t.id, t.x, t.y, p.team_id, json_extract(t.state, '$.buffs') AS buffs FROM towns t JOIN players p ON p.id = t.player_id WHERE p.id = ?",
-  ).bind(p).first();
-  if (!h) return;
-  const at = { x: q.x, y: q.y };
-  const dur = travelMs(world, at, h, (countUnits(units) ? slowestSpeed(units) || 6 : MARKET.merchantSpeed) * buffMult(J(h.buffs, null), 'roads'));
-  await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, 'quest', ?, 0, ?, ?, ?, ?, ?, ?, 'back')`,
-  ).bind(p, h.team_id, countUnits(units) ? 'return' : 'trade', h.id, h.x, h.y, q.id, at.x, at.y, JSON.stringify(clean(units)), JSON.stringify(clean(res)), t, t + dur).run();
+// Iets naar de stad van spelers sturen (terugbetaling, buit, troepen van het veld): list = [{ player, units, res }], vanaf punt `at`
+// (met id = de ronde). Alles in twee vragen, ook met acht spelers (hooguit 50 per verzoek): more = opdrachten die in dezelfde batch meegaan.
+async function sendHome(db, world, at, list, t, more = []) {
+  const go = list.filter((x) => countUnits(x.units) || sumRes(x.res));
+  const homes = go.length ? (await db.prepare(
+    `SELECT p.id AS pid, t.id, t.x, t.y, p.team_id, json_extract(t.state, '$.buffs') AS buffs FROM towns t JOIN players p ON p.id = t.player_id WHERE p.id IN (${go.map(() => '?').join(', ')})`,
+  ).bind(...go.map((x) => x.player)).all()).results : [];
+  const st = [...more];
+  for (const { player, units, res } of go) {
+    const h = homes.find((x) => x.pid === player);
+    if (!h) continue;
+    const dur = travelMs(world, at, h, (countUnits(units) ? slowestSpeed(units) || 6 : MARKET.merchantSpeed) * buffMult(J(h.buffs, null), 'roads'));
+    st.push(db.prepare(
+      `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
+         units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, 'quest', ?, 0, ?, ?, ?, ?, ?, ?, 'back')`,
+    ).bind(player, h.team_id, countUnits(units) ? 'return' : 'trade', h.id, h.x, h.y, at.id, at.x, at.y, JSON.stringify(clean(units)), JSON.stringify(clean(res)), t, t + dur));
+  }
+  if (st.length) await db.batch(st);
 }
+const reportStmt = (db, player, t, kind, title, data) => db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)').bind(player, t, kind, title, JSON.stringify(data));
 
 // ---------- 1. Het Koninklijke Bouwwerk ----------
 
@@ -371,12 +378,9 @@ async function arriveSite(db, world, q0, m, t) {
 
 // de verliezers krijgen een deel van hun lading terug (bij het uitzetten door de beheerder: iedereen alles)
 async function refund(db, world, q, t, part) {
-  for (const [pid, g] of Object.entries(q.data.by || {})) {
-    if (part < 1 && g.t === q.winner_team) continue;
-    const res = {};
-    for (const r of RES) { const v = Math.floor((g[r] || 0) * part); if (v > 0) res[r] = v; }
-    await sendHome(db, world, q, Number(pid), {}, res, t);
-  }
+  const list = Object.entries(q.data.by || {}).filter(([, g]) => part >= 1 || g.t !== q.winner_team)
+    .map(([pid, g]) => ({ player: Number(pid), units: {}, res: Object.fromEntries(RES.map((r) => [r, Math.floor((g[r] || 0) * part)])) }));
+  await sendHome(db, world, q, list, t);
 }
 
 // Een overval op een karavaan naar het bouwwerk: zonder escorte neemt de overvaller ze zomaar mee, anders een (automatische)
@@ -440,10 +444,8 @@ async function arriveField(db, world, q, m, t) {
 
 // alle troepen op het veld naar huis (de ronde is voorbij of afgeblazen)
 async function troopsHome(db, world, q, t) {
-  for (const r of await questTroops(db, q.id)) {
-    const x = await db.prepare('DELETE FROM quest_troops WHERE id = ?').bind(r.id).run();
-    if (x.meta.changes) await sendHome(db, world, q, r.player_id, r.units, {}, t);
-  }
+  const rows = await questTroops(db, q.id);
+  if (rows.length) await sendHome(db, world, q, rows.map((r) => ({ player: r.player_id, units: r.units, res: {} })), t, [db.prepare('DELETE FROM quest_troops WHERE quest_id = ?').bind(q.id)]);
 }
 
 // 20 uur: wie staat er op het veld? Eén clan = gewonnen zonder slag, niemand = de buff verdwijnt, anders de grote slag. Zonder vaste
@@ -512,7 +514,7 @@ export async function buildValley(db, world, b, now) {
   const seed = questSeed(q);
   const mid = await db.prepare('SELECT AVG(t.x) AS x, AVG(t.y) AS y FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?').bind(A.team).first();
   const state = createBattle({
-    kind: 'field', even: true, att: A.units, defGroups: [{ key: 'all', units: D.units }], campSeed: seed, dir: { x: (mid.x ?? q.x - 1) - q.x, y: (mid.y ?? q.y) - q.y },
+    kind: 'field', even: 1, att: A.units, defGroups: [{ key: 'all', units: D.units }], campSeed: seed, dir: { x: (mid.x ?? q.x - 1) - q.x, y: (mid.y ?? q.y) - q.y },
     smithyA: A.smithy, smithyD: D.smithy, techA: A.tech, techD: D.tech, civA: A.civ, civD: D.civ, aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now, wait: [true, true],
   });
   const sd = sides(A.clan.name, A.clan.color, D.clan.name, D.clan.color);
@@ -556,25 +558,25 @@ async function settleValley(db, world, q, r, now, info = {}) {
   const { q: done, ok } = await mutateQuest(db, q.id, (x) => (x.status !== 'active' ? false : close(x, win.team, win.clan.name, now)));
   const out = { attWins: b.attWins, attLost: lost[0], defLost: lost[1], healed: b.healed || null };
   if (!ok) return out;
+  // (de ronde is nu gesloten: enkel dit verzoek verdeelt de troepen)
+  const home = []; const st = [db.prepare('DELETE FROM quest_troops WHERE quest_id = ?').bind(q.id)];
   for (const i of [0, 1]) {
     const me = S[i]; const foe = S[1 - i];
     const mine = me.rows.map((x) => ({ ...x, lost: {} }));
     for (const k of Object.keys(lost[i])) shares(lost[i][k], mine.map((x) => x.units[k] || 0)).forEach((n, j) => { if (n) mine[j].lost[k] = n; });
     const val = mine.map((x) => unitValue(x.units)); const tot = val.reduce((a, v) => a + v, 0) || 1;
     const kills = shares(countUnits(lost[1 - i]), val);
-    for (let j = 0; j < mine.length; j++) {
-      const x = mine[j];
-      const del = await db.prepare('DELETE FROM quest_troops WHERE id = ?').bind(x.id).run();
-      if (!del.meta.changes) continue;
-      await sendHome(db, world, q, x.player_id, subtractUnits(x.units, x.lost), {}, now);
-      await tally(db, x.player_id, ((unitValue(lost[1 - i]) / WAR.killPts) * val[j]) / tot, { lost: countUnits(x.lost), killed: kills[j] });
-      await addReport(db, x.player_id, now, 'attack', `De Slag om de Vallei ${me === win ? 'gewonnen' : 'verloren'}`, {
+    mine.forEach((x, j) => {
+      home.push({ player: x.player_id, units: subtractUnits(x.units, x.lost), res: {} });
+      st.push(tallyStmt(db, x.player_id, ((unitValue(lost[1 - i]) / WAR.killPts) * val[j]) / tot, { lost: countUnits(x.lost), killed: kills[j] }));
+      st.push(reportStmt(db, x.player_id, now, 'attack', `De Slag om de Vallei ${me === win ? 'gewonnen' : 'verloren'}`, {
         type: 'quest', q: 'valley', win: me === win, clan: me.clan.name, foe: foe.clan.name, cmd: me.name, foeCmd: foe.name, buff: q.buff,
         mine: { units: x.units, lost: x.lost }, units: me.units, lost: lost[i], foeUnits: foe.units, foeLost: lost[1 - i], ...info,
-        fled: info.retreat ? (info.retreat === 'att' ? 0 : 1) === i ? 'me' : 'foe' : null,
-      });
-    }
+        fled: info.retreat ? ((info.retreat === 'att' ? 0 : 1) === i ? 'me' : 'foe') : null,
+      }));
+    });
   }
+  await sendHome(db, world, q, home, now, st.filter(Boolean));
   await afterClose(db, world, done, now);
   return out;
 }
@@ -629,6 +631,8 @@ export async function attackConvoy(db, world, m, t, override = null) {
     groups = [{ key: 'guard', units: { ...x.data.units } }];
     const ctx = { attSmithy: p.smithy, attTech: p.tech };
     b = tendWounded(override ? override.build(groups, ctx) : resolveBattle({ ...ctx, attUnits: m.units, groups }), [p.heal, 0]);
+    // gewonnen (in een live slag ook als de laatste wachters op de vlucht sloegen) = de karavaan is veroverd
+    if (b.attWins) b = { ...b, groupsLeft: [{ key: 'guard', units: {} }], groupsLost: [{ key: 'guard', units: { ...x.data.units } }] };
     x.data.units = clean(b.groupsLeft[0].units);
     const v = unitValue(b.groupsLost[0].units);
     if (v > 0) x.data.kills[m.player_id] = { t: team, v: ((x.data.kills[m.player_id] || {}).v || 0) + v };
@@ -648,18 +652,17 @@ export async function attackConvoy(db, world, m, t, override = null) {
     const ids = Object.keys(q.data.kills); const w = ids.map((id) => q.data.kills[id].v);
     const parts = Object.fromEntries(ids.map((id) => [id, {}]));
     for (const r of RES) shares(q.data.res[r] || 0, w).forEach((n, i) => { parts[ids[i]][r] = n; });
-    const at = { ...q, x: m.to_x, y: m.to_y };
-    for (const id of ids) {
-      if (Number(id) === m.player_id && countUnits(attLeft)) { mine = parts[id]; continue; }
-      await sendHome(db, world, at, Number(id), {}, parts[id], t);
-      if (Number(id) !== m.player_id) await addReport(db, Number(id), t, 'trade', 'Jouw deel van de Koninklijke Karavaan', { type: 'quest', q: 'share', winner: tm.name, res: parts[id] });
-    }
+    // (wie de laatste klap gaf, neemt zijn deel mee met zijn leger; de anderen krijgen een karavaan)
+    if (countUnits(attLeft)) mine = parts[m.player_id];
+    const others = ids.map(Number).filter((id) => id !== m.player_id);
+    await sendHome(db, world, { id: q.id, x: m.to_x, y: m.to_y }, ids.map(Number).filter((id) => id !== m.player_id || !countUnits(attLeft)).map((id) => ({ player: id, units: {}, res: parts[id] })), t,
+      others.map((id) => reportStmt(db, id, t, 'trade', 'Jouw deel van de Koninklijke Karavaan', { type: 'quest', q: 'share', winner: tm.name, res: parts[id] })));
   }
   await sendBack(db, m, attLeft, mine, t);
   await tally(db, m.player_id, unitValue(lost) / WAR.campKillPts, { lost: countUnits(b.attLost), killed: countUnits(lost) });
   const seed = questSeed(q); const nm = questName(q);
   const replay = !override && p.attacker && !p.attacker.bot ? await saveReplay(db, {
-    v: 1, kind: 'field', title: nm, attP: m.player_id, att: m.units, defGroups: groups, smithyA: p.smithy, smithyD: 0, techA: p.tech || null, techD: null,
+    v: 1, kind: 'field', convoy: true, title: nm, attP: m.player_id, att: m.units, defGroups: groups, smithyA: p.smithy, smithyD: 0, techA: p.tech || null, techD: null,
     dir: { x: m.from_x - m.to_x, y: m.from_y - m.to_y }, campSeed: seed, view: { seed, camp: true, field: true }, civA: p.civ, civD: null,
     side: { att: { name: p.attacker.name, color: p.attacker.color || '#2e6fb5' }, def: { name: GUARD.name, color: GUARD.color } },
     fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost: lost, loot: mine, bounty: null, healed: b.healed || null },
@@ -670,7 +673,7 @@ export async function attackConvoy(db, world, m, t, override = null) {
     ...(b.healed ? { healed: b.healed } : {}),
   });
   if (won) await afterClose(db, world, q, t);
-  return { attWins: b.attWins, attLeft, attLost: b.attLost, defLost: lost, loot: mine, bounty: null, healed: b.healed || null, replay };
+  return { attWins: won, attLeft, attLost: b.attLost, defLost: lost, loot: mine, bounty: null, healed: b.healed || null, replay };
 }
 export const GUARD = { name: 'De Koninklijke Wacht', color: '#b8860b' };
 
@@ -796,7 +799,7 @@ export async function recallQuest({ db, world, player, now }, want) {
     const left = clean(subtractUnits(have, took));
     const u = countUnits(left) ? await db.prepare('UPDATE quest_troops SET units = ?, v = v + 1 WHERE id = ? AND v = ?').bind(JSON.stringify(left), r.id, r.v).run()
       : await db.prepare('DELETE FROM quest_troops WHERE id = ? AND v = ?').bind(r.id, r.v).run();
-    if (u.meta.changes) { await sendHome(db, world, q, player.id, took, {}, now); return { ok: true, units: took, left }; }
+    if (u.meta.changes) { await sendHome(db, world, q, [{ player: player.id, units: took, res: {} }], now); return { ok: true, units: took, left }; }
   }
   throw new GameError('Het is druk op het veld, probeer opnieuw.', 409);
 }
@@ -807,7 +810,7 @@ export async function questPlayerGone(db, world, playerId, now, removed = false)
   for (const r of rows) {
     if (r.status === 'active' && !removed) continue; // de slag loopt al: die maakt hij nog mee
     const d = await db.prepare('DELETE FROM quest_troops WHERE id = ?').bind(r.id).run();
-    if (d.meta.changes && !removed) await sendHome(db, world, { id: r.qid, x: r.x, y: r.y }, playerId, J(r.units, {}), {}, now);
+    if (d.meta.changes && !removed) await sendHome(db, world, { id: r.qid, x: r.x, y: r.y }, [{ player: playerId, units: J(r.units, {}), res: {} }], now);
   }
 }
 

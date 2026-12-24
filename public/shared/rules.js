@@ -1087,15 +1087,15 @@ export function seasonRules(w) {
     drawCiv: Number(o.clans) === 2, // het volk wordt geloot bij het inschrijven, elk volk één keer (anders kiest de speler zelf)
   };
 }
-// ---------- clanuitdagingen: zes rondes, zes buffs (docs/idee-uitdagingen.md) ----------
+// ---------- clanuitdagingen: zes rondes, zes buffs (docs/uitdagingen.md) ----------
 // Elke ronde heeft haar eigen buff; wie ze wint, houdt die voor de hele clan de rest van het seizoen. Elke buff is maar één keer te
 // winnen; doet niemand mee, dan verdwijnt ze. De beheerder zet de rondes aan (world.quests). Server: functions/lib/quest.js.
 // In een stad staan de buffs van haar clan in s.buffs = { ship: 1, … } (hasBuff/buffMult): zo rekent de browser hetzelfde uit.
 export const BUFFS = {
   ship: { name: 'Grote karavanen', icon: 'cart', mult: 1.2, short: '+20% per karavaan', desc: 'Elke karavaan neemt 20% meer grondstoffen mee, bovenop het onderzoek Handel.' },
-  cellar: { name: 'Geheime kelders', icon: 'lock', mult: 2, short: 'dubbel zoveel verborgen', desc: 'Er is dubbel zoveel van je voorraad verborgen voor plunderaars. Staat stil zolang je vazal bent.' },
+  cellar: { name: 'Geheime kelders', icon: 'door', mult: 2, short: 'dubbel zoveel verborgen', desc: 'Er is dubbel zoveel van je voorraad verborgen voor plunderaars. Staat stil zolang je vazal bent.' },
   roads: { name: 'Snelle wegen', icon: 'horse', mult: 1.1, short: 'legers en karavanen +10%', desc: 'Je legers, verkenners, versterking en karavanen stappen 10% sneller, ook op de terugweg.' },
-  harvest: { name: 'Rijke oogst', icon: 'food', mult: 1.1, short: '+10% grondstoffen', desc: 'Je dorpelingen verzamelen 10% meer van alles.' },
+  harvest: { name: 'Rijke oogst', icon: 'sun', mult: 1.1, short: '+10% grondstoffen', desc: 'Je dorpelingen verzamelen 10% meer van alles.' },
   build: { name: 'Vlijtige bouwers', icon: 'hammer', mult: 0.9, short: 'bouwen in 10% minder tijd', desc: 'Alles wat je vanaf nu bouwt of verbetert, is in 10% minder tijd klaar.' },
   drill: { name: 'Strenge drill', icon: 'swords', mult: 0.9, short: 'leger traint in 10% minder tijd', desc: 'Alle soldaten die je vanaf nu traint, zijn in 10% minder tijd klaar.' },
 };
