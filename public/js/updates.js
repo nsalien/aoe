@@ -13,6 +13,28 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 95,
+    at: '2026-12-24T20:15:00+01:00',
+    tag: 'Clans',
+    icon: 'medal',
+    title: 'Het buffbord staat nu in het menu',
+    intro: 'Het <b>buffbord</b> van de clanuitdagingen zat verstopt op de wereldkaart. Nu vind je het altijd in één tik.',
+    body: [
+      {
+        h: 'Waar vind je het?', icon: 'medal',
+        ul: [
+          'In het menu staat een nieuwe knop: <b>Buffs</b>. Een goudkleurig uitroepteken betekent dat er een uitdaging aangekondigd of bezig is.',
+          'In het <b>overzicht van je stad</b> staan de zes buffs op een rij: welke van jullie zijn, welke de andere clan won en welke nog te winnen zijn. Op een gsm tik je daarvoor op <b>Details</b>.',
+          'De <b>balk bovenaan</b> telt nu ook af naar de volgende uitdaging. Staat er een heuvelstad op de kaart of telt die af, dan gaat die voor.',
+        ],
+      },
+      {
+        h: 'Vlijtige bouwers: ook je bootjes', icon: 'hammer',
+        p: 'De buff <b>Vlijtige bouwers</b> belooft dat alles wat je bouwt in 10% minder tijd klaar is. Dat gold nog niet voor vissersbootjes. Nu wel.',
+      },
+    ],
+  },
+  {
     id: 94,
     at: '2026-12-24T19:30:00+01:00',
     tag: 'Gevechten',
