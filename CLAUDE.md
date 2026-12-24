@@ -395,6 +395,16 @@ Daarom:
   opstellingstikken zonder bevelen niet mee voor `maxTicks` (goedkoop; zo loopt de server niet achter na een tijd zonder kijkers).
   `meta.auto` = wat `resolveBattle` gezegd had; `finishFriendly` verandert niets aan de steden, toont de uitslag en schrijft een
   verslag in de clanchat. Een openstaande uitdaging telt nergens als 'in een slag' (controles op `status IN ('choose', 'live')`).
+- **Zelf besturen aanmoedigen** (`functions/lib/command.js`, browser `public/js/command.js`, `COMMAND` in `rules.js`, migratie `0036`): de aanvaller kiest bij het vertrek
+  (`body.mode` van `/march` en `/intercept` → `marches.pref_mode`; `sendModeFor`/`sendModeHtml`, localStorage `rvs-sendmode`), de verdediger vooraf (`marches.def_mode`, `/march/mode`, in
+  `/state` als `mine`/`defPref`, enkel voor hem); `preChoice` beslist bij aankomst. **Voor de poort wachten**: koos de aanvaller van een stad 'manual' maar is hij niet online, dan
+  `battles.att_mode = 'wait'` tot `arrive_at + COMMAND.waitMs` (melding `notifyGate`). De browser ziet nooit 'wait': wel `attMode: null` + `gate: true`. Zo'n slag begint niet zolang hij wacht
+  (`decided` in `setBattleModeOnce`), en wordt bij het einde 'auto' (`startBattle`). Leek hij online maar opende hij zijn slag niet (`START_GRACE`), dan ook (`backToGate`). **Nooit een leger dat
+  stilstaat**: een kant die zelf bestuurt maar de slag nog niet opende (`startBattle(…, by)`), wordt door de computer geleid tot haar eerste peiling (`takeCommand` → bevel `{ take }`). **Vergelijking**: `override.paper` (`paperOf`: legers bij het begin en wie het bevel voerde) → `onPaper` rekent
+  dezelfde slag met `resolveBattle` + `tendWounded` uit → `data.paper` in het rapport en `result.paper` (`paperHtml`). Niet bij een verlaten slag. Nieuwe soort slag met `override`? Roep `onPaper` ook daar op.
+  **Staat van dienst**: `players.stats.cmd/cmdWon/cmdPaper/cmdLost` (`cmdTally`, niet na een aftocht, niet voor roverskampen) → `me.cmd`, `cmd` in `/leaderboard` (`commandersHtml`).
+  **Overspelen**: `BattleView.showDuel(rec)` met het recept van de replay (`duelBattle`/`duelResult` in `fieldbattle.js`), volledig in de browser: geen peilingen, `order()` enkel lokaal, eigen klok
+  en pauze (`this.duel`); telt niet als `inLiveBattle()`. Recepten hebben daarvoor `edge` en `heal`. Tests: `tests/command.test.js`.
 - **Replay van een automatische slag** (24 uur, `REPLAY.ms` in `rules.js`): `attackTown`/`attackCamp` zonder `override` (dus
   automatisch uitgerekend) bewaren met `saveReplay` een klein recept in de tabel `replays` (migratie `0011`; `who` = wie het mag
   zien: aanvaller, verdediger, versterkers; enkel als er een echte speler bij is) en zetten `replay` (id) in het rapport en in
