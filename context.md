@@ -219,8 +219,10 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   2. Is de **aanvaller of de verdediger online** (laatste activiteit < 150 s, `ONLINE_MS`; `last_seen` wordt hooguit elke minuut
      bijgewerkt) **en** is de aankomst minder dan 90 s geleden (`LATE_MS`), dan krijgen zij 45 s om te kiezen: **zelf besturen**
      of **automatisch**. Zonder keuze → automatisch. Venster weggeklikt of gemist: rode balk 'Veldslag bij … kies nu' (`pendingChoice`).
+     Kozen beide kanten al vooraf (sinds 24/12 ook de verdediger, zie §7 punt 178), dan begint de slag meteen.
   3. Is niemand van beiden online (of werd de aankomst pas later verwerkt), dan wordt de slag **meteen automatisch**
-     uitgerekend (`resolveBattle`). Er wordt dus **niet gewacht** tot de aanvaller online komt.
+     uitgerekend (`resolveBattle`). Er wordt **niet gewacht**, behalve (sinds 24/12, bij een aanval op een **stad**) als de aanvaller
+     koos om **zelf te besturen** en er niet is: dan wacht zijn leger 10 minuten voor de poort (`COMMAND.waitMs`, `att_mode` 'wait').
   3b. Daarom: **melding op je gsm** ±2 minuten voor aankomst (aanvaller en verdediger; cron-worker elke minuut), ±1 min
      vooraf stil bijgewerkt met de resterende tijd. De gebruiker wil de melding echt op de gsm (meldingenbalk/vergrendelscherm,
      ook met het spel dicht), niet enkel in het spel. De cron-worker draait sinds 25/11 (het token heeft nu 'Workers Scripts ·
@@ -2305,6 +2307,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       18 u, ronde 6 op za 9/1 10 u. Een nieuwe wereld wist de rondes: vink ze daar opnieuw aan in `/admin.html`. Nieuwsartikel nr. 93. Tests: `tests/quests.test.js`.
     - Vooraf nagekeken (vraag van de gebruiker): een plundering raakt de verborgen voorraad nooit aan (automatisch, live, overval, meer golven na elkaar), maar ze is maar ±10% van een volle opslag, en schatting
       als vazal gaat er wel van af (bewust zo gelaten).
+178. **Zelf besturen aanmoedigen** (gevraagd 24/12: "Spelers opteren zelden voor manueel gevecht … omdat ze zelden merken dat je door manueel te vechten een beter resultaat behaalt.
+    Overloop het proces om het vechten wat aantrekkelijker te maken", en daarna "Ik bedoelde aanval tussen echte spelers").
+    - Nagekeken in de echte rapporten van november: 13 van de 50 aanvallen op een stad en 5 van de 15 open veldslagen van echte spelers waren live. Het voordeel bestaat: in de 35 kampen die
+      spelers zelf bevochten verloren ze ±40% minder (in waarde) dan de formule; met de motor van nu verliest wie live wint als aanvaller 23% i.p.v. 55%, als verdediger 32% i.p.v. 58%
+      (computer tegen computer, steden met muur 0-5). Ook met enkel 'Alles' + 'Stormloop' (ommuurd, 1,15x de nodige sterkte): 41% i.p.v. 69%.
+    - Oorzaken: het voordeel stond nergens; je moest toevallig online zijn op de minuut van aankomst; de keuze kwam pas dan, 45 s lang en zonder reden om zelf te vechten.
+    - Gebouwd: vergelijking met de berekening na elke live slag (eindscherm, rapport), 'Speel deze slag zelf' bij een automatische slag, kiezen bij het vertrek (standaard zelf besturen voor een
+      stad, de heuvelstad en tegemoet gaan; onthouden per toestel), 10 minuten wachten voor de poort + melding, de verdediger kiest vooraf, 'Veldheren' in de ranglijst, een starttip in de slag.
+      Eerlijk gehouden: valt de vergelijking tegen, dan staat dat er ook; de hulp waarschuwt de verdediger. Geen spelvoordeel (buit, punten) voor wie zelf vecht: voorgelegd, niet beslist.
+    - Techniek: CLAUDE.md › Zelf besturen. Migratie `0036`. Tests: `tests/command.test.js`. Nieuwsartikel nr. 94. Getest met twee spelers in Playwright (pc en gsm).
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -2312,7 +2324,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   hooguit 10 tikken; in een koude worker 2-3x meer. Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
   gewoon opnieuw. Nakijken in het Cloudflare-dashboard (Workers & Pages › rijken-van-de-vallei › Metrics); definitieve
   oplossing: Workers Paid (30 s CPU) of de slag zelf lichter maken (minder figuren per kant, `FB.maxPerSide`).
-- De verdediger kan (nog) niet vooraf 'zelf verdedigen' kiezen tijdens de aftelling (enkel de aanvaller, `marches.pref_mode`).
+- **Live is gunstiger voor de aanvaller dan de berekening** (gemeten 24/12, computer tegen computer, 144 slagen om een stad met 0-5 muurniveaus): van de
+  slagen die de verdediger op papier wint, verliest hij er live de helft (37 van 72; de aanvaller had 60-85% van de sterkte die hij op papier nodig heeft).
+  Nu zelf besturen aangemoedigd wordt, telt dat meer. Voorgelegd aan de gebruiker op 24/12, nog niet beslist.
+- Voor de poort wachten (`att_mode` 'wait') bestaat enkel voor aanvallen op een stad, niet voor de heuvelstad (wachtrij), open veld of roverskampen.
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
 - Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
@@ -2337,8 +2352,6 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   van zijn verliezen) bezwijkt na de slag aan zijn wonden (op het eindscherm vermeld). Bijna gelijke slagen (het rapport zegt dat
   de winnaar ±90–100% verliest) duren het langst (tot ±3:45). Een overval-replay gebruikt de stad zoals ze nu is (niet zoals
   tijdens de overval).
-- Aanvallen wachten niet tot de aanvaller online komt (zie §3); er is nu wel een melding + aftelling. Mogelijke
-  uitbreiding: een wachttijd voor de stad tot de aanvaller online komt.
 - Headless Chromium meldt meldingen altijd als 'geblokkeerd': de echte inschrijving is niet in de container te testen
   (de versleuteling is wel nagekeken met `http_ece` en zit in de tests).
 - Dubbele muurringen: de route via poorten kijkt enkel naar de binnenste gesloten ring.
