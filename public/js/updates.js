@@ -13,6 +13,44 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 94,
+    at: '2026-12-24T19:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'swords',
+    title: 'Zelf besturen loont, en nu zie je het ook',
+    intro: 'Wie zijn slag zelf bestuurt en wint, verliest gemiddeld <b>half zoveel soldaten</b> als in de automatische berekening. Dat was al langer zo, alleen zag je het nergens. Vanaf nu wel, en het is ook makkelijker om erbij te zijn.',
+    body: [
+      {
+        h: 'Automatisch tegenover jij', icon: 'flag',
+        p: [
+          'Na elke live slag staat in de uitslag en in het rapport wat de <b>automatische berekening</b> van precies dezelfde slag gemaakt had: wie er gewonnen had en hoeveel soldaten er gesneuveld waren. Zo zie je meteen hoeveel je er spaarde.',
+          'Valt het eens tegen, dan staat dat er ook, met een tip voor de volgende keer.',
+        ],
+      },
+      {
+        h: 'Speel deze slag zelf', icon: 'replay',
+        p: 'Verliep een slag automatisch? In het rapport staat nu <b>Speel deze slag zelf</b>: dezelfde legers en dezelfde stad, tegen de computer, zonder gevolgen. Je kan ook pauzeren en rustig je bevelen geven. Achteraf staat jouw uitslag naast die van het rapport. Dat kan tot 24 uur na de slag.',
+      },
+      {
+        h: 'Je leger wacht op jou', icon: 'hourglass',
+        ul: [
+          'Je kiest nu al <b>bij het vertrek</b> hoe een aanval op een stad verloopt: <b>Zelf besturen</b> (staat standaard aan) of <b>Automatisch</b>. Veranderen kan nog zolang je leger onderweg is.',
+          'Koos je Zelf besturen maar ben je er niet als je leger aankomt? Dan wacht het <b>10 minuten voor de poort</b>. Je krijgt een melding als die aanstaan. Neem je het bevel niet op tijd, dan vecht je leger automatisch.',
+          'Let op: ook de verdediger ziet dat er een leger voor zijn poort staat, en kan zich in die tijd klaarmaken.',
+          'Word je aangevallen, dan kan je ook vooraf kiezen: <b>Zelf verdedigen</b>, bij de aanval op de kaart of in de aftelbalk.',
+        ],
+      },
+      {
+        h: 'Veldheren in de ranglijst', icon: 'trophy',
+        p: 'In de <b>Ranglijst</b> staat wie dit seizoen het meeste soldaten spaarde door zelf te besturen. Slagen om een stad, in open veld en om de heuvelstad tellen mee, vanaf vandaag.',
+      },
+      {
+        h: 'Nog nooit gedaan?', icon: 'star',
+        p: 'Druk op <b>Start de slag</b>, kies <b>Alles</b> en dan <b>Stormloop</b>. Zelfs zo verlies je als aanvaller meestal al veel minder dan automatisch. Heeft de stad een muur, stuur dan eerst je rammen naar de poort. En je kan tijdens de slag altijd het bevel aan de computer geven.',
+      },
+    ],
+  },
+  {
     id: 93,
     at: '2026-12-24T17:00:00+01:00',
     tag: 'Clans',
