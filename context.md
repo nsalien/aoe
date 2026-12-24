@@ -2323,6 +2323,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       Eerlijk gehouden: valt de vergelijking tegen, dan staat dat er ook; de hulp waarschuwt de verdediger. Geen spelvoordeel (buit, punten) voor wie zelf vecht: voorgelegd, niet beslist.
     - Techniek: CLAUDE.md › Zelf besturen. Migratie `0036`. Tests: `tests/command.test.js`. Nieuwsartikel nr. 94. Getest met twee spelers in Playwright (pc en gsm).
 
+179. **Groot uitlegfilmpje met stem en muziek** (gevraagd 24/12: "Maak nu een filmpje van de opzet van het spel + wat er allemaal veranderd is in seizoen 2 (los van het visuele),
+    zoals buffs, edelman, priester, paden ipv vogelvlucht … Zet er een legendary Nederlandse stem onder en legendary muziek die past bij de scène. Bedoeling is dat gebruikers hiermee volledig
+    mee zijn met het spel"). 8:18, 1920×1080, 69 MB, ondertiteld, twaalf hoofdstukken; het rode lint 'Nieuw in seizoen 2' staat bij alles wat veranderde, en op het einde alles op één blad.
+    - Staat bovenaan de hulp met een knop per hoofdstuk (vervangt daar het verouderde heuvelfilmpje van punt 133; dat blijft in nieuwsartikel 22), op het aanmeldscherm en in nieuwsartikel nr. 96.
+    - In stukken van 4 MiB en weer één geheel via `/film/seizoen-2.mp4`: CLAUDE.md › Filmpjes. Maken of aanpassen: `scripts/film/README.md`.
+    - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz). Muziek: 13 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
+    - De tekst volgt de regels van de wereld van 22/12: daar zijn de relikwieën **niet** verborgen (`hiddenRelics: false`), dus het filmpje zegt daar niets over. Verandert er een regel die erin
+      zit, zeg dat dan in het onderschrift of maak die scène opnieuw.
+    - Bij het opnemen gevonden en opgelost: zodra een relikwie over de wereldkaart reisde, liep het tekenen van de kaart vast (`drawRelicMove` gaf sinds de stroken voor legers een weg in plaats
+      van een lijn aan `routePath`). Niemand had het gemerkt, want in deze wereld reisde er nog geen relikwie. Test in `tests/battlegfx.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
