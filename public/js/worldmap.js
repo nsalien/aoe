@@ -46,9 +46,10 @@ const waterLUT = (() => {
   return out;
 })();
 // streek rond een stad in de kleuren van haar volk (zoals GROUND_PAL in town.js): woestijn, droge heuvels, ...
-const BIOME = {
+export const BIOME = {
   egypt: ['#c0a26a', '#d6ba80', 0.96], persia: ['#c8ac7c', '#dcc498', 0.94], babylon: ['#a88e5a', '#c0a66e', 0.92],
   greek: ['#82864e', '#a2a462', 0.75], yamato: ['#466838', '#647f48', 0.6], vikings: ['#4c6e46', '#70885a', 0.6],
+  chinese: ['#4a7048', '#7a9254', 0.65], turks: ['#968a50', '#bcac68', 0.88],
 };
 for (const b of Object.values(BIOME)) { b[0] = hex(b[0]); b[1] = hex(b[1]); }
 
