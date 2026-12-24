@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { UPDATES, unreadUpdates, updatesHtml, latestUpdate } from '../public/js/updates.js';
 import { ICON_NAMES } from '../public/js/icons.js';
+import { FILMS } from '../public/js/films.js';
 
 test('nieuws: elk artikel is volledig, het nieuwste staat bovenaan', () => {
   assert.ok(UPDATES.length >= 1);
@@ -20,7 +21,7 @@ test('nieuws: elk artikel is volledig, het nieuwste staat bovenaan', () => {
     assert.ok(Array.isArray(u.body) && u.body.length, `inhoud van ${u.id}`);
     for (const ic of [u.icon, ...u.body.map((b) => b.icon)].filter(Boolean)) assert.ok(ICON_NAMES.includes(ic), `icoon ${ic} bestaat`);
     for (const b of u.body) {
-      assert.ok(b.p || b.ul || b.video, `blok zonder tekst in ${u.id}`);
+      assert.ok(b.p || b.ul || b.video || FILMS[b.film], `blok zonder tekst in ${u.id}`); // (filmpjes in stukken: tests/films.test.js)
       // een filmpje (en zijn stilstaand beeld) staat echt op de site
       for (const f of [b.video, b.poster].filter(Boolean)) assert.ok(readFileSync(new URL(`../public${f}`, import.meta.url)).length > 1000, `${f} bestaat`);
     }
