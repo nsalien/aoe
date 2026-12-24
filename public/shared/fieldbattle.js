@@ -12,7 +12,7 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles, costValue } from './rules.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as townAge } from './sim.js';
@@ -966,6 +966,7 @@ export function createBattle(o) {
     cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
     cv: [o.civA || null, o.civD || (o.town && o.town.civ) || null], // volk van elke kant (enkel voor het uitzicht van de soldaten)
   };
+  if (o.even) st.even = 1; // twee gelijke kanten (Slag om de Vallei): geen plein te veroveren, en na maxMs wint het leger dat het meest waard is
   if (o.wait && (o.wait[0] || o.wait[1])) { st.wait = [!!o.wait[0], !!o.wait[1]]; st.dw = 0; }
   if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
   else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);
@@ -2804,14 +2805,20 @@ function judge(st, nv) {
   }
   void nv;
   if (st.fate && !st.fate.tr) { judgeFate(st, att, attFled, attNear, def, defFled, towers); return; }
-  if (attNear && !defNear) st.cap += FB.tick; else st.cap = Math.max(0, st.cap - FB.tick);
+  if (attNear && !defNear && !st.even) st.cap += FB.tick; else st.cap = Math.max(0, st.cap - FB.tick);
   // een leger dat helemaal op de vlucht slaat, heeft verloren (zoals in Rome: Total War). Is het leger van de verdediger
   // verslagen (of op de vlucht), dan wint de aanvaller meteen: torens of gebouwen slopen hoeft niet. Had de verdediger
   // geen leger (enkel muren en torens), dan moet de aanvaller tot op het plein geraken.
   if (!att || attFled === att) st.over = 1;
   else if ((!def || defFled === def) && (st.d0 !== 0 || !towers || attNear)) st.over = 0;
   else if (st.cap >= FB.capMs) st.over = 0;
-  else if ((st.n - st.ph1) * FB.tick >= FB.maxMs) st.over = 1;
+  else if ((st.n - st.ph1) * FB.tick >= FB.maxMs) st.over = st.even && sideValue(st, 0) > sideValue(st, 1) ? 0 : 1;
+}
+// wat een kant nog waard is (kosten van wie nog leeft)
+export function sideValue(st, side) {
+  let v = 0;
+  for (const u of st.units) if (u.s === side && u.hp > 0 && u.k !== 'tower' && UNITS[u.k]) v += costValue(UNITS[u.k].cost || {}) * aliveN(u);
+  return v;
 }
 
 // replay: enkel de echte winnaar kan winnen, en pas als beide kanten precies zoveel verloren als in het rapport (wie vlucht,

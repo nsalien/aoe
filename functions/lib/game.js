@@ -9,13 +9,14 @@ import { tally, shares } from './stats.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
 } from './hill.js';
+import { questMarch, attackConvoy, convoyGuards, questSeed, buildValley, finishValley, valleyRole, valleyPresence, GUARD } from './quest.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
   resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits,
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -195,7 +196,7 @@ async function deleteMarch(db, id) {
   await db.prepare('DELETE FROM marches WHERE id = ?').bind(id).run();
 }
 
-async function sendBack(db, m, units, res, t) {
+export async function sendBack(db, m, units, res, t) {
   if (countUnits(units) <= 0) {
     await deleteMarch(db, m.id);
     return;
@@ -242,6 +243,8 @@ async function resolveMarch(db, world, m, now = m.arrive_at) {
       return;
     }
   }
+  // clanuitdagingen (quest.js): karavanen en legers naar een uitdaging, en overvallen op zo'n karavaan
+  if ((m.target_kind === 'quest' || m.kind === 'ambush') && m.status !== 'back') return questMarch(db, world, m, now, (x, title) => maybeOfferBattle(db, world, x, now, title));
   // de heuvelstad (Koning van de Heuvel, zie hill.js)
   if (m.target_kind === 'hill' && m.status !== 'back') return resolveHillMarch(db, world, m, now);
   // aanval en iemand is online: eerst kiezen tussen zelf besturen of automatisch
@@ -383,12 +386,12 @@ async function arriveTrade(db, world, m, t) {
 }
 
 // t = het moment van de slag: wat de aanvaller intussen afwerkte (smidse, onderzoek), telt mee (settleWar)
-async function participants(db, m, t) {
+export async function participants(db, m, t) {
   const attacker = await db.prepare(
     'SELECT p.id, p.name, p.team_id, p.bot, tm.color, tm.name AS tname, t.name AS town, t.state FROM players p JOIN towns t ON t.id = ? LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?',
   ).bind(m.from_town, m.player_id).first();
   const as = attacker ? settleWar(JSON.parse(attacker.state), t) : null;
-  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0, heal: as ? healPer(bLevel(as, 'cathedral'), as.tech) : 0, civ: (as && as.civ) || null };
+  return { attacker, smithy: as ? bLevel(as, 'smithy') : 0, tech: (as && as.tech) || null, age: as ? bLevel(as, 'tc') || 1 : 1, court: as ? bLevel(as, 'court') : 0, heal: as ? healPer(bLevel(as, 'cathedral'), as.tech) : 0, civ: (as && as.civ) || null, road: buffMult(as && as.buffs, 'roads') };
 }
 
 const sumRes = (o) => RES.reduce((a, r) => a + (o[r] || 0), 0);
@@ -400,7 +403,7 @@ const plusRes = (a, b) => { const o = {}; for (const r of RES) o[r] = (a[r] || 0
 const marchDir = (m) => ({ x: (m.from_x ?? m.to_x) - m.to_x, y: (m.from_y ?? m.to_y) - m.to_y });
 
 // bewaar het recept; geeft het id (of null: dan is er gewoon geen replay, de slag zelf gaat altijd door)
-async function saveReplay(db, rec, t, who) {
+export async function saveReplay(db, rec, t, who) {
   try {
     const ids = [...new Set(who.filter((x) => x))];
     if (!ids.length) return null;
@@ -814,7 +817,7 @@ export async function awayInfo(db, playerId) {
   let p = 0; let nobles = 0;
   const ms = (await db.prepare(`SELECT units FROM marches WHERE player_id = ?`).bind(playerId).all()).results;
   const ss = (await db.prepare(`SELECT units FROM support WHERE player_id = ?`).bind(playerId).all()).results;
-  const hs = (await db.prepare('SELECT units FROM hill_troops WHERE player_id = ?').bind(playerId).all()).results;
+  const hs = (await db.prepare('SELECT units FROM hill_troops WHERE player_id = ? UNION ALL SELECT units FROM quest_troops WHERE player_id = ?').bind(playerId, playerId).all()).results;
   for (const row of [...ms, ...ss, ...hs]) {
     const u = JSON.parse(row.units);
     for (const k of Object.keys(u)) if (UNITS[k]) p += UNITS[k].pop * (u[k] || 0);
@@ -835,7 +838,8 @@ export async function awayPops(db, ids) {
   const q = ids.map(() => '?').join(',');
   const rows = (await db.prepare(`SELECT player_id, units FROM marches WHERE player_id IN (${q})
     UNION ALL SELECT player_id, units FROM support WHERE player_id IN (${q})
-    UNION ALL SELECT player_id, units FROM hill_troops WHERE player_id IN (${q})`).bind(...ids, ...ids, ...ids).all()).results;
+    UNION ALL SELECT player_id, units FROM hill_troops WHERE player_id IN (${q})
+    UNION ALL SELECT player_id, units FROM quest_troops WHERE player_id IN (${q})`).bind(...ids, ...ids, ...ids, ...ids).all()).results;
   for (const row of rows) {
     const u = JSON.parse(row.units);
     for (const k of Object.keys(u)) if (UNITS[k]) out[row.player_id] = (out[row.player_id] || 0) + UNITS[k].pop * (u[k] || 0);
@@ -861,7 +865,7 @@ export const isOnline = (row, now) => !!row && row.last_seen > now - ONLINE_MS;
 const LATE_MS = 90000;
 
 // Aanval komt aan: als de aanvaller of verdediger online is, krijgen ze even de keuze.
-async function maybeOfferBattle(db, world, m, now) {
+async function maybeOfferBattle(db, world, m, now, questTitle = null) {
   const att = await db.prepare('SELECT last_seen FROM players WHERE id = ?').bind(m.player_id).first();
   let defPlayer = null; let defOn = false; let title = 'Roverskamp';
   if (m.target_kind === 'town') {
@@ -876,7 +880,8 @@ async function maybeOfferBattle(db, world, m, now) {
       const d = await db.prepare('SELECT id, last_seen FROM players WHERE id = ?').bind(h.holder_player).first();
       if (d) { defPlayer = d.id; defOn = isOnline(d, now); }
     }
-  } else {
+  } else if (m.target_kind === 'quest') title = questTitle; // de Koninklijke Karavaan
+  else {
     const c = await loadCamp(db, world, m.target_id, now);
     if (!c) return false; // het kamp is er niet meer: meteen afhandelen (het leger keert terug)
     title = campName(c);
@@ -893,7 +898,7 @@ async function maybeOfferBattle(db, world, m, now) {
   await db.prepare(
     `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, 'choose', ?, ?, ?, ?)`,
-  ).bind(m.id, m.player_id, defPlayer, m.target_kind, m.target_id, title, ready ? now : now + FB.chooseMs, pref, now, now).run();
+  ).bind(m.id, m.player_id, defPlayer, m.target_kind === 'quest' ? 'convoy' : m.target_kind, m.target_id, title, ready ? now : now + FB.chooseMs, pref, now, now).run();
   // het leger wacht op het slagveld; lukt het afronden nooit, dan neemt processDue het later over
   await db.prepare("UPDATE marches SET status = 'battle', lock_until = ? WHERE id = ?")
     .bind(now + FB.chooseMs + FB.deployMs + FB.maxMs + 600000, m.id).run();
@@ -989,7 +994,7 @@ export function glimpse(units) {
 
 // De slag in open veld uitrekenen (of de uitslag van een live slag verwerken: override) en beide legers verder sturen.
 async function fieldClash(db, world, A, I, t, override = null) {
-  const { attacker, smithy, tech, heal, civ: civA } = await participants(db, A, t);
+  const { attacker, smithy, tech, heal, civ: civA, road } = await participants(db, A, t);
   const dt = await db.prepare(
     'SELECT t.id, t.name, t.state, p.id AS pid, p.name AS pname, p.bot, tm.color FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id WHERE t.id = ?',
   ).bind(I.from_town).first();
@@ -1006,13 +1011,13 @@ async function fieldClash(db, world, A, I, t, override = null) {
   let arriveAt = null;
   if (go) {
     // verder naar de stad, met het tempo van wie overbleef (zonder rammen of katapulten soms sneller)
-    const total = travelMs(world, from, to, slowestSpeed(attLeft, tech));
+    const total = travelMs(world, from, to, slowestSpeed(attLeft, tech) * road);
     arriveAt = t + Math.max(10000, Math.round(total * (1 - fm)));
     await db.prepare("UPDATE marches SET status = 'out', units = ?, res = ?, depart_at = ?, arrive_at = ?, lock_until = 0, notified = 0, fought = 1 WHERE id = ?")
       .bind(JSON.stringify(attLeft), JSON.stringify(plusRes(A.res || {}, bounty)), arriveAt - total, arriveAt, A.id).run();
   } else if (countUnits(attLeft) > 0) {
     // terug naar huis vanaf het slagveld (de lijn op de kaart blijft dezelfde)
-    const total = travelMs(world, from, to, slowestSpeed(attLeft, tech));
+    const total = travelMs(world, from, to, slowestSpeed(attLeft, tech) * road);
     await db.prepare("UPDATE marches SET status = 'back', units = ?, depart_at = ?, arrive_at = ?, lock_until = 0, fought = 1 WHERE id = ?")
       .bind(JSON.stringify(attLeft), t - Math.round((1 - fm) * total), t + Math.max(1000, Math.round(fm * total)), A.id).run();
   } else await deleteMarch(db, A.id);
@@ -1118,7 +1123,7 @@ async function processBattles(db, world, now, me = 0) {
   const due = (await db.prepare(
     `SELECT id FROM battles WHERE ((status = 'invite' AND choose_until <= ?)
      OR (status = 'choose' AND choose_until <= ? AND ((att_mode IS NOT 'manual' AND def_mode IS NOT 'manual') OR choose_until <= ?))
-     OR (status = 'live' AND updated_at < ? AND (target_kind != 'friendly' OR updated_at < ? OR json_extract(state, '$.wait') IS NULL))
+     OR (status = 'live' AND updated_at < ? AND (target_kind NOT IN ('friendly', 'valley') OR updated_at < ? OR json_extract(state, '$.wait') IS NULL))
      OR (status = 'done' AND updated_at < ?)) AND (? = 0 OR att_player = ? OR def_player = ?) LIMIT 3`,
   ).bind(now, now, manualBefore, now - FB.staleMs, now - FRIENDLY.staleMs, now - 15 * 60000, me, me, me).all()).results;
   for (const { id } of due) {
@@ -1140,6 +1145,7 @@ async function startBattle(db, world, b, now) {
   if (b.target_kind === 'practice') return buildPractice(db, world, b, now);
   if (b.target_kind === 'raid') return buildRaid(db, world, b, now);
   if (b.target_kind === 'friendly') return buildFriendly(db, world, b, now);
+  if (b.target_kind === 'valley') return buildValley(db, world, b, now); // de Slag om de Vallei (clanuitdagingen)
   if (b.att_mode !== 'manual' && b.def_mode !== 'manual') return autoBattle(db, world, b, now);
   const m = await loadMarch(db, b.march_id);
   if (!m) { await db.prepare('DELETE FROM battles WHERE id = ?').bind(b.id).run(); return; }
@@ -1186,6 +1192,11 @@ async function startBattle(db, world, b, now) {
       kind: 'field', att: m.units, defGroups: [{ key: 'field', units: { ...I.units } }], smithyA, smithyD: ds ? bLevel(ds, 'smithy') : 0,
       techA, techD: (ds && ds.tech) || null, edge: rivalEdge(civA, ds && ds.civ), campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
     };
+  } else if (b.target_kind === 'convoy') {
+    const g = await convoyGuards(db, b.target_id);
+    if (!g) return autoBattle(db, world, b, now);
+    const seed = questSeed(g.q);
+    setup = { kind: 'field', att: m.units, defGroups: [{ key: 'guard', units: { ...g.units } }], smithyA, techA, civA, campSeed: seed, view: { seed, camp: true, field: true } };
   } else {
     const c = await loadCamp(db, world, b.target_id, now);
     if (!c) return autoBattle(db, world, b, now);
@@ -1197,7 +1208,7 @@ async function startBattle(db, world, b, now) {
   // namen en kleuren voor het slagveld in de browser
   const side = (pid) => (pid ? db.prepare('SELECT p.name, tm.color FROM players p LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?').bind(pid).first() : null);
   const pa = await side(b.att_player); const pd = await side(b.def_player);
-  const nobody = b.target_kind === 'hill' ? ['De Wachters', '#4a4a4a'] : ['Rovers', '#7a1b12'];
+  const nobody = b.target_kind === 'hill' ? ['De Wachters', '#4a4a4a'] : b.target_kind === 'convoy' ? [GUARD.name, GUARD.color] : ['Rovers', '#7a1b12'];
   const sd = sides(pa ? pa.name : '?', pa && pa.color, pd ? pd.name : nobody[0], pd ? pd.color || '#c0392b' : nobody[1]);
   state.meta = {
     attInit: m.units, defInit: Object.fromEntries(setup.defGroups.map((g) => [g.key, g.units])), style: setup.style || null, level: setup.level || 0, view: setup.view,
@@ -1442,7 +1453,8 @@ async function autoBattle(db, world, b, now) {
     else await db.prepare("UPDATE marches SET status = 'out', lock_until = 0 WHERE id = ?").bind(m.id).run();
   } else if (m && b.target_kind === 'hill') {
     r = await attackHill(db, world, m, now, null, await hillCtx(db, m, now));
-  } else if (m) r = b.target_kind === 'town' ? await attackTown(db, world, m, now) : await attackCamp(db, world, m, now);
+  } else if (m && b.target_kind === 'convoy') r = await attackConvoy(db, world, m, now);
+  else if (m) r = b.target_kind === 'town' ? await attackTown(db, world, m, now) : await attackCamp(db, world, m, now);
   b.status = 'done';
   b.result = { auto: true, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, healed: (r && r.healed) || null, replay: (r && r.replay) || null };
   b.state = null;
@@ -1514,6 +1526,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
   }
   if (b.target_kind === 'raid') { await finishRaid(db, world, b, state, now, abandoned); return; }
   if (b.target_kind === 'friendly') { await finishFriendly(db, world, b, state, now, abandoned); return; }
+  if (b.target_kind === 'valley') { await finishValley(db, world, b, state, now, abandoned); return; }
   const m = await loadMarch(db, b.march_id);
   const o = battleOutcome(state);
   let r = null;
@@ -1531,7 +1544,8 @@ async function finishBattle(db, world, b, now, abandoned = false) {
       else await db.prepare("UPDATE marches SET status = 'out', lock_until = 0 WHERE id = ?").bind(m.id).run();
     } else if (b.target_kind === 'hill') {
       r = await attackHill(db, world, m, now, override, await hillCtx(db, m, now));
-    } else r = b.target_kind === 'town' ? await attackTown(db, world, m, now, override) : await attackCamp(db, world, m, now, override);
+    } else if (b.target_kind === 'convoy') r = await attackConvoy(db, world, m, now, override);
+    else r = b.target_kind === 'town' ? await attackTown(db, world, m, now, override) : await attackCamp(db, world, m, now, override);
   }
   b.status = 'done';
   b.result = { auto: abandoned, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, healed: (r && r.healed) || null, retreat: o.retreat, dretreat: o.dretreat };
@@ -1556,21 +1570,26 @@ function battleRole(b, playerId) {
   return null;
 }
 
-export async function battleView(db, world, id, playerId, now, have = null) {
+export async function battleView(db, world, id, player, now, have = null) {
   const b = await loadBattle(db, id);
   if (!b) throw new GameError('Deze veldslag bestaat niet (meer).', 404);
-  const role = battleRole(b, playerId);
-  if (!role) throw new GameError('Dit is niet jouw veldslag.', 403);
+  const role = battleRole(b, player.id);
+  // de Slag om de Vallei: de clanleden van beide bevelhebbers kijken live mee (zonder bevelen). Zij zetten de slag enkel verder als
+  // de bevelhebbers dat even niet doen: anders zou elke kijker om de halve seconde een rij schrijven.
+  const watch = !role && b.target_kind === 'valley' ? await valleyRole(db, b, player.team_id) : null;
+  if (!role && !watch) throw new GameError('Dit is niet jouw veldslag.', 403);
+  if (watch && (b.status === 'done' || (b.status === 'live' && b.updated_at > now - 2500))) return publicBattle(b, watch, have, true);
   try {
+    valleyPresence(b, role, now);
     friendlyPresence(b, role, now); // vriendschappelijk: wie kijkt, is er (tickBattle bewaart)
     await tickBattle(db, world, b, now);
   } catch (e) {
     // iemand anders bewaarde net (de tegenstander peilde of gaf een bevel): toon gewoon de nieuwste stand
     if (e.status !== 409) throw e;
     const fresh = await loadBattle(db, id);
-    if (fresh) return publicBattle(fresh, role, have);
+    if (fresh) return publicBattle(fresh, role || watch, have, !!watch);
   }
-  return publicBattle(b, role, have);
+  return publicBattle(b, role || watch, have, !!watch);
 }
 
 // een wijziging aan de slag opnieuw proberen als iemand anders net bewaarde
@@ -1582,12 +1601,13 @@ async function retry(fn) {
 
 // have = t0 van de slag die de browser al kent: dan zonder de vaste delen (raster, binnenkant, stadsbeeld),
 // zo blijft elke peiling klein
-export function publicBattle(b, role, have = null) {
+// watch = een clanlid dat meekijkt (Slag om de Vallei): role is dan de kant van zijn clan
+export function publicBattle(b, role, have = null, watch = false) {
   let state = b.status === 'choose' ? null : b.state; // (een vriendschappelijke slag bewaart daar zolang wie aanvaardde)
   if (state && have != null && Number(have) === state.t0) state = { ...state, grid: undefined, ins: undefined, meta: undefined, lite: 1 };
   return {
     id: b.id, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
-    attMode: b.att_mode, defMode: b.def_mode, state, result: b.result,
+    attMode: b.att_mode, defMode: b.def_mode, state, result: b.result, ...(watch ? { watch: true } : {}),
   };
 }
 
@@ -1645,7 +1665,7 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
   const o = {};
   if (body.ready) o.ready = true;
   else if (body.retreat) {
-    if (role !== 'att' && b.target_kind !== 'field') throw new GameError('Enkel de aanvaller kan zich terugtrekken.');
+    if (role !== 'att' && b.target_kind !== 'field' && b.target_kind !== 'valley') throw new GameError('Enkel de aanvaller kan zich terugtrekken.');
     o.retreat = true;
   }
   else if (body.charge) o.charge = true;
@@ -1667,15 +1687,16 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
   return publicBattle(b, role, body.have);
 }
 
-export async function myBattles(db, playerId, now) {
+// ook de Slag om de Vallei van mijn clan (watch: een clanlid voert het bevel, ik kan meekijken)
+export async function myBattles(db, playerId, now, team = null) {
   const rows = (await db.prepare(
-    `SELECT b.id, b.title, b.status, b.choose_until, b.att_player, b.def_player, b.att_mode, b.def_mode, b.result, b.target_kind, p.name AS att_name, d.name AS def_name
+    `SELECT b.id, b.title, b.status, b.choose_until, b.att_player, b.def_player, b.att_mode, b.def_mode, b.result, b.target_kind, p.name AS att_name, d.name AS def_name, p.team_id AS att_team
      FROM battles b LEFT JOIN players p ON p.id = b.att_player LEFT JOIN players d ON d.id = b.def_player
-     WHERE (b.att_player = ? OR b.def_player = ?) AND (b.status != 'done' OR b.updated_at > ?)`,
-  ).bind(playerId, playerId, now - 120000).all()).results;
+     WHERE (b.att_player = ? OR b.def_player = ? OR (b.target_kind = 'valley' AND ? IN (p.team_id, d.team_id))) AND (b.status != 'done' OR b.updated_at > ?)`,
+  ).bind(playerId, playerId, team, now - 120000).all()).results;
   return rows.map((b) => ({
     id: b.id, title: b.title, status: b.status, chooseUntil: b.choose_until, kind: b.target_kind,
-    role: b.att_player === playerId ? 'att' : 'def', attMode: b.att_mode, defMode: b.def_mode, attName: b.att_name, defName: b.def_name,
+    role: b.att_player === playerId || (b.def_player !== playerId && b.att_team === team) ? 'att' : 'def', ...(b.att_player !== playerId && b.def_player !== playerId ? { watch: true } : {}), attMode: b.att_mode, defMode: b.def_mode, attName: b.att_name, defName: b.def_name,
     result: b.status === 'done' && b.result ? JSON.parse(b.result) : null,
   }));
 }

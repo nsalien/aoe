@@ -24,7 +24,7 @@
 //   opnieuw aanvalt of verkent. Verplaatsen wordt aangekondigd zonder wie of waarheen; bij een diefstal noemt de heraut enkel
 //   de clan van de dief (niet wie bestolen werd of waarheen).
 import {
-  HILL, HILL_TECH, healPer, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration, seasonRules,
+  HILL, HILL_TECH, healPer, UNITS, CIV_IDS, COMBAT, BUILDINGS, TC_POS, WAR, unitValue, fmtDuration, seasonRules, buffMult,
 } from '../../public/shared/rules.js';
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
@@ -203,7 +203,7 @@ function closePeriod(h, t) {
 
 // ---------- berichten ----------
 
-async function herald(db, t, kind, text, push = false) {
+export async function herald(db, t, kind, text, push = false) {
   await db.prepare("INSERT INTO messages (channel, player_id, name, text, created_at) VALUES ('world', 0, 'Heraut', ?, ?)").bind(text, t).run();
   await db.prepare('INSERT INTO hill_log (at, kind, text, push) VALUES (?, ?, ?, ?)').bind(t, kind, text, push ? 1 : 0).run();
   // meldingen op de gsm: elk toestel met 'relikwieën' aan krijgt (in porties) de laatste gebeurtenis(sen)
@@ -216,9 +216,9 @@ const playerRow = (db, id) => db.prepare('SELECT p.id, p.name, p.team_id, p.bot,
 // troepen uit de heuvelstad naar huis sturen
 async function sendHome(db, world, h, row, units, t) {
   if (countUnits(units) <= 0) return;
-  const home = await db.prepare('SELECT t.id, t.x, t.y, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?').bind(row.fromTown ?? row.from_town).first();
+  const home = await db.prepare("SELECT t.id, t.x, t.y, p.team_id, json_extract(t.state, '$.buffs') AS buffs FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?").bind(row.fromTown ?? row.from_town).first();
   if (!home) return;
-  const dur = travelMs(world, h, home, slowestSpeed(units) || 6);
+  const dur = travelMs(world, h, home, (slowestSpeed(units) || 6) * buffMult(J(home.buffs, null), 'roads'));
   await db.prepare(
     `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
        units, res, depart_at, arrive_at, status) VALUES (?, ?, 'return', ?, ?, ?, 'hill', ?, 0, ?, ?, ?, '{}', ?, ?, 'back')`,

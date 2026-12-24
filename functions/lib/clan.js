@@ -6,6 +6,7 @@ import { GameError } from './http.js';
 import { travelMs, fmtLeft, addReport } from './game.js';
 import { slowestSpeed } from '../../public/shared/battle.js';
 import { relicBlock, relicsToClan, hillPlayerGone } from './hill.js';
+import { questPlayerGone, syncBuffs } from './quest.js';
 import { CLAN, CLAN_COLORS, MAX_TEAMS, TEAM_NAMES, seasonRules } from '../../public/shared/rules.js';
 
 // hooguit zoveel leden per clan
@@ -176,6 +177,9 @@ export async function switchClan(db, world, p, toTeam, now, opts = {}) {
   if (opts.kicked) await addReport(db, p.id, now, 'info', `Je werd uit ${cur.name} gezet`, { type: 'clan', text: `Je clan zette je buiten na je aanval op een clanlid. Je bent nu alleen in ${team.name}.` });
   // zijn troepen in de heuvelstad van de oude clan gaan naar huis (was hij koning, dan een ander clanlid)
   await hillPlayerGone(db, world, p.id, now, 'clan');
+  // clanuitdagingen: zijn troepen op het veld gaan naar huis, en hij krijgt de buffs van zijn nieuwe clan
+  await questPlayerGone(db, world, p.id, now);
+  await syncBuffs(db, world, p.id, team.id, now);
   return { id: team.id, name: team.name, color: team.color, left: cur.name };
 }
 

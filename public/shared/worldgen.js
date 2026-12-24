@@ -126,6 +126,24 @@ export function clanSide(seed, size, x, y) {
   return (x - size / 2) * Math.cos(a) + (y - size / 2) * Math.sin(a) >= 0 ? 0 : 1;
 }
 
+// De weg van de Koninklijke Karavaan (clanuitdagingen): dwars over de kaart door het midden, precies over de grens tussen twee vaste
+// clans (even ver voor beide); zonder vaste clans in een richting die per ronde n verschilt. Begin en einde op land; de rijrichting
+// wisselt per ronde. Geeft { from, to } (tegels).
+export function borderRoute(seed, terrain, n, clans) {
+  const { size, tiles } = terrain;
+  const a = (clans ? sideAngle(seed, 0) : hash2(11, n, seed) * Math.PI) + Math.PI / 2;
+  const end = (dir) => {
+    for (let r = size; r > 4; r -= 0.5) {
+      const x = Math.round(size / 2 + Math.cos(a) * r * dir); const y = Math.round(size / 2 + Math.sin(a) * r * dir);
+      if (x < 1 || y < 1 || x >= size - 1 || y >= size - 1 || !isBuildable(tiles[y * size + x])) continue;
+      return { x, y };
+    }
+    return { x: Math.round(size / 2 + 5 * dir), y: Math.round(size / 2) };
+  };
+  const p = end(1); const q = end(-1);
+  return hash2(13, n, seed) < 0.5 ? { from: p, to: q } : { from: q, to: p };
+}
+
 // zoek in een spiraal de dichtstbijzijnde geldige plek
 export function findSpot(terrain, cx, cy, taken, minDist) {
   const { size, tiles } = terrain;

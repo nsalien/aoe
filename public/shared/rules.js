@@ -786,7 +786,8 @@ export const healPer = (cathedral, tech) => PRIEST.heal[Math.max(1, Math.min(PRI
   + (hasTech(tech, 'healing') ? TECHS.healing.auto.heal : 0);
 // hoeveel grondstoffen één karavaan meekan: per marktniveau, meer met het onderzoek Handel (Grote karren, Ossenwagens)
 export const shipMult = (tech) => 1 + TECH_IDS.reduce((a, id) => a + ((tech && tech[id] && TECHS[id].ship) || 0), 0);
-export const shipMax = (level, tech) => Math.round(MARKET.shipPerLevel * (level || 0) * shipMult(tech));
+// buffs = s.buffs van de stad (clanuitdagingen, zie BUFFS): Grote karavanen
+export const shipMax = (level, tech, buffs = null) => Math.round(MARKET.shipPerLevel * (level || 0) * shipMult(tech) * buffMult(buffs, 'ship'));
 
 // uitzicht van de uitrusting volgens de smidse: 0 = leer en brons, 1 = ijzer en maliën, 2 = plaatharnas
 export const gearOf = (smithy) => (smithy >= 5 ? 2 : smithy >= 3 ? 1 : 0);
@@ -976,6 +977,13 @@ export function brusselsOffset(t) {
 export const CURFEW = { from: 21.5 * 3600000, to: 6 * 3600000, days: [0, 1, 2, 3, 4] };
 const DAY_MS = 86400000;
 const fromBrussels = (local) => local - brusselsOffset(local - 3600000);
+// het eerste moment vanaf t dat het in België weekdag `day` (0 = zondag) en `at` (ms na middernacht) is
+export function nextWeekly(t, day, at) {
+  const today = Math.floor((t + brusselsOffset(t)) / DAY_MS) * DAY_MS;
+  for (let d = today; ; d += DAY_MS) { const x = fromBrussels(d + at); if (x >= t && new Date(d).getUTCDay() === day) return x; }
+}
+// de volgende dag (Belgische kalender) na t om `at`
+export const nextDayAt = (t, at) => fromBrussels(Math.floor((t + brusselsOffset(t)) / DAY_MS) * DAY_MS + DAY_MS + at);
 // het einde van de avondklok die op tijdstip t loopt, of 0 als er dan geen is
 export function curfewEnd(t) {
   const local = t + brusselsOffset(t);
@@ -1079,5 +1087,58 @@ export function seasonRules(w) {
     drawCiv: Number(o.clans) === 2, // het volk wordt geloot bij het inschrijven, elk volk één keer (anders kiest de speler zelf)
   };
 }
+// ---------- clanuitdagingen: zes rondes, zes buffs (docs/idee-uitdagingen.md) ----------
+// Elke ronde heeft haar eigen buff; wie ze wint, houdt die voor de hele clan de rest van het seizoen. Elke buff is maar één keer te
+// winnen; doet niemand mee, dan verdwijnt ze. De beheerder zet de rondes aan (world.quests). Server: functions/lib/quest.js.
+// In een stad staan de buffs van haar clan in s.buffs = { ship: 1, … } (hasBuff/buffMult): zo rekent de browser hetzelfde uit.
+export const BUFFS = {
+  ship: { name: 'Grote karavanen', icon: 'cart', mult: 1.2, short: '+20% per karavaan', desc: 'Elke karavaan neemt 20% meer grondstoffen mee, bovenop het onderzoek Handel.' },
+  cellar: { name: 'Geheime kelders', icon: 'lock', mult: 2, short: 'dubbel zoveel verborgen', desc: 'Er is dubbel zoveel van je voorraad verborgen voor plunderaars. Staat stil zolang je vazal bent.' },
+  roads: { name: 'Snelle wegen', icon: 'horse', mult: 1.1, short: 'legers en karavanen +10%', desc: 'Je legers, verkenners, versterking en karavanen stappen 10% sneller, ook op de terugweg.' },
+  harvest: { name: 'Rijke oogst', icon: 'food', mult: 1.1, short: '+10% grondstoffen', desc: 'Je dorpelingen verzamelen 10% meer van alles.' },
+  build: { name: 'Vlijtige bouwers', icon: 'hammer', mult: 0.9, short: 'bouwen in 10% minder tijd', desc: 'Alles wat je vanaf nu bouwt of verbetert, is in 10% minder tijd klaar.' },
+  drill: { name: 'Strenge drill', icon: 'swords', mult: 0.9, short: 'leger traint in 10% minder tijd', desc: 'Alle soldaten die je vanaf nu traint, zijn in 10% minder tijd klaar.' },
+};
+export const hasBuff = (buffs, id) => !!(buffs && buffs[id]);
+export const buffMult = (buffs, id) => (hasBuff(buffs, id) ? BUFFS[id].mult : 1);
+
+const QH = 3600000;
+export const QUEST = {
+  // ronde n (1-6) = rounds[n - 1]
+  rounds: [
+    { kind: 'site', buff: 'ship' }, { kind: 'field', buff: 'cellar' }, { kind: 'convoy', buff: 'roads' },
+    { kind: 'site', buff: 'harvest' }, { kind: 'field', buff: 'build' }, { kind: 'convoy', buff: 'drill' },
+  ],
+  minMs: 3 * 24 * QH, // de eerste ronde begint ten vroegste zo lang na de start van de wereld (je hebt een markt nodig)
+  kinds: {
+    // day (0 = zondag) en at (Belgische tijd): wanneer de ronde begint; ahead = zo lang vooraf aangekondigd (en opgemeten)
+    site: { name: 'Het Koninklijke Bouwwerk', icon: 'hammer', day: 2, at: 18 * QH, ahead: 24 * QH },
+    field: { name: 'De Slag om de Vallei', icon: 'swords', day: 4, at: 20 * QH, ahead: 24 * QH },
+    convoy: { name: 'De Koninklijke Karavaan', icon: 'cart', day: 6, at: 10 * QH, ahead: 14 * QH },
+  },
+  // Bouwwerk: elke clan levert `need` van elke grondstof (questNeed). hours = zoveel uur productie van een gemiddelde clan, maar
+  // nooit meer dan een clan in `trips` ritten per speler kan brengen; het einde is de volgende avond om endAt.
+  site: { hours: 5, trips: 4, min: 1000, round: 100, endAt: 21.5 * QH, refund: 0.5 },
+  // Slag om de Vallei: na maxMs (FB) wint het leger dat het meest waard is; zo lang wacht de slag op een bevelhebber
+  field: { waitMs: 3 * 60000, noUnits: ['noble', 'ram', 'scout'] },
+  // Karavaan: rijdt in rideMs over de grens; ontsnapt ze, dan de volgende dag om backAt terug in backMs. Haar wachters zijn samen
+  // zoveel waard als `guards` gemiddelde legers (minstens `min` soldaten); buit = lootHours uur productie van een gemiddelde clan.
+  convoy: { rideMs: 14 * QH, backAt: 10 * QH, backMs: 11.5 * QH, guards: 2, min: 40, lootHours: 3 },
+};
+// Hoeveel van elke grondstof een clan moet leveren. prod = gemiddelde productie per uur van een speler (alles samen), ship = wat zijn
+// markt per karavaan meekan, n = spelers per clan.
+export function questNeed(prod, ship, n) {
+  const S = QUEST.site; const per = Math.min(prod * S.hours, ship * S.trips) * Math.max(1, n) / RES.length;
+  return Math.max(S.min, Math.round(per / S.round) * S.round);
+}
+// De wachters van de karavaan: soldaten ter waarde van `value`, met de soorten die bij tijdperk a horen.
+const GUARD_MIX = { 1: { spear: 1 }, 2: { spear: 0.5, archer: 0.5 }, 3: { spear: 0.3, sword: 0.3, archer: 0.3, knight: 0.1 }, 4: { spear: 0.25, sword: 0.25, archer: 0.25, knight: 0.25 } };
+export function questGuards(value, a) {
+  const mix = GUARD_MIX[Math.max(1, Math.min(4, Math.round(a) || 1))];
+  const val = (k) => unitValue({ [k]: 1 });
+  const v = Math.max(value, QUEST.convoy.min / Object.entries(mix).reduce((x, [k, f]) => x + f / val(k), 0)); // minstens `min` soldaten
+  return Object.fromEntries(Object.entries(mix).map(([k, f]) => [k, Math.max(1, Math.round((v * f) / val(k)))]));
+}
+
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af
 export const HILL_TECH = Object.fromEntries(Object.keys(TECHS).map((k) => [k, 1]));
