@@ -142,7 +142,7 @@ Wild: het dier van je volk (75), barbaar (32). **Rivalen** (22/12): elk volk +6%
 
 **Volkeren**: 8 volkeren met elk een eigen bouwstijl (Egypte, Griekenland, Yamato, Babylon, Perzië, en sinds 13/12 China,
 Turkije en de Vikingen). Kiezen bij de registratie (met twee vaste clans geloot, elk volk één keer, zie §7 punt 169); oude spelers kregen een vast willekeurig volk uit de eerste vijf (`LEGACY_CIVS`).
-Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebouwen, muren, grond, bomen en akkers (PR #1).
+Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebouwen, muren, grond, bomen en akkers (PR #1). Sinds 24/12 heeft elk volk een eigen omgeving (§7 punt 175).
 
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
@@ -2280,6 +2280,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Wie zich met een andere naam inschrijft, wordt niet herkend (het inschrijfscherm zegt: gebruik dezelfde naam).
     - De 2 spelers die al ingeschreven waren, hadden al een ander volk dan in december. `rijken-db` mag weg zodra `civs:prev` bestaat.
     - Nieuwsartikel nr. 90. Tests: `tests/season4.test.js`, `tests/prevcivs.test.js`.
+175. **Omgeving voor Chinezen en Turken, eigen bomen voor de Vikingen** (gevraagd 24/12: "Welke volkeren hebben nog geen eigen gepersonaliseerde omgeving in hun stad qua terrein en
+    natuur?" en daarna "maak de omgeving voor de Chinezen en Turken, en kan je nog specifieke bomen voor vikingen maken?"). Techniek: CLAUDE.md, Omgeving per volk.
+    - Chinezen: jadegroen land met gele löss, treurwilgen, bloeiende pruimen, bergdennen, ginkgo's, reuzenbamboe, pioenen, lotus in de meren; poorten over de straat, wachtleeuwen,
+      siersteen, rode lampionnen (met licht), lotusvijver, boompjes in een schaal, wijnkruiken.
+    - Turken: goudgele steppe met wilde tulpen, platanen, ceders, judasbomen, populieren, brem en cipressen; paardenstaartvaandels, tulpenperken, koperen lantaarns (met licht), overdekte
+      fontein, tapijten met kussens, kruidenzakken.
+    - Vikingen: grove den, fjordspar, gele bergberk, lijsterbes, oude es, jeneverbes met heide. Hun grond bleef zoals ze was.
+    - Stadjes op de wereldkaart gebruiken nu de bomen van hun volk (bij alle volkeren). Rendertijd van de nieuwe bomen: niet zwaarder dan de bestaande groepjes.
+    - Babylon heeft nog dezelfde bomen als Egypte (palm, acacia, papyrus): gemeld aan de gebruiker, niet gevraagd. Nieuwsartikel nr. 91.
 
 ## 8. Bekende beperkingen en ideeën
 
