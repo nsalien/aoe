@@ -1,0 +1,242 @@
+[
+{
+"id": "p1",
+"sc": "proloog",
+"t": "Er was een vallei. Groen. Stil. En van niemand."
+},
+{
+"id": "p2",
+"sc": "proloog",
+"t": "Tot er acht volkeren kwamen. Acht heersers. Twee clans. En maar één kroon."
+},
+{
+"id": "p3",
+"sc": "titel",
+"t": "Dit is... Rijken van de Vallei. Seizoen twee."
+},
+{
+"id": "s1",
+"sc": "stad",
+"t": "Elk rijk begint klein. Een stadscentrum. Zes dorpelingen. En een droom."
+},
+{
+"id": "s2",
+"sc": "stad",
+"t": "Je dorpelingen verzamelen voedsel, hout, steen en goud. Kies zelf wie wat doet. Want zelf verzamelen brengt nu altijd meer op dan ruilen op de markt."
+},
+{
+"id": "s3",
+"sc": "stad",
+"t": "Huizen maken plaats voor meer volk. Opslagplaatsen bewaren je voorraad, en verstoppen een deel voor plunderaars."
+},
+{
+"id": "t1",
+"sc": "tijdperk",
+"t": "Verbeter je stadscentrum, en je rijk groeit door vijf tijdperken. Vuursteen. Brons. IJzer. Gilden. En ten slotte: de Kroon."
+},
+{
+"id": "t2",
+"sc": "tijdperk",
+"t": "Elk tijdperk opent nieuwe gebouwen, en maakt je stad sterker."
+},
+{
+"id": "v1",
+"sc": "volk",
+"t": "Welk volk je leidt, beslist dit seizoen het lot. Elk volk komt maar één keer voor. En nooit hetzelfde als vorig seizoen."
+},
+{
+"id": "v2",
+"sc": "volk",
+"t": "Elk volk heeft twee eigen elitetroepen. En één oude rivaal, waartegen het zes procent sterker vecht."
+},
+{
+"id": "g1",
+"sc": "gebied",
+"t": "Rond je stad ligt wild gebied, verborgen in de mist. Stuur je mensen op pad, voor hout, voor wilde bronnen, en voor de jacht."
+},
+{
+"id": "g2",
+"sc": "gebied",
+"t": "Maar daar wonen ook barbaren. Laat hun kamp te lang met rust, en ze komen naar jou. Dan heb je vijftien minuten om je klaar te maken."
+},
+{
+"id": "l1",
+"sc": "leger",
+"t": "Dus bouw je een leger. Speerdragers houden ruiters tegen. Ruiters rijden schutters omver. En schutters treffen voetvolk van ver. Een gemengd leger is het sterkst."
+},
+{
+"id": "l2",
+"sc": "leger",
+"t": "De smidse geeft je troepen betere wapens. De Academie leert hen nieuwe kunsten. En dat onderzoek telt nu in elke slag."
+},
+{
+"id": "m1",
+"sc": "muur",
+"t": "Bouw muren en wachttorens. Zonder stormrammen of katapulten raakt een vijand er amper door. Maar rammen vechten niet meer mee tegen soldaten. Stuur dus altijd een leger mee."
+},
+{
+"id": "w1",
+"sc": "wereld",
+"t": "En daarbuiten wacht de vallei. Bondgenoten. Vijanden. En roverskampen. Hoe langer een kamp blijft staan, hoe rijker de buit. Wie wint, neemt de hele schat mee."
+},
+{
+"id": "w2",
+"sc": "paden",
+"t": "Vroeger trokken legers in vogelvlucht over bergen en water. Dat is voorbij. Elk leger volgt nu de wegen en de paden van de vallei. De reistijd blijft dezelfde."
+},
+{
+"id": "w3",
+"sc": "paden",
+"t": "Zo zie je meteen wie er komt, waar hij vandaan komt, en wanneer hij aankomt. Warme kleuren zijn vijanden. Koele kleuren zijn je clan. En jij? Jij bent goud."
+},
+{
+"id": "w4",
+"sc": "paden",
+"t": "Komt er een leger op je af? Wacht niet achter je muren. Ga het tegemoet, en vecht in open veld."
+},
+{
+"id": "b1",
+"sc": "slag",
+"t": "Als twee legers elkaar raken, kies jij. Laat je de slag automatisch verlopen? Of neem je zelf het bevel?"
+},
+{
+"id": "b2",
+"sc": "slag",
+"t": "Neem het bevel. Wie zelf bestuurt en wint, verliest gemiddeld maar half zoveel soldaten."
+},
+{
+"id": "b3",
+"sc": "slag",
+"t": "Ben je er niet als je leger een stad bereikt? Dan wacht het nu tien minuten voor de poort. Op jou."
+},
+{
+"id": "b4",
+"sc": "slag",
+"t": "En verliep een slag zonder jou? Speel ze dan zelf over. Zonder gevolgen. En kijk wat jij ervan gemaakt had."
+},
+{
+"id": "r1",
+"sc": "priester",
+"t": "En dan zijn er zij die niet doden. De priesters. Je traint ze in de kathedraal, vanaf het Tijdperk van de Gilden."
+},
+{
+"id": "r2",
+"sc": "priester",
+"t": "Zij geven je leger moed. Wie bij een priester vecht, vlucht minder snel."
+},
+{
+"id": "r3",
+"sc": "priester",
+"t": "Maar hun grootste gave is nieuw. Win je de slag, dan verzorgen ze je gewonden. Elke priester die overleeft, redt tot vijf procent van je gevallen soldaten. Vier priesters samen: tot twintig procent."
+},
+{
+"id": "e1",
+"sc": "edelman",
+"t": "De gevaarlijkste man van de vallei... vecht niet eens mee. De edelman."
+},
+{
+"id": "e2",
+"sc": "edelman",
+"t": "Hij wacht achter de linies, tot jouw leger wint. Dan breekt hij de trouw van de stad. De eerste keer met vijftig punten. Daarna met dertig."
+},
+{
+"id": "e3",
+"sc": "edelman",
+"t": "Eén edelman per aanval. Drie overwinningen. En de trouw staat op nul. Dan is die stad... jouw vazal."
+},
+{
+"id": "e4",
+"sc": "edelman",
+"t": "Een vazal staat de helft van zijn productie af. Drie dagen lang. Of tot zijn clan hem bevrijdt."
+},
+{
+"id": "e5",
+"sc": "edelman",
+"t": "En zolang de trouw van een stad niet hersteld is, traint ze haar leger nog maar op zeventig procent van de snelheid. Zelfs één edelman doet dus al pijn."
+},
+{
+"id": "c1",
+"sc": "clans",
+"t": "Dit seizoen kan je je clan niet kiezen. En ook niet verlaten. Twee clans. Vier tegen vier. Tot het einde."
+},
+{
+"id": "c2",
+"sc": "clans",
+"t": "Elke clan heeft haar eigen helft van de kaart. Je bondgenoten wonen dus vlakbij. Stuur hun troepen. Stuur hun grondstoffen. Deel je rapporten. Want alleen win je dit nooit."
+},
+{
+"id": "u1",
+"sc": "buffs",
+"t": "Zes keer roept de heraut beide clans op. Zes uitdagingen. Zes buffs. Elke buff is maar één keer te winnen. En hij blijft van je clan, het hele seizoen."
+},
+{
+"id": "u2",
+"sc": "bouwwerk",
+"t": "Dinsdag, zes uur 's avonds. Het Koninklijke Bouwwerk. De clan die als eerste alle grondstoffen levert, wint. Maar let op. Je karavanen kunnen overvallen worden."
+},
+{
+"id": "u3",
+"sc": "slagvallei",
+"t": "Donderdag, acht uur 's avonds. De Slag om de Vallei. Alle legers van je clan, onder één bevelhebber. Eén veldslag. Met echte verliezen."
+},
+{
+"id": "u4",
+"sc": "karavaan",
+"t": "Zaterdag, tien uur 's ochtends. De Koninklijke Karavaan. Een schat op wielen, bewaakt door een leger. De clan die de laatste wachter verslaat, wint."
+},
+{
+"id": "u5",
+"sc": "buffbord",
+"t": "En de prijs? Grotere karavanen. Geheime kelders. Snellere wegen. Een rijkere oogst. Vlijtige bouwers. En een strenge drill. Doet niemand mee? Dan is die buff voorgoed weg."
+},
+{
+"id": "h1",
+"sc": "monument",
+"t": "En dan... bouwt iemand het eerste monument. Vanaf dat moment loopt de klok. Vierentwintig uur later verrijst de heuvelstad."
+},
+{
+"id": "h2",
+"sc": "heuvel",
+"t": "Haar Wachters staan achter de sterkste muren van de vallei. Versla het laatste leger, en jij bent Koning van de Heuvel."
+},
+{
+"id": "h3",
+"sc": "heuvel",
+"t": "Houdt je clan de stad in totaal vierentwintig uur, dan verdien je een relikwie. Maar enkel een monument kan haar bewaren."
+},
+{
+"id": "h4",
+"sc": "relikwie",
+"t": "Bewaak haar. Blijft ze vierentwintig uur bij je clan, dan wordt ze een punt dat niemand nog kan afpakken. Wordt ze gestolen, dan begint de klok opnieuw. Bij de dief."
+},
+{
+"id": "h5",
+"sc": "relikwie",
+"t": "De eerste clan met vier punten... wint de vallei."
+},
+{
+"id": "k1",
+"sc": "avondklok",
+"t": "Maar zelfs de oorlog moet slapen. Van zondag tot en met donderdag kan niemand een aanval sturen tussen half tien 's avonds en zes uur 's ochtends. Wat al onderweg is, komt wel aan."
+},
+{
+"id": "o1",
+"sc": "overzicht",
+"t": "Nog één keer, op een rij. Dit is nieuw in seizoen twee."
+},
+{
+"id": "f1",
+"sc": "finale",
+"t": "Dus bouw je stad. Smeed je leger. Ken je vijand. En vertrouw op je clan."
+},
+{
+"id": "f2",
+"sc": "finale",
+"t": "De legendes van deze vallei zijn nog niet geschreven. Welke naam zullen ze onthouden?"
+},
+{
+"id": "f3",
+"sc": "slot",
+"t": "Rijken van de Vallei. De poort staat open."
+}
+]
