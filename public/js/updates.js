@@ -7,9 +7,10 @@
 //   tag    kort label (bv. 'Clans', 'Gevechten', 'Grafisch')
 //   icon   naam uit icons.js
 //   title  kop, intro = korte samenvatting (1 tot 3 zinnen)
-//   body   lijst van blokken: { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
+//   body   lijst van blokken: { film } = een filmpje uit films.js, { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
 // In teksten mag <b>…</b> en <i>…</i>; de rest van de opmaak doet updatesHtml.
 import { icon } from './icons.js';
+import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
@@ -3104,7 +3105,7 @@ const videoHtml = (b) => `<figure class="upd-video"><video controls playsinline 
   <source src="${b.video}" type="video/mp4"></video>${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`;
 
 function articleHtml(u, isNew, open) {
-  const body = u.body.map((b) => (b.video ? videoHtml(b)
+  const body = u.body.map((b) => (b.film ? filmHtml(b.film) : b.video ? videoHtml(b)
     : `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`)).join('');
   return `<article class="upd${isNew ? ' new' : ''}" id="update-${u.id}">
     <details ${open ? 'open' : ''}><summary>
