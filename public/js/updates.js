@@ -13,6 +13,40 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 91,
+    at: '2026-12-24T09:45:00+01:00',
+    tag: 'Grafisch',
+    icon: 'star',
+    title: 'Nieuw landschap voor Chinezen, Turken en Vikingen',
+    intro: 'De <b>Chinezen</b> en de <b>Turken</b> hebben nu ook hun eigen land rond de stad, met eigen bomen, bloemen en een eigen plein. En in de bossen van de <b>Vikingen</b> groeien nu echte noordse bomen.',
+    body: [
+      {
+        h: 'Chinezen', icon: 'castle',
+        ul: [
+          'Fris groen land met <b>treurwilgen</b>, bloeiende pruimenbomen, bergdennen, gouden ginkgo’s en hoge bamboebossen. In de meren bloeit <b>lotus</b>.',
+          'Over de straten bij het plein staan rode poorten met een groen dak, bewaakt door <b>stenen leeuwen</b>.',
+          'Langs de straten hangen rode <b>lampionnen</b>. Kijk ’s avonds zeker eens: ze geven licht.',
+        ],
+      },
+      {
+        h: 'Turken', icon: 'tent',
+        ul: [
+          'Een goudgele steppe vol <b>wilde tulpen</b>, met brede platanen, blauwgroene ceders, slanke cipressen en populieren, en judasbomen in paarsroze bloei.',
+          'Rond het plein vind je tulpenperken en vaandels met paardenstaarten. Is er plaats, dan staat er ook een <b>overdekte fontein</b>.',
+          'Bij de huizen en de opslag liggen tapijten, kussens en zakken vol kruiden. Koperen lantaarns verlichten de straten.',
+        ],
+      },
+      {
+        h: 'Vikingen', icon: 'flag',
+        p: 'Hoge <b>grove dennen</b> met een roestrode stam, slanke sparren, gele bergberken, lijsterbessen vol rode bessen, jeneverbes tussen de paarse heide en hier en daar een reusachtige oude es.',
+      },
+      {
+        h: 'Wat verandert er voor jou', icon: 'magnifier',
+        p: 'Enkel hoe het eruitziet. Bossen, meren en bronnen liggen nog op dezelfde plaats en leveren evenveel op. Ook op de <b>wereldkaart</b> herken je nu het land rond elke Chinese en Turkse stad.',
+      },
+    ],
+  },
+  {
     id: 90,
     at: '2026-12-23T19:30:00+01:00',
     tag: 'Volkeren',
