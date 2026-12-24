@@ -13,6 +13,32 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 92,
+    at: '2026-12-24T12:15:00+01:00',
+    tag: 'Grafisch',
+    icon: 'star',
+    title: 'Palmtuinen voor Babylon',
+    intro: 'Rond de steden van <b>Babylon</b> groeiden dezelfde bomen als bij de Egyptenaren. Nu hebben ze hun eigen tuinen, zoals vroeger tussen de Tigris en de Eufraat.',
+    body: [
+      {
+        h: 'Wat groeit er', icon: 'castle',
+        ul: [
+          '<b>Dadelpalmen</b> vol oranje dadels, met in hun schaduw granaatappelbomen met rode vruchten.',
+          'Brede vijgenbomen, tamarisken met roze pluimen en kromme, geelgroene populieren.',
+          'Langs de meren staan hoge <b>rietkragen</b>, met hier en daar een bloeiende oleander.',
+        ],
+      },
+      {
+        h: 'Voor iedereen', icon: 'fish',
+        p: 'In de meren van alle volkeren stonden soms kleine donkere vlekjes op een rechte lijn. Die zijn weg.',
+      },
+      {
+        h: 'Wat verandert er voor jou', icon: 'magnifier',
+        p: 'Enkel hoe het eruitziet. Bomen, meren en bronnen liggen nog op dezelfde plaats en leveren evenveel op.',
+      },
+    ],
+  },
+  {
     id: 91,
     at: '2026-12-24T09:45:00+01:00',
     tag: 'Grafisch',
