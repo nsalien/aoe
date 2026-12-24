@@ -66,6 +66,9 @@ const P = {
   dagger: `<path d="M20 4l-1.15 2.85-7 7-1.7-1.7 7-7z" fill="#e1e5ea" ${S}/><path d="M18 6l-6.5 6.5" stroke="#a9b1bb" stroke-width="0.8"/>`
     + `<path d="M8 11l5 5" stroke="${O}" stroke-width="3.2" stroke-linecap="round"/><path d="M8 11l5 5" stroke="#d9a43a" stroke-width="1.6" stroke-linecap="round"/>`
     + `<path d="M10 14l-4.5 4.5" stroke="${O}" stroke-width="3" stroke-linecap="round"/><path d="M10 14l-4.5 4.5" stroke="#8b5a2b" stroke-width="1.5" stroke-linecap="round"/><circle cx="4.6" cy="19.4" r="1.5" fill="#d9a43a" ${S}/>`,
+  // rozet (buffs van de clanuitdagingen, buffbord)
+  medal: `<path d="M8.2 13.5L5.6 22l3.5-1.5 2 2.1 2-7zM15.8 13.5l2.6 8.5-3.5-1.5-2 2.1-2-7z" fill="#c0392b" ${S}/><circle cx="12" cy="8.8" r="6.9" fill="#f2c230" ${S}/>`
+    + `<circle cx="12" cy="8.8" r="4.9" fill="#fff3cf" stroke="#b07d2a" stroke-width=".9"/><path d="M12 5.4l1.05 2.2 2.4.3-1.75 1.65.45 2.35L12 10.75 9.85 11.9l.45-2.35L8.55 7.9l2.4-.3z" fill="#c0392b"/>`,
   star: `<path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#f2c230" ${S}/>`,
   clock: `<circle cx="12" cy="12" r="9" fill="#fff6e0" ${S}/><path d="M12 6.5V12l3.8 2.2" stroke="${O}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
   tent: `<path d="M2 20L12 4l10 16z" fill="#a0402a" ${S}/><path d="M12 4l-3 16h6z" fill="#3b2612"/><path d="M12 4l4 16" stroke="#c2604a" stroke-width="1"/>`,

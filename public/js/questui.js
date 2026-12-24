@@ -30,7 +30,7 @@ const seal = (id, cls = '', col = '') => `<span class="bf-seal ${cls}"${col ? ` 
 
 export function questBoardHtml(app) {
   const Q = quests(app);
-  if (!Q) return `<h2>${icon('trophy')} Clanuitdagingen</h2><p class="empty">Er zijn in dit seizoen (nog) geen clanuitdagingen.</p>`;
+  if (!Q) return `<h2>${icon('medal')} Buffbord</h2><p class="empty">Er zijn in dit seizoen (nog) geen clanuitdagingen.</p>`;
   const teams = new Map(((app.map && app.map.teams) || [app.data.team]).map((t) => [t.id, t]));
   const mine = app.data.me.teamId;
   const next = Q.rounds.find((r) => r.status !== 'done');
@@ -47,8 +47,8 @@ export function questBoardHtml(app) {
   };
   const got = (id) => Q.rounds.filter((r) => r.winner && r.winner.id === id).length;
   const score = clans(app, Q.rounds.filter((r) => r.winner).map((r) => String(r.winner.id)));
-  return `<h2>${icon('trophy')} Clanuitdagingen</h2>
-    <p class="desc">Zes rondes, zes buffs. Elke buff is <b>één keer</b> te winnen, en geldt dan voorgoed voor de <b>hele clan</b> van de winnaar. Doet niemand mee aan een ronde, dan verdwijnt haar buff.</p>
+  return `<h2>${icon('medal')} Buffbord</h2>
+    <p class="desc"><b>Clanuitdagingen:</b> zes rondes, zes buffs. Elke buff is <b>één keer</b> te winnen, en geldt dan voorgoed voor de <b>hele clan</b> van de winnaar. Doet niemand mee aan een ronde, dan verdwijnt haar buff.</p>
     <div class="bf-score">${score.map((t) => `<span>${pill(t)} <b>${got(t.id)}</b></span>`).join('')}<span class="muted">${Q.rounds.filter((r) => r.status !== 'done').length} nog te winnen</span></div>
     ${next && next.status !== 'planned' ? `<div class="actions"><button class="btn primary" data-action="questGo" data-id="${next.id}">${icon('map')} ${K(next).name} op de kaart</button></div>` : ''}
     <div class="bf-list">${Q.rounds.map(row).join('')}</div>
@@ -70,11 +70,16 @@ export function questRulesHtml() {
 
 // ---------- balk bovenaan ----------
 
-// Een uitdaging die bezig of aangekondigd is. Staat er een heuvelstad op de kaart, dan enkel zolang er een bezig is.
+// Een uitdaging die bezig of aangekondigd is (tik = naar de kaart). Anders wanneer de volgende begint (tik = het buffbord).
+// Staat er een heuvelstad op de kaart, dan enkel zolang er een bezig is; telt de volgende heuvelstad af, dan gaat die voor op een geplande ronde.
 export function questBarHtml(app) {
   const Q = quests(app); if (!Q || app.data.world.ended) return null;
-  const q = Q.cur.find((x) => x.status === 'active') || (app.data.hill && app.data.hill.id ? null : Q.cur.find((x) => x.status === 'open'));
-  if (!q) return null;
+  const hs = app.data.hill || {};
+  const q = Q.cur.find((x) => x.status === 'active') || (hs.id ? null : Q.cur.find((x) => x.status === 'open'));
+  if (!q) {
+    const next = !hs.id && !hs.next && Q.rounds.find((r) => r.status === 'planned');
+    return next ? { cls: 'hill quest', action: 'questBoard', html: `${icon('medal')} Volgende uitdaging: ${timer(next.startAt)}` } : null;
+  }
   const end = q.status === 'active' ? (q.kind === 'convoy' ? q.arr : q.endAt) : q.startAt;
   const what = q.status === 'open' ? 'begint over' : q.kind === 'field' ? 'slag bezig' : 'nog';
   return { cls: 'hill quest', action: 'questGo', id: q.id, html: `${icon(K(q).icon)} ${K(q).name}: ${what}${q.kind === 'field' && q.status === 'active' ? '' : ` ${timer(end)}`}` };
@@ -84,7 +89,7 @@ export function questBarHtml(app) {
 
 export function questCardHtml(app) {
   const Q = quests(app); if (!Q) return '';
-  const board = `<button class="btn" data-action="questBoard">${icon('trophy')} Buffbord</button>`;
+  const board = `<button class="btn" data-action="questBoard">${icon('medal')} Buffbord</button>`;
   const q = Q.cur.find((x) => x.status === 'active') || Q.cur[0];
   if (q) {
     return `<div class="card quest-card"><h3>${icon(K(q).icon)} ${K(q).name}</h3>
@@ -93,19 +98,31 @@ export function questCardHtml(app) {
       <div class="actions"><button class="btn primary" data-action="questGo" data-id="${q.id}">${icon('map')} Op de kaart</button>${board}</div></div>`;
   }
   const next = Q.rounds.find((r) => r.status !== 'done');
-  return `<div class="card quest-card"><h3>${icon('trophy')} Clanuitdagingen</h3>
+  return `<div class="card quest-card"><h3>${icon('medal')} Clanuitdagingen</h3>
     <p class="small" style="margin:0 0 6px">${next ? `Ronde ${next.n}, <b>${K(next).name}</b>, begint ${day(next.startAt)}. Te winnen: <b>${BUFFS[next.buff].name}</b> (${BUFFS[next.buff].short}).` : 'Alle zes de rondes zijn gespeeld.'}</p>
     <div class="actions">${board}</div></div>`;
 }
 
-// de buffs van je clan (stadsoverzicht)
+// Buffs in het stadsoverzicht: de zes zegels (wie won wat?), de volgende ronde, en wat je eigen clan al heeft.
 export function myBuffsHtml(app, live) {
-  if (!live.buffs) return '';
-  return `<div class="card buff-card"><h3>${icon('trophy')} Buffs van je clan <button class="btn small ghost right" data-action="questBoard">Buffbord</button></h3>
-    <div class="bf-mine">${Object.keys(live.buffs).filter((k) => BUFFS[k]).map((k) => {
+  const Q = quests(app);
+  if (!Q && !live.buffs) return '';
+  const mine = app.data.me.teamId; const next = Q && Q.rounds.find((r) => r.status !== 'done');
+  const teams = new Map(((app.map && app.map.teams) || [app.data.team]).map((t) => [t.id, t]));
+  const mini = (r) => {
+    const w = r.winner; const cls = w ? (w.id === mine ? 'won' : 'lost') : r.status === 'done' ? 'gone' : r === next ? 'next' : 'todo';
+    const st = w ? (w.id === mine ? 'van jullie' : `gewonnen door ${w.name}`) : cls === 'gone' ? 'verdwenen' : cls === 'next' ? 'nu te winnen' : 'nog te winnen';
+    return `<button class="bf-mini ${cls}" data-action="questBoard" title="${esc(`${BUFFS[r.buff].name} (${BUFFS[r.buff].short}): ${st}`)}" aria-label="${esc(`${BUFFS[r.buff].name}: ${st}`)}">${seal(r.buff, cls, w ? (teams.get(w.id) || { color: '#888' }).color : '')}${w && w.id === mine ? icon('check') : ''}</button>`;
+  };
+  const line = !Q ? '' : next ? `<p class="small bf-next">${next.status === 'active' ? '<b>Nu bezig:</b>' : `Over <b>${timer(next.startAt)}</b>:`} ${K(next).name}. Te winnen: <b>${BUFFS[next.buff].name}</b> (${BUFFS[next.buff].short}).</p>`
+    : '<p class="small bf-next">Alle zes de rondes zijn gespeeld.</p>';
+  const own = Object.keys(live.buffs || {}).filter((k) => BUFFS[k]);
+  return `<div class="card buff-card"><h3>${icon('medal')} Buffs van je clan <button class="btn small right" data-action="questBoard">Buffbord</button></h3>
+    ${Q ? `<div class="bf-minis">${Q.rounds.map(mini).join('')}</div>${line}` : ''}
+    ${own.length ? `<div class="bf-mine">${own.map((k) => {
     const off = k === 'cellar' && isVassal(live);
     return `<div class="bf-chip${off ? ' off' : ''}" title="${esc(BUFFS[k].desc)}">${seal(k, 'won', app.data.team.color)}<span><b>${BUFFS[k].name}</b><small>${off ? 'staat stil: je bent vazal' : k === 'cellar' ? `${fmt(protectAmount(live))} per grondstof` : BUFFS[k].short}</small></span></div>`;
-  }).join('')}</div></div>`;
+  }).join('')}</div>` : ''}</div>`;
 }
 
 // de stand van een uitdaging, per clan
@@ -135,7 +152,7 @@ export const myField = (app) => { const Q = quests(app); const q = Q && Q.cur.fi
 
 export function questPanelHtml(app, q0) {
   const q = questById(app, q0.id);
-  const back = `<div class="actions"><button class="btn" data-action="questBoard">${icon('trophy')} Buffbord</button><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
+  const back = `<div class="actions"><button class="btn" data-action="questBoard">${icon('medal')} Buffbord</button><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
   if (!q) return `<p class="empty">Deze uitdaging is voorbij.</p>${back}`;
   const B = BUFFS[q.buff]; const act = app.canAct ? '' : 'disabled';
   let html = `<div class="ph"><div><h2>${icon(K(q).icon)} ${K(q).name}</h2><div class="lvl">Clanuitdaging ${q.n} van ${QUEST.rounds.length}</div></div></div>

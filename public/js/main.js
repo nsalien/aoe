@@ -428,6 +428,8 @@ function applyState(data, first = false) {
   const qk = data.quests ? data.quests.cur.map((q) => `${q.id}${q.status}`).join('|') : '';
   if (app.questKey != null && app.questKey !== qk) setTimeout(() => loadMap(true), 0);
   app.questKey = qk;
+  // knop Buffs in het menu; het goudkleurige uitroepteken staat er zolang een uitdaging aangekondigd of bezig is
+  $('#navBuffs').hidden = !data.quests; $('#badgeQuest').hidden = !(data.quests && data.quests.cur.length && !data.world.ended);
   world.setMarches(data.marches);
   // nieuwe rapporten
   // wie zich terugtrok en je troepen die elders meevochten, krijgen hun eigen melding: dat rapport niet nog eens melden
