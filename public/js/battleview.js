@@ -4,7 +4,7 @@
 // Je bestuurt regimenten (zoals in Rome: Total War). Kiezen gaat zoals in je stad: 1 tik op een soldaat = enkel die troep
 // (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
-import { UNITS, FRIENDLY } from '../shared/rules.js';
+import { UNITS, FRIENDLY, BUFFS } from '../shared/rules.js';
 import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
 import { healedText } from '../shared/battle.js';
 import { SiegeView, toWorld } from './siegeview.js';
@@ -13,7 +13,7 @@ import { setHTML } from './dom.js';
 import * as FX from './fx.js';
 
 // slagen die niemand hoeft te kiezen: met status 'choose' wordt hun slagveld nog klaargemaakt
-const PREP_KINDS = ['practice', 'raid', 'friendly'];
+const PREP_KINDS = ['practice', 'raid', 'friendly', 'valley'];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // gewonden die jouw priesters (kant side) na de slag verzorgden: een rij in de uitslag
@@ -37,8 +37,9 @@ export function askHtml(b, now) {
   const camp = b.kind === 'camp'; const field = b.kind === 'field';
   const left = Math.max(0, b.chooseUntil - now);
   const head = field ? (att ? 'Je leger wordt onderweg tegengehouden!' : `Je troepen staan tegenover het leger${b.attName ? ` van ${esc(b.attName)}` : ''}!`)
-    : att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
-  const text = field
+    : b.kind === 'convoy' ? 'Je leger haalt de Koninklijke Karavaan in!' : att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
+  const text = b.kind === 'convoy' ? 'Een open veldslag tegen de Koninklijke Wacht. Bestuur je leger zelf of laat de slag automatisch uitrekenen. Wachters die sneuvelen, komen niet terug: ook een nederlaag helpt je clan.'
+    : field
     ? (att ? 'Een open veldslag, zonder muren of torens. Win je, dan kan je met wat overblijft verder naar de stad (of terugkeren). Bestuur de slag zelf of laat hem automatisch uitrekenen.'
       : 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard. Bestuur de slag zelf of laat hem automatisch uitrekenen.')
     : att
@@ -150,13 +151,16 @@ export class BattleView {
   get open() { return !this.root.hidden; }
   get side() { return this.b && this.b.role === 'def' ? 1 : 0; }
   // vriendschappelijke slag: de naam van je clanlid als de slag nog op hem wacht (anders null)
+  // Slag om de Vallei: wie voert het bevel over het leger van jouw clan?
+  get cmdName() { const c = this.state && this.state.meta && this.state.meta.cmd; return (c && (this.side ? c.def : c.att)) || 'Je bevelhebber'; }
   get away() {
     const st = this.state;
     if (!st || !st.wait || !st.wait[1 - this.side] || st.phase !== 'deploy' || !this.b || this.b.status !== 'live') return null;
     const info = st.meta && (this.side ? st.meta.att : st.meta.def);
     return (info && info.name) || 'je clanlid';
   }
-  get manual() { return !!this.b && (this.b.role === 'att' ? this.b.attMode : this.b.defMode) === 'manual'; }
+  // (watch = Slag om de Vallei, een clanlid voert het bevel: enkel meekijken)
+  get manual() { return !!this.b && !this.b.watch && (this.b.role === 'att' ? this.b.attMode : this.b.defMode) === 'manual'; }
 
   show(id, battle = null) {
     if (this.rp) { this.rp = null; this.root.classList.remove('replay'); }
@@ -264,6 +268,8 @@ export class BattleView {
 
   async poll() {
     if (!this.id || this.polling || document.hidden) return;
+    // wie meekijkt (Slag om de Vallei), geeft geen bevelen: een derde van de peilingen volstaat, de browser rekent zelf verder
+    if (this.b && this.b.watch && this.b.status === 'live' && (this.pollN = (this.pollN || 0) + 1) % 3) return;
     this.polling = true;
     try {
       const h = this.have;
@@ -480,6 +486,7 @@ export class BattleView {
     else if (a === 'stop') this.order({ stop: true });
     else if (a === 'retreat') {
       const msg = this.b && this.b.kind === 'friendly' ? 'Wil je je troepen terugtrekken? Dan is de slag verloren (vriendschappelijk: er gaat niets echt verloren).'
+        : this.b && this.b.kind === 'valley' ? 'Wil je de aftocht blazen? Dan wint de andere clan de slag en de buff. De overlevenden van je hele clan keren naar huis.'
         : this.b && this.b.role === 'def'
         ? 'Wil je je troepen terugtrekken? De overlevenden keren naar huis, maar het vijandelijke leger trekt verder naar je stad. Je troepen zagen het vijandelijke leger maar vluchtig.'
         : 'Wil je je troepen terugtrekken? De overlevenden keren naar huis terug.';
@@ -732,7 +739,7 @@ export class BattleView {
       const n = list.filter((u) => mobile(u)).reduce((a, u) => a + aliveN(u), 0);
       const info = s ? meta.def : meta.att;
       return `<div class="bt-side ${s ? 'def' : 'att'}${s === this.side ? ' me' : ''}">
-        <span class="bt-name"><i class="bt-dot" style="background:${info ? info.color : '#888'}"></i>${esc(info ? info.name : s ? 'Verdediger' : 'Aanvaller')}${s === this.side ? ' (jij)' : ''}</span>
+        <span class="bt-name"><i class="bt-dot" style="background:${info ? info.color : '#888'}"></i>${esc(info ? info.name : s ? 'Verdediger' : 'Aanvaller')}${s === this.side ? (b.kind === 'valley' ? ' (jouw clan)' : ' (jij)') : ''}</span>
         <div class="bt-bar"><i style="width:${Math.round((hp / hp0) * 100)}%;background:${info ? info.color : '#888'}"></i></div>
         <span class="bt-count">${icon('people')} ${n}</span></div>`;
     };
@@ -757,11 +764,11 @@ export class BattleView {
     } else if (st.phase === 'deploy' && b.status !== 'done') {
       const waiting = st.ready[this.side] && !st.ready[1 - this.side];
       mid = `<b>${T}</b><span class="bt-clock">${icon('flag')} Opstelling ${mmss(deployLeft(st))}</span>
-        <span class="bt-mode">${waiting ? 'Wachten op de tegenstander' : this.manual ? 'Zet je regimenten klaar' : 'Automatisch'}</span>`;
+        <span class="bt-mode">${waiting ? 'Wachten op de tegenstander' : this.manual ? 'Zet je regimenten klaar' : b.watch ? `${esc(this.cmdName)} stelt het leger op` : 'Automatisch'}</span>`;
     } else {
       const cap = st.cap > 0 && b.status !== 'done' && st.over == null ? ` · plein nog ${Math.ceil((FB.capMs - st.cap) / 1000)} s` : '';
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} ${b.status === 'done' ? 'Voorbij' : mmss(FB.maxMs - battleTime(st))}${cap}</span>
-        <span class="bt-mode">${this.manual ? 'Jij voert het bevel' : 'Automatisch'}</span>`;
+        <span class="bt-mode">${this.manual ? 'Jij voert het bevel' : b.watch ? `${esc(this.cmdName)} voert het bevel` : 'Automatisch'}</span>`;
     }
     setHTML(this.top, `${side(0)}<div class="bt-mid">${mid}${lost}</div>${side(1)}`);
 
@@ -808,7 +815,7 @@ export class BattleView {
             ${this.sel.size ? `<button class="btn small" data-bact="done" title="Ze blijven staan waar ze staan">${icon('check')} Klaar</button>` : ''}
             <button class="btn small primary" data-bact="ready" ${st.ready[this.side] ? 'disabled' : ''}>${icon('flag')} ${st.ready[this.side] ? 'Startklaar' : 'Start de slag'}</button>
             <button class="btn small" data-bact="all">${icon('people')} Alles</button>
-            ${this.away ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
+            ${this.away && b.kind !== 'valley' ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
             <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
         } else {
@@ -818,14 +825,17 @@ export class BattleView {
             ${lineBtn}
             <button class="btn small danger" data-bact="charge" ${this.sel.size ? '' : 'disabled'} title="Val de dichtstbijzijnde vijand aan">${icon('swords')} Stormloop</button>
             <button class="btn small" data-bact="stop" ${this.sel.size ? '' : 'disabled'} title="Blijf staan en ga in formatie (S)">${icon('shield')} Halt</button>
-            ${b.role === 'att' || b.kind === 'field' ? `<button class="btn small" data-bact="retreat">${icon('back')} Terugtrekken</button>` : ''}
+            ${b.role === 'att' || b.kind === 'field' || b.kind === 'valley' ? `<button class="btn small" data-bact="retreat">${icon('back')} Terugtrekken</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
             <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
         }
+      } else if (b.watch) {
+        html += `<div class="bt-cmds"><span class="small">${icon('play')} Je kijkt live mee: <b>${esc(this.cmdName)}</b>${(this.side ? b.defMode : b.attMode) === 'manual' ? ' voert het bevel over het leger van je clan' : ' is er niet, de computer leidt het leger van je clan'}.</span>
+          <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
       } else {
         html += `<div class="bt-cmds"><span class="small">De computer leidt je troepen.</span>
           <button class="btn small primary" data-bact="manual">${icon('flag')} Zelf besturen</button>
-          ${this.away ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
+          ${this.away && b.kind !== 'valley' ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
           <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
       }
     } else html += `<div class="bt-cmds"><button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
@@ -866,6 +876,8 @@ export class BattleView {
       : (att ? r.dretreat : r.retreat) ? `<b>${esc(((att ? mt.def : mt.att) || {}).name || (att ? 'De verdediger' : 'De aanvaller'))} trok zich terug.</b> ` : '';
     const text = raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
+      : this.b.kind === 'valley' ? (r.late ? 'De slag was al voorbij.' : `${fled}${won ? `Je clan wint de Slag om de Vallei${BUFFS[r.buff] ? ` en de buff <b>${BUFFS[r.buff].name}</b> (${BUFFS[r.buff].short})` : ''}!` : `De andere clan wint de Slag om de Vallei${BUFFS[r.buff] ? ` en de buff <b>${BUFFS[r.buff].name}</b>` : ''}.`} De overlevenden keren naar huis.`)
+      : this.b.kind === 'convoy' ? `${fled}${won ? 'De laatste wachters zijn verslagen: je clan wint de buff!' : 'De karavaan rijdt verder. De wachters die je versloeg, komen niet terug: je clanleden kunnen het afmaken.'}`
       : this.b.kind === 'field'
         ? `${fled}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
         : `${fled}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
@@ -874,7 +886,7 @@ export class BattleView {
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
       ${practice ? '<p class="small muted" style="margin:0">Oefenslag: je stad en je leger blijven zoals ze waren.</p>' : ''}
       <p>${text}</p>
-      <dl class="kv"><dt>Jouw verliezen</dt><dd>${list(lost)}</dd>${healedRow(r, att ? 0 : 1, list)}<dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
+      <dl class="kv"><dt>${this.b.kind === 'valley' ? 'Verliezen van je clan' : 'Jouw verliezen'}</dt><dd>${list(lost)}</dd>${healedRow(r, att ? 0 : 1, list)}<dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${this.b.role === 'att' ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
       <div class="bt-ask-btns">${r.replay ? `<button class="btn primary" data-bact="replay" data-id="${r.replay}">${icon('play')} Bekijk de replay</button>` : ''}${practice ? `<button class="btn primary" data-bact="again">${icon('swords')} Nog eens</button>` : raid ? '' : `<button class="btn${r.replay ? '' : ' primary'}" data-bact="reports">${icon('scroll')} Rapport</button>`}<button class="btn${raid ? ' primary' : ''}" data-bact="close">Sluiten</button></div></div>`;
@@ -931,6 +943,7 @@ export class BattleView {
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
         : (won ? 'De stad hield stand!' : 'De vijand brak door de verdediging.'))
       : raid ? (won ? 'Je dorp hield stand tegen de barbaren!' : 'De barbaren braken door en plunderden je dorp.')
+      : rec.convoy ? (won ? 'Je leger versloeg de laatste wachters van de karavaan.' : 'De karavaan reed verder, met minder wachters.')
       : rec.kind === 'field' ? (att ? (won ? 'Je leger won de open veldslag.' : 'Je leger werd onderweg verslagen.') : (won ? 'Je troepen hielden het vijandelijke leger tegen.' : 'Het vijandelijke leger won de open veldslag.'))
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
         : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.');

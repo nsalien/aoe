@@ -1400,6 +1400,49 @@ body.page-updates { height: auto; min-height: 100%; overflow: visible; backgroun
 .upd-video video { width: 100%; max-height: 70vh; border-radius: 10px; background: #1c140c; border: 2px solid #c9a227; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); display: block; }
 .upd-video figcaption { font-size: 12px; color: #7a6040; margin-top: 4px; text-align: center; }
 
+/* ---------- clanuitdagingen (questui.js) ---------- */
+.quest-card { border-color: #c9a227; background: linear-gradient(180deg, rgba(255, 236, 170, 0.35), transparent); }
+.quest-card .hill-count, .qp-buff { margin: 2px 0 8px; }
+.quest-card .hill-count b { font-size: 18px; color: #8a5a00; font-family: 'Inter', sans-serif; }
+.quest-card .hill-count { font-size: 15px; }
+.qp-buff { display: flex; gap: 10px; align-items: center; }
+.bf-seal { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #6a4a1c; background: radial-gradient(circle at 35% 30%, #fff3cf, #e2c179); border: 2px solid #a67c2d; box-shadow: 0 1px 3px rgba(60, 30, 0, 0.35), 0 0 0 3px rgba(166, 124, 45, 0.18); }
+.bf-seal .ic { width: 23px; height: 23px; }
+.bf-seal.won, .bf-seal.lost { border-color: var(--bf, #a67c2d); box-shadow: 0 1px 3px rgba(60, 30, 0, 0.35), 0 0 0 3px color-mix(in srgb, var(--bf, #a67c2d) 35%, transparent); }
+.bf-seal.gone { filter: grayscale(1); opacity: 0.5; }
+.bf-score { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 10px; font-size: 14px; }
+.bf-score b { font-size: 18px; margin-left: 3px; }
+.bf-score .muted { margin-left: auto; font-size: 13px; }
+.bf-list { display: grid; gap: 8px; margin: 10px 0; }
+.bf-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid #d3bb8a; border-radius: 10px; background: rgba(255, 250, 235, 0.55); }
+.bf-row.next { border-color: #c9a227; background: linear-gradient(90deg, rgba(255, 226, 130, 0.5), rgba(255, 250, 235, 0.5)); }
+.bf-row.won { border-color: #6f9a4a; background: rgba(196, 226, 160, 0.4); }
+.bf-row.lost, .bf-row.gone { background: rgba(120, 90, 50, 0.1); }
+.bf-row.gone .bf-name b { text-decoration: line-through; opacity: 0.7; }
+.bf-main { min-width: 0; flex: 1; }
+.bf-name { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; align-items: baseline; }
+.bf-name b { font-size: 16px; }
+.bf-name span { font-size: 13px; font-weight: 600; color: #8a5a00; }
+.bf-round { color: #7a6040; margin-top: 3px; }
+.bf-round .ic { width: 14px; height: 14px; vertical-align: -2px; }
+.bf-st { margin-top: 2px; }
+.bf-ok { color: #3f7a1f; } .bf-now { color: #b4361f; }
+.bf-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.bf-chip { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.bf-chip .bf-seal { width: 34px; height: 34px; } .bf-chip .bf-seal .ic { width: 18px; height: 18px; }
+.bf-chip b { display: block; font-size: 13px; line-height: 1.2; } .bf-chip small { color: #7a6040; font-size: 12px; }
+.bf-chip.off { opacity: 0.55; }
+.qs-stand { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.qs-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 6px; margin-bottom: 4px; font-size: 13px; }
+.qs-head .pill, .qs-head b { white-space: nowrap; }
+.qs-res { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.qs-res .ico { width: 16px; height: 16px; }
+.qs-bar { height: 7px; background: rgba(60, 40, 10, 0.15); border-radius: 4px; overflow: hidden; }
+.qs-bar i { display: block; height: 100%; border-radius: 4px; transition: width 0.4s; }
+.qs-bar.big { height: 10px; margin-top: 4px; } .qs-bar.big i { background: linear-gradient(90deg, #b8860b, #e6b93c); }
+.qp-cmd { display: flex; flex-wrap: wrap; gap: 6px; }
+.qs-escort summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
+
 /* 'Speel je nog?' (humancheck.js): boven alles, ook boven een slag en het laadscherm */
 .human-ask { z-index: 200; }
 .human-card { width: min(420px, 100%); text-align: center; display: grid; gap: 10px; justify-items: center; }
