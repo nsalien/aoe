@@ -13,6 +13,50 @@ import { icon } from './icons.js';
 
 export const UPDATES = [
   {
+    id: 93,
+    at: '2026-12-24T17:00:00+01:00',
+    tag: 'Clans',
+    icon: 'trophy',
+    title: 'Clanuitdagingen: zes rondes, zes buffs voor je hele clan',
+    intro: 'Er komt iets om samen voor te vechten, ook als er nog geen heuvelstad is. In <b>zes rondes</b> strijden de clans om <b>zes buffs</b>. Elke buff is maar één keer te winnen, en geldt dan de rest van het seizoen voor de hele clan. '
+      + 'De spelleider bepaalt wanneer ze beginnen: je krijgt dan een bericht van de heraut.',
+    body: [
+      {
+        h: 'Dinsdag 18 u: het Koninklijke Bouwwerk', icon: 'hammer',
+        p: [
+          'In het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Hoeveel er nodig is, hangt af van hoever jullie staan.',
+          'Je hebt een <b>markt</b> nodig en je mag maar <b>één karavaan tegelijk</b> onderweg hebben: alleen lukt het dus niet. De andere clan kan je karavaan onderweg <b>overvallen</b>. Stuur een escorte mee, of ga zelf op jacht.',
+        ],
+      },
+      {
+        h: 'Donderdag 20 u: de Slag om de Vallei', icon: 'swords',
+        p: [
+          'Vanaf woensdag 20 u stuur je troepen naar het veld in het midden van de kaart. Jullie duiden één <b>bevelhebber</b> aan, die het leger van de hele clan bestuurt in één grote open veldslag. De anderen kijken <b>live</b> mee.',
+          'Er is geen limiet, maar de <b>verliezen zijn echt</b>. En wat op het veld staat, verdedigt je stad niet.',
+        ],
+      },
+      {
+        h: 'Zaterdag 10 u: de Koninklijke Karavaan', icon: 'cart',
+        p: 'Een rijke karavaan met een leger rijdt over de grens tussen de clans. Wachters die sneuvelen, komen niet terug: val dus aan in golven. De clan die de <b>laatste wachters</b> verslaat, wint de buff. De lading wordt verdeeld volgens wie hoeveel wachters versloeg.',
+      },
+      {
+        h: 'De zes buffs', icon: 'trophy',
+        ul: [
+          'Ronde 1: <b>Grote karavanen</b>, 20% meer per karavaan.',
+          'Ronde 2: <b>Geheime kelders</b>, dubbel zoveel verborgen voor plunderaars (niet zolang je vazal bent).',
+          'Ronde 3: <b>Snelle wegen</b>, legers en karavanen 10% sneller.',
+          'Ronde 4: <b>Rijke oogst</b>, 10% meer grondstoffen.',
+          'Ronde 5: <b>Vlijtige bouwers</b>, bouwen in 10% minder tijd.',
+          'Ronde 6: <b>Strenge drill</b>, je leger traint in 10% minder tijd.',
+        ],
+      },
+      {
+        h: 'Waar vind je het', icon: 'map',
+        p: 'Zodra de uitdagingen aanstaan, zie je ze op de wereldkaart en in de balk bovenaan. Op het <b>buffbord</b> staan alle zes de buffs, wanneer je ervoor kan strijden en wie ze won. Doet niemand mee aan een ronde, dan verdwijnt haar buff.',
+      },
+    ],
+  },
+  {
     id: 92,
     at: '2026-12-24T12:15:00+01:00',
     tag: 'Grafisch',
