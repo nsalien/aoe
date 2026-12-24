@@ -12,7 +12,8 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles, costValue } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles, noblesAfter, costValue } from './rules.js';
+import { subtractUnits, tendWounded } from './battle.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as townAge } from './sim.js';
@@ -789,9 +790,9 @@ function fateTick(st, nv, M) {
   }
 }
 
-// De slag van een replay opbouwen uit het recept (saveReplay in game.js, raidReplay hieronder): dezelfde stad,
-// legers en richting, de computer aan beide kanten, en de vaste uitslag.
-export function replayBattle(rec, cal = null) {
+// Het slagveld uit een recept (saveReplay in game.js, raidReplay hieronder): dezelfde stad, legers en richting.
+// ai = [aanvaller, verdediger] door de computer geleid, extra = wat enkel voor een echte slag telt (voordeel, geen plein).
+function recipeBattle(rec, ai, extra = {}) {
   const v = rec.view || {};
   const camp = rec.kind === 'camp' || rec.kind === 'field'; // geen stad: roverskamp of open veld
   const town = camp ? null : {
@@ -800,20 +801,48 @@ export function replayBattle(rec, cal = null) {
   };
   const st = createBattle({
     kind: rec.kind === 'field' ? 'field' : camp ? 'camp' : 'town', att: rec.att, defGroups: rec.defGroups, town, townId: v.seed, campSeed: rec.campSeed,
-    dir: rec.dir, aiAtt: true, aiDef: true, now: 0, techA: rec.techA, techD: rec.techD, smithyA: rec.smithyA, smithyD: rec.smithyD,
-    civA: rec.civA, civD: rec.civD,
+    dir: rec.dir, aiAtt: ai[0], aiDef: ai[1], now: 0, techA: rec.techA, techD: rec.techD, smithyA: rec.smithyA, smithyD: rec.smithyD,
+    civA: rec.civA, civD: rec.civD, ...extra,
   });
+  st.meta = {
+    attInit: rec.att, defInit: Object.fromEntries(rec.defGroups.map((g) => [g.key, g.units])), style: rec.style || null,
+    level: rec.level || 0, view: v, att: rec.side.att, def: rec.side.def,
+  };
+  return st;
+}
+
+// Een automatisch uitgerekende slag zelf overspelen (enkel in de browser, zonder gevolgen): jij voert het bevel over jouw kant
+// (rec.role), de computer over de andere. Zoals een echte live slag: er ligt niets vast.
+export function duelBattle(rec) {
+  const def = rec.role === 'def';
+  return recipeBattle(rec, [def, !def], { edge: rec.edge || null, even: rec.convoy ? 2 : 0 });
+}
+// de uitslag van zo'n slag, in dezelfde vorm als battles.result (edelmannen en verzorgde gewonden zoals in een echte slag)
+export function duelResult(rec, st) {
+  const o = battleOutcome(st);
+  const attLeft = noblesAfter(o.attLeft, rec.att, o.attWins);
+  const groupsLeft = rec.defGroups.map((g) => ({ key: g.key, units: o.defLeft[g.key] || {} }));
+  const r = tendWounded({
+    attWins: o.attWins, attLeft, attLost: subtractUnits(rec.att, attLeft), groupsLeft,
+    groupsLost: rec.defGroups.map((g, i) => ({ key: g.key, units: subtractUnits(g.units, groupsLeft[i].units) })),
+  }, rec.heal || [0, 0]);
+  const defLost = {};
+  for (const g of r.groupsLost) for (const k of Object.keys(g.units)) if (g.units[k] > 0) defLost[k] = (defLost[k] || 0) + g.units[k];
+  return { attWins: r.attWins, attLost: r.attLost, defLost, healed: r.healed || null, retreat: o.retreat, dretreat: o.dretreat };
+}
+
+// De slag van een replay: de computer aan beide kanten, en de vaste uitslag.
+export function replayBattle(rec, cal = null) {
+  const st = recipeBattle(rec, [true, true]);
+  const camp = rec.kind === 'camp' || rec.kind === 'field';
   // het stadscentrum schiet mee (de bezetting en de dorpelingen: in het automatische gevecht een deel van de verdediging)
-  const tc = camp ? null : (v.buildings || []).find((b) => b.type === 'tc');
+  const tc = camp ? null : ((rec.view || {}).buildings || []).find((b) => b.type === 'tc');
   if (tc) {
     const z = (BUILDINGS.tc && BUILDINGS.tc.size) || 2;
     st.units.push({ id: st.uid++, s: 1, k: 'tower', b: 0, tc: 1, L: 1, x: tc.x + z / 2, y: tc.y + z / 2, hp: TOWER.hp[1], hp0: TOWER.hp[1], n: 1, cd: 600, tg: null, tw: -1, at: -1 });
   }
   setFate(st, rec.fate, cal);
-  st.meta = {
-    replay: true, attInit: rec.att, defInit: Object.fromEntries(rec.defGroups.map((g) => [g.key, g.units])), style: rec.style || null,
-    level: rec.level || 0, view: v, att: rec.side.att, def: rec.side.def,
-  };
+  st.meta.replay = true;
   return st;
 }
 
@@ -1624,6 +1653,8 @@ export function giveOrder(st, side, ids, o) {
   if (o.join) return;
   const nv = nav(st);
   if (o.ready) { st.ready[side] = true; return; }
+  // wie zelf wou besturen maar er bij het begin niet was (de computer leidde zolang), neemt het bevel: hij mag nog opstellen
+  if (o.take) { st.ai[side] = false; if (st.phase === 'deploy') st.ready[side] = false; return; }
   if (o.ai != null) { st.ai[side] = !!o.ai; if (st.ai[side]) st.ready[side] = true; return; }
   // terugtrekken: de aanvaller altijd; in een open veldslag ook wie het leger tegemoet ging (de vijand trekt dan verder)
   if (o.retreat) {

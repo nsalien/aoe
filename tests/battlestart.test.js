@@ -97,7 +97,15 @@ test('live slag: opent niemand de slag, dan bouwt de server ze later toch op (va
   sql('UPDATE battles SET choose_until = ? WHERE id = ?', Date.now() - 21000, bt.id);
   sql('UPDATE world SET cron_at = 0');
   await call('GET', '/state', null, P.Cees);
+  // (sinds 24/12) Anna koos zelf besturen maar opende haar slag niet: haar leger wacht voor de poort (zie command.test.js)
+  assert.equal(row(one).status, 'choose');
+  assert.equal(one('SELECT att_mode FROM battles WHERE id = ?', bt.id).att_mode, 'wait');
+  // bestuurt enkel de verdediger zelf, of is het wachten voorbij, dan bouwt de server de slag wel op
+  sql("UPDATE battles SET att_mode = 'manual', choose_until = ? WHERE id = ?", Date.now() - 21000, bt.id);
+  sql("UPDATE marches SET arrive_at = ? WHERE kind = 'attack'", Date.now() - 11 * 60000);
+  await call('GET', '/state', null, P.Cees);
   assert.equal(row(one).status, 'live');
+  assert.deepEqual(JSON.parse(row(one).state).ai, [true, true], 'niemand kijkt: de computer leidt beide legers');
 });
 
 test('live slag: vooraf zelf besturen gekozen (aftelbalk) en niemand anders kiest: de slag staat klaar, de browser opent ze', async () => {

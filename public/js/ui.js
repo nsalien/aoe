@@ -25,6 +25,7 @@ import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/territory.js';
 import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
+import { paperHtml, sendModeHtml, commandersHtml, BTN_SELF, WHY, WAIT_MIN } from './command.js';
 
 import {
   questCardHtml, questPanelHtml, caravanPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
@@ -1975,9 +1976,12 @@ function marchItem(m, app = null, btns = true, go = false) {
     btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} ${m.fought ? 'Terugkeren' : 'Terugroepen'}</button>`;
   }
   const col = app && app.views && app.views.world ? app.views.world.lineColor(m) : null;
+  // de slag die eraan komt: zelf besturen of automatisch (niet bij een roverskamp: dat vraagt het spel bij aankomst)
+  const pre = !go && app && m.status === 'out' && m.arriveAt > app.now() && m.to.kind !== 'camp' && m.to.kind !== 'quest' && canPreChoose(app, m)
+    ? `<div class="march-pre"><span class="small">${m.kind === 'intercept' ? 'Bij de ontmoeting' : 'Bij aankomst'}:</span> ${preBtns(m)}</div>` : '';
   return `<div class="qitem${go ? ' qgo' : ''}"${go ? ` data-action="armyGo" data-what="march" data-id="${m.id}" title="Toon dit leger op de wereldkaart"` : ''}><span class="qicon">${icon(back ? 'home' : ic)}${col ? `<i class="mdot" style="background:${col}"></i>` : ''}</span>
     <div><div class="nm">${label}${fight}</div><div class="small muted">${marchCargo(m)}</div>
-    ${bar(m.departAt, m.arriveAt)}${btn ? `<div class="actions" style="margin-top:4px">${btn}</div>` : ''}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
+    ${bar(m.departAt, m.arriveAt)}${btn ? `<div class="actions" style="margin-top:4px">${btn}</div>` : ''}${pre}</div>${m.status === 'battle' ? '' : timer(m.arriveAt)}</div>`;
 }
 
 // karavaan naar deze stad: nog even wachten? (één per MARKET.tradeGapMs naar eenzelfde speler)
@@ -2068,15 +2072,32 @@ export function practiceCardHtml() {
     <div class="actions"><button class="btn primary small" data-action="practice" data-role="att">${icon('swords')} Een stad aanvallen</button><button class="btn small" data-action="practice" data-role="def">${icon('shield')} Je stad verdedigen</button></div></div>`;
 }
 
-// aftelbalk: je leger komt binnen 2 minuten aan; kies nu al hoe de slag moet verlopen
+// Mag je voor dit leger vooraf kiezen (zelf besturen of automatisch)? Je eigen aanval, een aanval die je tegemoet gaat, of een
+// aanval op jouw stad (m.mine: dan kies je als verdediger, m.defPref).
+export function canPreChoose(app, m) {
+  if (m.mine) return m.kind === 'attack' && !m.own;
+  if (!m.own || m.status === 'back') return false;
+  if (m.kind === 'attack') return true;
+  const foe = m.kind === 'intercept' ? interceptTarget(app, m) : null;
+  return !!foe && foe.kind === 'attack';
+}
+const preChoiceOf = (m) => (m.mine && !m.own ? m.defPref : m.pref);
+const preBtns = (m) => {
+  const pref = preChoiceOf(m);
+  return `<button class="btn small ${pref === 'manual' ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="manual" aria-pressed="${pref === 'manual'}">${icon('flag')} ${m.mine && !m.own ? 'Zelf verdedigen' : BTN_SELF}</button>
+      <button class="btn small ${pref === 'auto' ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="auto" aria-pressed="${pref === 'auto'}">${icon('hourglass')} Automatisch</button>`;
+};
+
+// aftelbalk: binnen 2 minuten komt een leger aan (het jouwe, of een vijand bij jou); kies nu al hoe de slag moet verlopen
 export function arrivalHtml(app, m, more) {
-  const pref = m.pref;
-  return `<div class="arr-head">${icon('swords')} Je leger komt aan bij <b>${esc(m.to.name)}</b></div>
+  const pref = preChoiceOf(m);
+  const def = m.mine && !m.own;
+  const field = m.kind === 'intercept';
+  return `<div class="arr-head">${icon(def ? 'bell' : 'swords')} ${def ? `<b>${esc(m.player)}</b> valt je stad aan` : field ? 'Je troepen ontmoeten het vijandelijke leger' : `Je leger komt aan bij <b>${esc(m.to.name)}</b>`}</div>
     <div class="arr-count"><span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span></div>
     <div class="arr-choose"><span class="small">Bij aankomst:</span>
-      <button class="btn small ${pref === 'manual' ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="manual">${icon('flag')} Zelf besturen</button>
-      <button class="btn small ${pref === 'auto' ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="auto">${icon('hourglass')} Automatisch</button></div>
-    <div class="small arr-note">${pref === 'manual' ? 'De slag begint meteen als je leger aankomt.' : pref === 'auto' ? 'De slag wordt automatisch uitgerekend.' : 'Kies je niets, dan krijg je bij aankomst nog 45 seconden.'}${more ? ` · +${more} andere aanval${more > 1 ? 'len' : ''}` : ''}</div>`;
+      ${preBtns(m)}</div>
+    <div class="small arr-note">${pref === 'manual' ? 'De slag opent vanzelf bij aankomst. Hou het spel open.' : pref === 'auto' ? (def ? 'De computer verdedigt je stad.' : 'De slag wordt automatisch uitgerekend.') : 'Kies je niets, dan krijg je bij aankomst nog 45 seconden.'}${more ? ` · +${more} andere ${more > 1 ? 'slagen' : 'slag'}` : ''}</div>`;
 }
 
 function worldOverviewHtml(app) {
@@ -2094,7 +2115,13 @@ function worldOverviewHtml(app) {
 }
 
 // ---------- leger sturen ----------
-export function sendHtml(app, live, target, kind) {
+// Kies je bij het vertrek al hoe de slag verloopt? 'town' (een stad), 'hill' (de heuvelstad), 'field' (een leger tegemoet) of null
+// (roverskampen, verkenners, ...: dan komt de vraag bij aankomst, zoals altijd)
+export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town' || t.kind === 'hill') ? t.kind
+  : kind === 'intercept' && !(t.march && t.march.kind === 'scout') ? 'field' : null);
+export { sendModeHtml };
+
+export function sendHtml(app, live, target, kind, mode = 'manual') {
   if (target.kind === 'quest' || kind === 'ambush') return questSendHtml(app, live, target, kind); // clanuitdagingen
   const d = app.data;
   const me = d.town;
@@ -2160,7 +2187,9 @@ export function sendHtml(app, live, target, kind) {
         <button class="btn small" data-action="sendall" data-unit="${k}" data-n="${max}">${one ? 'één' : 'alle'}</button></div>`;
     }
   }
+  const slag = sendModeFor(target, kind);
   html += `<div id="sendSummary" class="summary"></div>
+    ${slag ? `<div id="sendMode">${sendModeHtml(mode, slag)}</div>` : ''}
     ${kind === 'attack' && (app.pushState !== 'on' || app.pushNote) ? pushCardHtml(app) : ''}
     <div class="actions"><button class="btn ${kind === 'attack' ? 'danger' : 'primary'} big" data-action="dosend" data-kind="${kind}">${kind === 'intercept' ? 'Tegemoet gaan' : 'Vertrekken'}</button></div>`;
   return html;
@@ -2496,8 +2525,9 @@ function replayBtnHtml(id, at, attrs = `data-action="replay" data-id="${id}"`) {
   const left = at + REPLAY.ms - Date.now();
   if (left <= 0) return '<p class="small muted">De replay van deze slag is niet meer beschikbaar (24 uur).</p>';
   const h = Math.floor(left / 3600000); const m = Math.floor((left % 3600000) / 60000);
-  return `<div class="replay-row"><button class="btn primary small" ${attrs}>${icon('play')} Bekijk de replay</button>
-    <span class="small muted">De slag verliep automatisch. Nog ${h ? `${h} u ` : ''}${m} min te bekijken.</span></div>`;
+  return `<div class="replay-row"><button class="btn small" ${attrs}>${icon('play')} Bekijk de replay</button>
+    <button class="btn primary small" ${attrs} data-self="1">${icon('swords')} Speel deze slag zelf</button>
+    <span class="small muted">De slag verliep automatisch. Kon jij het beter? Speel ze zelf over, zonder gevolgen, en vergelijk je verliezen. Kan nog ${h ? `${h} u ` : ''}${m} min.</span></div>`;
 }
 
 // Wat je zelf verloor in een verdediging met meer legers: je versterking bij een clanlid, je troepen in de heuvelstad, of (gastheer)
@@ -2552,6 +2582,20 @@ function wallReportHtml(d, kind) {
   return html;
 }
 
+// een live slag: wat had de automatische berekening ervan gemaakt? (onder de titel van het rapport; who = wie het deelde)
+function reportPaperHtml(r, who) {
+  const d = r.data;
+  if (!d.paper) return '';
+  const side = r.kind === 'attack' ? 0 : 1;
+  // je troepen vochten mee bij een ander: die voerde het bevel, de cijfers zijn die van alle verdedigers samen
+  const guest = !!(d.mine && d.mine.away && !d.mine.host);
+  return paperHtml({
+    paper: d.paper, side, units: side ? d.defUnits : d.attUnits, lost: side ? d.defLost : d.attLost, won: side ? !d.attWins : !!d.attWins,
+    kind: d.type === 'field' ? 'field' : 'town', self: !guest && !!(d.paper.cmd && d.paper.cmd[side]), who,
+    retreat: d.type === 'field' ? d.fled === (side ? 'def' : 'att') : !side && !!d.retreat,
+  });
+}
+
 export function reportDetailHtml(r, opts = {}) {
   const d = r.data;
   const when = new Date(r.created_at).toLocaleString('nl-BE');
@@ -2563,14 +2607,15 @@ export function reportDetailHtml(r, opts = {}) {
     const attRows = Object.keys(d.attUnits).filter((k) => d.attUnits[k]).map((k) => [k, d.attUnits[k], (d.attLost || {})[k] || 0]);
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : d.retreat ? 'Teruggetrokken' : 'Nederlaag'}</p>
-      <p class="small muted">${when}</p>${replayBtn(d.replay, r.created_at)}
+      <p class="small muted">${when}${d.live ? ' · live uitgevochten' : ''}</p>${replayBtn(d.replay, r.created_at)}
+      ${reportPaperHtml(r, opts.who || null)}
       ${d.retreat ? `<p>${r.kind === 'attack' ? 'Je blies zelf de aftocht: wie nog leefde, keerde terug naar huis.' : `<b>${esc(d.attacker.name)}</b> trok zich terug uit de slag en keerde met de rest van het leger naar huis.`}</p>` : ''}
       ${ownLossHtml(d, opts.who || null)}
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
-      ${unitTable(attRows, '#d64545')}<p class="small">Aanvalskracht: <b>${fmt(d.A)}</b></p>
+      ${unitTable(attRows, '#d64545')}${d.live ? '' : `<p class="small">Aanvalskracht: <b>${fmt(d.A)}</b></p>`}
       <h3>Verdediger: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>
       ${defRows.length ? unitTable(defRows, '#3f7fd9') : '<p class="empty">Geen troepen aanwezig.</p>'}
-      <p class="small">Verdedigingskracht: <b>${fmt(d.D)}</b>${d.supporters && d.supporters.length ? ` · met steun van ${d.supporters.map(esc).join(', ')}` : ''}</p>
+      <p class="small">${[d.live ? '' : `Verdedigingskracht: <b>${fmt(d.D)}</b>`, d.supporters && d.supporters.length ? `met steun van ${d.supporters.map(esc).join(', ')}` : ''].filter(Boolean).join(' · ')}</p>
       ${healedHtml(d, r.kind)}
       ${d.attWins ? `<h3>Buit</h3>${costHtml(d.loot)}` : ''}
       ${d.rovers ? roverReportHtml(d) : ''}
@@ -2606,7 +2651,8 @@ export function reportDetailHtml(r, opts = {}) {
       ? (d.cont ? `Het leger van ${esc(d.attacker.name)} trekt met wat overbleef verder naar ${esc(d.cont.town)}${att ? '. Je kan het nog terugroepen op de wereldkaart (Terugkeren).' : `: daar wachten je muren, torens en de troepen die thuis bleven.`}` : 'Het leger keert terug.')
       : `Het leger van ${esc(d.attacker.name)} keert terug naar huis: ${esc(d.defender.town)} blijft gespaard.`;
     return `<p class="outcome ${win ? 'win' : 'lose'}">${win ? 'Overwinning!' : 'Nederlaag'} <span class="small">· open veldslag</span></p>
-      <p class="small muted">${when}${d.live ? ' · zelf bestuurd' : ''}</p>${replayBtn(d.replay, r.created_at)}
+      <p class="small muted">${when}${d.live ? ' · live uitgevochten' : ''}</p>${replayBtn(d.replay, r.created_at)}
+      ${reportPaperHtml(r, opts.who || null)}
       ${d.fled ? `<p>${(d.fled === 'att') === att ? 'Je trok je terug uit de slag.' : `<b>${esc(att ? d.defender.name : d.attacker.name)}</b> trok zich terug uit de slag.`}</p>` : ''}
       <p>${next}</p>
       <h3>Aanvaller: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>
@@ -2903,7 +2949,8 @@ export function leaderboardHtml(app, lb) {
     <div class="lb-wrap"><table class="lb"><tr><th>#</th><th>Speler</th><th class="c-town">Burcht</th><th class="n">Opbouw</th><th class="n">Gevecht</th><th class="n">Totaal</th></tr>
     ${lb.players.map((p, i) => `<tr class="${p.name === d.me.name ? 'me' : ''}"><td>${i + 1}</td><td><span class="pill" style="background:${(lb.teams.find((t) => t.id === p.teamId) || {}).color || '#888'}">${esc(p.name)}</span>${p.bot ? ` <span class="bot-tag">computer${p.botTier ? ` · ${p.botTier}` : ''}</span>` : ''}${p.lord ? ` <span class="vassal-mini" title="Vazal van ${esc(p.lord)}">${icon('crown')} vazal van ${esc(p.lord)}</span>` : ''}${p.vassals ? ` <span class="vassal-mini lord" title="${p.vassals} vazal(len): +${fmt(p.vassalPts)} punten">${icon('crown')} ${p.vassals}</span>` : ''}</td><td class="c-town">${esc(p.town)}</td><td class="n">${fmt(p.build + (p.vassalPts || 0))}</td><td class="n">${fmt(p.kills)}</td><td class="n">${fmt(p.score)}</td></tr>`).join('')}
     </table></div>
-    <p class="small muted">Opbouwpunten komen uit gebouwen, onderzoek, dorpelingen, troepen, het Monument en de Kathedraal, plus ${Math.round(VASSAL.scoreShare * 100)}% van de punten van je vazallen. Gevechtspunten verdien je door vijanden en rovers te verslaan.</p>`;
+    <p class="small muted">Opbouwpunten komen uit gebouwen, onderzoek, dorpelingen, troepen, het Monument en de Kathedraal, plus ${Math.round(VASSAL.scoreShare * 100)}% van de punten van je vazallen. Gevechtspunten verdien je door vijanden en rovers te verslaan.</p>
+    ${commandersHtml(lb.players, d.me.name)}`;
 }
 
 // ---------- wiki: alle gebouwen ----------
@@ -3128,8 +3175,13 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Privéberichten</b>: stuur iedere speler een bericht om te onderhandelen (tabblad Privé in de chat, of 'Bericht' bij zijn stad).</li>
     <li><b>Verraad</b>: je kan een bondgenoot aanvallen terwijl hij nog in je clan zit. Hij en je clan zien je leger aankomen, en de clan kan je daarna ${CLAN.traitorMs / 86400000} dagen lang uit de clan zetten.</li></ul>`}
     <h3>Veldslagen: zelf besturen of automatisch</h3>
-    <p>Komt je leger aan bij een stad of roverskamp terwijl jij (of de verdediger) online bent, dan kies je: <b>zelf besturen</b> of <b>automatisch</b>.
-    Wie niets kiest of offline is, laat de slag automatisch verlopen. Is de verdediger online, dan krijgt hij een melding en mag hij zijn stad zelf verdedigen.</p>
+    <p>Val je een andere speler aan, dan kies je al <b>bij het vertrek</b>: <b>zelf besturen</b> of <b>automatisch</b>. Veranderen kan nog zolang je leger onderweg is.
+    Koos je om zelf te besturen maar ben je er niet als je leger aankomt, dan wacht het <b>${WAIT_MIN} minuten voor de poort</b> op jouw bevel. Daarna vecht het automatisch.
+    Word jij aangevallen, dan kies je ook vooraf (bij de aanval op de kaart, of in de aftelbalk) en anders in het venster bij aankomst.
+    Bestuurt één van beiden zelf, dan wordt de slag live uitgevochten; wie niet zelf bestuurt, laat de computer zijn troepen leiden. Kiest niemand om zelf te besturen, dan rekent het spel de slag automatisch uit.</p>
+    <p><b>Waarom zelf besturen?</b> ${WHY} Soms win je zelfs een slag die je op papier verliest, en ook wie verliest, redt vaak een deel van zijn leger (automatisch sneuvelt de verliezer helemaal).
+    Na elke live slag zie je in de uitslag en in het rapport wat de automatische berekening ervan gemaakt had. Let op als <b>verdediger</b>: tegen een aanvaller die zelf bestuurt, is een stad die op papier sterk genoeg is niet zeker veilig. Sta er dus zelf.</p>
+    <p><b>Eerst eens proberen?</b> In het rapport van een automatische slag staat <b>Speel deze slag zelf</b>: dezelfde legers en dezelfde stad, tegen de computer en zonder gevolgen (tot 24 uur erna). Of speel een <b>oefenslag</b> op de wereldkaart.</p>
     <p>Je vecht met <b>regimenten</b>, zoals in Rome: Total War: elk kaartje onderaan en elk vaandel boven het slagveld is één eenheid die samen loopt en samen vecht.</p>
     <ul><li><b>Kiezen</b> gaat zoals in je stad: <b>1 tik</b> op een soldaat = enkel die troep (geef je hem een bevel, dan gaat hij apart als eigen regiment),
     <b>2 keer tikken</b> = alle troepen van die soort, <b>ingedrukt houden</b> = je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment.

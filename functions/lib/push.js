@@ -5,7 +5,7 @@
 // notifyRetreat() als hij zich terugtrekt. Elke soort staat apart aan/uit
 // per toestel (NOTIFY_KINDS). notifyAll() draait elke minuut in de cron-worker (cron/worker.js) en ook 'lui' bij gewone verzoeken.
 
-import { BUILDINGS, AGES } from '../../public/shared/rules.js';
+import { BUILDINGS, AGES, COMMAND } from '../../public/shared/rules.js';
 import { maxBuilds, ensureTerritory, advance, raidNow } from '../../public/shared/sim.js';
 import { loadTown, saveTown, raidNotice, ConflictError } from './game.js';
 
@@ -132,7 +132,7 @@ export const NOTIFY_UPDATE = 80000; // daarna nog één stille bijwerking van de
 // marches.notified: 0 = nog niets, 1 = eerste melding, 2 = ook de bijwerking.
 export async function notifyDue(db, now, max = 6) {
   const rows = (await db.prepare(
-    `SELECT m.id, m.player_id, m.target_kind, m.arrive_at, m.notified, t.name AS town, t.player_id AS def_player, p.name AS att_name
+    `SELECT m.id, m.player_id, m.target_kind, m.arrive_at, m.notified, m.pref_mode, t.name AS town, t.player_id AS def_player, p.name AS att_name
      FROM marches m LEFT JOIN towns t ON t.id = m.target_id AND m.target_kind = 'town' JOIN players p ON p.id = m.player_id
      WHERE m.status = 'out' AND m.arrive_at > ? AND m.arrive_at <= ? AND m.kind = 'attack'
        AND (m.notified = 0 OR (m.notified = 1 AND m.arrive_at <= ?))
@@ -147,11 +147,14 @@ export async function notifyDue(db, now, max = 6) {
     const claim = await db.prepare('UPDATE marches SET notified = ? WHERE id = ? AND notified = ?').bind(next, m.id, m.notified).run();
     if (!claim.meta.changes) continue;
     const quiet = m.notified > 0; // bijwerking: zonder geluid
-    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : 'het roverskamp';
+    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : m.target_kind === 'hill' ? 'de heuvelstad' : 'het roverskamp';
+    // al gekozen bij het vertrek? Dan zegt de melding wat er gebeurt (zelf besturen: bij een stad wacht het leger even op jou)
+    const how = m.pref_mode === 'manual' ? `Jij voert het bevel: open het spel.${m.target_kind === 'town' ? ` Je leger wacht hooguit ${COMMAND.waitMs / 60000} minuten voor de poort.` : ''}`
+      : m.pref_mode === 'auto' ? 'De slag wordt automatisch uitgerekend. Toch zelf besturen? Open het spel.' : 'Open het spel en kies: zelf besturen of automatisch.';
     const data = { tag: `march-${m.id}`, url: `/?march=${m.id}`, at: m.arrive_at, quiet };
     sent += await notifyPlayer(db, keys, m.player_id, {
       ...data, title: 'Je leger komt over {left} aan',
-      body: `Aanval op ${where}, aankomst om {clock}. Open het spel en kies: zelf besturen of automatisch.`,
+      body: `Aanval op ${where}, aankomst om {clock}. ${how}`,
     }, left / 1000, 'march');
     if (m.def_player) {
       sent += await notifyPlayer(db, keys, m.def_player, {
@@ -234,10 +237,23 @@ const allyMates = async (db, team, def, att) => (await db.prepare(
    WHERE p.team_id = ? AND p.id != ? AND p.id != ? AND p.bot = 0 AND s.n_ally = 1 LIMIT 8`,
 ).bind(team, def, att).all()).results;
 
+// Je leger staat voor de poort en je koos om zelf te besturen, maar je bent er niet: het wacht op jou (COMMAND.waitMs).
+export async function notifyGate(db, n, now) {
+  if (n.until < now + 15000) return 0;
+  return notifyPlayer(db, await vapidKeys(db), n.player, {
+    tag: `march-${n.march}`, url: `/?march=${n.march}`, at: n.until,
+    title: `Je leger staat voor de poort van ${n.town}`,
+    body: 'Je troepen wachten op jouw bevel. Je hebt nog {left} om de slag zelf te besturen, daarna vechten ze automatisch.',
+  }, (n.until - now) / 1000, 'march');
+}
+
 // Wat er tijdens een verzoek gebeurde en iemand moet weten (db.ctx.news, bv. in attackTown): na het antwoord versturen.
 export async function tellNews(db, news, now) {
   let sent = 0;
-  for (const n of news) if (n.type === 'retreat') sent += await notifyRetreat(db, n, now);
+  for (const n of news) {
+    if (n.type === 'retreat') sent += await notifyRetreat(db, n, now);
+    else if (n.type === 'gate') sent += await notifyGate(db, n, now);
+  }
   return sent;
 }
 
