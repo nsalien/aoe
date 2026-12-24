@@ -558,7 +558,8 @@ Daarom:
   `FB.maxMs` wint wie het meest waard is, `sideValue`; beide kanten samengevoegd, verliezen verdeeld in `settleValley`; wacht op de bevelhebbers met `st.wait`, `valleyPresence`; clanleden kijken mee:
   `watch` in `battleView`/`publicBattle`, geen bevelen). **Buffs** staan in de stad van elk clanlid (`s.buffs = { ship: 1, … }`, `handOut`; `give = 1` tot iedereen ze heeft; `syncBuffs` bij een clanwissel) en
   werken via `buffMult(s.buffs, id)`: `shipMax(level, tech, buffs)`, `protectAmount` (niet als vazal; schatting negeert de bescherming altijd, bewust), `rates`, `buildTime`, `drillFactor`, en ×`roads` bij elke
-  `travelMs` van een speler (nieuwe mars? ook doen). Browser: `questui.js` (buffbord, balk, panelen, verzendvensters, rapporten `type: 'quest'`; `app.data.quests` komt mee met `/state`), `world.js`
+  `travelMs` van een speler (nieuwe mars? ook doen), en in `boatTime`. Browser: `questui.js` (buffbord, balk, panelen, verzendvensters, rapporten `type: 'quest'`; `app.data.quests` komt mee met `/state`; menuknop **Buffs** = `#navBuffs`, enkel als `data.quests` bestaat,
+  met `#badgeQuest` = aangekondigd of bezig; `myBuffsHtml` = kaartje met zes zegels in het stadsoverzicht; `questBarHtml` telt ook af naar een geplande ronde, tenzij er een heuvelstad staat of aftelt), `world.js`
   (`setQuests`, `drawQuest`, `drawRoyal`, `royalWay` = de karavaan rijdt langs de grens en niet over de wegen, `chaseWay`). Tests: `tests/quests.test.js` (bewaakt ook de 50 databasevragen per verzoek).
 - **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
   `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).

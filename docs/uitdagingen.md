@@ -24,7 +24,7 @@ Geen plek die je bezet moet houden (dat is de heuvelstad al).
   ook van de verborgen voorraad af ("dan moet je leveren aan je overste").
 - Elke ronde wordt een dag vooraf aangekondigd. De eerste ronde komt ten vroegste op dag 3 van de wereld.
 - De rondes lopen door als er al een heuvelstad op de kaart staat.
-- **Buffbord** in het spel: alle zes de buffs, met datum, wie ze won en welke nog te winnen zijn.
+- **Buffbord** in het spel: alle zes de buffs, met datum, wie ze won en welke nog te winnen zijn. Te openen met de knop **Buffs** in het menu, het kaartje in het stadsoverzicht en de balk bovenaan.
 - **Schakelaar in het beheer**: de rondes beginnen pas als de beheerder ze aanzet.
 
 ## 1. Het Koninklijke Bouwwerk
