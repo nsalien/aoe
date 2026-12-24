@@ -191,13 +191,14 @@ const bScale = (b) => {
 // Grond per volk: de bodem onder en rond de stad (licht C1, donker C0, vlekken DRY; RGB). none = het gewone groen.
 // tex = textuur over de bodem, tufts/clumps/flowers = hoeveel gras en bloemen (deel van het gewone), ripple = duinribbels
 // own = grasplukjes in de eigen kleuren (tuftC) in plaats van gewoon groen, wild/beds = kleuren van de wilde bloemen en de
-// bloemenweitjes, tulips = tulpen in plaats van gewone bloemen, lotus = lotus in de meren in plaats van waterlelies
+// bloemenweitjes, tulips = tulpen in plaats van gewone bloemen, lotus = lotus in de meren in plaats van waterlelies,
+// reeds = een hoge rietkraag met pluimen langs de oevers
 export const GROUND_PAL = {
   none: { C0: [84, 116, 56], C1: [126, 148, 78], DRY: [166, 158, 98], OUT: [80, 106, 54], FOR: [58, 78, 40], MOSS: [88, 94, 46], SAND: [178, 166, 116], LUSH: [64, 98, 44], SUN: [174, 178, 102], COOL: [44, 74, 58], tex: 'grass', tufts: 1, tuftC: ['#3a5f26', '#6f943f', '#68893b', '#a9bf6c'], clumps: 1, flowers: 1, spots: ['rgba(200,230,120,0.13)', 'rgba(40,80,20,0.12)'], ripple: 0 },
   yamato: { C0: [70, 100, 56], C1: [98, 126, 70], DRY: [128, 142, 78], OUT: [64, 92, 52], FOR: [48, 74, 42], MOSS: [84, 98, 48], SAND: [172, 162, 122], LUSH: [56, 88, 46], SUN: [142, 160, 92], COOL: [40, 70, 58], tex: 'grass', tufts: 1, tuftC: ['#36682a', '#5e9a3e', '#5a8f3a', '#9cc866'], clumps: 1, flowers: 0.6, spots: ['rgba(170,210,110,0.12)', 'rgba(30,70,30,0.13)'], ripple: 0 },
   egypt: { C0: [192, 162, 106], C1: [214, 186, 128], DRY: [226, 204, 150], OUT: [184, 154, 100], FOR: [118, 132, 66], MOSS: [140, 140, 80], SAND: [112, 146, 64], LUSH: [200, 170, 114], SUN: [232, 212, 160], COOL: [150, 126, 96], tex: 'dirt', tufts: 0.2, tuftC: ['#8a7a3c', '#b8a860', '#a09048', '#d8c888'], clumps: 0.15, flowers: 0.05, spots: ['rgba(250,235,190,0.14)', 'rgba(120,90,50,0.1)'], ripple: 0 },
   greek: { C0: [128, 132, 76], C1: [156, 160, 94], DRY: [204, 196, 166], OUT: [118, 120, 70], FOR: [88, 104, 56], MOSS: [110, 110, 68], SAND: [200, 190, 150], LUSH: [112, 124, 64], SUN: [184, 184, 118], COOL: [80, 92, 70], tex: 'grass', tufts: 0.7, tuftC: ['#5f6a32', '#8f9850', '#7a843f', '#b8bc7c'], clumps: 0.6, flowers: 0.4, spots: ['rgba(225,220,180,0.13)', 'rgba(60,70,30,0.12)'], ripple: 0 },
-  babylon: { C0: [166, 140, 88], C1: [190, 164, 108], DRY: [124, 140, 74], OUT: [156, 130, 82], FOR: [104, 120, 60], MOSS: [120, 120, 70], SAND: [118, 140, 68], LUSH: [150, 124, 78], SUN: [214, 190, 132], COOL: [120, 104, 80], tex: 'dirt', tufts: 0.3, tuftC: ['#7a7038', '#a89a58', '#8f8a44', '#c8bc78'], clumps: 0.25, flowers: 0.08, spots: ['rgba(230,210,160,0.13)', 'rgba(90,100,40,0.12)'], ripple: 0 },
+  babylon: { C0: [166, 140, 88], C1: [190, 164, 108], DRY: [124, 140, 74], OUT: [156, 130, 82], FOR: [104, 120, 60], MOSS: [120, 120, 70], SAND: [118, 140, 68], LUSH: [150, 124, 78], SUN: [214, 190, 132], COOL: [120, 104, 80], tex: 'dirt', tufts: 0.3, tuftC: ['#7a7038', '#a89a58', '#8f8a44', '#c8bc78'], clumps: 0.25, flowers: 0.08, reeds: true, spots: ['rgba(230,210,160,0.13)', 'rgba(90,100,40,0.12)'], ripple: 0 },
   vikings: { C0: [78, 108, 66], C1: [116, 142, 86], DRY: [150, 150, 112], OUT: [70, 98, 62], FOR: [48, 72, 46], MOSS: [96, 104, 62], SAND: [160, 156, 132], LUSH: [60, 94, 56], SUN: [156, 172, 112], COOL: [44, 74, 66], tex: 'grass', tufts: 1.1, tuftC: ['#35602e', '#6a9448', '#5f8a42', '#a6c078'], clumps: 1.2, flowers: 1.5, spots: ['rgba(180,215,140,0.12)', 'rgba(36,70,50,0.13)'], ripple: 0 },
   // vochtig, jadegroen land met mos en vlekken gele löss, lotus in de meren
   chinese: { C0: [76, 114, 68], C1: [116, 146, 82], DRY: [178, 160, 102], OUT: [62, 98, 62], FOR: [46, 78, 48], MOSS: [92, 114, 52], SAND: [184, 166, 118], LUSH: [50, 94, 58], SUN: [160, 174, 100], COOL: [36, 72, 66], tex: 'grass', own: true, tufts: 1, tuftC: ['#2f6a3a', '#6aa050', '#558c44', '#a8c874'], clumps: 1.1, flowers: 0.8, wild: ['#ffffff', '#f2a0c0', '#e0557c', '#f7ccd8', '#f6e05a', '#ffffff', '#d23b6c'], beds: ['#e0557c', '#ffffff', '#f2a0c0', '#f6e05a', '#d23b6c', '#f7ccd8'], lotus: true, spots: ['rgba(180,220,130,0.12)', 'rgba(24,70,50,0.14)'], ripple: 0 },
@@ -387,7 +388,8 @@ export class TownView {
       // elk volk zijn eigen bomen (kersen en dennen, palmen, olijven, ...): enkel het uitzicht, het bos blijft bos
       const ct = NAT.CIV_TREES[lc];
       const CL = ct ? ct.clump : NAT.CLUMP; const LF = ct ? ct.leafy : NAT.LEAFY; const CO = ct ? ct.conifer : NAT.CONIFERS; const AU = ct ? ct.autumn : NAT.AUTUMN;
-      const list = clump ? (zone < 0.42 ? CL.conifer : zone > 0.56 ? CL.leafy : CL.mixed)
+      const wet = ct && ct.shore && h < 0.8 && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => inTerr(t.i + a, t.j + b) && this.terr.tiles[tileIndex(t.i + a, t.j + b)] === TILE.WATER);
+      const list = wet ? ct.shore : clump ? (zone < 0.42 ? CL.conifer : zone > 0.56 ? CL.leafy : CL.mixed)
         : h < 0.06 ? AU : zone < 0.42 ? (h < 0.8 ? CO : LF) : zone > 0.56 ? (h < 0.85 ? LF : CO) : (h < 0.5 ? LF : CO);
       t.kind = list[Math.floor(hashInt(t.j, t.i, sd + 303) * list.length)];
       t.kindSeed = sd; t.kindCiv = lc;
@@ -948,7 +950,13 @@ export class TownView {
         const i = Math.floor(x); const j = Math.floor(y);
         const h = hashInt(i, j, sd + 111);
         const dry = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => tileAt(i + dx, j + dy) !== TILE.WATER);
-        if (dry.length && h < 0.55) {
+        if (dry.length && GP.reeds && h < 0.72) { // rietkragen, met hier en daar een open stuk oever
+          for (const [q, [dx, dy]] of dry.entries()) for (const o of [-0.28, 0.24]) {
+            const r = hashInt(i * 3 + q, j * 5 + (o > 0 ? 1 : 0), sd + 112); if (r > 0.8) continue;
+            const gx = x + dx * 0.6 + dy * (o + (r - 0.4) * 0.3); const gy = y + dy * 0.6 + dx * (o + (r - 0.4) * 0.3); if (Math.abs(gx - mid) < 0.85 || Math.abs(gy - mid) < 0.85) continue; // niet op de dijk van een weg
+            const p = toWorld(gx, gy); NAT.reedbed(g, p.x, p.y, 0.8 + r * 0.45, r);
+          }
+        } else if (dry.length && h < 0.55) {
           const [dx, dy] = dry[Math.floor(h * 10) % dry.length];
           const p = toWorld(x + dx * 0.62, y + dy * 0.62);
           NAT.reed(g, p.x, p.y, 0.8 + h * 0.5);

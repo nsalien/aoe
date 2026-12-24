@@ -482,6 +482,87 @@ TREES.push(
   (s) => { fjell3(s, -0.37, -0.05, 0.88, 85); birch3(s, -0.08, -0.38, 0.98, LEAF.birch, 86); fjell3(s, 0, 0, 1.0, 87); },
   (s) => { conifer3(s, -0.36, -0.04, 0.85, FJORD, 5, 9, 42, 0.2); conifer3(s, -0.1, -0.42, 0.9, FJORD, 6, 9, 44, 0.2); rowan3(s, 0.02, 0.02, 0.92, 88); },
 );
+// ---------- Babylon (62 en verder): de tuinen tussen Tigris en Eufraat ----------
+// tamarisk: kromme stammen uit één voet, ijl grijsgroen loof met overhangende roze pluimen
+const TAMARISK = ['#5a6e48', '#93a670', '#c9d3a2'];
+function tamarisk3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#7a5743');
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.257 + R() * 0.5; const l = (i === 5 ? 0.02 : 0.12 + R() * 0.04) * k; const m = [x + Math.cos(a + 0.7) * l * 0.5, y + Math.sin(a + 0.7) * l * 0.5, (0.15 + R() * 0.03) * k]; const e = [x + Math.cos(a) * l, y + Math.sin(a) * l, (i === 5 ? 0.47 : 0.33 + R() * 0.08) * k];
+    s.rcone([x + Math.cos(a) * 0.012 * k, y + Math.sin(a) * 0.012 * k, 0], m, 0.014 * k, 0.01 * k, c); s.rcone(m, e, 0.01 * k, 0.004 * k, c); tuftOf(s, e[0], e[1], e[2] + 0.005 * k, 0.08 * k, 0.06 * k, TAMARISK, R, 6, 0.44, -0.5);
+    for (let q = 0; q < 13; q++) { // twijgen die uitwaaieren en doorhangen, met een roze pluim aan het einde
+      const b = q * 2.39996 + i; const t = 0.62 + R() * 0.4; const o = [0, 1, 2].map((n) => m[n] + (e[n] - m[n]) * t); const w = (0.05 + R() * 0.03) * k; const h = [o[0] + Math.cos(b) * w, o[1] + Math.sin(b) * w, o[2] + (0.055 + R() * 0.04) * k]; const z = [o[0] + Math.cos(b) * w * 2.1, o[1] + Math.sin(b) * w * 2.1, h[2] - R() * 0.045 * k];
+      s.rcone(o, h, 0.007 * k, 0.01 * k, { k: 'leaf', c: mix3(TAMARISK[1], TAMARISK[2], R()), w: q & 1 }); s.rcone(h, z, 0.0165 * k, 0.005 * k, { k: 'leaf', c: q % 5 ? mix3('#e688ab', '#ffdce8', R()) : mix3(TAMARISK[1], TAMARISK[2], R()), cut: 90, w: q & 1 });
+    }
+  }
+}
+// vijgenboom: korte dikke grijze stam, lage takken en een brede kruin van grote bladeren met paarse vijgen
+const FIG_L = ['#26431f', '#4c7631', '#8dac50'];
+function fig3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#8f887a'); const f = [x, y, 0.13 * k]; s.rcone([x, y, 0], f, 0.046 * k, 0.038 * k, c); for (const [a, l] of [[0.5, 0.085], [2.6, 0.08], [4.5, 0.085]]) s.rcone([x, y, 0.03 * k], [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, 0.002], 0.022 * k, 0.007 * k, c);
+  const L = [[0, 0, 0.44], [0.08, 0.04, 0.42], [-0.07, 0.06, 0.42], [0.0, -0.09, 0.42], [0.05, 0.1, 0.38]]; for (let i = 0; i < 7; i++) { const a = i * 0.898 + R() * 0.3; const l = (0.15 + R() * 0.05) * k; const e = [x + Math.cos(a) * l, y + Math.sin(a) * l, (0.29 + (i % 3) * 0.035) * k]; s.rcone([x, y, 0.11 * k], [x + Math.cos(a) * l * 0.5, y + Math.sin(a) * l * 0.5, 0.2 * k], 0.021 * k, 0.014 * k, c); s.rcone([x + Math.cos(a) * l * 0.5, y + Math.sin(a) * l * 0.5, 0.2 * k], e, 0.014 * k, 0.006 * k, c); L.push([(e[0] - x) / k, (e[1] - y) / k, e[2] / k]); }
+  for (const [dx, dy, z] of L) tuftOf(s, x + dx * k, y + dy * k, (z + 0.015) * k, 0.092 * k, 0.07 * k, FIG_L, R, 5, 0.5, -0.4);
+  for (let i = 0; i < 44; i++) { // grote bladeren, plat en schuin aan de buitenkant van de kruin
+    const a = i * 2.39996; const u = -0.3 + 1.22 * ((i * 0.618) % 1); const q = Math.sqrt(Math.max(0.05, 1 - Math.min(1, u * u))); const px = x + Math.cos(a) * q * 0.245 * k; const py = y + Math.sin(a) * q * 0.245 * k; const pz = (0.335 + u * 0.165) * k; const r = (0.03 + R() * 0.012) * k; const lit = Math.max(0, Math.min(1, 0.45 + u * 0.35 - Math.cos(a) * 0.2 + (R() - 0.5) * 0.4)); const m = { k: 'leaf', c: lit < 0.5 ? mix3(FIG_L[0], FIG_L[1], lit * 2) : mix3(FIG_L[1], FIG_L[2], lit * 2 - 1), w: i & 1, cut: 26 };
+    s.ell(px, py, pz, r, r, r * 0.34, m); if (i % 2) s.rcone([px, py, pz], [px + Math.cos(a) * r * 1.5, py + Math.sin(a) * r * 1.5, pz - r * 0.7], r * 0.42, r * 0.1, m);
+  }
+  for (let i = 0; i < 9; i++) { const a = 0.785 + (R() - 0.5) * 3; const z = (0.3 + R() * 0.13) * k; const d = (0.262 - Math.max(0, z / k - 0.35) * 0.5) * k; s.ell(x + Math.cos(a) * d, y + Math.sin(a) * d, z, 0.0155 * k, 0.0155 * k, 0.019 * k, plain(i % 3 ? '#5c2a52' : '#7d3f63', true)); }
+}
+// granaatappelboom vol vruchten: ranke stammen, glanzend blad, vuurrode bloesem en zware vruchten met een kroontje
+function granate3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#6b5140'); const G = ['#1f3f20', '#3f6a30', '#7f9f48']; const E = [];
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4 + R() * 0.4; const l = (0.09 + R() * 0.03) * k; const e = [x + Math.cos(a) * l, y + Math.sin(a) * l, (0.29 + R() * 0.06) * k]; const m = [x + Math.cos(a) * l * 0.35, y + Math.sin(a) * l * 0.35, 0.15 * k]; s.rcone([x + Math.cos(a) * 0.012 * k, y + Math.sin(a) * 0.012 * k, 0], m, 0.015 * k, 0.011 * k, c); s.rcone(m, e, 0.011 * k, 0.005 * k, c); E.push(e); }
+  E.push([x, y, 0.42 * k]); for (const e of E) { tuftOf(s, e[0], e[1], e[2] + 0.02 * k, 0.1 * k, 0.082 * k, G, R, 9, 0.46, -0.6); }
+  for (let i = 0; i < 11; i++) { const a = 0.785 + (R() - 0.5) * 3.6; const z = (0.24 + ((i * 0.618) % 1) * 0.2) * k; const d = (0.17 - Math.max(0, z / k - 0.34) * 0.45) * k; const px = x + Math.cos(a) * d; const py = y + Math.sin(a) * d; s.ell(px, py, z, 0.025 * k, 0.025 * k, 0.026 * k, plain(i % 3 ? '#b5281c' : '#d2522a', true)); s.cone(px, py, 0.01 * k, z - 0.04 * k, z - 0.018 * k, plain('#8a3a1c')); }
+  for (let i = 0; i < 12; i++) { const a = i * 2.4 + R(); const u = 0.35 + R() * 0.6; const q = Math.sqrt(1 - u * u); s.ell(x + Math.cos(a) * q * 0.17 * k, y + Math.sin(a) * q * 0.17 * k, (0.35 + u * 0.155) * k, 0.012 * k, 0.012 * k, 0.012 * k, { k: 'leaf', c: mix3('#e2401c', '#ff8a4a', R()), w: i & 1 }); }
+}
+// Eufraatpopulier: een gedraaide, geknikte stam met een losse, geelgroene kruin
+const EUPHRAT = ['#66702a', '#a29f3b', '#dfce69'];
+function euphrat3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#8c8067'); const T = [[x, y, 0], [x + 0.045 * k, y + 0.015 * k, 0.13 * k], [x - 0.01 * k, y - 0.01 * k, 0.27 * k], [x + 0.03 * k, y, 0.45 * k], [x + 0.005 * k, y, 0.64 * k]]; for (let i = 0; i < 4; i++) s.rcone(T[i], T[i + 1], (0.043 - i * 0.009) * k, (0.034 - i * 0.009) * k, c);
+  for (const [a, l] of [[0.4, 0.09], [2.4, 0.08], [4.4, 0.085]]) s.rcone([x, y, 0.035 * k], [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, 0.002], 0.021 * k, 0.007 * k, c);
+  for (let i = 0; i < 13; i++) { const t = i / 12; const from = T[2 + Math.min(2, Math.floor(t * 3))]; const a = i * 2.4 + R() * 0.5; const d = (0.17 * Math.sin(Math.PI * (0.25 + t * 0.7)) + 0.015) * k; const z = (0.36 + t * 0.4) * k; const e = [from[0] + Math.cos(a) * d, from[1] + Math.sin(a) * d, z]; s.rcone([from[0], from[1], Math.min(from[2], z - 0.05 * k)], e, 0.0105 * k, 0.004 * k, c); const r = (0.09 - t * 0.022 + R() * 0.012) * k; tuftOf(s, e[0], e[1], e[2], r, r * 0.8, EUPHRAT, R, 7, 0.48, -0.6); }
+}
+// dadelpalm uit de palmtuinen: korte dikke stam vol oude bladvoeten, volle blauwgroene kroon, zware trossen oranje dadels en een scheut
+function datepalm3(s, x, y, k, seed, h = 0.62, leafs = 7) {
+  const R = rnd(seed); const c = bark('#7a5f42'); const d = bark('#5a432e'); const n = 15; const at = (t) => [x + 0.05 * k * t * t, y + 0.02 * k * t * t, h * t * k]; const top = at(1);
+  for (let i = 0; i < n; i++) { const p = at(i / n); const q = at((i + 1) / n); s.frustum(p[0], p[1], (0.0245 + (i ? 0 : 0.01)) * k, 0.0315 * k, p[2], q[2] + 0.004 * k, i % 2 ? c : d); }
+  s.ell(top[0], top[1], top[2] + 0.01 * k, 0.036 * k, 0.036 * k, 0.045 * k, leaf('#6b7040')); const G = ['#2f5038', '#5a7c50', '#a0b07c'];
+  const crown = (o, m, len, kk, lf) => { for (let i = 0; i < m; i++) { const ring = i / m; const up = 1.55 - ring * 1.0; const a = i * 2.39996 + R() * 0.25; const l = len * (0.86 + R() * 0.22) * kk; const ca = Math.cos(a); const sa = Math.sin(a); const P = [0, 0.35, 0.7, 1].map((t) => [o[0] + ca * l * t * (1.02 - up * 0.2), o[1] + sa * l * t * (1.02 - up * 0.2), o[2] + (up * t - 1.12 * t * t) * l]); const col = (q) => ({ k: 'leaf', c: q < 0.5 ? mix3(G[0], G[1], q * 2) : mix3(G[1], G[2], q * 2 - 1), w: i & 1 }); const lit = 0.35 + up * 0.18 - ca * 0.18;
+    for (let q = 0; q < 3; q++) s.rcone(P[q], P[q + 1], (0.0085 - q * 0.002) * kk, (0.0065 - q * 0.002) * kk, col(0.85));
+    for (let q = 1; q <= lf; q++) { const t = q / (lf + 0.4); const sg = t < 0.35 ? 0 : t < 0.7 ? 1 : 2; const f = (t - [0, 0.35, 0.7][sg]) / [0.35, 0.35, 0.3][sg]; const b = P[sg].map((v, z) => v + (P[sg + 1][z] - v) * f); const w = (0.082 * Math.sin(Math.PI * (0.2 + t * 0.74)) + 0.012) * kk; for (const sd of [-1, 1]) s.rcone(b, [b[0] - sa * sd * w + ca * w * 0.6, b[1] + ca * sd * w + sa * w * 0.6, b[2] - w * 0.45], 0.0105 * kk, 0.0028 * kk, col(Math.max(0, Math.min(0.99, lit + (R() - 0.5) * 0.4)))); } } };
+  crown([top[0], top[1], top[2] + 0.02 * k], 15, 0.3, k, leafs);
+  for (let i = 0; i < 5; i++) { const a = 0.785 + (i - 2) * 0.72; const e = [top[0] + Math.cos(a) * 0.066 * k, top[1] + Math.sin(a) * 0.066 * k, top[2] - 0.075 * k]; s.rcone([top[0], top[1], top[2] + 0.02 * k], [e[0], e[1], e[2] + 0.02 * k], 0.006 * k, 0.005 * k, plain('#e09a34')); for (let q = 0; q < 7; q++) { const b = q * 2.4; const u = (q % 3) * 0.018; s.ell(e[0] + Math.cos(b) * 0.0135 * k, e[1] + Math.sin(b) * 0.0135 * k, e[2] - (0.006 + u) * k, 0.0125 * k, 0.0125 * k, 0.016 * k, plain(q % 2 ? '#dd8424' : '#b5601c')); } }
+  if (leafs > 5) crown([x - 0.075 * k, y + 0.055 * k, 0.03 * k], 5, 0.17, k * 0.85, 4); // jonge scheut aan de voet
+}
+// reuzenriet: hoge halmen met lange bladeren en zandkleurige pluimen
+function reeds3(s, x, y, k, seed, n = 17) {
+  const R = rnd(seed); const G = ['#4f6a34', '#86994c', '#c3c67e'];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996 + R() * 0.4; const d = 0.13 * Math.sqrt((i + 0.4) / n) * k; const h = (0.4 + R() * 0.26) * k; const b = [x + Math.cos(a) * d, y + Math.sin(a) * d]; const l = (0.03 + R() * 0.06) * k; const at = (t) => [b[0] + Math.cos(a) * l * t * t, b[1] + Math.sin(a) * l * t * t, h * t]; const T = at(1); s.rcone([b[0], b[1], 0], at(0.5), 0.0055 * k, 0.005 * k, plain('#98a45c')); s.rcone(at(0.5), T, 0.005 * k, 0.003 * k, plain('#b3b06a'));
+    for (let q = 0; q < 4; q++) { // lange smalle bladeren: steil omhoog, dan een punt die overbuigt
+      const p = at(0.06 + q * 0.2); const e = q * 2.1 + i * 1.3 + R(); const w = (0.05 + R() * 0.03) * k; const u = (0.13 + R() * 0.06) * k; const m = { k: 'leaf', c: mix3(G[q % 2], G[1 + (q % 2)], R()), w: q & 1 }; const v = [p[0] + Math.cos(e) * w * 0.55, p[1] + Math.sin(e) * w * 0.55, p[2] + u]; s.rcone(p, v, 0.0045 * k, 0.0055 * k, m); s.rcone(v, [p[0] + Math.cos(e) * w * 1.7, p[1] + Math.sin(e) * w * 1.7, p[2] + u * 1.12], 0.0055 * k, 0.0012 * k, m);
+    }
+    if (i % 5 === 4) continue; const pc = mix3('#b89a6c', '#f3e6c6', R()); const g = 0.4 + a; const m = (q) => ({ k: 'leaf', c: pc.map((v) => v * (0.88 + q * 0.12)), cut: 150, w: i & 1 }); // pluim: een paar zachte vlokken die naar één kant hangen
+    const P = [T, [T[0] + Math.cos(g) * 0.012 * k, T[1] + Math.sin(g) * 0.012 * k, T[2] + 0.05 * k], [T[0] + Math.cos(g) * 0.034 * k, T[1] + Math.sin(g) * 0.034 * k, T[2] + 0.095 * k], [T[0] + Math.cos(g) * 0.068 * k, T[1] + Math.sin(g) * 0.068 * k, T[2] + 0.115 * k]]; s.rcone(P[0], P[1], 0.009 * k, 0.021 * k, m(0)); s.rcone(P[1], P[2], 0.021 * k, 0.016 * k, m(1)); s.rcone(P[2], P[3], 0.016 * k, 0.004 * k, m(2));
+  }
+}
+// oleander: rechtopstaande struik met smal blad en roze en witte bloemtrossen
+function oleander3(s, x, y, k, seed) {
+  const R = rnd(seed); tuftOf(s, x, y, 0.09 * k, 0.1 * k, 0.085 * k, ['#2a4a2c', '#4f7444', '#8fa76a'], R, 10, 0.4, -0.5);
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.4; const d = 0.11 * Math.sqrt((i + 0.3) / 10) * k; const T = [x + Math.cos(a) * d * 1.25, y + Math.sin(a) * d * 1.25, (0.27 - d / k * 0.7 + R() * 0.03) * k]; s.rcone([x + Math.cos(a) * d * 0.3, y + Math.sin(a) * d * 0.3, 0], T, 0.007 * k, 0.004 * k, plain('#6d6a44'));
+    for (let q = 0; q < 6; q++) { const t = 0.45 + q * 0.1; const b = q * 2.4 + i; const p = [x + Math.cos(a) * d * (0.3 + 0.95 * t), y + Math.sin(a) * d * (0.3 + 0.95 * t), T[2] * t]; s.rcone(p, [p[0] + Math.cos(b) * 0.055 * k, p[1] + Math.sin(b) * 0.055 * k, p[2] + 0.035 * k], 0.0085 * k, 0.002 * k, { k: 'leaf', c: mix3('#3c6238', '#8aa566', R()), w: q & 1 }); }
+    const col = i % 3 === 2 ? ['#efe2e0', '#ffffff'] : ['#d8577f', '#f7a9c0']; for (let q = 0; q < 5; q++) s.ell(T[0] + Math.cos(q * 1.257) * 0.019 * k, T[1] + Math.sin(q * 1.257) * 0.019 * k, T[2] + (0.006 + (q % 2) * 0.012) * k, 0.0165 * k, 0.0165 * k, 0.012 * k, { k: 'leaf', c: mix3(col[0], col[1], R()), w: i & 1 });
+  }
+}
+TREES.push(
+  (s) => tamarisk3(s, 0, 0, 1.0, 91), (s) => fig3(s, 0, 0, 1.05, 92), (s) => granate3(s, 0, 0, 1.05, 93), (s) => euphrat3(s, 0, 0, 1.0, 94), (s) => reeds3(s, 0, 0, 1.0, 95), (s) => datepalm3(s, 0, 0, 1.05, 96), (s) => oleander3(s, 0, 0, 1.0, 97), // 62-68
+  // groepjes: 69 palmtuin (hoge palmen met een granaatappel eronder), 70 tamarisken met een populier, 71 rietkraag met oleander
+  (s) => { datepalm3(s, -0.4, -0.06, 0.92, 98, 0.66, 5); datepalm3(s, -0.06, -0.4, 0.98, 99, 0.76, 5); granate3(s, 0.03, 0.03, 0.85, 100); },
+  (s) => { euphrat3(s, -0.16, -0.36, 0.95, 101); tamarisk3(s, 0, 0, 0.95, 102); },
+  (s) => { reeds3(s, -0.27, -0.05, 0.95, 103, 12); reeds3(s, 0, -0.27, 1.05, 104, 12); oleander3(s, 0.06, 0.04, 0.85, 105); },
+);
 export const TREE_MODELS = TREES.length;
 
 // ---------- barbarenkamp (twee lagen: achteraan en de palissade vooraan; de barbaren staan ertussen) ----------
