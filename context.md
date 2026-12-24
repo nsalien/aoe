@@ -2301,7 +2301,8 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       het." Doet niemand mee, dan verdwijnt de buff. De drie beste buffs (oogst, bouwen, trainen) komen laatst. Een vazal heeft geen kelders: "dan moet je leveren aan je overste".
     - Omvang groeit mee met het spel ("Kwestie dat het geen daaaagen duurt"): gemeten bij de aankondiging. Met een botbrein: bouwwerk ±3.500 van elk op dag 3-4, ±9.000 op dag 10-11, ±13.500 op dag 17.
     - Nagekeken op pc, gsm rechtop en liggend met een lokale wereld van 8 spelers: leveren, overvallen, buffbord, live slag met twee bevelhebbers en een meekijker, karavaan zelf aanvallen, beheer.
-    - **Staat uit** in de lopende wereld: de gebruiker zet ze zelf aan in `/admin.html` › Clanuitdagingen. Nieuwsartikel nr. 93. Tests: `tests/quests.test.js`.
+    - **Staat aan** in de wereld van 22/12 sinds 24/12 16.43 u (gevraagd: "Zet de clanuitdagingen aan in de huidige wereld"; rechtstreeks in D1 gezet, zelfde opdrachten als `planQuests`): ronde 1 op di 29/12
+      18 u, ronde 6 op za 9/1 10 u. Een nieuwe wereld wist de rondes: vink ze daar opnieuw aan in `/admin.html`. Nieuwsartikel nr. 93. Tests: `tests/quests.test.js`.
     - Vooraf nagekeken (vraag van de gebruiker): een plundering raakt de verborgen voorraad nooit aan (automatisch, live, overval, meer golven na elkaar), maar ze is maar ±10% van een volle opslag, en schatting
       als vazal gaat er wel van af (bewust zo gelaten).
 
