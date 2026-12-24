@@ -537,6 +537,19 @@ Daarom:
   relikwie die `relicScoreMs` (24 u) onafgebroken bij een clan lag een rij in `relic_points` en wist ze; diefstal = nieuwe `stored_at`; een
   aanval die op tijd aankwam, gaat voor. `checkWinner` telt dan punten; relikwieën verplaatsen kan niet. De heuvelstad ligt om beurten
   in de helft van elke clan (`halfFor`). Tests: `tests/season4.test.js`.
+- **Clanuitdagingen** (`functions/lib/quest.js`, regels `QUEST` en `BUFFS` in `rules.js`, tabellen `quests` en `quest_troops`, migratie `0035`, spelregels in
+  `docs/uitdagingen.md`): zes rondes met elk één buff voor de clan die wint. Staan **uit** tot de beheerder ze aanzet (`world.quests` 0 uit, 1 bezig, 2 gespeeld; `/admin/quests`
+  `{ on }`, of `{ next: minuten }` om de volgende ronde versneld te proberen; vinkje bij een nieuwe wereld). `planQuests` maakt de rijen; `questTick` (cron) zet een ronde verder:
+  planned → open (aangekondigd én opgemeten, `measure`: productie, markt, leger en tijdperk van de echte spelers) → active → done. Een ronde wijzigen: altijd `mutateQuest` (versie);
+  gevolgen (legers terug, `sendHome` in één batch, heraut, buff) pas erna in `afterClose`. Marsen: `target_kind = 'quest'`, `target_id` = de ronde, en de soort zegt wat het is:
+  `trade` naar het bouwwerk (`arriveSite`), `support` naar het veld (`arriveField` → `quest_troops`), `attack` op de karavaan (`arriveConvoy`/`attackConvoy`, wachters in `data.units`);
+  `ambush` (`target_kind = 'march'`) = een overval op een vijandelijke karavaan (`ambushArrive`, altijd automatisch). `questMarch` verwerkt eerst wie eerder aankwam. Waar je een rijdende stoet
+  inhaalt: `chasePlan` in `battle.js` (gedeeld met de browser). Slagen: `battles.target_kind = 'convoy'` (gewone keuze, `createBattle` met `even: 2` = geen plein) en `'valley'` (`buildValley`, `even: 1` = na
+  `FB.maxMs` wint wie het meest waard is, `sideValue`; beide kanten samengevoegd, verliezen verdeeld in `settleValley`; wacht op de bevelhebbers met `st.wait`, `valleyPresence`; clanleden kijken mee:
+  `watch` in `battleView`/`publicBattle`, geen bevelen). **Buffs** staan in de stad van elk clanlid (`s.buffs = { ship: 1, … }`, `handOut`; `give = 1` tot iedereen ze heeft; `syncBuffs` bij een clanwissel) en
+  werken via `buffMult(s.buffs, id)`: `shipMax(level, tech, buffs)`, `protectAmount` (niet als vazal; schatting negeert de bescherming altijd, bewust), `rates`, `buildTime`, `drillFactor`, en ×`roads` bij elke
+  `travelMs` van een speler (nieuwe mars? ook doen). Browser: `questui.js` (buffbord, balk, panelen, verzendvensters, rapporten `type: 'quest'`; `app.data.quests` komt mee met `/state`), `world.js`
+  (`setQuests`, `drawQuest`, `drawRoyal`, `royalWay` = de karavaan rijdt langs de grens en niet over de wegen, `chaseWay`). Tests: `tests/quests.test.js` (bewaakt ook de 50 databasevragen per verzoek).
 - **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
   `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).
   Balans van de elite en de volkeren: `tests/elite.test.js` (pas cijfers nooit aan zonder die test).
