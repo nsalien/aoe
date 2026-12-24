@@ -145,6 +145,7 @@ function worldInfo(w, now) {
     needsCode: !!w.join_code,
     // regels van dit seizoen (heuvelsteden per week, relikwieën verborgen, wachttijden bij verplaatsen)
     rules: seasonRules(w),
+    quests: w.quests || 0, // clanuitdagingen: 0 = uit, 1 = bezig, 2 = alle rondes gespeeld
     ended: w.ended_at ? { at: w.ended_at, teamId: w.winner_team, name: w.winner_name } : null,
   };
 }

@@ -1,4 +1,4 @@
--- Clanuitdagingen: zes rondes met elk één buff (docs/idee-uitdagingen.md, functions/lib/quest.js, QUEST en BUFFS in rules.js).
+-- Clanuitdagingen: zes rondes met elk één buff (docs/uitdagingen.md, functions/lib/quest.js, QUEST en BUFFS in rules.js).
 -- world.quests: 0 = uit (de beheerder zet ze aan in /admin.html), 1 = bezig, 2 = alle zes de rondes zijn gespeeld.
 ALTER TABLE world ADD COLUMN quests INTEGER NOT NULL DEFAULT 0;
 

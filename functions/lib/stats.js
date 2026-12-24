@@ -73,13 +73,18 @@ export async function markSeen(db, { player: p, world, request, url, path, now }
 
 // Eén UPDATE per speler: gevechtspunten (kill_pts) en statistieken samen, zodat een gevecht geen extra D1-query's kost.
 export async function tally(db, playerId, pts, d = {}) {
-  if (!playerId) return;
+  const st = tallyStmt(db, playerId, pts, d);
+  if (st) await st.run();
+}
+// dezelfde opdracht, nog niet uitgevoerd (voor db.batch), of null als er niets te tellen valt
+export function tallyStmt(db, playerId, pts, d = {}) {
+  if (!playerId) return null;
   const p = Math.max(0, Math.round(pts || 0));
   const keys = Object.keys(d).filter((k) => OK.has(k) && Math.round(d[k] || 0) > 0);
-  if (!p && !keys.length) return;
+  if (!p && !keys.length) return null;
   let sql = 'UPDATE players SET kill_pts = kill_pts + ?';
   if (keys.length) sql += `, stats = json_set(stats, ${keys.map((k) => `'$.${k}', IFNULL(json_extract(stats, '$.${k}'), 0) + ?`).join(', ')})`;
-  await db.prepare(`${sql} WHERE id = ?`).bind(p, ...keys.map((k) => Math.round(d[k])), playerId).run();
+  return db.prepare(`${sql} WHERE id = ?`).bind(p, ...keys.map((k) => Math.round(d[k])), playerId);
 }
 
 // n verdelen naar gewichten (grootste rest): de delen tellen altijd exact op tot n

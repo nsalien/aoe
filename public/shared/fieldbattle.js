@@ -966,7 +966,9 @@ export function createBattle(o) {
     cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
     cv: [o.civA || null, o.civD || (o.town && o.town.civ) || null], // volk van elke kant (enkel voor het uitzicht van de soldaten)
   };
-  if (o.even) st.even = 1; // twee gelijke kanten (Slag om de Vallei): geen plein te veroveren, en na maxMs wint het leger dat het meest waard is
+  // geen plein te veroveren: 1 = twee gelijke kanten (Slag om de Vallei), na maxMs wint het leger dat het meest waard is; 2 = de
+  // Koninklijke Karavaan, de aanvaller moet alle wachters verslaan of verjagen
+  if (o.even) st.even = Number(o.even) || 1;
   if (o.wait && (o.wait[0] || o.wait[1])) { st.wait = [!!o.wait[0], !!o.wait[1]]; st.dw = 0; }
   if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
   else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);
@@ -2812,7 +2814,7 @@ function judge(st, nv) {
   if (!att || attFled === att) st.over = 1;
   else if ((!def || defFled === def) && (st.d0 !== 0 || !towers || attNear)) st.over = 0;
   else if (st.cap >= FB.capMs) st.over = 0;
-  else if ((st.n - st.ph1) * FB.tick >= FB.maxMs) st.over = st.even && sideValue(st, 0) > sideValue(st, 1) ? 0 : 1;
+  else if ((st.n - st.ph1) * FB.tick >= FB.maxMs) st.over = st.even === 1 && sideValue(st, 0) > sideValue(st, 1) ? 0 : 1;
 }
 // wat een kant nog waard is (kosten van wie nog leeft)
 export function sideValue(st, side) {
