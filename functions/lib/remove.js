@@ -10,6 +10,7 @@
 import { travelMs } from './game.js';
 import { freeVassal } from './vassal.js';
 import { relicsToClan, hillPlayerGone } from './hill.js';
+import { questPlayerGone } from './quest.js';
 import { slowestSpeed } from '../../public/shared/battle.js';
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -68,6 +69,7 @@ async function removeOne(db, world, p, now) {
   try {
     await relicsToClan(db, world, P, p.team_id, now);
     await hillPlayerGone(db, world, P, now, 'removed');
+    await questPlayerGone(db, world, P, now, true);
   } catch (e) { console.error('verwijderen: heuvel', e && e.stack); }
   const st = [];
   const note = (pid, title, text) => st.push(db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)')

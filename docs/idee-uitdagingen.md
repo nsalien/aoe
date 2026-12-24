@@ -1,0 +1,59 @@
+# Clanuitdagingen: zes rondes, zes buffs
+
+Afgesproken met de gebruiker op 23 en 24/12/2026. Doel: clans hebben iets om voor te vechten in de weken vóór de eerste heuvelstad.
+Geen plek die je bezet moet houden (dat is de heuvelstad al).
+
+## Buffs
+
+- Er zijn **zes buffs in totaal**. Elke buff hoort bij één ronde en is **één keer** te winnen.
+- Wie de ronde wint, krijgt de buff voor de hele clan, voor de rest van het seizoen. De andere clan kan ze dan niet meer krijgen.
+- Een buff kan niet gestolen worden en vervalt niet.
+- **Doet niemand mee aan een ronde, dan verdwijnt haar buff**: niemand wint ze.
+- Na ronde 6 is het gedaan.
+
+| Ronde | Dag | Uitdaging | Buff | Effect |
+|---|---|---|---|---|
+| 1 | dinsdag 18 u | Het Koninklijke Bouwwerk | Grote karavanen | 20% meer per karavaan |
+| 2 | donderdag 20 u | De Slag om de Vallei | Geheime kelders | dubbel zoveel verborgen voor plunderaars |
+| 3 | zaterdag 10 u | De Koninklijke Karavaan | Snelle wegen | troepen en karavanen 10% sneller |
+| 4 | dinsdag 18 u | Het Koninklijke Bouwwerk | Rijke oogst | 10% meer grondstoffen |
+| 5 | donderdag 20 u | De Slag om de Vallei | Vlijtige bouwers | 10% kortere bouwtijd |
+| 6 | zaterdag 10 u | De Koninklijke Karavaan | Strenge drill | leger traint in 10% minder tijd |
+
+- **Geheime kelders** staat stil zolang een speler vazal is: dan geldt enkel de gewone bescherming tegen plunderaars. Schatting gaat altijd
+  ook van de verborgen voorraad af ("dan moet je leveren aan je overste").
+- Elke ronde wordt een dag vooraf aangekondigd. De eerste ronde komt ten vroegste op dag 3 van de wereld.
+- De rondes lopen door als er al een heuvelstad op de kaart staat.
+- **Buffbord** in het spel: alle zes de buffs, met datum, wie ze won en welke nog te winnen zijn.
+- **Schakelaar in het beheer**: de rondes beginnen pas als de beheerder ze aanzet.
+
+## 1. Het Koninklijke Bouwwerk
+
+- In het midden van de kaart krijgt elke clan een eigen teller. Wie als eerste alle vier de grondstoffen volledig levert, wint.
+- Elke speler mag maar **één karavaan tegelijk** naar het bouwwerk onderweg hebben.
+- Hoeveel er nodig is, groeit mee met het spel (gemeten bij de aankondiging, voor beide clans gelijk): ±**5 uur productie** van een
+  gemiddelde clan, maar nooit meer dan **4 ritten per speler** met een gemiddelde markt.
+- Karavanen onderweg kunnen **geplunderd** worden door de andere clan; je kan een escorte meesturen. Tijdens de avondklok niet.
+- De verliezer krijgt **de helft** van wat hij leverde terug.
+- Is er woensdag om 21.30 u niemand klaar, dan wint wie het meest leverde.
+
+## 2. De Slag om de Vallei
+
+- Woensdag 20 u tot donderdag 20 u stuurt iedereen zelf zijn leger naar het veld in het midden van de kaart. Wie te laat aankomt, keert terug.
+- **Geen limieten** ("gezien het altijd 4v4 is") en **echte verliezen**.
+- De clan duidt één **bevelhebber** aan, die het hele leger zelf bestuurt in één grote open veldslag. Duidt niemand iemand aan, dan is het wie
+  de meeste troepen stuurde. Is de bevelhebber er niet, dan leidt de computer het leger (hij kan het nog overnemen).
+- De andere clanleden kijken live mee.
+- Winnen: het leger dat overblijft. Na 10 minuten: het leger dat het meest waard is.
+- Stuurt maar één clan een leger, dan wint die zonder slag.
+- Steden aanvallen terwijl de legers in het midden staan, mag: wie alles stuurt, laat zijn stad leeg achter.
+- Legers op weg naar het veld kunnen niet aangevallen worden.
+
+## 3. De Koninklijke Karavaan
+
+- Een karavaan met een leger rijdt van de ene rand van de kaart naar de andere, over de grens tussen de clans (±14 uur).
+- De clan die de **laatste wachters** verslaat, wint. Gesneuvelde wachters komen niet terug.
+- Het leger groeit mee met het spel: samen **zo sterk als 2 gemiddelde spelerslegers** (gemeten de avond ervoor, minstens 40 soldaten).
+  Dat vraagt ±3 zulke legers na elkaar.
+- De grondstoffen worden verdeeld volgens wie hoeveel wachters versloeg, ook bij de verliezende clan.
+- Raakt ze zaterdag aan de overkant, dan rijdt ze zondag één keer terug. Leven er dan nog wachters, dan wint de clan die er het meest versloeg.

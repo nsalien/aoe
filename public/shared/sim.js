@@ -5,7 +5,7 @@ import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
-  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer,
+  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult,
 } from './rules.js';
 import {
   territory, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exDecode, exEncode, revealCircle, revealSegment,
@@ -144,7 +144,8 @@ export function capacity(s) {
 export function protectAmount(s) {
   let p = BASE_PROTECT;
   for (const b of s.buildings) if (b.type === 'storage') p += BUILDINGS.storage.protect * b.level;
-  return p;
+  // Geheime kelders (clanuitdagingen): dubbel, maar niet zolang de stad vazal is
+  return isVassal(s) ? p : p * buffMult(s.buffs, 'cellar');
 }
 
 // extra productie van de molen en het gildehuis (per niveau)
@@ -158,7 +159,7 @@ export function boost(s) {
 }
 
 export function rates(s, speed = 1) {
-  const mult = (1 + 0.1 * (age(s) - 1)) * speed;
+  const mult = (1 + 0.1 * (age(s) - 1)) * speed * buffMult(s.buffs, 'harvest'); // Rijke oogst (clanuitdagingen)
   const bo = boost(s);
   const out = {};
   for (const r of RES) out[r] = s.villagers[r] * GATHER_RATE[r] * mult * (1 + bo[r]);
@@ -188,7 +189,7 @@ export function maxBuilds(s) {
 
 // bouwduur in ms voor deze stad (de bouwloods bouwt sneller)
 export function buildTime(s, type, level, speed = 1) {
-  const f = type === 'tc' || type === 'lodge' ? 1 : 1 - BUILDINGS.lodge.buildSpeed * bLevel(s, 'lodge');
+  const f = (type === 'tc' || type === 'lodge' ? 1 : 1 - BUILDINGS.lodge.buildSpeed * bLevel(s, 'lodge')) * buffMult(s.buffs, 'build');
   return Math.max(5000, Math.round(levelTime(type, level, speed) * f));
 }
 
@@ -207,6 +208,9 @@ export const loyaltyRegen = (s) => {
 export const trainSlowed = (s) => loyalty(s) < LOYALTY.max;
 // zoveel keer langer duurt het om deze eenheid te trainen (dorpelingen horen niet bij het leger: altijd 1)
 export const trainFactor = (s, unit) => (unit !== 'villager' && trainSlowed(s) ? 1 / LOYALTY.trainSpeed : 1);
+
+// Strenge drill (clanuitdagingen): nieuwe opdrachten voor het leger duren korter (dorpelingen niet)
+export const drillFactor = (s, unit) => (unit === 'villager' ? 1 : buffMult(s.buffs, 'drill'));
 
 // Zet de wachtrijen op het tempo van nu. Een opdracht met `dur0` (haar gewone duur) loopt vertraagd. Bij een wissel schuift
 // het begin mee, zodat wat al getraind is, behouden blijft en enkel de rest trager (of weer sneller) gaat.
@@ -2345,7 +2349,7 @@ export function doTrain(s, unit, n, now, speed, awayPop = 0, awayNobles = 0) {
   if (!s.queues[key]) s.queues[key] = [];
   const q = s.queues[key];
   const lvl = u.queue === 'castle' ? bLevel(s, 'tc') - CASTLE_LEVEL + 1 : bLevel(s, u.building);
-  const dur = unitTime(unit, lvl, speed);
+  const dur = Math.round(unitTime(unit, lvl, speed) * drillFactor(s, unit));
   s.qid = (s.qid || 0) + 1; // nummer van de opdracht: zo annuleer je de juiste, ook als de rij intussen opschoof
   q.push({ id: s.qid, unit, n, done: 0, dur, start: q.length ? null : now });
   syncTraining(s, now);

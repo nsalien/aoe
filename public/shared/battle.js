@@ -418,3 +418,20 @@ export function interceptPlan(m, home, speed, now, ws = 1) {
   const r3 = (v) => Math.round(v * 1000) / 1000;
   return { at: now + Math.round(f * td), x: r3(home.x + (px - home.x) * f), y: r3(home.y + (py - home.y) * f), left };
 }
+
+// Een stoet onderweg inhalen (een karavaan naar het Koninklijke Bouwwerk, de Koninklijke Karavaan): m rijdt van (fx, fy) naar
+// (tx, ty) tussen dep en arr en staat daarvoor en daarna stil. Waar en wanneer haalt een groep uit stad `home` hem ten vroegste in,
+// als ze nu recht naar dat punt vertrekt? Geeft { at, x, y, left (tijd die de stoet dan nog te gaan had) }, of null: niet op tijd.
+export function chasePlan(m, home, speed, now, ws = 1) {
+  const span = Math.max(1, m.arr - m.dep);
+  const pos = (t) => { const f = Math.min(1, Math.max(0, (t - m.dep) / span)); return { x: m.fx + (m.tx - m.fx) * f, y: m.fy + (m.ty - m.fy) * f }; };
+  const late = (t) => { const p = pos(t); return now + travelTime(Math.hypot(p.x - home.x, p.y - home.y), speed, ws) - t; }; // > 0: nog te vroeg
+  if (!(speed > 0) || now >= m.arr) return null;
+  // het eerste stuk waarin je er op tijd kan zijn (een snelle stoet kan ook eerst dichterbij komen en dan weer weglopen)
+  const N = 240; let lo = now; let hi = null;
+  for (let i = 1; i <= N; i++) { const t = now + ((m.arr - now) * i) / N; if (late(t) <= 0) { hi = t; break; } lo = t; }
+  if (hi == null) return null;
+  for (let i = 0; i < 40 && hi - lo > 500; i++) { const c = (lo + hi) / 2; if (late(c) <= 0) hi = c; else lo = c; }
+  const at = Math.min(m.arr, Math.ceil(hi)); const p = pos(at); const r3 = (v) => Math.round(v * 1000) / 1000;
+  return { at, x: r3(p.x), y: r3(p.y), left: m.arr - at };
+}
