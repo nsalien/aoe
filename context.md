@@ -2307,6 +2307,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       18 u, ronde 6 op za 9/1 10 u. Een nieuwe wereld wist de rondes: vink ze daar opnieuw aan in `/admin.html`. Nieuwsartikel nr. 93. Tests: `tests/quests.test.js`.
     - Vooraf nagekeken (vraag van de gebruiker): een plundering raakt de verborgen voorraad nooit aan (automatisch, live, overval, meer golven na elkaar), maar ze is maar ±10% van een volle opslag, en schatting
       als vazal gaat er wel van af (bewust zo gelaten).
+    - **Buffbord vindbaar + alles nagespeeld** (24/12: "Buff bord vind ik wat moeilijk om te vinden. Valideer nu of alle events met buffs goed werken"): knop Buffs in het menu, kaartje met zes zegels in
+      het stadsoverzicht, aftelling in de balk (nieuwsartikel nr. 95). Alle zes de rondes en buffs nagespeeld op een echte lokale D1 (`getPlatformProxy` van wrangler met een eigen `Date.now`; zo spelen
+      twee weken in ±1,5 min), via de echte routes: beide clans, snelheid 1 en 1000, één speler, live en verlaten slagen, aftocht, gelijke aankomst, cron die stilligt, speler die verdwijnt, uitzetten
+      tijdens de slag. Geen soldaat verdween of kwam erbij, ladingen, terugbetalingen en buitverdeling klopten; hooguit 43 databasevragen. Gevonden: Vlijtige bouwers gold niet voor bootjes, en een verloren buff stond rood en vet (`.lost`).
+      Let op bij zo'n proef: barbaren vallen aan en doden soldaten (zet `terr.camp.since` en `next` zelf).
 178. **Zelf besturen aanmoedigen** (gevraagd 24/12: "Spelers opteren zelden voor manueel gevecht … omdat ze zelden merken dat je door manueel te vechten een beter resultaat behaalt.
     Overloop het proces om het vechten wat aantrekkelijker te maken", en daarna "Ik bedoelde aanval tussen echte spelers").
     - Nagekeken in de echte rapporten van november: 13 van de 50 aanvallen op een stad en 5 van de 15 open veldslagen van echte spelers waren live. Het voordeel bestaat: in de 35 kampen die
