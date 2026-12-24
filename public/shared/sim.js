@@ -73,7 +73,7 @@ export const maxBoats = (s) => FISH.boats[Math.min(FISH.boats.length - 1, bLevel
 export const boatsReady = (s) => Math.min(s.boats || 0, maxBoats(s));
 export const fishMult = (s) => 1 + FISH.levelBonus * Math.max(0, bLevel(s, 'harbor') - 1);
 export function boatTime(s, speed = 1) {
-  return Math.max(5000, Math.round((FISH.boatTime * 1000) / speed));
+  return Math.max(5000, Math.round(((FISH.boatTime * 1000) / speed) * buffMult(s.buffs, 'build'))); // Vlijtige bouwers: ook bootjes
 }
 export function checkBoat(s) {
   if (!bLevel(s, 'harbor')) return 'Bouw eerst een havenhuis.';

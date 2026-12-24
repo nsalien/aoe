@@ -17,7 +17,7 @@ import {
   depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor, drillFactor,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
-  maxBoats, boatsReady, checkBoat, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
+  maxBoats, boatsReady, checkBoat, boatTime, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
   wallTileCost, gateCost, upgradeCost, gateSpan,
 } from '../shared/sim.js';
@@ -1505,7 +1505,7 @@ function harborHtml(app, live, b) {
       <dt>Vangst per visser</dt><dd>${fmt(per)} voedsel/u <span class="muted">(boer: ${fmt(farm)})</span></dd>
       <dt>Vangst in totaal</dt><dd>+${fmt(per * fish)} voedsel/u</dd></dl>
     ${job ? `<div class="job"><span>Bootje in aanbouw</span> <span data-end="${job.end}"></span><div class="bar"><i data-start="${job.start}" data-end="${job.end}"></i></div></div>`
-      : `<div class="row small" style="margin-top:6px"><span class="grow">Nieuw bootje: ${costHtml(FISH.boatCost, live.res)} <span class="muted">${fmtDuration(FISH.boatTime * 1000 / d.world.speed)}</span></span>
+      : `<div class="row small" style="margin-top:6px"><span class="grow">Nieuw bootje: ${costHtml(FISH.boatCost, live.res)} <span class="muted">${fmtDuration(boatTime(live, d.world.speed))}</span></span>
       <button class="btn small primary" data-action="buildBoat" ${app.canAct && !err ? '' : 'disabled'}>${icon('hammer')} Bootje bouwen</button></div>
       ${err && !/grondstoffen/.test(err) ? `<p class="small muted" style="margin:4px 0 0">${err}</p>` : ''}`}
     ${ready && fish < ready * FISH.crew ? `<p class="small" style="margin:6px 0 0">Er is nog plaats aan boord: geef dorpelingen de taak <b>Vissers</b>.</p>` : ''}
@@ -3074,8 +3074,8 @@ export function helpHtml(w, peaceEnd) {
     <p>Een vazal is na <b>${VASSAL.ms / 86400000} dagen</b> vanzelf vrij, of eerder als een <b>clanlid van hem de heer verslaat</b> (een gewonnen aanval op de stad van de heer). Vrijkopen kan niet.
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
     Stuur je een edelman mee, dan zie je in het venster <b>Vertrekken</b> meteen of hij er iets kan doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
-    ${w.quests ? `<h3 id="help-uitdagingen">${icon('trophy')} Clanuitdagingen</h3>
-    <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op de wereldkaart en op het <b>buffbord</b>.</p>${questRulesHtml()}` : ''}
+    ${w.quests ? `<h3 id="help-uitdagingen">${icon('medal')} Clanuitdagingen</h3>
+    <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op het <b>buffbord</b> (knop <b>Buffs</b> in het menu) en op de wereldkaart.</p>${questRulesHtml()}` : ''}
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     <figure class="upd-video"><video controls playsinline preload="none" poster="/media/koning-van-de-heuvel.jpg">
       <source src="/media/koning-van-de-heuvel.mp4" type="video/mp4"></video>
