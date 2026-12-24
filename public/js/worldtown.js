@@ -6,6 +6,7 @@ import * as A from './art.js';
 import * as S3 from './sprite3d.js';
 import { hashInt } from './iso.js';
 import { onLost } from './canvasloss.js';
+import { CIV_TREES } from './nature.js';
 import { Cover, maskOf } from './occlude.js';
 
 const minis = new Map(); // stad -> samengestelde afbeelding
@@ -13,7 +14,7 @@ onLost(() => minis.clear()); // bewaarde tekeningen leeg (zie canvasloss.js)
 
 const P = (x, y) => [(x - y) * (A.TW / 2), (x + y) * (A.TH / 2)];
 // grond onder de stad, per volk: aarde en bestrating
-const EARTH = { egypt: ['#c9ab74', '#dcc596'], persia: ['#d0b588', '#e6d5ae'], babylon: ['#b3976a', '#c9b088'], greek: ['#a89a70', '#d6cdb4'], yamato: ['#7f7a5c', '#a9a594'], vikings: ['#7a7450', '#a39c84'] };
+export const EARTH = { egypt: ['#c9ab74', '#dcc596'], persia: ['#d0b588', '#e6d5ae'], babylon: ['#b3976a', '#c9b088'], greek: ['#a89a70', '#d6cdb4'], yamato: ['#7f7a5c', '#a9a594'], vikings: ['#7a7450', '#a39c84'], chinese: ['#94835a', '#bdb6a6'], turks: ['#b29a68', '#d8ccb2'] };
 
 // wat staat er waar? (tegels van de kleine stad, het midden = 0,0; muurring op ±3)
 function plan(tw, age, wall, mon) {
@@ -44,7 +45,7 @@ function plan(tw, age, wall, mon) {
 }
 
 function image(o, civ) {
-  if (o.t === 'tree') return S3.getProp('tree', [0, 1, 8, 2][o.id & 3]);
+  if (o.t === 'tree') { const ct = CIV_TREES[S3.lookCiv(civ)]; return S3.getProp('tree', ct ? ct.leafy[o.id % ct.leafy.length] : [0, 1, 8, 2][o.id & 3]); } // bomen van het volk
   if (o.w) return S3.getWallTile(o.w, o.L, 0, civ);
   if (o.t === 'gate') return S3.getGate(o.L, o.ax, S3.GATE_STATES, 0, civ);
   return S3.get(o.t, o.L, civ, o.id || 0);

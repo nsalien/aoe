@@ -449,6 +449,19 @@ export function grassClumps(g, list) {
 }
 
 // list: [{ x, y, col, s, h }]
+// wilde tulpen: een rank steeltje met een blad en een kelk van drie bloemblaadjes, per kleur één pad
+export function tulips(g, list) {
+  if (!list.length) return;
+  g.strokeStyle = 'rgba(86,116,44,0.95)'; g.lineWidth = 0.45; g.beginPath();
+  for (const f of list) { const l = (f.h - 0.5) * 0.9 * f.s; g.moveTo(f.x, f.y); g.lineTo(f.x + l, f.y - 3.1 * f.s); g.moveTo(f.x, f.y); g.quadraticCurveTo(f.x + 1.3 * f.s, f.y - 0.9 * f.s, f.x + 1.5 * f.s, f.y - 2.1 * f.s); }
+  g.stroke();
+  for (const arr of groupBy(list, (f) => f.col).values()) {
+    g.beginPath();
+    for (const f of arr) { const x = f.x + (f.h - 0.5) * 0.9 * f.s; const y = f.y - 3 * f.s; const w = 0.72 * f.s; const h = 1.75 * f.s; g.moveTo(x, y); g.quadraticCurveTo(x - w * 1.5, y - h * 0.3, x - w * 0.9, y - h); g.lineTo(x - w * 0.42, y - h * 0.62); g.lineTo(x, y - h * 1.08); g.lineTo(x + w * 0.42, y - h * 0.62); g.lineTo(x + w * 0.9, y - h); g.quadraticCurveTo(x + w * 1.5, y - h * 0.3, x, y); }
+    g.fillStyle = arr[0].col; g.fill();
+  }
+  g.fillStyle = 'rgba(255,240,205,0.35)'; g.beginPath(); for (const f of list) { const x = f.x + (f.h - 0.5) * 0.9 * f.s - 0.32 * f.s; const y = f.y - 3.8 * f.s; g.moveTo(x + 0.18 * f.s, y); g.ellipse(x, y, 0.18 * f.s, 0.6 * f.s, 0, 0, TAU); } g.fill();
+}
 export function flowers(g, list) {
   if (!list.length) return;
   const head = (f) => [f.x + (f.h - 0.5) * 0.6 * f.s, f.y - 2.7 * f.s];

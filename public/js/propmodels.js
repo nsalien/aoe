@@ -4,6 +4,7 @@
 // in towndress.js en art.js, zodat ze er naadloos in passen.
 import { Scene, rgb } from './render3d.js';
 import { shipScene } from './boats3d.js';
+import { hull, prism } from './shapes.js';
 
 const TAU = Math.PI * 2;
 const plain = (c, shiny = false) => ({ k: 'plain', c: rgb(c), shiny });
@@ -128,7 +129,7 @@ function poplar3(s, x, y, k, pal, seed) {
   for (let i = 0; i < 9; i++) { const t = i / 8; const a = i * 2.4 + g(); const w = (0.062 + Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) * 0.062) * k; tuftOf(s, x + Math.cos(a) * w * 0.4, y + Math.sin(a) * w * 0.4, (0.2 + t * 0.7) * k, w, w * 1.15, pal, g, 7, 0.52, -0.6); }
 }
 // naaldboom: kransen van takken die licht doorhangen, met naaldwaaiers; boven smal, onderaan breed en donker
-function conifer3(s, x, y, k, pal, tiers, width, height) {
+function conifer3(s, x, y, k, pal, tiers, width, height, droop = 0.06) { // droop = hoe ver de takken doorhangen
   const H = (height / 39.19) * 1.1 * k; const Wd = (width / 45) * 1.02 * k; const R = rnd(tiers * 13 + width * 7);
   s.rcone([x, y, 0], [x, y, H * 0.9], 0.025 * k, 0.005 * k, bark('#4a3220'));
   const n = tiers * 2 + 3; const z0 = 0.1 * k;
@@ -142,7 +143,7 @@ function conifer3(s, x, y, k, pal, tiers, width, height) {
       const lit = Math.max(0, Math.min(1, 0.36 + t * 0.3 - ca * 0.22 + sa * 0.08 + (R() - 0.5) * 0.4));
       const col = lit < 0.5 ? mix3(pal[0], pal[1], lit * 2) : mix3(pal[1], pal[2], lit * 2 - 1);
       // tak: een dunner wordende waaier van de stam naar buiten, het uiteinde hangt door
-      s.rcone([x + ca * l * 0.28, y + sa * l * 0.28, z + hh * 0.36], [x + ca * l, y + sa * l, z - hh * 0.06], w * 0.2 + 0.006 * k, w * 0.06 + 0.003 * k, { k: 'needle', c: col, w: (q + i) & 1 });
+      s.rcone([x + ca * l * 0.28, y + sa * l * 0.28, z + hh * 0.36], [x + ca * l, y + sa * l, z - hh * droop], w * 0.2 + 0.006 * k, w * 0.06 + 0.003 * k, { k: 'needle', c: col, w: (q + i) & 1 });
     }
   }
   s.cone(x, y, 0.02 * k, z0 + H * 0.95, z0 + H * 1.1, { k: 'needle', c: rgb(pal[1]) });
@@ -284,6 +285,205 @@ TREES.push(
   (s) => { bonsaiPine3(s, -0.38, -0.05, 0.85, 46); maple3(s, -0.06, -0.4, 0.85, 47); cherry3(s, 0, 0, 1.0, SAKURA[0], 48); },
 );
 
+// ---------- Chinezen, Turken en Vikingen (36 en verder) ----------
+// treurwilg: takken die omhoog en naar buiten lopen, met gordijnen van hangende twijgen (die bewegen in de wind)
+const WILLOW = ['#465a22', '#7c9438', '#b9c868'];
+function willow3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#5b4a37'); const fork = [x + 0.03 * k, y - 0.01 * k, 0.2 * k];
+  s.rcone([x, y, 0], fork, 0.043 * k, 0.03 * k, c);
+  for (const [a, l] of [[0.4, 0.085], [2.4, 0.075], [4.3, 0.08]]) s.rcone([x, y, 0.035 * k], [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, 0.002], 0.022 * k, 0.007 * k, c);
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + R() * 0.4; const l = (0.13 + R() * 0.05) * k; const m = [fork[0] + Math.cos(a) * l * 0.55, fork[1] + Math.sin(a) * l * 0.55, (0.36 + R() * 0.05) * k];
+    s.rcone(fork, m, 0.019 * k, 0.011 * k, c); s.rcone(m, [fork[0] + Math.cos(a) * l, fork[1] + Math.sin(a) * l, 0.49 * k], 0.011 * k, 0.005 * k, c);
+  }
+  tuftOf(s, fork[0], fork[1], 0.53 * k, 0.12 * k, 0.085 * k, WILLOW, R, 10, 0.46, -0.2);
+  for (let i = 0; i < 7; i++) { const a = i * 0.9 + R() * 0.3; const d = (0.13 + R() * 0.035) * k; tuftOf(s, fork[0] + Math.cos(a) * d, fork[1] + Math.sin(a) * d, (0.475 + R() * 0.045) * k, 0.08 * k, 0.055 * k, WILLOW, R, 6, 0.5, -0.2); }
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.39996; const f = 0.35 + 0.65 * Math.sqrt(((i * 0.618) % 1)); const d = 0.2 * f * k; const ca = Math.cos(a); const sa = Math.sin(a); const zt = (0.545 - f * f * 0.07) * k;
+    const zb = (0.07 + R() * 0.15 + (1 - f) * 0.12) * k; const o = (0.03 + R() * 0.025) * k; const t = R(); const lit = t * 0.6 + (ca < 0 ? 0.3 : 0);
+    const m = { k: 'leaf', c: lit < 0.5 ? mix3(WILLOW[0], WILLOW[1], 0.35 + lit) : mix3(WILLOW[1], WILLOW[2], lit - 0.3), w: i % 3 ? 1 : 0, cut: 70 };
+    const P = [fork[0] + ca * d, fork[1] + sa * d, zt]; const Q = [fork[0] + ca * (d + o), fork[1] + sa * (d + o), zt + (zb - zt) * 0.35];
+    s.rcone(P, Q, 0.015 * k, 0.017 * k, m); s.rcone(Q, [fork[0] + ca * (d + o * 1.15), fork[1] + sa * (d + o * 1.15), zb], 0.017 * k, 0.005 * k, m);
+  }
+}
+// pruimenboom in bloei (meihua): knoestige zwarte takken met knikken, en bloesem rechtstreeks op het hout
+const PLUM = ['#8f1f45', '#d23b6c', '#f58fae'];
+function plum3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#33241f');
+  const T = [[x, y, 0], [x + 0.05 * k, y - 0.01 * k, 0.12 * k], [x + 0.005 * k, y + 0.02 * k, 0.22 * k], [x + 0.03 * k, y, 0.33 * k]];
+  for (let i = 0; i < 3; i++) s.rcone(T[i], T[i + 1], (0.034 - i * 0.008) * k, (0.027 - i * 0.008) * k, c);
+  const bloom = (p, n, r) => { for (let q = 0; q < n; q++) { const a = R() * TAU; const u = (R() - 0.35) * r; const rr = (0.013 + R() * 0.011) * k; const t = R(); s.ell(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r, p[2] + u, rr, rr, rr * 0.85, { k: 'leaf', c: t < 0.5 ? mix3(PLUM[0], PLUM[1], 0.3 + t * 1.4) : mix3(PLUM[1], PLUM[2], t * 2 - 1), cut: 60, w: q & 1 }); } };
+  for (let i = 0; i < 9; i++) {
+    const from = T[1 + (i % 3)]; const a = i * 2.4 + R() * 0.5; const l = (0.1 + R() * 0.07) * k; let p = from; let dir = a;
+    for (let q = 0; q < 3; q++) { // elk stuk tak knikt de andere kant op
+      dir += (q % 2 ? 1 : -1) * (0.5 + R() * 0.5); const n = [p[0] + Math.cos(dir) * l * (0.62 - q * 0.12), p[1] + Math.sin(dir) * l * (0.62 - q * 0.12), p[2] + (0.055 + R() * 0.05) * k];
+      s.rcone(p, n, (0.012 - q * 0.003) * k, (0.009 - q * 0.003) * k, c); if (q) bloom([(p[0] + n[0]) / 2, (p[1] + n[1]) / 2, (p[2] + n[2]) / 2], 4, 0.022 * k); bloom(n, q ? 7 : 3, 0.03 * k); p = n;
+    }
+  }
+}
+// bergden (Huangshan): hoge, licht gebogen stam met een paar platte lagen die naar één kant reiken, en een vlakke top
+const MOUNT = ['#1b3a26', '#34603a', '#6f9150'];
+function mountpine3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#6a4632');
+  const T = [[x, y, 0], [x + 0.035 * k, y + 0.01 * k, 0.28 * k], [x + 0.03 * k, y, 0.55 * k], [x - 0.02 * k, y - 0.01 * k, 0.8 * k]];
+  for (let i = 0; i < 3; i++) s.rcone(T[i], T[i + 1], (0.034 - i * 0.008) * k, (0.027 - i * 0.008) * k, c);
+  const at = (z) => { const i = z < 0.28 ? 0 : z < 0.55 ? 1 : 2; const f = (z - T[i][2] / k) / ((T[i + 1][2] - T[i][2]) / k); return [0, 1, 2].map((q) => T[i][q] + (T[i + 1][q] - T[i][q]) * f); };
+  for (const [a, l, z, n] of [[-0.35, 0.25, 0.42, 3], [2.5, 0.16, 0.49, 2], [-0.9, 0.23, 0.58, 3], [1.4, 0.17, 0.63, 2], [3.2, 0.19, 0.7, 2], [0.1, 0.2, 0.74, 3]]) {
+    const p = at(z - 0.03); const e = [p[0] + Math.cos(a) * l * k, p[1] + Math.sin(a) * l * k, (z + 0.01) * k]; s.rcone(p, e, 0.012 * k, 0.005 * k, c);
+    for (let q = 0; q < n; q++) { const f = 1 - q * 0.36; const sd = (q % 2 ? 0.05 : -0.03) * k; const r = (0.1 - q * 0.012) * k; tuftOf(s, p[0] + (e[0] - p[0]) * f - Math.sin(a) * sd, p[1] + (e[1] - p[1]) * f + Math.cos(a) * sd, (z + 0.02 + q * 0.008) * k, r, r * 0.3, MOUNT, R, 8, 0.44, 0.05); }
+  }
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; const d = i ? 0.08 * k : 0; tuftOf(s, T[3][0] + Math.cos(a) * d, T[3][1] + Math.sin(a) * d, (0.82 + (i ? 0 : 0.02)) * k, 0.095 * k, 0.034 * k, MOUNT, R, 8, 0.44, 0.05); }
+}
+// ginkgo: goudgeel, opgaande takken, met gevallen blad rond de voet
+const GINKGO = ['#94701a', '#d9a727', '#f8df72'];
+function ginkgo3(s, x, y, k, seed) {
+  const R = rnd(seed); trunk3(s, x, y, 0.5 * k, 0.027 * k, '#7d7160');
+  for (let i = 0; i < 7; i++) { const a = i * 2.4 + R(); const z = (0.16 + i * 0.045) * k; const l = (0.13 - i * 0.008) * k; s.rcone([x, y, z], [x + Math.cos(a) * l, y + Math.sin(a) * l, z + 0.14 * k], 0.01 * k, 0.004 * k, bark('#7d7160')); }
+  for (let i = 0; i < 13; i++) { const t = i / 12; const a = i * 2.4 + R() * 0.4; const w = (0.17 * Math.pow(1 - t, 0.75) + 0.02) * k; const r = (0.092 - t * 0.035) * k; tuftOf(s, x + Math.cos(a) * w * 0.8, y + Math.sin(a) * w * 0.8, (0.3 + t * 0.55) * k, r, r * 0.95, GINKGO, R, 7, 0.5, -0.5); }
+  for (let i = 0; i < 16; i++) { const a = R() * TAU; const d = (0.05 + Math.sqrt(R()) * 0.17) * k; s.ell(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.003, 0.012 * k, 0.009 * k, 0.003, plain(i % 3 ? '#e2b43a' : '#f3d768')); }
+}
+// reuzenbamboe (moso): dikke, blauwgroene stengels die bovenaan sierlijk doorbuigen onder het blad
+const MOSO = ['#3f662c', '#6f9a42', '#a9c562'];
+function moso3(s, x, y, k, seed, n = 8) {
+  const R = rnd(seed); const culm = ['#6f9450', '#87a45a', '#5e8450', '#a3ad5e'];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + R() * 0.5; const d = 0.1 * Math.sqrt((i + 0.3) / n) * k; const h = (0.78 + R() * 0.3) * k; const b = [x + Math.cos(a) * d, y + Math.sin(a) * d]; const bow = (0.09 + R() * 0.07) * k;
+    const at = (t) => [b[0] + Math.cos(a) * (0.02 * k * t + bow * t * t * t), b[1] + Math.sin(a) * (0.02 * k * t + bow * t * t * t), h * (t - 0.09 * t * t * t * t)];
+    const m = { k: 'plain', c: rgb(culm[i % 4]) }; const N = [0, 0.4, 0.72, 1]; for (let q = 0; q < 3; q++) s.rcone(at(N[q]), at(N[q + 1]), (0.0135 - q * 0.0035) * k, (0.01 - q * 0.0035) * k, m);
+    for (const t of [0.1, 0.22, 0.34, 0.46]) { const p = at(t); s.cyl(p[0], p[1], (0.0145 - t * 0.006) * k, p[2] - 0.0025 * k, p[2] + 0.0025 * k, plain('#cdd6a4')); }
+    for (let q = 0; q < 12; q++) {
+      const t = 0.5 + (q / 12) * 0.5; const p = at(t); const e = q * 2.4 + R(); const l = (0.075 + R() * 0.045) * k * (1.15 - t * 0.35); const z = p[2] - l * (0.35 + R() * 0.4); const lit = R() * 0.7 + (Math.cos(e) < 0 ? 0.3 : 0);
+      s.rcone(p, [p[0] + Math.cos(e) * l, p[1] + Math.sin(e) * l, z], 0.017 * k, 0.003 * k, { k: 'leaf', c: lit < 0.5 ? mix3(MOSO[0], MOSO[1], lit * 2) : mix3(MOSO[1], MOSO[2], lit * 2 - 1), w: q & 1, cut: 80 });
+    }
+  }
+}
+// pioenstruik: donker blad met grote, volle bloemen
+function peony3(s, x, y, k, seed) {
+  const R = rnd(seed); tuftOf(s, x, y, 0.055 * k, 0.12 * k, 0.07 * k, ['#22401f', '#41652f', '#7d9a45'], R, 13, 0.42, -0.1); s.rcone([x, y, 0], [x, y, 0.05 * k], 0.012 * k, 0.008 * k, bark('#5a4030'));
+  const cols = [['#b3224e', '#e0557c'], ['#d8809c', '#f7ccd8'], ['#e9d9d2', '#fdf6f0']];
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + R() * 0.4; const d = (0.03 + (i % 3) * 0.032) * k; const z = (0.125 - d / k * 0.42) * k; const [c0, c1] = cols[i % 3]; const px = x + Math.cos(a) * d; const py = y + Math.sin(a) * d;
+    for (let q = 0; q < 5; q++) s.ell(px + Math.cos(q * 1.257) * 0.02 * k, py + Math.sin(q * 1.257) * 0.02 * k, z + 0.006 * k, 0.019 * k, 0.019 * k, 0.014 * k, { k: 'leaf', c: mix3(c0, c1, R()), w: i & 1 });
+    s.ell(px, py, z + 0.018 * k, 0.012 * k, 0.012 * k, 0.008 * k, plain('#f0c64a'));
+  }
+}
+// oosterse plataan (çınar): zware, bleke stam met vlekken en een enorme brede kruin
+const PLANE = ['#2c4a1f', '#5b7d34', '#a6b85c'];
+function plane3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#c2b69c'); const fork = [x + 0.01 * k, y, 0.27 * k];
+  s.rcone([x, y, 0], fork, 0.055 * k, 0.042 * k, c); for (const [a, l] of [[0.35, 0.1], [2.3, 0.09], [4.2, 0.1], [5.4, 0.085]]) s.rcone([x, y, 0.045 * k], [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, 0.002], 0.03 * k, 0.01 * k, c);
+  for (let i = 0; i < 9; i++) { const a = i * 2.4; const z = (0.04 + ((i * 0.618) % 1) * 0.2) * k; const r = (0.051 - z / k * 0.045) * k; s.ell(x + Math.cos(a) * r * 0.86, y + Math.sin(a) * r * 0.86, z, 0.013 * k, 0.013 * k, 0.02 * k, plain(i % 2 ? '#8d8a68' : '#a3946e')); }
+  for (let i = 0; i < 6; i++) { const a = i * 1.05 + R() * 0.4; const l = (0.19 + R() * 0.05) * k; const m = [fork[0] + Math.cos(a) * l * 0.5, fork[1] + Math.sin(a) * l * 0.5, (0.38 + R() * 0.04) * k]; s.rcone([fork[0], fork[1], 0.25 * k], m, 0.026 * k, 0.016 * k, c); s.rcone(m, [fork[0] + Math.cos(a) * l, fork[1] + Math.sin(a) * l, (0.53 + R() * 0.05) * k], 0.016 * k, 0.007 * k, c); }
+  crown(s, fork[0], fork[1], 0.62 * k, 0.33 * k, 0.21 * k, PLANE, seed, 12);
+}
+// ceder (Taurusgebergte): dikke stam met wijde, vlakke lagen blauwgroene naalden en een platte top
+const CEDAR = ['#1d3a2e', '#43694c', '#8fa97c'];
+// platte schijf naalden (veel vlakker dan een tros)
+function plate(s, x, y, z, r, pal, R, n = 8) {
+  s.ell(x, y, z, r * 0.8, r * 0.8, r * 0.17, { k: 'leaf', c: rgb(pal[0]), cut: CUT });
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996 + R() * 0.6; const d = i ? r * (0.45 + R() * 0.3) : 0; const q = r * (0.36 + R() * 0.14); const lit = Math.max(0, Math.min(1, 0.62 - Math.cos(a) * 0.2 + (R() - 0.5) * 0.5));
+    s.ell(x + Math.cos(a) * d, y + Math.sin(a) * d, z + r * 0.1 + R() * r * 0.06, q, q, q * 0.3, { k: 'leaf', c: lit < 0.5 ? mix3(pal[0], pal[1], lit * 2) : mix3(pal[1], pal[2], lit * 2 - 1), cut: 60, w: i & 1 });
+  }
+}
+function cedar3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#5d4b3d'); s.rcone([x, y, 0], [x, y, 0.5 * k], 0.045 * k, 0.027 * k, c); s.rcone([x, y, 0.5 * k], [x, y, 0.84 * k], 0.027 * k, 0.012 * k, c);
+  for (const [a, l] of [[0.5, 0.085], [2.5, 0.08], [4.4, 0.085]]) s.rcone([x, y, 0.035 * k], [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, 0.002], 0.024 * k, 0.008 * k, c);
+  for (const [z, l, n, r] of [[0.33, 0.33, 6, 0.13], [0.53, 0.27, 5, 0.13], [0.71, 0.18, 4, 0.12]]) {
+    const a0 = R() * TAU;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * TAU + (R() - 0.5) * 0.5; const ll = l * (0.78 + R() * 0.34) * k; const zz = (z + (R() - 0.5) * 0.035) * k; const ca = Math.cos(a); const sa = Math.sin(a);
+      s.rcone([x, y, zz - 0.045 * k], [x + ca * ll, y + sa * ll, zz], 0.014 * k, 0.005 * k, c); plate(s, x + ca * ll * 0.74, y + sa * ll * 0.74, zz + 0.012 * k, r * k, CEDAR, R);
+    }
+  }
+  plate(s, x, y, 0.85 * k, 0.15 * k, CEDAR, R, 10);
+}
+// judasboom (erguvan, de lente aan de Bosporus): meerdere stammen in een waaier, paarsroze bloesem tot op het hout
+const JUDAS = ['#8a2768', '#c94b96', '#f0a0cd'];
+function judas3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#4b3a33');
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + R() * 0.4; const l = (0.13 + R() * 0.06) * k; const b = [x + Math.cos(a) * 0.012 * k, y + Math.sin(a) * 0.012 * k, 0]; const m = [x + Math.cos(a + 0.5) * l * 0.4, y + Math.sin(a + 0.5) * l * 0.4, 0.17 * k]; const e = [x + Math.cos(a) * l, y + Math.sin(a) * l, (0.38 + R() * 0.07) * k];
+    s.rcone(b, m, 0.0135 * k, 0.0105 * k, c); s.rcone(m, e, 0.0105 * k, 0.0045 * k, c);
+    for (let q = 0; q < 7; q++) { const t = 0.15 + q * 0.12; const p = [0, 1, 2].map((n) => m[n] + (e[n] - m[n]) * t); const g = R() * TAU; const r = (0.012 + R() * 0.008) * k; s.ell(p[0] + Math.cos(g) * 0.014 * k, p[1] + Math.sin(g) * 0.014 * k, p[2], r, r, r, { k: 'leaf', c: mix3(JUDAS[1], JUDAS[2], R()), w: q & 1, cut: 60 }); }
+    tuftOf(s, e[0], e[1], e[2], 0.075 * k, 0.052 * k, JUDAS, R, 8, 0.48, -0.5); tuftOf(s, e[0] * 0.55 + x * 0.45 + (R() - 0.5) * 0.05 * k, e[1] * 0.55 + y * 0.45, e[2] + 0.045 * k, 0.065 * k, 0.045 * k, JUDAS, R, 6, 0.5, -0.4);
+  }
+}
+// slanke populier (kavak): hoge rechte zuil van zilvergroen tot goud, met een bleke stam
+function kavak3(s, x, y, k, seed) {
+  const R = rnd(seed); const pal = ['#6d7430', '#a9ab48', '#e3d988']; s.rcone([x, y, 0], [x, y, 0.95 * k], 0.021 * k, 0.005 * k, bark('#b9b19c'));
+  for (let i = 0; i < 13; i++) { const t = i / 12; const a = i * 2.4 + R(); const w = (0.036 + Math.sin(Math.min(1, t * 0.95 + 0.12) * Math.PI) * 0.038) * k; tuftOf(s, x + Math.cos(a) * w * 0.25, y + Math.sin(a) * w * 0.25, (0.17 + t * 0.86) * k, w, w * 2, pal, R, 8, 0.48, -0.7); }
+}
+// brem: grijsgroene stekelstruik vol gele bloemetjes
+function broom3(s, x, y, k, seed) {
+  const R = rnd(seed); s.rcone([x, y, 0], [x, y, 0.05 * k], 0.012 * k, 0.007 * k, bark('#5a4a38')); tuftOf(s, x, y, 0.05 * k, 0.1 * k, 0.06 * k, ['#4f5a34', '#7c8650', '#b0b57c'], R, 11, 0.42, -0.1);
+  for (let i = 0; i < 26; i++) { const a = i * 2.4; const u = 0.15 + 0.85 * ((i * 0.618) % 1); const c = Math.sqrt(1 - u * u); const l = (0.12 + R() * 0.025) * k; const e = [x + Math.cos(a) * c * l, y + Math.sin(a) * c * l, (0.04 + u * 0.1) * k]; s.rcone([x + Math.cos(a) * c * l * 0.5, y + Math.sin(a) * c * l * 0.5, (0.04 + u * 0.05) * k], e, 0.006 * k, 0.002 * k, { k: 'leaf', c: mix3('#6f7a46', '#a8ae72', R()), w: i & 1 }); s.ell(e[0], e[1], e[2], 0.0155 * k, 0.0155 * k, 0.013 * k, { k: 'leaf', c: mix3('#e0b020', '#ffe163', R()), w: i & 1 }); }
+}
+// grove den: hoge kale stam (onderaan donker, bovenaan roestrood), pas bovenaan losse wolken naalden
+const FJORD = ['#10281f', '#20483a', '#4d7a62']; // fjordspar
+const SCOTS = ['#18352c', '#335c46', '#74966a'];
+function scots3(s, x, y, k, seed) {
+  const R = rnd(seed); const lo = bark('#594436'); const hi = bark('#b9693a'); const T = [[x, y, 0], [x + 0.012 * k, y, 0.34 * k], [x - 0.012 * k, y + 0.01 * k, 0.66 * k], [x + 0.015 * k, y, 0.98 * k]];
+  const tr = (a, b) => [0, 1, 2].map((q) => (q < 2 ? T[0][q] + (T[1][q] - T[0][q]) * a : b * k));
+  s.rcone(T[0], tr(0.62, 0.21), 0.034 * k, 0.0285 * k, lo); s.rcone(tr(0.62, 0.21), tr(0.82, 0.28), 0.0285 * k, 0.027 * k, bark('#744a35')); s.rcone(tr(0.82, 0.28), T[1], 0.027 * k, 0.026 * k, bark('#955838')); s.rcone(T[1], T[2], 0.026 * k, 0.019 * k, hi); s.rcone(T[2], T[3], 0.019 * k, 0.008 * k, hi);
+  for (const [a, l] of [[0.5, 0.075], [2.6, 0.07], [4.4, 0.075]]) s.rcone([x, y, 0.03 * k], [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, 0.002], 0.019 * k, 0.006 * k, lo);
+  for (const [a, z] of [[0.6, 0.38], [3.6, 0.46], [5.4, 0.53]]) s.rcone([x, y, z * k], [x + Math.cos(a) * 0.075 * k, y + Math.sin(a) * 0.075 * k, (z + 0.03) * k], 0.009 * k, 0.004 * k, bark('#7d6a58')); // dode takstompen
+  for (const [a, l, z, r] of [[-0.3, 0.17, 0.68, 0.1], [2.2, 0.18, 0.72, 0.105], [4.3, 0.15, 0.75, 0.09], [1.0, 0.14, 0.82, 0.1], [3.4, 0.14, 0.86, 0.095], [5.4, 0.13, 0.9, 0.09], [0.2, 0.02, 1.02, 0.105]]) {
+    const e = [x + Math.cos(a) * l * k, y + Math.sin(a) * l * k, z * k]; s.rcone([x, y, (z - 0.09) * k], e, 0.013 * k, 0.005 * k, hi);
+    tuftOf(s, e[0], e[1], e[2] + 0.012 * k, r * k, r * 0.55 * k, SCOTS, R, 10, 0.44, -0.2); const b = a + 0.7; tuftOf(s, e[0] + Math.cos(b) * r * 0.7 * k, e[1] + Math.sin(b) * r * 0.7 * k, e[2] + 0.035 * k, r * 0.62 * k, r * 0.36 * k, SCOTS, R, 6, 0.48, -0.1);
+  }
+}
+// bergberk (fjell): een paar kromme witte stammen uit één voet, met ijl goudgeel blad
+const FJELL = ['#8c741e', '#c9a936', '#f0dc7c'];
+function fjell3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#e6e1d4');
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.57 + 0.5 + R() * 0.4; const ca = Math.cos(a); const sa = Math.sin(a); const h = (0.6 + R() * 0.17) * k; const P = [[x + ca * 0.015 * k, y + sa * 0.015 * k, 0], [x + ca * 0.075 * k, y + sa * 0.075 * k, h * 0.38], [x + ca * 0.07 * k - sa * 0.02 * k, y + sa * 0.07 * k + ca * 0.02 * k, h * 0.7], [x + ca * 0.12 * k, y + sa * 0.12 * k, h]];
+    for (let q = 0; q < 3; q++) s.rcone(P[q], P[q + 1], (0.0165 - q * 0.004) * k, (0.0125 - q * 0.004) * k, c);
+    for (let q = 0; q < 6; q++) { const g = Math.min(1, Math.floor(q / 3)); const t = (q % 3) / 3 + R() * 0.3; const p = P[g].map((v, n) => v + (P[g + 1][n] - v) * t); s.ell(p[0] + 0.008 * k, p[1] + 0.008 * k, p[2], 0.0075 * k, 0.0075 * k, 0.0035 * k, plain('#2b2722')); }
+    for (let q = 0; q < 5; q++) { const t = 0.42 + q * 0.15; const g = t < 0.7 ? 1 : 2; const f = Math.min(1, (t - (g === 1 ? 0.38 : 0.7)) / 0.32); const p = P[g].map((v, n) => v + (P[g + 1][n] - v) * f); const b = q * 2.4 + R(); const d = (0.05 - q * 0.004) * k; const r = (0.074 - q * 0.007) * k; s.rcone(p, [p[0] + Math.cos(b) * d, p[1] + Math.sin(b) * d, p[2] + 0.03 * k], 0.005 * k, 0.002 * k, bark('#6a5a48')); tuftOf(s, p[0] + Math.cos(b) * d, p[1] + Math.sin(b) * d, p[2] + 0.03 * k, r, r * 0.86, FJELL, R, 7, 0.52, -0.7); }
+  }
+}
+// lijsterbes: slanke grijze stam, luchtig blad en trossen oranjerode bessen (de boom van Thor)
+function rowan3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#77706a'); const pal = ['#2a4a26', '#527a38', '#98b05c']; s.rcone([x, y, 0], [x + 0.02 * k, y, 0.3 * k], 0.022 * k, 0.014 * k, c); s.rcone([x + 0.01 * k, y, 0.12 * k], [x - 0.07 * k, y + 0.05 * k, 0.36 * k], 0.013 * k, 0.006 * k, c);
+  limbs(s, x + 0.015 * k, y, 0.2 * k, 0.4 * k, 0.12 * k, k * 0.6, '#77706a', seed); const L = [];
+  for (let i = 0; i < 9; i++) { const a = i * 2.4 + R() * 0.4; const d = i ? (0.09 + R() * 0.06) * k : 0; const r = (0.075 + R() * 0.02) * k; const p = [x + 0.01 * k + Math.cos(a) * d, y + Math.sin(a) * d, (i ? 0.37 + ((i * 0.618) % 1) * 0.2 : 0.56) * k, r]; L.push(p); tuftOf(s, p[0], p[1], p[2], r, r * 0.74, pal, R, 7, 0.46, -0.6); }
+  L.forEach((p, i) => { for (let j = 0; j < 2; j++) { const a = 0.785 + (R() - 0.5) * 2.6; const q = [p[0] + Math.cos(a) * p[3] * 0.98, p[1] + Math.sin(a) * p[3] * 0.98, p[2] - (0.005 + R() * 0.03) * k]; for (let n = 0; n < 6; n++) s.ell(q[0] + (R() - 0.5) * 0.036 * k, q[1] + (R() - 0.5) * 0.036 * k, q[2] - (n % 3) * 0.011 * k, 0.0105 * k, 0.0105 * k, 0.0105 * k, plain((i + n) % 3 ? '#e04a1c' : '#f47a2c', true)); } });
+}
+// oude es (Yggdrasil): een reus met een gegroefde, bemoste stam op zware wortels en een hoge gewelfde kruin
+const ASH = ['#223f22', '#466d34', '#86a452'];
+function ash3(s, x, y, k, seed) {
+  const R = rnd(seed); const c = bark('#6b6152'); const moss = { k: 'leaf', c: rgb('#6d8a3a') }; const f = [x, y, 0.22 * k]; s.rcone([x, y, 0], f, 0.075 * k, 0.052 * k, c);
+  for (let i = 0; i < 7; i++) { const a = i * 0.9 + R() * 0.3; const l = (0.14 + R() * 0.05) * k; const m = [x + Math.cos(a) * l * 0.55, y + Math.sin(a) * l * 0.55, 0.025 * k]; s.rcone([x + Math.cos(a) * 0.03 * k, y + Math.sin(a) * 0.03 * k, 0.09 * k], m, 0.028 * k, 0.017 * k, c); s.rcone(m, [x + Math.cos(a + 0.35) * l, y + Math.sin(a + 0.35) * l, 0.002], 0.017 * k, 0.005 * k, c); if (i % 2) s.ell(m[0], m[1], m[2] + 0.012 * k, 0.02 * k, 0.016 * k, 0.01 * k, moss); }
+  for (let i = 0; i < 7; i++) { const a = 0.785 + (R() - 0.5) * 3; const z = (0.06 + R() * 0.15) * k; const r = (0.068 - z / k * 0.07) * k; s.ell(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9, z, 0.016 * k, 0.016 * k, 0.022 * k, moss); }
+  for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3 + R() * 0.3; const l = (0.17 + R() * 0.06) * k; const m = [x + Math.cos(a) * l * 0.5, y + Math.sin(a) * l * 0.5, 0.36 * k]; s.rcone([x, y, 0.19 * k], m, 0.034 * k, 0.021 * k, c); s.rcone(m, [x + Math.cos(a) * l, y + Math.sin(a) * l, (0.56 + R() * 0.06) * k], 0.021 * k, 0.008 * k, c); }
+  crown(s, x, y, 0.63 * k, 0.3 * k, 0.28 * k, ASH, seed, 14);
+}
+// jeneverbes: donkere, puntige struiken tussen paarse heide en een steen
+function juniper3(s, x, y, k, seed) {
+  const R = rnd(seed); const G = ['#1e3a34', '#3d6052', '#7b9a80'];
+  for (const [dx, dy, h, w] of [[0, 0, 0.3, 0.05], [-0.085, 0.03, 0.21, 0.042], [0.03, -0.09, 0.17, 0.04]]) { s.rcone([x + dx * k, y + dy * k, 0], [x + dx * k, y + dy * k, h * 0.4 * k], 0.01 * k, 0.005 * k, bark('#5a4636')); for (let i = 0; i < 5; i++) { const t = i / 4; const r = w * (1 - t * 0.62) * k; tuftOf(s, x + dx * k + Math.cos(i * 2.4) * r * 0.2, y + dy * k + Math.sin(i * 2.4) * r * 0.2, (0.035 + t * (h - 0.05)) * k, r, r * 1.1, G, R, 6, 0.44, -0.5); } }
+  for (const [dx, dy, r] of [[0.1, 0.05, 0.055], [0.02, 0.12, 0.06], [-0.07, 0.12, 0.045], [0.12, -0.03, 0.04]]) tuftOf(s, x + dx * k, y + dy * k, 0.016 * k, r * k, r * 0.55 * k, ['#5d3a68', '#96609f', '#cf9fd0'], R, 9, 0.4, 0);
+  rockShape(s, seed, x + 0.075 * k, y - 0.1 * k, 0.05 * k, 0.042 * k, 0.05 * k, rockM('#8d8a83'));
+}
+TREES.push(
+  (s) => willow3(s, 0, 0, 1.1, 51), (s) => plum3(s, 0, 0, 1.05, 52), (s) => mountpine3(s, 0, 0, 1.0, 53), (s) => ginkgo3(s, 0, 0, 0.95, 54), (s) => moso3(s, 0, 0, 1.0, 55), (s) => peony3(s, 0, 0, 1.0, 56), // 36-41 Chinezen
+  (s) => plane3(s, 0, 0, 1.0, 57), (s) => cedar3(s, 0, 0, 1.0, 58), (s) => judas3(s, 0, 0, 1.1, 59), (s) => kavak3(s, 0, 0, 1.0, 60), (s) => broom3(s, 0, 0, 1.0, 61), // 42-46 Turken
+  (s) => scots3(s, 0, 0, 1.0, 62), (s) => fjell3(s, 0, 0, 1.0, 63), (s) => rowan3(s, 0, 0, 1.05, 64), (s) => conifer3(s, 0, 0, 1.0, FJORD, 6, 9, 44, 0.2), (s) => ash3(s, 0, 0, 1.0, 65), (s) => juniper3(s, 0, 0, 1.0, 66), // 47-52 Vikingen
+  // groepjes: 53 reuzenbamboe, 54 bergdennen, 55 wilg en pruim; 56 ceders, 57 cipressen met een judasboom, 58 populieren en een plataan; 59 grove dennen, 60 bergberken, 61 sparren met een lijsterbes
+  (s) => { moso3(s, -0.36, -0.05, 0.88, 67, 5); moso3(s, -0.06, -0.38, 0.92, 68, 5); moso3(s, 0, 0, 1.0, 69, 6); },
+  (s) => { mountpine3(s, -0.4, -0.04, 0.8, 70); mountpine3(s, 0, 0, 1.0, 71); },
+  (s) => { plum3(s, -0.34, 0.02, 0.8, 72); mountpine3(s, -0.08, -0.4, 0.85, 73); willow3(s, 0.04, 0, 0.95, 74); },
+  (s) => { cedar3(s, -0.44, -0.1, 0.7, 75); cedar3(s, 0, 0, 0.98, 76); },
+  (s) => { cypress3(s, -0.36, -0.04, 0.95, 0.85); cypress3(s, -0.06, -0.38, 1.0, 0.95); judas3(s, 0.02, 0.02, 0.95, 77); },
+  (s) => { kavak3(s, -0.38, -0.05, 0.82, 78); kavak3(s, -0.2, -0.24, 0.9, 79); kavak3(s, -0.02, -0.42, 0.85, 80); plane3(s, 0.03, 0.03, 0.72, 81); },
+  (s) => { scots3(s, -0.38, -0.05, 0.85, 82); scots3(s, -0.07, -0.4, 0.92, 83); scots3(s, 0, 0, 1.0, 84); },
+  (s) => { fjell3(s, -0.37, -0.05, 0.88, 85); birch3(s, -0.08, -0.38, 0.98, LEAF.birch, 86); fjell3(s, 0, 0, 1.0, 87); },
+  (s) => { conifer3(s, -0.36, -0.04, 0.85, FJORD, 5, 9, 42, 0.2); conifer3(s, -0.1, -0.42, 0.9, FJORD, 6, 9, 44, 0.2); rowan3(s, 0.02, 0.02, 0.92, 88); },
+);
+export const TREE_MODELS = TREES.length;
+
 // ---------- barbarenkamp (twee lagen: achteraan en de palissade vooraan; de barbaren staan ertussen) ----------
 // Zelfde plaats en maat als de getekende versie in town.js (campSprites): een palissade van ±1,33 tegels straal,
 // een poort vooraan (richting de kijker), drie hutten, een totem, een droogrek en wat beenderen.
@@ -334,6 +534,9 @@ function campBack(s) {
 }
 
 // ---------- de spullen ----------
+const MARBLE = (c = '#e4dfd2') => ({ k: 'stone', c: rgb(c), row: 0.06, bw: 0.12 });
+// waar het licht van een lantaarn hangt [x, y, z] (towndress.js zet daar 's nachts de gloed)
+export const LAMP = { lamp: [0.117, -0.117, 0.58], clantern: [0.1, -0.1, 0.55], tlantern: [0.095, -0.095, 0.585] };
 const MODELS = {
   // ---------- straatversiering per volk (towndress.js CIV_DRESS) ----------
   // stenen lantaarn (tōrō): voet, paal, lichtkamer, hoed met opgekrulde randen
@@ -434,6 +637,104 @@ const MODELS = {
   tent(s, v) {
     s.gable(-0.18, -0.12, 0.18, 0.12, 0, 0.2, 'x', { k: 'cloth', c: rgb(v % 2 ? '#2f6fb5' : '#b0392b'), c2: rgb('#efe6d4'), sw: 0.04 }, 0.01);
     s.box(-0.04, 0.115, 0, 0.04, 0.125, 0.1, plain('#2a1e14'));
+  },
+  // ---------- Chinezen ----------
+  // rode zijden lampion aan een gelakte paal met een krul
+  clantern(s) {
+    const red = plain('#8e2318'); const L = LAMP.clantern; const au = { k: 'gold' };
+    s.box(-0.05, -0.05, 0, 0.05, 0.05, 0.05, MARBLE()); s.box(-0.036, -0.036, 0.05, 0.036, 0.036, 0.08, MARBLE('#d3cec0')); s.cyl(0, 0, 0.017, 0.08, 0.7, red); for (const z of [0.09, 0.4, 0.66]) s.cyl(0, 0, 0.022, z, z + 0.016, au); s.ell(0, 0, 0.72, 0.022, 0.022, 0.026, au);
+    s.cap([0, 0, 0.64], [L[0] * 0.6, L[1] * 0.6, 0.7], 0.009, red); s.cap([L[0] * 0.6, L[1] * 0.6, 0.7], [L[0], L[1], 0.685], 0.008, red); s.ell(L[0] * 1.08, L[1] * 1.08, 0.7, 0.012, 0.012, 0.012, au);
+    s.cap([L[0], L[1], 0.685], [L[0], L[1], 0.6], 0.003, plain('#3a2a1e')); s.ell(L[0], L[1], L[2], 0.066, 0.066, 0.056, plain('#ff5a30', true)); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; for (const q of [-1, 1]) s.cap([L[0] + Math.cos(a) * 0.066, L[1] + Math.sin(a) * 0.066, L[2]], [L[0] + Math.cos(a) * 0.036, L[1] + Math.sin(a) * 0.036, L[2] + q * 0.047], 0.0028, plain('#c22a16')); }
+    for (const z of [L[2] + 0.044, L[2] - 0.058]) s.cyl(L[0], L[1], 0.034, z, z + 0.014, au); s.rcone([L[0], L[1], L[2] - 0.056], [L[0], L[1], L[2] - 0.15], 0.007, 0.011, plain('#d9a83a'));
+  },
+  // stenen wachtleeuw met een bal onder zijn poot (v = kijkrichting: 0 = +y, 1 = +x)
+  guardlion(s, v) {
+    const m = { k: 'stone', c: rgb('#cbc5b6'), row: 0.4, bw: 0.5 }; const d = plain('#a7a090'); const Q = (a, z, b = 0) => (v ? [a, b, z] : [b, a, z]); const E = (a, z, b, r, rz, mm = m) => s.ell(...Q(a, z, b), r, r, rz || r, mm);
+    s.box(-0.13, -0.13, 0, 0.13, 0.13, 0.05, MARBLE('#bdb7a8')); s.box(-0.105, -0.105, 0.05, 0.105, 0.105, 0.17, { k: 'frieze', pat: 'cloud', z0: 0.05, z1: 0.17, n: 6, c: rgb('#d8d3c5'), c2: rgb('#b1aa99'), c3: rgb('#b1aa99'), re: 0.8 }); s.box(-0.118, -0.118, 0.17, 0.118, 0.118, 0.195, MARBLE());
+    s.rcone(Q(-0.05, 0.25), Q(0.025, 0.38), 0.074, 0.056, m); for (const b of [-0.052, 0.052]) { E(-0.045, 0.235, b, 0.042, 0.045); s.rcone(Q(0.045, 0.36, b * 0.85), Q(0.075, 0.215, b * (b > 0 ? 1.1 : 0.9)), 0.026, 0.02, m); E(0.088, 0.21, b, 0.022, 0.016); }
+    E(0.088, 0.235, 0.06, 0.03, 0.03, plain('#d9b24a')); E(0.045, 0.455, 0, 0.07, 0.066); E(0.1, 0.44, 0, 0.036, 0.03); s.box(...(v ? [0.09, -0.028, 0.415, 0.134, 0.028, 0.426] : [-0.028, 0.09, 0.415, 0.028, 0.134, 0.426]), plain('#5b4034')); E(0.134, 0.455, 0, 0.012, 0.009, d); for (const b of [-0.026, 0.026]) { E(0.1, 0.483, b, 0.013, 0.013, plain('#efe9da')); E(0.111, 0.484, b, 0.0065, 0.0065, plain('#2a231d')); s.ell(...Q(0.06, 0.525, b * 2.1), 0.017, 0.017, 0.02, m); }
+    for (const [n, a0, r, q] of [[10, 0.045, 0.074, 0.025], [9, 0.008, 0.07, 0.029], [6, -0.03, 0.045, 0.029]]) for (let i = 0; i < n; i++) { const a = ((i + (n & 1) * 0.5) / n) * TAU; E(a0, 0.452 + Math.sin(a) * r, Math.cos(a) * r, q, q, i % 2 ? d : plain('#bdb6a6')); } // manen: krullen rondom
+    s.rcone(Q(-0.105, 0.22), Q(-0.115, 0.32), 0.016, 0.022, m); for (const [a, z] of [[-0.115, 0.34], [-0.095, 0.37], [-0.13, 0.37], [-0.112, 0.4]]) E(a, z, 0, 0.026, 0.026, d);
+  },
+  // erepoort over de straat (v = 0: straat langs y, 1: langs x): twee rode zuilen, een beschilderde balk en een groen dak met opwippende hoeken
+  cgate(s, v) {
+    const red = plain('#ad2c1c'); const B = (a0, b0, z0, a1, b1, z1, m) => (v ? s.box(b0, a0, z0, b1, a1, z1, m) : s.box(a0, b0, z0, a1, b1, z1, m)); const P = (a, b, z) => (v ? [b, a, z] : [a, b, z]); const fz = (pat, z0, z1, n, c, c2, c3) => ({ k: 'frieze', pat, z0, z1, n, c: rgb(c), c2: rgb(c2), c3: rgb(c3), re: 0.4 });
+    for (const a of [-0.52, 0.52]) { B(a - 0.065, -0.095, 0, a + 0.065, 0.095, 0.06, MARBLE()); for (const b of [-0.075, 0.075]) { s.hcyl(v ? 'x' : 'y', a, 0.12, 0.055, b - 0.014, b + 0.014, MARBLE('#d8d2c4')); } const c = P(a, 0, 0); s.cyl(c[0], c[1], 0.034, 0.06, 0.94, red); s.cyl(c[0], c[1], 0.044, 0.06, 0.1, MARBLE('#cfc9bb')); s.cyl(c[0], c[1], 0.037, 0.72, 0.735, { k: 'gold' }); }
+    B(-0.6, -0.024, 0.62, 0.6, 0.024, 0.7, fz('fret', 0.62, 0.7, 14, '#23598c', '#e6c36a', '#c83a28')); B(-0.62, -0.03, 0.86, 0.62, 0.03, 0.94, fz('cloud', 0.86, 0.94, 12, '#2a6b5a', '#f0dca0', '#c83a28')); B(-0.17, -0.034, 0.715, 0.17, 0.034, 0.845, fz('cloud', 0.715, 0.845, 8, '#1f2f4a', '#e2b33c', '#e2b33c')); for (const a of [-0.34, 0.34]) B(a - 0.012, -0.02, 0.7, a + 0.012, 0.02, 0.86, red);
+    B(-0.6, -0.06, 0.94, 0.6, 0.06, 1.0, fz('dougong', 0.94, 1.0, 12, '#7e1f16', '#3f8f74', '#e2c25a')); const tile = { k: 'kawara', c: rgb('#2f8257'), tw: 0.046, rh: 0.05, gl: true }; const x0 = -0.64; const x1 = 0.64;
+    if (v) { s.gable(-0.09, x0, 0.09, x1, 1.0, 0.09, 'y', tile, 0.045); s.gable(-0.045, x0 + 0.03, 0.045, x1 - 0.03, 1.045, 0.115, 'y', tile, 0.0); } else { s.gable(x0, -0.09, x1, 0.09, 1.0, 0.09, 'x', tile, 0.045); s.gable(x0 + 0.03, -0.045, x1 - 0.03, 0.045, 1.045, 0.115, 'x', tile, 0.0); }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) hull(s, [P(a * 0.75, b * 0.16, 1.055), P(a * 0.75, b * 0.16, 1.04), P(a * 0.56, b * 0.135, 1.0), P(a * 0.685, b * 0.03, 1.02), P(a * 0.56, b * 0.135, 0.985), P(a * 0.685, b * 0.03, 1.0), P(a * 0.58, b * 0.05, 1.075)], tile);
+    s.cap(P(-0.6, 0, 1.165), P(0.6, 0, 1.165), 0.015, plain('#1f5c3c')); for (const a of [-0.61, 0.61]) { s.rcone(P(a, 0, 1.16), P(a * 1.03, 0, 1.24), 0.022, 0.009, { k: 'gold' }); } s.ell(...P(0, 0, 1.2), 0.024, 0.024, 0.034, { k: 'gold' }); for (const a of [-0.34, 0.34]) { const c = P(a, 0, 0.555); s.ell(...c, 0.045, 0.045, 0.04, plain('#e0421f', true)); for (const z of [0.59, 0.51]) s.cyl(c[0], c[1], 0.022, z, z + 0.01, { k: 'gold' }); s.cap([c[0], c[1], 0.6], [c[0], c[1], 0.63], 0.003, plain('#3a2a1e')); }
+  },
+  // siersteen uit het Taimeer: grillige kalksteen vol gaten op een marmeren voet, met wat bamboe en mos
+  taihu(s, v) {
+    const R = rnd(v * 11 + 5); const k = v % 2 ? -1 : 1; prism(s, 0, 0, 8, 0.2, 0.2, 0, 0.06, MARBLE()); prism(s, 0, 0, 8, 0.178, 0.178, 0.06, 0.075, { k: 'dirt', c: [0.33, 0.27, 0.18] });
+    // hoekige brokken met openingen ertussen: twee poten, een brug, weer twee armen en een grillige top (u = opzij op het scherm)
+    const chunk = (u, z, ru, rz, c) => { const pts = []; const x0 = u * 0.707; const y0 = -u * 0.707; for (let q = 0; q < 12; q++) { const h = 1 - (2 * (q + 0.5)) / 12; const a = q * 2.39996 + R() * 0.7; const w = Math.sqrt(1 - h * h) * (0.8 + R() * 0.35); const e = Math.cos(a) * w * ru; const f = Math.sin(a) * w * 0.06; pts.push([x0 + e * 0.707 + f * 0.707, y0 - e * 0.707 + f * 0.707, Math.max(0.07, z + h * rz)]); } hull(s, pts, rockM(c)); };
+    for (const [u, z, ru, rz, c] of [[-0.075, 0.13, 0.085, 0.09, '#a9aba4'], [0.085, 0.13, 0.07, 0.1, '#b6b7af'], [-0.095, 0.23, 0.07, 0.1, '#b9bab3'], [0.095, 0.25, 0.06, 0.1, '#a3a59e'], [-0.03, 0.33, 0.11, 0.075, '#c0c1b9'], [0.06, 0.35, 0.085, 0.075, '#b1b3ab'],
+      [-0.085, 0.43, 0.065, 0.1, '#aeb0a8'], [0.055, 0.45, 0.06, 0.1, '#bcbdb5'], [-0.025, 0.53, 0.095, 0.065, '#c6c7bf'], [0.07, 0.55, 0.06, 0.06, '#b3b5ad'], [-0.055, 0.6, 0.05, 0.07, '#b9bab3'], [0.03, 0.61, 0.045, 0.06, '#a9aba4'], [-0.02, 0.67, 0.045, 0.06, '#c0c1b9']]) chunk(u * k, z, ru, rz, c);
+    for (const [x, y] of [[0.11, 0.09], [-0.09, 0.12], [0.13, -0.05]]) tuftOf(s, x, y, 0.09, 0.045, 0.034, ['#2f5226', '#5d8538', '#9dbb5c'], R, 7, 0.45, 0);
+    for (let i = 0; i < 6; i++) { const a = i * 1.1 + 0.2; const x = -0.12 + Math.cos(a) * 0.02; const y = 0.03 + Math.sin(a) * 0.02; const h = 0.3 + (i % 3) * 0.06; const l = 0.04; s.rcone([x, y, 0.07], [x + Math.cos(a) * l, y + Math.sin(a) * l, 0.07 + h], 0.0065, 0.003, plain('#8aa552')); for (let q = 0; q < 6; q++) { const t = 0.4 + q * 0.12; const b = q * 2.4 + i; const px = x + Math.cos(a) * l * t; const py = y + Math.sin(a) * l * t; s.rcone([px, py, 0.07 + h * t], [px + Math.cos(b) * 0.05, py + Math.sin(b) * 0.05, 0.05 + h * t], 0.01, 0.002, leaf(q % 2 ? '#7fa84a' : '#4e7a32')); } }
+  },
+  // achthoekige vijver met lotus en goudvissen
+  lotusbasin(s) {
+    prism(s, 0, 0, 8, 0.27, 0.27, 0, 0.04, MARBLE('#bdb7a8')); prism(s, 0, 0, 8, 0.245, 0.245, 0.04, 0.13, { k: 'frieze', pat: 'cloud', z0: 0.04, z1: 0.13, n: 14, c: rgb('#e4dfd2'), c2: rgb('#b7b09e'), c3: rgb('#b7b09e'), re: 0.7 }); prism(s, 0, 0, 8, 0.262, 0.262, 0.13, 0.155, MARBLE()); prism(s, 0, 0, 8, 0.222, 0.222, 0.15, 0.158, { k: 'water', c: rgb('#24483f') });
+    for (const [x, y, r] of [[-0.1, 0.06, 0.055], [0.05, 0.12, 0.045], [0.1, -0.02, 0.06], [-0.02, -0.11, 0.055], [-0.14, -0.06, 0.04], [0.13, 0.09, 0.032]]) { s.ell(x, y, 0.16, r, r, 0.006, leaf('#4f8a3e')); s.ell(x, y, 0.166, r * 0.25, r * 0.25, 0.003, plain('#a9c76a')); }
+    for (const [x, y, h, k] of [[-0.03, 0.02, 0.12, 1], [0.13, -0.07, 0.07, 0.8], [-0.1, -0.09, 0.09, 0.75]]) { s.cap([x, y, 0.15], [x, y, 0.15 + h], 0.005, plain('#5a7f3a')); for (let i = 0; i < 7; i++) { const a = i * 0.898; s.rcone([x + Math.cos(a) * 0.01, y + Math.sin(a) * 0.01, 0.15 + h], [x + Math.cos(a) * 0.036 * k, y + Math.sin(a) * 0.036 * k, 0.15 + h + 0.034 * k], 0.014 * k, 0.005 * k, plain(i % 2 ? '#f3a9c4' : '#e97fa6')); } s.ell(x, y, 0.16 + h, 0.016 * k, 0.016 * k, 0.018 * k, plain('#f6d9e2')); s.ell(x, y, 0.175 + h, 0.008 * k, 0.008 * k, 0.008 * k, plain('#e9c44a')); }
+    for (const [x, y, a] of [[0.01, 0.17, 0.4], [-0.16, 0.02, 1.8], [0.05, 0.05, 2.7]]) s.rcone([x, y, 0.158], [x + Math.cos(a) * 0.04, y + Math.sin(a) * 0.04, 0.158], 0.009, 0.003, plain('#f0752a', true));
+  },
+  // laag houten tafeltje met een boompje in een schaal en een blauw-witte pot chrysanten
+  penjing(s) {
+    const w = plain('#6e3420'); s.box(-0.16, -0.065, 0.12, 0.16, 0.065, 0.14, w); for (const x of [-0.14, 0.14]) for (const y of [-0.05, 0.05]) s.box(x - 0.012, y - 0.012, 0, x + 0.012, y + 0.012, 0.12, w); s.box(-0.14, -0.05, 0.095, 0.14, 0.05, 0.108, plain('#8a4a2c'));
+    s.box(-0.135, -0.04, 0.14, 0.01, 0.04, 0.172, plain('#2d5f9a', true)); s.box(-0.128, -0.033, 0.172, 0.003, 0.033, 0.177, { k: 'dirt', c: [0.3, 0.24, 0.15] }); const c = bark('#4a3428'); s.rcone([-0.05, 0, 0.17], [-0.085, 0, 0.225], 0.013, 0.01, c); s.rcone([-0.085, 0, 0.225], [-0.045, 0.005, 0.285], 0.01, 0.006, c); const R = rnd(9); for (const [x, y, z, r] of [[-0.12, 0.01, 0.235, 0.04], [-0.01, 0, 0.262, 0.042], [-0.05, 0, 0.305, 0.05]]) tuftOf(s, x, y, z, r, r * 0.42, NEEDLES, R, 7, 0.44, 0);
+    s.ell(0.085, 0, 0.18, 0.042, 0.042, 0.042, plain('#eef1f2', true)); s.cyl(0.085, 0, 0.043, 0.173, 0.187, plain('#2f62ad', true)); s.cyl(0.085, 0, 0.032, 0.215, 0.225, plain('#dfe6ea')); tuftOf(s, 0.085, 0, 0.25, 0.045, 0.03, ['#2f5226', '#56783a', '#8fae58'], R, 7, 0.45, 0); for (let i = 0; i < 8; i++) { const a = i * 2.4; const d = 0.012 + (i % 3) * 0.015; s.ell(0.085 + Math.cos(a) * d, Math.sin(a) * d, 0.29 - d * 0.45, 0.0135, 0.0135, 0.01, plain(i % 2 ? '#f2b62e' : '#e8862a')); }
+  },
+  // wijnkruiken met rood papier en een vaas van porselein
+  cjars(s) {
+    const jar = (x, y, z, k, c) => { s.ell(x, y, z + 0.075 * k, 0.062 * k, 0.062 * k, 0.075 * k, plain(c), z); s.cyl(x, y, 0.036 * k, z + 0.13 * k, z + 0.152 * k, plain('#5a3a26')); s.ell(x, y, z + 0.152 * k, 0.04 * k, 0.04 * k, 0.018 * k, plain('#b5281a')); hull(s, [[x + 0.02 * k, y + 0.062 * k, z + 0.08 * k], [x + 0.05 * k, y + 0.05 * k, z + 0.055 * k], [x + 0.062 * k, y + 0.02 * k, z + 0.08 * k], [x + 0.05 * k, y + 0.05 * k, z + 0.112 * k], [x + 0.035 * k, y + 0.035 * k, z + 0.08 * k]], plain('#c8301e')); };
+    jar(-0.075, 0.05, 0, 1.05, '#7a5236'); jar(0.065, 0.06, 0, 0.95, '#8c6242'); jar(-0.01, -0.07, 0, 1.1, '#6d472e'); jar(-0.01, 0.03, 0.15, 0.85, '#94694a'); s.ell(0.17, -0.03, 0.06, 0.042, 0.042, 0.055, plain('#eef1f2', true)); s.cyl(0.17, -0.03, 0.0435, 0.052, 0.068, plain('#2f62ad', true)); s.frustum(0.17, -0.03, 0.016, 0.024, 0.11, 0.15, plain('#e6ebee', true));
+  },
+  // ---------- Turken ----------
+  // koperen lantaarn met een koepeltje aan een smeedijzeren krul
+  tlantern(s) {
+    const ir = metal('#34363a'); const au = metal('#c08a3a'); const L = LAMP.tlantern; prism(s, 0, 0, 8, 0.05, 0.045, 0, 0.09, { k: 'stone', c: rgb('#d8ccb2'), row: 0.045, bw: 0.06 }); s.cyl(0, 0, 0.0145, 0.09, 0.76, ir); for (const z of [0.1, 0.44, 0.72]) s.ell(0, 0, z, 0.022, 0.022, 0.014, au); s.rcone([0, 0, 0.76], [0, 0, 0.84], 0.016, 0.003, au);
+    let p = [0, 0, 0.66]; for (let i = 1; i <= 6; i++) { const t = i / 6; const n = [L[0] * t, L[1] * t, 0.66 + Math.sin(t * Math.PI * 0.86) * 0.1]; s.cap(p, n, 0.007, ir); p = n; } s.cap(p, [L[0], L[1], 0.665], 0.003, ir);
+    prism(s, L[0], L[1], 6, 0.034, 0.042, L[2] - 0.055, L[2] + 0.045, plain('#ffe08a')); for (let i = 0; i < 6; i++) { const a = (i + 0.5) * (TAU / 6); s.cap([L[0] + Math.cos(a) * 0.039, L[1] + Math.sin(a) * 0.039, L[2] - 0.055], [L[0] + Math.cos(a) * 0.048, L[1] + Math.sin(a) * 0.048, L[2] + 0.045], 0.0045, au); } prism(s, L[0], L[1], 6, 0.042, 0.04, L[2] - 0.068, L[2] - 0.053, au); s.cyl(L[0], L[1], 0.052, L[2] + 0.045, L[2] + 0.056, au); s.ell(L[0], L[1], L[2] + 0.056, 0.044, 0.044, 0.04, au, L[2] + 0.056); s.rcone([L[0], L[1], L[2] + 0.09], [L[0], L[1], L[2] + 0.125], 0.01, 0.003, au); s.ell(L[0], L[1], L[2] - 0.078, 0.012, 0.012, 0.014, au);
+  },
+  // sadirvan: achthoekige fontein met een tegelrand, slanke zuilen en een breed loden dak met een koepel
+  sadirvan(s) {
+    const st = { k: 'stone', c: rgb('#ece5d6'), row: 0.05, bw: 0.1 }; const lead = (n) => ({ k: 'glaze', pl: 0.05, ribs: n, c: rgb('#8b969c'), cx: 0, cy: 0 }); const rot = Math.PI / 8;
+    prism(s, 0, 0, 8, 0.31, 0.31, 0, 0.03, { k: 'stone', c: rgb('#cfc4ac'), row: 0.05, bw: 0.12 }); prism(s, 0, 0, 8, 0.2, 0.2, 0.03, 0.17, { k: 'frieze', pat: 'tulip', z0: 0.045, z1: 0.155, n: 16, c: rgb('#f2efe6'), c2: rgb('#2a5fa8'), c3: rgb('#c23a2a'), re: 0.2, gl: 1 }); prism(s, 0, 0, 8, 0.21, 0.21, 0.165, 0.185, st); prism(s, 0, 0, 8, 0.175, 0.175, 0.18, 0.1875, { k: 'water', c: rgb('#2f6f86') }); s.cyl(0, 0, 0.022, 0.18, 0.27, st); s.ell(0, 0, 0.27, 0.06, 0.06, 0.018, st); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; s.rcone([Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0.27], [Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.19], 0.007, 0.004, plain('#dcedf2', true)); }
+    for (let i = 0; i < 8; i++) { const a = rot + (i / 8) * TAU; const x = Math.cos(a) * 0.275; const y = Math.sin(a) * 0.275; s.cyl(x, y, 0.014, 0.03, 0.47, plain('#f3eee3')); s.cyl(x, y, 0.021, 0.45, 0.475, plain('#d9cfba')); s.cyl(x, y, 0.02, 0.03, 0.05, plain('#d9cfba')); }
+    prism(s, 0, 0, 8, 0.27, 0.27, 0.475, 0.545, { k: 'frieze', pat: 'star', z0: 0.475, z1: 0.545, n: 24, c: rgb('#efe9dc'), c2: rgb('#2a5fa8'), c3: rgb('#c9583a'), re: 0.3 }); prism(s, 0, 0, 8, 0.38, 0.36, 0.54, 0.555, wood('#8a5f38')); prism(s, 0, 0, 8, 0.375, 0.17, 0.555, 0.66, lead(24)); prism(s, 0, 0, 8, 0.165, 0.165, 0.655, 0.69, st); s.ell(0, 0, 0.69, 0.165, 0.165, 0.135, lead(16), 0.69); s.ell(0, 0, 0.83, 0.016, 0.016, 0.016, { k: 'gold' }); s.ell(0, 0, 0.856, 0.011, 0.011, 0.011, { k: 'gold' }); s.rcone([0, 0, 0.86], [0, 0, 0.92], 0.007, 0.002, { k: 'gold' });
+  },
+  // vaandel met paardenstaarten (tuğ) en een gouden bol
+  tugpole(s) {
+    prism(s, 0, 0, 8, 0.055, 0.045, 0, 0.09, { k: 'stone', c: rgb('#d8ccb2'), row: 0.045, bw: 0.06 }); s.cyl(0, 0, 0.0135, 0.09, 0.95, plain('#a8322a')); for (let z = 0.16; z < 0.62; z += 0.09) s.cyl(0, 0, 0.0155, z, z + 0.012, { k: 'gold' }); s.ell(0, 0, 0.98, 0.034, 0.034, 0.038, { k: 'gold' }); s.rcone([0, 0, 1.01], [0, 0, 1.08], 0.011, 0.002, { k: 'gold' });
+    for (let i = 0; i < 3; i++) { const z = 0.93 - i * 0.13; s.cyl(0, 0, 0.026, z, z + 0.02, { k: 'gold' }); for (let j = 0; j < 9; j++) { const a = (j / 9) * TAU + i; s.rcone([Math.cos(a) * 0.018, Math.sin(a) * 0.018, z + 0.004], [Math.cos(a) * 0.036, Math.sin(a) * 0.036, z - 0.115], 0.011, 0.005, { k: 'hair', c: rgb(i % 2 ? '#9a2b22' : '#241c16') }); } }
+  },
+  // verhoogd perk vol tulpen (v = kleuren), met een rand van bewerkte steen
+  tulipbed(s, v) {
+    const m = { k: 'frieze', pat: 'star', z0: 0, z1: 0.075, n: 14, c: rgb('#e2d8c2'), c2: rgb('#bba987'), c3: rgb('#bba987'), re: 0.6 }; prism(s, 0, 0, 8, 0.255, 0.255, 0, 0.075, m); prism(s, 0, 0, 8, 0.262, 0.262, 0.07, 0.085, { k: 'stone', c: rgb('#efe8d8'), row: 0.05, bw: 0.1 }); prism(s, 0, 0, 8, 0.225, 0.225, 0.08, 0.09, { k: 'dirt', c: [0.34, 0.23, 0.14] });
+    const C = [[['#c8202a', '#ef5a4a'], ['#f0b91e', '#ffe070']], [['#d8579a', '#f7a6cb'], ['#f4efe6', '#ffffff']], [['#e8761e', '#ffb050'], ['#8a2a6a', '#c662a0']]][v % 3]; const R = rnd(v * 7 + 3);
+    for (let i = 0; i < 46; i++) { const a = i * 2.39996; const d = 0.205 * Math.sqrt((i + 0.5) / 46); const x = Math.cos(a) * d; const y = Math.sin(a) * d; const h = 0.075 + R() * 0.03; const [c0, c1] = C[d > 0.125 ? 0 : 1]; s.cap([x, y, 0.085], [x, y, 0.09 + h], 0.0035, plain('#5f8a3c')); s.rcone([x, y, 0.088], [x + Math.cos(a * 3) * 0.02, y + Math.sin(a * 3) * 0.02, 0.088 + h * 0.75], 0.0075, 0.002, plain(i % 2 ? '#6f9a48' : '#4f7a34')); s.ell(x, y, 0.098 + h, 0.0135, 0.0135, 0.02, plain(c0)); s.rcone([x - 0.004, y + 0.006, 0.095 + h], [x - 0.006, y + 0.007, 0.121 + h], 0.0075, 0.002, plain(c1)); }
+  },
+  // tapijt met kussens en een koperen blad met een theepot
+  divan(s, v) {
+    const [c, c2, c3] = [['#9c2a2c', '#e6b84a', '#2a3f6a'], ['#24467c', '#ecd9a8', '#a8322a'], ['#7a2a3a', '#e2c98c', '#3f7a5a']][v % 3]; s.box(-0.23, -0.17, 0, 0.23, 0.17, 0.012, plain(c2)); s.box(-0.215, -0.155, 0, 0.215, 0.155, 0.014, plain(c)); s.box(-0.185, -0.125, 0, 0.185, 0.125, 0.0155, plain(c3)); s.box(-0.17, -0.11, 0, 0.17, 0.11, 0.017, plain(c)); for (const x of [-0.09, 0.09]) hull(s, [[x - 0.06, 0, 0], [x + 0.06, 0, 0], [x, -0.08, 0], [x, 0.08, 0], [x - 0.06, 0, 0.0185], [x + 0.06, 0, 0.0185], [x, -0.08, 0.0185], [x, 0.08, 0.0185]], plain(c2));
+    for (let i = -11; i <= 11; i++) for (const e of [-0.236, 0.236]) s.cap([e, i * 0.014, 0.004], [e * 1.05, i * 0.014, 0.003], 0.003, plain('#efe3c4')); const cu = metal('#b8783a'); s.cyl(0.02, 0.0, 0.03, 0.015, 0.055, wood('#7a4a28')); s.cyl(0.02, 0, 0.078, 0.055, 0.064, cu); s.ell(0.02, -0.005, 0.088, 0.024, 0.024, 0.025, metal('#cf9a4a')); s.rcone([0.04, -0.005, 0.085], [0.066, 0.005, 0.108], 0.007, 0.004, metal('#cf9a4a')); s.rcone([0.02, -0.005, 0.11], [0.02, -0.005, 0.128], 0.01, 0.002, metal('#cf9a4a')); for (const [x, y] of [[-0.03, 0.03], [0.05, 0.045]]) s.cyl(x, y, 0.009, 0.064, 0.082, plain('#c4702c', true));
+    for (const [x, y, q] of [[-0.165, -0.105, 0], [-0.17, 0.04, 1], [0.02, -0.135, 2], [0.17, -0.1, 3]]) { s.ell(x, y, 0.045, 0.058, 0.05, 0.034, cloth(['#c23a2a', '#2a5fa8', '#e0a63a', '#3f7a5a'][(q + v) % 4])); s.ell(x, y, 0.078, 0.009, 0.009, 0.005, { k: 'gold' }); }
+  },
+  // tapijten over een houten rek
+  rugrack(s, v) {
+    const f = v % 2; const w = wood('#7a4a28', 0.05); const P = (a, b, z) => (f ? [b, a, z] : [a, b, z]); const B = (a0, b0, z0, a1, b1, z1, m) => (f ? s.box(b0, a0, z0, b1, a1, z1, m) : s.box(a0, b0, z0, a1, b1, z1, m)); for (const a of [-0.22, 0.22]) for (const b of [-0.07, 0.07]) s.cap(P(a, b, 0), P(a, 0, 0.4), 0.012, w); s.cap(P(-0.25, 0, 0.4), P(0.25, 0, 0.4), 0.013, w);
+    const rug = (a0, a1, z0, pat, c, c2, c3) => { const t = { k: 'frieze', pat, z0, z1: 0.415, n: 6, c: rgb(c), c2: rgb(c2), c3: rgb(c3), re: 0.1 }; B(a0, -0.02, z0, a1, 0.02, 0.415, t); B(a0, -0.021, z0 - 0.012, a1, 0.021, z0, plain('#efe3c4')); }; rug(-0.2, -0.02, 0.1, 'star', '#9c2a2c', '#e6b84a', '#2a3f6a'); rug(0.0, 0.19, 0.16, 'tulip', '#24467c', '#ecd9a8', '#c8443a');
+    const q = P(0.1, 0.13, 0.03); s.hcyl(f ? 'y' : 'x', q[f ? 0 : 1], 0.034, 0.034, -0.12, 0.14, { k: 'cloth', c: rgb('#7a2a3a'), c2: rgb('#e2c98c'), sw: 0.03 });
+  },
+  // open zakken met kruiden, een koperen kan en een kruik
+  spices(s, v) {
+    const bag = (x, y, k, c) => { s.ell(x, y, 0.05 * k, 0.062 * k, 0.062 * k, 0.062 * k, { k: 'wool', c: rgb('#c9ad7c') }, 0); s.cyl(x, y, 0.052 * k, 0.09 * k, 0.108 * k, { k: 'wool', c: rgb('#d9c194') }); s.cone(x, y, 0.047 * k, 0.1 * k, 0.15 * k, { k: 'dirt', c: rgb(c) }); }; const C = [['#d8641c', '#e8b72a', '#a8281c'], ['#e8b72a', '#8a9a3a', '#c8541c']][v % 2];
+    bag(-0.1, 0.05, 1, C[0]); bag(0.03, 0.09, 0.95, C[1]); bag(-0.02, -0.05, 1.05, C[2]); const cu = metal('#b8703a'); s.ell(0.14, -0.02, 0.055, 0.042, 0.042, 0.055, cu, 0); s.frustum(0.14, -0.02, 0.014, 0.022, 0.1, 0.16, cu); s.cap([0.158, -0.012, 0.15], [0.185, 0, 0.075], 0.006, cu); s.rcone([0.11, -0.03, 0.06], [0.08, -0.04, 0.12], 0.008, 0.005, cu); s.ell(0.12, 0.09, 0.04, 0.034, 0.034, 0.042, plain('#a85a32'), 0); s.cyl(0.12, 0.09, 0.015, 0.075, 0.1, plain('#b8693c'));
   },
   // straatlantaarn: stenen voet, paal (hout, later ijzer), arm en een brandende lantaarn
   lamp(s, v) {

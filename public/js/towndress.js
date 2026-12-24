@@ -13,6 +13,7 @@ import { shoreSide } from '../shared/sim.js';
 import * as S3 from './sprite3d.js';
 import { stone } from './groundhd.js';
 import { onLost } from './canvasloss.js';
+import { LAMP } from './propmodels.js';
 
 const { toWorld } = isoFns(A.TW, A.TH);
 const N = TOWN_GRID;
@@ -22,15 +23,18 @@ const ISO = [A.TW / 2, A.TH / 2, -A.TW / 2, A.TH / 2, 0, 0];
 
 // Straatversiering per volk: lamp = soort lantaarn langs de straten, well = wat aan de rand van het plein staat,
 // plaza = vaste stukken rond het plein [soort, dx, dy, variant, schaal] (vanaf het midden), house/store = soms bij
-// huizen of de opslag. Enkel uitzicht.
-const CIV_DRESS = {
+// huizen of de opslag (een lijst = om beurten). Enkel uitzicht.
+export const CIV_DRESS = {
   yamato: { lamp: 'slantern', plaza: [['torii', 0, 3.0], ['slantern', -0.75, 2.85], ['slantern', 0.75, 2.85], ['torii', 3.0, 0]] },
   egypt: { plaza: [['obelisk', -2.75, -0.95], ['obelisk', -0.95, -2.75], ['sphinx', 2.75, 0.95], ['sphinx', 0.95, 2.75]], store: 'amphorae' },
   greek: { plaza: [['cstatue', -2.8, 0.9, 0], ['cstatue', 0.9, -2.8, 1], ['cstatue', 2.8, -0.9, 1]], house: 'amphorae', store: 'amphorae' },
   babylon: { plaza: [['lamassu', -2.8, 0.9], ['lamassu', -2.8, -0.9], ['lamassu', 0.9, -2.8], ['lamassu', -0.9, -2.8]] },
   persia: { well: 'fountainp', plaza: [['fountainp', 2.75, 0.95]], store: 'tent', house: 'tent' },
   vikings: { plaza: [['dragonpost', -0.75, 2.85, 0], ['dragonpost', 0.75, 2.85, 0], ['dragonpost', 2.85, -0.75, 1], ['dragonpost', 2.85, 0.75, 1], ['vrune', -2.8, 0.9, 0], ['vrune', 0.9, -2.8, 1], ['firebowl', 2.2, 2.2, 0]], house: 'woodshed', store: 'fishrack' },
+  chinese: { lamp: 'clantern', well: 'lotusbasin', plaza: [['cgate', 0, 3.0, 0], ['cgate', 3.0, 0, 1], ['guardlion', -0.85, 2.5, 0], ['guardlion', 0.85, 2.5, 0], ['guardlion', 2.5, -0.85, 1], ['guardlion', 2.5, 0.85, 1], ['taihu', -2.8, 0.9, 0], ['taihu', 0.9, -2.8, 1]], house: ['penjing', 'cjars'], store: 'cjars' },
+  turks: { lamp: 'tlantern', well: 'sadirvan', plaza: [['tugpole', -0.75, 2.85], ['tugpole', 0.75, 2.85], ['tugpole', 2.85, -0.75], ['tugpole', 2.85, 0.75], ['tulipbed', -2.8, 0.9, 0], ['tulipbed', 0.9, -2.8, 0], ['tulipbed', -2.8, -0.9, 1], ['tulipbed', -0.9, -2.8, 2]], house: ['divan', 'rugrack'], store: ['spices', 'rugrack'] },
 };
+const pickOf = (q, h) => (Array.isArray(q) ? q[Math.floor(h * 97) % q.length] : q);
 
 const onRoad = (gx, gy) => Math.abs(gx - MID) < 0.62 || Math.abs(gy - MID) < 0.62;
 const inPlaza = (gx, gy) => Math.hypot(gx - MID, gy - MID) < PLAZA + 0.2;
@@ -74,7 +78,7 @@ function propSprite(kind, v, PS) {
 
 // spullen van een volk die (nog) geen getekende versie hebben: zolang hun 3D-model niet klaar is, de getekende van
 // een gewone soort (of niets)
-const FALLBACK = { slantern: 'lamp', fountainp: 'well', amphorae: 'barrels', tent: 'crates', woodshed: 'logs', fishrack: 'crates' };
+const FALLBACK = { slantern: 'lamp', fountainp: 'well', amphorae: 'barrels', tent: 'crates', woodshed: 'logs', fishrack: 'crates', clantern: 'lamp', tlantern: 'lamp', lotusbasin: 'well', sadirvan: 'well', tulipbed: 'flowers', cjars: 'barrels', spices: 'crates' };
 export function drawProp(ctx, p) {
   const s = p.s || 1;
   // 3D-model (zelfde stijl als de gebouwen), anders de getekende versie
@@ -628,7 +632,8 @@ export function buildDress(o) {
           const gx = horiz ? a : MID + side; const gy = horiz ? MID + side : a;
           if (inPlaza(gx, gy) || !inTown(gx, gy)) continue;
           if (hashInt(Math.round(gx * 3), Math.round(gy * 3), seed + 21) < 0.35) continue;
-          if (add(lampKind, gx, gy, age >= 3 ? 1 : 0, 0.95) && lampKind === 'lamp') lamps.push({ gx, gy });
+          const l = LAMP[lampKind]; // waar het licht hangt (een lantaarn zonder licht staat er niet in)
+          if (add(lampKind, gx, gy, age >= 3 && lampKind === 'lamp' ? 1 : 0, 0.95) && l) lamps.push({ gx, gy, o: [(l[0] - l[1]) * 32 * 0.95, ((l[0] + l[1]) * 16 - l[2] * 39.19) * 0.95], red: lampKind === 'clantern' });
         }
       }
     }
@@ -661,13 +666,13 @@ export function buildDress(o) {
         const [type, dx, dy] = near[Math.floor(h2 * near.length)];
         const [gx, gy] = at(dx, dy);
         if (type === 'house') {
-          if (CD.house && h > 0.86) add(CD.house, gx, gy, Math.floor(h2 * 3), 0.9);
+          if (CD.house && h > 0.86) add(pickOf(CD.house, h2), gx, gy, Math.floor(h2 * 3), 0.9);
           else if (h < 0.22) add('fruit', gx, gy, Math.floor(h2 * 3), 0.9);
           else if (h < 0.42) add('flowers', gx, gy, Math.floor(h2 * 4));
           else if (h < 0.55) add('bush', gx, gy, Math.floor(h2 * 3));
           else if (h < 0.62) add('barrels', gx, gy, 0);
         } else if (type === 'farm') { if (h < 0.45) add('hay', gx, gy, Math.floor(h2 * 2)); }
-        else if (type === 'store') { if (CD.store && h > 0.82) add(CD.store, gx, gy, Math.floor(h2 * 2)); else if (h < 0.3) add('crates', gx, gy, Math.floor(h2 * 2)); else if (h < 0.5) add('barrels', gx, gy, 1); else if (h < 0.62) add('cart', gx, gy, Math.floor(h2 * 3)); }
+        else if (type === 'store') { if (CD.store && h > 0.82) add(pickOf(CD.store, h2), gx, gy, Math.floor(h2 * 2)); else if (h < 0.3) add('crates', gx, gy, Math.floor(h2 * 2)); else if (h < 0.5) add('barrels', gx, gy, 1); else if (h < 0.62) add('cart', gx, gy, Math.floor(h2 * 3)); }
         else if (type === 'wood') { if (h < 0.5) add('logs', gx, gy); }
         else if (type === 'stable') { if (h < 0.5) add('hay', gx, gy, 1); }
         else if (type === 'army') { if (h < 0.35) add('barrels', gx, gy, 0); else if (h < 0.5) add('crates', gx, gy, 0); }

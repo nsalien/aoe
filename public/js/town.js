@@ -190,13 +190,19 @@ const bScale = (b) => {
 // resolutie van getekende (2D) stukken die als afbeelding bewaard worden: scherper als je inzoomt
 // Grond per volk: de bodem onder en rond de stad (licht C1, donker C0, vlekken DRY; RGB). none = het gewone groen.
 // tex = textuur over de bodem, tufts/clumps/flowers = hoeveel gras en bloemen (deel van het gewone), ripple = duinribbels
-const GROUND_PAL = {
+// own = grasplukjes in de eigen kleuren (tuftC) in plaats van gewoon groen, wild/beds = kleuren van de wilde bloemen en de
+// bloemenweitjes, tulips = tulpen in plaats van gewone bloemen, lotus = lotus in de meren in plaats van waterlelies
+export const GROUND_PAL = {
   none: { C0: [84, 116, 56], C1: [126, 148, 78], DRY: [166, 158, 98], OUT: [80, 106, 54], FOR: [58, 78, 40], MOSS: [88, 94, 46], SAND: [178, 166, 116], LUSH: [64, 98, 44], SUN: [174, 178, 102], COOL: [44, 74, 58], tex: 'grass', tufts: 1, tuftC: ['#3a5f26', '#6f943f', '#68893b', '#a9bf6c'], clumps: 1, flowers: 1, spots: ['rgba(200,230,120,0.13)', 'rgba(40,80,20,0.12)'], ripple: 0 },
   yamato: { C0: [70, 100, 56], C1: [98, 126, 70], DRY: [128, 142, 78], OUT: [64, 92, 52], FOR: [48, 74, 42], MOSS: [84, 98, 48], SAND: [172, 162, 122], LUSH: [56, 88, 46], SUN: [142, 160, 92], COOL: [40, 70, 58], tex: 'grass', tufts: 1, tuftC: ['#36682a', '#5e9a3e', '#5a8f3a', '#9cc866'], clumps: 1, flowers: 0.6, spots: ['rgba(170,210,110,0.12)', 'rgba(30,70,30,0.13)'], ripple: 0 },
   egypt: { C0: [192, 162, 106], C1: [214, 186, 128], DRY: [226, 204, 150], OUT: [184, 154, 100], FOR: [118, 132, 66], MOSS: [140, 140, 80], SAND: [112, 146, 64], LUSH: [200, 170, 114], SUN: [232, 212, 160], COOL: [150, 126, 96], tex: 'dirt', tufts: 0.2, tuftC: ['#8a7a3c', '#b8a860', '#a09048', '#d8c888'], clumps: 0.15, flowers: 0.05, spots: ['rgba(250,235,190,0.14)', 'rgba(120,90,50,0.1)'], ripple: 0 },
   greek: { C0: [128, 132, 76], C1: [156, 160, 94], DRY: [204, 196, 166], OUT: [118, 120, 70], FOR: [88, 104, 56], MOSS: [110, 110, 68], SAND: [200, 190, 150], LUSH: [112, 124, 64], SUN: [184, 184, 118], COOL: [80, 92, 70], tex: 'grass', tufts: 0.7, tuftC: ['#5f6a32', '#8f9850', '#7a843f', '#b8bc7c'], clumps: 0.6, flowers: 0.4, spots: ['rgba(225,220,180,0.13)', 'rgba(60,70,30,0.12)'], ripple: 0 },
   babylon: { C0: [166, 140, 88], C1: [190, 164, 108], DRY: [124, 140, 74], OUT: [156, 130, 82], FOR: [104, 120, 60], MOSS: [120, 120, 70], SAND: [118, 140, 68], LUSH: [150, 124, 78], SUN: [214, 190, 132], COOL: [120, 104, 80], tex: 'dirt', tufts: 0.3, tuftC: ['#7a7038', '#a89a58', '#8f8a44', '#c8bc78'], clumps: 0.25, flowers: 0.08, spots: ['rgba(230,210,160,0.13)', 'rgba(90,100,40,0.12)'], ripple: 0 },
   vikings: { C0: [78, 108, 66], C1: [116, 142, 86], DRY: [150, 150, 112], OUT: [70, 98, 62], FOR: [48, 72, 46], MOSS: [96, 104, 62], SAND: [160, 156, 132], LUSH: [60, 94, 56], SUN: [156, 172, 112], COOL: [44, 74, 66], tex: 'grass', tufts: 1.1, tuftC: ['#35602e', '#6a9448', '#5f8a42', '#a6c078'], clumps: 1.2, flowers: 1.5, spots: ['rgba(180,215,140,0.12)', 'rgba(36,70,50,0.13)'], ripple: 0 },
+  // vochtig, jadegroen land met mos en vlekken gele löss, lotus in de meren
+  chinese: { C0: [76, 114, 68], C1: [116, 146, 82], DRY: [178, 160, 102], OUT: [62, 98, 62], FOR: [46, 78, 48], MOSS: [92, 114, 52], SAND: [184, 166, 118], LUSH: [50, 94, 58], SUN: [160, 174, 100], COOL: [36, 72, 66], tex: 'grass', own: true, tufts: 1, tuftC: ['#2f6a3a', '#6aa050', '#558c44', '#a8c874'], clumps: 1.1, flowers: 0.8, wild: ['#ffffff', '#f2a0c0', '#e0557c', '#f7ccd8', '#f6e05a', '#ffffff', '#d23b6c'], beds: ['#e0557c', '#ffffff', '#f2a0c0', '#f6e05a', '#d23b6c', '#f7ccd8'], lotus: true, spots: ['rgba(180,220,130,0.12)', 'rgba(24,70,50,0.14)'], ripple: 0 },
+  // Anatolische steppe: goudgeel gras op okeren grond, met wilde tulpen
+  turks: { C0: [160, 146, 84], C1: [192, 174, 106], DRY: [206, 180, 118], OUT: [138, 126, 74], FOR: [92, 104, 56], MOSS: [124, 116, 64], SAND: [204, 184, 134], LUSH: [122, 130, 66], SUN: [216, 198, 126], COOL: [100, 96, 74], tex: 'grass', own: true, tufts: 1.1, tuftC: ['#7d7436', '#bfae62', '#a2964a', '#e0cf8a'], clumps: 0.9, flowers: 0.75, wild: ['#c8202a', '#f0b91e', '#c8202a', '#e8761e', '#ffffff', '#d8372f', '#f0b91e'], beds: ['#c8202a', '#f0b91e', '#e8761e', '#d8372f', '#f4efe6'], tulips: true, spots: ['rgba(240,222,160,0.13)', 'rgba(96,84,36,0.11)'], ripple: 0 },
   persia: { C0: [204, 176, 126], C1: [224, 200, 152], DRY: [234, 216, 180], OUT: [196, 168, 120], FOR: [128, 140, 80], MOSS: [150, 140, 90], SAND: [196, 178, 128], LUSH: [206, 176, 126], SUN: [240, 224, 182], COOL: [160, 140, 110], tex: 'dirt', tufts: 0.12, tuftC: ['#9a8a4c', '#c8b878', '#b0a060', '#e0d098'], clumps: 0.1, flowers: 0.04, spots: ['rgba(255,245,215,0.14)', 'rgba(140,110,70,0.1)'], ripple: 1 },
 };
 
@@ -485,6 +491,7 @@ export class TownView {
     const terr = this.terr;
     this.groundCiv = S3.lookCiv(this.state && this.state.civ); // enkel in een seizoen met eigen uitzicht per volk
     const GP = GROUND_PAL[this.groundCiv] || GROUND_PAL.none;
+    const ownGrass = GP.own || GP.tex !== 'grass'; this.lotus = !!GP.lotus;
     const W = T_W * A.TW; const H = T_W * A.TH + 20;
     const origin = toWorld(T_MIN, T_MIN); // bovenste hoek
     this.groundOrigin = { x: origin.x - W / 2, y: origin.y };
@@ -653,11 +660,11 @@ export class TownView {
       const r = hashInt(k, 5, sd);
       const p = toWorld(i, j);
       const dark = fAt(i, j) > 0.45 || r < 0.45;
-      tuftList.push({ x: p.x, y: p.y, s: 0.75 + r * 0.55, col: GP.tex !== 'grass' ? (dark ? GP.tuftC[0] : GP.tuftC[3]) + '9e' : dark ? 'rgba(40,88,22,0.62)' : 'rgba(150,200,92,0.62)', tip: r > 0.82 ? 'rgba(232,240,170,0.7)' : null });
+      tuftList.push({ x: p.x, y: p.y, s: 0.75 + r * 0.55, col: ownGrass ? (dark ? GP.tuftC[0] : GP.tuftC[3]) + '9e' : dark ? 'rgba(40,88,22,0.62)' : 'rgba(150,200,92,0.62)', tip: r > 0.82 ? 'rgba(232,240,170,0.7)' : null });
       tuftHD.push({ x: p.x, y: p.y, s: (0.75 + r * 0.55) * 0.95, d: dark ? GP.tuftC[0] : GP.tuftC[2], l: dark ? GP.tuftC[1] : GP.tuftC[3], h: hashInt(k, 6, sd) });
     }
     // wilde bloemen in groepjes (kleur per plek) en stenen met mos, buiten de bouwgrond
-    const WILD = ['#ffffff', '#f6e05a', '#c9a2f0', '#f2a0c0', '#9ec2f5', '#ffd27a', '#ffffff'];
+    const WILD = GP.wild || ['#ffffff', '#f6e05a', '#c9a2f0', '#f2a0c0', '#9ec2f5', '#ffd27a', '#ffffff'];
     const wildFlowers = [];
     for (let k = 0; k < (FX.LOW_POWER ? 5000 : 10000) * GP.flowers; k++) {
       const i = T_MIN + hashInt(k, 731, sd) * T_W; const j = T_MIN + hashInt(k, 732, sd) * T_W;
@@ -675,7 +682,7 @@ export class TownView {
       if (!okGround(i, j)) continue;
       const p = toWorld(i, j);
       const f = fAt(i, j); const h = hashInt(k, 753, sd);
-      const pal = GP.tex !== 'grass' ? (h < 0.5 ? [GP.tuftC[0], GP.tuftC[1]] : [GP.tuftC[2], GP.tuftC[3]])
+      const pal = ownGrass ? (h < 0.5 ? [GP.tuftC[0], GP.tuftC[1]] : [GP.tuftC[2], GP.tuftC[3]])
         : f > 0.45 ? ['#2f4f22', '#587a36'] : h < 0.5 ? ['#4a712e', '#84a54e'] : h < 0.85 ? ['#5c8036', '#9db75f'] : ['#7f883c', '#c6c582'];
       fineClumps.push({ x: p.x, y: p.y, s: 0.55 + hashInt(k, 754, sd) * 0.35, d: pal[0], l: pal[1], h });
     }
@@ -687,7 +694,7 @@ export class TownView {
       const h = hashInt(k, 743, sd);
       rockList.push({ x: p.x, y: p.y, r: 1.3 + h * h * 2.8, h: hashInt(k, 744, sd), moss: fAt(i, j) > 0.2 || h < 0.6 });
     }
-    const FLOWERS = ['#f4e04d', '#ffffff', '#e86f9a', '#b48cf0', '#ff9f43', '#f2f2f2', '#7fb0f0'];
+    const FLOWERS = GP.beds || ['#f4e04d', '#ffffff', '#e86f9a', '#b48cf0', '#ff9f43', '#f2f2f2', '#7fb0f0'];
     const LEAVES = ['rgba(150,95,35,0.55)', 'rgba(190,130,45,0.5)', 'rgba(95,85,35,0.5)', 'rgba(120,60,30,0.45)'];
 
     // ---------- tekenen: g staat in wereldcoördinaten (schaal S), R = het stuk dat getekend moet worden ----------
@@ -884,7 +891,7 @@ export class TownView {
         GH.grassClumps(g, fineClumps.filter((c, k) => (S >= 3 || k % 2 === 0) && vis(c.x, c.y, 6)));
         for (const r of rockList) if (vis(r.x, r.y, r.r * 1.6)) GH.rock(g, r.x, r.y, r.r, r.h, r.moss);
         GH.grassClumps(g, tuftHD.filter((c) => vis(c.x, c.y, 9)));
-        GH.flowers(g, wildFlowers.filter((f) => vis(f.x, f.y, 4)));
+        (GP.tulips ? GH.tulips : GH.flowers)(g, wildFlowers.filter((f) => vis(f.x, f.y, 6)));
       } else {
         for (const r of rockList) if (vis(r.x, r.y, 4)) NAT.pebble(g, r.x, r.y, r.r / 2.2, r.moss ? '#8f9784' : '#a49e90');
         for (const t of tuftList) if (vis(t.x, t.y, 7)) NAT.tuft(g, t.x, t.y, t.s, t.col, t.tip);
@@ -905,7 +912,7 @@ export class TownView {
           if (S) batch.push({ x: p.x, y: p.y, col: q % 4 === 0 ? col2 : col, s: 1.1, h: hashInt(k, 160 + q, sd) });
           else NAT.flower(g, p.x, p.y, q % 4 === 0 ? col2 : col);
         }
-        if (S) GH.flowers(g, batch);
+        if (S) (GP.tulips ? GH.tulips : GH.flowers)(g, batch);
       }
       for (let k = 0; k < (FX.LOW_POWER ? 160 : 300); k++) {
         const i = T_MIN + hashInt(k, 91, sd) * T_W; const j = T_MIN + hashInt(k, 92, sd) * T_W;
@@ -945,8 +952,9 @@ export class TownView {
           const [dx, dy] = dry[Math.floor(h * 10) % dry.length];
           const p = toWorld(x + dx * 0.62, y + dy * 0.62);
           NAT.reed(g, p.x, p.y, 0.8 + h * 0.5);
-        } else if (!dry.length && h < 0.14) {
-          const p = toWorld(x + (h - 0.07) * 4, y);
+        } else if (!dry.length && h < (GP.lotus ? 0.42 : 0.14)) {
+          const p = toWorld(x + (h - 0.07) * (GP.lotus ? 1.2 : 4), y);
+          if (GP.lotus) { NAT.lotus(g, p.x, p.y, 1.15, h < 0.28); continue; }
           NAT.lily(g, p.x, p.y, 1, h < 0.05);
         }
       }
@@ -3566,7 +3574,7 @@ export class TownView {
     // waterlelies
     for (const l of this.lilies) {
       const p = toWorld(l.gx, l.gy);
-      NAT.lily(ctx, p.x + Math.sin(t * 0.0005 + l.gx) * 0.6, p.y, 1.15, l.f);
+      (this.lotus ? NAT.lotus : NAT.lily)(ctx, p.x + Math.sin(t * 0.0005 + l.gx) * 0.6, p.y, 1.15, l.f);
     }
     // eendjes met kielzog (niet in een rustige stad)
     for (const d of this.calm ? [] : this.ducks) {
@@ -3698,12 +3706,12 @@ export class TownView {
     if (this.dress && !this.battleMode && cover) {
       const lamps = this.dress.lamps;
       if (!this.lampFree || this.lampFree.lamps !== lamps) {
-        this.lampFree = { lamps, f: lamps.map((l) => { const p = toWorld(l.gx, l.gy); return [cover.free(p.x + 7.1, p.y - 21.5, 16, l.gx + l.gy), cover.free(p.x + 4, p.y, 22, l.gx + l.gy)]; }) };
+        this.lampFree = { lamps, f: lamps.map((l) => { const p = toWorld(l.gx, l.gy); return [cover.free(p.x + l.o[0], p.y + l.o[1], 16, l.gx + l.gy), cover.free(p.x + 4, p.y, 22, l.gx + l.gy)]; }) };
       }
       lamps.forEach((l, i) => {
         const p = toWorld(l.gx, l.gy); const [f0, f1] = this.lampFree.f[i];
         if (!this.onScr(p.x - 24, p.y - 40, 52, 66)) return;
-        FX.drawGlow(ctx, p.x + 7.1, p.y - 21.5, 16, FX.WARM, night * (0.85 + Math.sin(t * 0.004 + l.gx * 7) * 0.08) * f0);
+        FX.drawGlow(ctx, p.x + l.o[0], p.y + l.o[1], 16, l.red ? FX.FIRE : FX.WARM, night * (0.85 + Math.sin(t * 0.004 + l.gx * 7) * 0.08) * f0);
         FX.drawGlow(ctx, p.x + 4, p.y, 22, FX.WARM, night * 0.25 * f1);
       });
     }
