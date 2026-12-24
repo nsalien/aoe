@@ -5,8 +5,9 @@
 // (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
 import { UNITS, FRIENDLY, BUFFS } from '../shared/rules.js';
-import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, calibrateSteps, setFate, CAL } from '../shared/fieldbattle.js';
+import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, calibrateSteps, setFate, CAL, duelBattle, duelResult } from '../shared/fieldbattle.js';
 import { healedText } from '../shared/battle.js';
+import { whyHtml, paperHtml, BTN_SELF } from './command.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
 import { setHTML } from './dom.js';
@@ -32,29 +33,34 @@ const BLOCKED = {
 };
 
 // ---------- keuzevenster: zelf besturen of automatisch ----------
-export function askHtml(b, now) {
+// cmd = je staat van dienst als bevelhebber (me.cmd). b.gate: het leger van de aanvaller staat voor de poort en wacht op hem.
+export function askHtml(b, now, cmd = null) {
   const att = b.role === 'att';
   const camp = b.kind === 'camp'; const field = b.kind === 'field';
   const left = Math.max(0, b.chooseUntil - now);
   const head = field ? (att ? 'Je leger wordt onderweg tegengehouden!' : `Je troepen staan tegenover het leger${b.attName ? ` van ${esc(b.attName)}` : ''}!`)
-    : b.kind === 'convoy' ? 'Je leger haalt de Koninklijke Karavaan in!' : att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
+    : b.kind === 'convoy' ? 'Je leger haalt de Koninklijke Karavaan in!' : b.gate ? (att ? `Je leger wacht voor de poort van ${esc(b.title)}` : `Het leger${b.attName ? ` van ${esc(b.attName)}` : ''} staat voor je poort!`) : att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
+  // bestuurt de andere kant zelf, dan wordt de slag hoe dan ook live uitgevochten
+  const other = (att ? b.defMode : b.attMode) === 'manual' ? esc((att ? b.defName : b.attName) || 'Je tegenstander') : null;
   const text = b.kind === 'convoy' ? 'Een open veldslag tegen de Koninklijke Wacht. Bestuur je leger zelf of laat de slag automatisch uitrekenen. Wachters die sneuvelen, komen niet terug: ook een nederlaag helpt je clan.'
     : field
-    ? (att ? 'Een open veldslag, zonder muren of torens. Win je, dan kan je met wat overblijft verder naar de stad (of terugkeren). Bestuur de slag zelf of laat hem automatisch uitrekenen.'
-      : 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard. Bestuur de slag zelf of laat hem automatisch uitrekenen.')
+    ? (att ? 'Een open veldslag, zonder muren of torens. Win je, dan kan je met wat overblijft verder naar de stad (of terugkeren).'
+      : 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard.')
     : att
       ? (camp ? 'Stel je regimenten op en val het kamp zelf aan, of laat het gevecht automatisch uitrekenen.'
-        : 'Bestuur de belegering zelf: stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein. Of laat het gevecht automatisch uitrekenen.')
-      : 'Verdedig je stad zelf: zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort. Of laat de verdediging haar gang gaan.';
+        : `${b.gate ? 'Je troepen wachten op jouw bevel. ' : ''}Stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein.`)
+      : `${b.gate ? `${esc(b.attName || 'De aanvaller')} is er nog niet: de slag begint zodra ${esc(b.attName || 'de aanvaller')} het bevel neemt. ` : ''}Zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort.`;
   return `<div class="bt-ask-card" role="dialog" aria-modal="true">
     <div class="bt-ask-crest">${icon('swords')}</div>
     <h2>${head}</h2>
     <p>${text}</p>
+    ${other ? `<p class="cmd-other">${icon('swords')} <span><b>${other} bestuurt zelf.</b> De slag wordt dus live uitgevochten: kies je Automatisch, dan leidt de computer je troepen.</span></p>` : ''}
+    ${whyHtml(cmd)}
     <div class="bt-ask-btns">
-      <button class="btn primary big" data-bact="choose" data-mode="manual" data-id="${b.id}">${icon('flag')} Zelf besturen</button>
+      <button class="btn primary big" data-bact="choose" data-mode="manual" data-id="${b.id}">${icon('flag')} ${BTN_SELF}</button>
       <button class="btn big" data-bact="choose" data-mode="auto" data-id="${b.id}">${icon('hourglass')} Automatisch</button>
     </div>
-    <p class="small muted">Nog <b data-askend="${b.chooseUntil}">${mmss(left)}</b> om te kiezen, daarna verloopt de slag automatisch.</p>
+    <p class="small muted">Nog <b data-askend="${b.chooseUntil}">${mmss(left)}</b> om te kiezen, daarna ${other ? 'leidt de computer je troepen' : 'verloopt de slag automatisch'}.</p>
   </div>`;
 }
 
@@ -164,6 +170,7 @@ export class BattleView {
 
   show(id, battle = null) {
     if (this.rp) { this.rp = null; this.root.classList.remove('replay'); }
+    this.duel = null;
     if (this.id !== id) {
       this.routs = new Map();
       this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = []; this.fails = 0;
@@ -184,7 +191,7 @@ export class BattleView {
   showReplay(rec) {
     clearInterval(this.pollTimer); this.pollTimer = null;
     this.routs = new Map(); this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = [];
-    this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
+    this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false); this.duel = null;
     this.id = `replay:${rec.id ?? rec.at}`; this.fixed = null; this.srv = null;
     const speed = this.rp ? this.rp.speed : (this.rpSpeed || 2);
     const key = calKey(rec); const cal = calLoad(key);
@@ -198,6 +205,28 @@ export class BattleView {
     pageZoomLock(true);
     this.view.setBattle(this.state);
     if (!this.rp.prep) this.flashHint(RP_HINT);
+    if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
+    this.renderBars(true);
+  }
+
+  // Een automatisch uitgerekende slag zelf overspelen: hetzelfde recept als de replay, maar jij voert het bevel over jouw kant en
+  // de computer over de andere. Alles gebeurt in de browser (eigen klok, ook pauze) en niets verandert in het spel; op het einde
+  // staat jouw uitslag naast die van het rapport.
+  showDuel(rec) {
+    clearInterval(this.pollTimer); this.pollTimer = null;
+    if (this.rp) { this.rp = null; this.root.classList.remove('replay'); }
+    this.routs = new Map(); this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = []; this.fails = 0;
+    this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
+    this.duel = { rec, t: 0, paused: false, endAt: 0 };
+    this.id = `duel:${rec.id ?? rec.at}`; this.fixed = null; this.srv = null;
+    this.state = duelBattle(rec);
+    const att = rec.role !== 'def';
+    this.b = { id: this.id, title: rec.title, status: 'live', role: att ? 'att' : 'def', kind: rec.kind, attMode: att ? 'manual' : 'auto', defMode: att ? 'auto' : 'manual', duel: true };
+    this.root.hidden = false;
+    document.body.classList.add('in-battle');
+    pageZoomLock(true);
+    this.wake(true);
+    this.view.setBattle(this.state);
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
     this.renderBars(true);
   }
@@ -220,8 +249,8 @@ export class BattleView {
     } while (performance.now() - t0 < 12);
   }
 
-  // de klok van de slag: in een replay die van de speler (pauze, sneller), anders die van de server
-  clock() { return this.rp && this.state ? this.state.t0 + this.rp.t : this.o.now(); }
+  // de klok van de slag: in een replay (of een slag die je zelf overspeelt) die van de speler (pauze, sneller), anders die van de server
+  clock() { const own = this.rp || this.duel; return own && this.state ? this.state.t0 + own.t : this.o.now(); }
 
   replayAct(a, el) {
     const rp = this.rp;
@@ -267,7 +296,7 @@ export class BattleView {
   get have() { return this.fixed && this.fixed.id === this.id ? this.fixed.t0 : null; }
 
   async poll() {
-    if (!this.id || this.polling || document.hidden) return;
+    if (!this.id || this.polling || document.hidden || this.duel) return;
     // wie meekijkt (Slag om de Vallei), geeft geen bevelen: een derde van de peilingen volstaat, de browser rekent zelf verder
     if (this.b && this.b.watch && this.b.status === 'live' && (this.pollN = (this.pollN || 0) + 1) % 3) return;
     this.polling = true;
@@ -426,6 +455,7 @@ export class BattleView {
     // heel even later uitvoeren: zo kent de tegenstander het bevel meestal al vóór het gebeurt (minder correcties)
     const at = st.n + FB.lead;
     queueOrder(st, this.side, ids, o, at, cid); // meteen tonen; de server voert het op dezelfde tik uit
+    if (this.duel) return; // zelf overspelen: enkel in de browser
     this.pending.push({ cid, at, ids, o, sent: performance.now() });
     this.o.post('/battle/order', { id: this.id, ids, at, cid, have: this.have, ...o })
       .then((r) => this.apply(r.battle))
@@ -443,6 +473,13 @@ export class BattleView {
   }
 
   async setMode(mode) {
+    if (this.duel) { // zelf overspelen: de computer (of jij) neemt het bevel, zonder server
+      if (!this.state || this.state.over != null) return;
+      if (this.side) this.b.defMode = mode; else this.b.attMode = mode;
+      queueOrder(this.state, this.side, null, { ai: mode === 'auto' });
+      this.renderBars(true);
+      return;
+    }
     try {
       const r = await this.o.post('/battle/mode', { id: this.id, mode, have: this.have });
       this.apply(r.battle);
@@ -471,7 +508,7 @@ export class BattleView {
     if (a.startsWith('rp')) { this.replayAct(a, el); this.renderBars(true); return; }
     if (a === 'close') {
       // de slag loopt verder: zeg hoe je terugkomt (en dat de computer het na een tijd zonder kijkers afmaakt)
-      if (!this.rp && this.b && this.b.status === 'live' && this.state && this.state.over == null) {
+      if (!this.rp && !this.duel && this.b && this.b.status === 'live' && this.state && this.state.over == null) {
         this.o.toast(`De slag gaat verder. Terug via de rode balk bovenaan${this.manual ? `; kijkt niemand meer, dan rekent de computer na ${Math.round(FB.staleMs / 1000)} s de rest uit` : ''}.`, '', 'swords');
       }
       this.close();
@@ -485,13 +522,17 @@ export class BattleView {
     else if (a === 'charge') this.order({ charge: true });
     else if (a === 'stop') this.order({ stop: true });
     else if (a === 'retreat') {
-      const msg = this.b && this.b.kind === 'friendly' ? 'Wil je je troepen terugtrekken? Dan is de slag verloren (vriendschappelijk: er gaat niets echt verloren).'
+      const msg = this.duel ? 'Wil je de aftocht blazen? Dan is deze oefening voorbij (er gaat niets echt verloren).'
+        : this.b && this.b.kind === 'friendly' ? 'Wil je je troepen terugtrekken? Dan is de slag verloren (vriendschappelijk: er gaat niets echt verloren).'
         : this.b && this.b.kind === 'valley' ? 'Wil je de aftocht blazen? Dan wint de andere clan de slag en de buff. De overlevenden van je hele clan keren naar huis.'
         : this.b && this.b.role === 'def'
         ? 'Wil je je troepen terugtrekken? De overlevenden keren naar huis, maar het vijandelijke leger trekt verder naar je stad. Je troepen zagen het vijandelijke leger maar vluchtig.'
         : 'Wil je je troepen terugtrekken? De overlevenden keren naar huis terug.';
       if (confirm(msg)) this.order({ retreat: true });
-    } else if (a === 'nowait') this.noWait();
+    } else if (a === 'duelPause') { if (this.duel) this.duel.paused = !this.duel.paused; }
+    else if (a === 'duel') { const rec = (this.rp || this.duel || {}).rec; if (rec) this.showDuel(rec); }
+    else if (a === 'duelReplay') { if (this.duel) this.showReplay(this.duel.rec); }
+    else if (a === 'nowait') this.noWait();
     else if (a === 'manual') this.setMode('manual');
     else if (a === 'auto') this.setMode('auto');
     else if (a === 'focus') { if (this.state) this.view.focus(this.state, true); }
@@ -529,11 +570,12 @@ export class BattleView {
       return;
     }
     // Esc wist de keuze; een lopende slag sluit niet per ongeluk (daarvoor is de knop Sluiten), een voorbije wel
+    if (this.duel && e.key === ' ') { this.duel.paused = !this.duel.paused; this.renderBars(true); e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.drag) this.drag = null;
       else if (this.lineOn) this.setLine(false);
       else if (this.sel.size) this.clearSel();
-      else if (!this.b || this.b.status === 'done') this.close();
+      else if (!this.b || this.b.status === 'done' || this.duel) this.close();
       else this.flashHint('De slag loopt nog. Sluiten kan met de knop Sluiten rechtsonder (de slag gaat dan verder).');
     }
     else if (e.key === 'a' || e.key === 'A') this.selectAll();
@@ -744,7 +786,7 @@ export class BattleView {
         <span class="bt-count">${icon('people')} ${n}</span></div>`;
     };
     let mid;
-    const T = b.kind === 'friendly' ? `Vriendschappelijk · ${esc(b.title)}` : esc(b.title);
+    const T = b.duel ? `Overspelen · ${esc(b.title)}` : b.kind === 'friendly' ? `Vriendschappelijk · ${esc(b.title)}` : esc(b.title);
     if (this.rp && st && this.rp.prep) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} Voorbereiden… ${Math.round(this.rp.prep.p * 100)}%</span>`;
     } else if (this.rp && st) {
@@ -755,6 +797,10 @@ export class BattleView {
       // het slagveld op (zie tickBattle in game.js). Een oefenslag, overval of aanvaarde vriendschappelijke slag wacht nooit
       // op een tegenstander: 'choose' = het slagveld wordt klaargemaakt.
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Het slagveld wordt klaargemaakt…</span>`;
+    } else if (b.status === 'choose' && b.gate && b.role === 'def') {
+      // het leger staat voor de poort en wacht op zijn bevelhebber: de slag begint zodra die er is (of na het wachten)
+      mid = `<b>${T}</b><span class="bt-clock">Het leger staat voor je poort… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>
+        <span class="bt-mode">De slag begint zodra de aanvaller het bevel neemt. Je mag dit venster sluiten: ze opent vanzelf.</span>`;
     } else if (b.status === 'choose' || !st) mid = `<b>${T}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
     else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {
       // vriendschappelijk: je clanlid zit nog niet in de slag; daarna leidt de computer zijn troepen
@@ -768,7 +814,7 @@ export class BattleView {
     } else {
       const cap = st.cap > 0 && b.status !== 'done' && st.over == null ? ` · plein nog ${Math.ceil((FB.capMs - st.cap) / 1000)} s` : '';
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} ${b.status === 'done' ? 'Voorbij' : mmss(FB.maxMs - battleTime(st))}${cap}</span>
-        <span class="bt-mode">${this.manual ? 'Jij voert het bevel' : b.watch ? `${esc(this.cmdName)} voert het bevel` : 'Automatisch'}</span>`;
+        <span class="bt-mode">${this.duel && this.duel.paused ? 'Gepauzeerd: bevelen geven kan' : this.manual ? 'Jij voert het bevel' : b.watch ? `${esc(this.cmdName)} voert het bevel` : 'Automatisch'}</span>`;
     }
     setHTML(this.top, `${side(0)}<div class="bt-mid">${mid}${lost}</div>${side(1)}`);
 
@@ -824,6 +870,7 @@ export class BattleView {
             <button class="btn small" data-bact="all">${icon('people')} Alles</button>
             ${lineBtn}
             <button class="btn small danger" data-bact="charge" ${this.sel.size ? '' : 'disabled'} title="Val de dichtstbijzijnde vijand aan">${icon('swords')} Stormloop</button>
+            ${b.duel ? `<button class="btn small" data-bact="duelPause" title="Pauze (spatiebalk): bevelen geven kan intussen">${icon(this.duel && this.duel.paused ? 'play' : 'pause')} ${this.duel && this.duel.paused ? 'Verder' : 'Pauze'}</button>` : ''}
             <button class="btn small" data-bact="stop" ${this.sel.size ? '' : 'disabled'} title="Blijf staan en ga in formatie (S)">${icon('shield')} Halt</button>
             ${b.role === 'att' || b.kind === 'field' || b.kind === 'valley' ? `<button class="btn small" data-bact="retreat">${icon('back')} Terugtrekken</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
@@ -849,6 +896,10 @@ export class BattleView {
     } else if (st && b.status === 'live' && this.manual && st.phase === 'deploy' && !st.ready[this.side]) {
       hint = this.sel.size ? (coarse() ? 'Tik in het gekleurde gebied waar ze moeten staan, of kies een formatie.' : 'Klik in het gekleurde gebied (of sleep met de rechtermuisknop een lijn) en kies een formatie.')
         : 'Opstelling: kies troepen (tik op een soldaat, een vaandel of een kaartje), zet ze in het gekleurde gebied en druk op Start.';
+    } else if (st && b.status === 'live' && this.manual && st.phase === 'battle' && !this.sel.size && battleTime(st) < 10000 && (this.side === 0 || st.kind === 'field')) {
+      // de eenvoudigste manier om te beginnen, voor wie dit nog nooit deed (gemeten: ook zo verliest de aanvaller veel minder dan automatisch)
+      const siege = this.side === 0 && (st.walls || []).length > 0 && st.units.some((u) => u.s === 0 && u.hp > 0 && UNITS[u.k] && UNITS[u.k].siege);
+      hint = siege ? 'Snel beginnen: kies je rammen (kaartje onderaan) en tik op de poort. Is er een bres? Dan Alles en Stormloop.' : 'Snel beginnen: Alles, dan Stormloop. Je hele leger valt aan.';
     } else if (st && b.status === 'live' && this.manual && st.phase === 'battle' && !this.sel.size && battleTime(st) < 25000) {
       hint = coarse() ? 'Tik op een soldaat (2× = de hele soort, ingedrukt = je hele leger), dan op de grond, een vijand of een muur.' : 'Klik op een soldaat (dubbelklik = de hele soort, ingedrukt houden = je hele leger), dan rechts op de grond, een vijand of een muur. Rechts slepen = lijn met richting.';
     }
@@ -870,26 +921,37 @@ export class BattleView {
     const practice = this.b.kind === 'practice' || r.practice;
     const raid = this.b.kind === 'raid' || r.raid;
     if (this.b.kind === 'friendly' || r.friendly) { this.showFriendlyResult(won); return; }
+    const duel = !!this.duel;
     // wie trok zich terug: jij, of de andere kant?
     const att = this.b.role === 'att'; const mt = (this.state && this.state.meta) || (this.fixed && this.fixed.meta) || {};
     const fled = (att ? r.retreat : r.dretreat) ? 'Je troepen trokken zich terug. '
       : (att ? r.dretreat : r.retreat) ? `<b>${esc(((att ? mt.def : mt.att) || {}).name || (att ? 'De verdediger' : 'De aanvaller'))} trok zich terug.</b> ` : '';
-    const text = raid
+    const text = duel ? (r.retreat || r.dretreat ? 'Je blies de aftocht.' : won ? 'Je won de slag.' : 'De vijand won de slag.') : raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
       : this.b.kind === 'valley' ? (r.late ? 'De slag was al voorbij.' : `${fled}${won ? `Je clan wint de Slag om de Vallei${BUFFS[r.buff] ? ` en de buff <b>${BUFFS[r.buff].name}</b> (${BUFFS[r.buff].short})` : ''}!` : `De andere clan wint de Slag om de Vallei${BUFFS[r.buff] ? ` en de buff <b>${BUFFS[r.buff].name}</b>` : ''}.`} De overlevenden keren naar huis.`)
       : this.b.kind === 'convoy' ? `${fled}${won ? 'De laatste wachters zijn verslagen: je clan wint de buff!' : 'De karavaan rijdt verder. De wachters die je versloeg, komen niet terug: je clanleden kunnen het afmaken.'}`
       : this.b.kind === 'field'
         ? `${fled}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
         : `${fled}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
+    // wat had de automatische berekening van dezelfde slag gemaakt? (na het overspelen: de uitslag van het rapport)
+    const side = att ? 0 : 1;
+    const init = att ? mt.attInit : Object.values(mt.defInit || {}).reduce((a, g) => { for (const [k, n] of Object.entries(g)) a[k] = (a[k] || 0) + n; return a; }, {});
+    const cnt = (o) => Object.values(o || {}).reduce((a, n) => a + n, 0);
+    const paper = r.paper ? paperHtml({ paper: r.paper, side, units: init, lost, won, kind: this.b.kind, self: this.manual, retreat: att ? r.retreat : r.dretreat }) : '';
+    const pWon = r.paper && (att ? r.paper.attWins : !r.paper.attWins);
+    const better = !!r.paper && (won !== pWon ? won : cnt(lost) < cnt(side ? r.paper.defLost : r.paper.attLost));
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
       <div class="bt-ask-crest">${icon(won ? 'trophy' : 'shield')}</div>
       <h2>${won ? 'Overwinning!' : 'Nederlaag'}</h2>
       ${practice ? '<p class="small muted" style="margin:0">Oefenslag: je stad en je leger blijven zoals ze waren.</p>' : ''}
+      ${duel ? '<p class="small muted" style="margin:0">Overgespeeld: er verandert niets aan je leger, je stad of het rapport.</p>' : ''}
       <p>${text}</p>
+      ${paper}
+      ${duel && this.manual ? `<p class="small" style="margin:4px 0 0">${better ? `Dit kan ook in het echt: kies <b>${BTN_SELF}</b> als je een leger stuurt of aangevallen wordt.` : 'Probeer het gerust nog eens: het kost niets.'}</p>` : ''}
       <dl class="kv"><dt>${this.b.kind === 'valley' ? 'Verliezen van je clan' : 'Jouw verliezen'}</dt><dd>${list(lost)}</dd>${healedRow(r, att ? 0 : 1, list)}<dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${this.b.role === 'att' ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
-      <div class="bt-ask-btns">${r.replay ? `<button class="btn primary" data-bact="replay" data-id="${r.replay}">${icon('play')} Bekijk de replay</button>` : ''}${practice ? `<button class="btn primary" data-bact="again">${icon('swords')} Nog eens</button>` : raid ? '' : `<button class="btn${r.replay ? '' : ' primary'}" data-bact="reports">${icon('scroll')} Rapport</button>`}<button class="btn${raid ? ' primary' : ''}" data-bact="close">Sluiten</button></div></div>`;
+      <div class="bt-ask-btns">${duel ? `<button class="btn primary" data-bact="duel">${icon('swords')} Nog eens</button><button class="btn" data-bact="duelReplay">${icon('play')} Replay</button>` : ''}${r.replay ? `<button class="btn primary" data-bact="replay" data-id="${r.replay}">${icon('play')} Bekijk de replay</button>` : ''}${duel ? '' : practice ? `<button class="btn primary" data-bact="again">${icon('swords')} Nog eens</button>` : raid ? '' : `<button class="btn${r.replay ? '' : ' primary'}" data-bact="reports">${icon('scroll')} Rapport</button>`}<button class="btn${raid ? ' primary' : ''}" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
     if (won && this.view.cam) { const c = this.view.cam; for (let i = 0; i < 4; i++) setTimeout(() => this.view.particles.confetti(c.x + (i - 1.5) * 80, c.y - 60, 40), i * 250); }
   }
@@ -921,6 +983,16 @@ export class BattleView {
       <div class="bt-ask-btns">${again}<button class="btn" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
     if (won && this.view.cam) { const c = this.view.cam; for (let i = 0; i < 4; i++) setTimeout(() => this.view.particles.confetti(c.x + (i - 1.5) * 80, c.y - 60, 40), i * 250); }
+  }
+
+  // einde van een slag die je zelf overspeelde: jouw uitslag naast die van het rapport
+  endDuel() {
+    const { rec } = this.duel; const res = rec.res || {};
+    this.b.result = { ...duelResult(rec, this.state), loot: {}, paper: { attWins: !!res.attWins, attLost: res.attLost || {}, defLost: res.defLost || {} } };
+    this.b.status = 'done';
+    this.setLine(false);
+    this.showResult();
+    this.renderBars(true);
   }
 
   // einde van een replay: de uitslag zoals in het rapport (de replay toont hoe het ongeveer verliep)
@@ -964,7 +1036,7 @@ export class BattleView {
       ${loot ? `<dt>${att ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}
       ${bounty ? `<dt>Krijgsbuit</dt><dd>${bounty}</dd>` : ''}</dl>
       <p class="small muted" style="margin:0">${wounds}De aantallen zijn die van het rapport.</p>
-      <div class="bt-ask-btns"><button class="btn primary" data-bact="rpAgain">${icon('replay')} Opnieuw bekijken</button><button class="btn" data-bact="close">Sluiten</button></div></div>`;
+      <div class="bt-ask-btns"><button class="btn primary" data-bact="duel">${icon('swords')} Speel deze slag zelf</button><button class="btn" data-bact="rpAgain">${icon('replay')} Opnieuw bekijken</button><button class="btn" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
   }
 
@@ -985,6 +1057,8 @@ export class BattleView {
         this.rp.t = st.t - st.t0; this.prev.clear();
       } else this.rp.t += dt * this.rp.speed;
     }
+    // zelf overspelen: de klok loopt in de browser (staat stil bij pauze of in een ander tabblad)
+    if (this.duel && st && !this.duel.paused && st.over == null) this.duel.t += dt;
     const now = this.clock();
     if (st && this.b.status === 'live' && st.over == null) {
       // verder rekenen tot nu, tik per tik (de server stuurt elke peiling de echte toestand)
@@ -1001,6 +1075,9 @@ export class BattleView {
     // replay voorbij: nog even het slagveld tonen, dan de uitslag (die van het rapport)
     if (this.rp && st && st.over != null && !this.resultShown) {
       if (!this.rp.endAt) { this.rp.endAt = performance.now(); this.renderBars(true); } else if (performance.now() - this.rp.endAt > 1500) this.showReplayEnd();
+    }
+    if (this.duel && st && st.over != null && !this.resultShown) {
+      if (!this.duel.endAt) { this.duel.endAt = performance.now(); this.renderBars(true); } else if (performance.now() - this.duel.endAt > 1200) this.endDuel();
     }
     // correcties van de server zacht laten verdwijnen
     // (exponentieel, maar nooit sneller dan ±2,5 tegels per seconde: zo glijdt een troep bij in plaats van te springen)

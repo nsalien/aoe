@@ -858,6 +858,11 @@ export function costValue(cost) {
   return v;
 }
 
+// ---------- zelf besturen ----------
+// waitMs: koos de aanvaller bij het vertrek (of in de aftelbalk) om zelf te besturen maar is hij er niet als zijn leger bij een stad
+// aankomt, dan wacht het zo lang voor de poort (echte tijd). Neemt hij dan nog het bevel niet, dan verloopt de slag automatisch.
+export const COMMAND = { waitMs: 10 * 60000 };
+
 // ---------- oorlog moet lonen ----------
 // Een dorpeling brengt ±16-30 per uur op. Een soldaat die plundert, moet per plaats in je bevolking minstens even veel
 // opleveren, anders loont aanvallen niet. Daarom:

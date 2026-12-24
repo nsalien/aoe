@@ -5,6 +5,7 @@ import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { markSeen, parseStats, oddClient, noteOdd } from './stats.js';
+import { cmdRecord } from './command.js';
 import { HUMAN, guardOf, turnstileSite, verifyTurnstile, humanOk, humanAsk, noteHumanMiss } from './human.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot, FIXED_CLANS } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
@@ -322,7 +323,8 @@ route('GET', '/state', { auth: true }, async (ctx) => {
       to: { kind: m.target_kind, id: m.target_id, name: m.target_kind === 'quest' && QUEST.kinds[m.to_name] ? QUEST.kinds[m.to_name].name : m.to_name, x: m.to_x, y: m.to_y },
       targetTeam: m.target_team, teamId: m.team_id,
       units: friendly ? JSON.parse(m.units) : null, res: friendly ? JSON.parse(m.res) : null,
-      departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null, fought: m.fought ? 1 : 0, recalled: m.recalled || 0,
+      departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null,
+      ...(m.kind === 'attack' && m.target_kind === 'town' && m.target_id === townRow.id ? { mine: true, defPref: m.def_mode || null } : {}), fought: m.fought ? 1 : 0, recalled: m.recalled || 0,
     };
   });
   // versterking van anderen in mijn stad, met hun thuisstad (voor de terugweg in het venster Versterking terugsturen)
@@ -393,7 +395,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   if (onField) away += unitsPop(onField.units);
   return json({
     now, world: worldInfo(world, now),
-    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player) },
+    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
     awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests,
@@ -512,6 +514,7 @@ route('GET', '/leaderboard', { auth: true }, async ({ db, world, now }) => {
     const p = { id: r.pid, name: r.name, town: r.town, teamId: r.team_id, build, kills: r.kill_pts, score: build + r.kill_pts, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null };
     // het seizoensoverzicht (speeltijd, aanvallen, verliezen, buit, ...) pas als het spel gedaan is
     if (world.ended_at) p.stats = parseStats(r.stats);
+    p.cmd = r.bot ? null : cmdRecord(parseStats(r.stats)); // slagen tegen spelers die hij zelf bestuurde (altijd te zien)
     return p;
   });
   // heren krijgen een deel van de punten van hun vazallen
@@ -710,6 +713,9 @@ route('POST', '/trade', { auth: true, active: true }, async (ctx) => {
 
 // ---------- legers ----------
 
+// zelf besturen of automatisch, al gekozen bij het vertrek (of null: vraag het bij aankomst)
+const modeOf = (v) => (v === 'manual' || v === 'auto' ? v : null);
+
 route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
@@ -797,9 +803,9 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   });
   const ins = await db.prepare(
     `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out')`,
+       units, res, depart_at, arrive_at, pref_mode, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out')`,
   ).bind(player.id, player.team_id, kind, home.id, home.x, home.y, tkind, target.id, targetTeam, target.x, target.y,
-    JSON.stringify(units), JSON.stringify(res), now, now + dur).run();
+    JSON.stringify(units), JSON.stringify(res), now, now + dur, kind === 'attack' ? modeOf(body.mode) : null).run();
   // verraad: de clan kan je de komende dagen buitenzetten
   if (betray && kind === 'attack') await db.prepare('UPDATE players SET traitor_at = ? WHERE id = ?').bind(now, player.id).run();
   // de verdediger krijgt meteen een melding op zijn gsm (als hij die aan heeft)
@@ -836,7 +842,7 @@ async function marchToHill(ctx, body, kind, home, homeTech, road) {
   let arriveAt = now + dur;
   try {
     if (kind === 'attack') {
-      const r = await insertHillAttack(db, h, { player: player.id, team: player.team_id, town: home.id, x: home.x, y: home.y, units, now }, now + dur);
+      const r = await insertHillAttack(db, h, { player: player.id, team: player.team_id, town: home.id, x: home.x, y: home.y, units, now, mode: modeOf(body.mode) }, now + dur);
       arriveAt = r.arriveAt;
     } else {
       await db.prepare(
@@ -881,8 +887,8 @@ route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   });
   await db.prepare(
     `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, 'intercept', ?, ?, ?, 'march', ?, ?, ?, ?, ?, '{}', ?, ?, 'out')`,
-  ).bind(player.id, player.team_id, home.id, home.x, home.y, m.id, m.team_id, plan.x, plan.y, JSON.stringify(units), now, plan.at).run();
+       units, res, depart_at, arrive_at, pref_mode, status) VALUES (?, ?, 'intercept', ?, ?, ?, 'march', ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'out')`,
+  ).bind(player.id, player.team_id, home.id, home.x, home.y, m.id, m.team_id, plan.x, plan.y, JSON.stringify(units), now, plan.at, scouts ? null : modeOf(body.mode)).run();
   return json({ ok: true, meetAt: plan.at });
 });
 
@@ -1007,12 +1013,17 @@ route('POST', '/push/test', { auth: true, process: false }, async ({ db, player 
   return json({ ok: true, sent });
 });
 
-// vooraf kiezen voor een aanval die nog onderweg is: zelf besturen of automatisch
+// Vooraf kiezen voor een slag die er nog aankomt: zelf besturen of automatisch. De aanvaller voor zijn aanval, wie een leger
+// tegemoet gaat voor die open veldslag, en de verdediger voor een aanval op zijn stad (marches.def_mode).
 route('POST', '/march/mode', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  const mode = body.mode === 'manual' || body.mode === 'auto' ? body.mode : null;
-  const r = await ctx.db.prepare("UPDATE marches SET pref_mode = ? WHERE id = ? AND player_id = ? AND status = 'out' AND kind = 'attack'")
+  const mode = modeOf(body.mode);
+  let r = await ctx.db.prepare("UPDATE marches SET pref_mode = ? WHERE id = ? AND player_id = ? AND status = 'out' AND kind IN ('attack', 'intercept')")
     .bind(mode, int(body.id), ctx.player.id).run();
+  if (!r.meta.changes) {
+    r = await ctx.db.prepare("UPDATE marches SET def_mode = ? WHERE id = ? AND status = 'out' AND kind = 'attack' AND target_kind = 'town' AND target_id = (SELECT id FROM towns WHERE player_id = ?)")
+      .bind(mode, int(body.id), ctx.player.id).run();
+  }
   if (!r.meta.changes) throw new GameError('Dit leger is al aangekomen.');
   return json({ ok: true, mode });
 });

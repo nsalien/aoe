@@ -32,6 +32,7 @@ import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, tendWou
 import { generateTerrain, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, armyLosses, defenderReport, lossTitle } from './game.js';
 import { tally, shares } from './stats.js';
+import { onPaper, cmdTally } from './command.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const clean = (u) => { const o = {}; for (const k of Object.keys(u || {})) if ((u[k] || 0) > 0) o[k] = u[k]; return o; };
@@ -315,14 +316,14 @@ export async function insertHillAttack(db, h, v, natural) {
     const at = slotAfter(await hillQueue(db, h), natural, gap);
     const r = await db.prepare(
       `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-         units, res, depart_at, arrive_at, status)
-       SELECT ?, ?, 'attack', ?, ?, ?, 'hill', ?, ?, ?, ?, ?, '{}', ?, ?, 'out'
+         units, res, depart_at, arrive_at, pref_mode, status)
+       SELECT ?, ?, 'attack', ?, ?, ?, 'hill', ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'out'
        WHERE NOT EXISTS (SELECT 1 FROM marches WHERE target_kind = 'hill' AND target_id = ? AND kind = 'attack'
                          AND status IN ('out', 'battle') AND arrive_at > ? AND arrive_at < ?)
          AND NOT EXISTS (SELECT 1 FROM hills WHERE id = ? AND last_at > ?)
          AND (SELECT COUNT(*) FROM marches WHERE player_id = ? AND target_kind = 'hill' AND target_id = ? AND kind = 'attack'
               AND status IN ('out', 'battle')) < ?`,
-    ).bind(v.player, v.team, v.town, v.x, v.y, h.id, h.holder_team || 0, h.x, h.y, JSON.stringify(v.units), v.now, at,
+    ).bind(v.player, v.team, v.town, v.x, v.y, h.id, h.holder_team || 0, h.x, h.y, JSON.stringify(v.units), v.now, at, v.mode || null,
       h.id, at - gap, at + gap, h.id, at - gap, v.player, h.id, HILL.maxAttacks).run();
     if (r.meta.changes) return { id: r.meta.last_row_id, arriveAt: at };
     const full = await hillAttackLimit(db, h, v.player, v.now);
@@ -778,7 +779,9 @@ export async function attackHill(db, world, m, t, override, ctx) {
     attSmithy: smithy, defSmithy: HILL_DEF.smithy, wall: HILL_DEF.wall, towerDef: HILL_DEF.towerDef, baseDef: HILL_DEF.baseDef, attTech: tech, defTech: HILL_TECH,
   };
   // priesters: de aanvaller volgens zijn eigen kathedraal; in de heuvelstad is alles op zijn best, ook de verzorging (niet voor de Wachters)
-  const b = tendWounded(override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg }), [ctx.heal || 0, wasBot ? 0 : healPer(HILL.level, HILL_TECH)]);
+  const care = [ctx.heal || 0, wasBot ? 0 : healPer(HILL.level, HILL_TECH)];
+  const b = tendWounded(override ? override.build(bg, bctx) : resolveBattle({ ...bctx, attUnits: m.units, groups: bg }), care);
+  const paper = onPaper(override, bctx, care);
   const attLeft = clean(b.attLeft);
   const win = b.attWins && countUnits(attLeft) > 0;
   // de heuvel bijwerken (Wachters: hun garnizoen; nieuwe koning)
@@ -823,13 +826,14 @@ export async function attackHill(db, world, m, t, override, ctx) {
   const defLostValue = b.groupsLost.reduce((a, g) => a + unitValue(g.units), 0);
   const attDead = countUnits(b.attLost);
   await tally(db, m.player_id, defLostValue / WAR.killPts,
-    { att: 1, attWon: win ? 1 : 0, lost: attDead, killed: b.groupsLost.reduce((a, g) => a + countUnits(g.units), 0) });
+    { att: 1, attWon: win ? 1 : 0, lost: attDead, killed: b.groupsLost.reduce((a, g) => a + countUnits(g.units), 0), ...cmdTally(override, paper, 0, win, attDead) });
   const attLostValue = unitValue(b.attLost);
   const gv = groups.map((g) => unitValue(g.units)); const tot = gv.reduce((a, v) => a + v, 0);
   if (!wasBot) {
     const kills = shares(attDead, gv);
+    const kingCmd = cmdTally(override, paper, 1, !win, b.groupsLost.reduce((a, g) => a + countUnits(g.units), 0)); // de koning bestuurt alles
     for (let i = 0; i < groups.length; i++) {
-      await tally(db, groups[i].player, tot > 0 ? (attLostValue / WAR.killPts) * (gv[i] / tot) : 0, { lost: countUnits(b.groupsLost[i].units), killed: kills[i] });
+      await tally(db, groups[i].player, tot > 0 ? (attLostValue / WAR.killPts) * (gv[i] / tot) : 0, { lost: countUnits(b.groupsLost[i].units), killed: kills[i], ...(groups[i].player === oldKing ? kingCmd : {}) });
     }
   }
   const defUnits = groups.reduce((a, g) => addU(a, g.units), {});
@@ -842,7 +846,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
     attUnits: m.units, attLost: b.attLost, defUnits, defLost, loot: {}, bounty: null, wallDamage: 0, monumentDamage: 0,
     supporters: wasBot ? [] : groups.filter((g) => g.player !== oldKing).map((g) => g.pname), noble: null, freed: 0, betray: false,
     live: !!(override && override.live),
-    ...(b.healed ? { healed: b.healed } : {}),
+    ...(b.healed ? { healed: b.healed } : {}), ...(paper ? { paper } : {}),
   };
   const fled = !!(override && override.retreat && !win); // de aanvaller trok zich terug uit de live slag
   if (fled) data.retreat = true;
@@ -853,7 +857,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
         v: 1, kind: 'town', title: h.name, attP: m.player_id,
         att: m.units, defGroups: groups.map((g) => ({ key: g.key, units: g.units })),
         smithyA: smithy, smithyD: HILL_DEF.smithy, techA: tech || null, techD: HILL_TECH, dir: { x: (m.from_x ?? h.x) - h.x, y: (m.from_y ?? h.y) - h.y },
-        view: hillView(h), style: { civ: h.civ, age: 5 }, side: ctx.sides, civA: ctx.civ || null,
+        view: hillView(h), style: { civ: h.civ, age: 5 }, side: ctx.sides, civA: ctx.civ || null, heal: care,
         fate: fateOf(b, groups.map((g) => ({ key: g.key, units: g.units }))),
         res: { attWins: win, attLost: b.attLost, defLost, loot: {}, bounty: null, wallDamage: 0, monumentDamage: 0, healed: b.healed || null },
       }, t, humans);
@@ -878,7 +882,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
       ? `${data.attacker.name} (${tn}) versloeg het laatste leger van de Wachters en is de eerste koning van ${h.name}!`
       : `${data.attacker.name} (${tn}) veroverde ${h.name} op ${kingRow ? kingRow.name : '?'} (${await teamName(db, oldTeam)})!`, true);
   }
-  return { attWins: win, attLeft, attLost: b.attLost, defLost, loot: {}, bounty: null, healed: b.healed || null, replay: data.replay || null };
+  return { attWins: win, attLeft, attLost: b.attLost, defLost, loot: {}, bounty: null, healed: b.healed || null, replay: data.replay || null, paper };
 }
 
 // ---------- spelers: troepen terughalen, vazal, clan verlaten, verwijderd ----------

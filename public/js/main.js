@@ -487,8 +487,8 @@ function retreatNews(data, first) {
 
 // ---------- veldslagen ----------
 const knownBattles = new Map();
-// zit je in een echte slag? (een replay bekijken telt niet: een aanval die binnenkomt, verschijnt er gewoon boven)
-const inLiveBattle = () => !!(battle && battle.open && !battle.rp);
+// zit je in een echte slag? (een replay bekijken of een oude slag overspelen telt niet: een aanval die binnenkomt, verschijnt er gewoon boven)
+const inLiveBattle = () => !!(battle && battle.open && !battle.rp && !battle.duel);
 // zit je in een slag die echt telt? (een oefenslag of vriendschappelijke slag mag een echte keuze niet tegenhouden)
 const inRealBattle = () => inLiveBattle() && !(battle.b && (battle.b.kind === 'practice' || battle.b.kind === 'friendly'));
 const askedBattles = new Set();
@@ -518,11 +518,12 @@ async function startPractice(role) {
 
 // replay van een automatisch verlopen slag (24 uur): het recept van de server, de browser speelt de slag na
 // (share = het bericht in de clanchat bij een gedeeld rapport: dan mag je de replay van een clanlid bekijken)
-async function openReplay(id, share = null) {
+// self: niet kijken maar de slag zelf overspelen (zonder gevolgen, enkel in de browser)
+async function openReplay(id, share = null, self = false) {
   try {
     const { replay } = await get(`/replay?id=${id}${share ? `&share=${share}` : ''}`);
     closeModal(); hideAsk();
-    battleView().showReplay(replay);
+    if (self) battleView().showDuel(replay); else battleView().showReplay(replay);
   } catch (e) { toast(e.message, 'err', 'swords'); }
 }
 
@@ -575,6 +576,7 @@ function handleBattles(data, first) {
   if (ask && !ask.hidden && ask.dataset.id !== 'raid') {
     const b = (data.battles || []).find((x) => x.id === Number(ask.dataset.id));
     if (!b || b.status !== (b.kind === 'friendly' ? 'invite' : 'choose')) hideAsk();
+    else if (b.kind !== 'friendly' && ask.dataset.sig !== askSig(b)) showAsk(b);
   }
   // Team-venster open: de openstaande uitdagingen bijwerken
   const fa = $('#friendlyAsk');
@@ -681,6 +683,9 @@ async function answerFriendly(id, accept, mode) {
   }
 }
 
+// wat er in het keuzevenster kan veranderen terwijl het openstaat (de andere kant koos, of nam het bevel over zijn wachtend leger)
+const askSig = (b) => [b.attMode, b.defMode, !!b.gate, b.chooseUntil].join('|');
+
 function showAsk(b) {
   let el = $('#battleAsk');
   if (!el) {
@@ -690,7 +695,8 @@ function showAsk(b) {
   }
   el.dataset.id = b.id; el.dataset.kind = b.kind;
   el.dataset.until = b.chooseUntil;
-  el.innerHTML = askHtml(b, app.now());
+  el.innerHTML = askHtml(b, app.now(), app.data.me.cmd);
+  el.dataset.sig = askSig(b);
   el.hidden = false;
 }
 
@@ -704,6 +710,7 @@ async function chooseBattle(id, mode) {
   try {
     const r = await post('/battle/mode', { id, mode });
     if (mode === 'manual') openBattle(id, r.battle);
+    else if (r.battle.gate && r.battle.role === 'def') toast('De computer verdedigt je stad zodra de slag begint. Het leger wacht nog op zijn bevelhebber.', '', 'hourglass');
     else if (r.battle.status === 'done') { toast(r.battle.result && r.battle.result.attWins === (r.battle.role === 'att') ? 'Gewonnen! Bekijk het rapport.' : 'De slag is uitgevochten. Bekijk het rapport.', '', 'scroll'); refresh(); }
     else toast('Je troepen vechten de slag zelf uit.', '', 'hourglass');
     poll();
@@ -858,10 +865,10 @@ function tick() {
   if (app.data.marches.some((m) => m.arriveAt <= now && m.arriveAt > now - 1000)) setTimeout(refresh, 1500);
 }
 
-// aftelbalk: je eigen aanval komt binnen 2 minuten aan
+// aftelbalk: binnen 2 minuten een slag (je eigen aanval, een leger dat je tegemoet gaat, of een aanval op jouw stad)
 function renderArrival() {
   const now = app.now();
-  const ms = app.data.marches.filter((m) => m.own && m.kind === 'attack' && m.status === 'out' && m.arriveAt > now && m.arriveAt - now <= 120000)
+  const ms = app.data.marches.filter((m) => UI.canPreChoose(app, m) && m.status === 'out' && m.arriveAt > now && m.arriveAt - now <= 120000)
     .sort((a, b) => a.arriveAt - b.arriveAt);
   let el = $('#arrivalBar');
   if (!ms.length || (battle && battle.open)) { if (el) el.hidden = true; return; }
@@ -969,7 +976,7 @@ function renderAlert() {
     el.hidden = false;
     el.dataset.action = 'battleAsk';
     el.dataset.id = pc.id;
-    setHTML(el, `${UI.icon('swords')}<span class="at">Veldslag bij ${UI.esc(pc.title)}</span><b class="ago">kies nu · <span data-end="${pc.chooseUntil}">${fmtDuration(pc.chooseUntil - app.now())}</span></b>`);
+    setHTML(el, `${UI.icon('swords')}<span class="at">${pc.gate ? (pc.role === 'att' ? `Je leger wacht bij ${UI.esc(pc.title)}` : `Vijand voor de poort van ${UI.esc(pc.title)}`) : `Veldslag bij ${UI.esc(pc.title)}`}</span><b class="ago">${pc.gate && pc.role === 'att' ? 'neem het bevel' : 'kies nu'} · <span data-end="${pc.chooseUntil}">${fmtDuration(pc.chooseUntil - app.now())}</span></b>`);
     return;
   }
   const lb = activeBattle();
@@ -1583,7 +1590,7 @@ function switchView(v) {
   renderAll();
 }
 
-const sendCtx = { target: null, kind: null };
+const sendCtx = { target: null, kind: null, mode: 'manual' };
 
 function townTarget(id) {
   const t = app.map && app.map.towns.find((x) => x.id === id);
@@ -1593,6 +1600,8 @@ function townTarget(id) {
 function openSend(target, kind) {
   sendCtx.target = target;
   sendCtx.kind = kind;
+  // bij aankomst zelf besturen, tenzij je de vorige keer Automatisch koos (op dit toestel onthouden)
+  sendCtx.mode = store.get('rvs-sendmode') === 'auto' ? 'auto' : 'manual';
   openModal('send');
 }
 
@@ -1673,7 +1682,7 @@ async function openModal(type, arg) {
   if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
   if (type === 'wallcut') body.innerHTML = UI.wallCutHtml(app.live);
   if (type === 'send') {
-    body.innerHTML = UI.sendHtml(app, app.live, sendCtx.target, sendCtx.kind);
+    body.innerHTML = UI.sendHtml(app, app.live, sendCtx.target, sendCtx.kind, sendCtx.mode);
     updateSendSummary();
   }
   if (type === 'end') {
@@ -2397,6 +2406,13 @@ const actions = {
     const r = await act('/march/turnback', { id: Number(el.dataset.id) }, 'Je troepen keren terug naar huis');
     if (r) { await refresh(); if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); } }
   },
+  // verzendvenster: zelf besturen of automatisch bij aankomst (onthouden op dit toestel)
+  sendMode(el) {
+    sendCtx.mode = el.dataset.mode === 'auto' ? 'auto' : 'manual';
+    store.set('rvs-sendmode', sendCtx.mode);
+    const box = $('#sendMode');
+    if (box) setHTML(box, UI.sendModeHtml(sendCtx.mode, UI.sendModeFor(sendCtx.target, sendCtx.kind)));
+  },
   async dosend(el) {
     const { units, res } = readSend();
     const kind = el.dataset.kind;
@@ -2404,7 +2420,7 @@ const actions = {
     if (kind === 'intercept') {
       el.disabled = true;
       try {
-        await post('/intercept', { march: t.id, units });
+        await post('/intercept', { march: t.id, units, mode: sendCtx.mode });
         toast(t.march && t.march.kind === 'scout' ? 'Je troepen gaan de verkenners tegemoet!' : 'Je troepen gaan het leger tegemoet!', 'ok');
         closeModal();
         await refresh();
@@ -2429,7 +2445,7 @@ const actions = {
     if (t.betray && !confirm(`${t.player || 'Deze speler'} is je bondgenoot. Wil je hem echt verraden en ${kind === 'scout' ? 'verkennen' : 'aanvallen'}?`)) return;
     el.disabled = true;
     try {
-      const r = await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res, betray: !!t.betray });
+      const r = await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res, betray: !!t.betray, mode: UI.sendModeFor(t, kind) ? sendCtx.mode : null });
       const at = r && r.arriveAt ? new Date(r.arriveAt - (app.offset || 0)).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : null;
       toast(kind === 'trade' ? 'De karavaan vertrekt!' : r && r.queued ? `Je troepen zijn vertrokken. Wachtrij: ze komen aan om ${at}.` : 'Je troepen zijn vertrokken!', 'ok');
       if (t.kind === 'hill') loadMap(true);
@@ -2444,7 +2460,7 @@ const actions = {
     }
   },
   openReport(el) { showReport(Number(el.dataset.id)); },
-  replay(el) { openReplay(Number(el.dataset.id), Number(el.dataset.share) || null); },
+  replay(el) { openReplay(Number(el.dataset.id), Number(el.dataset.share) || null, el.dataset.self === '1'); },
   // een rapport dat een clanlid deelde (kaartje in de clanchat)
   openShared(el) { openModal('shared', Number(el.dataset.id)); },
   raidReplay(el) { openRaidReplay(Number(el.dataset.id)); },
@@ -2529,11 +2545,13 @@ const actions = {
   async prechoose(el) {
     const id = Number(el.dataset.id); const mode = el.dataset.mode;
     const m = app.data.marches.find((x) => x.id === id);
-    const next = m && m.pref === mode ? null : mode; // nog eens tikken = keuze ongedaan maken
+    const key = m && !m.own ? 'defPref' : 'pref'; // een aanval op jouw stad: jouw keuze als verdediger
+    const next = m && m[key] === mode ? null : mode; // nog eens tikken = keuze ongedaan maken
     try {
       await post('/march/mode', { id, mode: next });
-      if (m) m.pref = next;
+      if (m) m[key] = next;
       renderArrival();
+      renderPanel();
     } catch (e) { toast(e.message, 'err'); }
   },
   // tabblad onderaan: een ander tabblad opent dat; hetzelfde (open) tabblad klapt het menu in
