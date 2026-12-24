@@ -217,7 +217,9 @@ export function lakeHD(g, L) {
         if (w > 0.72) l += (w - 0.72) * 90 * s;
         r += l * 0.8; gg += l; b += l;
         // weerspiegeling van de overkant (bomen en oever): donkergroen, naar onderen toe weg, gebroken door de golfjes
-        const kv = k - RW + ((w * 3 * T.a) | 0);
+        // (opzij nooit voorbij de rand van dit stuk: dan las je een punt aan de overkant van het beeld, en stonden er donkere vlekjes
+        // op een rechte lijn waar twee stukken elkaar raken)
+        const cx = k % bw; const kv = k - RW - cx + Math.max(0, Math.min(bw - 1, cx + ((w * 3 * T.a) | 0)));
         const u = kv >= 0 ? up[kv] : v;
         if (u < 90) { const m = ((90 - u) / 90) * 0.5 * s; r += (30 - r) * m; gg += (54 - gg) * m; b += (44 - b) * m; }
       }
