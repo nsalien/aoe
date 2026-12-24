@@ -2288,7 +2288,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       fontein, tapijten met kussens, kruidenzakken.
     - Vikingen: grove den, fjordspar, gele bergberk, lijsterbes, oude es, jeneverbes met heide. Hun grond bleef zoals ze was.
     - Stadjes op de wereldkaart gebruiken nu de bomen van hun volk (bij alle volkeren). Rendertijd van de nieuwe bomen: niet zwaarder dan de bestaande groepjes.
-    - Babylon heeft nog dezelfde bomen als Egypte (palm, acacia, papyrus): gemeld aan de gebruiker, niet gevraagd. Nieuwsartikel nr. 91.
+    - Nieuwsartikel nr. 91.
+176. **Eigen bomen voor Babylon** (gevraagd 24/12, na punt 175: Babylon deelde al zijn bomen met Egypte): dadelpalm met trossen dadels en een jonge scheut, vijgenboom,
+    granaatappelboom, tamarisk met roze pluimen, Eufraatpopulier, reuzenriet en oleander; dicht bos = palmtuin met granaatappels eronder. Rietkragen langs de meren
+    (`NAT.reedbed` in de grondlaag, niet op de dijk van een weg). Nu heeft elk volk minstens een eigen mengeling. Nieuwsartikel nr. 92.
+    - Meteen gezien en opgelost: donkere vlekjes op een rechte lijn in elk meer (al langer): `lakeHD` las bij de rand van een scherp grondstuk de weerspiegeling van de
+      overkant van het beeld. Test: `tests/water.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
