@@ -1081,7 +1081,8 @@ export class WorldView {
     const R = this.way(mv.from, mv.to); // over de wegen, zoals een leger
     ctx.save(); ctx.translate(0, -11);
     ctx.strokeStyle = 'rgba(242,194,48,0.55)'; ctx.lineWidth = 1.4; ctx.setLineDash([2, 5]); ctx.lineDashOffset = -t * 0.02;
-    ctx.stroke(this.routePath(R, `r${mv.id}|${mv.from.x},${mv.from.y}|${mv.to.x},${mv.to.y}`).path);
+    // (routePath verwacht een lijn zoals die van een leger: midden op de weg, van stad naar stad)
+    ctx.stroke(this.routePath({ key: `r${mv.id}|${mv.from.x},${mv.from.y}|${mv.to.x},${mv.to.y}`, lane: 0, R, m: { kind: 'relic', to: { kind: 'town' } } }, 1).path);
     ctx.restore();
     for (let i = 5; i >= 0; i--) {
       const q = alongRoute(R, f - i * 0.012); const w = toWorld(q.x, q.y);
