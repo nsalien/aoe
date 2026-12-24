@@ -576,6 +576,10 @@ Daarom:
   `nature.js`/`propmodels.js`), grond (`GROUND_PAL` in `town.js`) en straatversiering (`CIV_DRESS` in `towndress.js`). Staat **enkel aan
   in een seizoen met `seasonRules(world).civLook`** (v >= 3 = elke wereld die na 18/12 via /admin.html gemaakt wordt). `main.js` zet
   `S3.setCivLook()`; alles gaat via `S3.lookCiv(civ)` (null = gewoon uitzicht) en `build(..., own)`. Uit = dezelfde beelden als vroeger.
+  **Omgeving per volk** (sinds 24/12 hebben alle acht er een): `GROUND_PAL` (grond; `own` = gras in eigen kleuren, `wild`/`beds` = bloemen, `tulips`, `lotus`), `CIV_TREES`
+  (lijsten met boomnummers; `clump` = dicht bos, mag ook losse bomen bevatten: zo staat niet overal hetzelfde groepje), `CIV_DRESS` (plein en straten; `house`/`store` mogen
+  een lijst zijn), `BIOME` (`worldmap.js`) en `EARTH` (`worldtown.js`). Nieuwe boom = achteraan in `TREES` (`propmodels.js`) én met hetzelfde nummer in `ALL` (`nature.js`,
+  getekende terugval). 36-46 en 53-58: Chinezen en Turken, 47-52 en 59-61: Vikingen. Een lantaarn geeft 's nachts enkel licht als hij in `LAMP` staat. Test in `tests/battlegfx.test.js`.
   **Vikingen** (`vikings3d.js`, 22/12): staan altijd aan (`lookCiv('vikings')`, ook zonder `civLook`). Eén bestand met alle gebouwen, `farm`,
   `vikingWall` en `vikingGate`. Bouwstenen: `hall` (langhuis), `curved` (dak met een gebogen nok) + `ridge`/`barge`/`ridgeDragons`, `roofM(soort)`
   (turf, thatch, shake, tar, red, honey, blue, royal, holy, gold; goud enkel voor stadscentrum, toren en monument op niveau 5), `wall`, `win`,
