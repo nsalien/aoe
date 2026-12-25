@@ -79,6 +79,7 @@ Daarom:
   `FB.priestSolo` (8) per kant (meer = een figuur voor meerdere); de AI geeft elk zijn regiment (`r.fo`, `aiFollow`: voetvolk, schutters,
   ruiters, `FOLLOW` tegels weg van de vijand). Wie zelf kiest, mikt eerst op soldaten (`pickEnemy`, `nearestFoeReg`), en een figuur voor n
   soldaten slaat er met hooguit zoveel man als er priesters staan (`damage`); anders sneuvelen losse priesters meteen.
+  **Automatisch blijven priesters achter de troepen** (gevraagd 25/12: "gelijkaardig aan de edelman, maar iets kwetsbaarder"): wie wint, verliest er `PRIEST.autoLoss` (1/3) × zoveel als gemiddeld (`survivors(…, won)` in `battle.js`).
   **Gewonden verzorgen** (`tendWounded` in `battle.js`, `healPer(kathedraal, tech)` in `rules.js`): wie wint (beide kanten, live en
   automatisch) krijgt per overlevende priester `PRIEST.heal` (2,5/3/4% volgens de kathedraal) + 1% (onderzoek `healing`, soort `faith`) van zijn
   gesneuvelden terug, hooguit `PRIEST.healMax` (4) priesters; niet voor belegeringstuig en edelmannen. Roep het op **na** `resolveBattle` of
@@ -184,7 +185,8 @@ Daarom:
   edelmannen per niveau (`noblesMax`). **Edelmannen blijven achter de linies** (sinds 17/12, `withoutNobles`/`noblesAfter` in
   `rules.js`): ze tellen niet mee in de kracht van `resolveBattle` (ook niet in `faith`) en `createBattle` zet die van de aanvaller
   niet op het slagveld; wint de aanvaller, dan leven ze allemaal (`resolveBattle` zet `attLeft.noble`, live `fieldResult` en
-  `finishFriendly` via `noblesAfter`), verliest hij, dan sneuvelen ze allemaal. Een edelman thuis verdedigt wel gewoon mee.
+  `finishFriendly` via `noblesAfter`), verliest hij, dan sneuvelen ze allemaal. **Ook een edelman thuis wacht buiten** (sinds 25/12, automatisch en live): hij telt niet mee in de verdediging, staat niet op het slagveld (`createBattle` haalt ze uit `defGroups`) en leeft als zijn kant wint
+  (`noblesAfter` per leger in `resolveBattle`, `fieldResult`, `finishRaid`, `finishFriendly`, `duelResult`).
   `attackTown` roept `applyNobles` op met het Adelshofniveau van de aanvaller
   (`participants` → `court`): de eerste edelman op een stad met volle trouw `LOYALTY.first` (−50), elke volgende `nobleHit(court)`
   (−30, −35 op niveau 3), daarna **onrust**: `s.unrest = t + LOYALTY.unrestMs` (12 u echte tijd, elke nieuwe edelman opnieuw; `accrue`
