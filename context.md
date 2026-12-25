@@ -2327,7 +2327,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       heuvelstad; de **3 uitdagingen** voor de buffs ("mag tot een minuut duren" = dat stuk); tot en met **5% per priester**; de edelman goedkoper en taaier; en "Maak een versie in Engels en Nederlands".
       → ±4 minuten (`seizoen-2-film` en `season-2-film`), met een stappenbalk, een tijdlijn, een optelteller en per uitdaging een kader (wat doe je, hoe win je).
     - **Les: hou uitleg voor spelers kort, maar leg elke regel met een cijfer uit** (hoelang, vanaf wanneer, opgeteld of onafgebroken).
-    - Staat bovenaan de hulp met een taalkeuze en een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 staat enkel nog in nieuwsartikel 22.
+    - Staat bovenaan de hulp met een taalkeuze en een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 wordt nergens meer getoond (punt 183).
     - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz), dezelfde in beide talen. Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
     - De tekst volgt de regels van de wereld van 22/12: daar zijn de relikwieën **niet** verborgen (`hiddenRelics: false`), dus het filmpje zegt daar niets over. Verandert er een regel die erin
       zit, zeg dat dan in het onderschrift of maak die scène opnieuw (in beide talen).
@@ -2359,6 +2359,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Het uitlegfilmpje zei dat de vijand karavanen kan overvallen: die zin is uit de stem geknipt en de scène opnieuw opgenomen met het groeiende paleis, in beide talen (`seizoen-2-film`, `season-2-film`;
       hoe: `scripts/film/README.md`, Eén scène vervangen).
     - Techniek: CLAUDE.md › Clanuitdagingen. Tests: `tests/quests.test.js`. Nieuwsartikel nr. 99. Nagekeken op pc, gsm rechtop en liggend, overdag en 's nachts, met spelers van beide clans.
+
+183. **Nieuws leeggemaakt voor het nieuwe seizoen** (gevraagd 25/12: "Zorg dat alle historiek van 'nieuws' wordt verwijderd, enkel het NL filmpje … Zet de meldingen op '1' … Ook als ik straks een nieuwe wereld maak").
+    - De artikels 1-95 en 97-99 zijn weg (staan nog in git). Nr. 96 is een vast artikel: het Nederlandse filmpje, zonder taalkeuze. De Engelse versie staat enkel nog in de hulp.
+    - Iedereen ziet '1' op de knop Nieuws tot hij het nieuws opent, ook wie zich later inschrijft of op dit toestel vroeger alles las; in elke nieuwe wereld opnieuw.
+    - Artikels van vóór de start van een wereld worden daar niet getoond. Techniek: CLAUDE.md › Nieuws. Tests: `tests/updates.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

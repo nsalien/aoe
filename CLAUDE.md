@@ -655,10 +655,14 @@ Daarom:
   (markeert gelezen), `POST /dm`; `/state` geeft `chat.newDm`/`lastDm` en `clan.invites`/`clan.requests`. In de browser: Team-venster
   (`teamHtml`, `clanAskHtml`, `clanListHtml`, tab Privé = `dmListHtml`/`dmConvHtml`), knoppen bij een stad op de wereldkaart.
 - **Nieuws** (`public/js/updates.js`, `public/updates.html`): `UPDATES` = artikels, nieuwste eerst (`updatesHtml`, `unreadUpdates`).
+  **Elke wereld begint met een schone lei** (gevraagd 25/12): spelers zien enkel de vaste artikels (`pin: true` = het filmpje, enkel de Nederlandse versie: blok
+  `{ film, only: true }`) en wat er na `world.startAt` bij kwam (`visibleUpdates(since)`). Een artikel dat je publiceert **vóór** de start van een wereld, ziet daar dus
+  niemand: hoort het in het filmpje of de hulp, zet het daar. De artikels 1-99 staan enkel nog in git; een volgend artikel krijgt nr. 100.
   In het spel: knop Nieuws in het menu (`#badgeNews`), venster `openModal('updates')`; `main.js` laadt `updates.js` pas 4 s na
-  het opstarten met een dynamische `import()` (`checkNews`: getal + één melding per nieuw artikel; localStorage `rvs-news-seen` en
-  `rvs-news-told`; artikels van vóór de start van de speler tellen niet als nieuw). Los, zonder aanmelden: `/updates` (link op het
-  aanmeldscherm; `/updates#update-3` opent één artikel). `tests/updates.test.js` controleert de artikels.
+  het opstarten met een dynamische `import()` (`checkNews`: getal + één melding per nieuw artikel). Gelezen/gemeld wordt per wereld en per speler onthouden (`newsKey`,
+  localStorage `rvs-news-seen-<seed>-<speler>`): in een nieuwe wereld staat er dus weer '1' op de knop. Artikels van vóór de start van de speler tellen niet als nieuw,
+  een vast artikel wel. Los, zonder aanmelden: `/updates` (link op het aanmeldscherm; vraagt `/api/info` voor de start van de wereld;
+  `/updates#update-96` opent één artikel). `tests/updates.test.js` controleert de artikels.
 - **Filmpjes** (`public/js/films.js`, `functions/film/[[path]].js`): Cloudflare Pages neemt hooguit 25 MiB per bestand, dus een groot filmpje staat in stukken van
   `FILM_PART` (4 MiB) in `public/media/<naam>/000.bin …`, met `public/media/<naam>.jpg` als stilstaand beeld. `/film/<naam>.mp4` maakt er weer één geheel van, met Range (nodig om te
   spoelen, en voor Safari). `FILMS[naam]` = grootte, duur, hoofdstukken (seconden) en naamsvermelding; `filmHtml(naam)` = speler met een knop per hoofdstuk (`data-film-ch`, luisteraar in
