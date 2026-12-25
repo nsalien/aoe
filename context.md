@@ -2320,19 +2320,20 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Techniek: CLAUDE.md › Zelf besturen. Migratie `0036`. Tests: `tests/command.test.js`. Nieuwsartikel nr. 94. Getest met twee spelers in Playwright (pc en gsm).
     - Het wachten voor de poort is op 25/12 weer weggehaald: punt 180.
 
-179. **Uitlegfilmpje met stem en muziek** (gevraagd 24/12: "Maak nu een filmpje van de opzet van het spel + wat er allemaal veranderd is in seizoen 2 (los van het visuele),
-    zoals buffs, edelman, priester, paden ipv vogelvlucht … Zet er een legendary Nederlandse stem onder en legendary muziek die past bij de scène"). De eerste versie duurde 8:18. Op 25/12: "Ik denk
-    dat het allemaal wat beknopter mag … Spelers zullen niet snel geneigd zijn er zo lang naar te kijken. Skip minder belangrijke info zoals welke resources spelers moeten verzamelen of welke tijden er
-    zijn. Focus op het doel van het spel, alsook op wat er veranderd is in seizoen 2." → nu **2:36** (`seizoen-2-kort`, 1920×1080, ondertiteld): eerst het doel (monument → heuvelstad → relikwie →
-    4 punten), dan per onderwerp wat nieuw is (rood lint), op het einde alles op één blad. De lange versie is weg (staat nog in de git-geschiedenis: commit `Uitlegfilmpje: …` van 25/12).
-    - **Les: hou uitleg voor spelers kort**: doel en nieuws eerst, basis en details in de hulp.
-    - Staat bovenaan de hulp met een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 staat enkel nog in nieuwsartikel 22.
-    - In stukken van 4 MiB en weer één geheel via `/film/<naam>.mp4`: CLAUDE.md › Filmpjes. Maken of aanpassen: `scripts/film/README.md`.
-    - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz). Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
+179. **Uitlegfilmpje met stem en muziek, in het Nederlands en het Engels** (gevraagd 24/12: "Maak nu een filmpje van de opzet van het spel + wat er allemaal veranderd is in seizoen 2 (los van het
+    visuele) … Zet er een legendary Nederlandse stem onder en legendary muziek die past bij de scène"). Drie versies op één dag:
+    - 8:18 → te lang ("Spelers zullen niet snel geneigd zijn er zo lang naar te kijken. Skip minder belangrijke info … Focus op het doel van het spel, alsook op wat er veranderd is in seizoen 2") → 2:36.
+    - Daarna (25/12) moest het duidelijker: de heuvelstad 24 u **opgeteld** vasthouden, dan de relikwie 24 u **onafgebroken** in je stad = 1 punt dat niemand nog afpakt; **24 u na het eerste monument** komt de
+      heuvelstad; de **3 uitdagingen** voor de buffs ("mag tot een minuut duren" = dat stuk); tot en met **5% per priester**; de edelman goedkoper en taaier; en "Maak een versie in Engels en Nederlands".
+      → ±4 minuten (`seizoen-2-uitleg` en `season-2-guide`), met een stappenbalk, een tijdlijn, een optelteller en per uitdaging een kader (wat doe je, hoe win je).
+    - **Les: hou uitleg voor spelers kort, maar leg elke regel met een cijfer uit** (hoelang, vanaf wanneer, opgeteld of onafgebroken).
+    - Staat bovenaan de hulp met een taalkeuze en een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 staat enkel nog in nieuwsartikel 22.
+    - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz), dezelfde in beide talen. Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
     - De tekst volgt de regels van de wereld van 22/12: daar zijn de relikwieën **niet** verborgen (`hiddenRelics: false`), dus het filmpje zegt daar niets over. Verandert er een regel die erin
-      zit, zeg dat dan in het onderschrift of maak die scène opnieuw.
+      zit, zeg dat dan in het onderschrift of maak die scène opnieuw (in beide talen).
+    - Nagekeken maar niet zo: in een **automatische** slag sneuvelen priesters nog even snel als de rest (punt 166). Dat zegt het filmpje dus niet; voorgelegd aan de gebruiker.
     - Bij het opnemen gevonden en opgelost: zodra een relikwie over de wereldkaart reisde, liep het tekenen van de kaart vast (`drawRelicMove` gaf sinds de stroken voor legers een weg in plaats
-      van een lijn aan `routePath`). Niemand had het gemerkt, want in deze wereld reisde er nog geen relikwie. Test in `tests/battlegfx.test.js`.
+      van een lijn aan `routePath`). Test in `tests/battlegfx.test.js`.
 
 180. **Kiezen 5 minuten vooraf, en bij aankomst begint de slag** (gevraagd 25/12: "Haal het ding weg van dat troepen 15 minuten voor de poort wachten om manueel aan te vallen, haal dit ook functioneel weg uit het
     spel. Dit wil ik niet. Als legers aankomen, zorg voor een melding 5 minuten vooraf waar ze kunnen beslissen: auto of manueel. Eens leger aankomt, start veldslag. Anders messed dat onze '15 minuten queue' up.").
