@@ -655,9 +655,10 @@ Daarom:
   aanmeldscherm; `/updates#update-3` opent één artikel). `tests/updates.test.js` controleert de artikels.
 - **Filmpjes** (`public/js/films.js`, `functions/film/[[path]].js`): Cloudflare Pages neemt hooguit 25 MiB per bestand, dus een groot filmpje staat in stukken van
   `FILM_PART` (4 MiB) in `public/media/<naam>/000.bin …`, met `public/media/<naam>.jpg` als stilstaand beeld. `/film/<naam>.mp4` maakt er weer één geheel van, met Range (nodig om te
-  spoelen, en voor Safari). `FILMS[naam]` = grootte, duur, hoofdstukken (seconden) en naamsvermelding; `filmHtml(naam)` = speler met een knop per hoofdstuk (`data-film-at`, luisteraar in
+  spoelen, en voor Safari). `FILMS[naam]` = grootte, duur, hoofdstukken (seconden) en naamsvermelding; `filmHtml(naam)` = speler met een knop per hoofdstuk (`data-film-ch`, luisteraar in
   `films.js` zelf; losse knop elders in de hulp: `chapterBtn(naam, titel)`), in de hulp (`#help-film`) en in een nieuwsartikel (blok `{ film: naam }`). Een nieuw of aangepast filmpje krijgt een **nieuwe naam** (de browser bewaart het een week).
-  Hou het **kort** (gevraagd 25/12: "8 minuten is te lang"): het doel van het spel en wat nieuw is, ±2,5 minuut; de rest staat in de hulp.
+  **Twee talen**: `other` in `FILMS` = de andere versie (zelfde hoofdstukken in dezelfde volgorde: de knoppen `data-film-ch` gaan naar het zoveelste); de keuze staat in localStorage `rvs-film-lang`.
+  Hou het **kort** (gevraagd 25/12: "8 minuten is te lang"): het doel van het spel en wat nieuw is; de rest staat in de hulp. Klopt een regel in het filmpje niet meer, maak die scène dan opnieuw.
   Tests: `tests/films.test.js`. Zelf een filmpje maken (echte spelbeelden, Nederlandse verteller, muziek): `scripts/film/README.md`.
 - `public/js/canvasloss.js` — **bewaarde canvassen kunnen leeg raken** (gsm uren op de achtergrond: Android maakt het GPU-geheugen
   vrij; zo werd de grond zwart). Het kijkt bij terugkomen en om de 30 s één pixel na van een proefcanvas en van wat weergaven opgeven
