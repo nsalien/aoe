@@ -913,6 +913,7 @@ Daarom:
   plaats op deel p van die weg. **De server weet hier niets van**: die rekent met de rechte lijn (reistijd, terugkeren, `interceptPlan`), de kaart
   zet hetzelfde deel (0..1) om naar de echte weg. Een onderschepping loopt over de weg van het vijandige leger (`cutRoute`, `lineFrac`). Een leger dat
   onderweg is, houdt zijn weg als er intussen een kamp verandert (`ways`). Tests: `tests/roads.test.js`.
+  In de bergen snijdt `cutPasses` (`worldmap.js`) een pas uit het reliëf, is de weg lichter met een donkere rand, en loopt een stuk achter een kam door als stippellijn.
 - **Lijnen van legers** (`routelanes.js`, enkel beeld): legers van dezelfde speler naar hetzelfde doel (`lineKey`) = één lijn (`linesNow`). Lijnen die een weg delen
   krijgen elk een strook (`assignLanes`; wie er al was, houdt de zijne) en elke speler een kleur (`lineColors`: vijand warm, clanlid koel, jij goud; ook het bolletje in
   'Onderweg' via `world.lineColor`). `marchAt` = `marchPos` + de strook: gebruik dat om een leger te tekenen of aan te tikken. Gekozen of aangewezen stad, leger of lijn

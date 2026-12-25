@@ -184,6 +184,43 @@ export function bakeWorld(opts) {
   for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
 
+// Bergpassen: waar een weg door de bergen loopt, wordt het reliëf uitgesneden. De weg zelf krijgt een rustig hoogteverloop, de wanden
+// ernaast en erachter lopen op, en ervóór (naar de kijker toe) blijft de grond onder de zichtlijn, zodat geen kam de weg verstopt.
+// Steden en kampen houden hun eigen hoogte. Legers volgen vanzelf: die lezen dezelfde hoogte (hAt).
+function* cutPasses({ roads, H, E, N, R, places }) {
+  const at = (g) => Math.min(N - 1, Math.max(0, Math.floor((g + PAD) * R)));
+  const keep = (x, y) => { let k = 0; for (const p of places) { const d = Math.hypot(p.x - x, p.y - y); if (d < p.r1) k = Math.max(k, 1 - sstep(p.r0, p.r1, d)); } return k; };
+  const cap = new Float32Array(N * N).fill(Infinity); const reach = Math.ceil(2.6 * R); const base = H.slice();
+  // staat er hier of vlak voor de weg iets dat hoog genoeg is om hem te verstoppen? Op de vlakte dus niets te doen
+  const steep = (u, v, h) => { for (let q = 0; q <= reach; q++) { const j = Math.min(N - 1, v + q) * N + Math.min(N - 1, u + q); if (base[j] > h + 3 + (q * 2 / R) * 7.5 || E[j] > 0.7) return true; } return false; };
+  let n = 0;
+  for (const { pts } of roads) {
+    const hs = pts.map(([x, y]) => base[at(y) * N + at(x)]);
+    let lu = -1; let lv = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const u = at(pts[i][0]); const v = at(pts[i][1]);
+      if ((u === lu && v === lv) || !steep(u, v, hs[i])) continue;
+      lu = u; lv = v;
+      // gemiddelde over het stuk weg eromheen, en hoge toppen half zo hoog
+      let sum = 0; let c = 0; for (let k = Math.max(0, i - 9); k <= Math.min(pts.length - 1, i + 9); k++) { sum += hs[k]; c++; }
+      let h = Math.min(hs[i], sum / c); if (h > 12) h = 12 + (h - 12) * 0.5;
+      if ((++n & 31) === 0) yield;
+      for (let b = Math.max(0, v - reach); b <= Math.min(N - 1, v + reach); b++) {
+        for (let a = Math.max(0, u - reach); a <= Math.min(N - 1, u + reach); a++) {
+          const j = b * N + a; const du = (a - u) / R; const dv = (b - v) / R;
+          const s = du + dv; const side = Math.max(0, Math.abs(du - dv) - 0.3);
+          const q = h + side * 20 + (s > 0 ? s * 7.5 + Math.max(0, s - 2.2) * 20 : Math.max(0, -s - 0.3) * 20);
+          if (q < cap[j]) cap[j] = q;
+        }
+      }
+    }
+  }
+  for (let j = 0; j < N * N; j++) {
+    if ((j & 16383) === 0) yield;
+    if (cap[j] < H[j]) { const k = keep(((j % N) + 0.5) / R - PAD, (Math.floor(j / N) + 0.5) / R - PAD); H[j] = cap[j] + (H[j] - cap[j]) * k; }
+  }
+}
+
 export function* bakeWorldGen({ seed, size, tiles, towns, camps, hill = null, scale, R }) {
   const t0 = performance.now();
   const N = (size + 2 * PAD) * R;
@@ -305,6 +342,7 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, hill = null, sc
   // wegen tussen de steden en paden naar elk kamp (roads.js)
   const net = yield* roadNetGen({ tiles, size, towns, camps, hill });
   const roads = net.lines;
+  yield* cutPasses({ roads, H, E, N, R, places });
   oc.lineCap = 'round'; oc.lineJoin = 'round';
   for (const [w, col] of [[0.24, 'rgba(112,94,62,0.6)'], [0.14, 'rgba(158,134,92,0.9)']]) {
     oc.strokeStyle = col;
@@ -539,27 +577,37 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, hill = null, sc
     ctx.strokeStyle = 'rgba(52,72,30,0.6)'; ctx.lineWidth = 0.7;
     ctx.beginPath(); ctx.moveTo(...c00); ctx.lineTo(...c10); ctx.lineTo(...c11); ctx.lineTo(...c01); ctx.closePath(); ctx.stroke();
   }
-  // wegen: scherp getekend op het reliëf, niet achter heuvels
+  // wegen: scherp getekend op het reliëf. In de bergen lichter, breder en met een donkere rand (anders valt bruin weg tegen de rots);
+  // een stukje dat toch nog achter een kam ligt, loopt door als een stippellijn.
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const stroke = (pts) => { ctx.beginPath(); ctx.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]); ctx.stroke(); };
+  const ghosts = [];
   for (const { pts: r, trail } of [...roads.filter((q) => q.trail), ...roads.filter((q) => !q.trail)]) {
     yield;
-    const runs = [];
-    let cur = null;
+    const runs = []; // [{ kind: 'low' | 'high' | 'hid', pts }], elk stuk begint waar het vorige eindigt
     for (const [gx, gy] of r) {
-      const h = hAt(gx, gy);
-      if (h > 3 && hidden(gx, gy, h)) { cur = null; continue; }
-      if (!cur) { cur = []; runs.push(cur); }
-      cur.push(proj(gx, gy));
+      const h = hAt(gx, gy); const kind = h > 3 && hidden(gx, gy, h) ? 'hid' : eAt(gx, gy) > 0.735 ? 'high' : 'low';
+      const p = proj(gx, gy); const last = runs[runs.length - 1];
+      if (last) last.pts.push(p);
+      if (!last || last.kind !== kind) runs.push({ kind, pts: [p] });
     }
-    // een pad naar een kamp is smaller en ruwer dan de weg tussen twee steden
-    for (const [w, col] of trail ? [[2.7, 'rgba(66,54,34,0.38)'], [1.7, '#97805a'], [0.9, '#ab946b']] : [[4, 'rgba(70,58,36,0.4)'], [2.6, '#a08a62'], [1.7, '#b6a078'], [0.5, 'rgba(96,78,48,0.35)']]) {
-      ctx.strokeStyle = col; ctx.lineWidth = w;
-      for (const run of runs) {
-        if (run.length < 2) continue;
-        ctx.beginPath(); ctx.moveTo(...run[0]); for (const q of run.slice(1)) ctx.lineTo(...q); ctx.stroke();
-      }
+    const f = trail ? 0.74 : 1; // een pad naar een kamp is smaller dan de weg tussen twee steden
+    for (const k of runs) if (k.kind === 'hid' && k.pts.length > 1) ghosts.push([k.pts, f]);
+    for (const [low, high] of [
+      [[4.4, 'rgba(58,44,24,0.55)'], [5.4, 'rgba(24,17,9,0.72)']],
+      [[2.9, '#b89c69'], [3.5, '#c9ac76']],
+      [[1.8, '#d0b783'], [2.2, '#ead29c']],
+    ]) for (const { kind, pts } of runs) {
+      if (kind === 'hid' || pts.length < 2) continue;
+      const [w, col] = kind === 'high' ? high : low;
+      ctx.strokeStyle = col; ctx.lineWidth = w * f; stroke(pts);
     }
   }
+  for (const [w, col] of [[4.2, 'rgba(24,17,9,0.75)'], [2.5, '#f2dca8']]) {
+    ctx.strokeStyle = col; ctx.setLineDash([0.1, 5]);
+    for (const [pts, f] of ghosts) { ctx.lineWidth = w * f; stroke(pts); }
+  }
+  ctx.setLineDash([]);
   ctx.lineCap = 'butt';
   const tf = performance.now();
   const deco = [];
@@ -578,7 +626,8 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, hill = null, sc
       let own = null; let nd = 5.4 + (hash2(k1, k2, seed + 69) - 0.5) * 3;
       for (const z of zones) { const q = Math.hypot(jx - z.x, jy - z.y); if (q < nd) { nd = q; own = NAT.CIV_TREES[z.civ] || null; } }
       const LF = own ? own.leafy : NAT.LEAFY; const CO = own ? own.conifer : NAT.CONIFERS; const AU = own ? own.autumn : NAT.AUTUMN;
-      if (ovA(jx, jy) > 0.25) continue;
+      // niets op de weg, en ook niet er vlak voor: een boom of rots steekt naar boven uit en zou de weg bedekken
+      if (ovA(jx, jy) > 0.25 || ovA(jx - 0.2, jy - 0.2) > 0.25 || (e > 0.7 && ovA(jx - 0.4, jy - 0.4) > 0.25)) continue;
       const r = hash2(k1, k2, seed + 63);
       const fw = fwAt(jx, jy);
       const h = hAt(jx, jy);
