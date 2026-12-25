@@ -1,4 +1,4 @@
-// Sfeer en effecten: dag/nacht, lichtgloed, deeltjes, vogels, wolken, vlinders en vuurvliegjes.
+// Sfeer en effecten: dag/nacht, lichtgloed, deeltjes en wolken (vogels, vlinders en vuurvliegjes: wildlife.js).
 // Alles in wereldcoördinaten tenzij anders vermeld.
 import { onLost } from './canvasloss.js';
 import { fbm } from '../shared/worldgen.js';
@@ -430,52 +430,6 @@ export class Particles {
   }
 }
 
-// ---------- vogels ----------
-
-export class Birds {
-  constructor(bounds) {
-    this.bounds = bounds; // {x0,x1,y0,y1}
-    this.flocks = [];
-    this.next = 4000 + Math.random() * 6000;
-  }
-
-  update(dt) {
-    this.next -= dt;
-    if (this.next <= 0) {
-      this.next = 14000 + Math.random() * 18000;
-      const b = this.bounds;
-      const left = Math.random() < 0.5;
-      const y = b.y0 + Math.random() * (b.y1 - b.y0);
-      const n = 3 + Math.floor(Math.random() * 5);
-      const members = [];
-      for (let i = 0; i < n; i++) members.push({ dx: -i * 14 + (Math.random() - 0.5) * 6, dy: (i % 2 ? 1 : -1) * i * 7 + (Math.random() - 0.5) * 4, ph: Math.random() * 6 });
-      this.flocks.push({ x: left ? b.x0 - 80 : b.x1 + 80, y, vx: (left ? 1 : -1) * (0.05 + Math.random() * 0.03), vy: (Math.random() - 0.5) * 0.015, members });
-    }
-    for (const f of this.flocks) { f.x += f.vx * dt; f.y += f.vy * dt; }
-    const b = this.bounds;
-    this.flocks = this.flocks.filter((f) => f.x > b.x0 - 300 && f.x < b.x1 + 300);
-  }
-
-  draw(ctx, t, shadowDist = 70) {
-    for (const f of this.flocks) {
-      const dir = f.vx > 0 ? 1 : -1;
-      for (const m of f.members) {
-        const x = f.x + m.dx * dir; const y = f.y + m.dy;
-        const flap = Math.sin(t * 0.016 + m.ph) * 4;
-        // schaduw op de grond
-        ctx.fillStyle = 'rgba(20,30,10,0.18)';
-        ctx.beginPath(); ctx.ellipse(x + 10, y + shadowDist, 4, 1.5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#2a2622'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x - 6, y - flap); ctx.quadraticCurveTo(x - 3, y - 2 - flap * 0.3, x, y);
-        ctx.quadraticCurveTo(x + 3, y - 2 - flap * 0.3, x + 6, y - flap);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
-      }
-    }
-  }
-}
-
 // ---------- wolken ----------
 
 const cloudSprites = [];
@@ -553,35 +507,5 @@ export class Clouds {
       ctx.drawImage(cs[c.k].light, c.x, c.y, 400 * c.s, 220 * c.s);
     }
     ctx.globalAlpha = 1;
-  }
-}
-
-// ---------- vlinders (dag) en vuurvliegjes (nacht) ----------
-
-export class Flutter {
-  constructor(spots, n = LOW_POWER ? 6 : 12) {
-    this.items = [];
-    for (let i = 0; i < n && spots.length; i++) {
-      const s = spots[Math.floor(Math.random() * spots.length)];
-      this.items.push({ hx: s.x, hy: s.y, x: s.x, y: s.y, ph: Math.random() * 100, col: ['#ffd84d', '#ffffff', '#ff9ec7', '#9fd3ff'][i % 4] });
-    }
-  }
-
-  draw(ctx, t, night) {
-    for (const f of this.items) {
-      const tt = t * 0.0006 + f.ph;
-      f.x = f.hx + Math.sin(tt * 1.3) * 26 + Math.sin(tt * 3.1) * 6;
-      f.y = f.hy + Math.cos(tt * 1.1) * 14 - 10 + Math.sin(tt * 4.3) * 3;
-      if (night > 0.5) {
-        const blink = 0.5 + 0.5 * Math.sin(t * 0.004 + f.ph * 7);
-        drawGlow(ctx, f.x, f.y, 7, 'rgba(210,255,120,1)', blink * night);
-        ctx.fillStyle = `rgba(235,255,170,${blink * night})`;
-        ctx.fillRect(f.x - 0.8, f.y - 0.8, 1.6, 1.6);
-      } else if (night < 0.3) {
-        const w = Math.abs(Math.sin(t * 0.03 + f.ph)) * 2.6 + 0.6;
-        ctx.fillStyle = f.col;
-        ctx.beginPath(); ctx.ellipse(f.x - w / 2, f.y, w / 2, 1.8, 0, 0, Math.PI * 2); ctx.ellipse(f.x + w / 2, f.y, w / 2, 1.8, 0, 0, Math.PI * 2); ctx.fill();
-      }
-    }
   }
 }

@@ -4,7 +4,7 @@ import * as FX from './fx.js';
 import { Camera, isoFns, lastInput } from './iso.js';
 import { generateTerrain, isBuildable } from '../shared/worldgen.js';
 import { roverGrowth, CAMP, QUEST, RES, SITE_DONE, questStage, questPart, questPile } from '../shared/rules.js';
-import { bakeWorldGen, drawOcean, tree3, WTW, WTH } from './worldmap.js';
+import { bakeWorldGen, drawOcean, drawSurf, tree3, WTW, WTH } from './worldmap.js';
 import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
@@ -13,9 +13,10 @@ import { shipV, SAIL } from './boats3d.js';
 import { roadNetGen, alongRoute, cutRoute, lineFrac, shownPart } from './roads.js';
 import { makePath } from './motion.js';
 import * as RL from './routelanes.js';
+import { SeaLife } from './wildlife.js';
 
 export { WTW, WTH };
-const { toWorld } = isoFns(WTW, WTH);
+const { toWorld, toGrid } = isoFns(WTW, WTH);
 const TOWN_EDGE = 1.9; // rand van een stad (tegels vanaf haar midden): daar vertrekken legers en komen ze aan
 const LANE = 7.5; // afstand tussen twee stroken (kaartpixels)
 // Het Koninklijke Bouwwerk: schaal van het 3D-model, waar de stapels liggen (tegels vanaf het midden, volgorde van RES) en wie wat naar
@@ -82,9 +83,9 @@ export class WorldView {
     this.routes = new Map(); // getekende routes van legers (over het reliëf)
     this.lines = null; this.lineOf = new Map(); this.focus = null;
     this.net = null; this.ways = new Map(); this.cuts = new Map(); // wegennet en de weg van elk leger (roads.js)
-    const wb = { x0: l.x, x1: r.x, y0: 0, y1: b.y };
     this.particles = new FX.Particles(FX.LOW_POWER ? 150 : 300);
-    this.birds = new FX.Birds(wb);
+    this.life = new SeaLife(this, toWorld, (x, y) => { const g = toGrid(x, y); return { x: g.gx, y: g.gy }; }); // meeuwen, trekvogels, dolfijnen, een walvis
+    this.shipAt = [];
     this.clouds = new FX.Clouds({ x0: l.x - 300, x1: r.x, y0: -100, y1: b.y - 100 }, FX.LOW_POWER ? 6 : 11);
     this.dustT = 0;
     this.bakedKey = null;
@@ -304,7 +305,6 @@ export class WorldView {
     const light = this.light || FX.daylight();
     const night = light.dark;
     this.particles.update(dt);
-    this.birds.update(dt);
     this.clouds.update(dt);
     cam.apply(ctx);
     const bk = this.bakeInfo;
@@ -313,23 +313,14 @@ export class WorldView {
     const V = this.view = { x0: c0.x - 4, y0: c0.y - 4, x1: c1.x + 4, y1: c1.y + 4 };
     const inV = (x, y, m) => x > V.x0 - m && x < V.x1 + m && y > V.y0 - m && y < V.y1 + m;
     const low = FX.LOW_POWER;
-    drawOcean(ctx, t, V.x0, V.y0, V.x1, V.y1, low);
+    drawOcean(ctx, t, V.x0, V.y0, V.x1, V.y1, low, cam.zoom * cam.dpr);
     this.drawShips(ctx, t, 'back');
     ctx.drawImage(bk.cv, bk.ox, bk.oy, bk.W, bk.H);
 
-    // golven die naar de kust rollen: de dieptelijnen lichten na elkaar op, van diep naar ondiep
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const w of bk.waves) {
-      if (w.x1 < V.x0 || w.x0 > V.x1 || w.y1 < V.y0 || w.y0 > V.y1) continue;
-      for (let q = low ? 1 : 0; q < w.paths.length; q++) {
-        const path = w.paths[q]; if (!path) continue;
-        const a = Math.sin((t * 0.00017 + q * 0.23 + w.p) * Math.PI * 2);
-        if (a <= 0.05) continue;
-        ctx.strokeStyle = `rgba(240,248,246,${a * [0.6, 0.42, 0.28, 0.17][q]})`; ctx.lineWidth = [1.5, 1.2, 1, 0.8][q];
-        ctx.stroke(path);
-      }
-    }
-    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    // golven die naar de kust rollen en er breken
+    drawSurf(ctx, bk.waves, t, V, cam.zoom * cam.dpr, low);
+    this.life.update(dt, t, V, cam.zoom * cam.dpr, night);
+    this.life.drawSea(ctx);
 
     // gebied van elke stad: een zachte gloed in de kleur van haar clan, met een fijne grenslijn
     for (const tw of this.towns) {
@@ -383,7 +374,7 @@ export class WorldView {
     for (const mv of this.relicMoves) this.drawRelicMove(ctx, mv, t, now);
     this.particles.draw(ctx);
     this.drawShips(ctx, t, 'front');
-    this.birds.draw(ctx, t, 60);
+    this.life.drawAir(ctx, night);
 
     // nacht: donker maken en dan lichtjes
     FX.applyLight(ctx, this.canvas.width, this.canvas.height, light);
@@ -737,6 +728,7 @@ export class WorldView {
       let d = ((t * v * dir + k * per * 0.21) % per + per) % per; const L = z + 2 * o; const side = Math.floor(d / L); d -= side * L;
       const wob = Math.sin(d * 0.35 + k * 2) * 0.7;
       const [gx, gy] = side === 0 ? [-o + d, -o + wob] : side === 1 ? [z + o + wob, -o + d] : side === 2 ? [z + o - d, z + o + wob] : [-o + wob, z + o - d];
+      this.shipAt[k] = { gx, gy };
       if ((gx + gy < z) !== (layer === 'back')) continue;
       const p = toWorld(gx, gy); const V = this.view;
       if (p.x < V.x0 - 40 || p.x > V.x1 + 40 || p.y < V.y0 - 40 || p.y > V.y1 + 40) continue;

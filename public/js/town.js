@@ -1,5 +1,5 @@
 // Isometrische weergave van de eigen stad: gebouwen met slagschaduwen, dag en nacht,
-// wandelende dorpelingen, troepen, schapen, eendjes, vogels en feestelijke effecten.
+// wandelende dorpelingen, troepen en feestelijke effecten (dieren, vogels en blaadjes: wildlife.js).
 import * as A from './art.js';
 import * as FX from './fx.js';
 import { Camera, isoFns, hashInt } from './iso.js';
@@ -25,7 +25,8 @@ import { SHADOW as SUN_SHADOW } from './render3d.js';
 import * as GH from './groundhd.js';
 import * as CL from './canvasloss.js';
 import * as OC from './occlude.js';
-import { lakeField, lakeHD, drawWater } from './water.js';
+import { lakeField, lakeHD, drawWater, drawReeds, drawGlints } from './water.js';
+import { Wildlife } from './wildlife.js';
 import { Mist, MIST, MIST_LIGHT } from './mist.js';
 import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted, inGate, willPass, gateDepth } from './motion.js';
 import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
@@ -237,13 +238,11 @@ export class TownView {
     this.movers = new Movers(); // stappen en richting van losse figuren (gevechten, dieren)
     this.squads = new Map(); // groepen in het veld: hoe hun figuren lopen (motion.js)
     this.homeGuard = []; // soldaten thuis
-    this.sheep = [];
-    this.ducks = [];
+    this.life = new Wildlife(this); // vogels, eenden, schapen, hazen, vlinders, blaadjes (wildlife.js)
+    this.lifeNew = true;
     this.treeSprites = []; // getekende (2D) bomen: pas gemaakt als de 3D-boom (nog) niet klaar is, zie treeSpr()
     this.particles = new FX.Particles();
-    this.birds = new FX.Birds(wb);
     this.clouds = new FX.Clouds({ x0: wb.x0 - 200, x1: wb.x1, y0: wb.y0 - 100, y1: wb.y1 - 200 }, FX.LOW_POWER ? 4 : 7);
-    this.flutter = null;
     // rustige stad (knop in het scherm, per toestel): geen dorpelingen, soldaten, dieren, vlinders, eendjes, rook,
     // draaiende wieken of wapperende vlaggen. Vondsten, groepen in je gebied, gevechten en overvallen blijven gewoon.
     this.calm = false; this.yardTurns = new Map(); // gebouw -> hoe zijn figuren op het erf gedraaid staan (yard.js)
@@ -518,7 +517,15 @@ export class TownView {
         lakes.push([i + 0.5, j + 0.5]);
       }
     }
-    const lakeImg = lakes.length ? lakeField(lakes, sd, FX.LOW_POWER ? 10 : 14) : null;
+    // een weg door het water ligt op een dijk: het bewegende water (golven, rimpels) stopt aan de keien. Hoogte van het oeverveld daar:
+    // 0,42 (de waterlijn) aan de voet van de dijk, en verder ervan af geen grens meer
+    const dike = (gx, gy) => {
+      const a = Math.abs(gx - mid); const b = Math.abs(gy - mid); const w = this.wild ? this.wild.roads : null;
+      const on = (k) => !w || w.includes(k); // 0-3 = +y, -y, +x, -x
+      const d = Math.min(on(gy > mid ? 0 : 1) ? a : 9, on(gx > mid ? 2 : 3) ? b : 9);
+      return 0.42 + (d - 0.66) * 1.3;
+    };
+    const lakeImg = lakes.length ? lakeField(lakes, sd, FX.LOW_POWER ? 10 : 14, dike) : null;
     this.lakeComps = lakeImg ? lakeImg.comps : [];
     const tileAt = (i, j) => (i < T_MIN || j < T_MIN || i >= T_MAX || j >= T_MAX ? -1 : terr.tiles[tileIndex(i, j)]);
     const forestD = new Float32Array(T_W * T_W);
@@ -643,6 +650,24 @@ export class TownView {
       }
       plaza.sort((a, b) => a.cy - b.cy);
     }
+    // riet langs de oevers: rietkragen (Babylon), met hier en daar een open stuk oever, of een paar losse stengels
+    this.reeds = [];
+    for (const [x, y] of lakes) {
+      const i = Math.floor(x); const j = Math.floor(y); const h = hashInt(i, j, sd + 111);
+      const dry = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => tileAt(i + dx, j + dy) !== TILE.WATER);
+      if (!dry.length) continue;
+      if (GP.reeds && h < 0.72) {
+        for (const [q, [dx, dy]] of dry.entries()) for (const o of [-0.28, 0.24]) {
+          const r = hashInt(i * 3 + q, j * 5 + (o > 0 ? 1 : 0), sd + 112); if (r > 0.8) continue;
+          const gx = x + dx * 0.6 + dy * (o + (r - 0.4) * 0.3); const gy = y + dy * 0.6 + dx * (o + (r - 0.4) * 0.3); if (Math.abs(gx - mid) < 0.85 || Math.abs(gy - mid) < 0.85) continue; // niet op de dijk van een weg
+          const p = toWorld(gx, gy); this.reeds.push({ x: p.x, y: p.y, s: 0.8 + r * 0.45, h: r / 0.8, bed: true });
+        }
+      } else if (h < 0.55) {
+        const [dx, dy] = dry[Math.floor(h * 10) % dry.length]; const p = toWorld(x + dx * 0.62, y + dy * 0.62);
+        this.reeds.push({ x: p.x, y: p.y, s: 0.8 + h * 0.5, h: h / 0.55, bed: false });
+      }
+    }
+    this.reeds.sort((a, b) => a.y - b.y);
     // korrels en grasplukjes: plaatsen één keer uitrekenen (elk stuk overloopt dan enkel een lijst)
     const grains = [[], [], []];
     {
@@ -944,23 +969,13 @@ export class TownView {
           if (r3 > 0.975) { const p = toWorld(i + 0.5, j + 0.5); NAT.log(g, p.x, p.y, 0.9); }
         }
       }
-      // riet en waterlelies bij de meertjes
+      // waterlelies op de meertjes (het riet zit niet in de grond: dat wuift, zie drawReeds)
       for (const [x, y] of lakes) {
         if (!gvis(x, y, 60)) continue;
         const i = Math.floor(x); const j = Math.floor(y);
         const h = hashInt(i, j, sd + 111);
         const dry = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => tileAt(i + dx, j + dy) !== TILE.WATER);
-        if (dry.length && GP.reeds && h < 0.72) { // rietkragen, met hier en daar een open stuk oever
-          for (const [q, [dx, dy]] of dry.entries()) for (const o of [-0.28, 0.24]) {
-            const r = hashInt(i * 3 + q, j * 5 + (o > 0 ? 1 : 0), sd + 112); if (r > 0.8) continue;
-            const gx = x + dx * 0.6 + dy * (o + (r - 0.4) * 0.3); const gy = y + dy * 0.6 + dx * (o + (r - 0.4) * 0.3); if (Math.abs(gx - mid) < 0.85 || Math.abs(gy - mid) < 0.85) continue; // niet op de dijk van een weg
-            const p = toWorld(gx, gy); NAT.reedbed(g, p.x, p.y, 0.8 + r * 0.45, r);
-          }
-        } else if (dry.length && h < 0.55) {
-          const [dx, dy] = dry[Math.floor(h * 10) % dry.length];
-          const p = toWorld(x + dx * 0.62, y + dy * 0.62);
-          NAT.reed(g, p.x, p.y, 0.8 + h * 0.5);
-        } else if (!dry.length && h < (GP.lotus ? 0.42 : 0.14)) {
+        if (!dry.length && h < (GP.lotus ? 0.42 : 0.14)) {
           const p = toWorld(x + (h - 0.07) * (GP.lotus ? 1.2 : 4), y);
           if (GP.lotus) { NAT.lotus(g, p.x, p.y, 1.15, h < 0.28); continue; }
           NAT.lily(g, p.x, p.y, 1, h < 0.05);
@@ -1004,16 +1019,11 @@ export class TownView {
     }
     this.decor = decor;
 
-    // dieren
-    this.sheep = [];
-    for (let k = 0; k < 5; k++) {
-      this.sheep.push({ gx: this.pasture.x + (hashInt(k, 51, sd) - 0.5) * 3, gy: this.pasture.y + (hashInt(k, 52, sd) - 0.5) * 3, tx: null, ty: null, wait: Math.random() * 4000, ph: Math.random() * 6, black: k === 3 });
-    }
-    this.ducks = [0, 1, 2].map((k) => ({ a: k * 2.1, sp: 0.00012 + k * 0.00004, rr: 0.45 + k * 0.18, dir: k % 2 ? -1 : 1 }));
-    const fl = [...this.flowerSpots];
+    // bloemen waar vlinders op landen: ook rond de vijver en tussen de wilde bloemen in de wei
     const pc = toWorld(pd.x, pd.y);
-    for (let k = 0; k < 6; k++) fl.push({ x: pc.x + (k - 3) * 22, y: pc.y + 10 });
-    this.flutter = new FX.Flutter(fl, FX.LOW_POWER ? 7 : 14);
+    for (let k = 0; k < 6; k++) this.flowerSpots.push({ x: pc.x + (k < 3 ? -1 : 1) * (pd.r * 32 + 30 + k * 6), y: pc.y + (k - 3) * 9 });
+    for (let k = 0; k < wildFlowers.length; k += 23) this.flowerSpots.push({ x: wildFlowers[k].x, y: wildFlowers[k].y - 2 });
+    this.lifeNew = true; // alle dieren opnieuw op hun plaats (bij het volgende beeld)
   }
 
   // deur van het stadscentrum (draait mee met het gebouw)
@@ -1143,20 +1153,6 @@ export class TownView {
         if (g.talk) { w.chat = 1; w.wait = g.talk.wait = 5000 + Math.random() * 5000; g.talk.look = FIG.octant(w.gx - g.talk.gx, w.gy - g.talk.gy); }
       } else if (w.phase === 'out') { w.phase = 'work'; w.wait = 7000 + Math.random() * 7000; } else { w.phase = 'out'; w.wait = 600 + Math.random() * 1200; }
     }
-  }
-
-  updateAnimals(dt) {
-    for (const s of this.sheep) {
-      if (s.wait > 0) { s.wait -= dt; continue; }
-      if (s.tx === null) {
-        s.tx = this.pasture.x + (Math.random() - 0.5) * 3.4;
-        s.ty = this.pasture.y + (Math.random() - 0.5) * 3.4;
-      }
-      const dx = s.tx - s.gx; const dy = s.ty - s.gy; const d = Math.hypot(dx, dy);
-      const sp = 0.00016 * dt;
-      if (d <= sp) { s.tx = null; s.wait = 2500 + Math.random() * 6000; } else { s.gx += (dx / d) * sp; s.gy += (dy / d) * sp; }
-    }
-    for (const d of this.ducks) d.a += d.sp * dt * d.dir;
   }
 
   // ---------- soldaten ----------
@@ -1432,13 +1428,10 @@ export class TownView {
     }
   }
 
+  // een schaap als vondst (de kudde zelf: wildlife.js)
   drawSheep(ctx, s, t) {
-    const p = toWorld(s.gx, s.gy);
-    const moving = !this.calm && s.tx !== null && s.wait <= 0;
-    const graze = !this.calm && !moving && Math.sin(t * 0.002 + s.ph) > 0.2;
-    const m = s.m || (s.m = new Mover(`sh${s.ph}`));
-    m.step(s.gx, s.gy, t, 's', 1);
-    FIG.sheep(ctx, p.x, p.y, { walking: moving && m.moving, graze, phase: m.phase, black: s.black, face: m.face || 0 });
+    const p = toWorld(s.gx, s.gy); const c = this.calm ? 0 : t * 0.0011 + s.ph;
+    FIG.sheep(ctx, p.x, p.y, { coat: s.ph % 2, graze: Math.sin(c) > -0.2, look: Math.sin(c * 1.7) > 0.5 ? 1 : 0, phase: FX.LOW_POWER ? 0 : c * 4.6, face: s.dir > 0 ? 0 : 2 });
   }
 
   // ---------- muur ----------
@@ -1790,6 +1783,7 @@ export class TownView {
       return;
     }
     const w = this.cam.screenToWorld(sx, sy);
+    if (!this.calm && !this.battleMode) this.life.startle(w.x, w.y); // wie vlak bij je tik zit, vliegt of loopt weg
     const tnow = performance.now();
     const dbl = !order && this.lastTap && tnow - this.lastTap.t < 420 && Math.hypot(sx - this.lastTap.x, sy - this.lastTap.y) < 28;
     this.lastTap = { t: tnow, x: sx, y: sy };
@@ -2602,8 +2596,6 @@ export class TownView {
     if (!calm) {
       this.updateWalkers(dt, t);
       this.updateSoldiers(dt, t);
-      this.updateAnimals(dt);
-      this.birds.update(dt);
       this.clouds.update(dt);
     }
     this.particles.update(dt);
@@ -2622,8 +2614,11 @@ export class TownView {
     const dress = this.battleMode ? null : this.townDress(segs, wallLevel, light);
     drawSub(ctx, this.groundLayer(this.light, dress), BAKE, this.groundOrigin.x, this.groundOrigin.y, gnd.W, gnd.H, vis);
     this.drawGroundHD(ctx, vis, dress);
-    if (!calm) drawWater(ctx, this.lakeComps, t, vis, cam.zoom * cam.dpr, FX.LOW_POWER);
+    if (this.lifeNew) { this.lifeNew = false; this.life.reset(this.groundCiv, this.battleMode); }
+    if (!calm) { drawWater(ctx, this.lakeComps, t, vis, cam.zoom * cam.dpr, FX.LOW_POWER); this.life.update(dt, t, vis, cam.zoom * cam.dpr, light); this.life.night = night; }
     this.drawPond(ctx, ta);
+    if (!calm) this.life.drawWater(ctx);
+    drawReeds(ctx, this.reeds, ta, vis, cam.zoom * cam.dpr);
 
     const v = this.viewRect();
     const inView = (p) => p.x > v.x0 && p.x < v.x1 && p.y > v.y0 && p.y < v.y1;
@@ -2678,7 +2673,7 @@ export class TownView {
     if (dress) for (const p of dress.props) if (inView(toWorld(p.gx, p.gy))) items.push({ depth: p.depth, kind: 'prop', p });
     if (!calm) for (const w of this.walkers) if ((w.wait <= 0 || w.phase === 'work' || w.job === 'idle') && shown(w.gx, w.gy)) items.push({ depth: gateDepth(gates, w.gx, w.gy), kind: 'walker', w });
     if (this.showSoldiers()) for (const sol of this.soldierSpots()) if (shown(sol.gx, sol.gy)) items.push({ depth: gateDepth(gates, sol.gx, sol.gy), kind: 'soldier', sol });
-    for (const sh of this.sheep) if (shown(sh.gx, sh.gy)) items.push({ depth: sh.gx + sh.gy, kind: 'sheep', sh });
+    this.life.items(items, shown, calm);
     if (s.terr && !this.battleMode) {
       const terr = this.terr;
       for (const d of terr.deposits) {
@@ -2730,7 +2725,6 @@ export class TownView {
           if (this.moveB && it.b.id === this.moveB.id) { ctx.save(); ctx.globalAlpha = 0.35; this.drawBuilding(ctx, it.b, jobs.get(it.b.id), t, now, false); ctx.restore(); } else this.drawBuilding(ctx, it.b, jobs.get(it.b.id), t, now, emit);
           break;
         case 'walker': this.drawWalker(ctx, it.w, t); break;
-        case 'sheep': this.drawSheep(ctx, it.sh, t); break;
         case 'node': this.drawNode(ctx, it.n, t, emit); break;
         case 'harvester': this.drawHarvester(ctx, it.hv, it.pos, t, emit); break;
         case 'deposit': this.drawDeposit(ctx, it.d, t); break;
@@ -2755,9 +2749,8 @@ export class TownView {
     this.fireworks = this.fireworks.filter((f) => { if (pn >= f.at) { this.particles.firework(f.x, f.y); return false; } return true; });
     this.particles.draw(ctx);
     if (!calm) {
-      if (this.flutter && night < 0.5) this.flutter.draw(ctx, t, night);
       this.clouds.drawShadows(ctx, 0.12 * (1 - night));
-      this.birds.draw(ctx, t, 90);
+      this.life.drawAir(ctx, night);
     }
     this.mist.draw(ctx, vis);
 
@@ -2766,7 +2759,7 @@ export class TownView {
     FX.applyLight(ctx, this.canvas.width, this.canvas.height, light);
     cam.apply(ctx);
     if (night > 0.05) this.drawNightLights(ctx, t, night, segs, wallLevel);
-    if (this.flutter && night >= 0.5 && !calm) this.flutter.draw(ctx, t, night);
+    if (!calm && night > 0.4) { this.life.drawNight(ctx, night); drawGlints(ctx, this.lakeComps, t, vis, cam.zoom * cam.dpr, night * 0.8); }
 
     if (this.placing === 'harbor') this.drawShoreSpots(ctx, t);
     if (this.placing && this.hoverTile) this.drawGhost(ctx);
@@ -3577,26 +3570,11 @@ export class TownView {
   }
 
   drawPond(ctx, t) {
-    const pd = this.pond;
     ctx.save();
     // waterlelies
     for (const l of this.lilies) {
       const p = toWorld(l.gx, l.gy);
       (this.lotus ? NAT.lotus : NAT.lily)(ctx, p.x + Math.sin(t * 0.0005 + l.gx) * 0.6, p.y, 1.15, l.f);
-    }
-    // eendjes met kielzog (niet in een rustige stad)
-    for (const d of this.calm ? [] : this.ducks) {
-      const gx = pd.x + Math.cos(d.a) * pd.r * d.rr; const gy = pd.y + Math.sin(d.a) * pd.r * 0.8 * d.rr;
-      const p = toWorld(gx, gy);
-      const ahead = toWorld(pd.x + Math.cos(d.a + 0.1 * d.dir) * pd.r * d.rr, pd.y + Math.sin(d.a + 0.1 * d.dir) * pd.r * 0.8 * d.rr);
-      const face = ahead.x >= p.x ? 1 : -1;
-      ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.moveTo(p.x - face * 4, p.y + 1); ctx.lineTo(p.x - face * 11, p.y - 2); ctx.moveTo(p.x - face * 4, p.y + 1); ctx.lineTo(p.x - face * 11, p.y + 4); ctx.stroke();
-      ctx.save(); ctx.translate(p.x, p.y + Math.sin(t * 0.004 + d.a) * 0.4); ctx.scale(face, 1);
-      ctx.fillStyle = '#f5f0e0'; ctx.beginPath(); ctx.ellipse(0, -1.5, 4.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#2f6b3a'; ctx.beginPath(); ctx.arc(3.4, -4.4, 1.8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f2a33a'; ctx.fillRect(4.8, -4.6, 2, 1);
-      ctx.restore();
     }
     ctx.restore();
   }

@@ -10,6 +10,8 @@ import * as A from './art.js';
 import { roadNetGen } from './roads.js';
 import * as S3 from './sprite3d.js';
 import { onLost } from './canvasloss.js';
+import { trace, smoothTo, crest } from './contour.js';
+import { surfFill } from './water.js';
 
 export const WTW = 40;
 export const WTH = 20;
@@ -130,15 +132,49 @@ function oceanTile(k) {
   ocean[k] = cv;
   return cv;
 }
-export function drawOcean(ctx, t, x0, y0, x1, y1, low) {
+export function drawOcean(ctx, t, x0, y0, x1, y1, low, px = 2) {
+  const far = Math.min(1, Math.max(0, (px - 0.6) / 1.1)); // uitgezoomd vloeien de rimpels weg (anders zie je de tegels)
   const fill = (k, sx, sy, ox, oy, a) => {
     const p = ctx.createPattern(oceanTile(k), 'repeat');
     if (p.setTransform) p.setTransform(new DOMMatrix([sx, 0, 0, sy, ox, oy]));
     ctx.globalAlpha = a; ctx.fillStyle = p; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.globalAlpha = 1;
   };
+  const surf = (k, ox, oy, sc, a) => { ctx.globalAlpha = a; ctx.fillStyle = surfFill(ctx, k, ox, oy, sc, 0.56); ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.globalAlpha = 1; };
   fill(0, 3.4, 1.7, t * 0.0016, t * 0.0004, 1);
-  fill(1, 1.27, 1.06, -t * 0.0035, t * 0.0012, 0.5 + 0.2 * Math.sin(t * 0.0007));
-  if (!low) fill(1, 1.73, 1.39, 90 + t * 0.0028, 40 + t * 0.0009, 0.42 + 0.2 * Math.sin(t * 0.0009 + 2));
+  // windvlagen over open zee, dan de deining: twee lagen rimpels die over elkaar schuiven (zelfde water als in de meren, water.js)
+  // (een lichte gsm: enkel de rimpels, dus evenveel schermvullende lagen als vroeger)
+  if (!low) surf(1, t * 0.011, t * 0.0038, 1.15, 0.85);
+  if (far > 0.02 || low) surf(0, t * 0.0044, t * 0.0016, low ? 1.3 : 1.05, low ? 0.2 + 0.18 * far : 0.34 * far);
+  if (!low) surf(0, 60 - t * 0.0028, 20 + t * 0.0024, 1.63, 0.16 + 0.12 * far);
+  // schuimkoppen
+  if (!low) fill(1, 1.73, 1.39, 90 + t * 0.0028, 40 + t * 0.0009, 0.3 + 0.2 * Math.sin(t * 0.0009 + 2));
+}
+
+// Branding: golven rollen van diep naar de kust, worden helderder en breken op het zand. V = zichtbaar stuk (wereldpixels), px = schermpixels
+// per wereldpixel. Uitgezoomd (px klein) zijn de lijnen fijner dan een punt: dan volstaat om de andere lijn.
+const COAST = [0.105, 0.088, 0.073, 0.06, 0.048, 0.037, 0.027, 0.018, 0.01];
+const CDASH = [[30, 7, 14, 11, 46, 6, 9, 10], [16, 9, 38, 7, 8, 12, 24, 9]];
+export function drawSurf(ctx, waves, t, V, px, low) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const n = COAST.length; const span = n + 4; const step = low || px < 0.9 ? 2 : 1; const dash = low || px < 0.9 ? () => {} : (d) => ctx.setLineDash(d); // (streepjes kosten een gsm te veel)
+  for (const w of waves) {
+    if (w.x1 < V.x0 || w.x0 > V.x1 || w.y1 < V.y0 || w.y0 > V.y1) continue;
+    const f = (((t * 0.00012 + w.p) % 1) + 1) % 1; const top = f * span - 1;
+    for (let q = (n - 1) % step; q < n; q += step) {
+      const path = w.paths[q]; if (!path) continue;
+      const a = Math.max(crest(top, q), crest(top - span * 0.5, q) * 0.8, crest(top + span * 0.5, q) * 0.8);
+      if (a <= 0.04) continue;
+      dash(CDASH[q & 1]); ctx.lineDashOffset = q * 19;
+      ctx.strokeStyle = `rgba(240,249,246,${(a * (0.16 + q * 0.052)).toFixed(3)})`; ctx.lineWidth = 0.65 + q * 0.11; ctx.stroke(path);
+    }
+    dash([]);
+    if (!w.edge) continue;
+    // het schuim op het strand: breed net na een golf, daarna trekt het zich terug
+    const hit = (d) => (d < -1 ? 0 : d < 0 ? 1 + d : Math.max(0, 1 - d / 4.5)); const b = Math.max(hit(top - n + 0.4), hit(top + span - n + 0.4), hit(top - span * 0.5 - n + 0.4), hit(top + span * 0.5 - n + 0.4));
+    ctx.strokeStyle = `rgba(236,246,242,${(0.12 + b * 0.3).toFixed(3)})`; ctx.lineWidth = 1.5 + b * 2.2; ctx.stroke(w.edge);
+    ctx.strokeStyle = `rgba(255,255,252,${(0.25 + b * 0.55).toFixed(3)})`; ctx.lineWidth = 0.8; dash(CDASH[1]); ctx.stroke(w.edge); dash([]);
+  }
+  ctx.restore();
 }
 
 // Wordt in stukjes uitgevoerd (generator: `yield` = even pauzeren), zodat de kaart op de achtergrond kan voorbereid
@@ -599,36 +635,29 @@ export function* bakeWorldGen({ seed, size, tiles, towns, camps, hill = null, sc
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
   // ---- voor de animatie: golven die naar de kust rollen ----
-  // dieptelijnen (marching squares) als vloeiende paden, per blok van 8 x 8 tegels (enkel wat in beeld is, wordt getekend)
+  // dieptelijnen als vloeiende paden, per blok van 8 x 8 tegels (enkel wat in beeld is, wordt getekend), van diep (0) naar de kant;
+  // edge = de waterlijn zelf (de branding). p = waar de golf zit: verschilt traag langs de kust, zodat niet alles tegelijk breekt.
   const waves = [];
-  const LV = [0.016, 0.034, 0.058, 0.09].map((q) => SEA - q); const CH = 8 * R;
+  const CH = 8 * R;
+  const pathOf = (z, bu, bv, box) => {
+    let path = null;
+    for (const q of trace(E, N, bu, bv, Math.min(N, bu + CH + 1), Math.min(N, bv + CH + 1), 1, z)) {
+      if (q.p.length < 6) continue;
+      const P = [];
+      for (let k = 0; k < q.p.length; k += 2) {
+        const X = ((q.p[k] - q.p[k + 1]) / R) * halfW; const Y = ((q.p[k] + q.p[k + 1] + 1) / R - 2 * PAD) * halfH;
+        P.push(X, Y); box[0] = Math.min(box[0], X); box[1] = Math.min(box[1], Y); box[2] = Math.max(box[2], X); box[3] = Math.max(box[3], Y);
+      }
+      smoothTo(path || (path = new Path2D()), P, q.closed);
+    }
+    return path;
+  };
   for (let bv = 0; bv < N - 1; bv += CH) {
     for (let bu = 0; bu < N - 1; bu += CH) {
       yield;
-      const paths = LV.map(() => null); let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
-      for (let v = bv; v < Math.min(N - 1, bv + CH); v++) {
-        for (let u = bu; u < Math.min(N - 1, bu + CH); u++) {
-          const i = v * N + u; const a = E[i]; const b = E[i + 1]; const c2 = E[i + N + 1]; const d = E[i + N];
-          const lo = Math.min(a, b, c2, d); const hi = Math.max(a, b, c2, d);
-          if (hi < LV[3] || lo > LV[0]) continue;
-          for (let q = 0; q < LV.length; q++) {
-            const z = LV[q];
-            if (lo > z || hi < z) continue;
-            if (hash2(u >> 1, (v >> 1) + q * 977, seed + 152) < 0.14) continue; // onderbroken lijnen: natuurlijker
-            const P = [];
-            if ((a > z) !== (b > z)) P.push(u + (z - a) / (b - a), v);
-            if ((b > z) !== (c2 > z)) P.push(u + 1, v + (z - b) / (c2 - b));
-            if ((d > z) !== (c2 > z)) P.push(u + (z - d) / (c2 - d), v + 1);
-            if ((a > z) !== (d > z)) P.push(u, v + (z - a) / (d - a));
-            if (P.length < 4) continue;
-            const X0 = (P[0] - P[1]) / R * halfW; const Q0 = (((P[0] + P[1] + 1) / R) - 2 * PAD) * halfH; const X1 = (P[2] - P[3]) / R * halfW; const Q1 = (((P[2] + P[3] + 1) / R) - 2 * PAD) * halfH;
-            const path = paths[q] || (paths[q] = new Path2D());
-            path.moveTo(X0, Q0); path.lineTo(X1, Q1);
-            x0 = Math.min(x0, X0, X1); x1 = Math.max(x1, X0, X1); y0 = Math.min(y0, Q0, Q1); y1 = Math.max(y1, Q0, Q1);
-          }
-        }
-      }
-      if (x1 > x0) waves.push({ paths, x0, y0, x1, y1, p: Math.sin(bu / CH * 0.9) * 0.16 + Math.cos(bv / CH * 0.8) * 0.16 });
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      const paths = COAST.map((q) => pathOf(SEA - q, bu, bv, box)); const edge = pathOf(SEA - 0.003, bu, bv, box);
+      if (box[2] > box[0]) waves.push({ paths, edge, x0: box[0], y0: box[1], x1: box[2], y1: box[3], p: Math.sin(bu / CH * 0.5 + 1) * 0.2 + Math.cos(bv / CH * 0.42) * 0.2 });
     }
   }
   const t3 = performance.now();

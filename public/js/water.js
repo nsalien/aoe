@@ -1,8 +1,11 @@
 // Water in de stad en op het slagveld: meren met een vloeiende oever, diepte, weerspiegeling van de oever, en levend
-// water (golfjes die naar de kant lopen, schitteringen). Alles op vaste plaatsen: elk stuk grond sluit naadloos aan.
+// water: rimpels die over elkaar schuiven, windvlagen, golfjes die naar de kant lopen en daar op het zand spoelen, schitteringen.
+// Wat in de grond gebakken wordt, staat op vaste plaatsen (elk stuk grond sluit naadloos aan); drawWater tekent wat beweegt.
 import { fbm } from '../shared/worldgen.js';
+import { trace, smoothTo, crest } from './contour.js';
 import { isoFns, hashInt } from './iso.js';
 import * as A from './art.js';
+import { reed, reedbed } from './nature.js';
 import { onLost } from './canvasloss.js';
 
 const { toWorld } = isoFns(A.TW, A.TH);
@@ -35,7 +38,8 @@ function table() {
 
 // Het oeverveld: een zacht 'metaball'-veld rond de watertegels (rood = afstand tot de oever, groen = hoe diep in het meer).
 // Geeft { img: [beeld, x, y, breedte, hoogte] in tegelruimte, field, box, comps } ; comps = per meer de golflijnen.
-export function lakeField(lakes, sd, RS) {
+// dike(gx, gy) = hoogte van het veld naast een weg op een dijk (hooguit zo hoog): daar houdt het bewegende water op.
+export function lakeField(lakes, sd, RS, dike = null) {
   let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
   for (const [x, y] of lakes) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   x0 = Math.floor(x0 - 2); y0 = Math.floor(y0 - 2); x1 = Math.ceil(x1 + 2); y1 = Math.ceil(y1 + 2);
@@ -100,7 +104,7 @@ export function lakeField(lakes, sd, RS) {
   }
   c.putImageData(img, 0, 0);
   fc.putImageData(fimg, 0, 0);
-  return { img: [cv, x0, y0, TW, TH], field: fcv, wet: wetTiles(wet, x0, y0, TW), comps: shoreWaves(F, W, H, RS, x0, y0, TW, near, at, nComp, sd) };
+  return { img: [cv, x0, y0, TW, TH], field: fcv, wet: wetTiles(wet, x0, y0, TW), comps: shoreWaves(F, W, H, RS, x0, y0, TW, near, at, nComp, sd, dike) };
 }
 
 // de natte tegels als [links, boven] van hun ruit in wereldpixels (64 x 32)
@@ -115,43 +119,45 @@ const SIN_N = 8192; const SIN_K = SIN_N / (Math.PI * 2);
 const SIN = Float32Array.from({ length: SIN_N }, (_, i) => Math.sin(i / SIN_K));
 const sin = (x) => SIN[Math.floor(x * SIN_K) & (SIN_N - 1)];
 
-// Golflijnen langs de oever: hoogtelijnen van het oeverveld (marching squares), per meer in één pad per lijn.
-const LEVELS = [0.98, 0.8, 0.65, 0.53]; // van diep naar de kant
-function shoreWaves(F, W, H, RS, x0, y0, TW, near, at, n, sd) {
-  const comps = Array.from({ length: n }, (_, i) => ({ paths: LEVELS.map(() => new Path2D()), x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, p: hashInt(i, 5, sd + 151), glints: [] }));
-  const S = 3; // om de zoveel pixels van het veld
-  for (let v = 0; v + S < H; v += S) {
-    for (let u = 0; u + S < W; u += S) {
-      const a = F[v * W + u]; const b = F[v * W + u + S]; const c = F[(v + S) * W + u + S]; const d = F[(v + S) * W + u];
-      const lo = Math.min(a, b, c, d); const hi = Math.max(a, b, c, d);
-      if (hi < LEVELS[3] || lo > LEVELS[0]) continue;
-      const cellK = Math.floor(v / RS) * TW + Math.floor(u / RS);
-      const L = near.get(cellK); if (!L) continue;
-      const comp = comps[at.get((Math.floor(L[1]) - y0) * TW + (Math.floor(L[0]) - x0))];
-      if (!comp) continue;
-      for (let q = 0; q < LEVELS.length; q++) {
-        const z = LEVELS[q];
-        if (lo > z || hi < z) continue;
-        const P = [];
-        if ((a > z) !== (b > z)) P.push([u + ((z - a) / (b - a)) * S, v]);
-        if ((b > z) !== (c > z)) P.push([u + S, v + ((z - b) / (c - b)) * S]);
-        if ((d > z) !== (c > z)) P.push([u + ((z - d) / (c - d)) * S, v + S]);
-        if ((a > z) !== (d > z)) P.push([u, v + ((z - a) / (d - a)) * S]);
-        if (P.length < 2) continue;
-        if (hashInt(u, v + q * 977, sd + 152) < 0.16) continue; // onderbroken lijnen: natuurlijker
-        const p = toWorld(x0 + (P[0][0] + 0.5) / RS, y0 + (P[0][1] + 0.5) / RS); const r = toWorld(x0 + (P[1][0] + 0.5) / RS, y0 + (P[1][1] + 0.5) / RS);
-        comp.paths[q].moveTo(p.x, p.y); comp.paths[q].lineTo(r.x, r.y);
-        comp.x0 = Math.min(comp.x0, p.x, r.x); comp.x1 = Math.max(comp.x1, p.x, r.x); comp.y0 = Math.min(comp.y0, p.y, r.y); comp.y1 = Math.max(comp.y1, p.y, r.y);
-      }
+// Golflijnen langs de oever: hoogtelijnen van het oeverveld, per meer in één pad per lijn, van diep (0) naar de kant. shore = de waterlijn
+// zelf, als punten met hun richting naar het land (spoelen op het zand). fill = het wateroppervlak (voor de rimpels).
+const LEVELS = [1.2, 1.08, 0.97, 0.87, 0.78, 0.7, 0.63, 0.57, 0.52, 0.48];
+const EDGE = 0.435; const FILL = 0.5;
+function shoreWaves(F0, W, H, RS, x0, y0, TW, near, at, n, sd, dike) {
+  const comps = Array.from({ length: n }, (_, i) => ({ paths: LEVELS.map(() => new Path2D()), fill: new Path2D(), shore: [], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, p: hashInt(i, 5, sd + 151), glints: [] }));
+  let F = F0;
+  if (dike) { F = F0.slice(); for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) { const i = v * W + u; if (F[i] > 0.3) F[i] = Math.min(F[i], dike(x0 + (u + 0.5) / RS, y0 + (v + 0.5) / RS)); } }
+  const S = 2; // om de zoveel punten van het veld
+  const W2 = (u, v) => toWorld(x0 + (u + 0.5) / RS, y0 + (v + 0.5) / RS);
+  const compAt = (u, v) => {
+    const L = near.get(Math.floor(v / RS) * TW + Math.floor(u / RS)); if (!L) return null;
+    let best = 0; let bd = Infinity; const gx = x0 + (u + 0.5) / RS; const gy = y0 + (v + 0.5) / RS; // het dichtste water
+    for (let k = 0; k < L.length; k += 2) { const d = (L[k] - gx) ** 2 + (L[k + 1] - gy) ** 2; if (d < bd) { bd = d; best = k; } }
+    return comps[at.get((Math.floor(L[best + 1]) - y0) * TW + (Math.floor(L[best]) - x0))] || null;
+  };
+  const each = (z, fn) => { for (const q of trace(F, W, 0, 0, W, H, S, z)) { if (q.p.length < 8) continue; const c = compAt(q.p[0], q.p[1]); if (c) fn(c, q); } };
+  const world = (q) => { const P = []; for (let k = 0; k < q.p.length; k += 2) { const p = W2(q.p[k], q.p[k + 1]); P.push(p.x, p.y); } return P; };
+  LEVELS.forEach((z, k) => each(z, (c, q) => smoothTo(c.paths[k], world(q), q.closed)));
+  each(FILL, (c, q) => { if (q.closed) smoothTo(c.fill, world(q), true); });
+  each(EDGE, (c, q) => {
+    const m = q.p.length / 2; const P = new Float32Array(m * 4); // x, y en hoe een pixel naar het land gaat (dx, dy)
+    for (let i = 0; i < m; i++) {
+      const a = q.closed ? (i + m - 2) % m : Math.max(0, i - 2); const b = q.closed ? (i + 2) % m : Math.min(m - 1, i + 2);
+      let du = q.p[b * 2] - q.p[a * 2]; let dv = q.p[b * 2 + 1] - q.p[a * 2 + 1]; const l = Math.hypot(du, dv) || 1; du /= l; dv /= l;
+      const p = W2(q.p[i * 2], q.p[i * 2 + 1]); const o = W2(q.p[i * 2] - dv * RS, q.p[i * 2 + 1] + du * RS); // een tegel naar het land
+      P[i * 4] = p.x; P[i * 4 + 1] = p.y; P[i * 4 + 2] = (o.x - p.x) / 32; P[i * 4 + 3] = (o.y - p.y) / 32;
+      if (dike) { const gx = x0 + (q.p[i * 2] + 0.5) / RS; const gy = y0 + (q.p[i * 2 + 1] + 0.5) / RS; if (dike(gx, gy) < 0.5) { P[i * 4 + 2] *= 0.2; P[i * 4 + 3] *= 0.2; } } // tegen de keien van een dijk
+      c.x0 = Math.min(c.x0, p.x - 3); c.x1 = Math.max(c.x1, p.x + 3); c.y0 = Math.min(c.y0, p.y - 3); c.y1 = Math.max(c.y1, p.y + 3);
     }
-  }
+    c.shore.push({ P, closed: q.closed, s: hashInt(c.shore.length, 7, sd + 157) * 50 });
+  });
   // schitteringen: vaste plekjes op het open water
   for (const [k, id] of at) {
     const i = (k % TW) + x0; const j = Math.floor(k / TW) + y0;
     for (let q = 0; q < 3; q++) {
       const gx = i + hashInt(i * 3 + q, j, sd + 153); const gy = j + hashInt(i, j * 3 + q, sd + 154);
       const f = F[Math.min(H - 1, Math.floor((gy - y0) * RS)) * W + Math.min(W - 1, Math.floor((gx - x0) * RS))];
-      if (f < 0.6) continue;
+      if (f < 0.6 || (dike && dike(gx, gy) < 0.6)) continue;
       const p = toWorld(gx, gy);
       comps[id].glints.push(p.x, p.y, hashInt(i + q, j, sd + 155) * 6.283, 0.7 + hashInt(i, j + q, sd + 156) * 0.8);
     }
@@ -214,7 +220,7 @@ export function lakeHD(g, L) {
         const w = sin(wx * 0.09 + wy * 0.5 + sin(wx * 0.041 + wy * 0.03) * 2.6) * 0.6 + sin(wx * -0.13 + wy * 0.78 + sin(wx * 0.06 - wy * 0.05) * 1.9) * 0.4;
         const s = Math.min(1, (v - WV) / 60);
         let l = w * 5 * s;
-        if (w > 0.72) l += (w - 0.72) * 90 * s;
+        if (w > 0.72) l += (w - 0.72) * 34 * s; // (de heldere kammen bewegen: drawWater)
         r += l * 0.8; gg += l; b += l;
         // weerspiegeling van de overkant (bomen en oever): donkergroen, naar onderen toe weg, gebroken door de golfjes
         // (opzij nooit voorbij de rand van dit stuk: dan las je een punt aan de overkant van het beeld, en stonden er donkere vlekjes
@@ -234,23 +240,65 @@ export function lakeHD(g, L) {
 }
 export const freeWater = () => { tmp = null; up = null; };
 
-// Levend water: golfjes lopen naar de kant, zonlicht schittert. v = zichtbaar stuk (wereldpixels), px = schermpixels per
-// wereldpixel; low = zwakke gsm (enkel de schitteringen).
-export function drawWater(ctx, comps, t, v, px, low) {
+// ---------- levend water ----------
+
+// Naadloze tegels voor het oppervlak: 0 = rimpels (lichte kammen, donkere dalen), 1 = windvlagen (brede matte en heldere vlekken).
+const SURF = [null, null];
+export const surfWorld = [170, 760]; // zo breed (wereldpixels) is een tegel
+export function surfTile(k) {
+  if (SURF[k]) return SURF[k];
+  const N = LIGHT ? 192 : 320; const cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const c = cv.getContext('2d'); const img = c.createImageData(N, N); const d = img.data; const U = SIN_N / N; // een keer rond per tegel
+  // zachte naadloze ruis: som van sinussen met een geheel aantal golven per tegel
+  const noise = (seed, m, lo, hi) => { const L = []; for (let i = 0; i < m; i++) L.push([Math.round((hashInt(i, 1, seed) - 0.5) * 2 * hi), Math.round(lo + hashInt(i, 2, seed) * (hi - lo)) * (hashInt(i, 4, seed) < 0.5 ? -1 : 1), hashInt(i, 3, seed) * SIN_N]); return (x, y) => { let h = 0; for (const [a, b, q] of L) h += SIN[Math.floor((a * x + b * y) * U + q) & (SIN_N - 1)]; return h / Math.sqrt(m); }; };
+  if (k === 1) {
+    const f = noise(74, 9, 1, 4);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const v = Math.max(-1, Math.min(1, f(x, y) * 0.8)); const o = (y * N + x) * 4;
+      if (v > 0) { d[o] = 150; d[o + 1] = 205; d[o + 2] = 214; d[o + 3] = v * v * 100; } else { d[o] = 8; d[o + 1] = 32; d[o + 2] = 60; d[o + 3] = v * v * 95; }
+    }
+  } else {
+    // twee golftreinen: dunne kammen die kronkelen (de fase schuift met ruis) en uitdoven, met een donker dal ervoor en een zachte rug
+    const trains = [[13, noise(81, 7, 1, 4), noise(82, 9, 2, 6), 1450, 1], [21, noise(83, 7, 2, 6), noise(84, 9, 3, 9), 1250, 0.72]];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let hi = 0; let lo = 0;
+      for (const [n, bend, mask, amp, g] of trains) {
+        const m = Math.max(0, Math.min(1, mask(x, y) * 0.8 + 0.35)); if (!m) continue;
+        const w = (((n * y * U + bend(x, y) * amp) % SIN_N) + SIN_N) % SIN_N / SIN_N; // 0..1 van kam tot kam
+        const e = w < 0.5 ? w : 1 - w; // afstand tot de kam
+        const back = w < 0.5 ? Math.max(0, 1 - w / 0.34) : 0; const ahead = w >= 0.5 ? Math.max(0, 1 - Math.abs(w - 0.8) / 0.16) : 0;
+        hi = Math.max(hi, (Math.max(0, 1 - e / 0.075) ** 1.2 * 0.95 + back * back * 0.3) * m * m * g); lo = Math.max(lo, ahead * m * g);
+      }
+      const o = (y * N + x) * 4;
+      if (hi > lo * 0.4) { d[o] = 226; d[o + 1] = 244; d[o + 2] = 241; d[o + 3] = Math.min(1, hi) * 235; } else { d[o] = 6; d[o + 1] = 30; d[o + 2] = 54; d[o + 3] = lo * 120; }
+    }
+  }
+  c.putImageData(img, 0, 0);
+  return (SURF[k] = cv);
+}
+const LIGHT = typeof window !== 'undefined' && window.innerWidth < 800;
+const pats = new WeakMap(); // patronen per canvas (stad, slagveld, wereldkaart)
+let lost = 0; // (zoveel keer verloren: dan ook nieuwe patronen)
+onLost(() => { SURF[0] = SURF[1] = null; lost++; });
+// een vulling met tegel k, verschoven over (ox, oy) en k2 keer zo groot
+export function surfFill(ctx, k, ox, oy, sc = 1, flat = 0.7) {
+  let P = pats.get(ctx); if (!P || P.lost !== lost) pats.set(ctx, P = { lost, p: [] });
+  const p = P.p[k] || (P.p[k] = ctx.createPattern(surfTile(k), 'repeat')); if (!p) return 'rgba(0,0,0,0)';
+  const q = (surfWorld[k] * sc) / surfTile(k).width;
+  if (p.setTransform) p.setTransform(new DOMMatrix([q, 0, 0, q * flat, ox % (surfWorld[k] * sc), oy % (surfWorld[k] * sc * flat)]));
+  return p;
+}
+
+// een schittering: een smal ruitje, en bij de felste een kruisje
+function glint(ctx, x, y, l, h) { ctx.moveTo(x - l, y); ctx.lineTo(x, y - h); ctx.lineTo(x + l, y); ctx.lineTo(x, y + h); ctx.closePath(); }
+// De schitteringen van een meer; col = [zwak, fel] (overdag de zon, 's nachts de maan)
+const SUNNY = ['rgba(222,240,240,0.34)', 'rgba(255,252,232,0.8)'];
+const MOON = ['rgba(150,180,230,0.2)', 'rgba(214,228,255,0.6)'];
+export function drawGlints(ctx, comps, t, v, px, moon = 0) {
   if (px < 0.7) return;
-  ctx.save();
-  ctx.lineCap = 'round';
+  const col = moon ? MOON : SUNNY; const ga = ctx.globalAlpha; if (moon) ctx.globalAlpha = moon;
   for (const c of comps) {
     if (c.x1 < v.x0 || c.x0 > v.x1 || c.y1 < v.y0 || c.y0 > v.y1) continue;
-    if (!low) {
-      const w = ((t * 0.00016 + c.p) % 1) * (LEVELS.length + 1.4) - 0.7;
-      for (let q = 0; q < LEVELS.length; q++) {
-        const a = 1 - Math.abs(w - q) / 1.1;
-        if (a <= 0.02) continue;
-        ctx.strokeStyle = `rgba(232,244,240,${(a * (0.16 + q * 0.08)).toFixed(3)})`; ctx.lineWidth = 0.55 + q * 0.16;
-        ctx.stroke(c.paths[q]);
-      }
-    }
     const G = c.glints;
     for (let lvl = 0; lvl < 2; lvl++) {
       ctx.beginPath();
@@ -259,11 +307,90 @@ export function drawWater(ctx, comps, t, v, px, low) {
         if (lvl === 0 ? a < 0.72 || a > 0.93 : a <= 0.93) continue;
         const x = G[k] + Math.sin(t * 0.00035 + G[k + 2]) * 4; const y = G[k + 1];
         if (x < v.x0 || x > v.x1 || y < v.y0 || y > v.y1) continue;
-        const l = (a - 0.6) * 11 * G[k + 3];
-        ctx.moveTo(x + l, y); ctx.ellipse(x, y, l, lvl ? 0.55 : 0.4, 0, 0, 6.2832);
+        const l = (a - 0.6) * 12 * G[k + 3];
+        glint(ctx, x, y, l, lvl ? 0.75 : 0.5);
+        if (a > 0.985) glint(ctx, x, y, 0.55, 2.6 * G[k + 3]);
       }
-      ctx.fillStyle = lvl ? 'rgba(255,252,232,0.7)' : 'rgba(222,240,240,0.32)'; ctx.fill();
+      ctx.fillStyle = col[lvl]; ctx.fill();
     }
   }
+  ctx.globalAlpha = ga;
+}
+
+const DASH = [[34, 9, 12, 16, 52, 7, 6, 13], [18, 12, 44, 8, 9, 15, 27, 11]];
+// t = klok, v = zichtbaar stuk (wereldpixels), px = schermpixels per wereldpixel; low = lichte gsm (enkel lijnen dicht bij de kant, één laag rimpels, geen windvlagen: het vullen van pixels weegt daar het zwaarst).
+export function drawWater(ctx, comps, t, v, px, low) {
+  if (px < 0.4) return;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const c of comps) {
+    if (c.x1 < v.x0 || c.x0 > v.x1 || c.y1 < v.y0 || c.y0 > v.y1) continue;
+    // rimpels: twee lagen die schuin over elkaar schuiven, zo ontstaan en verdwijnen de kammen vanzelf; daaronder trekken windvlagen over
+    if (!low) { ctx.fillStyle = surfFill(ctx, 1, t * 0.013, t * 0.0045); ctx.fill(c.fill); }
+    ctx.globalAlpha = 0.4; ctx.fillStyle = surfFill(ctx, 0, t * 0.0062, t * 0.0021); ctx.fill(c.fill);
+    if (!low) { ctx.globalAlpha = 0.34; ctx.fillStyle = surfFill(ctx, 0, 70 - t * 0.0038, 30 + t * 0.0034, 1.37); ctx.fill(c.fill); }
+    ctx.globalAlpha = 1;
+    if (px < 0.7) continue;
+    // golfjes lopen van het midden naar de kant: een heldere kop met een uitloper erachter; n = lijnen, dan even stilte
+    const n = LEVELS.length; const span = n + 5; const w = ((t * 0.00013 + c.p) % 1) * span - 1;
+    for (let q = low ? 5 : 0; q < n; q += low ? 2 : 1) { // (op een gsm enkel dicht bij de kant)
+      const a = Math.max(crest(w, q), crest(w - span * 0.52, q) * 0.7, crest(w + span * 0.48, q) * 0.7);
+      if (a <= 0.03) continue;
+      ctx.setLineDash(DASH[low ? q >> 1 & 1 : q & 1]); ctx.lineDashOffset = q * 23 + t * 0.0016 * (q & 1 ? 1 : -1);
+      ctx.strokeStyle = `rgba(232,245,242,${(a * (0.1 + q * 0.026)).toFixed(3)})`; ctx.lineWidth = 0.6 + q * 0.075;
+      ctx.stroke(c.paths[q]);
+    }
+    ctx.setLineDash([]);
+    drawLapping(ctx, c, t, w, span, low);
+  }
+  drawGlints(ctx, comps, t, v, px);
   ctx.restore();
+}
+
+// Het water spoelt op het zand en trekt zich terug: een dun laagje water met een rand van schuim, net na elke golf het verst.
+const surge = (d) => (d < -1.4 ? 0 : d < 0 ? 1 - (d / -1.4) ** 2 : Math.max(0, 1 - d / 4.6) ** 1.3);
+let ex = new Float32Array(1024); let ey = new Float32Array(1024);
+function drawLapping(ctx, c, t, w, span, low) {
+  const n = LEVELS.length + 0.6; const up = Math.max(surge(w - n), surge(w + span - n), surge(w - span * 0.52 - n) * 0.7, surge(w + span * 0.48 - n) * 0.7);
+  const step = low ? 2 : 1;
+  for (const { P, closed, s } of c.shore) {
+    const m = Math.floor(P.length / 4 / step); if (m < 4) continue;
+    if (ex.length < m) { ex = new Float32Array(m * 2); ey = new Float32Array(m * 2); }
+    for (let i = 0; i < m; i++) {
+      const k = i * step * 4; const j = i * step;
+      const e = 0.35 + up * (2.7 + sin(j * 0.23 + s + t * 0.0004 + 90) * 1.3 + sin(j * 0.61 + s * 2 + 90) * 0.7) + sin(j * 0.4 + t * 0.0019 + s + 90) * 0.32;
+      ex[i] = P[k] + P[k + 2] * e; ey[i] = P[k + 1] + P[k + 3] * e;
+    }
+    // langs de keien van een dijk spoelt er niets: daar houdt de schuimrand op
+    const line = () => { let on = false; for (let i = 0; i <= (closed ? m : m - 1); i++) { const j = i % m; const k = j * step * 4; const wet = P[k + 2] * P[k + 2] + P[k + 3] * P[k + 3] > 0.09; if (wet) { if (on) ctx.lineTo(ex[j], ey[j]); else ctx.moveTo(ex[j], ey[j]); } on = wet; } };
+    const loop = () => { ctx.moveTo(ex[0], ey[0]); for (let i = 1; i < m; i++) ctx.lineTo(ex[i], ey[i]); };
+    if (up > 0.05) { // het laagje water op het zand
+      ctx.beginPath(); loop(); if (closed) ctx.closePath(); else for (let i = m - 1; i >= 0; i--) ctx.lineTo(P[i * step * 4], P[i * step * 4 + 1]);
+      if (closed) { for (let i = m - 1; i >= 0; i--) { const k = i * step * 4; if (i === m - 1) ctx.moveTo(P[k], P[k + 1]); else ctx.lineTo(P[k], P[k + 1]); } ctx.closePath(); }
+      ctx.fillStyle = `rgba(150,196,188,${(0.2 + up * 0.22).toFixed(3)})`; ctx.fill('evenodd');
+    }
+    ctx.beginPath(); line();
+    ctx.strokeStyle = `rgba(240,248,244,${(0.07 + up * 0.2).toFixed(3)})`; ctx.lineWidth = 1.9; ctx.stroke();
+    if (!low) ctx.setLineDash(DASH[1]); ctx.lineDashOffset = s * 9;
+    ctx.strokeStyle = `rgba(252,254,250,${(0.2 + up * 0.52).toFixed(3)})`; ctx.lineWidth = 0.75; ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+// ---------- riet langs de oever ----------
+// Bovenop het water (anders verbleekt het onder de rimpels), en het wuift in de wind. Bewaard per vorm en resolutie: 8 rietkragen, 4 bosjes.
+const reedCv = new Map(); onLost(() => reedCv.clear());
+function reedSprite(bed, v, R) {
+  const key = `${bed ? 'b' : 'r'}${v}|${R}`; let cv = reedCv.get(key); if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = 32 * R; cv.height = 28 * R; const c = cv.getContext('2d'); c.scale(R, R); c.translate(16, 24);
+  if (bed) reedbed(c, 0, 0, 1, (v + 0.5) / 10); else { reed(c, 0, 0, 1); if (v % 2) reed(c, 2.6, 1.2, 0.8); if (v > 1) reed(c, -2.4, 0.9, 0.7); }
+  reedCv.set(key, cv); return cv;
+}
+export function drawReeds(ctx, list, t, v, px) {
+  if (px < 0.45) return; const R = px > 3.4 ? 6 : px > 1.7 ? 4 : 2;
+  for (const q of list) {
+    if (q.x < v.x0 - 16 || q.x > v.x1 + 16 || q.y < v.y0 - 4 || q.y > v.y1 + 26) continue;
+    const cv = reedSprite(q.bed, Math.min(q.bed ? 7 : 3, Math.floor(q.h * (q.bed ? 8 : 4))), R);
+    const lean = sin(t * 0.0011 + q.x * 0.013 + 90) * 0.05 + sin(t * 0.0027 + q.x * 0.04 + q.y * 0.03 + 90) * 0.028; // de voet blijft staan, de pluimen wuiven
+    ctx.save(); ctx.transform(q.s, 0, lean * q.s, q.s, q.x, q.y); ctx.drawImage(cv, -16, -24, 32, 28); ctx.restore();
+  }
 }
