@@ -8,12 +8,12 @@ export const vis=(t,a,b,i=0.45,o=0.45)=>Math.min(ease((t-a)/i),ease((b-t)/o));
 export function gold(y0,y1,dim=0){ const q=g.createLinearGradient(0,y0,0,y1); q.addColorStop(0,'#fff3c4'); q.addColorStop(0.35,'#f6cf66'); q.addColorStop(0.55,'#c98b22'); q.addColorStop(0.75,'#f1c65a'); q.addColorStop(1,'#8c5a14'); return q; }
 // vertaling (de Engelse versie): elke tekst in beeld gaat hierlangs, zie taal_en.json
 let TA=null; export const missing=new Set(); export const setTaal=(q)=>{ TA=q&&{t:q.t,re:q.re.map(([a,b])=>[new RegExp(a),b]),out:new Set(Object.values(q.t))}; };
-export const tr=(s)=>{ if(!TA)return s; const q=TA.t[s]; if(q!=null)return q; for(const [a,b] of TA.re) if(a.test(s)) return s.replace(a,b); if(/[a-z]{3}/i.test(s)&&!TA.out.has(s)) missing.add(s); return s; };
+export const tr=(s,log=true)=>{ if(!TA)return s; const q=TA.t[s]; if(q!=null)return q; for(const [a,b] of TA.re) if(a.test(s)) return s.replace(a,b); if(/[a-z]{3}/i.test(s)&&log&&!TA.out.has(s)) missing.add(s); return s; };
 export function txt(s,x,y,size,{font='Cinzel',w=700,fill='#fbeecb',al='center',a=1,sh=1,sp=0,stroke=null,it=false}={}){ if(a<=0)return; s=tr(s); g.save(); g.globalAlpha*=a; g.font=`${it?'italic ':''}${w} ${size}px "${font}", serif`; g.textAlign=al; g.textBaseline='alphabetic'; if(sp) g.letterSpacing=`${sp}px`;
   if(sh){ g.shadowColor='rgba(0,0,0,0.85)'; g.shadowBlur=size*0.35*sh; g.shadowOffsetY=size*0.05; }
   if(stroke){ g.lineJoin='round'; g.strokeStyle=stroke; g.lineWidth=size*0.12; g.strokeText(s,x,y); }
   g.fillStyle=fill==='gold'?gold(y-size*0.78,y+size*0.1):fill; g.fillText(s,x,y); g.restore(); }
-export function measure(s,size,font='Cinzel',w=700,sp=0){ s=tr(s); g.save(); g.font=`${w} ${size}px "${font}", serif`; if(sp) g.letterSpacing=`${sp}px`; const r=g.measureText(s).width; g.restore(); return r; }
+export function measure(s,size,font='Cinzel',w=700,sp=0){ s=tr(s,false); g.save(); g.font=`${w} ${size}px "${font}", serif`; if(sp) g.letterSpacing=`${sp}px`; const r=g.measureText(s).width; g.restore(); return r; }
 export function wrap(s,size,max,font='Inter',w=600){ const o=[]; let c=''; for(const x of s.split(' ')){ const n=c?c+' '+x:x; if(c&&measure(n,size,font,w)>max){o.push(c);c=x;} else c=n; } if(c)o.push(c); return o; }
 const ICO=new Map(); export async function loadIcons(names){ await Promise.all(names.map((n)=>new Promise((ok)=>{ const i=new Image(); i.onload=ok; i.onerror=ok; i.width=i.height=256; i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(icon(n).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" ')); ICO.set(n,i); }))); }
 export const addIco=(n,img)=>ICO.set(n,img);
