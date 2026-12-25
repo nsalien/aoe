@@ -216,19 +216,15 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
 - **Wat er gebeurt als een aanval aankomt** (`resolveMarch` → `maybeOfferBattle` in `functions/lib/game.js`):
   1. Er draait geen server op de achtergrond: een aankomst wordt verwerkt bij het eerstvolgende verzoek van **eender
      welke speler** (iemand die de site open heeft peilt elke 20 s; wie de aanvaller is peilt ook net na aankomst).
-  2. Is de **aanvaller of de verdediger online** (laatste activiteit < 150 s, `ONLINE_MS`; `last_seen` wordt hooguit elke minuut
-     bijgewerkt) **en** is de aankomst minder dan 90 s geleden (`LATE_MS`), dan krijgen zij 45 s om te kiezen: **zelf besturen**
-     of **automatisch**. Zonder keuze → automatisch. Venster weggeklikt of gemist: rode balk 'Veldslag bij … kies nu' (`pendingChoice`).
-     Kozen beide kanten al vooraf (sinds 24/12 ook de verdediger, zie §7 punt 178), dan begint de slag meteen.
-  3. Is niemand van beiden online (of werd de aankomst pas later verwerkt), dan wordt de slag **meteen automatisch**
-     uitgerekend (`resolveBattle`). Er wordt **niet gewacht**, behalve (sinds 24/12, bij een aanval op een **stad**) als de aanvaller
-     koos om **zelf te besturen** en er niet is: dan wacht zijn leger 10 minuten voor de poort (`COMMAND.waitMs`, `att_mode` 'wait').
-  3b. Daarom: **melding op je gsm** ±2 minuten voor aankomst (aanvaller en verdediger; cron-worker elke minuut), ±1 min
-     vooraf stil bijgewerkt met de resterende tijd. De gebruiker wil de melding echt op de gsm (meldingenbalk/vergrendelscherm,
+  2. **De keuze valt vooraf** (sinds 25/12, §7 punt 180): bij het vertrek, of vanaf 5 minuten voor de aankomst (melding met knoppen, venster, aftelbalk). Komt het leger aan, dan
+     begint de slag **meteen**: is iemand die 'zelf besturen' koos online (laatste activiteit < 150 s, `ONLINE_MS`; `last_seen` wordt hooguit elke minuut bijgewerkt) en is de aankomst
+     minder dan 90 s geleden (`LATE_MS`), dan wordt het een live slag; de computer leidt de kant die niets koos of er niet is.
+  3. In alle andere gevallen wordt de slag **meteen automatisch** uitgerekend (`resolveBattle`). Er wordt **nooit gewacht** (geen keuzevenster bij aankomst, geen leger voor de poort).
+  3b. Daarom: **melding op je gsm** ±5 minuten voor aankomst (aanvaller en verdediger; cron-worker elke minuut), ±1 min
+     vooraf bijgewerkt met de resterende tijd (met geluid voor wie zelf bestuurt). De gebruiker wil de melding echt op de gsm (meldingenbalk/vergrendelscherm,
      ook met het spel dicht), niet enkel in het spel. De cron-worker draait sinds 25/11 (het token heeft nu 'Workers Scripts ·
      Edit'); zonder dat recht gaan meldingen enkel uit als iemand het spel open heeft. Daarnaast in het
-     spel een **aftelbalk** vanaf 120 s waar je al kiest. Vooraf 'zelf besturen' + verdediger offline → de slag begint meteen;
-     vooraf 'automatisch' + verdediger offline → meteen uitgerekend.
+     spel een venster (als je nog niet koos) en een **aftelbalk**, vanaf 5 minuten vooraf.
   4. Live slag = **belegering in de echte stad** van de verdediger (of een open plek met tenten bij een roverskamp):
      eerst een **opstelling** (max. 75 s, tot beide op Start drukken), dan de slag (max. 10 minuten). De aanvaller staat
      aan de kant van zijn eigen stad; de verdediger zet schutters op de muur en voetvolk achter de poort aan die kant.
@@ -2322,6 +2318,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       stad, de heuvelstad en tegemoet gaan; onthouden per toestel), 10 minuten wachten voor de poort + melding, de verdediger kiest vooraf, 'Veldheren' in de ranglijst, een starttip in de slag.
       Eerlijk gehouden: valt de vergelijking tegen, dan staat dat er ook; de hulp waarschuwt de verdediger. Geen spelvoordeel (buit, punten) voor wie zelf vecht: voorgelegd, niet beslist.
     - Techniek: CLAUDE.md › Zelf besturen. Migratie `0036`. Tests: `tests/command.test.js`. Nieuwsartikel nr. 94. Getest met twee spelers in Playwright (pc en gsm).
+    - Het wachten voor de poort is op 25/12 weer weggehaald: punt 180.
 
 179. **Uitlegfilmpje met stem en muziek** (gevraagd 24/12: "Maak nu een filmpje van de opzet van het spel + wat er allemaal veranderd is in seizoen 2 (los van het visuele),
     zoals buffs, edelman, priester, paden ipv vogelvlucht … Zet er een legendary Nederlandse stem onder en legendary muziek die past bij de scène"). De eerste versie duurde 8:18. Op 25/12: "Ik denk
@@ -2336,6 +2333,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       zit, zeg dat dan in het onderschrift of maak die scène opnieuw.
     - Bij het opnemen gevonden en opgelost: zodra een relikwie over de wereldkaart reisde, liep het tekenen van de kaart vast (`drawRelicMove` gaf sinds de stroken voor legers een weg in plaats
       van een lijn aan `routePath`). Niemand had het gemerkt, want in deze wereld reisde er nog geen relikwie. Test in `tests/battlegfx.test.js`.
+
+180. **Kiezen 5 minuten vooraf, en bij aankomst begint de slag** (gevraagd 25/12: "Haal het ding weg van dat troepen 15 minuten voor de poort wachten om manueel aan te vallen, haal dit ook functioneel weg uit het
+    spel. Dit wil ik niet. Als legers aankomen, zorg voor een melding 5 minuten vooraf waar ze kunnen beslissen: auto of manueel. Eens leger aankomt, start veldslag. Anders messed dat onze '15 minuten queue' up.").
+    - Weg: 10 minuten wachten voor de poort (`COMMAND.waitMs`, `att_mode` 'wait', `backToGate`, `notifyGate`) én het keuzevenster van 45 s bij de aankomst (`FB.chooseMs`, `pendingChoice`).
+    - Nieuw: melding ±5 min vooraf met de knoppen Zelf besturen en Automatisch (Android en pc; op een iPhone bestaan zulke knoppen niet, daar opent een tik het spel met de vraag), een venster en een aftelbalk in
+      het spel, ±1 min vooraf nog een melding met geluid voor wie zelf bestuurt. Ook voor de koning van de heuvelstad (die koos vroeger pas bij de aankomst) en wie een leger tegemoet gaat.
+    - Keuze van Claude: wie 'zelf besturen' koos maar bij de aankomst niet in het spel zit, vecht automatisch (met replay en 'Speel deze slag zelf'). Een slag die niemand opende, laten lopen met de computer aan het
+      bevel zou de aanvaller bevoordelen (zie §8).
+    - Techniek: CLAUDE.md › Zelf besturen. Tests: `tests/command.test.js` (ontsleutelt de echte meldingen en speelt `sw.js` na). Nieuwsartikel nr. 97. Getest met twee spelers in Playwright (pc, gsm, liggend).
 
 ## 8. Bekende beperkingen en ideeën
 
