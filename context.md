@@ -1876,7 +1876,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       zonder edelmannen en zet daarna `attLeft.noble` = alle (gewonnen) of 0 (verloren); dus ook open veldslag, kamp en heuvelstad.
       `createBattle` zet de edelmannen van de aanvaller niet op het slagveld (ook niet in een replay of vriendschappelijke slag);
       `fieldResult` (game.js) en `finishFriendly` zetten ze terug met `noblesAfter`. Enkel edelmannen sturen = altijd verloren (A = 0;
-      live: niemand op het slagveld); het venster Vertrekken waarschuwt daarvoor. Een edelman thuis verdedigt gewoon mee.
+      live: niemand op het slagveld); het venster Vertrekken waarschuwt daarvoor. Een edelman thuis verdedigde toen gewoon mee (sinds 25/12 niet meer, punt 181).
       Gevolg op de echte cijfers (punt 136): elke gewonnen aanval verlaagt nu de trouw (was 12 van de 20); in één keer vazal met
       3 edelmannen bij elke overwinning op een trouwe stad (was 6 van de 20, vanaf 3,3×). Bots met edelmannen (sterke bots) profiteren mee.
     - Priesters: `PRIEST.per` 15 → 30, `auto` 0,1 → 0,15; `faith` telt edelmannen niet als soldaat. Met de priesters die spelers nu
@@ -2197,7 +2197,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       kozen hen omdat ze het dichtst stonden. Opgelost (zie CLAUDE.md). Gemeten met 4 priesters: open veld 81% → 100% gewonnen (120 slagen), gelijke slag in een dorp zonder muren
       64% → 56% (geen echt verschil, ±5%), bij een sterkere aanvaller leven er na de overwinning nog 2,7 (open dorp), 3,8 (muren) en 3,5 (veld) van de 4.
       Eigen regimenten vluchten veel minder (4,1 → 0,4 per slag in het veld). Rekentijd per peiling gelijk. `CAL.v` 5.
-    - Automatisch sneuvelen priesters even snel als de rest: wie 60% verliest, houdt van 6 priesters er 2 over. Wie zeker 4 wil overhouden, neemt er dus meer mee.
+    - Automatisch sneuvelden priesters even snel als de rest (wie 60% verliest, hield van 6 priesters er 2 over). Sinds 25/12 niet meer: punt 181.
     - Nieuwsartikel nr. 83, tests in `tests/priests.test.js`.
 
 167. **Havenhuis en vissersboten: elk volk zijn eigen haven en boten** (gevraagd 23/12: "Maak het Havenhuis en bootjes mooier, ook apart design per volk"). Vroeger: een doosje
@@ -2331,7 +2331,6 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz), dezelfde in beide talen. Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
     - De tekst volgt de regels van de wereld van 22/12: daar zijn de relikwieën **niet** verborgen (`hiddenRelics: false`), dus het filmpje zegt daar niets over. Verandert er een regel die erin
       zit, zeg dat dan in het onderschrift of maak die scène opnieuw (in beide talen).
-    - Nagekeken maar niet zo: in een **automatische** slag sneuvelen priesters nog even snel als de rest (punt 166). Dat zegt het filmpje dus niet; voorgelegd aan de gebruiker.
     - Bij het opnemen gevonden en opgelost: zodra een relikwie over de wereldkaart reisde, liep het tekenen van de kaart vast (`drawRelicMove` gaf sinds de stroken voor legers een weg in plaats
       van een lijn aan `routePath`). Test in `tests/battlegfx.test.js`.
 
@@ -2343,6 +2342,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Keuze van Claude: wie 'zelf besturen' koos maar bij de aankomst niet in het spel zit, vecht automatisch (met replay en 'Speel deze slag zelf'). Een slag die niemand opende, laten lopen met de computer aan het
       bevel zou de aanvaller bevoordelen (zie §8).
     - Techniek: CLAUDE.md › Zelf besturen. Tests: `tests/command.test.js` (ontsleutelt de echte meldingen en speelt `sw.js` na). Nieuwsartikel nr. 97. Getest met twee spelers in Playwright (pc, gsm, liggend).
+
+181. **Priesters en edelmannen sneuvelen minder snel** (gevraagd 25/12: "Priester moet gelijkaardig zijn, maar iets kwetsbaarder zijn dan de edelman. De edelman wacht buiten totdat de troepen verslagen zijn.
+    De priester gaat iets dichter bij de troepen blijven, maar nog steeds wat meer achteraan").
+    - Automatisch: de winnaar verliest maar 1/3 zoveel priesters als gemiddeld van zijn leger (`PRIEST.autoLoss`), aan beide kanten. Vroeger evenveel. Live bleven ze al achteraan (`aiFollow`, `FOLLOW` = 3 tegels): niet veranderd.
+    - Edelmannen thuis vochten en sneuvelden mee als je stad aangevallen werd, ook bij een overwinning. Nu wachten ze buiten zoals bij een aanval: hou je stand, dan leven ze allemaal (automatisch en live); verlies je, dan sneuvelen ze.
+      Hun beetje verdediging (20 per edelman) telt niet meer mee.
+    - `CAL.v` 8. Tests: `tests/priests.test.js`, `tests/nobles.test.js`. Nieuwsartikel nr. 98.
 
 ## 8. Bekende beperkingen en ideeën
 
