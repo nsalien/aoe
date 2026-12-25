@@ -2325,7 +2325,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - 8:18 → te lang ("Spelers zullen niet snel geneigd zijn er zo lang naar te kijken. Skip minder belangrijke info … Focus op het doel van het spel, alsook op wat er veranderd is in seizoen 2") → 2:36.
     - Daarna (25/12) moest het duidelijker: de heuvelstad 24 u **opgeteld** vasthouden, dan de relikwie 24 u **onafgebroken** in je stad = 1 punt dat niemand nog afpakt; **24 u na het eerste monument** komt de
       heuvelstad; de **3 uitdagingen** voor de buffs ("mag tot een minuut duren" = dat stuk); tot en met **5% per priester**; de edelman goedkoper en taaier; en "Maak een versie in Engels en Nederlands".
-      → ±4 minuten (`seizoen-2-gids` en `season-2-guide`), met een stappenbalk, een tijdlijn, een optelteller en per uitdaging een kader (wat doe je, hoe win je).
+      → ±4 minuten (`seizoen-2-film` en `season-2-film`), met een stappenbalk, een tijdlijn, een optelteller en per uitdaging een kader (wat doe je, hoe win je).
     - **Les: hou uitleg voor spelers kort, maar leg elke regel met een cijfer uit** (hoelang, vanaf wanneer, opgeteld of onafgebroken).
     - Staat bovenaan de hulp met een taalkeuze en een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 staat enkel nog in nieuwsartikel 22.
     - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz), dezelfde in beide talen. Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
@@ -2349,6 +2349,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Edelmannen thuis vochten en sneuvelden mee als je stad aangevallen werd, ook bij een overwinning. Nu wachten ze buiten zoals bij een aanval: hou je stand, dan leven ze allemaal (automatisch en live); verlies je, dan sneuvelen ze.
       Hun beetje verdediging (20 per edelman) telt niet meer mee.
     - `CAL.v` 8. Tests: `tests/priests.test.js`, `tests/nobles.test.js`. Nieuwsartikel nr. 98.
+
+182. **Bouwwerk: veilige karavanen, een paleis dat groeit, en geheim voor de andere clan** (gevraagd 25/12: "grondstoffen die gestuurd worden kunnen niet afgepakt of onderschept worden tijdens dat ze onderweg zijn. Het
+    koninklijke bouwwerk moet zichtbaar veranderen naar een constructie naargelang er resources naartoe gaan. Een clan ziet de vooruitgang niet van een andere clan.").
+    - Overvallen op een karavaan en de escorte zijn weg (server, browser, hulp). Ronde 1 was nog niet begonnen: er was nog geen enkele karavaan of overval geweest.
+    - Paleis in tien fasen, stapels per grondstof, werklui, een melding bij elke nieuwe fase. Rendertijd per fase zoals een monument (0,3-1,5 s op een pc), enkel de fase die je ziet.
+    - Keuzes van Claude: ook de karavanen van de andere clan zijn onzichtbaar (anders tel je mee hoeveel ze sturen); het afgewerkte paleis blijft staan met de vlag van de winnaar, ook als die won omdat de tijd om was.
+    - Meteen opgelost: het veld van de Slag om de Vallei wordt woensdag 20 u aangekondigd terwijl het bouwwerk nog tot 21.30 u loopt, en kwam op dezelfde plek terecht (`questSpots`).
+    - Het uitlegfilmpje zei dat de vijand karavanen kan overvallen: die zin is uit de stem geknipt en de scène opnieuw opgenomen met het groeiende paleis, in beide talen (`seizoen-2-film`, `season-2-film`;
+      hoe: `scripts/film/README.md`, Eén scène vervangen).
+    - Techniek: CLAUDE.md › Clanuitdagingen. Tests: `tests/quests.test.js`. Nieuwsartikel nr. 99. Nagekeken op pc, gsm rechtop en liggend, overdag en 's nachts, met spelers van beide clans.
 
 ## 8. Bekende beperkingen en ideeën
 

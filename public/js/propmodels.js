@@ -5,6 +5,7 @@
 import { Scene, rgb } from './render3d.js';
 import { shipScene } from './boats3d.js';
 import { hull, prism } from './shapes.js';
+import { royalScene, depotScene } from './royal3d.js';
 
 const TAU = Math.PI * 2;
 const plain = (c, shiny = false) => ({ k: 'plain', c: rgb(c), shiny });
@@ -1039,6 +1040,9 @@ const MODELS = {
     // bouwstof: planken en een stapeltje stenen
     if (n > 1 || st < 2) { const px = -e * 0.2; const py = -e * 0.1; for (let i = 0; i < 4; i++) s.box(px - 0.16, py - 0.05 + i * 0.012, st >= 2 ? hw + 0.03 + i * 0.012 : 0.012 + i * 0.012, px + 0.16, py + 0.03 + i * 0.01, (st >= 2 ? hw + 0.03 : 0.012) + (i + 1) * 0.012, i % 2 ? pale : beam); }
   },
+  // het Koninklijke Bouwwerk op de wereldkaart (v = fase 0-9) en de stapels met geleverde grondstoffen ernaast (royal3d.js)
+  royal(s, v) { s.anchors = royalScene(s, v); },
+  depot(s, v) { depotScene(s, v); },
   // één hut van de barbaren (slagveld in een roverskamp, siegeview.js), in dezelfde stijl als het barbarenkamp in je gebied
   hut(s, v) {
     hut(s, 0, -0.03, [0.35, 0.31, 0.33][v % 3], ['#c9a24a', '#b8913e', '#d0ab55'][v % 3]);

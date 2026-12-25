@@ -33,7 +33,10 @@ Geen plek die je bezet moet houden (dat is de heuvelstad al).
 - Elke speler mag maar **één karavaan tegelijk** naar het bouwwerk onderweg hebben.
 - Hoeveel er nodig is, groeit mee met het spel (gemeten bij de aankondiging, voor beide clans gelijk): ±**5 uur productie** van een
   gemiddelde clan, maar nooit meer dan **4 ritten per speler** met een gemiddelde markt.
-- Karavanen onderweg kunnen **geplunderd** worden door de andere clan; je kan een escorte meesturen. Tijdens de avondklok niet.
+- Karavanen onderweg zijn **veilig**: niemand kan ze afpakken of onderscheppen, dus er is ook geen escorte (gevraagd 25/12; tot dan kon de andere clan ze overvallen).
+- **Geheim**: een clan ziet enkel haar eigen vooruitgang en haar eigen karavanen, niets van de andere clan (gevraagd 25/12).
+- Op de kaart staat een **paleis** dat in tien fasen groeit met wat je clan leverde, met een stapel per grondstof ernaast. Elke clan ziet dus haar eigen bouwplaats op dezelfde plek.
+- Na afloop blijft het afgewerkte paleis op de kaart staan, met de vlag van de clan die won (ook als ze won omdat de tijd om was). Won niemand, dan verdwijnt de bouwplaats.
 - De verliezer krijgt **de helft** van wat hij leverde terug.
 - Is er woensdag om 21.30 u niemand klaar, dan wint wie het meest leverde.
 
@@ -60,11 +63,12 @@ Geen plek die je bezet moet houden (dat is de heuvelstad al).
 
 ## Keuzes van Claude bij het bouwen (nog niet voorgelegd)
 
-- Overvallen op een karavaan en de aanval van een escorte verlopen altijd automatisch; de karavaan van zaterdag en de Slag om de Vallei kan je zelf besturen.
-- Een vijandelijke karavaan zie je rijden, maar niet wat ze meeheeft of dat er een escorte bij is. Van het vijandelijke leger op het veld zie je hoeveel, niet wat.
+- De karavaan van zaterdag en de Slag om de Vallei kan je zelf besturen.
+- Van het vijandelijke leger op het veld (Slag om de Vallei) zie je hoeveel, niet wat. Van het bouwwerk en de karavanen van de andere clan zie je niets.
+- Het afgewerkte paleis van een gewonnen bouwwerk blijft de rest van het seizoen staan. Het heeft verder geen effect.
 - Smidse, onderzoek en kathedraal in de Slag om de Vallei zijn die van de bevelhebber. Het voordeel tussen rivaliserende volkeren telt daar niet.
 - Edelmannen, rammen en verkenners gaan niet mee naar het veld.
 - De bevelhebber krijgt 3 minuten om de slag te openen; daarna leidt de computer het leger (overnemen kan nog).
-- Heer en vazal overvallen elkaars karavanen niet, en een vazal niet die van de clan van zijn heer. Voor hun eigen clan doen ze gewoon mee.
+- Heer en vazal doen gewoon mee voor hun eigen clan.
 - Bouwtijd en trainingstijd worden korter voor wat je begint nadat je clan de buff won, niet voor wat al bezig was.
 - Zonder vaste clans vechten in de Slag om de Vallei de twee grootste legers; computerspelers doen nergens mee.

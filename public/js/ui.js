@@ -29,10 +29,10 @@ import { filmHtml, chapterBtn } from './films.js';
 import { paperHtml, sendModeHtml, commandersHtml, whyHtml, BTN_SELF, WHY, CHOICE_MIN } from './command.js';
 
 import {
-  questCardHtml, questPanelHtml, caravanPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
+  questCardHtml, questPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
 } from './questui.js';
 export { icon };
-export { questBoardHtml, questBarHtml, questById } from './questui.js';
+export { questBoardHtml, questBarHtml, questById, siteStageName } from './questui.js';
 export const AGES_NAME = (a) => AGES[a].name;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1753,7 +1753,7 @@ function marchPanelHtml(app, m) {
   const vs = foe && foe.kind === 'scout' ? 'verkenners' : 'leger';
   const title = m.kind === 'intercept' ? (m.ally ? `Je troepen gaan ${vs === 'leger' ? 'een leger' : 'verkenners'} tegemoet` : `${esc(m.player)} gaat je ${vs} tegemoet`)
     : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
-  const where = m.kind === 'ambush' ? `vanuit ${esc(m.from.name)}` : m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
   let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
     <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
   if (!m.ally && m.kind === 'scout' && mineTown && m.status !== 'back') {
@@ -1864,7 +1864,6 @@ export function worldPanelHtml(app, sel) {
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
   if (sel.kind === 'quest' || (sel.kind === 'march' && sel.obj.kind === 'royal')) return questPanelHtml(app, sel.kind === 'quest' ? sel.obj : { id: sel.obj.to.id });
-  if (sel.kind === 'march' && sel.obj.caravan) return caravanPanelHtml(app, sel.obj);
   if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
   if (sel.kind === 'hill') return hillPanelHtml(app, sel.obj);
   const me = d.town;
@@ -1936,7 +1935,7 @@ export function worldPanelHtml(app, sel) {
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
-const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'], ambush: ['swords', 'Overval'] };
+const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'] };
 
 // Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
 export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
@@ -1960,8 +1959,7 @@ function marchItem(m, app = null, btns = true, go = false) {
   const back = m.status === 'back';
   const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
   const sc = foe && foe.kind === 'scout';
-  const label = m.kind === 'ambush' && !back ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} overvalt je clan: een karavaan naar het bouwwerk</b>` : `${m.own ? '' : `${esc(m.player)}: `}Overval op een karavaan`)
-    : m.kind === 'intercept' && !back
+  const label = m.kind === 'intercept' && !back
     ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
       : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
     : hostile && back ? (m.recalled ? `<b>${esc(m.player)} trok zich terug</b>: geen ${m.kind === 'scout' ? 'verkenning' : 'aanval'} op ${esc(m.to.name)}` : `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`)
@@ -2151,7 +2149,7 @@ export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town'
 export { sendModeHtml };
 
 export function sendHtml(app, live, target, kind, mode = 'manual') {
-  if (target.kind === 'quest' || kind === 'ambush') return questSendHtml(app, live, target, kind); // clanuitdagingen
+  if (target.kind === 'quest') return questSendHtml(app, live, target); // clanuitdagingen
   const d = app.data;
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
@@ -2379,7 +2377,7 @@ const ramNote = (units, kind) => {
 };
 
 export function sendSummaryHtml(app, live, target, kind, units, res) {
-  if (target.kind === 'quest' || kind === 'ambush') return questSummaryHtml(app, live, target, kind, units, res);
+  if (target.kind === 'quest') return questSummaryHtml(app, live, target, units, res);
   const d = app.data;
   const me = d.town;
   if (kind === 'intercept') {
@@ -3049,7 +3047,7 @@ export function helpHtml(w, peaceEnd) {
     <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
     <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button>
     <button class="btn small" data-action="helpJump" data-to="help-heuvel">${icon('crown')} Koning van de Heuvel</button></p>
-    ${filmHtml('seizoen-2-gids', { id: 'help-film' })}
+    ${filmHtml('seizoen-2-film', { id: 'help-film' })}
     ${myCivHtml(sr)}
     ${w.peaceMs > 0 ? `<div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>` : ''}
     ${sr.clans ? `<h3>Twee clans</h3>
@@ -3090,7 +3088,7 @@ export function helpHtml(w, peaceEnd) {
     Win je een slag, als aanvaller of als verdediger, dan verzorgen ze gewonden: per priester die overleeft komt ${pct1(PRIEST.heal[0])} tot ${pct1(healPer(PRIEST.heal.length, { healing: 1 }))} van je gesneuvelden terug (betere kathedraal, onderzoek ${TECHS.healing.name}). Hooguit ${PRIEST.healMax} priesters tellen.
     Ze blijven vlak achter je troepen: win je een automatische slag, dan verlies je er maar een derde zoveel van als gemiddeld van je leger.</p>
     <h3>Edelmannen en vazallen</h3>
-    ${chapterBtn('seizoen-2-gids', 'De edelman')}
+    ${chapterBtn('seizoen-2-film', 'De edelman')}
     <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur er <b>één per aanval</b> mee op een speler.
     Een edelman <b>wacht buiten</b> tot de vijand verslagen is en vecht niet mee. Wint je leger, dan komt hij de stad in; verliest het, dan sneuvelt hij.
     Zo ook als je zelf aangevallen wordt: hou je stand, dan leven al je edelmannen thuis nog.
@@ -3108,10 +3106,10 @@ export function helpHtml(w, peaceEnd) {
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
     Stuur je een edelman mee, dan zie je in het venster <b>Vertrekken</b> meteen of hij er iets kan doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
     ${w.quests ? `<h3 id="help-uitdagingen">${icon('medal')} Clanuitdagingen</h3>
-    ${chapterBtn('seizoen-2-gids', 'De drie uitdagingen')}
+    ${chapterBtn('seizoen-2-film', 'De drie uitdagingen')}
     <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op het <b>buffbord</b> (knop <b>Buffs</b> in het menu) en op de wereldkaart.</p>${questRulesHtml()}` : ''}
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
-    ${chapterBtn('seizoen-2-gids', 'De heuvelstad')}
+    ${chapterBtn('seizoen-2-film', 'De heuvelstad')}
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.
@@ -3206,7 +3204,7 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Privéberichten</b>: stuur iedere speler een bericht om te onderhandelen (tabblad Privé in de chat, of 'Bericht' bij zijn stad).</li>
     <li><b>Verraad</b>: je kan een bondgenoot aanvallen terwijl hij nog in je clan zit. Hij en je clan zien je leger aankomen, en de clan kan je daarna ${CLAN.traitorMs / 86400000} dagen lang uit de clan zetten.</li></ul>`}
     <h3>Veldslagen: zelf besturen of automatisch</h3>
-    ${chapterBtn('seizoen-2-gids', 'Zelf of automatisch')}
+    ${chapterBtn('seizoen-2-film', 'Zelf of automatisch')}
     <p>Val je een andere speler aan, dan kies je al <b>bij het vertrek</b>: <b>zelf besturen</b> of <b>automatisch</b>. <b>${CHOICE_MIN} minuten voor de aankomst</b> krijgen aanvaller en verdediger
     een melding en een aftelling in het spel: tot dan kies je nog, of verander je je keuze. <b>Komt het leger aan, dan begint de slag meteen.</b> Er wordt op niemand gewacht:
     ben je er dan niet, of koos je niets, dan vecht je leger automatisch.

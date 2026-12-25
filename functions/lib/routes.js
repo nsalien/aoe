@@ -14,7 +14,7 @@ import {
   hillNext, endSeason,
 } from './hill.js';
 import {
-  questTick, questPublic, marchToQuest, sendAmbush, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs,
+  questTick, questPublic, marchToQuest, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs,
 } from './quest.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, renewSession, sessionCookie, clearCookie, getSessionPlayer,
@@ -314,7 +314,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     const own = m.team_id === player.team_id;
     // een aanval of verkenning op een stad van onze clan is vijandig, ook van een clanlid (verraad)
     const hostile = ((m.kind === 'attack' || m.kind === 'scout') && (m.target_kind === 'town' || m.target_kind === 'hill') && m.target_team === player.team_id && m.team_id !== (m.target_kind === 'hill' ? player.team_id : -1))
-      || ((m.kind === 'intercept' || m.kind === 'ambush') && m.target_team === player.team_id && m.team_id !== player.team_id); // troepen die ons leger tegemoet gaan, of onze karavaan overvallen
+      || (m.kind === 'intercept' && m.target_team === player.team_id && m.team_id !== player.team_id); // troepen die ons leger tegemoet gaan
     // versterking, karavanen en schatting naar ons (bv. van een vazal uit een andere clan) zijn vriendelijk
     const friendly = m.player_id === player.id || (!hostile && (own || (['support', 'trade', 'tribute'].includes(m.kind) && m.target_team === player.team_id)));
     return {
@@ -951,8 +951,6 @@ route('POST', '/relic/choose', { auth: true, active: true }, async (ctx) => {
 
 // ---------- clanuitdagingen (quest.js) ----------
 
-// een vijandelijke karavaan naar het Koninklijke Bouwwerk onderweg overvallen
-route('POST', '/quest/ambush', { auth: true, active: true }, async (ctx) => json(await sendAmbush(ctx, await readJson(ctx.request))));
 // de bevelhebber van je clan voor de Slag om de Vallei
 route('POST', '/quest/commander', { auth: true, active: true }, async (ctx) => json(await chooseCommander(ctx, await readJson(ctx.request))));
 // eigen troepen terughalen van het veld (units = enkel die troepen)

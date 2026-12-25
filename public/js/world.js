@@ -3,7 +3,7 @@ import * as A from './art.js';
 import * as FX from './fx.js';
 import { Camera, isoFns, lastInput } from './iso.js';
 import { generateTerrain, isBuildable } from '../shared/worldgen.js';
-import { roverGrowth, CAMP, QUEST } from '../shared/rules.js';
+import { roverGrowth, CAMP, QUEST, RES, SITE_DONE, questStage, questPart, questPile } from '../shared/rules.js';
 import { bakeWorldGen, drawOcean, tree3, WTW, WTH } from './worldmap.js';
 import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
@@ -18,6 +18,11 @@ export { WTW, WTH };
 const { toWorld } = isoFns(WTW, WTH);
 const TOWN_EDGE = 1.9; // rand van een stad (tegels vanaf haar midden): daar vertrekken legers en komen ze aan
 const LANE = 7.5; // afstand tussen twee stroken (kaartpixels)
+// Het Koninklijke Bouwwerk: schaal van het 3D-model, waar de stapels liggen (tegels vanaf het midden, volgorde van RES) en wie wat naar
+// de trappen draagt: [van, naar, lading, kleur van de kiel]
+const SITE_K = 0.47; const SITE_R = 2.4; // (SITE_R = straal van de cirkel)
+const SITE_PILES = [[1.75, -0.9], [-0.9, 1.75], [0.62, 1.85], [1.85, 0.62]];
+const SITE_CREW = [[[-0.62, 1.85], [0.06, 1.44], 'wood', '#7b5a3a'], [[1.85, 0.4], [1.44, 0.03], 'gold', '#5b6b85'], [[0.4, 1.88], [0.03, 1.46], 'stone', '#6b7a4a'], [[1.88, -0.62], [1.44, -0.06], 'food', '#8a4a3a']];
 
 // Gaten om uit te knippen ([x0, y0, x1, y1, ...]) in groepjes die elkaar niet raken: twee gaten die elkaar in één 'evenodd'-knip
 // overlappen, heffen elkaar daar op (en dan liep de lijn 's nachts toch over een leger of een stad).
@@ -41,6 +46,7 @@ export class WorldView {
     this.teams = new Map();
     this.marches = [];
     this.quests = []; this.questMarches = []; // clanuitdagingen (setQuests)
+    this.siteSt = new Map(); this.siteUp = null; // bouwfase van elk bouwwerk, en waar er net een bij kwam
     this.myTownId = null;
     this.myTeamId = null;
     this.selected = null;
@@ -117,11 +123,18 @@ export class WorldView {
     }
   }
 
-  // Clanuitdagingen: het bouwwerk en het veld (een plek op de kaart), de Koninklijke Karavaan (rijdt zoals een leger) en de karavanen
-  // van de andere clan naar het bouwwerk. q = app.data.quests.
+  // Clanuitdagingen: het bouwwerk en het veld (een plek op de kaart), de afgewerkte bouwwerken, en de Koninklijke Karavaan (rijdt zoals
+  // een leger). q = app.data.quests. Elke clan ziet haar eigen bouwwerk groeien (q.got): dat van een andere clan kent de browser niet.
   setQuests(q) {
     const cur = (q && q.cur) || [];
-    this.quests = cur.filter((x) => x.kind !== 'convoy');
+    this.quests = [...cur.filter((x) => x.kind !== 'convoy'), ...((q && q.built) || [])];
+    for (const x of this.quests) { // een fase verder dan daarnet: stof rond de bouwplaats
+      if (x.kind !== 'site') continue;
+      const st = this.siteStage(x); const old = this.siteSt.get(x.id);
+      if (old != null && st > old) this.siteUp = { id: x.id, until: performance.now() + 2600 };
+      this.siteSt.set(x.id, st);
+      if (!S3.busy()) S3.getProp('royal', st); // alvast klaarzetten, ook als je nog in je stad bent
+    }
     this.questMarches = [];
     for (const x of cur) {
       const name = QUEST.kinds[x.kind].name;
@@ -131,7 +144,6 @@ export class WorldView {
           departAt: x.dep || x.startAt, arriveAt: x.arr || x.startAt + QUEST.convoy.rideMs,
         });
       }
-      for (const c of x.caravans || []) this.questMarches.push({ ...c, kind: 'trade', status: 'out', own: false, ally: false, caravan: true, to: { ...c.to, kind: 'quest', id: x.id, name }, units: null, res: null });
     }
     if (this.selected && this.selected.kind === 'quest') { const f = this.quests.find((x) => x.id === this.selected.obj.id); this.selected = f ? { kind: 'quest', obj: f } : null; }
   }
@@ -346,9 +358,9 @@ export class WorldView {
     for (const tw of this.towns) if (seen(tw, 110)) items.push({ d: tw.x + tw.y, kind: 'town', o: tw });
     for (const c of this.camps) if (seen(c, 60)) items.push({ d: c.x + c.y, kind: 'camp', o: c });
     if (this.hill) items.push({ d: this.hill.x + this.hill.y, kind: 'hill', o: this.hill });
-    for (const q of this.quests) if (seen(q, 90)) items.push({ d: q.x + q.y, kind: 'quest', o: q });
     this.dustT += dt;
     const emit = this.dustT > 260;
+    for (const q of this.quests) if (seen(q, 90)) { items.push({ d: q.x + q.y, kind: 'quest', o: q }); if (emit && q.kind === 'site') this.siteDust(q); }
     if (emit) this.dustT = 0;
     for (const m of this.marches) {
       const pos = this.marchAt(m, now);
@@ -425,6 +437,7 @@ export class WorldView {
       FX.drawGlow(ctx, p.x + 1, p.y - 2, 30, FX.FIRE, night * (0.8 + Math.sin(t * 0.013 + c.id) * 0.15));
     }
     if (this.hill) { const p = this.townPos(this.hill); FX.drawGlow(ctx, p.x, p.y - 14, 60, FX.WARM, night * 0.5); }
+    for (const q of this.quests) this.questNight(ctx, q, t, night);
     for (const tw of this.towns) if (this.relicTowns.has(tw.id)) { const p = this.townPos(tw); FX.drawGlow(ctx, p.x, p.y - 30, 18, FX.WARM, night * 0.6); }
     for (const m of this.marches) {
       const pos = this.marchAt(m, now);
@@ -450,8 +463,8 @@ export class WorldView {
 
   // de weg van een leger, van zijn stad naar zijn doel (met lopende streepjes en een pijlpunt: drawRoute)
   marchWay(m) {
-    // een aanval op de Koninklijke Karavaan of een overval op een karavaan: naar de plek op de weg van die stoet waar ze haar inhalen
-    if (m.kind === 'ambush' || (m.to.kind === 'quest' && m.kind !== 'royal' && !(Number.isInteger(m.to.x) && Number.isInteger(m.to.y)))) return this.chaseWay(m);
+    // een aanval op de Koninklijke Karavaan: naar de plek op haar weg waar ze haar inhalen
+    if (m.to.kind === 'quest' && m.kind !== 'royal' && !(Number.isInteger(m.to.x) && Number.isInteger(m.to.y))) return this.chaseWay(m);
     if (m.kind === 'royal') return this.royalWay(m);
     if (m.to.kind !== 'march') return this.way(m.from, m.to);
     // een leger tegemoet gaan: dezelfde weg als dat leger, van de andere kant, tot waar ze elkaar ontmoeten. De ontmoeting is
@@ -501,7 +514,7 @@ export class WorldView {
     if (old && old.key === key) return old.R;
     let to = m.to;
     for (const q of this.marches) {
-      if (m.kind === 'ambush' ? q.id !== m.to.id : q.kind !== 'royal') continue;
+      if (q.kind !== 'royal') continue;
       const f = lineFrac(q.from, q.to, m.to, 0.2); if (f == null) continue;
       const W = this.marchWay(q); const p = alongRoute(W, shownPart(W.len, f, TOWN_EDGE, TOWN_EDGE)); to = { x: p.x - 0.5, y: p.y - 0.5 };
       break;
@@ -675,7 +688,7 @@ export class WorldView {
     for (const l of this.lines || []) {
       const near = this.focusA > 0.5 && this.focus && this.focus.has(l); const m0 = l.m;
       if (this.focusA > 0.5 && !near) continue;
-      const war = ['attack', 'scout', 'intercept', 'ambush'].includes(m0.kind) || m0.caravan || m0.kind === 'royal'; const fled = l.back && m0.recalled;
+      const war = ['attack', 'scout', 'intercept', 'royal'].includes(m0.kind); const fled = l.back && m0.recalled;
       if (!near && (z < 0.6 || !war || m0.to.kind === 'camp' || (l.back && !fled))) continue;
       const list = l.list.map((m) => { const p = this.marchAt(m, now); return p && { m, s: this.cam.worldToScreen(p.x, p.y) }; }).filter(Boolean).sort((a, b) => a.m.arriveAt - b.m.arriveAt);
       while (list.length) {
@@ -683,7 +696,7 @@ export class WorldView {
         for (let i = list.length - 1; i >= 0; i--) if (Math.hypot(list[i].s.x - a.s.x, list[i].s.y - a.s.y) < 60) { list.splice(i, 1); n++; }
         const m = a.m; const from = m.own ? 'Jij' : m.player;
         const foe = m.to.kind === 'march' && this.marches.find((q) => q.id === m.to.id); // tegemoet gaan: het leger van wie?
-        const to = m.to.kind === 'march' ? (foe ? `${foe.kind === 'trade' ? 'karavaan' : 'leger'} van ${foe.player}` : m.kind === 'ambush' ? 'karavaan' : 'leger onderweg') : who(m.to);
+        const to = m.to.kind === 'march' ? (foe ? `leger van ${foe.player}` : 'leger onderweg') : who(m.to);
         const text = m.kind === 'royal' ? m.player : fled ? `${from} trekt zich terug` : `${from} ${l.back ? '←' : '→'} ${to}${n > 1 ? ` ×${n}` : ''}`;
         const left = m.arriveAt - now; const min = Math.max(1, Math.round(left / 60000));
         const sub = l.back || m.status === 'battle' ? (m.status === 'battle' ? 'slag bezig' : '') : z > 0.85 || near ? (min >= 60 ? `${Math.floor(min / 60)}u${String(min % 60).padStart(2, '0')}` : `${min} min`) : '';
@@ -743,7 +756,7 @@ export class WorldView {
 
   marchPos(m, now) {
     // plaats op de weg, met de richting op het scherm (vx, vy) en waar de figuren naar kijken (face)
-    const e1 = m.to.kind === 'march' || (m.to.kind === 'quest' && m.kind === 'attack') ? 0 : m.to.kind === 'camp' ? 0.75 : m.to.kind === 'hill' ? TOWN_EDGE * 1.3 : TOWN_EDGE;
+    const e1 = m.to.kind === 'march' || (m.to.kind === 'quest' && m.kind === 'attack') ? 0 : m.to.kind === 'quest' && m.kind === 'trade' ? SITE_R - 0.4 : m.to.kind === 'camp' ? 0.75 : m.to.kind === 'hill' ? TOWN_EDGE * 1.3 : TOWN_EDGE;
     const at = (R, f, back) => {
       const q = alongRoute(R, shownPart(R.len, f, TOWN_EDGE, e1)); const dx = back ? -q.dx : q.dx; const dy = back ? -q.dy : q.dy;
       const face = FIG.octant(dx, dy, m._face); Object.defineProperty(m, '_face', { value: face, configurable: true, enumerable: false });
@@ -830,31 +843,88 @@ export class WorldView {
     list.sort((a, b) => a.p[1] - b.p[1]); for (const q of list) q.draw();
   }
 
-  // Het Koninklijke Bouwwerk (een bouwplaats die met de leveringen hoger wordt) of het veld van de Slag om de Vallei (tenten van beide
-  // clans), in een gouden cirkel zoals de heuvelstad
+  // Het Koninklijke Bouwwerk (siteOf) of het veld van de Slag om de Vallei (tenten van beide clans), in een gouden cirkel zoals de heuvelstad
   drawQuest(ctx, q, t) {
     const p = this.townPos(q); const sel = this.selected && this.selected.kind === 'quest' && this.selected.obj.id === q.id; const pulse = 0.5 + Math.sin(t * 0.003) * 0.25;
     ctx.save(); ctx.translate(p.x, p.y); ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
-    const g = ctx.createRadialGradient(0, 0, 0.3, 0, 0, 2.3); g.addColorStop(0, `rgba(255,214,90,${0.28 + pulse * 0.16})`); g.addColorStop(1, 'rgba(255,214,90,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003; ctx.strokeStyle = sel ? `rgba(255,236,140,${0.7 + pulse * 0.3})` : 'rgba(242,194,48,0.85)'; ctx.lineWidth = 0.08;
-    ctx.beginPath(); ctx.arc(0, 0, 1.75, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+    const R = q.kind === 'site' ? SITE_R : 1.75; const g = ctx.createRadialGradient(0, 0, 0.3, 0, 0, R + 0.55); g.addColorStop(0, `rgba(255,214,90,${0.28 + pulse * 0.16})`); g.addColorStop(1, 'rgba(255,214,90,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R + 0.55, 0, Math.PI * 2); ctx.fill();
+    if (q.kind === 'site') this.siteGround(ctx, q);
+    if (q.status !== 'done' || sel) { // (een afgewerkt bouwwerk: enkel als het gekozen is)
+      ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003; ctx.strokeStyle = sel ? `rgba(255,236,140,${0.7 + pulse * 0.3})` : 'rgba(242,194,48,0.85)'; ctx.lineWidth = 0.08;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.restore();
     const cols = [...this.teams.values()].slice(0, 2).map((x) => x.color);
-    if (q.kind === 'site') {
-      const best = Math.max(0, ...Object.values(q.got).map((r) => Object.values(r).reduce((a, v) => a + v, 0))) / Math.max(1, q.need * 4);
-      if (!A.prop3d(ctx, 'site', 40 + Math.min(3, Math.floor(best * 4)), p.x, p.y, 0.36)) { ctx.save(); ctx.translate(p.x, p.y); ctx.scale(0.36, 0.36); A.scaffold(ctx, 0, 0, 4, best); ctx.restore(); } // (3D nog niet geladen)
-      A.prop3d(ctx, 'crates', 0, p.x - 34, p.y + 8, 0.5); A.prop3d(ctx, 'cart', 1, p.x + 32, p.y + 8, 0.6);
-      cols.forEach((c, i) => A.flag(ctx, p.x + (i ? 38 : -40), p.y - 2, 22, c, t + i * 500, 0.9));
-    } else {
+    if (q.kind === 'site') this.siteOf(ctx, q, p, t);
+    else {
       [[-28, -7], [-34, 6], [-20, 10]].forEach(([x, y], i) => A.tent(ctx, p.x + x, p.y + y, 0.62 - i * 0.05, cols[0] || '#b33')); [[28, -7], [34, 6], [20, 10]].forEach(([x, y], i) => A.tent(ctx, p.x + x, p.y + y, 0.62 - i * 0.05, cols[1] || '#36b'));
       A.flag(ctx, p.x - 12, p.y + 2, 26, cols[0] || '#b33', t, 1); A.flag(ctx, p.x + 12, p.y + 2, 26, cols[1] || '#36b', t + 500, 1);
     }
   }
 
+  // ---------- het Koninklijke Bouwwerk (3D-modellen: royal3d.js) ----------
+  // Een paleis dat in tien fasen groeit met wat de eigen clan leverde (q.got), met een stapel per grondstof en werklui ernaast. Is de
+  // ronde voorbij, dan staat het afgewerkt op de kaart met de vlag van de clan die won (status 'done').
+  siteStage(q) { return q.status === 'done' ? SITE_DONE : questStage(q.got, q.need); }
+
+  // vertrapte aarde die zacht overgaat in het gras (ctx staat in tegels, zoals de cirkel); rond het afgewerkte paleis een grindpad
+  siteGround(ctx, q) {
+    const done = q.status === 'done'; const c = done ? '196,180,142' : '122,96,62';
+    for (let i = 0; i < 9; i++) { // vlekken op vaste plaatsen: een onregelmatige rand
+      const a = (i / 8) * Math.PI * 2 + 0.3; const d = i === 8 ? 0 : 0.92 + ((i * 37) % 10) * 0.034; const r = i === 8 ? 2.1 : 0.96 + ((i * 53) % 10) * 0.036; const x = Math.cos(a) * d; const y = Math.sin(a) * d;
+      const g = ctx.createRadialGradient(x, y, r * 0.35, x, y, r); g.addColorStop(0, `rgba(${c},0.62)`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // het beeld van de juiste fase; zolang dat nog gemaakt wordt, blijft de vorige fase staan (null = nog niets klaar)
+  siteSpr(q, ctx) {
+    const m = ctx.getTransform(); const need = Math.hypot(m.a, m.b) * SITE_K; const st = this.siteStage(q);
+    const now = S3.getProp('royal', st, need); if (now) { (this.siteShown ||= new Map()).set(q.id, st); return now; }
+    const old = this.siteShown && this.siteShown.get(q.id); return old == null ? null : S3.getProp('royal', old, need);
+  }
+
+  siteOf(ctx, q, p, t) {
+    const st = this.siteStage(q); const spr = this.siteSpr(q, ctx); const at = (x, y) => [p.x + (x - y) * (WTW / 2), p.y + (x + y) * (WTH / 2)];
+    if (spr) { ctx.drawImage(spr.cv, p.x - spr.ax * SITE_K, p.y - spr.ay * SITE_K, spr.w * SITE_K, spr.h * SITE_K); q._top = spr.ay * SITE_K; } else if (!S3.enabled()) { ctx.save(); ctx.translate(p.x, p.y); ctx.scale(SITE_K * 0.7, SITE_K * 0.7); A.scaffold(ctx, 0, 0, 4, st / SITE_DONE); ctx.restore(); } // (een browser zonder 3D; anders is het beeld er zo)
+    if (q.status === 'done') { const c = this.teamColor(q.team.id); for (const k of ['flagA', 'flagB']) { const a = spr && spr.anchors && spr.anchors[k]; if (a) A.flag(ctx, p.x + a[0] * SITE_K, p.y + a[1] * SITE_K, 11, c, t + a[0] * 9, 0.7); } return; }
+    // wat er al ligt, per grondstof; de vlag van je clan
+    const list = RES.map((r, i) => [r, i, SITE_PILES[i]]).filter(([r]) => questPile(q.got[r], q.need));
+    for (const [r, i, [x, y]] of list) { const [X, Y] = at(x, y); A.prop3d(ctx, 'depot', i * 4 + questPile(q.got[r], q.need), X, Y, SITE_K); }
+    const [fx, fy] = at(-1.6, 1.6); A.flag(ctx, fx, fy, 22, this.teamColor(this.myTeamId), t, 0.85);
+    if (q.status !== 'active' || !st || this.cam.zoom < 0.7) return;
+    // werklui: ze dragen van een stapel naar de trap en lopen terug om de volgende lading (enkel uit de klok), en één hakt stenen
+    const civ = (this.towns.find((o) => o.id === this.myTownId) || {}).civ; const man = (x, y, o) => { const [X, Y] = at(x, y); return { y: Y, go: () => A.person(ctx, X, Y, { s: 0.5, civ, ...o }) }; };
+    const crew = [];
+    SITE_CREW.slice(0, st > 4 ? 4 : st > 1 ? 3 : 2).forEach(([a, b, load, body], i) => {
+      if (!questPile(q.got[load], q.need)) return;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]); const walk = L / 0.00026; const T = 2 * walk + 1800; const u = (t + i * 2900) % T; const out = u < walk; const rest = !out && u < walk + 900; const back = !out && !rest && u < 2 * walk + 900;
+      const f = out ? u / walk : rest ? 1 : back ? 1 - (u - walk - 900) / walk : 0; const d = back || (!out && !rest) ? -1 : 1; const face = FIG.octant((b[0] - a[0]) * d, (b[1] - a[1]) * d);
+      crew.push(man(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, { walking: out || back, phase: t * 0.0075 + i, face, body, carry: out ? load : null }));
+    });
+    crew.push(man(1.3, 1.7, { body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer', working: true, phase: t * 0.006, face: 4 }));
+    for (const m of crew.sort((a, b) => a.y - b.y)) m.go();
+  }
+
+  siteDust(q) {
+    const up = this.siteUp; if (!up || up.id !== q.id || performance.now() > up.until) return;
+    const p = this.townPos(q); for (let i = 0; i < 6; i++) this.particles.dust(p.x + (Math.random() - 0.5) * 90, p.y + 6 + (Math.random() - 0.5) * 28, 2);
+  }
+
+  // 's nachts: vuren op de bouwplaats en het veld, en licht achter de ramen van een afgewerkt paleis
+  questNight(ctx, q, t, night) {
+    const p = this.townPos(q); if (p.x < this.view.x0 - 90 || p.x > this.view.x1 + 90 || p.y < this.view.y0 - 90 || p.y > this.view.y1 + 90) return;
+    if (q.kind !== 'site' || this.siteStage(q) < SITE_DONE - 1) { FX.drawGlow(ctx, p.x, p.y + 4, 46, FX.FIRE, night * (0.55 + Math.sin(t * 0.011 + q.id) * 0.1)); return; }
+    FX.drawGlow(ctx, p.x, p.y - 12, 54, FX.WARM, night * 0.5);
+    const spr = this.siteSpr(q, ctx); if (!spr) return;
+    (spr.lights || []).forEach((l, i) => { if ((l[5] ?? 1) < 0.4) return; const x = p.x + l[0] * SITE_K; const y = p.y + l[1] * SITE_K; const f = 0.8 + Math.sin(t * 0.003 + i) * 0.15; FX.drawGlow(ctx, x, y, 3.4, FX.WARM, night * f * 0.4); ctx.fillStyle = `rgba(255,214,120,${night * f})`; ctx.fillRect(x - 0.7, y - 1.3, 1.4, 2.6); });
+  }
+
   drawQuestLabel(ctx, q, now) {
-    const p = this.townPos(q); const s = this.cam.worldToScreen(p.x, p.y - 44); const end = q.status === 'open' ? q.startAt : q.endAt; const min = Math.max(0, Math.round((end - now) / 60000));
+    const p = this.townPos(q); const site = q.kind === 'site'; const s = this.cam.worldToScreen(p.x, p.y - (site ? Math.max(30, (q._top || 34) + 6) : 44));
+    if (q.status === 'done') { if (this.cam.zoom > 0.62) this.label(ctx, s.x, s.y, QUEST.kinds[q.kind].name, `gebouwd door ${q.team.name}`, this.teamColor(q.team.id), true); return; } const end = q.status === 'open' ? q.startAt : q.endAt; const min = Math.max(0, Math.round((end - now) / 60000));
     const left = min >= 60 ? `${Math.floor(min / 60)}u ${String(min % 60).padStart(2, '0')}m` : `${min} min`;
-    this.label(ctx, s.x, s.y, QUEST.kinds[q.kind].name, q.status === 'open' ? `begint over ${left}` : q.kind === 'field' ? 'de slag is bezig' : `nog ${left}`, '#e0b020', true);
+    this.label(ctx, s.x, s.y, QUEST.kinds[q.kind].name, q.status === 'open' ? `begint over ${left}` : q.kind === 'field' ? 'de slag is bezig' : `${Math.floor(questPart(q.got, q.need) * 100)}% klaar · nog ${left}`, '#e0b020', true);
   }
 
   drawTown(ctx, tw, t) {

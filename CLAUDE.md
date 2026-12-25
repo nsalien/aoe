@@ -555,8 +555,12 @@ Daarom:
   `{ on }`, of `{ next: minuten }` om de volgende ronde versneld te proberen; vinkje bij een nieuwe wereld). `planQuests` maakt de rijen; `questTick` (cron) zet een ronde verder:
   planned → open (aangekondigd én opgemeten, `measure`: productie, markt, leger en tijdperk van de echte spelers) → active → done. Een ronde wijzigen: altijd `mutateQuest` (versie);
   gevolgen (legers terug, `sendHome` in één batch, heraut, buff) pas erna in `afterClose`. Marsen: `target_kind = 'quest'`, `target_id` = de ronde, en de soort zegt wat het is:
-  `trade` naar het bouwwerk (`arriveSite`), `support` naar het veld (`arriveField` → `quest_troops`), `attack` op de karavaan (`arriveConvoy`/`attackConvoy`, wachters in `data.units`);
-  `ambush` (`target_kind = 'march'`) = een overval op een vijandelijke karavaan (`ambushArrive`, altijd automatisch). `questMarch` verwerkt eerst wie eerder aankwam. Waar je een rijdende stoet
+  `trade` naar het bouwwerk (`arriveSite`), `support` naar het veld (`arriveField` → `quest_troops`), `attack` op de karavaan (`arriveConvoy`/`attackConvoy`, wachters in `data.units`). `questMarch` verwerkt eerst wie eerder aankwam.
+  **Het bouwwerk is geheim en veilig** (gevraagd 25/12): niemand kan een karavaan ernaartoe tegenhouden (overval en escorte bestaan niet meer), en een clan mag niets over de andere weten: `questPublic` geeft
+  enkel `got` van de eigen clan (platte lijst, geen `by`, `last` of vijandelijke karavanen), ook in het beheer. Laat nergens anders iets doorsijpelen (rapport, heraut, foutmelding). **Paleis op de kaart**: `royal3d.js`
+  (spullen `royal` v = fase 0-9, `depot` v = grondstof x 4 + 1-3), fase uit `questStage(got, need)` en stapels uit `questPile` (`rules.js`), getekend in `siteOf` (`world.js`, met werklui uit de klok; `SITE_K` = schaal),
+  namen van de fasen `SITE_STAGES` (`questui.js`), melding `siteNews` (`main.js`). Gewonnen = `quests.built`: het blijft staan met de vlag van de winnaar. `questSpots` = plekken waar niets anders mag komen
+  (`middle`, `spawnCamp`, `spawnHill`; punten met een eigen afstand `d` in `findSpot`, `campSpot`, `hillSpot`). Waar je een rijdende stoet
   inhaalt: `chasePlan` in `battle.js` (gedeeld met de browser). Slagen: `battles.target_kind = 'convoy'` (gewone keuze, `createBattle` met `even: 2` = geen plein) en `'valley'` (`buildValley`, `even: 1` = na
   `FB.maxMs` wint wie het meest waard is, `sideValue`; beide kanten samengevoegd, verliezen verdeeld in `settleValley`; wacht op de bevelhebbers met `st.wait`, `valleyPresence`; clanleden kijken mee:
   `watch` in `battleView`/`publicBattle`, geen bevelen). **Buffs** staan in de stad van elk clanlid (`s.buffs = { ship: 1, … }`, `handOut`; `give = 1` tot iedereen ze heeft; `syncBuffs` bij een clanwissel) en

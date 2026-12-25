@@ -17,7 +17,7 @@
 {"id": "n5", "sc": "edelman", "t": "Every victory with a nobleman breaks the loyalty of the city. After three, that city is your vassal, and pays you half of its production."},
 {"id": "n6", "sc": "edelman", "t": "Also new: until its loyalty is restored, it trains its army much more slowly."},
 {"id": "u1", "sc": "buffs", "t": "Fight with your clan for six buffs. Each buff can be won only once. And it lasts the whole season."},
-{"id": "q1", "sc": "bouwwerk", "t": "There are three challenges. Tuesday evening: the Royal Construction. Send caravans with resources to the middle of the map. The first clan to deliver everything, wins. But beware: the enemy can raid your caravans."},
+{"id": "q1", "sc": "bouwwerk", "t": "There are three challenges. Tuesday evening: the Royal Construction. Send caravans with resources to the middle of the map. The first clan to deliver everything, wins."},
 {"id": "q2", "sc": "slagvallei", "t": "Thursday evening: the Battle for the Valley. Send your troops to the battlefield in time. One commander per clan leads them all together, in one great battle. And the losses are real."},
 {"id": "q3", "sc": "karavaan", "t": "Saturday morning: the Royal Caravan. It travels with an army along the border between the clans. Attack it, wave after wave. The clan that defeats the last guard, wins."},
 {"id": "k1", "sc": "avondklok", "t": "And there is a curfew. From Sunday through Thursday, nobody can launch an attack, between half past nine in the evening and six in the morning."},

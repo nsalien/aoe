@@ -14,6 +14,36 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 99,
+    at: '2026-12-25T12:30:00+01:00',
+    tag: 'Clans',
+    icon: 'hammer',
+    title: 'Het Koninklijke Bouwwerk: een paleis dat groeit, en veilige karavanen',
+    intro: 'Dinsdag om 18 u begint de eerste clanuitdaging. Je bouwt nu echt iets: met elke levering groeit er een <b>paleis</b> in het midden van de kaart. Je karavanen zijn onderweg <b>veilig</b>, en hoe ver de andere clan staat, blijft <b>geheim</b>.',
+    body: [
+      {
+        h: 'Van bouwplaats tot paleis', icon: 'hammer',
+        ul: [
+          'Eerst is het maar een afgebakend stuk grond. Daarna komen de funderingen, het terras, de muren, de verdiepingen, de koepel en de daken. In totaal zijn er <b>tien fasen</b>.',
+          'Naast de bouwplaats liggen vier stapels: voedsel, hout, steen en goud. Zo zie je meteen wat er nog ontbreekt.',
+          'In het paneel van het bouwwerk lees je hoeveel procent klaar is, en hoeveel je clan van elke grondstof bracht.',
+        ],
+      },
+      {
+        h: 'Karavanen zijn veilig', icon: 'cart',
+        p: 'Niemand kan een karavaan naar het bouwwerk nog overvallen of onderscheppen. Je hoeft dus geen soldaten meer mee te sturen: wat vertrekt, komt aan. Je mag nog altijd maar één karavaan tegelijk onderweg hebben.',
+      },
+      {
+        h: 'Wat de andere clan doet, weet je niet', icon: 'door',
+        p: 'Elke clan ziet enkel haar eigen bouwplaats, haar eigen cijfers en haar eigen karavanen. De andere clan ziet dus ook niets van jullie. Wie als eerste alles levert, wint. Is er woensdag om 21.30 u niemand klaar, dan wint wie het meest leverde.',
+      },
+      {
+        h: 'Na afloop', icon: 'flag',
+        p: 'Het afgewerkte paleis blijft op de kaart staan, met de vlag van de clan die won. Ook het filmpje in de <b>Hulp</b> is aangepast: daar zie je het paleis al groeien.',
+      },
+    ],
+  },
+  {
     id: 98,
     at: '2026-12-25T10:45:00+01:00',
     tag: 'Gevechten',
@@ -79,7 +109,7 @@ export const UPDATES = [
     title: 'Het filmpje: wat is het doel, en wat is nieuw in seizoen 2?',
     intro: 'Zet je geluid aan: in vier minuten weet je hoe je de vallei wint en wat er dit seizoen veranderde. Er is een versie in het <b>Nederlands</b> en een in het <b>Engels</b>.',
     body: [
-      { film: 'seizoen-2-gids' },
+      { film: 'seizoen-2-film' },
       { h: 'Wat zie je?', icon: 'castle', ul: [
         '<b>Het doel</b>, stap voor stap: het eerste monument, 24 uur later de heuvelstad, die je samen 24 uur vasthoudt (opgeteld), en dan de relikwie, die 24 uur onafgebroken bij je blijft. Zo verdien je een punt dat niemand nog afpakt.',
         '<b>Nieuw in seizoen 2</b>: twee vaste clans, wegen en paden, zelf besturen of automatisch, priesters, de edelman, de zes buffs met hun drie uitdagingen, en de avondklok.',
@@ -160,7 +190,7 @@ export const UPDATES = [
         h: 'Dinsdag 18 u: het Koninklijke Bouwwerk', icon: 'hammer',
         p: [
           'In het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Hoeveel er nodig is, hangt af van hoever jullie staan.',
-          'Je hebt een <b>markt</b> nodig en je mag maar <b>één karavaan tegelijk</b> onderweg hebben: alleen lukt het dus niet. De andere clan kan je karavaan onderweg <b>overvallen</b>. Stuur een escorte mee, of ga zelf op jacht.',
+          'Je hebt een <b>markt</b> nodig en je mag maar <b>één karavaan tegelijk</b> onderweg hebben: alleen lukt het dus niet. (Sinds 25 december kan niemand karavanen onderweg nog overvallen: zie het nieuwere artikel.)',
         ],
       },
       {

@@ -40,4 +40,15 @@ python mix.py                            # muziek (mp3) in music/src -> film/mix
 - In stukken: `split -b 4194304 -d -a 3 --additional-suffix=.bin film.mp4 public/media/<naam>/`, een stilstaand beeld in `public/media/<naam>.jpg`, en grootte, duur en
   hoofdstukken in `public/js/films.js` (zie CLAUDE.md, Filmpjes). `npm test` controleert of alles klopt.
 
+## Eén scène vervangen (zonder de stem opnieuw te maken)
+
+Zo is op 25/12 de scène `bouwwerk` vernieuwd (de zin over overvallen klopte niet meer): `timeline.json` met enkel die scène (begin van elke zin: waar de ondertitel in het oude filmpje wisselt),
+`render.mjs` voor die ene clip, en dan in het bestaande filmpje steken:
+
+- De grens van een scène is het zwarte beeld. Knip met `-f segment -segment_format mp4 -segment_frames a,b -c copy` op sleutelbeelden; het stuk ertussen codeer je opnieuw, de rest blijft bit voor bit gelijk.
+- Codeer het nieuwe stuk met dezelfde instellingen (`-preset slow -g 72 -keyint_min 24 -maxrate 3800k -bufsize 7600k`, twee rondes) en controleer dat SPS en PPS **gelijk** zijn aan die van de rest: x264 kiest de
+  begin-QP in de PPS uit de eerste ronde, dus probeer daar een andere bitrate tot het klopt (de Safari-speler leest enkel de eerste PPS).
+- Plak mp4-stukken met de concat-demuxer (`duration` erbij), nooit losse `.h264`: dan kloppen de tijdstempels niet.
+- Geluid: knip in een stilte tussen twee zinnen (kruisfade van 0,24 s) en luister de naad na met Whisper. De hoofdstukken erna schuiven op; het filmpje krijgt een nieuwe naam.
+
 Muziek: Scott Buckley, https://www.scottbuckley.com.au, CC BY 4.0. Vermeld altijd de naam en de titels (eindbeeld van de film en `credit` in `films.js`).
