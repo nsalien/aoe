@@ -35,7 +35,7 @@ let SC=null,cur=null,TL=null;
 window.__credits=['Uprising · Age of Wonder · Song of the Forge · Light in Dark Places','The Illusionist · Fate and Fortune · A Dragon’s Lullaby · Victor Lux'];
 window.film={
   async init(){ await document.fonts.load('700 40px Cinzel'); await document.fonts.load('800 40px Cinzel'); await document.fonts.load('600 40px "EB Garamond"'); await document.fonts.load('italic 500 40px "EB Garamond"'); await document.fonts.load('500 40px Inter'); await document.fonts.load('600 40px Inter'); await document.fonts.load('700 40px Inter'); await document.fonts.ready;
-    const {ICON_NAMES}=await import('/js/icons.js'); await L.loadIcons(ICON_NAMES); SC=(await import('./scenes.js')).scenes; TL=await (await fetch('/film/timeline.json')).json(); return TL.scenes.map((s)=>({id:s.id,n:s.frames})); },
+    const {ICON_NAMES}=await import('/js/icons.js'); await L.loadIcons(ICON_NAMES); SC=(await import('./scenes.js')).scenes; TL=await (await fetch('/film/timeline.json')).json(); if(TL.lang==='en'){ const q=await (await fetch('/film/taal_en.json')).json(); L.setTaal(q); (await import('./scenes.js')).setCues(q.cues); } return TL.scenes.map((s)=>({id:s.id,n:s.frames})); },
   async open(id){ cur={id,def:SC[id],tl:TL.scenes.find((s)=>s.id===id),f:-1}; V.vt+=60000; cur.t0=V.vt; cur.st=await cur.def.setup(cur.tl)||{}; return true; },
   // wacht tot alle 3D-beelden klaar zijn
   async settle(max=25000){ const t0=Date.now; let k=0; const s0=Number(new Date(0))||0; for(;;){ if(!S3.stats().pending) return k; await new Promise((r)=>setTimeout(r,25)); if((k+=25)>max) return -1; } },

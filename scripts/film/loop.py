@@ -1,11 +1,11 @@
 # neemt een scène op zodra al haar zinnen goed ingesproken zijn
 import json,os,subprocess,sys,time
-HIER=os.path.dirname(os.path.abspath(__file__)); D=os.environ['FILM_DIR']; os.chdir(D+'/film'); wk=sys.argv[1]; d=json.load(open(HIER+'/script.json')); order=[]; L={}
+HIER=os.path.dirname(os.path.abspath(__file__)); D_=os.environ['FILM_DIR']; EN='_en' if os.environ.get('TAAL')=='en' else ''; os.makedirs(f'{D_}/film{EN}/clips',exist_ok=True); os.chdir(D_+'/film'+EN); wk=sys.argv[1]; d=json.load(open(f'{HIER}/script{EN}.json')); order=[]; L={}
 for x in d:
     if x['sc'] not in L: order.append(x['sc']); L[x['sc']]=[]
     L[x['sc']].append(x['id'])
 while True:
-    try: log=json.load(open('../tts/out/log.json'))
+    try: log=json.load(open(f'../tts/out{EN}/log.json'))
     except Exception: log={}
     todo=[s for s in order if not os.path.exists(f'clips/{s}.mp4')]
     if not todo: break
