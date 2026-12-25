@@ -107,15 +107,15 @@ export const UPDATES = [
     tag: 'Uitleg',
     icon: 'play',
     title: 'Het filmpje: wat is het doel, en wat is nieuw in seizoen 2?',
-    intro: 'Zet je geluid aan: in vier minuten weet je hoe je de vallei wint en wat er dit seizoen veranderde.',
+    intro: 'Zet je geluid aan: in vier minuten weet je hoe je de vallei wint en wat er dit seizoen veranderde. Er is een versie in het <b>Nederlands</b> en een in het <b>Engels</b>.',
     body: [
-      { film: 'seizoen-2-uitleg' },
+      { film: 'seizoen-2-gids' },
       { h: 'Wat zie je?', icon: 'castle', ul: [
         '<b>Het doel</b>, stap voor stap: het eerste monument, 24 uur later de heuvelstad, die je samen 24 uur vasthoudt (opgeteld), en dan de relikwie, die 24 uur onafgebroken bij je blijft. Zo verdien je een punt dat niemand nog afpakt.',
         '<b>Nieuw in seizoen 2</b>: twee vaste clans, wegen en paden, zelf besturen of automatisch, priesters, de edelman, de zes buffs met hun drie uitdagingen, en de avondklok.',
         'Op het einde staat alles nog eens op één blad. Zet het filmpje daar gerust even op pauze.',
       ] },
-      { h: 'Waar vind je het terug?', icon: 'book', p: 'Bovenaan in de <b>Hulp</b> en op het aanmeldscherm. Onder het filmpje staat een knop per onderwerp, en alles is ondertiteld. Hoe de rest van het spel werkt (grondstoffen, gebouwen, leger), lees je in de Hulp zelf.' },
+      { h: 'Waar vind je het terug?', icon: 'book', p: 'Bovenaan in de <b>Hulp</b> en op het aanmeldscherm. Boven het filmpje kies je de taal, eronder staat een knop per onderwerp, en alles is ondertiteld. Hoe de rest van het spel werkt (grondstoffen, gebouwen, leger), lees je in de Hulp zelf.' },
     ],
   },
   {

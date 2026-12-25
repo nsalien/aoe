@@ -2325,7 +2325,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - 8:18 → te lang ("Spelers zullen niet snel geneigd zijn er zo lang naar te kijken. Skip minder belangrijke info … Focus op het doel van het spel, alsook op wat er veranderd is in seizoen 2") → 2:36.
     - Daarna (25/12) moest het duidelijker: de heuvelstad 24 u **opgeteld** vasthouden, dan de relikwie 24 u **onafgebroken** in je stad = 1 punt dat niemand nog afpakt; **24 u na het eerste monument** komt de
       heuvelstad; de **3 uitdagingen** voor de buffs ("mag tot een minuut duren" = dat stuk); tot en met **5% per priester**; de edelman goedkoper en taaier; en "Maak een versie in Engels en Nederlands".
-      → ±4 minuten (`seizoen-2-uitleg` en `season-2-guide`), met een stappenbalk, een tijdlijn, een optelteller en per uitdaging een kader (wat doe je, hoe win je).
+      → ±4 minuten (`seizoen-2-gids` en `season-2-guide`), met een stappenbalk, een tijdlijn, een optelteller en per uitdaging een kader (wat doe je, hoe win je).
     - **Les: hou uitleg voor spelers kort, maar leg elke regel met een cijfer uit** (hoelang, vanaf wanneer, opgeteld of onafgebroken).
     - Staat bovenaan de hulp met een taalkeuze en een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 staat enkel nog in nieuwsartikel 22.
     - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz), dezelfde in beide talen. Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).

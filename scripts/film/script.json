@@ -12,6 +12,7 @@
 {"id": "b2", "sc": "slag", "t": "Neem het bevel. Wie zelf bestuurt en wint, verliest gemiddeld maar half zoveel soldaten."},
 {"id": "n7", "sc": "slag", "t": "Vijf minuten voor een leger aankomt, krijg je een melding. Zelf besturen, of automatisch? Jij kiest. Want zodra het leger er is, begint de slag."},
 {"id": "n8", "sc": "priester", "t": "Neem priesters mee. Win je de slag, dan laat elke priester tot en met vijf procent van je gevallen soldaten herrijzen. Met vier priesters is dat twintig procent."},
+{"id": "n10", "sc": "priester", "t": "Zelf blijven ze achter je troepen. Zo sneuvelen ze veel minder snel."},
 {"id": "n9", "sc": "edelman", "t": "De edelman is een kwart goedkoper geworden. En win je de slag, dan overleeft hij altijd. Ook in een automatisch gevecht."},
 {"id": "n5", "sc": "edelman", "t": "Elke overwinning met een edelman breekt de trouw van de stad. Na drie is die stad jouw vazal, en betaalt ze jou de helft van haar productie."},
 {"id": "n6", "sc": "edelman", "t": "En nieuw: tot haar trouw hersteld is, traint ze haar leger veel trager."},
