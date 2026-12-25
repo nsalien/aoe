@@ -106,7 +106,7 @@ Daarom:
   (`march`, `units` van thuis, geen edelman; enkel een aanval op je eigen stad, één onderschepping tegelijk, niet meer binnen
   `INTERCEPT.minMs`) maakt een mars `kind = 'intercept'`, `target_kind = 'march'`, `target_id` = de aanval, `to_x/to_y` = het
   ontmoetingspunt en `arrive_at` = het moment (`interceptPlan` in `battle.js`, gedeeld met de browser; ze lopen recht naar het leger,
-  het leger loopt verder). Bij aankomst (`interceptArrive`): iemand online → keuze zoals bij een stad (`maybeOfferField`, `battles`
+  het leger loopt verder). Bij aankomst (`interceptArrive`): iemand online die zelf wil besturen → live slag (`maybeOfferField`, `battles`
   met `target_kind = 'field'`, `march_id` = de aanval, `target_id` = de onderschepping, beide marsen status `battle`), anders
   `fieldClash` (automatisch, `resolveBattle` zonder muren/torens; ook de verwerking van een live slag via `override`). Winnaar
   aanvaller: de mars trekt met de overlevenden verder (zelfde lijn: `depart_at`/`arrive_at` zo gekozen dat hij nu op het
@@ -326,7 +326,7 @@ Daarom:
   (binnen `FIELD.aggro` van het barbarenkamp) en het einde van een gevecht. De browser tekent het verloop met `runFight(f, nu)`.
 - Veldslagen op de wereldkaart = **belegeringen in de echte stad** van de verdediger: komt een aanval aan terwijl aanvaller of
   verdediger online is, dan maakt `resolveMarch()` een rij in de tabel `battles` (status `choose`, het leger krijgt status `battle`).
-  Elk kiest `manual` of `auto` (`/battle/mode`). Kiest niemand zelf: automatisch via `resolveBattle` (`battle.js`). Anders een live
+  Beide kanten kozen vooraf `manual` of `auto` (zie Zelf besturen; tijdens de slag wisselen: `/battle/mode`). Bestuurt niemand zelf: automatisch via `resolveBattle` (`battle.js`). Anders een live
   slag uit `public/shared/fieldbattle.js`: het slagveld is een raster rond de stad (gebouwen, bos = trager, water, muren, poorten,
   torens; `grid`, `ins` = binnen de muren), met A*-routes (`findPath`), een opstelling (`phase: 'deploy'`, zone per kant via
   `inZone`, knop Start = `{ready}`), daarna de slag (vaste tikken van 100 ms, deterministisch, geen Math.random/hypot).
@@ -358,8 +358,7 @@ Daarom:
   weg), rekent zelf verder en laat verschillen bijglijden (max. 2,5 tegels/s). Kiezen gebeurt per regiment (kaartje, vaandel of soldaat),
   rechts slepen (of de knop Lijn op een gsm) trekt een lijn (`cam.onRightDrag` / `cam.lineMode` in `iso.js`; een tweede vinger
   = knijpen). Zoomen: knoppen `.bt-zoom` (in, uit, `fitAll` = hele slagveld, `focus` = je troepen; toetsen + - 0 C), `fitLimits`
-  (min. zoom volgt slagveld en scherm), `pageZoomLock` (de pagina zelf zoomt niet mee tijdens een slag). Nog te kiezen:
-  rode balk 'kies nu' (`pendingChoice` in `main.js`). Verhoog `FB.v` als de
+  (min. zoom volgt slagveld en scherm), `pageZoomLock` (de pagina zelf zoomt niet mee tijdens een slag). Verhoog `FB.v` als de
   toestand van een slag verandert: lopende slagen van een oudere versie worden dan automatisch afgerond.
   Een bevel gaat `FB.lead` tikken na de tik in, zodat de tegenstander het meestal al kent. Kiezen zoals in de stad: 1 tik op een
   soldaat = enkel die troep, 2 tikken = die soort, ingedrukt = heel leger, kaartje/vaandel = heel regiment, knop Klaar = keuze weg.
@@ -397,10 +396,12 @@ Daarom:
   verslag in de clanchat. Een openstaande uitdaging telt nergens als 'in een slag' (controles op `status IN ('choose', 'live')`).
 - **Zelf besturen aanmoedigen** (`functions/lib/command.js`, browser `public/js/command.js`, `COMMAND` in `rules.js`, migratie `0036`): de aanvaller kiest bij het vertrek
   (`body.mode` van `/march` en `/intercept` → `marches.pref_mode`; `sendModeFor`/`sendModeHtml`, localStorage `rvs-sendmode`), de verdediger vooraf (`marches.def_mode`, `/march/mode`, in
-  `/state` als `mine`/`defPref`, enkel voor hem); `preChoice` beslist bij aankomst. **Voor de poort wachten**: koos de aanvaller van een stad 'manual' maar is hij niet online, dan
-  `battles.att_mode = 'wait'` tot `arrive_at + COMMAND.waitMs` (melding `notifyGate`). De browser ziet nooit 'wait': wel `attMode: null` + `gate: true`. Zo'n slag begint niet zolang hij wacht
-  (`decided` in `setBattleModeOnce`), en wordt bij het einde 'auto' (`startBattle`). Leek hij online maar opende hij zijn slag niet (`START_GRACE`), dan ook (`backToGate`). **Nooit een leger dat
-  stilstaat**: een kant die zelf bestuurt maar de slag nog niet opende (`startBattle(…, by)`), wordt door de computer geleid tot haar eerste peiling (`takeCommand` → bevel `{ take }`). **Vergelijking**: `override.paper` (`paperOf`: legers bij het begin en wie het bevel voerde) → `onPaper` rekent
+  `/state` als `mine`/`defPref`, enkel voor hem); `preChoice` beslist bij aankomst. **Bij aankomst begint de slag meteen, er wordt nooit gewacht**
+  (gevraagd 25/12: wachten voor de poort "messt de queue van 15 minuten op"; het keuzevenster van 45 s bij aankomst is ook weg). De keuze valt vooraf: bij het vertrek of vanaf `COMMAND.choiceMs` (5 min) voor de
+  aankomst, met de melding (`notifyDue`, knoppen `actions` in `sw.js` → `/march/choose` zonder sessie, met `choiceKey`), het venster (`offerArrival` in `main.js`, `arrivalAskHtml`) en de aftelbalk (`arrivalHtml`, smal
+  zodra je koos). Alles schrijft via `setMarchMode` (command.js); de koning van de heuvelstad kiest ook (`def_mode` = 'manual:<speler>', `kingPick`). `preChoice`: enkel wie **online** is én 'manual' koos, maakt er een
+  live slag van; de andere kant = 'auto' (overnemen kan). Niets gekozen of niet online = automatisch. Een kant die zelf bestuurt maar de slag nog niet opende (`startBattle(…, by)`), wordt door de computer geleid
+  tot haar eerste peiling (`takeCommand` → bevel `{ take }`). **Vergelijking**: `override.paper` (`paperOf`: legers bij het begin en wie het bevel voerde) → `onPaper` rekent
   dezelfde slag met `resolveBattle` + `tendWounded` uit → `data.paper` in het rapport en `result.paper` (`paperHtml`). Niet bij een verlaten slag. Nieuwe soort slag met `override`? Roep `onPaper` ook daar op.
   **Staat van dienst**: `players.stats.cmd/cmdWon/cmdPaper/cmdLost` (`cmdTally`, niet na een aftocht, niet voor roverskampen) → `me.cmd`, `cmd` in `/leaderboard` (`commandersHtml`).
   **Overspelen**: `BattleView.showDuel(rec)` met het recept van de replay (`duelBattle`/`duelResult` in `fieldbattle.js`), volledig in de browser: geen peilingen, `order()` enkel lokaal, eigen klok
@@ -475,20 +476,20 @@ Daarom:
   dan 1,5× hun doel hadden, begonnen opnieuw.
 - Meldingen op je gsm (Web Push, `functions/lib/push.js`, zonder bibliotheek): VAPID-sleutels worden de eerste keer gemaakt en
   in de tabel `config` bewaard; inschrijvingen in `push_subs` (enkel echte meldingsdiensten, `validPushEndpoint`).
-  `notifyDue()` stuurt ±2 min voor een aanval aankomt een melding met geluid (aanvaller + verdediger) en ±1 min vooraf een stille
-  bijwerking van dezelfde melding (`marches.notified` 0 → 1 → 2). `{left}`/`{clock}` in de tekst vult `sw.js` in met de klok van de gsm. Het draait
+  `notifyDue()` stuurt ±5 min (`NOTIFY_LEAD`) voor een aanval aankomt een melding met geluid en twee keuzeknoppen (aanvaller + verdediger, ook de koning
+  van de heuvelstad en wie een leger tegemoet gaat) en ±1 min vooraf een bijwerking: met geluid voor wie zelf wil besturen, anders stil (`marches.notified` 0 → 1 → 2). `{left}`/`{clock}` in de tekst vult `sw.js` in met de klok van de gsm. Het draait
   elke minuut in de cron-worker `cron/` (eigen `wrangler.toml`, gezet door `deploy.sh`; vraagt 'Workers Scripts: Edit' op het
-  token) en als vangnet na gewone verzoeken (`waitUntil`). `public/sw.js` toont de melding. Tijdens de laatste 2 minuten
-  toont het spel een aftelbalk waar je vooraf kiest (`/march/mode` → `marches.pref_mode`); `maybeOfferBattle` gebruikt die keuze.
+  token) en als vangnet na gewone verzoeken (`waitUntil`). `public/sw.js` toont de melding. Tijdens de laatste 5 minuten
+  toont het spel een aftelbalk waar je kiest (`/march/mode` → `marches.pref_mode`/`def_mode`); `maybeOfferBattle` gebruikt die keuze.
   **Soorten, elk apart aan/uit per toestel, standaard aan** (`NOTIFY_KINDS`, kolommen `n_now`/`n_ally`/`n_attack`/`n_build`/`n_march`/`n_chat`
   in `push_subs`, migraties `0008`, `0012` en `0015`; `notifyPlayer(..., kind)` stuurt enkel naar toestellen waar die soort aan staat; route
   `/push/prefs`, schakelaars `PUSH_KINDS` in `pushCardHtml` (stadsoverzicht én wereldkaart)): *aanval op je stad* (`now`) =
   `notifyAttack` meteen bij het vertrek (na `/march` via `ctx.later`, en in `insertMarch` van de bots) en `notifyRetreat` als hij zich terugtrekt; *aanval op een clanlid*
   (`ally`) = in `notifyAttack` ook naar de echte spelers van de clan van de verdediger (tag `ally-<mars>`); *aanval komt bijna aan*
-  (`attack`) = de verdediger ±2 min vooraf en een overval van de barbaren; *bouwer vrij* = `notifyBuilds`: `saveTown` zet
+  (`attack`) = de verdediger ±5 min vooraf en een overval van de barbaren; *bouwer vrij* = `notifyBuilds`: `saveTown` zet
   `towns.build_at` (`nextBuildAt`: eerstvolgende einde, niet voor bots), de cron/het vangnet zoekt via de index wat klaar is,
   meldt het en schuift `build_at` op (UPDATE met de oude waarde: nooit dubbel); `sw.js` toont die melding niet als het spel in
-  beeld is; *je leger komt aan* = de aanvaller ±2 min vooraf; *nieuw chatbericht* (`chat`, migratie `0015`) = privé, clan en iedereen,
+  beeld is; *je leger komt aan* = de aanvaller ±5 min vooraf; *nieuw chatbericht* (`chat`, migratie `0015`) = privé, clan en iedereen,
   niet je eigen: `/chat` en `/dm` roepen `markChat` op (één UPDATE: `push_subs.chat_at` = eerste nog niet gemelde bericht, `chat_ch` =
   kanalen 1/2/4), `notifyChats` verstuurt in porties (`CHAT_BATCH` 2 meteen na het bericht en bij elke peiling van `/state` als de cron
   draait, `CHAT_CRON` 3 in `notifyAll`; versleutelen kost ±1,5 ms CPU per toestel): eerst opeisen (UPDATE met de oude waarden), overslaan
@@ -497,7 +498,7 @@ Daarom:
   `sw.js` toont niets als het spel in beeld is (`LIGHT`); `main.js` opent het gesprek (`openChatLink`, ook via `notify-open` van
   `sw.js`) en sluit chatmeldingen zodra het spel in beeld komt (`clearChatNotes`). Chat uitzetten wist wat nog klaarstond.
   `notifyAll` = `notifyDue` + `notifyBuilds`, daarna chats, daarna overvallen (cron en vangnet).
-  Zonder cron-worker (tokenrecht ontbreekt) gaan 'bouwer vrij' en de ±2 min-meldingen pas uit bij het eerstvolgende verzoek
+  Zonder cron-worker (tokenrecht ontbreekt) gaan 'bouwer vrij' en de ±5 min-meldingen pas uit bij het eerstvolgende verzoek
   van eender wie; de melding bij het vertrek van een aanval gaat altijd meteen.
 - **Koning van de Heuvel** (`functions/lib/hill.js`, regels in `HILL` van `rules.js`, migratie `0017`): een heuvelstad (tabel `hills`,
   één rij per ronde, `status = 'active'`) verschijnt op `world.hill_next` (eerste keer `HILL.kickoff` = 3/12 17u, nieuwe wereld na
