@@ -8,6 +8,8 @@ import { makePath, pathAt } from './motion.js';
 // hoe lastig een tegel is. Ondiep water = een doorwaadbare plek, diep water enkel als er echt niets anders is.
 const COST = [];
 COST[T.DEEP] = 60; COST[T.SHALLOW] = 14; COST[T.SAND] = 1.4; COST[T.GRASS] = 1; COST[T.FOREST] = 1.9; COST[T.HILL] = 2.6; COST[T.MOUNTAIN] = 5;
+// de wegen door het midden: een bergpas loont, anders kronkelen ze alsnog om elke bergketen heen
+const PASS = COST.slice(); PASS[T.FOREST] = 1.3; PASS[T.HILL] = 1.4; PASS[T.MOUNTAIN] = 1.8;
 const ON_ROAD = 0.6; const ON_TRAIL = 0.75; // zoveel keer sneller stapt men over een weg of pad: nieuwe wegen sluiten er vanzelf op aan
 const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -53,7 +55,7 @@ export class RoadNet {
   }
 
   // goedkoopste weg over de tegels (A*): lijst tegelnummers van a naar b. Altijd in dezelfde richting gezocht: heen = terug.
-  tilesFrom(a, b) {
+  tilesFrom(a, b, cost = COST) {
     const { size: S, tiles, road, pen, g, from, closed } = this;
     const flip = b.y * S + b.x < a.y * S + a.x; if (flip) { const q = a; a = b; b = q; }
     const s = a.y * S + a.x; const t = b.y * S + b.x;
@@ -82,7 +84,7 @@ export class RoadNet {
         if (closed[j]) continue;
         // niet schuin over een hoek met water
         if (q > 3 && tiles[j] > T.SHALLOW && (tiles[y * S + nx] <= T.SHALLOW || tiles[ny * S + x] <= T.SHALLOW)) continue;
-        const c = (road[j] === 1 ? ON_ROAD : road[j] ? ON_TRAIL : COST[tiles[j]]) + (pen[j] && !near(nx, ny) ? pen[j] : 0);
+        const c = (road[j] === 1 ? ON_ROAD : road[j] ? ON_TRAIL : cost[tiles[j]]) + (pen[j] && !near(nx, ny) ? pen[j] : 0);
         const ng = g[i] + c * (q > 3 ? 1.42 : 1);
         if (ng < g[j]) { g[j] = ng; from[j] = i; push(ng + h(nx, ny), j); }
       }
@@ -106,8 +108,8 @@ export class RoadNet {
   center(i) { const x = i % this.size; return [x + 0.5, (i - x) / this.size + 0.5]; }
 
   // een weg of pad aanleggen; wat al bestaat, wordt niet nog eens getekend
-  build(a, b, trail) {
-    const list = this.tilesFrom(a, b);
+  build(a, b, trail, cost = COST) {
+    const list = this.tilesFrom(a, b, cost);
     const { road } = this; let run = [];
     const end = () => { if (run.length > 1) { const raw = chaikin(this.join(run), 3); this.lines.push({ raw, pts: raw.map((q) => this.wobble(q)), trail }); } run = []; };
     for (let k = 0; k < list.length; k++) {
@@ -142,6 +144,23 @@ export class RoadNet {
   }
 }
 
+// Welke steden krijgen een weg door het midden? De verste paren waarvan de rechte lijn vlak langs het midden van de kaart gaat; elke stad
+// hooguit één keer, hooguit MAX_CROSS wegen.
+const MAX_CROSS = 3;
+export function crossPairs(towns, size) {
+  const m = size / 2; const all = [];
+  for (const a of towns) for (const b of towns) {
+    if (a.id >= b.id) continue;
+    const dx = b.x - a.x; const dy = b.y - a.y; const d = Math.hypot(dx, dy);
+    if (d < size * 0.45 || Math.abs(dx * (m - a.y) - dy * (m - a.x)) / d > size * 0.14) continue;
+    all.push([d, a, b]);
+  }
+  all.sort((p, q) => q[0] - p[0] || p[1].id - q[1].id || p[2].id - q[2].id);
+  const used = new Set(); const out = [];
+  for (const [, a, b] of all) if (out.length < MAX_CROSS && !used.has(a.id) && !used.has(b.id)) { used.add(a.id); used.add(b.id); out.push([a, b]); }
+  return out;
+}
+
 // Het hele net, in stukjes (generator: tussen twee wegen kan het spel even verder). towns, camps = [{ id, x, y }], hill = { x, y } of null.
 export function* roadNetGen({ tiles, size, towns, camps, hill = null }) {
   const net = new RoadNet(tiles, size);
@@ -156,6 +175,9 @@ export function* roadNetGen({ tiles, size, towns, camps, hill = null }) {
   for (const a of T0) for (const b of T0.filter((o) => o !== a).sort((p, q) => dist(p, a) - dist(q, a) || p.id - q.id).slice(0, 2)) add(a, b);
   const all = []; for (const a of T0) for (const b of T0) if (a.id < b.id) all.push([dist(a, b), a, b]);
   for (const [, a, b] of all.sort((p, q) => p[0] - q[0])) if (top(a.id) !== top(b.id)) add(a, b);
+  // Eerst de wegen dwars door het midden, tussen steden die tegenover elkaar liggen: dan zoeken ze hun eigen weg over het land. Na de
+  // ringweg zouden ze die gewoon volgen (een bestaande weg is goedkoper), en dan loopt iedereen naar de overkant helemaal rond.
+  for (const [a, b] of crossPairs(T0, size)) { yield; net.build(a, b, false, PASS); }
   for (const [a, b] of pairs) { yield; net.build(a, b, false); }
   // paden: elk kamp (en de heuvelstad) naar de dichtste stad; de dichtste kampen eerst, verdere sluiten op die paden aan
   if (T0.length) {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTerrain, generateCamps, clanSeats, findSpot, T } from '../public/shared/worldgen.js';
 import { interceptPlan } from '../public/shared/battle.js';
-import { roadNetGen, alongRoute, cutRoute, lineFrac } from '../public/js/roads.js';
+import { roadNetGen, crossPairs, alongRoute, cutRoute, lineFrac } from '../public/js/roads.js';
 
 const S = 56;
 function world(seed, n) {
@@ -56,4 +56,17 @@ test('een leger tegemoet gaan: beide lopen op dezelfde weg en komen op hetzelfde
     assert.ok(Math.hypot(mine.pts[0].x - me.x - 0.5, mine.pts[0].y - me.y - 0.5) < 1e-6, 'vertrekt thuis');
   }
   assert.equal(lineFrac(en, me, { x: me.x + 5, y: me.y - 9 }), null);
+});
+
+test('er lopen wegen door het midden: naar de overkant hoef je niet helemaal rond', () => {
+  const ratios = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    const { towns, net } = world(seed, 8); const pairs = crossPairs(towns, S);
+    assert.ok(pairs.length >= 2 && pairs.length <= 3, `${seed}: ${pairs.length} wegen door het midden`);
+    assert.equal(new Set(pairs.flat().map((t) => t.id)).size, pairs.length * 2, 'elke stad hooguit één keer');
+    for (const [a, b] of pairs) ratios.push(net.route(a, b).len / Math.hypot(a.x - b.x, a.y - b.y));
+  }
+  ratios.sort((a, b) => a - b);
+  assert.ok(ratios[ratios.length >> 1] < 1.25, `omweg ${ratios[ratios.length >> 1]}`);
+  assert.equal(crossPairs([{ id: 1, x: 5, y: 5 }], S).length, 0);
 });

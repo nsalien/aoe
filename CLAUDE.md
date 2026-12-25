@@ -909,7 +909,7 @@ Daarom:
   blad, rechts het losse blad (materiaal met `w: 1`: om de andere tros of tak). `drawTree` laat enkel de rechterlaag overhellen. Nieuwe boom?
   Zet `w` op een deel van het blad, nooit op hout (`tests/trees.test.js`). Uitgezoomd of bij de wereldkaart: het gewone beeld `tree`.
 - **Wegen op de wereldkaart** (`roads.js`, enkel beeld): `roadNetGen` legt wegen tussen steden en paden (`trail`) naar elk kamp en de heuvelstad (A* over
-  de tegels, bestaande wegen zijn goedkoper, `wobble` = kronkels volgens de plaats). `WorldView.marchWay` geeft de weg van een leger, `marchPos` de
+  de tegels, bestaande wegen zijn goedkoper, `wobble` = kronkels volgens de plaats). `crossPairs` = tot 3 wegen dwars door het midden, vóór de rest aangelegd (anders volgen ze de ringweg). `WorldView.marchWay` geeft de weg van een leger, `marchPos` de
   plaats op deel p van die weg. **De server weet hier niets van**: die rekent met de rechte lijn (reistijd, terugkeren, `interceptPlan`), de kaart
   zet hetzelfde deel (0..1) om naar de echte weg. Een onderschepping loopt over de weg van het vijandige leger (`cutRoute`, `lineFrac`). Een leger dat
   onderweg is, houdt zijn weg als er intussen een kamp verandert (`ways`). Tests: `tests/roads.test.js`.
