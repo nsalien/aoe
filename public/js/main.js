@@ -362,11 +362,13 @@ async function checkBuild() {
 }
 
 // ---------- nieuws (updates.js wordt pas na het opstarten geladen) ----------
-const newsSeen = () => Number(store.get('rvs-news-seen')) || 0;
+// gelezen en gemeld onthouden we per wereld en per speler: in een nieuwe wereld staat het nieuws dus weer op 'nieuw'
+const newsKey = (k) => `rvs-news-${k}-${app.data.world.seed}-${app.data.me.id}`;
+const newsSeen = () => Number(store.get(newsKey('seen'))) || 0;
 // wanneer deze speler begon (artikels van daarvoor zijn voor hem geen nieuws)
 const joinedAt = () => (app.data ? app.data.me.peaceEnd - app.data.world.peaceMs : 0);
 function markNewsSeen(id) {
-  if (id > newsSeen()) store.set('rvs-news-seen', id);
+  if (id > newsSeen()) store.set(newsKey('seen'), id);
   const b = $('#badgeNews'); if (b) b.hidden = true;
 }
 async function checkNews() {
@@ -377,8 +379,8 @@ async function checkNews() {
     if (b) { b.hidden = !fresh.length; b.textContent = fresh.length; b.classList.toggle('pulse', fresh.length > 0); }
     // één keer per artikel een melding (tik = lezen)
     const top = fresh[0];
-    if (top && top.id > (Number(store.get('rvs-news-told')) || 0)) {
-      store.set('rvs-news-told', top.id);
+    if (top && top.id > (Number(store.get(newsKey('told'))) || 0)) {
+      store.set(newsKey('told'), top.id);
       toast(`Nieuw in het spel: ${top.title}`, 'chatmsg', 'news', 'news');
     }
   } catch { /* geen nieuws: niet erg */ }
@@ -1649,8 +1651,9 @@ async function openModal(type, arg) {
     body.innerHTML = `<h2>${UI.icon('news')} Nieuws uit de vallei</h2><p class="empty">Laden…</p>`;
     try {
       const N = await import('./updates.js');
-      body.innerHTML = N.updatesHtml({ seen: newsSeen(), joinedAt: joinedAt() });
-      const top = N.latestUpdate();
+      const since = app.data.world.startAt; // enkel het nieuws van deze wereld (en de vaste artikels)
+      body.innerHTML = N.updatesHtml({ seen: newsSeen(), joinedAt: joinedAt(), since });
+      const top = N.latestUpdate(since);
       if (top) markNewsSeen(top.id);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }

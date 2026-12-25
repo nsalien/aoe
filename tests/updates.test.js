@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UPDATES, unreadUpdates, updatesHtml, latestUpdate } from '../public/js/updates.js';
+import { UPDATES, unreadUpdates, updatesHtml, latestUpdate, visibleUpdates } from '../public/js/updates.js';
 import { ICON_NAMES } from '../public/js/icons.js';
 import { FILMS } from '../public/js/films.js';
 
@@ -29,11 +29,29 @@ test('nieuws: elk artikel is volledig, het nieuwste staat bovenaan', () => {
   assert.equal(latestUpdate(), UPDATES[0]);
 });
 
+test('nieuws: een nieuwe wereld begint met enkel het filmpje, en dat staat voor iedereen op nieuw', () => {
+  const pins = UPDATES.filter((u) => u.pin);
+  assert.equal(pins.length, 1, 'een vast artikel');
+  assert.equal(pins[0].body.filter((b) => b.film || b.video).length, 1, 'met een filmpje');
+  const start = Date.parse(UPDATES[0].at) + 3600000; // een wereld die later begint dan alle artikels
+  assert.deepEqual(visibleUpdates(start), pins);
+  assert.equal(latestUpdate(start), pins[0]);
+  assert.deepEqual(unreadUpdates(0, start), pins, 'de speler begon later: toch 1 op de knop Nieuws');
+  assert.equal(unreadUpdates(pins[0].id, start).length, 0, 'na het lezen is het getal weg');
+  const html = updatesHtml({ seen: 0, joinedAt: start, since: start });
+  assert.equal(html.split('<article').length - 1, 1);
+  assert.equal(html.split('<video').length - 1, 1);
+  assert.ok(html.includes('/film/seizoen-2-film.mp4') && !html.includes('data-film-lang'), 'enkel de Nederlandse versie');
+  // de instellingen worden per wereld en per speler onthouden
+  const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  assert.match(main, /rvs-news-\$\{k\}-\$\{app\.data\.world\.seed\}-\$\{app\.data\.me\.id\}/);
+});
+
 test('nieuws: gelezen en nieuw, en artikels van voor je start zijn geen nieuws', () => {
   const top = UPDATES[0];
   assert.equal(unreadUpdates(0, 0).length, UPDATES.length);
   assert.equal(unreadUpdates(top.id, 0).length, 0, 'alles gelezen');
-  assert.equal(unreadUpdates(0, Date.parse(top.at) + 1).length, 0, 'later begonnen');
+  assert.ok(unreadUpdates(0, Date.parse(top.at) + 1).every((u) => u.pin), 'later begonnen: enkel de vaste artikels');
   const html = updatesHtml({ seen: 0 });
   assert.ok(html.includes(top.title));
   assert.ok(html.includes('upd-new'), 'ongelezen staat als nieuw');
