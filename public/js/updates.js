@@ -14,6 +14,33 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 98,
+    at: '2026-12-25T10:45:00+01:00',
+    tag: 'Gevechten',
+    icon: 'star',
+    title: 'Priesters en edelmannen sneuvelen minder snel',
+    intro: 'Priesters blijven nu ook in een <b>automatische slag</b> achter je troepen, en edelmannen die thuis zijn als je aangevallen wordt, wachten buiten tot de slag voorbij is.',
+    body: [
+      {
+        h: 'Priesters: vlak achter de troepen', icon: 'star',
+        ul: [
+          'Win je een automatische slag, als aanvaller of als verdediger, dan verlies je maar <b>een derde</b> zoveel priesters als gemiddeld van je leger. Vroeger sneuvelden ze even snel als de rest.',
+          'Een voorbeeld: verlies je 60% van je leger, dan houd je van 6 priesters er 5 over in plaats van 2.',
+          'Elke priester die overleeft, laat tot 5% van je gesneuvelden herrijzen (hooguit 4 priesters tellen). Je krijgt na een automatische slag dus meer soldaten terug.',
+          'Bestuur je zelf, dan verandert er niets: daar bleven ze al achteraan, en de vijand mikt eerst op je soldaten.',
+        ],
+      },
+      {
+        h: 'Edelmannen: buiten wachten', icon: 'crown',
+        ul: [
+          'Stuur je een edelman mee op aanval, dan blijft alles zoals het was: win je, dan leeft hij altijd.',
+          'Nieuw: ook een edelman die <b>thuis</b> is als je stad aangevallen wordt, vecht niet meer mee. Hou je stand, dan leven al je edelmannen nog. Dat geldt automatisch en als je zelf bestuurt.',
+        ],
+      },
+      { h: 'Let op', icon: 'swords', p: 'Verliest je leger, dan sneuvelen de priesters en de edelmannen ook.' },
+    ],
+  },
+  {
     id: 97,
     at: '2026-12-25T10:00:00+01:00',
     tag: 'Gevechten',
