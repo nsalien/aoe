@@ -25,7 +25,7 @@
   "h5|wint": "wins",
   "n1|twee": "two",
   "n1|vier": "four",
-  "n1|van": "you",
+  "n1|van": "switching",
   "n1|welk": "which",
   "n2|ze": "they",
   "b2|wie": "whoever",
@@ -132,7 +132,7 @@
   "Je clan ligt vast": "Your clan is fixed",
   "Je bondgenoten wonen vlakbij, in jullie eigen helft.": "Your allies live nearby, in your own half.",
   "Vaste clans": "Fixed clans",
-  "tegen": "against",
+  "tegen": "vs",
   "Je volk wordt geloot": "Your people: drawn by lot",
   "Wegen en paden": "Roads and paths",
   "De reistijd blijft dezelfde": "Travel time stays the same",
@@ -240,6 +240,7 @@
   "Perzen": "Persians",
   "Chinezen": "Chinese",
   "Turken": "Turks",
-  "Vikingen": "Vikings"
+  "Vikingen": "Vikings",
+  "Achter de troepen, ook in een automatisch gevecht": "Behind the troops, in an automatic battle too"
  }
 }
