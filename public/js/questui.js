@@ -1,7 +1,7 @@
 // Clanuitdagingen in de browser (functions/lib/quest.js, QUEST en BUFFS in rules.js): buffbord, balk bovenaan, panelen op de wereldkaart,
 // de vensters om karavanen en legers te sturen, en de rapporten. app.data.quests komt met elke peiling mee (questPublic).
 import {
-  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, CURFEW, curfewEnd, hourText, shipMax, buffMult, hasBuff, fmtDuration,
+  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, curfewEnd, hourText, shipMax, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
 } from '../shared/rules.js';
 import { bLevel, isVassal, protectAmount } from '../shared/sim.js';
 import { chasePlan, slowestSpeed, countUnits, attackPower, healedText } from '../shared/battle.js';
@@ -13,6 +13,10 @@ import {
 const quests = (app) => (app && app.data && app.data.quests) || null;
 export const questById = (app, id) => { const q = quests(app); return (q && q.cur.find((x) => x.id === id)) || null; };
 const K = (q) => QUEST.kinds[q.kind];
+// hoe het Koninklijke Bouwwerk eruitziet in elke bouwfase (questStage in rules.js, modellen in royal3d.js)
+const SITE_STAGES = ['Het terrein is afgebakend', 'De funderingen liggen er', 'Het terras is klaar', 'De muren komen boven de grond', 'De eerste verdieping staat', 'De tweede verdieping staat',
+  'De koepel krijgt zijn trommel', 'Het houten geraamte van de koepel staat', 'De daken liggen erop', 'Het paleis is klaar'];
+export const siteStageName = (n) => SITE_STAGES[Math.max(0, Math.min(SITE_DONE, n))];
 const sum = (o) => RES.reduce((a, r) => a + ((o && o[r]) || 0), 0);
 const day = (t) => new Date(t).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/ om /, ', ').replace(':00', ' u');
 // de clans die meedoen, de eigen eerst: [{ id, name, color, mine }]
@@ -59,7 +63,8 @@ export function questRulesHtml() {
   const S = QUEST.site; const C = QUEST.convoy;
   return `<ul class="small">
     <li><b>${icon('hammer')} ${QUEST.kinds.site.name}</b> (dinsdag 18 u): in het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Je hebt een <b>markt</b> nodig en kan
-      maar <b>één karavaan tegelijk</b> onderweg hebben. De andere clan kan karavanen onderweg <b>overvallen</b>: stuur troepen mee als escorte. Hoeveel er nodig is, hangt af van hoever jullie staan.
+      maar <b>één karavaan tegelijk</b> onderweg hebben. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
+      Op de kaart groeit er met elke levering een <b>paleis</b>. Je ziet enkel dat van je <b>eigen clan</b>: hoe ver de andere staat, blijft geheim tot de ronde voorbij is.
       De verliezer krijgt ${Math.round(S.refund * 100)}% van zijn lading terug. Is er woensdag om ${hourText(S.endAt)} niemand klaar, dan wint wie het meest leverde.</li>
     <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b> (donderdag 20 u): vanaf woensdag 20 u stuur je troepen naar het veld in het midden van de kaart. Elke clan duidt één <b>bevelhebber</b> aan, die het hele leger
       bestuurt in één grote open veldslag. De anderen kijken live mee. De <b>verliezen zijn echt</b>, en wat je stuurt, verdedigt je stad niet. Smidse en onderzoek zijn die van de bevelhebber.
@@ -128,11 +133,12 @@ export function myBuffsHtml(app, live) {
 // de stand van een uitdaging, per clan
 function standHtml(app, q) {
   if (q.kind === 'site') {
-    return `<div class="qs-stand">${clans(app, Object.keys(q.got)).map((t) => {
-      const g = q.got[t.id] || {}; const tot = q.need * RES.length;
-      return `<div class="qs-clan"><div class="qs-head">${pill(t)}<b>${Math.floor((sum(g) / tot) * 100)}%</b></div>
-        ${RES.map((r) => `<div class="qs-res">${resImg(r)}<div class="qs-bar"><i style="width:${Math.min(100, ((g[r] || 0) / q.need) * 100)}%;background:${esc(t.color)}"></i></div><span>${fmt(g[r] || 0)}</span></div>`).join('')}</div>`;
-    }).join('')}</div><p class="small muted" style="margin:4px 0 0">Elke clan heeft <b>${fmt(q.need)}</b> van elke grondstof nodig.</p>`;
+    // enkel de eigen clan: van een andere clan stuurt de server niets mee
+    const g = q.got; const t = app.data.team; const st = questStage(g, q.need); const others = clans(app).filter((x) => !x.mine);
+    return `<div class="qs-clan"><div class="qs-head">${pill(t)}<b>${Math.floor(questPart(g, q.need) * 100)}%</b></div>
+        <p class="small qs-stage">${icon('hammer')} ${siteStageName(st)}</p>
+        ${RES.map((r) => `<div class="qs-res">${resImg(r)}<div class="qs-bar"><i style="width:${Math.min(100, ((g[r] || 0) / q.need) * 100)}%;background:${esc(t.color)}"></i></div><span>${fmt(g[r] || 0)} / ${fmt(q.need)}</span></div>`).join('')}</div>
+      <p class="small muted" style="margin:6px 0 0">${others.length === 1 ? `Hoe ver ${esc(others[0].name)} staat, blijft geheim.` : 'Hoe ver een andere clan staat, blijft geheim.'}</p>`;
   }
   if (q.kind === 'field') {
     return `<div class="qs-stand">${clans(app, Object.keys(q.armies)).map((t) => `<div class="qs-clan"><div class="qs-head">${pill(t)}<b>${fmt(q.armies[t.id] || 0)} soldaten</b></div></div>`).join('')}</div>`;
@@ -153,6 +159,13 @@ export const myField = (app) => { const Q = quests(app); const q = Q && Q.cur.fi
 export function questPanelHtml(app, q0) {
   const q = questById(app, q0.id);
   const back = `<div class="actions"><button class="btn" data-action="questBoard">${icon('medal')} Buffbord</button><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
+  const done = !q && quests(app) && (quests(app).built || []).find((x) => x.id === q0.id);
+  if (done) {
+    const w = clans(app, [String(done.team.id)]).find((t) => t.id === done.team.id) || { ...done.team, color: '#888' };
+    return `<div class="ph"><div><h2>${icon('crown')} ${K(done).name}</h2><div class="lvl">Clanuitdaging ${done.n} van ${QUEST.rounds.length}</div></div></div>
+      <div class="card quest-card"><p style="margin:0 0 8px">Gebouwd door ${pill({ ...w, name: done.team.name })} op ${day(done.at)}.</p><div class="qp-buff">${seal(done.buff, w.mine ? 'won' : 'lost', w.color)}<div><b>${BUFFS[done.buff].name}</b><div class="small">${BUFFS[done.buff].desc}</div></div></div>
+        <p class="small muted" style="margin:0">Het paleis blijft op de kaart staan.</p></div>${back}`;
+  }
   if (!q) return `<p class="empty">Deze uitdaging is voorbij.</p>${back}`;
   const B = BUFFS[q.buff]; const act = app.canAct ? '' : 'disabled';
   let html = `<div class="ph"><div><h2>${icon(K(q).icon)} ${K(q).name}</h2><div class="lvl">Clanuitdaging ${q.n} van ${QUEST.rounds.length}</div></div></div>
@@ -161,12 +174,9 @@ export function questPanelHtml(app, q0) {
       ${standHtml(app, q)}</div>`;
   if (q.kind === 'site') {
     const mc = myCaravan(app, q); const L = bLevel(app.live, 'market');
-    html += `<p class="desc">Wie als eerste ${fmt(q.need)} van elke grondstof levert, wint. Karavanen kunnen onderweg overvallen worden (niet tijdens de avondklok): stuur een escorte mee.</p>
+    html += `<p class="desc">Wie als eerste ${fmt(q.need)} van elke grondstof levert, wint. Niemand kan je karavanen onderweg tegenhouden. Met elke levering groeit het paleis op de kaart.</p>
       <div class="actions"><button class="btn primary" data-action="questSend" data-id="${q.id}" data-kind="trade" ${act || (q.status !== 'active' || mc || !L ? 'disabled' : '')}>${icon('cart')} Karavaan sturen</button></div>
       ${!L ? '<p class="req">Je hebt een markt nodig om karavanen te sturen.</p>' : mc ? `<p class="small muted">${icon('hourglass')} Je karavaan komt aan over ${timer(mc.arriveAt)}. Daarna kan je de volgende sturen.</p>` : q.status === 'open' ? '<p class="small muted">Spaar alvast: karavanen kunnen pas vertrekken als het bouwwerk begint.</p>' : ''}`;
-    const foes = q.caravans || [];
-    html += `<div class="card"><h3>${icon('cart')} Vijandelijke karavanen</h3>${foes.length ? foes.map((c) => `<div class="qitem qgo" data-action="questCaravan" data-id="${c.id}"><span class="qicon">${icon('cart')}</span>
-      <div><div class="nm">Karavaan van <b>${esc(c.player)}</b></div><div class="small muted">uit ${esc(c.from.name)}</div></div>${timer(c.arriveAt)}</div>`).join('') : '<p class="empty">Er is er nu geen onderweg.</p>'}</div>`;
   }
   if (q.kind === 'field') {
     const me = myTroops(app, q); const open = q.status === 'open';
@@ -197,18 +207,6 @@ function watchHtml(app) {
   return b ? `<div class="actions"><button class="btn primary big" data-action="battleGo" data-id="${b.id}">${icon(b.watch ? 'play' : 'swords')} ${b.watch ? 'Live meekijken' : 'Naar de slag'}</button></div>` : '';
 }
 
-// een vijandelijke karavaan naar het bouwwerk (aangetikt op de kaart of in de lijst): overvallen
-export function caravanPanelHtml(app, m) {
-  const busy = app.data.marches.find((x) => x.kind === 'ambush' && x.to.id === m.id && x.status === 'out');
-  const end = curfewEnd(app.now());
-  return `<div class="ph"><div><h2>${icon('cart')} Karavaan van ${esc(m.player)}</h2><div class="lvl">${esc(m.from.name)} → ${esc(m.to.name)}</div></div></div>
-    <div class="card"><p style="margin:0">Komt aan over <b>${timer(m.arriveAt)}</b>. Wat ze meeheeft, en of er een escorte bij is, weet je niet.</p></div>
-    ${busy ? `<p class="small muted">${icon('swords')} ${busy.own ? 'Je troepen zijn' : `Troepen van ${esc(busy.player)} zijn`} al onderweg naar deze karavaan: nog ${timer(busy.arriveAt)}.</p>`
-    : `<p class="desc">Haal de karavaan onderweg in met troepen van thuis. Is er geen escorte, dan nemen ze de lading gewoon mee. Anders volgt een (automatische) open veldslag.</p>
-    <div class="actions"><button class="btn danger" data-action="ambush" data-id="${m.id}" ${app.canAct && !end ? '' : 'disabled'}>${icon('swords')} Overvallen</button></div>${end ? `<p class="req">${icon('moon')} Avondklok tot ${hourText(CURFEW.to)}: niemand kan nu een karavaan overvallen.</p>` : ''}`}
-    <div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
-}
-
 // ---------- venster: karavaan of troepen sturen ----------
 
 const unitRows = (app, live, list) => list.map((k) => `<div class="sendrow"><img src="${unitThumb(k, app.data.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(live.units[k])} thuis</div></div>
@@ -217,26 +215,19 @@ const go = (kind, text, cls = 'primary') => `<div id="sendSummary" class="summar
 const have = (live, not) => ARMY_UNITS.filter((k) => live.units[k] > 0 && !not.includes(k));
 const allBtn = `<div class="actions recall-quick"><button class="btn small" data-action="sendWhole">${icon('check')} Heel mijn leger</button></div>`;
 
-export function questSendHtml(app, live, target, kind) {
-  if (kind === 'ambush') {
-    const list = have(live, ['noble', 'ram', 'catapult']);
-    return `<h2>${icon('swords')} Karavaan van ${esc(target.march.player)} overvallen</h2><p class="desc">Je troepen halen de karavaan onderweg in en nemen de lading mee naar huis. Is er een escorte bij, dan moeten ze die eerst verslaan. Ruiters zijn het snelst.</p>
-      ${list.length ? allBtn + unitRows(app, live, list) + go('ambush', 'Overvallen', 'danger') : '<p class="req">Je hebt geen troepen thuis.</p>'}`;
-  }
+export function questSendHtml(app, live, target) {
   const q = questById(app, target.id);
   if (!q) return '<p class="empty">Deze uitdaging is voorbij.</p>';
   if (q.kind === 'site') {
-    const L = bLevel(live, 'market'); const cap = shipMax(L, live.tech, live.buffs); const g = q.got[app.data.me.teamId] || {};
+    const L = bLevel(live, 'market'); const cap = shipMax(L, live.tech, live.buffs); const g = q.got;
     if (!L) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">Je hebt een markt nodig om karavanen te sturen.</p>`;
     const mc = myCaravan(app, q);
     if (mc) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">${icon('hourglass')} Je hebt al een karavaan onderweg. Ze komt aan over ${timer(mc.arriveAt)}.</p>`;
-    const list = have(live, ['noble']);
-    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Je markt kan <b>${fmt(cap)}</b> grondstoffen per karavaan sturen. Je mag er één tegelijk onderweg hebben.</p>
+    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Je markt kan <b>${fmt(cap)}</b> grondstoffen per karavaan sturen. Je mag er één tegelijk onderweg hebben. Niemand kan ze onderweg tegenhouden.</p>
       <div class="actions recall-quick"><button class="btn small" data-action="questFill" data-cap="${cap}">${icon('scales')} Vul de karavaan</button></div>
       ${RES.map((r) => { const left = Math.max(0, q.need - (g[r] || 0)); const max = Math.min(Math.floor(live.res[r]), left);
     return `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${left ? `nog ${fmt(left)} nodig · ${fmt(live.res[r])} beschikbaar` : 'klaar: niets meer nodig'}</div></div>
         <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${max}" ${max ? '' : 'disabled'}><span></span></div>`; }).join('')}
-      ${list.length ? `<details class="qs-escort"><summary>${icon('shield')} Escorte meesturen (tegen een overval)</summary><p class="small muted">De escorte keert daarna terug. De karavaan rijdt zo snel als haar traagste soldaat.</p>${unitRows(app, live, list)}</details>` : ''}
       ${go('trade', 'Vertrekken')}`;
   }
   const list = have(live, q.kind === 'field' ? QUEST.field.noUnits : ['noble']);
@@ -249,25 +240,18 @@ export function questSendHtml(app, live, target, kind) {
     ${curfewEnd(app.now()) ? '' : list.length ? allBtn + unitRows(app, live, list) + go('attack', 'Aanvallen', 'danger') : none}`;
 }
 
-export function questSummaryHtml(app, live, target, kind, units, res) {
+export function questSummaryHtml(app, live, target, units, res) {
   const me = app.data.town; const now = app.now(); const ws = app.data.world.speed; const off = app.offset || 0;
   const road = buffMult(live.buffs, 'roads'); const n = countUnits(units);
   const power = () => `<span>${icon('people')} Troepen <b>${fmt(n)}</b></span><span>${icon('swords')} Aanvalskracht <b>${fmt(attackPower(units, bLevel(live, 'smithy'), live.tech || null).total)}</b></span>`;
-  if (kind === 'ambush') {
-    if (!n) return '<span class="muted">Kies welke troepen de karavaan overvallen.</span>';
-    const m = target.march;
-    const p = chasePlan({ fx: m.from.x, fy: m.from.y, tx: m.to.x, ty: m.to.y, dep: m.departAt, arr: m.arriveAt }, me, slowestSpeed(units, live.tech || null) * road, now, ws);
-    if (!p || p.at >= m.arriveAt) return '<span class="req">Te laat: deze troepen halen de karavaan niet meer in. Probeer snellere (ruiters).</span>';
-    return `<span>${icon('clock')} Ze halen haar in <b>${clockTime(p.at - off)}</b> (over ${fmtDuration(p.at - now)})</span>${power()}`;
-  }
   const q = questById(app, target.id); if (!q) return '';
   if (q.kind === 'site') {
     const t = sum(res); const cap = shipMax(bLevel(live, 'market'), live.tech, live.buffs);
     if (!t) return '<span class="muted">Kies wat je wil sturen.</span>';
-    const sp = Math.min(MARKET.merchantSpeed, n ? slowestSpeed(units, live.tech || null) : Infinity) * road;
+    const sp = MARKET.merchantSpeed * road;
     const ms = Math.max(10000, (Math.hypot(q.x - me.x, q.y - me.y) / sp) * 3600000 / ws);
     return `<span>${icon('cart')} Lading <b class="${t > cap ? 'req' : ''}">${fmt(t)}</b> van ${fmt(cap)}</span><span>${icon('clock')} Aankomst <b>${clockTime(now + ms - off)}</b> (over ${fmtDuration(ms)})</span>
-      ${n ? `<span>${icon('shield')} Escorte <b>${fmt(n)}</b></span>` : ''}${t > cap ? '<span class="req">Zoveel kan je markt niet in één keer sturen.</span>' : ''}${now + ms > q.endAt ? '<span class="req">Te laat: ze zou pas na het einde aankomen.</span>' : ''}`;
+      ${t > cap ? '<span class="req">Zoveel kan je markt niet in één keer sturen.</span>' : ''}${now + ms > q.endAt ? '<span class="req">Te laat: ze zou pas na het einde aankomen.</span>' : ''}`;
   }
   if (!n) return '<span class="muted">Kies je troepen.</span>';
   const sp = slowestSpeed(units, live.tech || null) * road;
@@ -291,13 +275,6 @@ export function questReportHtml(r, replayBtn) {
   if (d.q === 'gone') return `<p class="outcome">${icon('cart')} Te laat</p>${when}<p>${esc(d.text)}</p>`;
   if (d.q === 'share') return `${head(true, 'Jouw deel van de lading')}<p><b>${esc(d.winner)}</b> versloeg de laatste wachters van de Koninklijke Karavaan. Voor de wachters die jij versloeg, krijg je dit deel van de lading. Een karavaan brengt het naar je stad.</p>${costHtml(d.res)}`;
   const healed = d.healed ? `<p class="small">${icon('star')} ${healedText(d.healed, esc(d.healed.side ? (d.defender || {}).name : (d.attacker || {}).name))}</p>` : '';
-  if (d.q === 'ambush') {
-    const att = r.kind === 'attack'; const win = att === d.attWins; const esc0 = countUnits(d.defUnits) > 0;
-    return `${head(win, att ? (win ? 'Karavaan geplunderd!' : 'Overval mislukt') : win ? 'Overval afgeslagen!' : 'Je karavaan werd geplunderd')}
-      <p>${d.attWins ? (att ? 'Je troepen brengen de lading naar huis.' : `${esc(d.attacker.name)} nam de hele lading mee.`) : 'De karavaan rijdt verder naar het bouwwerk.'}${esc0 ? '' : ' Er was geen escorte bij: er werd niet gevochten.'}</p>
-      ${d.loot ? costHtml(d.loot) : ''}<h3>Overvallers: ${esc(d.attacker.name)} <span class="muted small">(${esc(d.attacker.town)})</span></h3>${unitTable(rows(d.attUnits, d.attLost), '#d64545')}
-      ${esc0 ? `<h3>Escorte: ${esc(d.defender.name)} <span class="muted small">(${esc(d.defender.town)})</span></h3>${unitTable(rows(d.defUnits, d.defLost), '#3f7fd9')}` : ''}${healed}`;
-  }
   if (d.q === 'convoy') {
     return `${head(d.attWins, d.attWins ? 'De karavaan is verslagen!' : `${fmt(countUnits(d.defLost))} wachters verslagen`)}${replayBtn(d.replay, r.created_at)}
       <p>${d.attWins ? `Je gaf de laatste klap: je clan wint de buff <b>${BUFFS[d.buff].name}</b> (${BUFFS[d.buff].short}).` : `Er zijn nog <b>${fmt(d.left)}</b> wachters over. Ze worden niet aangevuld: je clanleden kunnen het afmaken.`}</p>

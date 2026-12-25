@@ -9,7 +9,7 @@ import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, raidReplay } from './battleview.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -428,6 +428,7 @@ function applyState(data, first = false) {
   const qk = data.quests ? data.quests.cur.map((q) => `${q.id}${q.status}`).join('|') : '';
   if (app.questKey != null && app.questKey !== qk) setTimeout(() => loadMap(true), 0);
   app.questKey = qk;
+  siteNews(data.quests, first);
   // knop Buffs in het menu; het goudkleurige uitroepteken staat er zolang een uitdaging aangekondigd of bezig is
   $('#navBuffs').hidden = !data.quests; $('#badgeQuest').hidden = !(data.quests && data.quests.cur.length && !data.world.ended);
   world.setMarches(data.marches);
@@ -443,17 +444,19 @@ function applyState(data, first = false) {
   handleBattles(data, first);
   // inkomende aanvallen
   for (const m of data.marches) {
-    if (!m.ally && m.kind === 'ambush' && m.status === 'out' && !app.knownHostile.has(m.id)) {
-      app.knownHostile.add(m.id);
-      const own = data.marches.find((x) => x.id === m.to.id);
-      if (!first) toast(`${m.player} probeert ${own && own.own ? 'jouw karavaan' : `de karavaan van ${own ? own.player : 'een clanlid'}`} te overvallen!`, 'err', 'swords');
-    }
     if (!m.ally && m.status === 'out' && (m.kind === 'attack' || m.kind === 'scout') && !app.knownHostile.has(m.id)) {
       app.knownHostile.add(m.id);
       if (!first) toast(`${m.betray ? `Verraad! Je bondgenoot ${m.player}` : m.player} stuurt een ${m.kind === 'scout' ? 'verkenning' : 'aanval'} naar ${m.to.name}!`, 'err', 'swords');
     }
   }
   renderAll();
+}
+
+// Het Koninklijke Bouwwerk van je clan kwam een bouwfase verder (tik = ernaartoe op de kaart)
+function siteNews(Q, first) {
+  const q = Q && Q.cur.find((x) => x.kind === 'site' && x.status === 'active'); if (!q) { app.siteStage = null; return; }
+  const st = questStage(q.got, q.need); const old = app.siteStage; app.siteStage = `${q.id}|${st}`;
+  if (!first && old && old !== app.siteStage && Number(old.split('|')[0]) === q.id) toast(`Het Koninklijke Bouwwerk groeit: ${UI.siteStageName(st).toLowerCase()} (${Math.floor(questPart(q.got, q.need) * 100)}%).`, 'ok', 'hammer', `questGo:${q.id}`);
 }
 
 // Je versterking (of je garnizoen in de heuvelstad) vocht mee: meteen zeggen wat je kwijt bent, ook als je pas later inlogt
@@ -962,7 +965,7 @@ function renderAlert() {
     setHTML(el, `${UI.icon('swords')}<span class="at">${lb.kind === 'valley' ? UI.esc(lb.title) : `${lb.kind === 'friendly' ? 'Vriendschappelijke slag' : 'Veldslag'} bij ${UI.esc(lb.title)}`}${lb.status === 'live' ? ' is bezig' : ''}</span><b class="ago">${lb.kind === 'valley' && !lb.watch ? 'jij voert het bevel' : lb.watch ? 'meekijken' : 'bekijken'}</b>`);
     return;
   }
-  const hostile = app.data.marches.filter((m) => !m.ally && m.kind !== 'ambush' && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
+  const hostile = app.data.marches.filter((m) => !m.ally && m.status === 'out' && m.arriveAt > app.now()).sort((a, b) => a.arriveAt - b.arriveAt);
   // overval van de barbaren: eerst kiezen (zelf verdedigen of automatisch), dat kan maar 15 minuten
   const raid = raidIncoming();
   if (raid) {
@@ -1978,6 +1981,10 @@ const actions = {
     if (q) world.selectQuest(q, app.now()); else world.selected = null;
     renderPanel();
     openPanelMobile(true);
+    if (q && sheetPanel()) { // op een gsm: in het stuk kaart dat naast of boven het paneel vrij blijft
+      const c = $('#worldCanvas').getBoundingClientRect(); const r = $('#panel').getBoundingClientRect(); const wide = window.innerWidth > window.innerHeight;
+      if (wide) world.cam.x += Math.min(c.width, r.width) / 2 / world.cam.zoom; else world.cam.y += Math.max(0, Math.min(c.height, r.height) / 2 - 42) / world.cam.zoom; // (iets lager: onder de naam van de kaart)
+    }
   },
   questSend(el) {
     const q = UI.questById(app, Number(el.dataset.id));
@@ -1986,19 +1993,6 @@ const actions = {
   questRecall() { openModal('recall', { kind: 'quest' }); },
   async questCmd(el) {
     if (await act('/quest/commander', { id: Number(el.dataset.id), player: Number(el.dataset.player) }, 'Bevelhebber aangeduid')) { await refresh(); renderPanel(); }
-  },
-  // een vijandelijke karavaan tonen of overvallen
-  questCaravan(el) {
-    const m = world.marches.find((x) => x.id === Number(el.dataset.id) && x.caravan);
-    if (!m) return;
-    const p = world.marchPos(m, app.now());
-    world.centerOnTile(Math.floor(p.gx), Math.floor(p.gy));
-    world.selected = { kind: 'march', obj: m };
-    renderPanel();
-  },
-  ambush(el) {
-    const m = world.marches.find((x) => x.id === Number(el.dataset.id) && x.caravan);
-    if (m) openSend({ kind: 'march', id: m.id, x: m.to.x, y: m.to.y, march: m }, 'ambush');
   },
   // heel het leger aanvinken in het verzendvenster, of de karavaan gelijk vullen
   sendWhole() { for (const i of document.querySelectorAll('[data-send-unit]')) i.value = i.max; updateSendSummary(); },
@@ -2413,17 +2407,6 @@ const actions = {
         toast(e.message, 'err');
         el.disabled = false;
       }
-      return;
-    }
-    if (kind === 'ambush') {
-      el.disabled = true;
-      try {
-        await post('/quest/ambush', { march: t.id, units });
-        toast('Je troepen vertrekken om de karavaan te overvallen!', 'ok', 'swords');
-        closeModal();
-        await refresh();
-        if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
-      } catch (e) { toast(e.message, 'err'); el.disabled = false; }
       return;
     }
     if (t.betray && !confirm(`${t.player || 'Deze speler'} is je bondgenoot. Wil je hem echt verraden en ${kind === 'scout' ? 'verkennen' : 'aanvallen'}?`)) return;

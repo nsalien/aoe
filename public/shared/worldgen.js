@@ -156,7 +156,7 @@ export function findSpot(terrain, cx, cy, taken, minDist) {
         const d = Math.hypot(x - cx, y - cy);
         if (d > r || d < r - 1.5) continue;
         if (!isBuildable(tiles[y * size + x])) continue;
-        if (taken.some((p) => Math.hypot(p.x - x, p.y - y) < minDist)) continue;
+        if (taken.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || minDist))) continue;
         if (d < bestD) { bestD = d; best = { x, y }; }
       }
     }
@@ -209,14 +209,14 @@ export function generateCamps(seed, size, terrain, extra) {
 }
 
 // Waar slaan nieuwe rovers hun tenten op (nadat een kamp verslagen werd)? Een willekeurige plek op land, niet te dicht bij
-// steden, andere kampen en de heuvelstad. Zwakke kampen (niveau 1-2) komen bij een van de zwakste steden (rovers zoeken
+// steden, andere kampen, de heuvelstad en een bouwwerk of veld van een clanuitdaging (in camps, met d = afstand). Zwakke kampen (niveau 1-2) komen bij een van de zwakste steden (rovers zoeken
 // zwakke prooien: zo hebben nieuwe spelers altijd iets om te plunderen), sterke ver van de steden: hoe sterker, hoe dichter
 // bij het midden. Lukt dat niet, dan eender waar het mag. towns: [{ x, y, score }], camps/hills: [{ x, y }], rnd() in [0, 1).
 export function campSpot({ terrain, size, level, towns, camps, hills = [], rnd = Math.random }) {
   const half = size / 2;
   const free = (x, y) => x >= 2 && y >= 2 && x < size - 2 && y < size - 2 && isBuildable(terrain.tiles[y * size + x])
     && !towns.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minTown)
-    && !camps.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minCamp)
+    && !camps.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || CAMP.minCamp))
     && !hills.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minHill);
   const nearest = (x, y) => towns.reduce((m, p) => Math.min(m, Math.hypot(p.x - x, p.y - y)), Infinity);
   let zone;

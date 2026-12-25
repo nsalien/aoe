@@ -29,10 +29,10 @@ import { filmHtml, chapterBtn } from './films.js';
 import { paperHtml, sendModeHtml, commandersHtml, whyHtml, BTN_SELF, WHY, CHOICE_MIN } from './command.js';
 
 import {
-  questCardHtml, questPanelHtml, caravanPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
+  questCardHtml, questPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
 } from './questui.js';
 export { icon };
-export { questBoardHtml, questBarHtml, questById } from './questui.js';
+export { questBoardHtml, questBarHtml, questById, siteStageName } from './questui.js';
 export const AGES_NAME = (a) => AGES[a].name;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1753,7 +1753,7 @@ function marchPanelHtml(app, m) {
   const vs = foe && foe.kind === 'scout' ? 'verkenners' : 'leger';
   const title = m.kind === 'intercept' ? (m.ally ? `Je troepen gaan ${vs === 'leger' ? 'een leger' : 'verkenners'} tegemoet` : `${esc(m.player)} gaat je ${vs} tegemoet`)
     : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
-  const where = m.kind === 'ambush' ? `vanuit ${esc(m.from.name)}` : m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
   let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
     <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
   if (!m.ally && m.kind === 'scout' && mineTown && m.status !== 'back') {
@@ -1864,7 +1864,6 @@ export function worldPanelHtml(app, sel) {
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
   if (sel.kind === 'quest' || (sel.kind === 'march' && sel.obj.kind === 'royal')) return questPanelHtml(app, sel.kind === 'quest' ? sel.obj : { id: sel.obj.to.id });
-  if (sel.kind === 'march' && sel.obj.caravan) return caravanPanelHtml(app, sel.obj);
   if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
   if (sel.kind === 'hill') return hillPanelHtml(app, sel.obj);
   const me = d.town;
@@ -1936,7 +1935,7 @@ export function worldPanelHtml(app, sel) {
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
-const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'], ambush: ['swords', 'Overval'] };
+const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'], support: ['shield', 'Versterking'], trade: ['cart', 'Karavaan'], tribute: ['crown', 'Schatting'], return: ['home', 'Terugkeer'], intercept: ['shield', 'Tegemoet'] };
 
 // Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
 export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
@@ -1960,8 +1959,7 @@ function marchItem(m, app = null, btns = true, go = false) {
   const back = m.status === 'back';
   const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
   const sc = foe && foe.kind === 'scout';
-  const label = m.kind === 'ambush' && !back ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} overvalt je clan: een karavaan naar het bouwwerk</b>` : `${m.own ? '' : `${esc(m.player)}: `}Overval op een karavaan`)
-    : m.kind === 'intercept' && !back
+  const label = m.kind === 'intercept' && !back
     ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
       : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
     : hostile && back ? (m.recalled ? `<b>${esc(m.player)} trok zich terug</b>: geen ${m.kind === 'scout' ? 'verkenning' : 'aanval'} op ${esc(m.to.name)}` : `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`)
@@ -2151,7 +2149,7 @@ export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town'
 export { sendModeHtml };
 
 export function sendHtml(app, live, target, kind, mode = 'manual') {
-  if (target.kind === 'quest' || kind === 'ambush') return questSendHtml(app, live, target, kind); // clanuitdagingen
+  if (target.kind === 'quest') return questSendHtml(app, live, target); // clanuitdagingen
   const d = app.data;
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
@@ -2379,7 +2377,7 @@ const ramNote = (units, kind) => {
 };
 
 export function sendSummaryHtml(app, live, target, kind, units, res) {
-  if (target.kind === 'quest' || kind === 'ambush') return questSummaryHtml(app, live, target, kind, units, res);
+  if (target.kind === 'quest') return questSummaryHtml(app, live, target, units, res);
   const d = app.data;
   const me = d.town;
   if (kind === 'intercept') {

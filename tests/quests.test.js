@@ -5,11 +5,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { cronTick } from '../functions/lib/crontick.js';
 import { wrapDb } from '../functions/lib/http.js';
-import { BUFFS, QUEST, RES, MARKET, LOYALTY, questNeed, questGuards, unitValue, shipMax, nextWeekly, nextDayAt, UNITS } from '../public/shared/rules.js';
+import { BUFFS, QUEST, RES, MARKET, LOYALTY, questNeed, questGuards, unitValue, shipMax, nextWeekly, nextDayAt, UNITS, SITE_DONE, questStage, questPile } from '../public/shared/rules.js';
 import { newTownState, rates, buildTime, boatTime, protectAmount, doTrain } from '../public/shared/sim.js';
 import { chasePlan, resolveBattle, countUnits } from '../public/shared/battle.js';
 import { createBattle, stepTo, battleOutcome, sideValue, FB } from '../public/shared/fieldbattle.js';
-import { generateTerrain, borderRoute, clanSide, isBuildable } from '../public/shared/worldgen.js';
+import { generateTerrain, borderRoute, clanSide, isBuildable, campSpot } from '../public/shared/worldgen.js';
+import { questSpots } from '../functions/lib/quest.js';
+import { propScene } from '../public/js/propmodels.js';
+import { render } from '../public/js/render3d.js';
 
 async function memoryD1() {
   const { DatabaseSync } = await import('node:sqlite');
@@ -240,40 +243,94 @@ test('bouwwerk: tijd om = wie het meest leverde wint; niemand = de buff verdwijn
   assert.match(w.one("SELECT text FROM messages WHERE name = 'Heraut' AND text LIKE '%verdwijnt%' ORDER BY id DESC LIMIT 1").text, /zonder winnaar.*Rijke oogst.*verdwijnt/);
 });
 
-test('karavaan overvallen: zonder escorte gaat de lading mee, een sterke escorte slaat de overval af, en niet tijdens de avondklok', async () => {
+test('bouwwerk: niemand kan een karavaan onderweg tegenhouden, en soldaten gaan niet mee', async () => {
   const w = await world();
   await w.go(w.quest(1).announce_at + 1000); await w.go(w.quest(1).start_at + 1000);
   const q = w.quest(1);
-  const send = (n, units = {}) => march(w, n, { kind: 'trade', targetKind: 'quest', targetId: q.id, res: { food: 300, gold: 200 }, units });
-  assert.equal((await send(w.A[0])).status, 200);
-  assert.equal((await send(w.A[1], { sword: 40 })).status, 200);
-  const seen = (await w.call('GET', '/state?v=1', null, w.P[w.B[0]])).data.quests.cur[0].caravans;
-  assert.equal(seen.length, 2, 'de vijand ziet de karavanen rijden');
-  assert.ok(seen.every((c) => !c.units && !c.res), 'maar niet wat ze meehebben');
-  const ids = Object.fromEntries(w.all("SELECT id, player_id FROM marches WHERE kind = 'trade'").map((m) => [m.player_id, m.id]));
-  const ambush = (n, target, units) => w.call('POST', '/quest/ambush', { march: ids[w.pl(target).id], units }, w.P[n]);
-  assert.match((await ambush(w.A[2], w.A[0], { sword: 5 })).data.error, /eigen clan/);
-  // wie dicht genoeg woont, haalt ze in; probeer iedereen van clan B (te ver = nette foutmelding)
-  let hit = 0;
-  for (const [target, units] of [[w.A[0], { archer: 10 }], [w.A[1], { archer: 10 }]]) {
-    for (const n of w.B) { const r = await ambush(n, target, units); if (r.status === 200) { hit++; break; } assert.match(r.data.error, /Te laat/); }
-  }
-  assert.ok(hit >= 1, 'minstens één karavaan is in te halen');
+  // een oud spel dat nog een escorte meestuurt: de soldaten blijven gewoon thuis
+  assert.equal((await march(w, w.A[0], { kind: 'trade', targetKind: 'quest', targetId: q.id, res: { food: 300, gold: 200 }, units: { sword: 40 } })).status, 200);
+  const m = w.one("SELECT * FROM marches WHERE kind = 'trade'");
+  assert.equal(m.units, '{}');
+  assert.equal(w.state(w.A[0]).units.sword, 40);
+  // de oude overval bestaat niet meer, en een leger ernaartoe sturen kan ook niet op een andere manier
+  assert.equal((await w.call('POST', '/quest/ambush', { march: m.id, units: { archer: 10 } }, w.P[w.B[0]])).status, 404);
+  assert.notEqual((await w.call('POST', '/intercept', { march: m.id, units: { archer: 10 } }, w.P[w.B[0]])).status, 200);
+  assert.notEqual((await march(w, w.B[0], { kind: 'attack', targetKind: 'quest', targetId: q.id, units: { archer: 10 } })).status, 200);
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM marches').c, 1);
   await w.go(clock + 3 * H);
-  const got = w.quest(1).data.got[w.T1] || {};
-  const rep = w.all("SELECT title, data FROM reports WHERE kind = 'attack'").map((r) => ({ title: r.title, ...JSON.parse(r.data) })).filter((r) => r.q === 'ambush');
-  assert.equal(rep.length, hit);
-  for (const r of rep) {
-    const escorted = countUnits(r.defUnits) > 0;
-    assert.equal(r.attWins, !escorted, r.title);
-    if (!escorted) assert.deepEqual(r.loot, { food: 300, gold: 200 });
+  assert.deepEqual(w.quest(1).data.got[w.T1], { food: 300, gold: 200 }, 'alles komt aan');
+});
+
+test('bouwwerk: een clan ziet niets van de vooruitgang of de karavanen van de andere', async () => {
+  const w = await world();
+  await w.go(w.quest(1).announce_at + 1000); await w.go(w.quest(1).start_at + 1000);
+  const q = w.quest(1);
+  const send = (n, res) => march(w, n, { kind: 'trade', targetKind: 'quest', targetId: q.id, res });
+  assert.equal((await send(w.A[0], { food: 317, stone: 211 })).status, 200);
+  const see = async (n) => (await w.call('GET', '/state?v=1', null, w.P[n])).data;
+  // onderweg: de eigen clan ziet de karavaan, de andere niets
+  assert.ok((await see(w.A[1])).marches.some((m) => m.to.kind === 'quest' && m.res.food === 317));
+  assert.equal((await see(w.B[0])).marches.length, 0);
+  await w.go(clock + 3 * H);
+  assert.equal((await send(w.B[0], { wood: 123 })).status, 200);
+  await w.go(clock + 3 * H);
+  assert.deepEqual((await see(w.A[1])).quests.cur[0].got, { food: 317, stone: 211 });
+  const b = (await see(w.B[1])).quests;
+  assert.deepEqual(b.cur[0].got, { wood: 123 });
+  const raw = JSON.stringify(b);
+  assert.ok(!raw.includes('317') && !raw.includes('211'), 'de cijfers van de andere clan zitten nergens in het antwoord');
+  assert.ok(!('caravans' in b.cur[0]) && !('by' in b.cur[0]) && !('last' in b.cur[0]));
+  // de spelleider is ook een speler: het beheer verklapt niets
+  const adm = JSON.stringify((await w.call('GET', '/admin/status')).data.quests);
+  assert.ok(!adm.includes('317') && !adm.includes('123'));
+  // na afloop staat het paleis van de winnaar er voor iedereen, zonder cijfers
+  await w.go(q.end_at + 1000);
+  for (const n of [w.A[0], w.B[0]]) {
+    const s = (await see(n)).quests;
+    assert.deepEqual(s.built.map((x) => [x.id, x.x, x.y, x.team.id]), [[q.id, q.x, q.y, w.T1]]);
+    assert.ok(!JSON.stringify(s).includes('317'));
   }
-  assert.equal(got.food || 0, 600 - 300 * rep.filter((r) => r.attWins).length, 'enkel wat aankwam, telt');
-  // avondklok: dinsdag na 21.30 u
-  clock = q.start_at + 4 * H;
-  assert.equal((await send(w.A[2])).status, 200, 'een karavaan sturen mag altijd');
-  ids[w.pl(w.A[2]).id] = w.one("SELECT id FROM marches WHERE kind = 'trade' AND status = 'out' AND player_id = ?", w.pl(w.A[2]).id).id;
-  assert.match((await ambush(w.B[3], w.A[2], { archer: 5 })).data.error, /avondklok/);
+});
+
+test('bouwwerk: het veld van de volgende ronde en nieuwe rovers komen niet op het bouwwerk', async () => {
+  const w = await world();
+  await w.go(w.quest(1).announce_at + 1000); await w.go(w.quest(1).start_at + 1000);
+  const q = w.quest(1);
+  assert.equal((await march(w, w.A[0], { kind: 'trade', targetKind: 'quest', targetId: q.id, res: { wood: 100 } })).status, 200);
+  await w.go(clock + 4 * H);
+  await w.go(w.quest(2).announce_at + 1000); // woensdag 20 u: het bouwwerk loopt nog tot 21.30 u
+  assert.equal(w.quest(1).status, 'active');
+  const f = w.quest(2);
+  assert.equal(f.status, 'open');
+  assert.ok(Math.hypot(f.x - q.x, f.y - q.y) >= QUEST.spotGap);
+  const spots = await questSpots(w.db);
+  assert.equal(spots.length, 2);
+  const terrain = generateTerrain(11, 56); const towns = w.all('SELECT x, y FROM towns');
+  for (let i = 0; i < 12; i++) { const p = campSpot({ terrain, size: 56, level: 5, towns, camps: spots, rnd: () => (i + 0.5) / 12 }); for (const o of spots) assert.ok(Math.hypot(o.x - p.x, o.y - p.y) >= QUEST.spotGap); }
+});
+
+test('bouwfase: volgt wat er geleverd is, en is pas af als alles er is', () => {
+  const g = (f, w, s, d) => ({ food: f, wood: w, stone: s, gold: d });
+  assert.equal(questStage({}, 1000), 0); assert.equal(questStage(null, 1000), 0);
+  assert.equal(questStage({ wood: 1 }, 1000), 1);
+  assert.equal(questStage(g(1000, 1000, 1000, 999), 1000), SITE_DONE - 1);
+  assert.equal(questStage(g(1000, 1000, 1000, 1000), 1000), SITE_DONE);
+  assert.equal(questStage({ wood: 99999 }, 1000), questStage({ wood: 1000 }, 1000), 'te veel van één soort helpt niet');
+  const seen = new Set(); let last = 0;
+  for (let i = 0; i <= 4000; i += 10) { const st = questStage(g(Math.min(1000, i), Math.max(0, Math.min(1000, i - 1000)), Math.max(0, Math.min(1000, i - 2000)), Math.max(0, i - 3000)), 1000); assert.ok(st >= last); last = st; seen.add(st); }
+  assert.equal(seen.size, SITE_DONE + 1, 'elke fase komt aan bod');
+  assert.deepEqual([0, 1, 333, 334, 667, 1000].map((n) => questPile(n, 1000)), [0, 1, 1, 2, 3, 3]);
+});
+
+test('bouwwerk in 3D: elke fase en elke stapel is een ander beeld, en het paleis groeit', () => {
+  const pic = (kind, v) => { const s = propScene(kind, v); for (const p of s.prims) assert.ok(p.bb.every(Number.isFinite), `${kind} ${v}`); for (const a of Object.values(s.anchors || {})) assert.ok(a.length === 3 && a.every(Number.isFinite)); return { top: Math.max(...s.prims.map((p) => p.bb[5])), n: s.prims.length, s }; };
+  const st = Array.from({ length: SITE_DONE + 1 }, (_, v) => pic('royal', v));
+  for (let v = 4; v <= SITE_DONE; v++) assert.ok(st[v].top > st[v - 1].top - 0.25, `fase ${v} is niet lager`);
+  assert.ok(st[SITE_DONE].top > 2.2 && st[0].top < 0.6);
+  assert.ok(st[SITE_DONE].s.lights.length > 20 && !st[5].s.lights.length, 'ramen pas als het dak erop ligt');
+  const looks = new Set();
+  for (const k of [['royal', SITE_DONE + 1, 0], ['depot', 16, 1]]) for (let v = 0; v < k[1]; v++) { if (k[2] && !(v % 4)) continue; const r = render(propScene(k[0], v), 0.5, { ao: 0 }); looks.add(Buffer.from(r.data.buffer).toString('base64')); }
+  assert.equal(looks.size, SITE_DONE + 1 + 12);
 });
 
 test('slag om de vallei: legers verzamelen, bevelhebber, echte verliezen verdeeld over de clan, de winnaar krijgt de buff', async () => {
