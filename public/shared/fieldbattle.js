@@ -110,7 +110,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 7, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 8, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -820,7 +820,7 @@ export function duelBattle(rec) {
 export function duelResult(rec, st) {
   const o = battleOutcome(st);
   const attLeft = noblesAfter(o.attLeft, rec.att, o.attWins);
-  const groupsLeft = rec.defGroups.map((g) => ({ key: g.key, units: o.defLeft[g.key] || {} }));
+  const groupsLeft = rec.defGroups.map((g) => ({ key: g.key, units: noblesAfter(o.defLeft[g.key] || {}, g.units, !o.attWins) }));
   const r = tendWounded({
     attWins: o.attWins, attLeft, attLost: subtractUnits(rec.att, attLeft), groupsLeft,
     groupsLost: rec.defGroups.map((g, i) => ({ key: g.key, units: subtractUnits(g.units, groupsLeft[i].units) })),
@@ -987,6 +987,8 @@ const fateMayRout = (st, r) => !st.fate.tr && r.s !== st.fate.win && !!st.fate.d
 // st.wait: zolang een kant nog niet aanwezig is, staat de opstelling stil (st.dw telt de tikken dat er gewacht werd). Een
 // bevel van die kant (ook { join: true } van de server zodra de speler de slag opent, of { ai: true }) maakt hem aanwezig.
 export function createBattle(o) {
+  // edelmannen wachten buiten, aan beide kanten: ze staan niet op het slagveld (zie withoutNobles; hun leger wint = ze leven)
+  o = { ...o, att: withoutNobles(o.att), defGroups: o.defGroups.map((g) => ({ ...g, units: withoutNobles(g.units) })) };
   const st = {
     v: FB.v, kind: o.kind, t0: o.now, t: o.now, n: 0, phase: 'deploy', ph1: null, nv: 0,
     ma: (1 + 0.05 * (o.smithyA || 0)) * (1 + ((o.edge && o.edge[0]) || 0)), md: (1 + 0.05 * (o.smithyD || 0)) * (1 + ((o.edge && o.edge[1]) || 0)),
@@ -1043,8 +1045,7 @@ export function createBattle(o) {
     const solo = Math.ceil(sg / ss) + Math.min(pr, FB.priestSolo);
     return { ss, pr, s: Math.max(1, Math.ceil(total(groups, 's') / Math.max(FB.maxPerSide / 2, FB.maxPerSide - solo))) };
   };
-  // edelmannen blijven achter de linies: ze staan niet op het slagveld (zie withoutNobles; na een overwinning komen ze mee)
-  const att = withoutNobles(o.att);
+  const att = o.att;
   const sA = scales([att]);
   const sD = scales(o.defGroups.map((g) => g.units));
   const face0 = (side) => (side ? { x: st.dir.x, y: st.dir.y } : { x: -st.dir.x, y: -st.dir.y });

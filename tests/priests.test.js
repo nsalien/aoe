@@ -56,6 +56,22 @@ test('verzorgen: enkel wie wint, per priester die overleeft, hooguit 4, geen bel
   assert.match(healedText({ priests: 1, n: 1 }, 'Zeel'), /^De priester van Zeel verzorgde 1 gewonde: die staat er weer bij\.$/);
 });
 
+test('automatische slag: priesters blijven achter de troepen (iets kwetsbaarder dan een edelman), aan beide kanten', () => {
+  for (const def of [30, 60, 90]) {
+    const r = resolveBattle({ attUnits: { sword: 100, archer: 60, priest: 30, noble: 1 }, groups: [{ key: 'home', units: { spear: def, archer: def } }] });
+    assert.equal(r.attWins, true);
+    const loss = (r.attLost.sword + r.attLost.archer) / 160; const p = r.attLost.priest / 30;
+    assert.ok(p > 0 && p < loss * 0.55, `priesters ${p} tegen ${loss} voor de soldaten`);
+    assert.equal(r.attLeft.noble, 1);
+  }
+  const d = resolveBattle({ attUnits: { sword: 60 }, groups: [{ key: 'home', units: { spear: 60, archer: 30, priest: 12 } }, { key: 4, units: { spear: 20, priest: 12 } }] });
+  assert.equal(d.attWins, false);
+  const loss = (d.groupsLost[0].units.spear + d.groupsLost[0].units.archer) / 90;
+  for (const g of d.groupsLost) assert.ok(g.units.priest / 12 <= loss * 0.6, `${g.units.priest} van 12`);
+  // wie verliest, verliest iedereen
+  assert.equal(resolveBattle({ attUnits: { sword: 10, priest: 5 }, groups: [{ key: 'home', units: { spear: 60 } }] }).attLeft.priest, 0);
+});
+
 test('verzorgen: elke uitslag klopt (niemand te veel, samen het juiste aantal), ook voor de replay', () => {
   let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
   for (let i = 0; i < 300; i++) {

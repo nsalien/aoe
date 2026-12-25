@@ -205,7 +205,7 @@ export const UNITS = {
   priest: {
     name: 'Priester', type: 'inf', building: 'cathedral', bl: 1, age: 4, cost: { food: 100, gold: 180 }, time: 600,
     atk: 2, def: { inf: 8, cav: 8, rng: 10 }, speed: 8, carry: 0, pop: 1, support: true,
-    desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, slaat pas veel later op de vlucht. Win je de slag en leeft hij nog, dan verzorgt hij een deel van je gewonden.',
+    desc: 'Vecht zelf amper, maar zijn geloof geeft je soldaten moed: wie bij hem staat, slaat pas veel later op de vlucht. Win je de slag en leeft hij nog, dan verzorgt hij een deel van je gewonden. Hij blijft vlak achter je troepen en sneuvelt dus minder snel.',
   },
   noble: {
     name: 'Edelman', type: 'cav', building: 'court', bl: 1, age: 5, cost: { food: 4000, wood: 3000, stone: 2000, gold: 5000 },
@@ -470,7 +470,9 @@ export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight
 // overleeft een deel van zijn gesneuvelden terug; hooguit healMax priesters tellen. heal = dat deel volgens het niveau van
 // de kathedraal (1, 2, 3); het onderzoek Geneeskunde (TECHS.healing) doet er 1% bij, dus samen hooguit 4 x 5% = 20%.
 // Live en automatisch gelijk (healPer hieronder, tendWounded in battle.js).
-export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 30, auto: 0.15, heal: [0.025, 0.03, 0.04], healMax: 4 };
+// Ze blijven vlak achter de troepen (live: aiFollow in fieldbattle.js): wie een automatische slag wint, verliest er maar autoLoss x zoveel als
+// gemiddeld van zijn leger (gevraagd 25/12: "gelijkaardig aan de edelman, maar iets kwetsbaarder"; een edelman wacht buiten en overleeft altijd).
+export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 30, auto: 0.15, heal: [0.025, 0.03, 0.04], healMax: 4, autoLoss: 1 / 3 };
 
 // Troepen onderweg terugroepen (turnBack in game.js): deze soorten legers kunnen omkeren zolang ze niet aankwamen of vechten.
 export const RECALL_KINDS = ['attack', 'scout', 'support', 'intercept'];
@@ -496,18 +498,19 @@ export function faith(units) {
   return n > 0 ? Math.min(1, (p * PRIEST.per) / n) : 0;
 }
 
-// Edelmannen blijven achter de linies: ze vechten niet mee (niet in de kracht van een automatische slag, niet op het slagveld
-// van een live slag). Wint het leger, dan komen ze allemaal mee de stad in en verlagen ze de trouw; verliest het, dan sneuvelen
-// ze allemaal. withoutNobles = het leger dat echt vecht; noblesAfter = de overlevenden met de edelmannen erbij.
+// Edelmannen wachten buiten tot de vijand verslagen is: ze vechten niet mee (niet in de kracht van een automatische slag, niet op het
+// slagveld van een live slag), ook niet wie thuis is als de stad aangevallen wordt (sinds 25/12). Wint hun leger, dan leven ze allemaal
+// (na een aanval komen ze de stad in en verlagen ze de trouw); verliest het, dan sneuvelen ze allemaal.
+// withoutNobles = het leger dat echt vecht; noblesAfter = de overlevenden met de edelmannen erbij (won = dit leger won).
 export function withoutNobles(units) {
   if (!units || !units.noble) return units || {};
   const out = { ...units };
   delete out.noble;
   return out;
 }
-export function noblesAfter(attLeft, attInit, attWins) {
-  const n = (attInit && attInit.noble) || 0;
-  return n > 0 ? { ...attLeft, noble: attWins ? n : 0 } : attLeft;
+export function noblesAfter(left, init, won) {
+  const n = (init && init.noble) || 0;
+  return n > 0 ? { ...left, noble: won ? n : 0 } : left;
 }
 
 // Eenheden die je zelf door je gebied stuurt (echte tijd: dit is je eigen terrein, er zijn geen andere spelers).

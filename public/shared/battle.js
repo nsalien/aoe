@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, BUILDINGS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith, withoutNobles, unitValue } from './rules.js';
+import { UNITS, BUILDINGS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith, withoutNobles, noblesAfter, unitValue } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -102,14 +102,16 @@ const bleeds = (u) => u.atk > 0 && !u.siege && !u.support && !u.noble && !u.scou
 
 // parts: per soort het deel dat sneuvelt (lossSpread), of één getal voor iedereen.
 // safe: de aanvaller won, dus zijn katapulten stonden buiten bereik: ze verliezen maar CATAPULT.safe van de rest
-function survivors(units, parts, safe = false) {
+// won: dit leger won, dus zijn priesters bleven achter de troepen: ze verliezen maar PRIEST.autoLoss van de rest
+function survivors(units, parts, safe = false, won = false) {
   const out = {};
   for (const k of Object.keys(units || {})) {
     const n = units[k] || 0;
     const loss = typeof parts === 'number' ? parts : parts[k];
     // taai (hopliet, onsterfelijke) of berserker (geneest: een deel van de gesneuvelden staat weer op)
     const tough = ((UNITS[k] && UNITS[k].tough) || 0) + (UNITS[k] && UNITS[k].regen ? ELITE.regenTough : 0);
-    const l = safe && (k === 'catapult' || (UNITS[k] && UNITS[k].wallRange)) ? loss * CATAPULT.safe : loss; // ook de bombarde
+    const l = safe && (k === 'catapult' || (UNITS[k] && UNITS[k].wallRange)) ? loss * CATAPULT.safe // ook de bombarde
+      : won && UNITS[k] && UNITS[k].support ? loss * PRIEST.autoLoss : loss;
     if (n > 0) out[k] = Math.max(0, Math.round(n * (1 - l * (1 - tough))));
   }
   return out;
@@ -197,9 +199,9 @@ export function pickUnits(have, want) {
 // boogschutter thuis was). A en D in de uitslag: A = de aanvalskracht met de bonussen, D = A / alle delen samen.
 export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null, edge = null }) {
   const defAll = {};
-  for (const g of groups) for (const k of Object.keys(g.units || {})) defAll[k] = (defAll[k] || 0) + (g.units[k] || 0);
+  // edelmannen wachten buiten, aan beide kanten: enkel de rest van het leger vecht (zie withoutNobles in rules.js)
+  for (const g of groups) for (const [k, n] of Object.entries(withoutNobles(g.units))) defAll[k] = (defAll[k] || 0) + (n || 0);
   const ta = techMods(attTech); const td = techMods(defTech);
-  // edelmannen blijven achter de linies: enkel de rest van het leger vecht (zie withoutNobles in rules.js)
   const fight = withoutNobles(attUnits);
   // priesters: geloof geeft moed (tot +15%) en neemt de angst voor olifanten weg
   const fA = faith(fight); const fD = faith(defAll);
@@ -262,11 +264,10 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     attLoss = 1;
     defLoss = D > 0 && A > 0 ? Math.pow(A / D, COMBAT.lossExponent) : 0;
   }
-  const attLeft = survivors(attUnits, lossSpread(attUnits, attLoss, needA), attWins && wall > 0);
-  // de edelmannen stonden achteraan: na een overwinning komen ze allemaal mee, na een nederlaag sneuvelen ze allemaal
-  if (attLeft.noble != null) attLeft.noble = attWins ? attUnits.noble || 0 : 0;
+  // de edelmannen stonden achteraan: na een overwinning leven ze allemaal, na een nederlaag sneuvelen ze allemaal (noblesAfter)
+  const attLeft = noblesAfter(survivors(attUnits, lossSpread(attUnits, attLoss, needA), attWins && wall > 0, attWins), attUnits, attWins);
   const defParts = lossSpread(defAll, defLoss, needD); // de versterking verliest per soort evenveel als de eigen troepen
-  const groupsLeft = groups.map((g) => ({ key: g.key, units: survivors(g.units, defParts) }));
+  const groupsLeft = groups.map((g) => ({ key: g.key, units: noblesAfter(survivors(g.units, defParts, false, !attWins), g.units, !attWins) }));
 
   // De muur van de verliezer: wint de aanvaller, dan verliest ze levens (wallHit, % van een niveau: de bestorming + wat zijn
   // overlevende rammen en voetvolk erop beukten) en slaan zijn rammen bressen (breaches muurstukken in puin, zie breachWalls).
