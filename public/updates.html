@@ -25,7 +25,10 @@
   <script type="module">
     import { updatesHtml } from '/js/updates.js';
     import { icon } from '/js/icons.js';
-    document.getElementById('news').innerHTML = updatesHtml();
+    // enkel het nieuws van deze wereld (en de vaste artikels); antwoordt de server niet, dan enkel de vaste
+    let since = Infinity;
+    try { const r = await fetch('/api/info', { signal: AbortSignal.timeout(4000) }); if (r.ok) since = (await r.json()).world.startAt; } catch { /* geen verbinding of geen wereld */ }
+    document.getElementById('news').innerHTML = updatesHtml({ since });
     for (const el of document.querySelectorAll('[data-icon]')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
     // een link naar één artikel (/updates#update-3) opent dat artikel
     const a = location.hash && document.querySelector(location.hash);

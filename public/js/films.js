@@ -46,14 +46,14 @@ export function filmParts(film, a, b) {
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// het filmpje met een knop per hoofdstuk en de taalkeuze (id = om ernaartoe te springen)
-export function filmHtml(name, { id = '' } = {}) {
-  const now = inLang(name);
-  return `<figure class="upd-video film"${id ? ` id="${id}"` : ''} data-film="${now}">${filmBody(now)}</figure>`;
+// het filmpje met een knop per hoofdstuk en de taalkeuze (id = om ernaartoe te springen; only = enkel deze versie, zonder taalkeuze)
+export function filmHtml(name, { id = '', only = false } = {}) {
+  const now = only ? name : inLang(name);
+  return `<figure class="upd-video film"${id ? ` id="${id}"` : ''} data-film="${now}">${filmBody(now, only)}</figure>`;
 }
-function filmBody(name) {
+function filmBody(name, only = false) {
   const f = FILMS[name];
-  const langs = f.other ? [name, f.other].sort((a) => (FILMS[a].lang === 'nl' ? -1 : 1)) : [];
+  const langs = f.other && !only ? [name, f.other].sort((a) => (FILMS[a].lang === 'nl' ? -1 : 1)) : [];
   return `${langs.length ? `<div class="film-lang" role="group" aria-label="Taal / Language">${langs.map((n) => `<button type="button" class="btn small ${n === name ? 'primary' : ''}" data-film-lang="${n}" aria-pressed="${n === name}" lang="${FILMS[n].lang}">${LANGS[FILMS[n].lang]}</button>`).join('')}</div>` : ''}
       <video controls playsinline preload="none" poster="/media/${name}.jpg">
       <source src="/film/${name}.mp4" type="video/mp4"></video>
