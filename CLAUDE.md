@@ -860,11 +860,11 @@ Daarom:
   `fineClumps`, `wildFlowers`, `rockList`) en in bulk tekenen (`GH.grassClumps`, `GH.flowers`: één pad per kleur).
   Reliëf: hoogte uit ruis, belicht van linksboven, zit in de bodemkleur (`HG`). Meren in de scherpe stukken: `lakeHD`
   zet het zachte diepte-beeld (`lakeImage().field`) per pixel om naar kleur (`lakeLUT`) en tekent golfjes in wereldcoördinaten.
-- `public/js/town.js` / `world.js` — de twee canvas-weergaven; `fx.js` — dag/nacht, licht, deeltjes, wolken, vogels.
+- `public/js/town.js` / `world.js` — de twee canvas-weergaven; `fx.js` — dag/nacht, licht, deeltjes, wolken.
   **Rustige stad** (`town.calm`, knop `#calmBtn` in de rij rechts, enkel in de stad; `calmMode`/`renderCalmBtn` in `main.js`,
   localStorage `rvs-calm`): geen sfeerbeweging. In `drawFrame` is `calm` (nooit in `battleMode`) en `ta` = 0 de tijd voor water,
   bomen en vlaggen. Uit: dorpelingen (`walkers`, ook niet aan te tikken), soldaten thuis (`showSoldiers()`: enkel als ze gekozen
-  zijn, bv. lang indrukken = leger), schapen/eendjes/vogels/wolken/vlinders, rook, vonken en stof, de bouwvakker op de steiger,
+  zijn, bv. lang indrukken = leger), alles uit `wildlife.js` (de kudde staat er nog, stil), wolken, bewegend water, rook, vonken en stof, de bouwvakker op de steiger,
   draaiende wieken, wapperende vlaggen, bootjes (aan de steiger). Wel: vondsten en wie ze oogst, groepen in je gebied, gevechten,
   het barbarenkamp, overvallen, vuurwerk, licht en gloed. Nieuwe sfeerbeweging in de stad? Zet ze ook achter `this.calm`.
   `worldmap.js` bakt de wereldkaart (hoogteveld uit `worldgen.fieldAt`, kolom per kolom getekend, bossen, akkers, wegen). Het land loopt
@@ -921,7 +921,18 @@ Daarom:
   de voet op de grond blijft staan). `Mover` telt de afgelegde weg → fase, lopen of rennen, draaien per achtste; geef nooit zelf een
   fase uit de klok aan iemand die zich verplaatst. `WalkGrid`/`townGrid` = routes rond gebouwen, water en muren (`this.walkGrid()` in `town.js`),
   `Squad` = een groep die achter elkaar stapt. De regels (wanneer een groep aankomt) blijven in `sim.js`. Tests: `tests/motion.test.js`.
-- `battlefx.js` (stof, rook, brokstukken, pijlen in de grond, schudden), `water.js` (meren in de stad: golven, glinstering),
+- **Dieren en sfeer** (sinds 25/12, enkel beeld, enkel in deze browser, `Math.random` mag): `wildlife.js` = wat ze doen (`Wildlife` in de stad en op het slagveld, `SeaLife` op de
+  wereldkaart, `Sky` = zwermen en roofvogels), `FAUNA[volk]` = welke vogels, eenden en schapen bij welk volk. Tekenen: `wings.js` = alles wat vliegt, rechtstreeks in vlakken in de projectie van de
+  kaart (`BIRDS` = maten en kleuren per soort, `MOTHS` vlinders; geen bewaarde beelden, dus gratis voor een gsm), `critters3d.js` = 3D-dieren (spul `critter`, v = soort x 64 + houding x 8 +
+  richting: eenden, zwaan, steltlopers, haas) en de schapen (figuur `s`: `sheepScene`, `L.look` 'ram'/'lamb', houdingen `graze` en `lie`; vachten in `FLEECE` in `figures.js`).
+  `S3.getCritter`: na al het andere, telt niet mee voor `busy`, op een gsm meteen in één maat. Dieren op de grond gaan als `kind: 'x'` in de tekenvolgorde (`items`), wat vliegt via `drawAir`, vuurvliegjes
+  na het donker maken (`drawNight`). Slag: enkel raven, vlinders, blaadjes en water. `startle(x, y)` (bij elke tik) jaagt wie dichtbij zit op. Nieuwe stad of ander volk: `lifeNew` → `reset`.
+  Nieuw dier? Hou de lijsten begrensd en laat `tests/wildlife.test.js` (tien minuten per volk) meelopen; veranderen de modellen, geef ze dan een ander soortnummer of `look` (de sleutel in de cache).
+- **Golven** (`water.js`, `contour.js`): `contour.js` `trace` = hoogtelijnen als doorlopende lijnen (laag ligt rechts). Meer: `drawWater` = windvlagen + twee lagen rimpels (`surfTile`, naadloze tegels, `surfFill`)
+  over het wateroppervlak (`comps[].fill`), golflijnen van diep naar de kant (`crest`), en water dat op het zand spoelt (`drawLapping`, `comps[].shore`); `dike` houdt alles weg van een weg op een dijk.
+  Riet zit niet in de grond maar wordt erbovenop getekend en wuift (`drawReeds`, `this.reeds`). Zee: `drawOcean` + `drawSurf` (`worldmap.js`). Op een gsm (`low`) één laag en weinig lijnen: het vullen
+  van pixels weegt daar het zwaarst (gemeten: 12 → 4 ms per beeld zonder GPU).
+- `battlefx.js` (stof, rook, brokstukken, pijlen in de grond, schudden),
   `mist.js` (nevel over wat je niet verkende en aan de rand; `light` = lichte nevel rond een slagveld).
   Teken nooit `A.box` met textuur per beeld (duur): cache als afbeelding zoals `drawWallPiece`/`gatePart`.
 - `public/js/ui.js` — HTML-sjablonen (`gainsHtml` = wat een niveau hoger oplevert: rekent de stad uit met het gebouw +1 niveau;

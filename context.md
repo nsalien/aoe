@@ -2365,6 +2365,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Iedereen ziet '1' op de knop Nieuws tot hij het nieuws opent, ook wie zich later inschrijft of op dit toestel vroeger alles las; in elke nieuwe wereld opnieuw.
     - Artikels van vóór de start van een wereld worden daar niet getoond. Techniek: CLAUDE.md › Nieuws. Tests: `tests/updates.test.js`.
 
+184. **Golven, vogels, vlinders en ander leven opnieuw gemaakt** (gevraagd 25/12: "Maak visuele upgrades aan golven, vogels en vlinders en andere random activiteiten. Geen online artikel", en tijdens het
+    werk: "De schapen mogen ook wat mooier trouwens").
+    - Vroeger: vogels = een 'm'-streepje, vlinders = twee ovaaltjes, eendjes = een ei met een bolletje, golven = vaste lijntjes die oplichtten.
+    - Water: rimpels en windvlagen op elk meer en op zee, golven die naar de kant rollen en op het zand spoelen, maanlicht op het water, riet dat wuift.
+    - Stad: V-vluchten en roofvogels per volk (zwanen, ibissen, flamingo's, kraanvogels, ooievaars, ganzen, raven), duiven op het plein die opvliegen, zwaluwen, 's avonds een spreeuwenzwerm, 's nachts vleermuizen en
+      vuurvliegjes, eenden met kuikens die duiken, een vissende reiger (of flamingo's, ibissen, …), kikkers, libellen, vlinders van bloem tot bloem, hazen, blaadjes en bloesem in de wind, springende vissen.
+    - Schapen: nieuw model met echte wol, een ram met hoorns, lammetjes die hun moeder volgen en springen; ze grazen, kijken rond, gaan liggen en slapen 's nachts.
+    - Wereldkaart: meeuwen rond schepen en kust, dolfijnen, een walvis, trekvogels en een arend. Slagveld: cirkelende raven.
+    - Keuzes van Claude: tik je vlak bij een dier, dan vliegt of loopt het weg (verandert niets aan het spel); in Rustige stad is alles weg behalve de kudde, die stilstaat. Geen nieuwsartikel (gevraagd).
+    - Techniek: CLAUDE.md › Dieren en sfeer, Golven. Tests: `tests/wildlife.test.js`. Nagekeken op pc, gsm rechtop en liggend, overdag, avond en nacht, en in een oefenslag. Een echte gsm kon hier niet getest worden.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
