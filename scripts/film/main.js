@@ -32,7 +32,7 @@ export { L,V,S3,FX,A,FIG,SIM,FB,WG,TR,R,toW };
 
 // ---------- de film afspelen, beeld per beeld ----------
 let SC=null,cur=null,TL=null;
-window.__credits=['Uprising · Into the Wilds · Path Through the Mountains · Song of the Forge','The Legend of Kvothe · Juggernaut · Light in Dark Places · The Illusionist','Legionnaire · Fate and Fortune · Age of Wonder · A Dragon’s Lullaby · Victor Lux'];
+window.__credits=['Uprising · Age of Wonder · Song of the Forge · Light in Dark Places','The Illusionist · Fate and Fortune · A Dragon’s Lullaby · Victor Lux'];
 window.film={
   async init(){ await document.fonts.load('700 40px Cinzel'); await document.fonts.load('800 40px Cinzel'); await document.fonts.load('600 40px "EB Garamond"'); await document.fonts.load('italic 500 40px "EB Garamond"'); await document.fonts.load('500 40px Inter'); await document.fonts.load('600 40px Inter'); await document.fonts.load('700 40px Inter'); await document.fonts.ready;
     const {ICON_NAMES}=await import('/js/icons.js'); await L.loadIcons(ICON_NAMES); SC=(await import('./scenes.js')).scenes; TL=await (await fetch('/film/timeline.json')).json(); return TL.scenes.map((s)=>({id:s.id,n:s.frames})); },
