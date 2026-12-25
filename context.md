@@ -2350,6 +2350,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       Hun beetje verdediging (20 per edelman) telt niet meer mee.
     - `CAL.v` 8. Tests: `tests/priests.test.js`, `tests/nobles.test.js`. Nieuwsartikel nr. 98.
 
+182. **Bouwwerk: veilige karavanen, een paleis dat groeit, en geheim voor de andere clan** (gevraagd 25/12: "grondstoffen die gestuurd worden kunnen niet afgepakt of onderschept worden tijdens dat ze onderweg zijn. Het
+    koninklijke bouwwerk moet zichtbaar veranderen naar een constructie naargelang er resources naartoe gaan. Een clan ziet de vooruitgang niet van een andere clan.").
+    - Overvallen op een karavaan en de escorte zijn weg (server, browser, hulp). Ronde 1 was nog niet begonnen: er was nog geen enkele karavaan of overval geweest.
+    - Paleis in tien fasen, stapels per grondstof, werklui, een melding bij elke nieuwe fase. Rendertijd per fase zoals een monument (0,3-1,5 s op een pc), enkel de fase die je ziet.
+    - Keuzes van Claude: ook de karavanen van de andere clan zijn onzichtbaar (anders tel je mee hoeveel ze sturen); het afgewerkte paleis blijft staan met de vlag van de winnaar, ook als die won omdat de tijd om was.
+    - Meteen opgelost: het veld van de Slag om de Vallei wordt woensdag 20 u aangekondigd terwijl het bouwwerk nog tot 21.30 u loopt, en kwam op dezelfde plek terecht (`questSpots`).
+    - Techniek: CLAUDE.md › Clanuitdagingen. Tests: `tests/quests.test.js`. Nieuwsartikel nr. 99. Nagekeken op pc, gsm rechtop en liggend, overdag en 's nachts, met spelers van beide clans.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
