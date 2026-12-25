@@ -55,6 +55,9 @@ function relief(h, p, n, e, k) {
 const foldH = (x, y, z) => { const w = vnoise3(x * 15, y * 15, z * 15, 201) * 1.8; return vnoise3(x * 60 + w, y * 60 - w, z * 15 + w * 0.6, 202); };
 const wrinkH = (x, y, z) => { const w = vnoise3(x * 20, y * 20, z * 20, 251) * 2.2; const a = Math.abs(vnoise3(x * 60 + w, y * 60, z * 190 + w * 1.6, 250) * 2 - 1); const b = Math.abs(vnoise3(x * 150, y * 150 + w, z * 110, 254) * 2 - 1); return Math.min(1, Math.min(a * 1.9, b * 2.6 + 0.25)); };
 const curlH = (x, y, z) => { const w = vnoise3(x * 40, y * 40, z * 40, 260) * 1.5; return vnoise3(x * 125 + w, y * 125 - w, z * 125 + w, 261); };
+// krulletjes van een schapenvacht: bolle plukjes met fijne plooien ertussen, op grotere zachte lokken. CURL = hoe fijn (lam: fijner)
+const CURL = [1];
+const curl2H = (x, y, z) => { const F = CURL[0]; const w = vnoise3(x * 48 * F, y * 48 * F, z * 48 * F, 264); const q = w * 2.6; return 0.62 * Math.min(1, Math.abs(vnoise3(x * 92 * F + q, y * 92 * F - q, z * 92 * F + q, 265) * 2 - 1) * 1.9) + 0.38 * w; };
 const hamH = (x, y, z) => vnoise3(x * 95, y * 95, z * 95, 211);
 function fbm(x, y, s = 0, o = 3) {
   let v = 0; let a = 0.5; let f = 1; let n = 0;
@@ -1617,6 +1620,12 @@ const MAT = {
     const c = m.c || [0.86, 0.83, 0.76]; const a = relief(curlH, p, n, 0.002, 0.0066);
     const k = 0.66 + 0.4 * a + 0.05 * vnoise3(p[0] * 22, p[1] * 22, p[2] * 22, 262);
     alb[0] = c[0] * k; alb[1] = c[1] * k * 0.99; alb[2] = c[2] * k * (0.93 + 0.05 * a);
+    return 1;
+  },
+  curls(m, p, n) {
+    const c = m.c || [0.93, 0.9, 0.82]; CURL[0] = m.f || 1; const h = relief(curl2H, p, n, 0.0018, 0.0042);
+    const k = (0.74 + 0.33 * h) * (0.95 + 0.09 * vnoise3(p[0] * 20, p[1] * 20, p[2] * 20, 266)) * (1 - 0.14 * Math.max(0, -n[2])); const d = 1 - h; // tussen de krullen warmer en donkerder
+    alb[0] = c[0] * k; alb[1] = c[1] * k * (1 - 0.04 * d); alb[2] = c[2] * k * (1 - 0.13 * d);
     return 1;
   },
   leather(m, p, n, u, v) {

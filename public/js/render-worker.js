@@ -34,7 +34,8 @@ self.onmessage = async (e) => {
   let msg;
   try {
     let sc; let r;
-    if (prop) { sc = propScene(prop.kind, prop.v); r = (prop.kind === 'sway' ? renderSway : render)(sc, scale, { ao: low ? 3 : 4, aa: true, fill: 0.3, ground: prop.kind === 'tree' || prop.kind === 'sway' || prop.kind === 'campfront' ? false : undefined }); } else {
+    const small = prop && prop.kind === 'critter'; // dieren: zelfde instellingen en dunne rand als de figuren
+    if (small) { sc = propScene(prop.kind, prop.v); r = render(sc, scale, { ground: false, ao: 3, aoLen: 0.09, fill: 0.5, aa: true }); } else if (prop) { sc = propScene(prop.kind, prop.v); r = (prop.kind === 'sway' ? renderSway : render)(sc, scale, { ao: low ? 3 : 4, aa: true, fill: 0.3, ground: prop.kind === 'tree' || prop.kind === 'sway' || prop.kind === 'campfront' ? false : undefined }); } else {
       sc = fig ? yawScene(figureScene(fig.kind, fig.L, fig.mode, fig.f), (fig.d || 0) * Math.PI / 4) : gate ? gateScene(gate) : wall ? wallTileScene(wall) : build(type, level, civ, variant, rot || 0, !!own);
       // scherpe versies (scale > 3) van gebouwen en muren krijgen ook gladde randen
       r = render(sc, scale, fig || wall || gate ? { ground: false, ao: fig ? 3 : low ? 3 : 5, aoLen: fig ? 0.09 : undefined, fill: fig ? 0.5 : 0.16, aa: true, ...(wall ? { keep: wall.front ? keepFront(wall) : keepTile, box: TILE_BOX } : {}) } : { apron: sc.apron, ao: low ? 3 : 5, aa: true, life: sc.actors && sc.actors.length ? (see) => planLife(sc, see, { type, size: sc.size, seed: `${civ}|${level}|${rot || 0}` }) : undefined });
@@ -48,7 +49,7 @@ self.onmessage = async (e) => {
       try {
         let cv = new OffscreenCanvas(r.w, r.h);
         cv.getContext('2d').putImageData(new ImageData(r.data, r.w, r.h), 0, 0);
-        if (fig) cv = outlined(cv, scale);
+        if (fig || small) cv = outlined(cv, scale);
         const meta = { ox: r.ox, oy: r.oy, lights: r.lights, anchors, sc: scale, ...more };
         let all = cv; let front = null;
         if (F) {

@@ -4,6 +4,7 @@
 // in towndress.js en art.js, zodat ze er naadloos in passen.
 import { Scene, rgb } from './render3d.js';
 import { shipScene } from './boats3d.js';
+import { critterScene } from './critters3d.js';
 import { hull, prism } from './shapes.js';
 import { royalScene, depotScene } from './royal3d.js';
 
@@ -1099,10 +1100,11 @@ export const plants = {
   spruce: (s, x, y, k = 1) => conifer3(s, x, y, k, LEAF.spruce, 4, 11, 30),
 };
 
-export const HAS_PROP = new Set([...Object.keys(MODELS), 'ship']);
+export const HAS_PROP = new Set([...Object.keys(MODELS), 'ship', 'critter']);
 
 export function propScene(kind, v = 0) {
   if (kind === 'ship') return shipScene(v); // vissersboten per volk (boats3d.js)
+  if (kind === 'critter') return critterScene(v); // eenden, reigers, hazen (critters3d.js)
   const s = new Scene();
   (MODELS[kind] || MODELS.bush)(s, v);
   return s;

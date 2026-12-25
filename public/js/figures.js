@@ -804,17 +804,22 @@ function drawSheepFig(c, o, mode, f) {
   disc(c, hx - 1.4, hy - 1.6, 1.3, wool);
 }
 
+// Schapen: o.kind = 'ewe' | 'ram' | 'lamb', o.coat = vacht (0 crème met donkere kop, 1 crème met lichte kop, 2 bruin, 3 grijs, 4 zwart).
+// o.walking, o.graze (plukt gras: fase o.phase), o.lie (ligt), o.look (-1/1: kijkt opzij)
+const FLEECE = [['#e8dfcc', '#4a4038'], ['#ece3cf', '#e4d6bf'], ['#7a5f49', '#33281f'], ['#b6ada0', '#4d463f'], ['#4d443d', '#241e1a']];
+export function sheepOpts(kind = 'ewe', coat = 0) { const [body, skin] = FLEECE[coat] || FLEECE[0]; return { look: kind, body, skin }; }
 export function sheep(ctx, x, y, o = {}) {
-  const s = o.s || 1;
-  if (o.face != null) footShadow(ctx, x, y, s, o.face, 0, 0.21, 0.13, 'rgba(20,35,10,0.24)');
-  else { ctx.fillStyle = 'rgba(20,35,10,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 7 * s, 2.4 * s, 0, 0, TAU); ctx.fill(); }
-  const mode = o.walking ? 'walk' : o.graze ? 'graze' : 'idle';
-  const f = mode === 'walk' ? frameOf(o.phase) : 0;
-  const f3 = S3.getFig('s', { body: o.black ? '#4f4844' : '#f2eee6', thumb: o.thumb }, mode, f, needOf(ctx, s), o.face);
+  const s = o.s || 1; const coat = o.black ? 4 : o.coat || 0; const lamb = o.kind === 'lamb'; const k = lamb ? 0.62 : 1;
+  if (o.face != null) footShadow(ctx, x, y, s, o.face, 0, 0.21 * k, 0.13 * k, 'rgba(20,35,10,0.24)');
+  else { ctx.fillStyle = 'rgba(20,35,10,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 7 * s * k, 2.4 * s * k, 0, 0, TAU); ctx.fill(); }
+  const mode = o.walking ? 'walk' : o.lie ? 'lie' : o.graze ? 'graze' : 'idle';
+  const f = mode === 'walk' || mode === 'graze' ? frameOf(o.phase) : mode === 'idle' && o.look ? (o.look > 0 ? 2 : 6) : 0;
+  const q = sheepOpts(o.kind, coat); if (o.thumb) q.thumb = true;
+  const f3 = S3.getFig('s', q, mode, f, needOf(ctx, s), o.face);
   drawFaced(ctx, x, y, s, o.face, f3, () => {
-    const R = resFor(ctx, s);
-    const key = `s|${mode}${f}|${R}|${o.black ? 1 : 0}`;
-    blit(ctx, sprite(key, R, S_BOX, (c) => drawSheepFig(c, o, mode, f)), S_BOX, x, y, s);
+    const R = resFor(ctx, s); const m2 = mode === 'lie' ? 'idle' : mode; const f2 = m2 === 'walk' ? f : 0;
+    const key = `s|${m2}${f2}|${R}|${coat === 4 || coat === 2 ? 1 : 0}`;
+    blit(ctx, sprite(key, R, S_BOX, (c) => drawSheepFig(c, { ...o, black: coat === 4 || coat === 2 }, m2, f2)), S_BOX, x, y, s * (lamb ? 0.68 : 1));
   });
 }
 
