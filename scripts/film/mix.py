@@ -18,18 +18,13 @@ def dec(f,ss,d):
 def rms(x): return np.sqrt((x**2).mean()+1e-12)
 hall=cue('p3'); 
 # (track, begin, einde, waar in de track, extra dB)
-P=[('uprising',0,at('stad')+0.4,127-hall+0.1,0),
-   ('into-the-wilds',at('stad')-0.2,en('volk')+0.5,1,0),
-   ('path-through-the-mountains',at('gebied')-0.2,en('gebied')+0.6,24,0),
-   ('song-of-the-forge',at('leger')-0.2,en('muur')+0.6,62,0),
-   ('the-legend-of-kvothe',at('wereld')-0.3,en('paden')+0.6,176,0),
-   ('juggernaut',at('slag')-0.2,en('slag')+0.6,58,0),
-   ('light-in-dark-places-2019-remaster',at('priester')-0.4,en('priester')+0.9,max(0,52-(cue('r3')-at('priester'))),0),
-   ('the-illusionist',at('edelman')-0.3,en('edelman')+0.6,132-(cue('e3','jouw')-at('edelman')),0),
-   ('legionnaire-2022',at('clans')-0.2,en('bouwwerk')+0.4,6,0),
-   ('fate-and-fortune',at('slagvallei')-0.1,en('buffbord')+0.8,8,-1),
-   ('age-of-wonder',at('monument')-0.4,en('relikwie')+0.9,205-(cue('h2','koning')-at('monument')),0),
-   ('a-dragons-lullaby-2023',at('avondklok')-0.4,en('avondklok')+0.8,4,0),
+P=[('uprising',0,at('monument')+0.4,127-hall+0.1,0),
+   ('age-of-wonder',at('monument')-0.3,en('relikwie')+0.7,205-(cue('h5','wint')-at('monument')),0),
+   ('song-of-the-forge',at('clans')-0.2,en('slag')+0.6,62,0),
+   ('light-in-dark-places-2019-remaster',at('priester')-0.4,en('priester')+0.7,max(0,52-(cue('n4','redden')-at('priester'))),0),
+   ('the-illusionist',at('edelman')-0.3,en('edelman')+0.6,132-(cue('n5','vazal')-at('edelman')),0),
+   ('fate-and-fortune',at('buffs')-0.1,en('uitdaging')+0.7,8,-1),
+   ('a-dragons-lullaby-2023',at('avondklok')-0.4,en('avondklok')+0.7,4,0),
    ('victor-lux',at('overzicht')-0.4,en('slot')+0.9,202.3-(en('slot')+0.4-at('overzicht')),0)]
 M=np.zeros((N,2))
 for f,a,b,ss,db in P:
@@ -73,10 +68,11 @@ def add(x,t,g):
     if i<0: x=x[-i:]; i=0
     x=x[:N-i]; X[i:i+len(x)]+=x*g
 add(boom(3.4,70,28),cue('p3','rijken')-0.1,0.62); add(boom(3,60,30),cue('p3','seizoen')-0.05,0.35); add(whoosh(),cue('p3','rijken')-1.0,0.3)
-for c in ['stad','volk','gebied','leger','wereld','slag','priester','edelman','clans','buffs','monument','avondklok']: add(whoosh(0.9,hash(c)%99),at(c)-0.55,0.16); add(boom(2.2,54,32,0.2),at(c)+0.15,0.32)
-for w,g in [(('e2','vijftig'),.45),(('e2','dertig'),.4),(('e3','nul'),.45),(('e3','jouw'),.55),(('h2','koning'),.5),(('h4','gestolen'),.45),(('f3','rijken'),.6)]: add(boom(2.6),cue(*w)-0.3,g)
-for i in range(4): add(boom(1.4,70,38,0.25),cue('h5')+0.15+i*0.4,0.3)
-for i in range(3): add(bell(),at('avondklok')+0.5+i*2.4,0.07)
+for k,c in enumerate(['monument','heuvel','clans','paden','slag','priester','edelman','buffs','uitdaging','avondklok','overzicht']): add(whoosh(0.9,k+3),at(c)-0.55,0.16); add(boom(2.2,54,32,0.2),at(c)+0.12,0.32)
+for w,g in [(('d2','relikwie'),.45),(('d3','punt'),.45),(('d3','steelt'),.4),(('n1','vier'),.4),(('n5','breekt'),.4),(('n5','drie'),.42),(('n5','vazal'),.55),(('u2','win'),.35),(('u2','en'),.35),(('f3','rijken'),.6)]: add(boom(2.6),cue(*w)-0.25,g)
+for i in range(4): add(boom(1.4,70,38,0.25),cue('h5')+0.0+i*0.3,0.3)
+for i in range(4): add(boom(1.0,80,44,0.25),cue('d1','vier')-0.25+i*0.16,0.2)
+for i in range(3): add(bell(),at('avondklok')+0.4+i*2.4,0.07)
 for nm,q in (('stem',VO),('muziek',M),('klappen',X[:,None]*0.55)): print(f'{nm:8s} piek {np.abs(q).max():.2f} op {np.abs(q).max(1).argmax()/SR if q.ndim>1 else 0:.1f}s, p99.9 {np.percentile(np.abs(q),99.9):.2f}')
 def limiter(Y,c=0.86): # begrenzer met vooruitkijken: geen vervorming
     p=np.abs(Y).max(1); g=np.minimum(1,c/np.maximum(p,1e-9)); w=int(0.006*SR); from scipy.ndimage import minimum_filter1d
