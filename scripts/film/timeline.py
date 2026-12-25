@@ -1,10 +1,10 @@
 # tijdlijn: duur per zin (echte stem als ze er is, anders geschat), scènes, ondertitels
 import json,os,re,subprocess
-import sys; HIER=os.path.dirname(os.path.abspath(__file__)); D_=os.environ['FILM_DIR']
-d=json.load(open(HIER+'/script.json')); V=D_+'/tts/out'
-LEAD={'heuvel':1.2,'proloog':1.5,'titel':0.75,'monument':1.5,'clans':1.3,'overzicht':0.3,'slot':0.7}
+HIER=os.path.dirname(os.path.abspath(__file__)); D_=os.environ['FILM_DIR']; EN='_en' if os.environ.get('TAAL')=='en' else ''; F=D_+'/film'+EN; os.makedirs(F,exist_ok=True)
+d=json.load(open(f'{HIER}/script{EN}.json')); V=f'{D_}/tts/out{EN}'
+LEAD={'punt':0.45,'bouwwerk':0.5,'heuvel':1.2,'proloog':1.5,'titel':0.75,'monument':1.4,'clans':1.3,'overzicht':0.3,'slot':0.7}
 CH={}
-TAIL={'titel':1.5,'relikwie':1.1,'clans':0.7,'paden':0.8,'priester':1.0,'edelman':0.8,'uitdaging':0.9,'avondklok':0.5,'overzicht':6.4,'slot':6.6}
+TAIL={'monument':1.3,'titel':1.5,'punt':1.1,'heuvel':0.9,'relikwie':0.7,'slag':1.0,'bouwwerk':0.7,'slagvallei':0.7,'karavaan':0.9,'clans':0.7,'paden':0.8,'priester':1.0,'edelman':0.8,'uitdaging':0.9,'avondklok':0.5,'overzicht':6.4,'slot':6.6}
 def dur(x):
     f=f"{V}/{x['id']}.wav"
     if os.path.exists(f): return float(subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f],capture_output=True,text=True).stdout)
@@ -42,6 +42,7 @@ for s in sc:
                 else: parts.append(q)
         for k,p in enumerate(parts): subs.append({'a':round(p[0][1]-0.08,2),'b':round((parts[k+1][0][1]-0.1) if k+1<len(parts) else t+D+0.35,2),'s':' '.join(q[0] for q in p)})
         t+=D+(0.4 if i+1<len(s['lines']) else 0)
+    for x,y in zip(subs,subs[1:]): x['b']=round(min(x['b'],y['a']-0.02),2) # nooit twee ondertitels door elkaar
     dur_=t+TAIL.get(s['id'],0.4); n=round(dur_*24); out.append({'id':s['id'],'t0':T/24,'dur':n/24,'frames':n,'lines':L,'subs':subs}); T+=n
-json.dump({'scenes':out,'frames':T},open(D_+'/film/timeline.tmp','w'),ensure_ascii=False); os.replace(D_+'/film/timeline.tmp',D_+'/film/timeline.json')
+json.dump({'lang':os.environ.get('TAAL','nl'),'scenes':out,'frames':T},open(F+'/timeline.tmp','w'),ensure_ascii=False); os.replace(F+'/timeline.tmp',F+'/timeline.json')
 print('duur',round(T/24/60,2),'min',T,'beelden'); print(' '.join(f"{s['id']}:{s['dur']:.1f}" for s in out))

@@ -3,7 +3,8 @@ const { g,W,H,TOP,VH,BOT,cl,lerp,ease,eo,back,vis,txt,ic,seal,card,nieuw,chapter
 const MX=W/2, MY=TOP+VH/2; const C0='#2e6fb5', C1='#c0392b'; // de twee clans
 const norm=(s)=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
 // tijdstip van een woord in een zin (n-de keer)
-export function cue(tl,id,word,n=1){ const l=tl.lines.find((x)=>x.id===id); if(!l) return 0; if(!word) return l.a; const w0=norm(word); for(const w of l.w) if(norm(w[0]).startsWith(w0)&&--n===0) return w[1]; console.warn('geen cue',id,word); return l.a; }
+let CU=null; export const setCues=(q)=>{ CU=q; }; // Engelse versie: welk woord hoort bij dit tijdstip (taal_en.json)
+export function cue(tl,id,word,n=1){ const l=tl.lines.find((x)=>x.id===id); if(!l) return 0; if(!word) return l.a; if(CU){ const q=CU[`${id}|${word}${n>1?'|'+n:''}`]; if(q==null) console.warn('geen vertaalde cue',id,word); else { const [w,k]=q.split('|'); word=w; n=Number(k)||1; } } const w0=norm(word); for(const w of l.w) if(norm(w[0]).startsWith(w0)&&--n===0) return w[1]; console.warn('geen cue',id,word); return l.a; }
 const end=(tl,id)=>tl.lines.find((x)=>x.id===id).b;
 const CIVS=['greek','egypt','yamato','babylon','persia','chinese','turks','vikings'];
 const SEED={greek:107,egypt:114,yamato:121,babylon:128,persia:135,chinese:142,turks:149,vikings:156};

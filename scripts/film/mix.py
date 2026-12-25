@@ -1,9 +1,11 @@
 # stem + muziek per scène + zware klappen, met de muziek zachter onder de stem
 import json,subprocess,numpy as np,soundfile as sf,os
 from scipy.signal import butter,sosfilt,fftconvolve,resample_poly
-os.chdir(os.environ['FILM_DIR']+'/film'); SR=48000; TL=json.load(open('timeline.json')); N=int(TL['frames']/24*SR)+SR
+HIER=os.path.dirname(os.path.abspath(__file__)); D_=os.environ['FILM_DIR']; EN_='_en' if os.environ.get('TAAL')=='en' else ''; os.chdir(D_+'/film'+EN_); SR=48000; TL=json.load(open('timeline.json')); N=int(TL['frames']/24*SR)+SR
 S={s['id']:s for s in TL['scenes']}; at=lambda i:S[i]['t0']; en=lambda i:S[i]['t0']+S[i]['dur']
+EN=json.load(open(HIER+'/taal_en.json'))['cues'] if TL.get('lang')=='en' else None
 def cue(l,w=None,n=1):
+    if EN and w: w,n=(EN[f"{l}|{w}"+(f"|{n}" if n>1 else '')].split('|')+[1])[:2]; n=int(n)
     for s in TL['scenes']:
         for x in s['lines']:
             if x['id']==l:
@@ -19,11 +21,11 @@ def rms(x): return np.sqrt((x**2).mean()+1e-12)
 hall=cue('p3'); 
 # (track, begin, einde, waar in de track, extra dB)
 P=[('uprising',0,at('monument')+0.4,127-hall+0.1,0),
-   ('age-of-wonder',at('monument')-0.3,en('relikwie')+0.7,205-(cue('h5','wint')-at('monument')),0),
+   ('age-of-wonder',at('monument')-0.3,en('punt')+0.7,205-(cue('h5','wint')-at('monument')),0),
    ('song-of-the-forge',at('clans')-0.2,en('slag')+0.6,62,0),
-   ('light-in-dark-places-2019-remaster',at('priester')-0.4,en('priester')+0.7,max(0,52-(cue('n4','redden')-at('priester'))),0),
+   ('light-in-dark-places-2019-remaster',at('priester')-0.4,en('priester')+0.7,max(0,52-(cue('n8','laat')-at('priester'))),0),
    ('the-illusionist',at('edelman')-0.3,en('edelman')+0.6,132-(cue('n5','vazal')-at('edelman')),0),
-   ('fate-and-fortune',at('buffs')-0.1,en('uitdaging')+0.7,8,-1),
+   ('fate-and-fortune',at('buffs')-0.1,en('karavaan')+0.7,8,-1),
    ('a-dragons-lullaby-2023',at('avondklok')-0.4,en('avondklok')+0.7,4,0),
    ('victor-lux',at('overzicht')-0.4,en('slot')+0.9,202.3-(en('slot')+0.4-at('overzicht')),0)]
 M=np.zeros((N,2))
@@ -41,7 +43,7 @@ def zacht(x):
 V=np.zeros(N)
 for s in TL['scenes']:
     for l in s['lines']:
-        f=f"../tts/out/{l['id']}.wav"
+        f=f"../tts/out{EN_}/{l['id']}.wav"
         if not os.path.exists(f): continue
         x,sr=sf.read(f); x=x if sr==SR else resample_poly(x,SR,sr); x=zacht(x); i=int((s['t0']+l['a'])*SR); V[i:i+len(x)]+=x[:N-i]
 hp=butter(2,55,'hp',fs=SR,output='sos'); V=sosfilt(hp,V)
@@ -68,10 +70,11 @@ def add(x,t,g):
     if i<0: x=x[-i:]; i=0
     x=x[:N-i]; X[i:i+len(x)]+=x*g
 add(boom(3.4,70,28),cue('p3','rijken')-0.1,0.62); add(boom(3,60,30),cue('p3','seizoen')-0.05,0.35); add(whoosh(),cue('p3','rijken')-1.0,0.3)
-for k,c in enumerate(['monument','heuvel','clans','paden','slag','priester','edelman','buffs','uitdaging','avondklok','overzicht']): add(whoosh(0.9,k+3),at(c)-0.55,0.16); add(boom(2.2,54,32,0.2),at(c)+0.12,0.32)
-for w,g in [(('d2','relikwie'),.45),(('d3','punt'),.45),(('d3','steelt'),.4),(('n1','vier'),.4),(('n5','breekt'),.4),(('n5','drie'),.42),(('n5','vazal'),.55),(('u2','win'),.35),(('u2','en'),.35),(('f3','rijken'),.6)]: add(boom(2.6),cue(*w)-0.25,g)
+for k,c in enumerate(['monument','heuvel','relikwie','clans','paden','slag','priester','edelman','buffs','bouwwerk','slagvallei','karavaan','avondklok','overzicht']): add(whoosh(0.9,k+3),at(c)-0.55,0.16); add(boom(2.2,54,32,0.2),at(c)+0.12,0.32)
+for w,g in [(('d2','eerste'),.45),(('d2','dan'),.55),(('d5','raak'),.4),(('d6','wordt'),.45),(('d7','punt'),.5),(('n1','vier'),.4),(('n7','melding'),.3),(('n7','want'),.5),(('n8','vier'),.3),(('n5','breekt'),.4),(('n5','drie'),.42),(('n5','vazal'),.55),(('f3','rijken'),.6)]: add(boom(2.6),cue(*w)-0.25,g)
 for i in range(4): add(boom(1.4,70,38,0.25),cue('h5')+0.0+i*0.3,0.3)
-for i in range(4): add(boom(1.0,80,44,0.25),cue('d1','vier')-0.25+i*0.16,0.2)
+for i in range(4): add(boom(1.0,80,44,0.25),cue('d3','vier')-0.25+i*0.16,0.2)
+for i in range(2): add(bell(1.6,660),cue('n7','melding')-0.75+i*0.16,0.1)
 for i in range(3): add(bell(),at('avondklok')+0.4+i*2.4,0.07)
 for nm,q in (('stem',VO),('muziek',M),('klappen',X[:,None]*0.55)): print(f'{nm:8s} piek {np.abs(q).max():.2f} op {np.abs(q).max(1).argmax()/SR if q.ndim>1 else 0:.1f}s, p99.9 {np.percentile(np.abs(q),99.9):.2f}')
 def limiter(Y,c=0.86): # begrenzer met vooruitkijken: geen vervorming
