@@ -39,7 +39,7 @@ export const UPDATES = [
       },
       {
         h: 'Na afloop', icon: 'flag',
-        p: 'Het afgewerkte paleis blijft op de kaart staan, met de vlag van de clan die won.',
+        p: 'Het afgewerkte paleis blijft op de kaart staan, met de vlag van de clan die won. Ook het filmpje in de <b>Hulp</b> is aangepast: daar zie je het paleis al groeien.',
       },
     ],
   },
@@ -109,7 +109,7 @@ export const UPDATES = [
     title: 'Het filmpje: wat is het doel, en wat is nieuw in seizoen 2?',
     intro: 'Zet je geluid aan: in vier minuten weet je hoe je de vallei wint en wat er dit seizoen veranderde. Er is een versie in het <b>Nederlands</b> en een in het <b>Engels</b>.',
     body: [
-      { film: 'seizoen-2-gids' },
+      { film: 'seizoen-2-film' },
       { h: 'Wat zie je?', icon: 'castle', ul: [
         '<b>Het doel</b>, stap voor stap: het eerste monument, 24 uur later de heuvelstad, die je samen 24 uur vasthoudt (opgeteld), en dan de relikwie, die 24 uur onafgebroken bij je blijft. Zo verdien je een punt dat niemand nog afpakt.',
         '<b>Nieuw in seizoen 2</b>: twee vaste clans, wegen en paden, zelf besturen of automatisch, priesters, de edelman, de zes buffs met hun drie uitdagingen, en de avondklok.',

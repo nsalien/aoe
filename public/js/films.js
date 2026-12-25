@@ -7,24 +7,24 @@ export const FILM_PART = 4 * 1024 * 1024;
 // Hetzelfde filmpje in twee talen: `other` = de naam van de andere versie. Beide hebben dezelfde hoofdstukken in dezelfde volgorde (de
 // knoppen springen naar het zoveelste hoofdstuk van de versie die je bekijkt).
 export const FILMS = {
-  'seizoen-2-gids': {
-    size: 35877831, dur: 240, lang: 'nl', other: 'season-2-guide', // bytes, seconden
+  'seizoen-2-film': {
+    size: 36688282, dur: 237, lang: 'nl', other: 'season-2-film', // bytes, seconden
     title: 'Het doel van het spel, en wat nieuw is in seizoen 2', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
     credit: 'Muziek: Scott Buckley (scottbuckley.com.au), CC BY 4.0; de titels staan op het einde van het filmpje. Verteller: een computerstem.',
     chapters: [
       [0, 'Proloog'], [14.1, 'Het doel'], [32.1, 'De heuvelstad'], [45.9, 'De relikwie'], [71, 'Vaste clans'],
       [82.6, 'Wegen en paden'], [91.8, 'Zelf of automatisch'], [109.7, 'De priesters'], [127.2, 'De edelman'], [153.6, 'De zes buffs'],
-      [162.4, 'De drie uitdagingen'], [205.4, 'De avondklok'], [216.3, 'Alles op een rij'],
+      [162.4, 'De drie uitdagingen'], [201.9, 'De avondklok'], [212.8, 'Alles op een rij'],
     ],
   },
-  'season-2-guide': {
-    size: 36412014, dur: 244, lang: 'en', other: 'seizoen-2-gids',
+  'season-2-film': {
+    size: 36960394, dur: 241, lang: 'en', other: 'seizoen-2-film',
     title: 'The goal of the game, and what is new in season 2', sound: 'Turn on your sound!', list: 'Chapters',
     credit: 'Music: Scott Buckley (scottbuckley.com.au), CC BY 4.0; the track titles are at the end of the film. Narrator: a computer voice.',
     chapters: [
       [0, 'Prologue'], [13.1, 'The goal'], [31.3, 'The Hill City'], [45.4, 'The relic'], [75.4, 'Fixed clans'],
       [88.6, 'Roads and paths'], [98.5, 'You or automatic'], [117.2, 'The priests'], [134.2, 'The nobleman'], [161.3, 'The six buffs'],
-      [169.7, 'The three challenges'], [209.3, 'The curfew'], [220.1, 'Everything at a glance'],
+      [169.7, 'The three challenges'], [206.2, 'The curfew'], [217, 'Everything at a glance'],
     ],
   },
 };
