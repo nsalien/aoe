@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.round(n).toLocaleString('nl-BE');
 const men = (n) => `${fmt(n)} ${n === 1 ? 'soldaat' : 'soldaten'}`;
-export const WAIT_MIN = COMMAND.waitMs / 60000;
+export const CHOICE_MIN = COMMAND.choiceMs / 60000;
 export const BTN_SELF = 'Zelf besturen';
 
 // Gemeten (december 2026): de slagmotor tegenover de berekening, 144 slagen om een stad en 96 om een kamp, en de 35 kampen die
@@ -85,8 +85,7 @@ export function paperHtml(o) {
 export function sendModeHtml(mode, target) {
   const btn = (m, ic, tx) => `<button type="button" class="btn small ${mode === m ? 'primary' : ''}" data-action="sendMode" data-mode="${m}" aria-pressed="${mode === m}">${icon(ic)} ${tx}</button>`;
   const note = mode === 'manual'
-    ? `${WHY} ${target === 'town' ? `Met meldingen aan krijg je er een ±2 minuten vooraf. Ben je er niet, dan wacht je leger <b>${WAIT_MIN} minuten voor de poort</b> op jouw bevel; daarna vecht het automatisch.`
-      : 'De slag begint als je online bent; ben je er niet, dan verloopt ze automatisch.'}`
+    ? `${WHY} ${CHOICE_MIN} minuten vooraf krijg je een melding. De slag begint zodra je leger er is: ben je dan niet in het spel, dan verloopt ze automatisch.`
     : 'De slag wordt meteen uitgerekend. Veranderen kan nog zolang je leger onderweg is.';
   return `<div class="send-mode"><div class="sm-row"><b>Bij ${target === 'field' ? 'de ontmoeting' : 'aankomst'}</b>${btn('manual', 'flag', BTN_SELF)}${btn('auto', 'hourglass', 'Automatisch')}</div>
     <p class="small muted">${note}</p></div>`;

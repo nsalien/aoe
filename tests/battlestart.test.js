@@ -49,8 +49,8 @@ async function world() {
   const town = (name) => one('SELECT t.id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = ?', name).id;
   sql("UPDATE towns SET state = json_set(state, '$.units.sword', 30) WHERE id = ?", town('Anna'));
   sql("UPDATE towns SET state = json_set(state, '$.units.spear', 25) WHERE id = ?", town('Bert'));
-  // Anna's aanval komt net aan; Bert is offline
-  const r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units: { sword: 30 } }, P.Anna);
+  // Anna's aanval komt net aan (ze koos vooraf: zelf besturen); Bert is offline
+  const r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units: { sword: 30 }, mode: 'manual' }, P.Anna);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
   sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", now - 600000, now - 1000);
@@ -59,17 +59,14 @@ async function world() {
 
 const row = (one) => one("SELECT id, status, state, choose_until FROM battles WHERE target_kind = 'town'");
 
-test('live slag: de keuze en de verzoeken van anderen bouwen het slagveld niet op; de peiling van de slag wel', async () => {
+test('live slag: de aankomst en de verzoeken van anderen bouwen het slagveld niet op; de peiling van de slag wel', async () => {
   const { call, sql, one, P } = await world();
   await call('GET', '/state', null, P.Anna);
   const bt = row(one);
-  assert.equal(bt.status, 'choose', 'Anna is online: ze mag kiezen');
-  // Anna bestuurt zelf; Bert is offline (de computer verdedigt): de keuzetijd is meteen om, maar er is nog geen slagveld
-  const r = await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, P.Anna);
-  assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(r.data.battle.status, 'choose');
-  assert.ok(r.data.battle.chooseUntil <= Date.now());
-  assert.equal(row(one).state, null, 'de keuze zelf bouwt niets op');
+  // Anna is online en bestuurt zelf, Bert is offline (de computer verdedigt): de slag begint meteen, maar er is nog geen slagveld
+  assert.equal(bt.status, 'choose');
+  assert.ok(bt.choose_until <= Date.now(), 'er wordt op niemand gewacht');
+  assert.equal(bt.state, null, 'de aankomst bouwt niets op');
   // de cron-worker draait: een gewoon verzoek (van Cees, of van Anna zelf) bouwt het slagveld niet op
   sql('UPDATE world SET cron_at = ?', Date.now());
   await call('GET', '/state', null, P.Cees);
@@ -91,35 +88,13 @@ test('live slag: opent niemand de slag, dan bouwt de server ze later toch op (va
   const { call, sql, one, P } = await world();
   await call('GET', '/state', null, P.Anna);
   const bt = row(one);
-  await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, P.Anna);
   assert.equal(row(one).status, 'choose');
   // 21 s later heeft niemand de slag geopend: zonder cron-worker doet het eerstvolgende verzoek het (de cron-worker net zo)
   sql('UPDATE battles SET choose_until = ? WHERE id = ?', Date.now() - 21000, bt.id);
   sql('UPDATE world SET cron_at = 0');
   await call('GET', '/state', null, P.Cees);
-  // (sinds 24/12) Anna koos zelf besturen maar opende haar slag niet: haar leger wacht voor de poort (zie command.test.js)
-  assert.equal(row(one).status, 'choose');
-  assert.equal(one('SELECT att_mode FROM battles WHERE id = ?', bt.id).att_mode, 'wait');
-  // bestuurt enkel de verdediger zelf, of is het wachten voorbij, dan bouwt de server de slag wel op
-  sql("UPDATE battles SET att_mode = 'manual', choose_until = ? WHERE id = ?", Date.now() - 21000, bt.id);
-  sql("UPDATE marches SET arrive_at = ? WHERE kind = 'attack'", Date.now() - 11 * 60000);
-  await call('GET', '/state', null, P.Cees);
   assert.equal(row(one).status, 'live');
   assert.deepEqual(JSON.parse(row(one).state).ai, [true, true], 'niemand kijkt: de computer leidt beide legers');
-});
-
-test('live slag: vooraf zelf besturen gekozen (aftelbalk) en niemand anders kiest: de slag staat klaar, de browser opent ze', async () => {
-  const { call, sql, one, P } = await world();
-  sql("UPDATE marches SET pref_mode = 'manual' WHERE kind = 'attack'");
-  const st = await call('GET', '/state', null, P.Anna);
-  const b = st.data.battles.find((x) => x.kind === 'town');
-  assert.ok(b, JSON.stringify(st.data.battles));
-  assert.equal(b.status, 'choose');
-  assert.equal(b.attMode, 'manual');
-  assert.ok(b.chooseUntil <= Date.now(), 'meteen klaar om te beginnen');
-  assert.equal(row(one).state, null, 'het verwerken van het leger bouwt het slagveld niet op');
-  const v = await call('GET', `/battle?id=${b.id}`, null, P.Anna);
-  assert.equal(v.data.battle.status, 'live');
 });
 
 test('live slag: per verzoek hooguit FB.maxTicksPerCall tikken; een achterstand wordt in stukjes ingehaald', async () => {

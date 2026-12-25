@@ -26,7 +26,7 @@ import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/ter
 import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
 import { filmHtml, chapterBtn } from './films.js';
-import { paperHtml, sendModeHtml, commandersHtml, BTN_SELF, WHY, WAIT_MIN } from './command.js';
+import { paperHtml, sendModeHtml, commandersHtml, whyHtml, BTN_SELF, WHY, CHOICE_MIN } from './command.js';
 
 import {
   questCardHtml, questPanelHtml, caravanPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
@@ -1977,7 +1977,7 @@ function marchItem(m, app = null, btns = true, go = false) {
     btn = `<button class="btn small" data-action="turnback" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('home')} ${m.fought ? 'Terugkeren' : 'Terugroepen'}</button>`;
   }
   const col = app && app.views && app.views.world ? app.views.world.lineColor(m) : null;
-  // de slag die eraan komt: zelf besturen of automatisch (niet bij een roverskamp: dat vraagt het spel bij aankomst)
+  // de slag die eraan komt: zelf besturen of automatisch (niet bij een roverskamp: dat vraagt het spel 5 minuten vooraf)
   const pre = !go && app && m.status === 'out' && m.arriveAt > app.now() && m.to.kind !== 'camp' && m.to.kind !== 'quest' && canPreChoose(app, m)
     ? `<div class="march-pre"><span class="small">${m.kind === 'intercept' ? 'Bij de ontmoeting' : 'Bij aankomst'}:</span> ${preBtns(m)}</div>` : '';
   return `<div class="qitem${go ? ' qgo' : ''}"${go ? ` data-action="armyGo" data-what="march" data-id="${m.id}" title="Toon dit leger op de wereldkaart"` : ''}><span class="qicon">${icon(back ? 'home' : ic)}${col ? `<i class="mdot" style="background:${col}"></i>` : ''}</span>
@@ -2019,9 +2019,9 @@ function marchCargo(m) {
 const PUSH_KINDS = [
   ['now', 'shield', 'Aanval op je stad', 'meteen als iemand een leger naar je stad stuurt, en als hij zich terugtrekt'],
   ['ally', 'team', 'Aanval op een clanlid', 'meteen als iemand een leger naar de stad van een clanlid stuurt: tijd om versterking te sturen (en als de aanvaller zich terugtrekt)'],
-  ['attack', 'hourglass', 'Aanval komt bijna aan', '±2 minuten voor een aanval op je stad aankomt, en bij een overval van de barbaren'],
+  ['attack', 'hourglass', 'Aanval komt bijna aan', '±5 minuten voor een aanval op je stad aankomt, om te kiezen: zelf verdedigen of automatisch. Ook bij een overval van de barbaren'],
   ['build', 'hammer', 'Een bouwer is vrij', 'als een bouwwerk klaar is (niet als je het spel open hebt)'],
-  ['march', 'swords', 'Je leger komt bijna aan', '±2 minuten vooraf, om zelf te kiezen: zelf besturen of automatisch'],
+  ['march', 'swords', 'Je leger komt bijna aan', '±5 minuten vooraf, om te kiezen: zelf besturen of automatisch'],
   ['chat', 'chat', 'Nieuw chatbericht', 'een privébericht, in de clanchat of aan iedereen (niet als je het spel open hebt)'],
   ['relic', 'relic', 'Koning van de Heuvel en clanuitdagingen', 'een heuvelstad is op komst, verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen, en als een clanuitdaging aangekondigd wordt, begint of gewonnen is'],
 ];
@@ -2082,23 +2082,50 @@ export function canPreChoose(app, m) {
   const foe = m.kind === 'intercept' ? interceptTarget(app, m) : null;
   return !!foe && foe.kind === 'attack';
 }
-const preChoiceOf = (m) => (m.mine && !m.own ? m.defPref : m.pref);
-const preBtns = (m) => {
+export const preChoiceOf = (m) => (m.mine && !m.own ? m.defPref : m.pref);
+const preBtns = (m, big = false) => {
   const pref = preChoiceOf(m);
-  return `<button class="btn small ${pref === 'manual' ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="manual" aria-pressed="${pref === 'manual'}">${icon('flag')} ${m.mine && !m.own ? 'Zelf verdedigen' : BTN_SELF}</button>
-      <button class="btn small ${pref === 'auto' ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="auto" aria-pressed="${pref === 'auto'}">${icon('hourglass')} Automatisch</button>`;
+  const btn = (mode, ic, tx) => `<button class="btn ${big ? 'big' : 'small'} ${pref === mode || (big && mode === 'manual') ? 'primary' : ''}" data-action="prechoose" data-id="${m.id}" data-mode="${mode}" aria-pressed="${pref === mode}">${icon(ic)} ${tx}</button>`;
+  return `${btn('manual', 'flag', m.mine && !m.own ? 'Zelf verdedigen' : BTN_SELF)}
+      ${btn('auto', 'hourglass', 'Automatisch')}`;
 };
+// waar gaat het om? (aftelbalk en venster)
+const arrivalText = (m) => (m.mine && !m.own ? `<b>${esc(m.player)}</b> valt <b>${m.to.kind === 'hill' ? esc(m.to.name) : 'je stad'}</b> aan`
+  : m.kind === 'intercept' ? 'Je troepen ontmoeten het vijandelijke leger' : `Je leger komt aan bij <b>${esc(m.to.name)}</b>`);
 
-// aftelbalk: binnen 2 minuten komt een leger aan (het jouwe, of een vijand bij jou); kies nu al hoe de slag moet verlopen
+// venster ±5 minuten voor de aankomst, voor wie nog niet koos: hoe moet de slag verlopen?
+export function arrivalAskHtml(app, m) {
+  const def = m.mine && !m.own;
+  const left = Math.max(0, Math.ceil((m.arriveAt - app.now()) / 1000));
+  const text = def ? 'Zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort, of laat de computer verdedigen.'
+    : m.kind === 'intercept' ? 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard.'
+      : m.to.kind === 'camp' ? 'Stel je regimenten op en val het kamp zelf aan, of laat het gevecht automatisch uitrekenen.'
+        : m.to.kind === 'quest' ? 'Een open veldslag tegen de Koninklijke Wacht. Wachters die sneuvelen, komen niet terug: ook een nederlaag helpt je clan.'
+          : 'Stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein, of laat de slag automatisch uitrekenen.';
+  return `<div class="bt-ask-card" role="dialog" aria-modal="true">
+    <div class="bt-ask-crest">${icon(def ? 'bell' : 'swords')}</div>
+    <h2>${arrivalText(m)}</h2>
+    <p>Over <b data-askend="${m.arriveAt}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> begint de slag. ${text}</p>
+    ${whyHtml(app.data.me.cmd)}
+    <div class="bt-ask-btns">${preBtns(m, true)}</div>
+    <p class="small muted">Zelf besturen? Zorg dat je in het spel bent als de slag begint: er wordt niet gewacht. Kies je niets, dan verloopt ze automatisch.</p>
+    <button class="btn small" data-action="askLater">Later kiezen</button>
+  </div>`;
+}
+
+// aftelbalk: binnen 5 minuten begint een slag (jouw leger, of een vijand bij jou). Zolang je niet koos groot, daarna een smalle strook.
 export function arrivalHtml(app, m, more) {
   const pref = preChoiceOf(m);
   const def = m.mine && !m.own;
-  const field = m.kind === 'intercept';
-  return `<div class="arr-head">${icon(def ? 'bell' : 'swords')} ${def ? `<b>${esc(m.player)}</b> valt je stad aan` : field ? 'Je troepen ontmoeten het vijandelijke leger' : `Je leger komt aan bij <b>${esc(m.to.name)}</b>`}</div>
-    <div class="arr-count"><span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span></div>
-    <div class="arr-choose"><span class="small">Bij aankomst:</span>
-      ${preBtns(m)}</div>
-    <div class="small arr-note">${pref === 'manual' ? 'De slag opent vanzelf bij aankomst. Hou het spel open.' : pref === 'auto' ? (def ? 'De computer verdedigt je stad.' : 'De slag wordt automatisch uitgerekend.') : 'Kies je niets, dan krijg je bij aankomst nog 45 seconden.'}${more ? ` · +${more} andere ${more > 1 ? 'slagen' : 'slag'}` : ''}</div>`;
+  const left = m.arriveAt - app.now();
+  const slim = pref && left > 60000;
+  const time = `<span data-end="${m.arriveAt}">${fmtDuration(left)}</span>`;
+  const note = pref === 'manual' ? 'De slag opent vanzelf bij aankomst. Hou het spel open.' : pref === 'auto' ? (def ? 'De computer verdedigt.' : 'De slag wordt automatisch uitgerekend.')
+    : 'Kies je niets, dan verloopt de slag automatisch.';
+  return `<div class="arr-head">${icon(def ? 'bell' : 'swords')} <span>${arrivalText(m)}</span>${slim ? ` <b class="arr-t">${time}</b>` : ''}</div>
+    ${slim ? '' : `<div class="arr-count">${time}</div>`}
+    <div class="arr-choose">${preBtns(m)}</div>
+    ${slim && !more ? '' : `<div class="small arr-note">${slim ? '' : note}${more ? `${slim ? '' : ' · '}+${more} andere ${more > 1 ? 'slagen' : 'slag'}` : ''}</div>`}`;
 }
 
 function worldOverviewHtml(app) {
@@ -2117,7 +2144,7 @@ function worldOverviewHtml(app) {
 
 // ---------- leger sturen ----------
 // Kies je bij het vertrek al hoe de slag verloopt? 'town' (een stad), 'hill' (de heuvelstad), 'field' (een leger tegemoet) of null
-// (roverskampen, verkenners, ...: dan komt de vraag bij aankomst, zoals altijd)
+// (roverskampen, verkenners, ...: dan komt de vraag 5 minuten voor de aankomst)
 export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town' || t.kind === 'hill') ? t.kind
   : kind === 'intercept' && !(t.march && t.march.kind === 'scout') ? 'field' : null);
 export { sendModeHtml };
@@ -3176,9 +3203,9 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Privéberichten</b>: stuur iedere speler een bericht om te onderhandelen (tabblad Privé in de chat, of 'Bericht' bij zijn stad).</li>
     <li><b>Verraad</b>: je kan een bondgenoot aanvallen terwijl hij nog in je clan zit. Hij en je clan zien je leger aankomen, en de clan kan je daarna ${CLAN.traitorMs / 86400000} dagen lang uit de clan zetten.</li></ul>`}
     <h3>Veldslagen: zelf besturen of automatisch</h3>
-    <p>Val je een andere speler aan, dan kies je al <b>bij het vertrek</b>: <b>zelf besturen</b> of <b>automatisch</b>. Veranderen kan nog zolang je leger onderweg is.
-    Koos je om zelf te besturen maar ben je er niet als je leger aankomt, dan wacht het <b>${WAIT_MIN} minuten voor de poort</b> op jouw bevel. Daarna vecht het automatisch.
-    Word jij aangevallen, dan kies je ook vooraf (bij de aanval op de kaart, of in de aftelbalk) en anders in het venster bij aankomst.
+    <p>Val je een andere speler aan, dan kies je al <b>bij het vertrek</b>: <b>zelf besturen</b> of <b>automatisch</b>. <b>${CHOICE_MIN} minuten voor de aankomst</b> krijgen aanvaller en verdediger
+    een melding en een aftelling in het spel: tot dan kies je nog, of verander je je keuze. <b>Komt het leger aan, dan begint de slag meteen.</b> Er wordt op niemand gewacht:
+    ben je er dan niet, of koos je niets, dan vecht je leger automatisch.
     Bestuurt één van beiden zelf, dan wordt de slag live uitgevochten; wie niet zelf bestuurt, laat de computer zijn troepen leiden. Kiest niemand om zelf te besturen, dan rekent het spel de slag automatisch uit.</p>
     <p><b>Waarom zelf besturen?</b> ${WHY} Soms win je zelfs een slag die je op papier verliest, en ook wie verliest, redt vaak een deel van zijn leger (automatisch sneuvelt de verliezer helemaal).
     Na elke live slag zie je in de uitslag en in het rapport wat de automatische berekening ervan gemaakt had. Let op als <b>verdediger</b>: tegen een aanvaller die zelf bestuurt, is een stad die op papier sterk genoeg is niet zeker veilig. Sta er dus zelf.</p>
@@ -3233,9 +3260,9 @@ export function helpHtml(w, peaceEnd) {
     misschien al kapot. Je gaat een leger maar <b>één keer</b> tegemoet: verloor je, dan kan je het geen tweede keer onderweg opwachten.
     Wie een open veldslag won, kan zijn leger daarna ook nog laten <b>terugkeren</b> in plaats van door te stoten.</p>
     <h3>Meldingen op je gsm</h3>
-    <p>Zet op de wereldkaart (of bij een aanval) de <b>meldingen</b> aan. ±2 minuten voor je leger aankomt, krijg je een melding op je gsm,
-    ook als het spel dicht is; de verdediger krijgt er ook een. Open je het spel, dan zie je een aftelling en kan je al kiezen:
-    <b>zelf besturen</b> of <b>automatisch</b>. Op een iPhone werkt dit enkel vanuit de app op je beginscherm.</p>
+    <p>Zet op de wereldkaart (of bij een aanval) de <b>meldingen</b> aan. ±${CHOICE_MIN} minuten voor je leger aankomt, krijg je een melding op je gsm,
+    ook als het spel dicht is; de verdediger krijgt er ook een. Kies meteen met de knoppen in de melding, of open het spel:
+    <b>zelf besturen</b> of <b>automatisch</b>. Bestuur je zelf, dan krijg je er 1 minuut vooraf nog een. Op een iPhone werkt dit enkel vanuit de app op je beginscherm (zonder knoppen: tik op de melding).</p>
     <h3>Muren, poorten en afbreken</h3>
     <p>Muren plaats je tegel per tegel. Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond, hoeken en poorten
     inbegrepen: ${WALLS.base.slice(1).join(', ')} muurstukken in de vijf tijdperken (het Kroontijdperk geeft geen extra bouwgrond), en meer

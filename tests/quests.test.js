@@ -434,10 +434,10 @@ test('karavaan live: geen plein te veroveren; wie de laatste wachters verslaat o
   const q = w.quest(3); let n = null;
   for (const x of NAMES) if ((await march(w, x, { kind: 'attack', targetKind: 'quest', targetId: q.id, units: { knight: 300 } })).status === 200) { n = x; break; }
   const m = w.one("SELECT id, arrive_at FROM marches WHERE kind = 'attack'");
+  w.sql("UPDATE marches SET pref_mode = 'manual' WHERE id = ?", m.id);
   clock = m.arrive_at + 500; w.sql('UPDATE players SET last_seen = ? WHERE name = ?', clock, n); await w.cron(2);
   const b = w.one("SELECT * FROM battles WHERE target_kind = 'convoy'");
-  assert.equal(b.status, 'choose', 'de aanvaller is online en mag kiezen');
-  assert.equal((await w.call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, w.P[n])).status, 200);
+  assert.equal(b.status, 'choose', 'de aanvaller is online en bestuurt zelf');
   const st = (await w.call('GET', `/battle?id=${b.id}`, null, w.P[n])).data.battle.state;
   assert.equal(st.even, 2);
   await w.call('POST', '/battle/mode', { id: b.id, mode: 'auto' }, w.P[n]); // de computer leidt je leger

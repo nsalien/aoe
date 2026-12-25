@@ -7,9 +7,9 @@ import { WorldView } from './world.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
-import { BattleView, askHtml, raidReplay } from './battleview.js';
+import { BattleView, raidReplay } from './battleview.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, CURFEW, curfewEnd, hourText } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -316,18 +316,18 @@ function startGame(data) {
   // de wereldkaart alvast op de achtergrond voorbereiden (anders hapert het even als je ze voor het eerst opent)
   setTimeout(() => { if (!app.map) loadMap(true); }, 6000);
   initPush();
-  // geopend vanuit een melding: een chatmelding opent dat gesprek; daarna het adres opruimen (de aftelbalk toont de rest)
+  // geopend vanuit een melding: een chatmelding opent dat gesprek, een leger dat bijna aankomt de keuze; daarna het adres opruimen
   const opened = location.href;
   if (location.search) history.replaceState(null, '', location.pathname);
   // het spel stond al open en je tikte op een melding (sw.js): ook dan naar dat gesprek
-  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openChatLink(e.data.url); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openLink(e.data.url); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } });
   // enkel echte invoer (isTrusted): een script in de pagina kan zo geen activiteit nabootsen (speeltijd, menscontrole)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, (e) => { if (e.isTrusted) activeAt = Date.now(); }, { capture: true, passive: true });
   checkBuild();
   setInterval(checkBuild, 5 * 60000);
   clearChatNotes();
-  setTimeout(() => openChatLink(opened), 600);
+  setTimeout(() => openLink(opened), 600);
   maybeShowIntro();
   setTimeout(checkNews, 4000);
 }
@@ -493,7 +493,6 @@ const knownBattles = new Map();
 const inLiveBattle = () => !!(battle && battle.open && !battle.rp && !battle.duel);
 // zit je in een slag die echt telt? (een oefenslag of vriendschappelijke slag mag een echte keuze niet tegenhouden)
 const inRealBattle = () => inLiveBattle() && !(battle.b && (battle.b.kind === 'practice' || battle.b.kind === 'friendly'));
-const askedBattles = new Set();
 const readyBattles = new Set(); // slagen die we openden omdat ze klaar waren om te beginnen (zelf besturen)
 
 function battleView() {
@@ -557,28 +556,28 @@ function handleBattles(data, first) {
       else if (b.role === 'att' && b.result.dretreat) toast(`${b.defName || 'De verdediger'} trok zich terug uit de open veldslag: je leger trekt verder.`, 'ok long', 'swords', 'reports');
     }
     // ook boven een oefenslag of vriendschappelijke slag: een echte aanval gaat voor
-    const ask = b.status === 'choose' && !mine && !askedBattles.has(b.id) && !inRealBattle();
-    // het keuzevenster zegt het al (de melding lag er anders bovenop)
-    if (ask) { askedBattles.add(b.id); showAsk(b); }
-    else if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
+    if (!prev && b.status !== 'done' && b.role === 'def') toast(b.kind === 'field' ? `Je troepen staan tegenover het leger${b.attName ? ` van ${b.attName}` : ''}: open veldslag!` : `${b.title} wordt aangevallen${b.attName ? ` door ${b.attName}` : ''}!`, 'err', 'swords');
     else if (!prev && b.status !== 'done' && b.role === 'att' && b.kind === 'field') toast('Je leger wordt onderweg tegengehouden: open veldslag!', 'err', 'swords');
     // de tegenpartij koos om zelf te besturen: bekijk of neem alsnog het bevel over
     if (b.status === 'live' && prev && prev !== 'live' && mine !== 'manual' && !inLiveBattle()) {
       toast(`De slag bij ${b.title} is begonnen. Klik bovenaan om mee te kijken.`, '', 'swords');
     }
     if (b.status === 'live' && mine === 'manual' && !inLiveBattle() && prev !== 'live') openBattle(b.id);
-    // zelf besturen en de keuzetijd is om (bv. vooraf gekozen in de aftelbalk): de slag openen. Haar peiling bouwt het
-    // slagveld op (dat doet de server niet meer in een ander verzoek, zie START_GRACE in game.js). Eén keer per slag.
+    // het leger is er en jij bestuurt zelf: de slag openen. Haar peiling bouwt het slagveld op (dat doet de server niet in een
+    // ander verzoek, zie START_GRACE in game.js). Eén keer per slag.
     else if (b.status === 'choose' && mine === 'manual' && b.chooseUntil <= app.now() + 1000 && !inLiveBattle() && !readyBattles.has(b.id)) {
       readyBattles.add(b.id);
       openBattle(b.id);
     }
   }
   const ask = $('#battleAsk');
-  if (ask && !ask.hidden && ask.dataset.id !== 'raid') {
+  if (ask && !ask.hidden && ask.dataset.kind === 'friendly') {
     const b = (data.battles || []).find((x) => x.id === Number(ask.dataset.id));
-    if (!b || b.status !== (b.kind === 'friendly' ? 'invite' : 'choose')) hideAsk();
-    else if (b.kind !== 'friendly' && ask.dataset.sig !== askSig(b)) showAsk(b);
+    if (!b || b.status !== 'invite') hideAsk();
+  } else if (ask && !ask.hidden && ask.dataset.kind === 'arrival') {
+    // gekozen op een ander toestel (of met de knop in de melding), of het leger keerde om
+    const a = data.marches.find((x) => x.id === Number(ask.dataset.id));
+    if (!a || a.status !== 'out' || UI.preChoiceOf(a)) hideAsk();
   }
   // Team-venster open: de openstaande uitdagingen bijwerken
   const fa = $('#friendlyAsk');
@@ -685,20 +684,29 @@ async function answerFriendly(id, accept, mode) {
   }
 }
 
-// wat er in het keuzevenster kan veranderen terwijl het openstaat (de andere kant koos, of nam het bevel over zijn wachtend leger)
-const askSig = (b) => [b.attMode, b.defMode, !!b.gate, b.chooseUntil].join('|');
-
-function showAsk(b) {
+// ---------- je leger komt bijna aan (of je wordt aangevallen): zelf besturen of automatisch ----------
+// Vanaf COMMAND.choiceMs vooraf: één keer het venster voor wie nog niet koos, en tot de aankomst de aftelbalk (renderArrival). Bij de
+// aankomst begint de slag meteen; wie niets koos, laat ze automatisch verlopen.
+const askedArrivals = new Set();
+const arrivals = () => {
+  const now = app.now();
+  return app.data.marches.filter((m) => UI.canPreChoose(app, m) && m.status === 'out' && m.arriveAt > now && m.arriveAt - now <= COMMAND.choiceMs)
+    .sort((a, b) => a.arriveAt - b.arriveAt);
+};
+// id = dit leger (bv. geopend vanuit de melding), anders het eerste waarvoor je de vraag nog niet kreeg
+function offerArrival(id = null) {
+  const m = arrivals().find((x) => !UI.preChoiceOf(x) && x.arriveAt > app.now() + 3000 && (id ? x.id === id : !askedArrivals.has(x.id)));
+  if (!m || inRealBattle()) return;
   let el = $('#battleAsk');
+  if (el && !el.hidden && el.dataset.kind !== 'friendly') return; // eerst de andere vraag
   if (!el) {
     el = document.createElement('div');
     el.id = 'battleAsk'; el.className = 'bt-ask';
     document.body.appendChild(el);
   }
-  el.dataset.id = b.id; el.dataset.kind = b.kind;
-  el.dataset.until = b.chooseUntil;
-  el.innerHTML = askHtml(b, app.now(), app.data.me.cmd);
-  el.dataset.sig = askSig(b);
+  askedArrivals.add(m.id);
+  el.dataset.id = m.id; el.dataset.kind = 'arrival'; el.dataset.until = m.arriveAt;
+  el.innerHTML = UI.arrivalAskHtml(app, m);
   el.hidden = false;
 }
 
@@ -707,38 +715,13 @@ function hideAsk() {
   if (el) el.hidden = true;
 }
 
-async function chooseBattle(id, mode) {
-  hideAsk();
-  try {
-    const r = await post('/battle/mode', { id, mode });
-    if (mode === 'manual') openBattle(id, r.battle);
-    else if (r.battle.gate && r.battle.role === 'def') toast('De computer verdedigt je stad zodra de slag begint. Het leger wacht nog op zijn bevelhebber.', '', 'hourglass');
-    else if (r.battle.status === 'done') { toast(r.battle.result && r.battle.result.attWins === (r.battle.role === 'att') ? 'Gewonnen! Bekijk het rapport.' : 'De slag is uitgevochten. Bekijk het rapport.', '', 'scroll'); refresh(); }
-    else toast('Je troepen vechten de slag zelf uit.', '', 'hourglass');
-    poll();
-  } catch (e) {
-    toast(e.message, 'err');
-    // het keuzevenster terug (anders zit je zonder keuze tot de tijd om is); daarna blijft de balk bovenaan
-    const b = (app.data.battles || []).find((x) => x.id === id && x.status === 'choose');
-    if (b && b.chooseUntil > app.now() + 2000) showAsk(b);
-    refresh();
-  }
-}
-
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('#battleAsk [data-bact="choose"]');
-  if (el) chooseBattle(Number(el.dataset.id), el.dataset.mode);
   const rd = e.target.closest('#battleAsk [data-bact="raid"]');
   if (rd && !rd.disabled) {
     if (rd.dataset.mode === 'manual') defendRaid();
     else { hideAsk(); toast('Je soldaten, muur en torens vechten de overval automatisch uit.', '', 'hourglass'); }
   }
 });
-
-// een echte slag (geen vriendschappelijke uitdaging) waarin jij nog moet kiezen: zelf besturen of automatisch
-function pendingChoice() {
-  return (app.data.battles || []).find((b) => b.status === 'choose' && b.kind !== 'friendly' && !(b.role === 'att' ? b.attMode : b.defMode) && b.chooseUntil > app.now());
-}
 
 function activeBattle() {
   return (app.data.battles || []).find((b) => b.status === 'live' || (b.status === 'choose' && (b.role === 'att' ? b.attMode : b.defMode)));
@@ -852,6 +835,7 @@ function tick() {
   // de barbaren trekken naar je dorp: één keer vanzelf het keuzevenster (daarna via de balk bovenaan)
   const rd = raidIncoming();
   if (rd && app.raidAsked !== rd.start) offerRaid(rd);
+  offerArrival();
   const ask = $('#battleAsk');
   if (ask && !ask.hidden && ask.dataset.id === 'raid' && !rd) hideAsk();
   if (ask && !ask.hidden) {
@@ -867,11 +851,9 @@ function tick() {
   if (app.data.marches.some((m) => m.arriveAt <= now && m.arriveAt > now - 1000)) setTimeout(refresh, 1500);
 }
 
-// aftelbalk: binnen 2 minuten een slag (je eigen aanval, een leger dat je tegemoet gaat, of een aanval op jouw stad)
+// aftelbalk: binnen 5 minuten een slag (je eigen aanval, een leger dat je tegemoet gaat, of een aanval op jouw stad)
 function renderArrival() {
-  const now = app.now();
-  const ms = app.data.marches.filter((m) => UI.canPreChoose(app, m) && m.status === 'out' && m.arriveAt > now && m.arriveAt - now <= 120000)
-    .sort((a, b) => a.arriveAt - b.arriveAt);
+  const ms = arrivals();
   let el = $('#arrivalBar');
   if (!ms.length || (battle && battle.open)) { if (el) el.hidden = true; return; }
   if (!el) {
@@ -972,15 +954,6 @@ function renderPhase() {
 
 function renderAlert() {
   const el = $('#alert');
-  // een slag wacht op jouw keuze (zelf besturen of automatisch): via de balk komt het venster altijd terug
-  const pc = pendingChoice();
-  if (pc) {
-    el.hidden = false;
-    el.dataset.action = 'battleAsk';
-    el.dataset.id = pc.id;
-    setHTML(el, `${UI.icon('swords')}<span class="at">${pc.gate ? (pc.role === 'att' ? `Je leger wacht bij ${UI.esc(pc.title)}` : `Vijand voor de poort van ${UI.esc(pc.title)}`) : `Veldslag bij ${UI.esc(pc.title)}`}</span><b class="ago">${pc.gate && pc.role === 'att' ? 'neem het bevel' : 'kies nu'} · <span data-end="${pc.chooseUntil}">${fmtDuration(pc.chooseUntil - app.now())}</span></b>`);
-    return;
-  }
   const lb = activeBattle();
   if (lb) {
     el.hidden = false;
@@ -1819,6 +1792,15 @@ async function loadDm() {
 
 // een privégesprek openen (vanuit de kaart, het Team-venster of een melding)
 // adres van een chatmelding (?chat=team, world of dm:<speler>): meteen naar dat gesprek
+// geopend vanuit een melding (adres /?chat=… of /?march=<id>)
+async function openLink(url) {
+  let id = 0;
+  try { id = Number(new URL(url, location.origin).searchParams.get('march')) || 0; } catch { return; }
+  if (!id) { openChatLink(url); return; }
+  await refresh(); // de knop in de melding gaf de keuze misschien al door
+  offerArrival(id);
+}
+
 function openChatLink(url) {
   let v = null;
   try { v = new URL(url, location.origin).searchParams.get('chat'); } catch { return; }
@@ -2519,10 +2501,7 @@ const actions = {
     if (t) { world.selected = { kind: 'town', obj: t }; renderPanel(); }
   },
   battleGo(el) { openBattle(Number(el.dataset.id)); },
-  battleAsk(el) {
-    const b = (app.data.battles || []).find((x) => x.id === Number(el.dataset.id) && x.status === 'choose');
-    if (b) { askedBattles.add(b.id); showAsk(b); } else refresh();
-  },
+  askLater() { hideAsk(); toast('Kiezen kan nog tot het leger er is, met de aftelbalk op de kaart.', '', 'hourglass'); },
   friendlyChallenge(el) { challengeFriendly(Number(el.dataset.id), el.dataset.role, el); },
   friendlyAnswer(el) { answerFriendly(Number(el.dataset.id), !!el.dataset.accept, el.dataset.mode || null); },
   friendlyLater() { hideAsk(); toast('Antwoorden kan later via de balk bovenaan of in het Team-venster.', '', 'swords'); },
@@ -2552,6 +2531,8 @@ const actions = {
     try {
       await post('/march/mode', { id, mode: next });
       if (m) m[key] = next;
+      const ask = $('#battleAsk');
+      if (ask && ask.dataset.kind === 'arrival' && Number(ask.dataset.id) === id) hideAsk();
       renderArrival();
       renderPanel();
     } catch (e) { toast(e.message, 'err'); }

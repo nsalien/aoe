@@ -1,11 +1,11 @@
 import { json, readJson, int, wrapDb, GameError } from './http.js';
-import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, markChat, notifyChats, tellNews } from './push.js';
+import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, markChat, notifyChats, tellNews, choiceKey } from './push.js';
 import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { markSeen, parseStats, oddClient, noteOdd } from './stats.js';
-import { cmdRecord } from './command.js';
+import { cmdRecord, kingPick, setMarchMode } from './command.js';
 import { HUMAN, guardOf, turnstileSite, verifyTurnstile, humanOk, humanAsk, noteHumanMiss } from './human.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot, FIXED_CLANS } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
@@ -305,7 +305,8 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     `SELECT m.*, p.name AS player_name, ft.name AS from_name,
             CASE WHEN m.target_kind = 'town' THEN tt.name WHEN m.target_kind = 'march' THEN 'Open veld'
                  WHEN m.target_kind = 'hill' THEN (SELECT name FROM hills WHERE id = m.target_id)
-                 WHEN m.target_kind = 'quest' THEN (SELECT kind FROM quests WHERE id = m.target_id) ELSE 'Roverskamp' END AS to_name
+                 WHEN m.target_kind = 'quest' THEN (SELECT kind FROM quests WHERE id = m.target_id) ELSE 'Roverskamp' END AS to_name,
+            CASE WHEN m.target_kind = 'hill' THEN (SELECT holder_player FROM hills WHERE id = m.target_id AND status = 'active') END AS king
      FROM marches m JOIN players p ON p.id = m.player_id JOIN towns ft ON ft.id = m.from_town
      LEFT JOIN towns tt ON tt.id = m.target_id AND m.target_kind = 'town'
      WHERE m.team_id = ? OR m.target_team = ?`,
@@ -324,7 +325,9 @@ route('GET', '/state', { auth: true }, async (ctx) => {
       targetTeam: m.target_team, teamId: m.team_id,
       units: friendly ? JSON.parse(m.units) : null, res: friendly ? JSON.parse(m.res) : null,
       departAt: m.depart_at, arriveAt: m.arrive_at, pref: m.player_id === player.id ? m.pref_mode || null : null,
-      ...(m.kind === 'attack' && m.target_kind === 'town' && m.target_id === townRow.id ? { mine: true, defPref: m.def_mode || null } : {}), fought: m.fought ? 1 : 0, recalled: m.recalled || 0,
+      // een aanval op mijn stad, of op de heuvelstad waar ik koning ben: ik kies als verdediger
+      ...(m.kind === 'attack' && m.target_kind === 'town' && m.target_id === townRow.id ? { mine: true, defPref: m.def_mode || null }
+        : m.kind === 'attack' && m.king === player.id ? { mine: true, defPref: kingPick(m.def_mode, player.id) } : {}), fought: m.fought ? 1 : 0, recalled: m.recalled || 0,
     };
   });
   // versterking van anderen in mijn stad, met hun thuisstad (voor de terugweg in het venster Versterking terugsturen)
@@ -713,7 +716,7 @@ route('POST', '/trade', { auth: true, active: true }, async (ctx) => {
 
 // ---------- legers ----------
 
-// zelf besturen of automatisch, al gekozen bij het vertrek (of null: vraag het bij aankomst)
+// zelf besturen of automatisch, al gekozen bij het vertrek (of null: de vraag komt 5 minuten voor de aankomst)
 const modeOf = (v) => (v === 'manual' || v === 'auto' ? v : null);
 
 route('POST', '/march', { auth: true, active: true }, async (ctx) => {
@@ -1013,18 +1016,21 @@ route('POST', '/push/test', { auth: true, process: false }, async ({ db, player 
   return json({ ok: true, sent });
 });
 
-// Vooraf kiezen voor een slag die er nog aankomt: zelf besturen of automatisch. De aanvaller voor zijn aanval, wie een leger
-// tegemoet gaat voor die open veldslag, en de verdediger voor een aanval op zijn stad (marches.def_mode).
+// Vooraf kiezen voor een slag die er nog aankomt: zelf besturen of automatisch (setMarchMode in command.js).
 route('POST', '/march/mode', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const mode = modeOf(body.mode);
-  let r = await ctx.db.prepare("UPDATE marches SET pref_mode = ? WHERE id = ? AND player_id = ? AND status = 'out' AND kind IN ('attack', 'intercept')")
-    .bind(mode, int(body.id), ctx.player.id).run();
-  if (!r.meta.changes) {
-    r = await ctx.db.prepare("UPDATE marches SET def_mode = ? WHERE id = ? AND status = 'out' AND kind = 'attack' AND target_kind = 'town' AND target_id = (SELECT id FROM towns WHERE player_id = ?)")
-      .bind(mode, int(body.id), ctx.player.id).run();
-  }
-  if (!r.meta.changes) throw new GameError('Dit leger is al aangekomen.');
+  if (!await setMarchMode(ctx.db, ctx.player.id, int(body.id), mode)) throw new GameError('Dit leger is al aangekomen.');
+  return json({ ok: true, mode });
+});
+
+// Dezelfde keuze met een knop in de melding op je gsm (sw.js), ook als het spel dicht is: daar is geen aangemelde sessie, wel een sleutel
+// die enkel in de (versleutelde) melding staat en enkel deze ene keuze toelaat (choiceKey in push.js).
+route('POST', '/march/choose', { active: true, process: false }, async (ctx) => {
+  const body = await readJson(ctx.request);
+  const id = int(body.id); const p = int(body.p); const mode = modeOf(body.mode);
+  if (!mode || !safeEqual(String(body.key || ''), await choiceKey(await vapidKeys(ctx.db), id, p))) throw new GameError('Deze keuze is niet geldig.', 403);
+  if (!await setMarchMode(ctx.db, p, id, mode)) throw new GameError('Dit leger is al aangekomen.');
   return json({ ok: true, mode });
 });
 

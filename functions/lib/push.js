@@ -1,6 +1,6 @@
 // Meldingen op je gsm (Web Push), zonder externe bibliotheek: VAPID-handtekening (ES256) en
 // versleuteling van de inhoud (aes128gcm, RFC 8291), allebei met de WebCrypto van Cloudflare Workers.
-// notifyDue() stuurt ±2 minuten voor een aanval aankomt een melding naar de aanvaller (en de verdediger), notifyBuilds()
+// notifyDue() stuurt ±5 minuten voor een aanval aankomt een melding naar de aanvaller (en de verdediger) om te kiezen, notifyBuilds()
 // als een bouwwerk klaar is, notifyAttack() meteen als iemand een aanval op je stad (of die van een clanlid) stuurt en
 // notifyRetreat() als hij zich terugtrekt. Elke soort staat apart aan/uit
 // per toestel (NOTIFY_KINDS). notifyAll() draait elke minuut in de cron-worker (cron/worker.js) en ook 'lui' bij gewone verzoeken.
@@ -8,6 +8,7 @@
 import { BUILDINGS, AGES, COMMAND } from '../../public/shared/rules.js';
 import { maxBuilds, ensureTerritory, advance, raidNow } from '../../public/shared/sim.js';
 import { loadTown, saveTown, raidNotice, ConflictError } from './game.js';
+import { kingPick } from './command.js';
 
 const enc = new TextEncoder();
 
@@ -101,7 +102,7 @@ export async function sendOne(keys, sub, payload, ttl, auth = null) {
 
 // soorten meldingen, elk apart aan/uit per toestel (kolommen in push_subs, migraties 0008, 0012 en 0015; standaard aan):
 //   now = aanval op je stad, meteen bij vertrek (en als de aanvaller zich terugtrekt) · ally = hetzelfde voor een clanlid
-//   attack = aanval op je stad ±2 min voor aankomst, en een overval van de barbaren · build = bouwer vrij · march = je leger komt aan
+//   attack = aanval op je stad ±5 min voor aankomst, en een overval van de barbaren · build = bouwer vrij · march = je leger komt aan
 //   chat = een nieuw chatbericht (privé, clan of iedereen; markChat + notifyChats)
 //   relic = Koning van de Heuvel en relikwieën (een heuvelstad verschijnt of valt, een relikwie wordt verdiend, verplaatst of gestolen)
 export const NOTIFY_KINDS = { now: 'n_now', ally: 'n_ally', attack: 'n_attack', build: 'n_build', march: 'n_march', chat: 'n_chat', relic: 'n_relic' };
@@ -124,17 +125,32 @@ export async function notifyPlayer(db, keys, playerId, payload, ttl = 120, kind 
   return ok;
 }
 
-export const NOTIFY_LEAD = 150000; // zo lang voor de aankomst gaat de eerste melding uit (de cron loopt elke minuut)
-export const NOTIFY_UPDATE = 80000; // daarna nog één stille bijwerking van dezelfde melding
+export const NOTIFY_LEAD = COMMAND.choiceMs + 30000; // eerste melding ±5 minuten voor de aankomst (de cron loopt elke minuut)
+export const NOTIFY_UPDATE = 80000; // ±1 minuut vooraf nog een bijwerking van dezelfde melding
 
-// Aanvallen die binnenkort aankomen: een melding voor de aanvaller en de verdediger (±2 min vooraf, met geluid),
-// en ±1 min vooraf een stille bijwerking. {left} en {clock} vult de gsm zelf in (eigen klok en tijdzone).
+// Sleutel om met een knop in de melding te kiezen (route /march/choose): enkel wie de melding kreeg, kent ze.
+export async function choiceKey(keys, march, player) {
+  return b64u(await crypto.subtle.digest('SHA-256', enc.encode(`keuze|${keys.priv.d}|${march}|${player}`))).slice(0, 24);
+}
+
+const HOW = {
+  manual: 'Je koos: zelf besturen. Zorg dat je op tijd in het spel bent.',
+  auto: 'Je koos: automatisch.',
+  none: 'Zelf besturen of automatisch? Kies je niets, dan verloopt de slag automatisch.',
+};
+
+// Aanvallen die binnenkort aankomen (en legers die een vijand tegemoet gaan): ±5 minuten vooraf een melding met geluid voor de aanvaller
+// en de verdediger (van een stad, of de koning van de heuvelstad), met knoppen om te kiezen: zelf besturen of automatisch. ±1 minuut
+// vooraf een bijwerking: met geluid voor wie zelf wil besturen (hij moet er nu zijn), anders stil. {left} en {clock} vult de gsm zelf in.
 // marches.notified: 0 = nog niets, 1 = eerste melding, 2 = ook de bijwerking.
 export async function notifyDue(db, now, max = 6) {
   const rows = (await db.prepare(
-    `SELECT m.id, m.player_id, m.target_kind, m.arrive_at, m.notified, m.pref_mode, t.name AS town, t.player_id AS def_player, p.name AS att_name
-     FROM marches m LEFT JOIN towns t ON t.id = m.target_id AND m.target_kind = 'town' JOIN players p ON p.id = m.player_id
-     WHERE m.status = 'out' AND m.arrive_at > ? AND m.arrive_at <= ? AND m.kind = 'attack'
+    `SELECT m.id, m.kind, m.player_id, m.target_kind, m.arrive_at, m.notified, m.pref_mode, m.def_mode, t.name AS town,
+            COALESCE(t.player_id, h.holder_player) AS def_player, h.name AS hill, p.name AS att_name
+     FROM marches m LEFT JOIN towns t ON t.id = m.target_id AND m.target_kind = 'town'
+     LEFT JOIN hills h ON h.id = m.target_id AND m.target_kind = 'hill' JOIN players p ON p.id = m.player_id
+     WHERE m.status = 'out' AND m.arrive_at > ? AND m.arrive_at <= ?
+       AND (m.kind = 'attack' OR (m.kind = 'intercept' AND EXISTS (SELECT 1 FROM marches x WHERE x.id = m.target_id AND x.kind = 'attack')))
        AND (m.notified = 0 OR (m.notified = 1 AND m.arrive_at <= ?))
      ORDER BY m.arrive_at LIMIT ?`,
   ).bind(now, now + NOTIFY_LEAD, now + NOTIFY_UPDATE, max).all()).results;
@@ -146,28 +162,32 @@ export async function notifyDue(db, now, max = 6) {
     const next = m.notified === 0 && left > NOTIFY_UPDATE ? 1 : 2;
     const claim = await db.prepare('UPDATE marches SET notified = ? WHERE id = ? AND notified = ?').bind(next, m.id, m.notified).run();
     if (!claim.meta.changes) continue;
-    const quiet = m.notified > 0; // bijwerking: zonder geluid
-    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : m.target_kind === 'hill' ? 'de heuvelstad' : 'het roverskamp';
-    // al gekozen bij het vertrek? Dan zegt de melding wat er gebeurt (zelf besturen: bij een stad wacht het leger even op jou)
-    const how = m.pref_mode === 'manual' ? `Jij voert het bevel: open het spel.${m.target_kind === 'town' ? ` Je leger wacht hooguit ${COMMAND.waitMs / 60000} minuten voor de poort.` : ''}`
-      : m.pref_mode === 'auto' ? 'De slag wordt automatisch uitgerekend. Toch zelf besturen? Open het spel.' : 'Open het spel en kies: zelf besturen of automatisch.';
-    const data = { tag: `march-${m.id}`, url: `/?march=${m.id}`, at: m.arrive_at, quiet };
-    sent += await notifyPlayer(db, keys, m.player_id, {
-      ...data, title: 'Je leger komt over {left} aan',
-      body: `Aanval op ${where}, aankomst om {clock}. ${how}`,
-    }, left / 1000, 'march');
-    if (m.def_player) {
-      sent += await notifyPlayer(db, keys, m.def_player, {
-        ...data, title: `Aanval op ${m.town} over {left}!`,
-        body: `${m.att_name} valt aan om {clock}. Open het spel om je stad zelf te verdedigen.`,
-      }, left / 1000, 'attack');
+    const base = { tag: `march-${m.id}`, url: `/?march=${m.id}`, at: m.arrive_at };
+    // pref = wat deze speler koos; go = hij moet nu in het spel zijn (de bijwerking, als hij zelf wil besturen)
+    const tellOne = async (player, pref, kind, title, body, last) => {
+      const go = next === 2 && pref === 'manual';
+      return notifyPlayer(db, keys, player, {
+        ...base, quiet: m.notified > 0 && !go, title: go ? 'Je slag begint over {left}!' : title,
+        body: go ? last : `${body} ${HOW[pref || 'none']}`, choose: { id: m.id, p: player, pref: pref || null, key: await choiceKey(keys, m.id, player) },
+      }, left / 1000, kind);
+    };
+    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : m.target_kind === 'hill' ? m.hill || 'de heuvelstad' : 'het roverskamp';
+    const meet = m.kind === 'intercept';
+    const pick = (v) => (v === 'manual' || v === 'auto' ? v : null);
+    sent += await tellOne(m.player_id, pick(m.pref_mode), 'march', meet ? 'Je troepen ontmoeten de vijand over {left}' : 'Je leger komt over {left} aan',
+      meet ? 'Open veldslag om {clock}.' : `Aanval op ${where}, aankomst om {clock}.`,
+      `Open het spel om ${meet ? 'je troepen' : `de aanval op ${where}`} zelf te leiden. Ben je er niet, dan vecht je leger automatisch.`);
+    if (m.def_player && !meet) {
+      const pref = m.target_kind === 'hill' ? kingPick(m.def_mode, m.def_player) : pick(m.def_mode);
+      sent += await tellOne(m.def_player, pref, 'attack', `Aanval op ${where} over {left}!`, `${m.att_name} valt aan om {clock}.`,
+        `${m.att_name} valt ${where} aan. Open het spel om zelf te verdedigen. Ben je er niet, dan leidt de computer je troepen.`);
     }
   }
   return sent;
 }
 
 // Meteen bij het vertrek van een aanval op een stad: de verdediger weet dat er iets aankomt (zonder de troepen, soort 'now';
-// zelfde tag als de melding ±2 min vooraf, die deze later vervangt), en zijn clanleden ook (soort 'ally': ze kunnen
+// zelfde tag als de melding ±5 min vooraf, die deze later vervangt), en zijn clanleden ook (soort 'ally': ze kunnen
 // versterking sturen). Wordt opgeroepen na /march en na een aanval van een bot.
 export async function notifyAttack(db, marchId, now) {
   const m = await db.prepare(
@@ -237,22 +257,11 @@ const allyMates = async (db, team, def, att) => (await db.prepare(
    WHERE p.team_id = ? AND p.id != ? AND p.id != ? AND p.bot = 0 AND s.n_ally = 1 LIMIT 8`,
 ).bind(team, def, att).all()).results;
 
-// Je leger staat voor de poort en je koos om zelf te besturen, maar je bent er niet: het wacht op jou (COMMAND.waitMs).
-export async function notifyGate(db, n, now) {
-  if (n.until < now + 15000) return 0;
-  return notifyPlayer(db, await vapidKeys(db), n.player, {
-    tag: `march-${n.march}`, url: `/?march=${n.march}`, at: n.until,
-    title: `Je leger staat voor de poort van ${n.town}`,
-    body: 'Je troepen wachten op jouw bevel. Je hebt nog {left} om de slag zelf te besturen, daarna vechten ze automatisch.',
-  }, (n.until - now) / 1000, 'march');
-}
-
 // Wat er tijdens een verzoek gebeurde en iemand moet weten (db.ctx.news, bv. in attackTown): na het antwoord versturen.
 export async function tellNews(db, news, now) {
   let sent = 0;
   for (const n of news) {
     if (n.type === 'retreat') sent += await notifyRetreat(db, n, now);
-    else if (n.type === 'gate') sent += await notifyGate(db, n, now);
   }
   return sent;
 }

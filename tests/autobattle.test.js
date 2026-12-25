@@ -113,17 +113,16 @@ test('automatisch: wie een live slag verlaat, krijgt de rest uitgerekend mét to
   assert.equal(stripped.attWins, true, 'zonder torens, dorpelingen en onderzoek zou Anna winnen');
   assert.equal(expect.attWins, false, 'met alles erbij houdt Bert stand');
   // Anna valt aan en bestuurt zelf; Bert is offline (de computer verdedigt); daarna kijkt niemand meer
-  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { sword: 30 } }, a.cookie);
+  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { sword: 30 }, mode: 'manual' }, a.cookie);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
   sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", Date.now() - 600000, Date.now() - 1000);
   await call('GET', '/state', null, a.cookie);
   const bt = one("SELECT * FROM battles WHERE target_kind = 'town'");
-  assert.ok(bt, 'Anna mag kiezen');
-  r = await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
-  // de keuze bouwt het slagveld niet zelf op (zwaar): dat doet de peiling van de slag (de browser opent ze meteen)
-  assert.equal(r.data.battle.status, 'choose');
-  assert.ok(r.data.battle.chooseUntil <= Date.now(), 'iedereen koos: de keuzetijd is om');
+  assert.ok(bt, 'Anna bestuurt zelf');
+  // de aankomst bouwt het slagveld niet zelf op (zwaar): dat doet de peiling van de slag (de browser opent ze meteen)
+  assert.equal(bt.status, 'choose');
+  assert.ok(bt.choose_until <= Date.now(), 'de slag begint meteen');
   assert.equal((await call('GET', `/battle?id=${bt.id}`, null, a.cookie)).data.battle.status, 'live');
   sql('UPDATE battles SET updated_at = ?', Date.now() - FB.staleMs - 1000);
   sql("UPDATE players SET last_seen = 0 WHERE name = 'Anna'");

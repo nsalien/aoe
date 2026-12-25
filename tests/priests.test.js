@@ -214,11 +214,10 @@ test('echte routes: gewonnen aanval, gewonnen verdediging met versterking, en ee
     sql('DELETE FROM support'); put('Bert', (s) => { s.units = { spear: 40 }; });
     put('Anna', (s) => { s.units = { sword: 200, priest: 10 }; });
     assert.equal((await attack({ sword: 45, priest: 6 })).status, 200);
-    sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", clock - 600000, clock - 1);
+    sql("UPDATE marches SET depart_at = ?, arrive_at = ?, pref_mode = 'manual' WHERE kind = 'attack'", clock - 600000, clock - 1);
     sql("UPDATE players SET last_seen = ? WHERE name = 'Anna'", clock); sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
     await call('GET', '/state', null, A);
     const bt = get("SELECT * FROM battles WHERE target_kind = 'town' AND status = 'choose'"); assert.ok(bt);
-    await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, A);
     const live = (await call('GET', `/battle?id=${bt.id}`, null, A)).data.battle;
     assert.equal(live.state.regs.filter((x) => x.s === 0 && x.k === 'priest').length, 6, 'elke priester een eigen regiment');
     sql('UPDATE battles SET updated_at = ?', clock - FB.staleMs - 1000); sql("UPDATE players SET last_seen = 0 WHERE name = 'Anna'");

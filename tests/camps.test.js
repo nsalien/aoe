@@ -271,12 +271,10 @@ test('roverskamp: een live slag tegen rovers (zelf besturen) gebruikt het gegroe
   sql('UPDATE camps SET state = ? WHERE id = ?', JSON.stringify({ born: now - 2 * DAY }), camp.id);
   let r = await call('POST', '/march', { kind: 'attack', targetKind: 'camp', targetId: camp.id, units: { knight: 300 } }, a.cookie);
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  sql("UPDATE marches SET depart_at = ?, arrive_at = ?", Date.now() - 600000, Date.now() - 1000);
-  await call('GET', '/state', null, a.cookie); // Anna is online: ze mag kiezen
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ?, pref_mode = 'manual'", Date.now() - 600000, Date.now() - 1000);
+  await call('GET', '/state', null, a.cookie); // Anna is online en koos vooraf: zelf besturen
   const bt = one("SELECT * FROM battles WHERE target_kind = 'camp'");
-  assert.ok(bt, 'Anna mag kiezen');
-  r = await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
-  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.ok(bt, 'Anna bestuurt zelf');
   await call('GET', `/battle?id=${bt.id}`, null, a.cookie); // de slag opent: haar peiling bouwt het slagveld op
   const live = JSON.parse(one('SELECT state FROM battles WHERE id = ?', bt.id).state);
   const grown = campNow(1, { born: now - 2 * DAY }, Date.now(), 1);
