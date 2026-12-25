@@ -26,7 +26,7 @@ function turnTo(S, want, now, dirs = null) {
 
 // Mag figuur a vertrekken? Pas als al zijn stappen klaar zijn, en dan op een moment dat zijn draaiboek hem thuis laat staan (zo
 // verspringt er niets). Tot dan doet hij wat hij thuis doet (praten, schieten, kijken) en verzet hij geen voet. Geeft zijn eigen klok terug.
-const optsOf = (a, L) => (a.k === 's' ? { body: '#f2eee6' } : L); // (zelfde opties als FIG.sheep)
+const SHEEP = FIG.sheepOpts(); const optsOf = (a, L) => (a.k === 's' ? SHEEP : L); // (zelfde opties als FIG.sheep)
 function clockOf(a, S, now, t) {
   if (!(t - S.chk < 300)) {
     const all = (list) => list.map(([w, m, dirs]) => S3.prepare(a.k, optsOf(a, a.L[w]), m, dirs)).every(Boolean);

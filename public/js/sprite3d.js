@@ -50,7 +50,7 @@ const HI_KEEP = 1500;
 const pool = (mpx) => ({ budget: mpx * 1e6, keys: new Set(), px: 0, full: 0 }); // full = tot wanneer geen nieuwe
 const HI_BIG = pool(LOW ? 24 : 52);
 const HI_FIG = pool(LOW ? 12 : 24);
-const poolOf = (key) => (key.startsWith('f|') ? HI_FIG : HI_BIG);
+const poolOf = (key) => (key.startsWith('f|') || key.startsWith('p|critter') ? HI_FIG : HI_BIG);
 const hiUse = new Map(); // sleutel -> laatst getekend (performance.now)
 // (per beeld opnieuw vooraan zetten hoeft niet: ruim binnen HI_KEEP volstaat)
 const touch = (P, key, now) => { if (now - hiUse.get(key) < 300) return; P.keys.delete(key); P.keys.add(key); hiUse.set(key, now); };
@@ -244,7 +244,7 @@ function onMsg(e) {
   if (m.bmp) { finish(m.id, m.bmp, meta, false, m.front || null); return; }
   const canvasOf = (data, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), w, h), 0, 0); return c; };
   let cv = canvasOf(m.data, m.w, m.h);
-  if (m.id.startsWith('f|')) cv = outlined(cv, m.scale);
+  if (m.id.startsWith('f|') || m.id.startsWith('p|critter')) cv = outlined(cv, m.scale);
   const front = m.fdata ? canvasOf(m.fdata, m.fw, m.fh) : null;
   finish(m.id, cv, meta, false, front);
   let all = cv;
@@ -312,7 +312,7 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
 // beeld rust hij even lang als hij eraan werkte: ze zijn er dan wat later, maar het toestel blijft koel en het spel vlot.
 const queue = new Map();
 let pumpT = 0;
-const isFig = (key) => key.startsWith('f|');
+const isFig = (key) => key.startsWith('f|') || key.startsWith('p|critter'); // (kleine dieren gaan mee met de figuren)
 const isCalm = (q) => LOW && q.pri > 0 && q.pri < 1;
 function nextJob(n, held) {
   const now = performance.now();
@@ -464,7 +464,7 @@ export function getFig(kind, o, mode, f, need = 0, d = 0) {
   const got = best(key, tier, now);
   if ((!lazy || mode === 'idle') && !usedNow.has(key) && (!tier || cache.has(key))) { usedNow.add(key); usedDirty = true; }
   const sc = got ? got.cv.width / got.w : 0;
-  const cycle = mode !== 'idle' && mode !== 'die' && mode !== 'dead';
+  const cycle = mode !== 'idle' && mode !== 'die' && mode !== 'dead' && mode !== 'lie' && !(LOW && mode === 'graze' && kind === 's'); // (grazend schaap op een gsm: 2 beelden, geen 8)
   if (!tier) {
     if (!cache.has(key) && !(got && sc < need * 2)) ask(key, job(f0));
   } else if (sc < tier - 0.5 && cache.get(at(key, tier)) !== false && !(HI_FIG.full > now)) {
@@ -591,7 +591,19 @@ export function getProp(kind, v = 0, need = 0) {
   // bomen in twee lagen zijn dubbel zo breed: op een gsm hooguit 4x, dan nemen ze niet meer geheugen dan één laag op 6x
   // (en een boot is een groot model met bemanning: scherper dan 4x kost een gsm te veel tijd)
   if ((kind === 'sway' || kind === 'ship') && LOW) need = Math.min(need, 4.5 / needK);
+  if (kind === 'critter') return getCritter(v, need);
   return tiered(`p|${kind}|${v}`, { prop: { kind, v } }, need);
+}
+
+// Dieren (critters3d.js) zijn een extraatje, zoals de figuren op een erf: ze tellen niet mee voor `busy` en komen na al het andere. Op een
+// gsm meteen in één maat (hooguit 4x) in plaats van eerst gewoon en dan scherp: half zoveel werk.
+function getCritter(v, need) {
+  if (LOW) need = Math.min(need, 4.5 / needK);
+  const key = `p|critter|${v}`; const job = { prop: { kind: 'critter', v } }; const tier = tierOf(need); const now = performance.now(); const hold = holdUntil > now || HI_FIG.full > now;
+  const ask = (k, scale, pri) => { if (cache.get(k) !== undefined) return; if (!pending.has(k)) soft.add(k); request(k, job, scale, pri); };
+  if (LOW && tier) { if (!hold && !has3(key, tier)) ask(at(key, tier), tier, 0.6); } else { ask(key, SCALE, 0.6); if (tier && cache.get(key) && !hold && !has3(key, tier)) ask(at(key, tier), tier, 1.6); }
+  if (cache.get(key) && !usedNow.has(key)) { usedNow.add(key); usedDirty = true; }
+  return best(key, tier, now);
 }
 
 // hetzelfde, maar enkel als het beeld er al is (vraagt niets aan)

@@ -4,6 +4,7 @@
 import { Scene, rgb, poseRange, rotX, rotY, rotZ, mulM, mulV, mapSkin, mapClip } from './render3d.js';
 import { beastScene } from './beastmodels.js';
 import { GAITS, legAt, strideOf } from './gaits.js';
+import { sheepScene } from './critters3d.js';
 import { steed } from './steed.js';
 
 const TAU = Math.PI * 2;
@@ -1412,30 +1413,8 @@ function fallOver(s, i0, i1, t, side, w) {
   settle(s, i0, i1);
 }
 
-// schaap: wollen lijf uit plukjes, donkere kop, dunne poten; graast met de kop omlaag
-export function sheep(s, L, mode, f) {
-  const a = (f / 8) * TAU; const walk = mode === 'walk'; const graze = mode === 'graze';
-  const wool = L.body || '#f2eee6'; const dark = L.body && L.body !== '#f2eee6'; const fc = rgb(dark ? '#2a2420' : '#4a4038');
-  const bob = walk ? Math.abs(Math.sin(a)) * 0.006 : 0; const bz = 0.138 + bob;
-  const fl = { k: 'fleece', c: rgb(shade(wool, -0.1)) }; const sk = { k: 'coat', c: fc };
-  const legs = [];
-  for (const [lx, side, ph, hind] of [[0.074, 1, 0, 0], [0.074, -1, Math.PI, 0], [-0.082, 1, Math.PI, 1], [-0.082, -1, 0, 1]]) {
-    const [sw, lift] = walk ? legAt(f / 8 + ph / TAU, GAITS.amble) : [0, 0]; const y = side * 0.042; const ft = [lx + sw, y, 0.022 + lift];
-    const kn = [lx + sw * 0.45 + (hind ? -0.012 : 0.006), y, 0.062 + lift * 0.6];
-    legs.push({ a: [lx, y, bz - 0.03], b: kn, ra: 0.02, rb: 0.0105, k: 0.01 }, { a: kn, b: ft, ra: 0.0095, rb: 0.0078, k: 0.005 }, { c: ft, r: [0.0092, 0.0088, 0.0088], k: 0.004 });
-    for (const t of [1, -1]) s.frustum(ft[0] + 0.004, y + t * 0.0042, 0.0062, 0.005, lift, lift + 0.0165, plain('#1c1512'), [1.35, 0.85, 1], true); // gespleten hoef
-  }
-  s.skin(legs, sk, 0.006);
-  const W = [{ a: [0.05, 0, bz + 0.012], b: [-0.062, 0, bz + 0.016], ra: 0.076, rb: 0.079, sc: [1, 0.92, 1] }];
-  for (let i = 0; i < 26; i++) { const t = (i + 0.5) / 26; const x = 0.108 - t * 0.222; const an = i * 2.39996; const R = 0.076 * Math.sqrt(Math.max(0.15, 1 - ((x + 0.004) / 0.135) ** 2)); const z = Math.sin(an) * R; if (z < -0.05) continue; W.push({ c: [x, Math.cos(an) * R * 0.92, bz + 0.014 + z], r: [0.024, 0.022, 0.022], k: 0.013 }); }
-  const hx = graze ? 0.168 : 0.152; const hz = graze ? 0.052 : bz + 0.074; const th = graze ? 1.05 : 0.5;
-  W.push({ a: [0.085, 0, bz + 0.028], b: [hx - 0.022, 0, hz + 0.004], ra: 0.046, rb: 0.03, k: 0.015 }, { c: [hx - 0.013, 0, hz + 0.02], r: [0.02, 0.022, 0.016], k: 0.01 }, { a: [-0.128, 0, bz + 0.028], b: [-0.142, 0, bz - 0.012], ra: 0.016, rb: 0.011, k: 0.01 });
-  s.skin(W, fl, 0.012);
-  const d = [Math.cos(th), 0, -Math.sin(th)]; const u = [Math.sin(th), 0, Math.cos(th)]; const H = (x, y, z) => [hx + d[0] * x + u[0] * z, y, hz + d[2] * x + u[2] * z];
-  s.skin([{ a: H(-0.008, 0, 0), b: H(0.036, 0, -0.003), ra: 0.0245, rb: 0.0145, sc: [1, 0.85, 1] }, { c: H(0.04, 0, -0.005), r: [0.0135, 0.0125, 0.0115] }, { c: H(0.006, 0, -0.011), r: [0.02, 0.0165, 0.014] },
-    ...[1, -1].flatMap((y) => [{ a: H(-0.006, y * 0.0185, 0.006), b: H(-0.014, y * 0.047, -0.001), ra: 0.0072, rb: 0.0042, sc: [1.3, 1, 0.6], k: 0.005 }])], sk, 0.008);
-  for (const y of [1, -1]) { s.oell(H(0.01, y * 0.0185, 0.0075), [d, [0, 1, 0], u], [0.0048, 0.0034, 0.0042], plain('#b89a4a', true)); s.oell(H(0.0108, y * 0.0205, 0.0075), [d, [0, 1, 0], u], [0.003, 0.0022, 0.0018], plain('#0c0806', true)); s.ell(...H(0.0505, y * 0.0045, -0.002), 0.0022, 0.0018, 0.0018, plain('#120c0a')); }
-}
+// schaap (ooi, ram of lam): zie critters3d.js
+export const sheep = sheepScene;
 
 // dezelfde scène, verschoven (om een figuur op een olifant te zetten)
 export const at = (s, dx, dy, dz) => {
