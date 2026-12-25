@@ -3049,7 +3049,7 @@ export function helpHtml(w, peaceEnd) {
     <p class="small"><button class="btn small" data-action="news">${icon('news')} Nieuws: wat is er onlangs veranderd?</button>
     <button class="btn small" data-action="helpJump" data-to="wiki-gebouwen">${icon('castle')} Wiki: alle gebouwen</button>
     <button class="btn small" data-action="helpJump" data-to="help-heuvel">${icon('crown')} Koning van de Heuvel</button></p>
-    ${filmHtml('seizoen-2-uitleg', { id: 'help-film' })}
+    ${filmHtml('seizoen-2-gids', { id: 'help-film' })}
     ${myCivHtml(sr)}
     ${w.peaceMs > 0 ? `<div class="timeline"><div class="tp">${icon('dove')} Vrede (${pt})<br><small>${f(peaceEnd - w.peaceMs)}</small></div><div class="tw">${icon('swords')} Oorlog<br><small>${f(peaceEnd)}</small></div></div>` : ''}
     ${sr.clans ? `<h3>Twee clans</h3>
@@ -3090,7 +3090,7 @@ export function helpHtml(w, peaceEnd) {
     Win je een slag, als aanvaller of als verdediger, dan verzorgen ze gewonden: per priester die overleeft komt ${pct1(PRIEST.heal[0])} tot ${pct1(healPer(PRIEST.heal.length, { healing: 1 }))} van je gesneuvelden terug (betere kathedraal, onderzoek ${TECHS.healing.name}). Hooguit ${PRIEST.healMax} priesters tellen.
     Ze blijven vlak achter je troepen: win je een automatische slag, dan verlies je er maar een derde zoveel van als gemiddeld van je leger.</p>
     <h3>Edelmannen en vazallen</h3>
-    ${chapterBtn('seizoen-2-uitleg', 'De edelman')}
+    ${chapterBtn('seizoen-2-gids', 'De edelman')}
     <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur er <b>één per aanval</b> mee op een speler.
     Een edelman <b>wacht buiten</b> tot de vijand verslagen is en vecht niet mee. Wint je leger, dan komt hij de stad in; verliest het, dan sneuvelt hij.
     Zo ook als je zelf aangevallen wordt: hou je stand, dan leven al je edelmannen thuis nog.
@@ -3108,10 +3108,10 @@ export function helpHtml(w, peaceEnd) {
     Daarna is de stad ${LOYALTY.shieldMs / 3600000} uur beschermd. Je hebt hooguit ${VASSAL.maxPerLord} vazallen. Edelmannen werken tegen elke stad, hoe klein ook.
     Stuur je een edelman mee, dan zie je in het venster <b>Vertrekken</b> meteen of hij er iets kan doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
     ${w.quests ? `<h3 id="help-uitdagingen">${icon('medal')} Clanuitdagingen</h3>
-    ${chapterBtn('seizoen-2-uitleg', 'De drie uitdagingen')}
+    ${chapterBtn('seizoen-2-gids', 'De drie uitdagingen')}
     <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op het <b>buffbord</b> (knop <b>Buffs</b> in het menu) en op de wereldkaart.</p>${questRulesHtml()}` : ''}
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
-    ${chapterBtn('seizoen-2-uitleg', 'De heuvelstad')}
+    ${chapterBtn('seizoen-2-gids', 'De heuvelstad')}
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met
     een vol leger: <b>${unitsPop(HILL.garrison)} bevolking</b> aan soldaten (zoveel als een volle stad met een stadscentrum op niveau 5), achter een muur, torens en onderzoek op het hoogste niveau; wat sneuvelt, groeit heel traag terug.
     Werk samen met je clan: er komt hooguit om de <b>${HILL.attackGapMs / 60000} minuten</b> een aanval aan (de rest schuift op in de wachtrij), zodat je elke slag zelf kan spelen.
@@ -3206,7 +3206,7 @@ export function helpHtml(w, peaceEnd) {
     <li><b>Privéberichten</b>: stuur iedere speler een bericht om te onderhandelen (tabblad Privé in de chat, of 'Bericht' bij zijn stad).</li>
     <li><b>Verraad</b>: je kan een bondgenoot aanvallen terwijl hij nog in je clan zit. Hij en je clan zien je leger aankomen, en de clan kan je daarna ${CLAN.traitorMs / 86400000} dagen lang uit de clan zetten.</li></ul>`}
     <h3>Veldslagen: zelf besturen of automatisch</h3>
-    ${chapterBtn('seizoen-2-uitleg', 'Zelf of automatisch')}
+    ${chapterBtn('seizoen-2-gids', 'Zelf of automatisch')}
     <p>Val je een andere speler aan, dan kies je al <b>bij het vertrek</b>: <b>zelf besturen</b> of <b>automatisch</b>. <b>${CHOICE_MIN} minuten voor de aankomst</b> krijgen aanvaller en verdediger
     een melding en een aftelling in het spel: tot dan kies je nog, of verander je je keuze. <b>Komt het leger aan, dan begint de slag meteen.</b> Er wordt op niemand gewacht:
     ben je er dan niet, of koos je niets, dan vecht je leger automatisch.
