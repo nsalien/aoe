@@ -2323,12 +2323,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       Eerlijk gehouden: valt de vergelijking tegen, dan staat dat er ook; de hulp waarschuwt de verdediger. Geen spelvoordeel (buit, punten) voor wie zelf vecht: voorgelegd, niet beslist.
     - Techniek: CLAUDE.md › Zelf besturen. Migratie `0036`. Tests: `tests/command.test.js`. Nieuwsartikel nr. 94. Getest met twee spelers in Playwright (pc en gsm).
 
-179. **Groot uitlegfilmpje met stem en muziek** (gevraagd 24/12: "Maak nu een filmpje van de opzet van het spel + wat er allemaal veranderd is in seizoen 2 (los van het visuele),
-    zoals buffs, edelman, priester, paden ipv vogelvlucht … Zet er een legendary Nederlandse stem onder en legendary muziek die past bij de scène. Bedoeling is dat gebruikers hiermee volledig
-    mee zijn met het spel"). 8:18, 1920×1080, 69 MB, ondertiteld, twaalf hoofdstukken; het rode lint 'Nieuw in seizoen 2' staat bij alles wat veranderde, en op het einde alles op één blad.
-    - Staat bovenaan de hulp met een knop per hoofdstuk (vervangt daar het verouderde heuvelfilmpje van punt 133; dat blijft in nieuwsartikel 22), op het aanmeldscherm en in nieuwsartikel nr. 96.
-    - In stukken van 4 MiB en weer één geheel via `/film/seizoen-2.mp4`: CLAUDE.md › Filmpjes. Maken of aanpassen: `scripts/film/README.md`.
-    - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz). Muziek: 13 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
+179. **Uitlegfilmpje met stem en muziek** (gevraagd 24/12: "Maak nu een filmpje van de opzet van het spel + wat er allemaal veranderd is in seizoen 2 (los van het visuele),
+    zoals buffs, edelman, priester, paden ipv vogelvlucht … Zet er een legendary Nederlandse stem onder en legendary muziek die past bij de scène"). De eerste versie duurde 8:18. Op 25/12: "Ik denk
+    dat het allemaal wat beknopter mag … Spelers zullen niet snel geneigd zijn er zo lang naar te kijken. Skip minder belangrijke info zoals welke resources spelers moeten verzamelen of welke tijden er
+    zijn. Focus op het doel van het spel, alsook op wat er veranderd is in seizoen 2." → nu **2:36** (`seizoen-2-kort`, 1920×1080, ondertiteld): eerst het doel (monument → heuvelstad → relikwie →
+    4 punten), dan per onderwerp wat nieuw is (rood lint), op het einde alles op één blad. De lange versie is weg (staat nog in de git-geschiedenis: commit `Uitlegfilmpje: …` van 25/12).
+    - **Les: hou uitleg voor spelers kort**: doel en nieuws eerst, basis en details in de hulp.
+    - Staat bovenaan de hulp met een knop per onderwerp, op het aanmeldscherm en in nieuwsartikel nr. 96. Het heuvelfilmpje van punt 133 staat enkel nog in nieuwsartikel 22.
+    - In stukken van 4 MiB en weer één geheel via `/film/<naam>.mp4`: CLAUDE.md › Filmpjes. Maken of aanpassen: `scripts/film/README.md`.
+    - Stem: VoxCPM2 op de processor, een **ontworpen** stem (geen kopie van iemand; ±85-95 Hz). Muziek: 8 stukken van Scott Buckley, CC BY 4.0 (naam en titels vermelden: dat moet).
     - De tekst volgt de regels van de wereld van 22/12: daar zijn de relikwieën **niet** verborgen (`hiddenRelics: false`), dus het filmpje zegt daar niets over. Verandert er een regel die erin
       zit, zeg dat dan in het onderschrift of maak die scène opnieuw.
     - Bij het opnemen gevonden en opgelost: zodra een relikwie over de wereldkaart reisde, liep het tekenen van de kaart vast (`drawRelicMove` gaf sinds de stroken voor legers een weg in plaats
