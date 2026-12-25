@@ -10,7 +10,7 @@ import { preChoice, kingPick, paperOf, onPaper, cmdTally } from './command.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
 } from './hill.js';
-import { questMarch, attackConvoy, convoyGuards, questSeed, buildValley, finishValley, valleyRole, valleyPresence, GUARD } from './quest.js';
+import { questSpots, questMarch, attackConvoy, convoyGuards, questSeed, buildValley, finishValley, valleyRole, valleyPresence, GUARD } from './quest.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
   resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits,
@@ -244,8 +244,8 @@ async function resolveMarch(db, world, m, now = m.arrive_at) {
       return;
     }
   }
-  // clanuitdagingen (quest.js): karavanen en legers naar een uitdaging, en overvallen op zo'n karavaan
-  if ((m.target_kind === 'quest' || m.kind === 'ambush') && m.status !== 'back') return questMarch(db, world, m, now, (x, title) => maybeOfferBattle(db, world, x, now, title));
+  // clanuitdagingen (quest.js): karavanen en legers naar een uitdaging
+  if (m.target_kind === 'quest' && m.status !== 'back') return questMarch(db, world, m, now, (x, title) => maybeOfferBattle(db, world, x, now, title));
   // de heuvelstad (Koning van de Heuvel, zie hill.js)
   if (m.target_kind === 'hill' && m.status !== 'back') return resolveHillMarch(db, world, m, now);
   // aanval en iemand is online: eerst kiezen tussen zelf besturen of automatisch
@@ -671,7 +671,7 @@ export async function spawnCamp(db, world, level, t, oldId = 0) {
   const near = (await db.prepare("SELECT x, y, 0 AS k FROM camps WHERE id != ? UNION ALL SELECT x, y, 1 AS k FROM hills WHERE status = 'active'")
     .bind(oldId).all()).results;
   const terrain = generateTerrain(world.seed, world.size);
-  const spot = campSpot({ terrain, size: world.size, level, towns, camps: near.filter((p) => !p.k), hills: near.filter((p) => p.k) });
+  const spot = campSpot({ terrain, size: world.size, level, towns, camps: [...near.filter((p) => !p.k), ...(world.quests ? await questSpots(db) : [])], hills: near.filter((p) => p.k) });
   if (!spot) return null;
   // in deze volgorde (een batch telt als één query)
   const ins = db.prepare('INSERT INTO camps (x, y, level, state) VALUES (?, ?, ?, ?)').bind(spot.x, spot.y, level, JSON.stringify({ born: t }));

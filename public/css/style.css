@@ -1485,12 +1485,13 @@ body.page-updates { height: auto; min-height: 100%; overflow: visible; backgroun
 .qs-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 6px; margin-bottom: 4px; font-size: 13px; }
 .qs-head .pill, .qs-head b { white-space: nowrap; }
 .qs-res { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.qs-res > span { min-width: 82px; text-align: right; }
 .qs-res .ico { width: 16px; height: 16px; }
 .qs-bar { height: 7px; background: rgba(60, 40, 10, 0.15); border-radius: 4px; overflow: hidden; }
 .qs-bar i { display: block; height: 100%; border-radius: 4px; transition: width 0.4s; }
 .qs-bar.big { height: 10px; margin-top: 4px; } .qs-bar.big i { background: linear-gradient(90deg, #b8860b, #e6b93c); }
 .qp-cmd { display: flex; flex-wrap: wrap; gap: 6px; }
-.qs-escort summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
+.qs-stage { margin: 0 0 5px; color: #6a4a1c; font-weight: 600; } .qs-stage .ic { width: 14px; height: 14px; vertical-align: -2px; }
 
 /* 'Speel je nog?' (humancheck.js): boven alles, ook boven een slag en het laadscherm */
 .human-ask { z-index: 200; }

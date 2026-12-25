@@ -32,6 +32,7 @@ import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, tendWou
 import { generateTerrain, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, armyLosses, defenderReport, lossTitle } from './game.js';
 import { tally, shares } from './stats.js';
+import { questSpots } from './quest.js';
 import { onPaper, cmdTally } from './command.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -353,7 +354,7 @@ export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
         for (let x = e; x < size - e; x++) {
           if (halfAt(x, y) !== half || !isBuildable(terrain.tiles[y * size + x])) continue;
           if (towns.some((p) => Math.hypot(p.x - x, p.y - y) < minD)) continue;
-          if (camps.some((p) => Math.hypot(p.x - x, p.y - y) < 2.5)) continue;
+          if (camps.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || 2.5))) continue;
           cands.push({ x, y, half });
         }
       }
@@ -446,7 +447,7 @@ async function spawnHill(db, world, now) {
   const round = ((last && last.round) || 0) + 1;
   const terrain = generateTerrain(world.seed, world.size);
   const towns = (await db.prepare('SELECT x, y FROM towns').all()).results;
-  const camps = (await db.prepare('SELECT x, y FROM camps').all()).results;
+  const camps = [...(await db.prepare('SELECT x, y FROM camps').all()).results, ...(world.quests ? await questSpots(db) : [])]; // (en niet op een bouwwerk van een clanuitdaging)
   const spot = hillSpot(world, terrain, towns, camps, round, last ? halfFor(world)(last.x, last.y) : -1);
   if (!spot) { await db.prepare('UPDATE world SET hill_next = ? WHERE id = 1').bind(now + HILL.gapMs).run(); return null; }
   const civ = CIV_IDS[(world.seed + round * 7) % CIV_IDS.length];

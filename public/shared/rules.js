@@ -1128,6 +1128,7 @@ export const QUEST = {
   // Bouwwerk: elke clan levert `need` van elke grondstof (questNeed). hours = zoveel uur productie van een gemiddelde clan, maar
   // nooit meer dan een clan in `trips` ritten per speler kan brengen; het einde is de volgende avond om endAt.
   site: { hours: 5, trips: 4, min: 1000, round: 100, endAt: 21.5 * QH, refund: 0.5 },
+  spotGap: 4.6, // zo ver staan het bouwwerk, het veld en een heuvelstad of roverskamp minstens van elkaar (tegels)
   // Slag om de Vallei: na maxMs (FB) wint het leger dat het meest waard is; zo lang wacht de slag op een bevelhebber
   field: { waitMs: 3 * 60000, noUnits: ['noble', 'ram', 'scout'] },
   // Karavaan: rijdt in rideMs over de grens; ontsnapt ze, dan de volgende dag om backAt terug in backMs. Haar wachters zijn samen
@@ -1140,6 +1141,16 @@ export function questNeed(prod, ship, n) {
   const S = QUEST.site; const per = Math.min(prod * S.hours, ship * S.trips) * Math.max(1, n) / RES.length;
   return Math.max(S.min, Math.round(per / S.round) * S.round);
 }
+// Hoe ver staat het bouwwerk van een clan? got = wat ze leverde, need = wat er van elke grondstof nodig is. Deel van het geheel (0..1),
+// waarbij te veel van één grondstof niet helpt, en de bouwfase: 0 = nog niets, 1-8 onderweg, SITE_DONE = alles geleverd (royal3d.js).
+export const SITE_DONE = 9;
+export const questPart = (got, need) => RES.reduce((a, r) => a + Math.min(need, (got && got[r]) || 0), 0) / Math.max(1, need * RES.length);
+export function questStage(got, need) {
+  const f = questPart(got, need);
+  return f <= 0 ? 0 : f >= 1 ? SITE_DONE : Math.min(SITE_DONE - 1, 1 + Math.floor(f * (SITE_DONE - 1)));
+}
+// hoe hoog ligt de stapel van een grondstof bij het bouwwerk? 0 = niets, 1 = een begin, 2 = vanaf een derde, 3 = vanaf twee derde
+export const questPile = (n, need) => (n > 0 ? 1 + Math.min(2, Math.floor((3 * n) / Math.max(1, need))) : 0);
 // De wachters van de karavaan: soldaten ter waarde van `value`, met de soorten die bij tijdperk a horen.
 const GUARD_MIX = { 1: { spear: 1 }, 2: { spear: 0.5, archer: 0.5 }, 3: { spear: 0.3, sword: 0.3, archer: 0.3, knight: 0.1 }, 4: { spear: 0.25, sword: 0.25, archer: 0.25, knight: 0.25 } };
 export function questGuards(value, a) {
