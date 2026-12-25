@@ -1549,6 +1549,7 @@ function priestHelpHtml(live) {
       <li>In een <b>automatische</b> slag: één priester per ${PRIEST.per} soldaten geeft volle steun: +${Math.round(PRIEST.auto * 100)}% kracht, en je soldaten zijn niet bang van olifanten.</li>
       <li><b>Gewonden verzorgen</b>: win je een slag, als aanvaller of als verdediger, dan komt per priester die overleeft <b>${pct1(per)}</b> van je gesneuvelden terug.
         Hooguit ${PRIEST.healMax} priesters tellen: nu dus tot <b>${pct1(per * PRIEST.healMax)}</b>. Belegeringstuig en edelmannen kunnen ze niet helpen.</li>
+      <li><b>Achter de troepen</b>: priesters blijven vlak achter je soldaten. Win je een automatische slag, dan verlies je er maar een derde zoveel van als gemiddeld van je leger. Verlies je, dan sneuvelen ze mee.</li>
     </ul>
     <p class="small muted" style="margin:4px 0 0">Per priester: ${PRIEST.heal.map((v, i) => `${pct1(v)} met een kathedraal op niveau ${i + 1}`).join(', ')}. Het onderzoek <b>${TECHS.healing.name}</b> in de Academie${techDone(live, 'healing') ? ' (heb je al)' : ''} doet er ${pct1(TECHS.healing.auto.heal)} bij.
       Met alles erop en eraan: ${pct1(top)} per priester, dus tot ${pct1(top * PRIEST.healMax)}.</p></div>`;
@@ -3086,11 +3087,13 @@ export function helpHtml(w, peaceEnd) {
     ${buildingWikiHtml()}
     <p><b>Academie</b>, alle onderzoeken: ${Object.values(TECHS).map((T) => `<b>${T.name}</b>`).join(', ')}. Je ziet het aan je troepen: grotere schilden, gouden pluimen, brandende pijlen, lange bogen, kleden en lansen. Elk onderzoek voor de strijd werkt in een live slag én in een automatische slag; in de Academie staat bij elk onderzoek wat het in beide doet.
     <b>Priesters</b> (kathedraal): wie bij een priester staat, verliest minder moed, slaat veel later op de vlucht en is niet bang voor olifanten.
-    Win je een slag, als aanvaller of als verdediger, dan verzorgen ze gewonden: per priester die overleeft komt ${pct1(PRIEST.heal[0])} tot ${pct1(healPer(PRIEST.heal.length, { healing: 1 }))} van je gesneuvelden terug (betere kathedraal, onderzoek ${TECHS.healing.name}). Hooguit ${PRIEST.healMax} priesters tellen.</p>
+    Win je een slag, als aanvaller of als verdediger, dan verzorgen ze gewonden: per priester die overleeft komt ${pct1(PRIEST.heal[0])} tot ${pct1(healPer(PRIEST.heal.length, { healing: 1 }))} van je gesneuvelden terug (betere kathedraal, onderzoek ${TECHS.healing.name}). Hooguit ${PRIEST.healMax} priesters tellen.
+    Ze blijven vlak achter je troepen: win je een automatische slag, dan verlies je er maar een derde zoveel van als gemiddeld van je leger.</p>
     <h3>Edelmannen en vazallen</h3>
     ${chapterBtn('seizoen-2-uitleg', 'De edelman')}
     <p>In de Kroon train je in het <b>Adelshof</b> <b>edelmannen</b>: ${BUILDINGS.court.nobles.map((n, i) => `${n} op niveau ${i + 1}`).join(', ')}. Stuur er <b>één per aanval</b> mee op een speler.
-    Een edelman blijft <b>achter de linies</b> en vecht niet mee. Wint je leger, dan komt hij de stad in; verliest het, dan sneuvelt hij.
+    Een edelman <b>wacht buiten</b> tot de vijand verslagen is en vecht niet mee. Wint je leger, dan komt hij de stad in; verliest het, dan sneuvelt hij.
+    Zo ook als je zelf aangevallen wordt: hou je stand, dan leven al je edelmannen thuis nog.
     Na een overwinning daalt de <b>trouw</b> van die stad: de <b>eerste</b> aanval met een edelman op een stad met volle trouw (100) zorgt voor veel onrust (−${LOYALTY.first}),
     elke volgende aanval doet −${nobleHit(1)} (−${nobleHit(BUILDINGS.court.maxLevel)} met een Adelshof op niveau ${BUILDINGS.court.maxLevel}). Meer edelmannen in hetzelfde leger helpen niet:
     om een trouwe stad te onderwerpen, heb je dus <b>${1 + Math.ceil((LOYALTY.max - LOYALTY.first) / nobleHit(BUILDINGS.court.maxLevel))} gewonnen aanvallen</b> met een edelman nodig (je edelman overleeft een overwinning en kan opnieuw mee).

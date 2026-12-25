@@ -65,13 +65,18 @@ test('automatische slag: edelmannen vechten niet mee, overleven elke overwinning
   const w0 = resolveBattle({ attUnits: { sword: 60, ram: 2 }, groups: home({ spear: 20 }), wall: 2 });
   const w1 = resolveBattle({ attUnits: { sword: 60, ram: 2, noble: 2 }, groups: home({ spear: 20 }), wall: 2 });
   assert.equal(w1.A, w0.A); assert.equal(w1.wallEff, w0.wallEff); assert.equal(w1.attWins, w0.attWins);
-  // verdedigende edelmannen (thuis) vechten wel gewoon mee
-  const d0 = resolveBattle({ attUnits: { sword: 40 }, groups: home({ spear: 20 }) });
-  const d1 = resolveBattle({ attUnits: { sword: 40 }, groups: home({ spear: 20, noble: 2 }) });
-  assert.ok(d1.D > d0.D, 'een edelman thuis verdedigt mee');
+  // edelmannen thuis (sinds 25/12): ze wachten ook buiten. Houdt de stad stand, dan leven ze allemaal, anders sneuvelen ze allemaal
+  for (const [sword, wins] of [[60, true], [30, false], [10, false]]) {
+    const groups = [{ key: 'home', units: { spear: 60, noble: 2 } }, { key: 8, units: { spear: 5, noble: 1 } }];
+    const d0 = resolveBattle({ attUnits: { sword }, groups: groups.map((g) => ({ key: g.key, units: { spear: g.units.spear } })) });
+    const d1 = resolveBattle({ attUnits: { sword }, groups });
+    assert.equal(d1.D, d0.D, 'ze tellen niet mee in de verdediging'); assert.equal(d1.attWins, wins, `${sword}`);
+    assert.deepEqual(d1.groupsLeft.map((g) => g.units.noble), wins ? [0, 0] : [2, 1]);
+    assert.deepEqual(d1.groupsLeft.map((g) => g.units.spear), d0.groupsLeft.map((g) => g.units.spear));
+  }
 });
 
-test('live slag: de edelmannen van de aanvaller staan niet op het slagveld, die van de verdediger wel', () => {
+test('live slag: edelmannen staan niet op het slagveld, ook die van de verdediger niet', () => {
   const s = newTownState(0, 'greece');
   s.buildings[0].level = 3;
   const st = createBattle({
@@ -80,7 +85,8 @@ test('live slag: de edelmannen van de aanvaller staan niet op het slagveld, die 
   });
   assert.equal(st.units.filter((u) => u.s === 0 && u.k === 'noble').length, 0, 'geen edelman van de aanvaller');
   assert.ok(st.units.some((u) => u.s === 0 && u.k === 'sword'));
-  assert.equal(st.units.filter((u) => u.s === 1 && u.k === 'noble').length, 1, 'de edelman thuis verdedigt mee');
+  assert.equal(st.units.filter((u) => u.s === 1 && u.k === 'noble').length, 0, 'de edelman thuis wacht buiten');
+  assert.ok(st.units.some((u) => u.s === 1 && u.k === 'spear'));
   // enkel edelmannen: niemand op het slagveld (de slag is meteen verloren)
   const st2 = createBattle({ kind: 'town', att: { noble: 2 }, defGroups: home({ spear: 6 }), town: s, townId: 7, dir: { x: -1, y: 0 }, aiAtt: true, aiDef: true, now: 0 });
   assert.equal(st2.units.filter((u) => u.s === 0).length, 0);
@@ -155,6 +161,23 @@ test('echte routes: nipt gewonnen = de edelman leeft en verlaagt de trouw (ook i
     assert.equal(JSON.parse(town('Bert').state).loy, 100 - LOYALTY.first);
     const back = get("SELECT units FROM marches WHERE player_id = ? AND status = 'back'", town('Anna').pid);
     assert.equal(JSON.parse(back.units).noble, 1, 'hij keert mee naar huis');
+
+    // 3. live slag, Bert houdt stand: zijn edelmannen leven allemaal, zijn priesters (bijna) ook; wint Anna, dan zijn ze allemaal dood
+    for (const [spear, sword, wins] of [[90, 30, false], [10, 90, true]]) {
+      clock += 26 * 3600000; await land(); sql('DELETE FROM marches'); sql("DELETE FROM battles");
+      put('Bert', (s) => { s.units = { spear, noble: 2 }; delete s.loyShield; }); put('Anna', (s) => { s.units = { sword: 200 }; });
+      assert.equal((await attack({ sword })).status, 200);
+      sql("UPDATE marches SET depart_at = ?, arrive_at = ?, pref_mode = 'manual' WHERE kind = 'attack'", clock - 600000, clock - 1);
+      sql("UPDATE players SET last_seen = ? WHERE name = 'Anna'", clock); sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
+      await call('GET', '/state', null, A);
+      const b2 = get("SELECT id FROM battles WHERE target_kind = 'town' AND status = 'choose'").id;
+      await call('GET', `/battle?id=${b2}`, null, A);
+      sql('UPDATE battles SET updated_at = ? WHERE id = ?', clock - FB.staleMs - 1000, b2); sql("UPDATE players SET last_seen = 0 WHERE name = 'Anna'");
+      await call('GET', '/state', null, D);
+      const r2 = lastRep(); assert.equal(r2.live, true); assert.equal(r2.attWins, wins);
+      assert.equal(JSON.parse(town('Bert').state).units.noble || 0, wins ? 0 : 2);
+      assert.equal(r2.defLost.noble || 0, wins ? 2 : 0);
+    }
   } finally {
     Date.now = realNow;
   }

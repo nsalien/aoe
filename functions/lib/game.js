@@ -1436,6 +1436,7 @@ async function finishRaid(db, world, b, state, now, abandoned) {
       attWins = rr.attWins; attLeft = rr.attLeft; survived = rr.groupsLeft[0].units;
     }
     const before = raid.init || init;
+    survived = noblesAfter(survived, before, !attWins); // edelmannen wachtten buiten
     // hield het dorp stand, dan verzorgen je priesters een deel van je gewonden
     const hb = tendWounded({ attWins, groupsLeft: [{ key: 'home', units: survived }], groupsLost: [{ key: 'home', units: subtractUnits(before, survived) }] },
       [0, healPer(bLevel(s, 'cathedral'), s.tech)]);
@@ -1513,8 +1514,13 @@ function fieldResult(o, meta, groups, finish) {
   });
   let r = { attWins: o.attWins, attLeft, groupsLeft };
   if (finish) r = finish(r);
-  // de edelmannen stonden niet op het slagveld (achter de linies): na een overwinning komen ze mee, anders sneuvelen ze
-  r = { ...r, attLeft: noblesAfter(r.attLeft, meta.attInit, r.attWins) };
+  // de edelmannen stonden niet op het slagveld (ze wachten buiten): wint hun leger, dan leven ze, anders sneuvelen ze (wie pas na het
+  // begin van de slag opgeleid werd, was er niet bij)
+  const home = (g, i) => {
+    const n = groups[i].units.noble || 0; const was = Math.min(n, (meta.defInit[g.key] && meta.defInit[g.key].noble) || 0);
+    return n > 0 ? { ...g, units: { ...g.units, noble: r.attWins ? n - was : n } } : g;
+  };
+  r = { ...r, attLeft: noblesAfter(r.attLeft, meta.attInit, r.attWins), groupsLeft: r.groupsLeft.map(home) };
   // de muur van de verliezer (zoals in resolveBattle): levens voor de bestorming + per muurstuk dat de aanvaller kapotsloeg
   // (gedeeltelijk telt mee), en wat er echt viel, ligt in puin
   const wallHit = r.attWins && o.walled ? Math.round(Math.min(COMBAT.maxWallDamage * 100, COMBAT.wallWear + (o.wallWorth || 0) * COMBAT.tileWear)) : 0;

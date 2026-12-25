@@ -268,7 +268,8 @@ export async function finishFriendly(db, world, b, state, now, abandoned) {
     const rr = resolveBattle({ ...restCtx(meta.ctx, state), attUnits: attLeft, groups: defLeftG });
     attWins = rr.attWins; attLeft = rr.attLeft; defLeftG = rr.groupsLeft;
   }
-  attLeft = noblesAfter(attLeft, meta.attInit, attWins); // edelmannen stonden achter de linies
+  attLeft = noblesAfter(attLeft, meta.attInit, attWins); // edelmannen wachtten buiten
+  defLeftG = defLeftG.map((g) => ({ key: g.key, units: noblesAfter(g.units, meta.defInit[g.key], !attWins) }));
   const defInit = sumGroups(Object.values(meta.defInit || {}));
   const defLeft = sumGroups(defLeftG.map((g) => g.units));
   // de priesters van de winnaar verzorgen een deel van zijn gewonden, zoals in een echte slag
