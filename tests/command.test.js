@@ -1,10 +1,11 @@
-// Zelf besturen aanmoedigen (functions/lib/command.js): kiezen bij het vertrek, het leger dat voor de poort op zijn bevelhebber
-// wacht, de keuze vooraf van de verdediger, en na een zelf gevoerde slag wat de automatische berekening gegeven had.
+// Zelf besturen aanmoedigen (functions/lib/command.js): kiezen bij het vertrek of tot de aankomst (melding ±5 minuten vooraf), een slag die
+// meteen begint als het leger er is, en na een zelf gevoerde slag wat de automatische berekening gegeven had.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
-import { preChoice, cmdTally, cmdRecord } from '../functions/lib/command.js';
+import { preChoice, kingPick, setMarchMode, cmdTally, cmdRecord } from '../functions/lib/command.js';
+import { notifyDue } from '../functions/lib/push.js';
 import { COMMAND } from '../public/shared/rules.js';
 import { FB, duelBattle, duelResult, stepTo, giveOrder } from '../public/shared/fieldbattle.js';
 
@@ -62,15 +63,17 @@ async function world({ mode, on = [], sword = 40, spear = 25 } = {}) {
 }
 const mine = (r) => r.data.battles.find((x) => x.kind === 'town');
 
-test('vooraf kiezen: wat elke kant koos, en wie nog moet kiezen', () => {
-  assert.equal(preChoice(true, 'auto', false, null), null, 'automatisch en de verdediger is er niet');
+test('vooraf kiezen: enkel wie online is en zelf wil besturen, maakt er een live slag van', () => {
+  assert.equal(preChoice(true, 'auto', false, null), null);
   assert.equal(preChoice(true, 'auto', true, 'auto'), null, 'allebei automatisch');
-  assert.equal(preChoice(false, null, true, 'auto'), null);
-  assert.deepEqual(preChoice(true, 'manual', false, 'manual'), { att: 'manual', def: null, ready: true }, 'wie er niet is, telt niet');
-  assert.deepEqual(preChoice(true, 'auto', true, null), { att: 'auto', def: null, ready: false }, 'de verdediger mag nog kiezen');
-  assert.deepEqual(preChoice(false, null, true, 'manual'), { att: null, def: 'manual', ready: true });
-  assert.deepEqual(preChoice(true, null, true, 'manual'), { att: null, def: 'manual', ready: false });
-  assert.deepEqual(preChoice(true, 'onzin', true, null), { att: null, def: null, ready: false });
+  assert.equal(preChoice(true, null, true, null), null, 'niemand koos iets');
+  assert.equal(preChoice(false, 'manual', false, 'manual'), null, 'wie er niet is, telt niet');
+  assert.equal(preChoice(true, 'onzin', true, null), null);
+  assert.deepEqual(preChoice(true, 'manual', true, null), { att: 'manual', def: 'auto' });
+  assert.deepEqual(preChoice(true, 'manual', false, 'manual'), { att: 'manual', def: 'auto' }, 'de verdediger is er niet: de computer leidt zijn troepen');
+  assert.deepEqual(preChoice(true, null, true, 'manual'), { att: 'auto', def: 'manual' });
+  assert.equal(kingPick('manual:7', 7), 'manual'); assert.equal(kingPick('auto:7', 7), 'auto');
+  assert.equal(kingPick('manual:7', 8), null, 'een andere koning'); assert.equal(kingPick(null, 7), null); assert.equal(kingPick('manual:7', null), null);
 });
 
 test('kiezen bij het vertrek: de keuze reist mee met het leger', async () => {
@@ -82,107 +85,166 @@ test('kiezen bij het vertrek: de keuze reist mee met het leger', async () => {
   assert.equal(w2.one('SELECT pref_mode FROM marches WHERE id = ?', w2.march).pref_mode, null);
 });
 
-test('voor de poort: koos je om zelf te besturen maar ben je er niet, dan wacht je leger op jou', async () => {
-  const { call, sql, one, P, march, arrive, bt } = await world({ mode: 'manual' });
+test('niemand wacht: koos je om zelf te besturen maar ben je er niet, dan vecht je leger bij aankomst meteen automatisch', async () => {
+  const { call, one, P, march, arrive, bt, report } = await world({ mode: 'manual' });
   arrive(); // niemand is online
   await call('GET', '/state', null, P.Cees); // iemand anders peilt (of de cron)
-  const b = bt();
-  assert.ok(b, 'er is een slag, ze is niet automatisch uitgerekend');
-  assert.equal(b.status, 'choose');
-  assert.equal(b.att_mode, 'wait');
-  const m = one('SELECT * FROM marches WHERE id = ?', march);
-  assert.equal(m.status, 'battle');
-  assert.equal(b.choose_until, m.arrive_at + COMMAND.waitMs);
-  assert.ok(m.lock_until > b.choose_until + FB.maxMs, 'het vangnet komt pas ver na het wachten');
-  // Bert komt online: hij ziet het leger voor zijn poort en kiest om zelf te verdedigen; de slag begint nog niet
-  const v = mine(await call('GET', '/state', null, P.Bert));
-  assert.equal(v.gate, true); assert.equal(v.attMode, null); assert.equal(v.role, 'def');
-  const d = await call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, P.Bert);
-  assert.equal(d.status, 200, JSON.stringify(d.data));
-  assert.equal(d.data.battle.status, 'choose');
-  assert.equal(bt().choose_until, b.choose_until, 'er wordt nog altijd op Anna gewacht');
-  assert.equal((await call('GET', `/battle?id=${b.id}`, null, P.Bert)).data.battle.status, 'choose');
-  // Anna opent het spel en neemt het bevel: Bert koos al, dus de slag begint meteen
-  assert.equal(mine(await call('GET', '/state', null, P.Anna)).gate, true);
-  const a = await call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, P.Anna);
-  assert.equal(a.status, 200, JSON.stringify(a.data));
-  assert.ok(a.data.battle.chooseUntil <= Date.now());
-  assert.equal(a.data.battle.gate, undefined);
-  const live = (await call('GET', `/battle?id=${b.id}`, null, P.Anna)).data.battle;
-  assert.equal(live.status, 'live');
-  assert.deepEqual([live.attMode, live.defMode], ['manual', 'manual']);
-  // Bert heeft de slag nog niet open: zolang leidt de computer zijn troepen; opent hij ze, dan mag hij nog opstellen
-  assert.deepEqual(live.state.ai, [false, true]);
-  assert.deepEqual(live.state.ready, [false, true]);
-  await call('GET', `/battle?id=${b.id}`, null, P.Bert);
-  const real = Date.now;
-  try {
-    Date.now = () => real() + 2000;
-    const v2 = (await call('GET', `/battle?id=${b.id}`, null, P.Bert)).data.battle.state;
-    assert.deepEqual(v2.ai, [false, false]);
-    assert.deepEqual(v2.ready, [false, false]);
-    assert.equal(v2.phase, 'deploy');
-  } finally { Date.now = real; }
-  sql('DELETE FROM battles');
-});
-
-test('net weg toen de slag begon: het leger van de aanvaller gaat alsnog voor de poort wachten', async () => {
-  const { call, sql, one, P, march, arrive, bt } = await world({ mode: 'manual', on: ['Anna', 'Bert'] });
-  arrive();
-  await call('GET', '/state', null, P.Cees);
-  assert.equal(bt().att_mode, 'manual', 'Anna leek nog online');
-  await call('POST', '/battle/mode', { id: bt().id, mode: 'manual' }, P.Bert);
-  // Bert opent de slag, Anna niet: eerst even op haar browser wachten
-  assert.equal((await call('GET', `/battle?id=${bt().id}`, null, P.Bert)).data.battle.status, 'choose');
-  assert.equal(bt().att_mode, 'manual');
-  sql('UPDATE battles SET choose_until = ?', Date.now() - 21000);
-  const v = (await call('GET', `/battle?id=${bt().id}`, null, P.Bert)).data.battle;
-  assert.equal(v.status, 'choose'); assert.equal(v.gate, true);
-  assert.equal(bt().choose_until, one('SELECT arrive_at FROM marches WHERE id = ?', march).arrive_at + COMMAND.waitMs);
-  // Anna opent de slag wel: ze begint meteen
-  await call('POST', '/battle/mode', { id: bt().id, mode: 'manual' }, P.Anna);
-  assert.equal((await call('GET', `/battle?id=${bt().id}`, null, P.Anna)).data.battle.status, 'live');
-});
-
-test('voor de poort: neemt de aanvaller het bevel terwijl de verdediger nog niet koos, dan krijgt die de gewone keuzetijd', async () => {
-  const { call, P, arrive, bt } = await world({ mode: 'manual', on: ['Bert'] });
-  arrive();
-  await call('GET', '/state', null, P.Cees);
-  assert.equal(bt().att_mode, 'wait');
-  await call('GET', '/state', null, P.Anna);
-  const a = await call('POST', '/battle/mode', { id: bt().id, mode: 'manual' }, P.Anna);
-  assert.equal(a.data.battle.status, 'choose');
-  const left = bt().choose_until - Date.now();
-  assert.ok(left > FB.chooseMs - 5000 && left <= FB.chooseMs, `${left} ms`);
-});
-
-test('voor de poort: komt niemand opdagen, dan verloopt de slag na het wachten automatisch', async () => {
-  const { call, sql, one, P, march, arrive, bt, report } = await world({ mode: 'manual' });
-  arrive();
-  await call('GET', '/state', null, P.Cees);
-  sql('UPDATE battles SET choose_until = ?', Date.now() - 1000);
-  await call('GET', '/state', null, P.Cees);
-  assert.equal(bt().status, 'done');
+  assert.equal(bt(), undefined, 'er staat geen leger te wachten');
+  assert.equal(one('SELECT status FROM marches WHERE id = ?', march).status, 'back');
   const r = report('Anna');
   assert.equal(r.data.type, 'battle'); assert.equal(r.data.live, false);
   assert.ok(r.data.replay, 'er is een replay (om de slag zelf over te spelen)');
   assert.equal(r.data.paper, undefined, 'niets te vergelijken');
-  assert.equal(one('SELECT status FROM marches WHERE id = ?', march).status, 'back');
 });
 
-test('voor de poort: wou enkel de verdediger zelf besturen, dan vecht hij na het wachten tegen de computer', async () => {
-  const { call, sql, P, arrive, bt } = await world({ mode: 'manual' });
+test('niemand wacht: is de aanvaller er wel, dan begint de slag op het moment van de aankomst, ook als de verdediger niets koos', async () => {
+  const { call, P, arrive, bt } = await world({ mode: 'manual', on: ['Anna', 'Bert'] });
   arrive();
-  await call('GET', '/state', null, P.Bert);
-  await call('POST', '/battle/mode', { id: bt().id, mode: 'manual' }, P.Bert);
-  sql('UPDATE battles SET choose_until = ?', Date.now() - 1000);
-  const v = (await call('GET', `/battle?id=${bt().id}`, null, P.Bert)).data.battle;
-  assert.equal(v.status, 'live');
-  assert.deepEqual([v.attMode, v.defMode], ['auto', 'manual']);
-  assert.deepEqual(v.state.ai, [true, false]);
-  // Anna komt alsnog: ze kan het bevel overnemen
-  const a = await call('POST', '/battle/mode', { id: bt().id, mode: 'manual' }, P.Anna);
-  assert.equal(a.data.battle.attMode, 'manual');
+  const v = mine(await call('GET', '/state', null, P.Anna));
+  assert.deepEqual([v.status, v.attMode, v.defMode], ['choose', 'manual', 'auto']);
+  assert.ok(bt().choose_until <= Date.now(), 'geen keuzetijd meer');
+  const live = (await call('GET', `/battle?id=${bt().id}`, null, P.Anna)).data.battle;
+  assert.equal(live.status, 'live');
+  assert.deepEqual(live.state.ai, [false, true]);
+  // Bert kan zijn troepen tijdens de slag nog overnemen
+  const b = await call('POST', '/battle/mode', { id: bt().id, mode: 'manual' }, P.Bert);
+  assert.equal(b.data.battle.defMode, 'manual');
+});
+
+test('niemand wacht: opent de verdediger de slag eerst, dan begint ze; zolang de aanvaller er niet is, leidt de computer zijn leger', async () => {
+  const { call, P, march, arrive, bt } = await world({ mode: 'manual', on: ['Anna', 'Bert'] });
+  assert.equal((await call('POST', '/march/mode', { id: march, mode: 'manual' }, P.Bert)).status, 200);
+  arrive();
+  await call('GET', '/state', null, P.Cees);
+  assert.deepEqual([bt().att_mode, bt().def_mode], ['manual', 'manual'], 'allebei leken ze online');
+  const live = (await call('GET', `/battle?id=${bt().id}`, null, P.Bert)).data.battle;
+  assert.equal(live.status, 'live');
+  assert.deepEqual(live.state.ai, [true, false]);
+  assert.deepEqual(live.state.ready, [true, false]);
+  // Anna opent haar slag ook: ze neemt het bevel en mag nog opstellen
+  await call('GET', `/battle?id=${bt().id}`, null, P.Anna);
+  const real = Date.now;
+  try {
+    Date.now = () => real() + 2000;
+    const v2 = (await call('GET', `/battle?id=${bt().id}`, null, P.Anna)).data.battle.state;
+    assert.deepEqual(v2.ai, [false, false]);
+    assert.deepEqual(v2.ready, [false, false]);
+    assert.equal(v2.phase, 'deploy');
+  } finally { Date.now = real; }
+});
+
+// ---------- de melding ±5 minuten vooraf ----------
+// een toestel met echte sleutels; open() ontsleutelt wat er toekomt, zoals de browser (RFC 8291)
+async function device(w, name) {
+  const b64 = (b) => Buffer.from(b).toString('base64url');
+  const H = { name: 'ECDH', namedCurve: 'P-256' };
+  const kp = await crypto.subtle.generateKey(H, true, ['deriveBits']);
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)); const auth = crypto.getRandomValues(new Uint8Array(16));
+  w.sql('INSERT INTO push_subs (player_id, endpoint, p256dh, auth, created_at) VALUES ((SELECT id FROM players WHERE name = ?), ?, ?, ?, 0)', name, `https://fcm.googleapis.com/fcm/send/${name}`, b64(pub), b64(auth));
+  const hkdf = async (salt, ikm, info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+  const enc = new TextEncoder();
+  return { name, async open(body) {
+    const x = new Uint8Array(body); const salt = x.slice(0, 16); const n = x[20]; const as = x.slice(21, 21 + n);
+    const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', as, H, false, []) }, kp.privateKey, 256));
+    const ikm = await hkdf(auth, shared, Buffer.concat([enc.encode('WebPush: info\0'), pub, as]), 32);
+    const key = await crypto.subtle.importKey('raw', await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']);
+    const out = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12) }, key, x.slice(21 + n)));
+    return JSON.parse(new TextDecoder().decode(out.slice(0, out.lastIndexOf(2))));
+  } };
+}
+async function pushes(devs, fn) {
+  const old = globalThis.fetch; const raw = [];
+  globalThis.fetch = async (u, init) => { raw.push([String(u).split('/').pop(), init.body]); return new Response('', { status: 201 }); };
+  try { await fn(); } finally { globalThis.fetch = old; }
+  const out = {};
+  for (const [n, body] of raw) out[n] = await devs.find((d) => d.name === n).open(body);
+  return out;
+}
+
+test('melding ±5 minuten vooraf: aanvaller en verdediger kiezen meteen; 1 minuut vooraf nog een seintje voor wie zelf bestuurt', async () => {
+  const w = await world({ mode: 'manual', on: ['Anna', 'Bert'] });
+  const { db, call, sql, one, P, march } = w;
+  const devs = [await device(w, 'Anna'), await device(w, 'Bert')];
+  const T = Date.now() + 20 * 60000;
+  sql('UPDATE marches SET arrive_at = ?, notified = 0 WHERE id = ?', T, march);
+  assert.equal(COMMAND.choiceMs, 5 * 60000);
+  assert.deepEqual(await pushes(devs, () => notifyDue(db, T - 6 * 60000)), {}, 'te vroeg');
+  const a = await pushes(devs, () => notifyDue(db, T - 5 * 60000));
+  assert.match(a.Anna.title, /Je leger komt over \{left\} aan/); assert.match(a.Anna.body, /Je koos: zelf besturen/); assert.equal(a.Anna.choose.pref, 'manual');
+  assert.match(a.Bert.title, /^Aanval op .* over \{left\}!$/); assert.match(a.Bert.body, /Zelf besturen of automatisch\? Kies je niets, dan verloopt de slag automatisch/); assert.equal(a.Bert.choose.pref, null);
+  assert.equal(a.Bert.quiet, false); assert.equal(a.Bert.url, `/?march=${march}`);
+  assert.deepEqual(await pushes(devs, () => notifyDue(db, T - 4 * 60000)), {}, 'niet dubbel');
+  // Bert kiest met de knop in de melding: geen sessie nodig, wel de sleutel uit zijn melding
+  const { id, p, key } = a.Bert.choose;
+  assert.equal((await call('POST', '/march/choose', { id, p, key: a.Anna.choose.key, mode: 'manual' })).status, 403, 'de sleutel van Anna werkt niet voor Bert');
+  assert.equal((await call('POST', '/march/choose', { id: id + 1, p, key, mode: 'manual' })).status, 403, 'enkel voor dit leger');
+  assert.equal((await call('POST', '/march/choose', { id, p, key, mode: 'weg' })).status, 403);
+  assert.equal(one('SELECT def_mode FROM marches WHERE id = ?', march).def_mode, null);
+  assert.equal((await call('POST', '/march/choose', { id, p, key, mode: 'manual' })).status, 200);
+  assert.equal(one('SELECT def_mode FROM marches WHERE id = ?', march).def_mode, 'manual');
+  assert.equal((await call('GET', '/state', null, P.Bert)).data.marches.find((m) => m.id === march).defPref, 'manual');
+  // Anna bedenkt zich: automatisch
+  assert.equal((await call('POST', '/march/choose', { ...a.Anna.choose, pref: undefined, mode: 'auto' })).status, 200);
+  assert.equal(one('SELECT pref_mode FROM marches WHERE id = ?', march).pref_mode, 'auto');
+  // 1 minuut vooraf: Bert moet er nu zijn (met geluid), bij Anna wordt de oude melding stil bijgewerkt
+  const b = await pushes(devs, () => notifyDue(db, T - 70000));
+  assert.equal(b.Bert.title, 'Je slag begint over {left}!'); assert.equal(b.Bert.quiet, false); assert.match(b.Bert.body, /Ben je er niet, dan leidt de computer je troepen/);
+  assert.equal(b.Anna.quiet, true); assert.match(b.Anna.body, /Je koos: automatisch/);
+  assert.deepEqual(await pushes(devs, () => notifyDue(db, T - 30000)), {});
+  // het leger is er: kiezen kan niet meer
+  sql("UPDATE marches SET status = 'back' WHERE id = ?", march);
+  assert.equal((await call('POST', '/march/choose', { id, p, key, mode: 'auto' })).status, 400);
+});
+
+// public/sw.js in een nagebootste service worker: wat toont hij, en wat gebeurt er als je op een knop in de melding tikt?
+test('melding op de gsm: twee knoppen om te kiezen; Automatisch opent het spel niet, Zelf besturen wel', async () => {
+  const on = {}; const shown = []; const opened = []; const posts = []; let ok = true;
+  const self = {
+    addEventListener: (k, fn) => { on[k] = fn; }, location: { origin: 'https://spel.test' },
+    clients: { matchAll: async () => [], openWindow: async (u) => opened.push(u) },
+    registration: { showNotification: async (title, o) => shown.push({ title, ...o }), getNotifications: async () => [] },
+  };
+  new Function('self', 'fetch', readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'))(self, async (u, o) => { posts.push([u, JSON.parse(o.body)]); return { ok }; });
+  const run = async (k, e) => { let p; on[k]({ ...e, waitUntil: (x) => { p = x; } }); await p; };
+  await run('push', { data: { json: () => ({ title: 'Aanval over {left}!', body: 'x', at: Date.now() + 300000, tag: 'march-5', url: '/?march=5', kind: 'attack', choose: { id: 5, p: 2, key: 'k', pref: null } }) } });
+  const n = shown.pop();
+  assert.deepEqual(n.actions.map((a) => a.title), ['Zelf besturen', 'Automatisch']);
+  assert.match(n.title, /^Aanval over (5:00|4:59)!$/);
+  const tap = (action) => run('notificationclick', { action, notification: { close() {}, data: n.data, tag: n.tag } });
+  await tap('auto');
+  assert.deepEqual(posts.pop(), ['/api/march/choose', { id: 5, p: 2, key: 'k', mode: 'auto' }]);
+  assert.equal(opened.length, 0); assert.equal(shown.pop().title, 'Gekozen: automatisch');
+  await tap('manual');
+  assert.equal(posts.pop()[1].mode, 'manual'); assert.deepEqual(opened.splice(0), ['/?march=5']);
+  await tap(''); // gewoon op de melding tikken: het spel opent (met het keuzevenster), er wordt niets gekozen
+  assert.equal(posts.length, 0); assert.deepEqual(opened.splice(0), ['/?march=5']);
+  ok = false; await tap('auto'); // lukt het doorgeven niet, dan kies je in het spel
+  assert.deepEqual(opened.splice(0), ['/?march=5']);
+  await run('push', { data: { json: () => ({ title: 'Bouwer vrij', body: '', tag: 'b', kind: 'build' }) } });
+  assert.deepEqual(shown.pop().actions, []);
+});
+
+test('heuvelstad: de koning kiest vooraf voor een aanval op zijn stad; wordt iemand anders koning, dan telt die keuze niet', async () => {
+  const w = await world({ mode: 'manual', on: ['Bert'] });
+  const { db, call, sql, one, P, march } = w;
+  const pid = (n) => one('SELECT id FROM players WHERE name = ?', n).id;
+  sql("UPDATE hills SET status = 'done'");
+  sql("INSERT INTO hills (id, round, name, civ, x, y, status, bot, bot_units, bot_at, holder_player, holder_team, held_since, created_at) VALUES (77, 9, 'Proefheuvel', 'persia', 20, 20, 'active', 0, '{}', 0, ?, (SELECT team_id FROM players WHERE name = 'Bert'), ?, 1)", pid('Bert'), Date.now());
+  sql("UPDATE marches SET target_kind = 'hill', target_id = 77, target_team = (SELECT team_id FROM players WHERE name = 'Bert'), arrive_at = ?, notified = 0 WHERE id = ?", Date.now() + 290000, march);
+  const seen = async (n) => (await call('GET', '/state', null, P[n])).data.marches.find((m) => m.id === march);
+  const v = await seen('Bert');
+  assert.equal(v.mine, true); assert.equal(v.defPref, null); assert.equal(v.units, null, 'zijn troepen blijven geheim');
+  assert.equal((await call('POST', '/march/mode', { id: march, mode: 'manual' }, P.Cees)).status, 400);
+  assert.equal((await call('POST', '/march/mode', { id: march, mode: 'manual' }, P.Bert)).status, 200);
+  assert.equal(one('SELECT def_mode FROM marches WHERE id = ?', march).def_mode, `manual:${pid('Bert')}`);
+  assert.equal((await seen('Bert')).defPref, 'manual');
+  assert.equal((await seen('Anna')).defPref, undefined);
+  const dev = [await device(w, 'Bert')];
+  const m = await pushes(dev, () => notifyDue(db, Date.now()));
+  assert.match(m.Bert.title, /^Aanval op Proefheuvel over/); assert.equal(m.Bert.choose.pref, 'manual');
+  sql('UPDATE hills SET holder_player = ? WHERE id = 77', pid('Cees'));
+  assert.equal(await setMarchMode(db, pid('Bert'), march, 'auto'), false, 'Bert is geen koning meer');
+  assert.equal(kingPick(one('SELECT def_mode FROM marches WHERE id = ?', march).def_mode, pid('Cees')), null);
 });
 
 test('zonder keuze vooraf blijft alles zoals het was: niemand online = meteen automatisch', async () => {
@@ -205,7 +267,7 @@ test('de verdediger kiest vooraf: enkel voor een aanval op zijn eigen stad', asy
   assert.deepEqual([m.pref_mode, m.def_mode], [null, 'manual']);
   // de aanvaller ziet niet wat de verdediger koos
   assert.equal((await call('GET', '/state', null, P.Anna)).data.marches.find((x) => x.id === march).defPref, undefined);
-  arrive(); // Anna is er niet en koos niets: de slag kan meteen beginnen
+  arrive(); // Anna is er niet en koos niets: de slag begint meteen
   const b = mine(await call('GET', '/state', null, P.Bert));
   assert.equal(b.status, 'choose'); assert.equal(b.defMode, 'manual');
   assert.ok(b.chooseUntil <= Date.now());

@@ -45,14 +45,33 @@ async function showPush(d) {
     requireInteraction: !light, // een aanval blijft staan tot je ze ziet; een bouwwerk of chatbericht niet
     vibrate: d.quiet ? undefined : d.kind === 'build' ? [180] : light && d.kind !== 'relic' ? [120, 80, 120] : [300, 120, 300, 120, 500],
     timestamp: d.at || Date.now(),
-    data: { url: d.url || '/' },
+    // een leger komt bijna aan: meteen kiezen (op een iPhone zijn er geen knoppen; daar opent een tik de keuze in het spel)
+    actions: d.choose ? [{ action: 'manual', title: d.choose.pref === 'manual' ? 'Openen' : 'Zelf besturen' }, { action: 'auto', title: 'Automatisch' }] : [],
+    data: { url: d.url || '/', choose: d.choose || null, at: d.at || 0 },
   });
+}
+
+// kiezen vanuit een melding (route /march/choose); mislukt het, dan opent het spel en kies je daar
+async function choose(c, mode) {
+  try {
+    const r = await fetch('/api/march/choose', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, p: c.p, key: c.key, mode }) });
+    return r.ok;
+  } catch { return false; }
 }
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/';
+  const data = e.notification.data || {};
+  const url = data.url || '/';
+  const pick = data.choose && (e.action === 'manual' || e.action === 'auto') ? e.action : null;
   e.waitUntil((async () => {
+    // knop in de melding: de keuze meteen doorgeven. Automatisch: het spel hoeft niet open.
+    if (pick && await choose(data.choose, pick) && pick === 'auto') {
+      return self.registration.showNotification('Gekozen: automatisch', {
+        body: 'Je hoeft niets te doen: de slag wordt bij aankomst uitgerekend.', icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
+        tag: e.notification.tag, silent: true, data: { url },
+      });
+    }
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) {
       if (new URL(w.url).origin === self.location.origin) {

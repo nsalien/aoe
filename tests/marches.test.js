@@ -428,13 +428,11 @@ test('terugtocht uit een live slag: rapporten zeggen wie zich terugtrok, en de a
   await addDevice(sql, pid('Bert'), 'Bert'); await addDevice(sql, pid('Anna'), 'Anna');
   await capture(async () => { await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Bert'), units: { sword: 20 } }, p.Anna.cookie); await settle(); });
   const A = one("SELECT * FROM marches WHERE kind = 'attack'");
-  sql('UPDATE marches SET depart_at = ?, arrive_at = ?, notified = 2 WHERE id = ?', Date.now() - 600000, Date.now() - 500, A.id);
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ?, notified = 2, pref_mode = 'manual' WHERE id = ?", Date.now() - 600000, Date.now() - 500, A.id);
   sql('UPDATE world SET cron_at = 0');
   await call('GET', '/state', null, p.Anna.cookie);
   const b = one('SELECT * FROM battles');
-  assert.ok(b, 'de aanvaller is online: een slag om uit te kiezen');
-  assert.equal((await call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, p.Anna.cookie)).status, 200);
-  sql('UPDATE battles SET choose_until = ?', Date.now() - 1); // Bert koos niet: de computer verdedigt
+  assert.ok(b, 'de aanvaller is online en bestuurt zelf; Bert koos niet: de computer verdedigt');
   let r = await call('GET', `/battle?id=${b.id}`, null, p.Anna.cookie);
   assert.equal(r.data.battle.status, 'live');
   const to = await capture(async () => {

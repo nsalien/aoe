@@ -21,7 +21,6 @@ import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as 
 export const FB = {
   v: 5, // versie van de toestand (oudere slagen worden automatisch afgerond)
   tick: 100,
-  chooseMs: 45000, // zo lang heb je om te kiezen: zelf besturen of automatisch
   deployMs: 75000, // opstelling: hooguit zo lang, of tot beide kanten klaar zijn
   maxMs: 10 * 60000, // na 10 minuten slag trekt de aanvaller zich terug
   // niemand kijkt nog mee: de server rekent de rest automatisch uit. Niet te kort: wie op zijn gsm even een bericht

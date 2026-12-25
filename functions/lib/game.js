@@ -6,7 +6,7 @@ import {
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import { finishFriendly, expireFriendly, friendlyPresence, buildFriendly } from './friendly.js';
 import { tally, shares } from './stats.js';
-import { preChoice, paperOf, onPaper, cmdTally } from './command.js';
+import { preChoice, kingPick, paperOf, onPaper, cmdTally } from './command.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
 } from './hill.js';
@@ -17,7 +17,7 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, COMMAND, noblesAfter, healPer, buffMult,
+  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
 } from '../../public/shared/rules.js';
 import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
 
@@ -873,7 +873,8 @@ export const isOnline = (row, now) => !!row && row.last_seen > now - ONLINE_MS;
 // een leger dat al langer dan dit aankwam (pas laat verwerkt), vecht meteen automatisch: geen keuze meer
 const LATE_MS = 90000;
 
-// Aanval komt aan: als de aanvaller of verdediger online is, krijgen ze even de keuze.
+// Aanval komt aan: wil iemand die online is de slag zelf besturen, dan komt er een live slag, en die begint meteen. De keuze viel
+// al: bij het vertrek of in de laatste minuten (COMMAND.choiceMs: melding, venster en aftelbalk). false = meteen automatisch.
 async function maybeOfferBattle(db, world, m, now, questTitle = null) {
   const att = await db.prepare('SELECT last_seen FROM players WHERE id = ?').bind(m.player_id).first();
   let defPlayer = null; let defOn = false; let title = 'Roverskamp';
@@ -895,28 +896,18 @@ async function maybeOfferBattle(db, world, m, now, questTitle = null) {
     if (!c) return false; // het kamp is er niet meer: meteen afhandelen (het leger keert terug)
     title = campName(c);
   }
-  const attOn = isOnline(att, now);
-  // De aanvaller koos om zelf te besturen, maar hij is er niet: zijn leger wacht voor de poort van de stad (att_mode 'wait', tot
-  // gate). Neemt hij het bevel niet op tijd, dan verloopt de slag automatisch (startBattle).
-  const gate = m.target_kind === 'town' && !attOn && m.pref_mode === 'manual' ? m.arrive_at + COMMAND.waitMs : 0;
-  const wait = gate > now + 20000;
-  if (!wait && !attOn && !defOn) return false;
-  if (!wait && now - m.arrive_at > LATE_MS) return false; // al lang aangekomen: gewoon automatisch
-  // vooraf gekozen (bij het vertrek of in de aftelbalk)? Wil niemand zelf besturen, dan meteen uitrekenen. Is de keuze rond, dan
-  // kan de slag meteen beginnen (keuzetijd = nu). Het slagveld bouwt de peiling van wie zelf bestuurt op (de browser opent de
-  // slag, zie tickBattle), niet dit verzoek.
-  const pre = preChoice(attOn, m.pref_mode, defOn, m.def_mode);
-  if (!pre && !wait) return false;
-  const defMode = wait ? preChoice(true, 'manual', defOn, m.def_mode).def : pre.def;
+  if (now - m.arrive_at > LATE_MS) return false; // al lang aangekomen: gewoon automatisch
+  const pre = preChoice(isOnline(att, now), m.pref_mode, defOn, m.target_kind === 'hill' ? kingPick(m.def_mode, defPlayer) : m.def_mode);
+  if (!pre) return false;
+  // De slag begint nu (choose_until = nu). Het slagveld bouwt de peiling van wie zelf bestuurt op (de browser opent de slag, zie
+  // tickBattle), niet dit verzoek.
   await db.prepare(
     `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, 'choose', ?, ?, ?, ?, ?)`,
-  ).bind(m.id, m.player_id, defPlayer, m.target_kind === 'quest' ? 'convoy' : m.target_kind, m.target_id, title,
-    wait ? gate : pre.ready ? now : now + FB.chooseMs, wait ? 'wait' : pre.att, defMode, now, now).run();
-  // het leger wacht op het slagveld; lukt het afronden nooit, dan neemt processDue het later over
+  ).bind(m.id, m.player_id, defPlayer, m.target_kind === 'quest' ? 'convoy' : m.target_kind, m.target_id, title, now, pre.att, pre.def, now, now).run();
+  // het leger staat op het slagveld; lukt het afronden nooit, dan neemt processDue het later over
   await db.prepare("UPDATE marches SET status = 'battle', lock_until = ? WHERE id = ?")
-    .bind((wait ? gate : now) + FB.chooseMs + FB.deployMs + FB.maxMs + 600000, m.id).run();
-  if (wait) tell(db, { type: 'gate', player: m.player_id, march: m.id, town: title, until: gate });
+    .bind(now + FB.deployMs + FB.maxMs + 600000, m.id).run();
   return true;
 }
 
@@ -966,7 +957,7 @@ async function scoutClash(db, A, I, t) {
   return { caught: r.caught, left: r.left };
 }
 
-// iemand is online: eerst kiezen tussen zelf besturen of automatisch (zoals bij een aanval op een stad)
+// wil iemand die online is zelf besturen, dan begint er meteen een live slag (zoals bij een aanval op een stad)
 async function maybeOfferField(db, world, A, I, now) {
   if (now - I.arrive_at > LATE_MS) return false; // al lang voorbij: gewoon automatisch
   const att = await db.prepare('SELECT last_seen FROM players WHERE id = ?').bind(A.player_id).first();
@@ -978,10 +969,10 @@ async function maybeOfferField(db, world, A, I, now) {
   await db.prepare(
     `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, created_at, updated_at)
      VALUES (?, ?, ?, 'field', ?, ?, 'choose', ?, ?, ?, ?, ?)`,
-  ).bind(A.id, A.player_id, I.player_id, I.id, `Open veld bij ${def.name}`, pre.ready ? now : now + FB.chooseMs, pre.att, pre.def, now, now).run();
-  // beide legers wachten op het slagveld; lukt het afronden nooit, dan neemt processDue het later over
+  ).bind(A.id, A.player_id, I.player_id, I.id, `Open veld bij ${def.name}`, now, pre.att, pre.def, now, now).run();
+  // beide legers staan op het slagveld; lukt het afronden nooit, dan neemt processDue het later over
   await db.prepare("UPDATE marches SET status = 'battle', lock_until = ? WHERE id IN (?, ?)")
-    .bind(now + FB.chooseMs + FB.deployMs + FB.maxMs + 600000, A.id, I.id).run();
+    .bind(now + FB.deployMs + FB.maxMs + 600000, A.id, I.id).run();
   return true;
 }
 
@@ -1134,7 +1125,7 @@ export async function saveBattle(db, b, now) {
 // (/battle/mode): ging dat over de CPU-limiet, dan kreeg die speler 'De server is even overbelast' en bleef de slag hangen.
 const START_GRACE = 20000;
 
-// keuzes, verlopen keuzetijd, verlaten slagvelden en opruimen. Een vriendschappelijke slag die nog op een speler wacht
+// slagen die niemand opende, verlaten slagvelden en opruimen. Een vriendschappelijke slag die nog op een speler wacht
 // (state.wait), krijgt FRIENDLY.staleMs: wie wacht, mag even naar een ander venster (bv. om zijn clanlid te roepen).
 // me = 0: alle slagen (cron-worker); me = speler: enkel diens eigen slagen en geen live slagveld opbouwen (gewoon verzoek
 // terwijl de cron-worker draait); -1: geen.
@@ -1152,25 +1143,11 @@ async function processBattles(db, world, now, me = 0) {
     if (!b) continue;
     try {
       if (b.status === 'done') await db.prepare('DELETE FROM battles WHERE id = ?').bind(id).run();
-      else if (b.status === 'choose') { if (!await backToGate(db, b, now)) await startBattle(db, world, b, now); }
+      else if (b.status === 'choose') await startBattle(db, world, b, now);
       else if (b.status === 'invite') await expireFriendly(db, b, now); // vriendschappelijke uitdaging zonder antwoord
       else await finishBattle(db, world, b, now, true);
     } catch (e) { console.error('battle', id, e && e.stack); }
   }
-}
-
-// De aanvaller van een stad koos om zelf te besturen, maar opende zijn slag niet (hij was net weg toen zijn leger aankwam): het
-// leger wacht alsnog voor de poort, zoals wanneer hij niet online was (maybeOfferBattle). false = niets te doen of te laat.
-async function backToGate(db, b, now) {
-  if (b.target_kind !== 'town' || b.status !== 'choose' || b.att_mode !== 'manual' || now < b.choose_until + START_GRACE) return false;
-  const m = await db.prepare("SELECT id, player_id, arrive_at FROM marches WHERE id = ? AND status = 'battle'").bind(b.march_id).first();
-  const gate = m ? m.arrive_at + COMMAND.waitMs : 0;
-  if (gate < now + 20000) return false;
-  b.att_mode = 'wait'; b.choose_until = gate;
-  await saveBattle(db, b, now);
-  await db.prepare('UPDATE marches SET lock_until = ? WHERE id = ?').bind(gate + FB.chooseMs + FB.deployMs + FB.maxMs + 600000, m.id).run();
-  tell(db, { type: 'gate', player: m.player_id, march: m.id, town: b.title, until: gate });
-  return true;
 }
 
 // Een kant die zelf bestuurt maar er bij het begin nog niet was (startBattle, by), staat onder de computer tot die speler de
@@ -1190,7 +1167,6 @@ async function startBattle(db, world, b, now, by = null) {
   if (b.target_kind === 'raid') return buildRaid(db, world, b, now);
   if (b.target_kind === 'friendly') return buildFriendly(db, world, b, now);
   if (b.target_kind === 'valley') return buildValley(db, world, b, now); // de Slag om de Vallei (clanuitdagingen)
-  if (b.att_mode === 'wait') b.att_mode = 'auto'; // de aanvaller kwam niet opdagen: de computer leidt zijn leger (overnemen kan nog)
   if (b.att_mode !== 'manual' && b.def_mode !== 'manual') return autoBattle(db, world, b, now);
   const m = await loadMarch(db, b.march_id);
   if (!m) { await db.prepare('DELETE FROM battles WHERE id = ?').bind(b.id).run(); return; }
@@ -1600,8 +1576,6 @@ async function finishBattle(db, world, b, now, abandoned = false) {
 // slag bijwerken tot nu (in stukjes om de server niet te overbelasten)
 async function tickBattle(db, world, b, now, by = null) {
   if (b.status === 'choose' && now >= b.choose_until) {
-    // de aanvaller van een stad wil zelf besturen maar opende de slag nog niet: even op hem wachten, daarna voor de poort
-    if (by === 'def' && b.target_kind === 'town' && b.att_mode === 'manual' && (now < b.choose_until + START_GRACE || await backToGate(db, b, now))) return;
     await startBattle(db, world, b, now, by);
     return;
   }
@@ -1658,7 +1632,7 @@ export function publicBattle(b, role, have = null, watch = false) {
   if (state && have != null && Number(have) === state.t0) state = { ...state, grid: undefined, ins: undefined, meta: undefined, lite: 1 };
   return {
     id: b.id, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
-    attMode: b.att_mode === 'wait' ? null : b.att_mode, defMode: b.def_mode, ...(b.att_mode === 'wait' ? { gate: true } : {}), state, result: b.result, ...(watch ? { watch: true } : {}),
+    attMode: b.att_mode, defMode: b.def_mode, state, result: b.result, ...(watch ? { watch: true } : {}),
   };
 }
 
@@ -1674,8 +1648,6 @@ async function setBattleModeOnce(db, world, id, playerId, mode, now, have) {
   if (mode !== 'manual' && mode !== 'auto') throw new GameError('Kies zelf of automatisch.');
   if (b.status === 'done') return publicBattle(b, role, have);
   if (b.status === 'invite') throw new GameError('Antwoord eerst op de uitdaging.');
-  // het leger stond voor de poort te wachten en zijn bevelhebber is er: de verdediger krijgt nog de gewone keuzetijd
-  if (role === 'att' && b.att_mode === 'wait') b.choose_until = Math.min(b.choose_until, now + FB.chooseMs);
   if (role === 'att') b.att_mode = mode; else b.def_mode = mode;
   // tijdens de slag: de computer neemt het over (of geeft het bevel terug)
   if (b.status === 'live' && b.state && b.state.v === FB.v) {
@@ -1685,7 +1657,6 @@ async function setBattleModeOnce(db, world, id, playerId, mode, now, have) {
   if (b.status === 'choose') {
     // wie niet (meer) online is, laat de slag automatisch verlopen
     const decided = async (pid, mode) => {
-      if (mode === 'wait') return false; // het leger wacht op de aanvaller
       if (!pid || mode) return true;
       return !isOnline(await db.prepare('SELECT last_seen FROM players WHERE id = ?').bind(pid).first(), now);
     };
@@ -1750,7 +1721,7 @@ export async function myBattles(db, playerId, now, team = null) {
   ).bind(playerId, playerId, team, now - 120000).all()).results;
   return rows.map((b) => ({
     id: b.id, title: b.title, status: b.status, chooseUntil: b.choose_until, kind: b.target_kind,
-    role: b.att_player === playerId || (b.def_player !== playerId && b.att_team === team) ? 'att' : 'def', ...(b.att_player !== playerId && b.def_player !== playerId ? { watch: true } : {}), attMode: b.att_mode === 'wait' ? null : b.att_mode, defMode: b.def_mode, ...(b.att_mode === 'wait' ? { gate: true } : {}), attName: b.att_name, defName: b.def_name,
+    role: b.att_player === playerId || (b.def_player !== playerId && b.att_team === team) ? 'att' : 'def', ...(b.att_player !== playerId && b.def_player !== playerId ? { watch: true } : {}), attMode: b.att_mode, defMode: b.def_mode, attName: b.att_name, defName: b.def_name,
     result: b.status === 'done' && b.result ? JSON.parse(b.result) : null,
   }));
 }

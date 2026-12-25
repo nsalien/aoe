@@ -243,17 +243,14 @@ test('verraad: live belegering met verschillende kleuren; de troepen van de verr
   sql("UPDATE marches SET arrive_at = ? WHERE kind = 'support'", Date.now() - 1000);
   await call('GET', '/state', null, P.Anna);
   const sup = one('SELECT id FROM support').id;
-  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Anna'), units: { spear: 10 }, betray: true }, P.Bert);
+  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: town('Anna'), units: { spear: 10 }, betray: true, mode: 'manual' }, P.Bert);
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  // de aanval komt net aan terwijl beiden online zijn: kiezen
+  // de aanval komt net aan terwijl beiden online zijn; Bert bestuurt zelf, Anna koos niets
   sql("UPDATE marches SET arrive_at = ? WHERE kind = 'attack'", Date.now() - 1000);
   const st = await call('GET', '/state', null, P.Bert);
   const b = st.data.battles.find((x) => x.status === 'choose');
   assert.ok(b, JSON.stringify(st.data.battles));
-  r = await call('POST', '/battle/mode', { id: b.id, mode: 'manual' }, P.Bert);
-  assert.equal(r.status, 200, JSON.stringify(r.data));
-  r = await call('POST', '/battle/mode', { id: b.id, mode: 'auto' }, P.Anna);
-  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual([b.attMode, b.defMode], ['manual', 'auto']);
   await call('GET', `/battle?id=${b.id}`, null, P.Bert); // Bert bestuurt zelf: zijn slag opent en bouwt het slagveld op
   const row = one('SELECT status, state FROM battles WHERE id = ?', b.id);
   assert.equal(row.status, 'live');

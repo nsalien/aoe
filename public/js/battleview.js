@@ -7,7 +7,7 @@
 import { UNITS, FRIENDLY, BUFFS } from '../shared/rules.js';
 import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, calibrateSteps, setFate, CAL, duelBattle, duelResult } from '../shared/fieldbattle.js';
 import { healedText } from '../shared/battle.js';
-import { whyHtml, paperHtml, BTN_SELF } from './command.js';
+import { paperHtml, BTN_SELF } from './command.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
 import { setHTML } from './dom.js';
@@ -31,38 +31,6 @@ const BLOCKED = {
   building: 'Achter dit muurstuk staat een gebouw: daar geraak je niet door. Kies een stuk met vrije grond erachter.',
   water: 'Bij dit muurstuk ligt water: daar geraak je niet door. Kies een ander stuk.',
 };
-
-// ---------- keuzevenster: zelf besturen of automatisch ----------
-// cmd = je staat van dienst als bevelhebber (me.cmd). b.gate: het leger van de aanvaller staat voor de poort en wacht op hem.
-export function askHtml(b, now, cmd = null) {
-  const att = b.role === 'att';
-  const camp = b.kind === 'camp'; const field = b.kind === 'field';
-  const left = Math.max(0, b.chooseUntil - now);
-  const head = field ? (att ? 'Je leger wordt onderweg tegengehouden!' : `Je troepen staan tegenover het leger${b.attName ? ` van ${esc(b.attName)}` : ''}!`)
-    : b.kind === 'convoy' ? 'Je leger haalt de Koninklijke Karavaan in!' : b.gate ? (att ? `Je leger wacht voor de poort van ${esc(b.title)}` : `Het leger${b.attName ? ` van ${esc(b.attName)}` : ''} staat voor je poort!`) : att ? `Je leger staat bij ${esc(b.title)}!` : `${esc(b.title)} wordt aangevallen${b.attName ? ` door ${esc(b.attName)}` : ''}!`;
-  // bestuurt de andere kant zelf, dan wordt de slag hoe dan ook live uitgevochten
-  const other = (att ? b.defMode : b.attMode) === 'manual' ? esc((att ? b.defName : b.attName) || 'Je tegenstander') : null;
-  const text = b.kind === 'convoy' ? 'Een open veldslag tegen de Koninklijke Wacht. Bestuur je leger zelf of laat de slag automatisch uitrekenen. Wachters die sneuvelen, komen niet terug: ook een nederlaag helpt je clan.'
-    : field
-    ? (att ? 'Een open veldslag, zonder muren of torens. Win je, dan kan je met wat overblijft verder naar de stad (of terugkeren).'
-      : 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard.')
-    : att
-      ? (camp ? 'Stel je regimenten op en val het kamp zelf aan, of laat het gevecht automatisch uitrekenen.'
-        : `${b.gate ? 'Je troepen wachten op jouw bevel. ' : ''}Stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein.`)
-      : `${b.gate ? `${esc(b.attName || 'De aanvaller')} is er nog niet: de slag begint zodra ${esc(b.attName || 'de aanvaller')} het bevel neemt. ` : ''}Zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort.`;
-  return `<div class="bt-ask-card" role="dialog" aria-modal="true">
-    <div class="bt-ask-crest">${icon('swords')}</div>
-    <h2>${head}</h2>
-    <p>${text}</p>
-    ${other ? `<p class="cmd-other">${icon('swords')} <span><b>${other} bestuurt zelf.</b> De slag wordt dus live uitgevochten: kies je Automatisch, dan leidt de computer je troepen.</span></p>` : ''}
-    ${whyHtml(cmd)}
-    <div class="bt-ask-btns">
-      <button class="btn primary big" data-bact="choose" data-mode="manual" data-id="${b.id}">${icon('flag')} ${BTN_SELF}</button>
-      <button class="btn big" data-bact="choose" data-mode="auto" data-id="${b.id}">${icon('hourglass')} Automatisch</button>
-    </div>
-    <p class="small muted">Nog <b data-askend="${b.chooseUntil}">${mmss(left)}</b> om te kiezen, daarna ${other ? 'leidt de computer je troepen' : 'verloopt de slag automatisch'}.</p>
-  </div>`;
-}
 
 // ---------- replay van een automatisch uitgerekende slag ----------
 // rec = het recept van de server (/replay, zie saveReplay in game.js) of van een overval (raidReplay in fieldbattle.js).
@@ -792,17 +760,10 @@ export class BattleView {
     } else if (this.rp && st) {
       mid = `<b>Replay · ${esc(b.title)}</b><span class="bt-clock">${icon('hourglass')} ${mmss(battleTime(st))}${st.over != null ? ' · voorbij' : ''}</span>
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
-    } else if (b.status === 'choose' && (b.chooseUntil <= this.o.now() + 1500 || PREP_KINDS.includes(b.kind))) {
-      // de keuzetijd is om (de klok van de browser loopt soms iets achter op die van de server): de volgende peiling bouwt
-      // het slagveld op (zie tickBattle in game.js). Een oefenslag, overval of aanvaarde vriendschappelijke slag wacht nooit
-      // op een tegenstander: 'choose' = het slagveld wordt klaargemaakt.
+    } else if (b.status === 'choose' || !st) {
+      // de slag is begonnen: de volgende peiling bouwt het slagveld op (zie tickBattle in game.js)
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Het slagveld wordt klaargemaakt…</span>`;
-    } else if (b.status === 'choose' && b.gate && b.role === 'def') {
-      // het leger staat voor de poort en wacht op zijn bevelhebber: de slag begint zodra die er is (of na het wachten)
-      mid = `<b>${T}</b><span class="bt-clock">Het leger staat voor je poort… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>
-        <span class="bt-mode">De slag begint zodra de aanvaller het bevel neemt. Je mag dit venster sluiten: ze opent vanzelf.</span>`;
-    } else if (b.status === 'choose' || !st) mid = `<b>${T}</b><span class="bt-clock">Wachten op de tegenstander… <b data-askend="${b.chooseUntil}">${mmss(b.chooseUntil - this.o.now())}</b></span>`;
-    else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {
+    } else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {
       // vriendschappelijk: je clanlid zit nog niet in de slag; daarna leidt de computer zijn troepen
       const who = esc(this.away);
       mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Wachten op ${who}… ${mmss(FRIENDLY.waitMs - (this.o.now() - st.t0))}</span>
@@ -1108,7 +1069,6 @@ export class BattleView {
     this.view.fitLimits(st); // na het draaien van de gsm: hoe ver je mag uitzoomen
     this.view.draw(t, dt, now);
     this.renderBars();
-    for (const el of this.root.querySelectorAll('[data-askend]')) el.textContent = mmss(Number(el.dataset.askend) - now);
   }
 
   drawWaiting(t) {

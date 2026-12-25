@@ -1,18 +1,37 @@
-// Zelf besturen aantrekkelijk maken: vooraf kiezen, een leger dat voor de poort op zijn bevelhebber wacht, en na elke zelf
-// gevoerde slag tonen wat de automatische berekening ervan gemaakt had. (Slagen tussen spelers: steden, open veld, heuvelstad;
-// de vergelijking staat ook bij een roverskamp.)
+// Zelf besturen aantrekkelijk maken: kiezen bij het vertrek of in de laatste minuten voor de aankomst (COMMAND.choiceMs), en na elke
+// zelf gevoerde slag tonen wat de automatische berekening ervan gemaakt had. (Slagen tussen spelers: steden, open veld, heuvelstad;
+// de vergelijking staat ook bij een roverskamp.) Bij aankomst begint de slag meteen: er wordt op niemand gewacht.
 import { resolveBattle, tendWounded, countUnits } from '../../public/shared/battle.js';
 
 const pick = (v) => (v === 'manual' || v === 'auto' ? v : null);
 
-// Wat koos elke kant vooraf (enkel wie online is, telt)? { att, def, ready }: ready = niemand hoeft nog te kiezen.
-// null = niemand bestuurt zelf en niemand hoeft nog te kiezen: meteen automatisch.
+// Het leger is er: wie bestuurt zelf? { att, def } = 'manual' of 'auto' per kant, of null = niemand, dus meteen automatisch. Enkel wie
+// online is én koos om zelf te besturen, telt; de computer leidt de andere kant (overnemen kan tijdens de slag).
 export function preChoice(attOn, attPick, defOn, defPick) {
-  const att = attOn ? pick(attPick) : null;
-  const def = defOn ? pick(defPick) : null;
-  const ready = (!attOn || !!att) && (!defOn || !!def);
-  if (ready && att !== 'manual' && def !== 'manual') return null;
-  return { att, def, ready };
+  const att = attOn && pick(attPick) === 'manual' ? 'manual' : 'auto';
+  const def = defOn && pick(defPick) === 'manual' ? 'manual' : 'auto';
+  return att === 'manual' || def === 'manual' ? { att, def } : null;
+}
+
+// Aanval op de heuvelstad: marches.def_mode = 'manual:12', de keuze van koning 12. Is er bij aankomst een andere koning, dan telt ze niet.
+export function kingPick(v, player) {
+  const [mode, p] = String(v || '').split(':');
+  return player && Number(p) === player ? pick(mode) : null;
+}
+
+// Kiezen zolang het leger onderweg is (null = keuze ongedaan maken): de aanvaller voor zijn aanval, wie een leger tegemoet gaat voor die
+// open veldslag, de verdediger voor een aanval op zijn stad en de koning voor een aanval op de heuvelstad. false = al aangekomen of niet van hem.
+export async function setMarchMode(db, playerId, marchId, mode) {
+  const m = pick(mode);
+  let r = await db.prepare("UPDATE marches SET pref_mode = ? WHERE id = ? AND player_id = ? AND status = 'out' AND kind IN ('attack', 'intercept')")
+    .bind(m, marchId, playerId).run();
+  if (r.meta.changes) return true;
+  r = await db.prepare("UPDATE marches SET def_mode = ? WHERE id = ? AND status = 'out' AND kind = 'attack' AND target_kind = 'town' AND target_id = (SELECT id FROM towns WHERE player_id = ?)")
+    .bind(m, marchId, playerId).run();
+  if (r.meta.changes) return true;
+  r = await db.prepare("UPDATE marches SET def_mode = ? WHERE id = ? AND status = 'out' AND kind = 'attack' AND target_kind = 'hill' AND target_id = (SELECT id FROM hills WHERE id = marches.target_id AND status = 'active' AND holder_player = ?)")
+    .bind(m && `${m}:${playerId}`, marchId, playerId).run();
+  return !!r.meta.changes;
 }
 
 // Een live slag die tot het einde gevochten werd: de legers bij het begin en wie zelf het bevel voerde (zie finishBattle).

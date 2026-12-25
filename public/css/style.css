@@ -972,7 +972,8 @@ body.in-battle .chat-pill { display: none; }
 .bt-ask-crest .ic { width: 32px; height: 32px; }
 .bt-ask-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; justify-content: center; }
 .bt-ask-btns .btn.big { width: auto; flex: 1; display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
-.bt-ask-btns .btn .ic { width: 18px; height: 18px; }
+.bt-ask-btns .btn .ic { width: 18px; height: 18px; flex: 0 0 auto; }
+@media (max-width: 420px) { .bt-ask-btns .btn.big { font-size: 15px; padding-left: 8px; padding-right: 8px; } }
 .bt-res-card.lost { color: var(--ink); font-weight: 400; } /* (niet het rode, vette .lost van de tabellen) */
 .bt-res-card.won h2 { color: #2f6a1e; }
 .bt-res-card.lost h2 { color: #8a2216; }
@@ -1196,7 +1197,7 @@ body.in-battle #toasts { top: 74px; }
   .bt-zoom .hudbtn .ic { width: 17px; height: 17px; }
 }
 
-/* aftelbalk: je leger komt binnen 2 minuten aan */
+/* aftelbalk: een leger komt binnen 5 minuten aan (na je keuze een smalle strook) */
 .arrival {
   position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 7; width: min(420px, calc(100% - 24px));
   background: linear-gradient(170deg, #fbf3df, #ecdcb6); color: var(--ink); border: 2px solid #8b6a3a; border-radius: 14px;
@@ -1205,6 +1206,8 @@ body.in-battle #toasts { top: 74px; }
 .arrival .arr-head { font-size: 13px; display: flex; gap: 6px; align-items: center; justify-content: center; }
 .arrival .arr-head .ic { width: 18px; height: 18px; }
 .arrival .arr-count { font-family: 'Cinzel', Georgia, serif; font-weight: 800; font-size: 30px; color: #7a2716; line-height: 1.1; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.arrival .arr-head .arr-t { color: #7a2716; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arrival .arr-head + .arr-choose { margin-top: 5px; }
 .arrival .arr-choose { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; }
 .arrival .arr-choose .btn .ic { width: 15px; height: 15px; }
 .arrival .arr-note { color: var(--ink2); margin-top: 4px; }

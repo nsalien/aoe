@@ -133,13 +133,12 @@ test('echte routes: nipt gewonnen = de edelman leeft en verlaagt de trouw (ook i
     put('Anna', (s) => { s.units = { sword: 200, noble: 2 }; });
     assert.equal((await attack({ sword: 40, noble: 2 })).status, 400);
     assert.equal((await attack({ sword: 40, noble: 1 })).status, 200);
-    sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'attack'", clock - 600000, clock - 1);
+    sql("UPDATE marches SET depart_at = ?, arrive_at = ?, pref_mode = 'manual' WHERE kind = 'attack'", clock - 600000, clock - 1);
     sql("UPDATE players SET last_seen = ? WHERE name = 'Anna'", clock);
     sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
     await call('GET', '/state', null, A);
     const bt = get("SELECT * FROM battles WHERE target_kind = 'town'");
-    assert.ok(bt, 'Anna mag kiezen');
-    await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, A);
+    assert.ok(bt, 'Anna bestuurt zelf');
     const live = (await call('GET', `/battle?id=${bt.id}`, null, A)).data.battle;
     assert.equal(live.status, 'live');
     assert.equal(live.state.units.filter((u) => u.s === 0 && u.k === 'noble').length, 0, 'geen edelman op het slagveld');

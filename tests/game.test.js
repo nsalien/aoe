@@ -1046,7 +1046,7 @@ async function memoryD1() {
   };
 }
 
-test('meldingen: ±2 min vooraf met geluid, ±1 min vooraf een stille bijwerking, nooit dubbel', async () => {
+test('meldingen: ±5 min vooraf met geluid, ±1 min vooraf een bijwerking, nooit dubbel', async () => {
   const db = await memoryD1();
   const ins = (sql, ...a) => db.raw.prepare(sql).run(...a);
   ins("INSERT INTO players (id, name, pass_hash, salt, team_id, created_at) VALUES (1, 'Aan', 'x', 'x', 1, 0), (2, 'Ver', 'x', 'x', 2, 0)");
@@ -1059,8 +1059,8 @@ test('meldingen: ±2 min vooraf met geluid, ±1 min vooraf een stille bijwerking
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => { sent.push({ url, urgency: init.headers.Urgency }); return new Response(null, { status: 201 }); };
   try {
-    assert.equal(await notifyDue(db, T - 200000), 0, 'te vroeg');
-    assert.equal(await notifyDue(db, T - 140000), 2, 'aanvaller en verdediger');
+    assert.equal(await notifyDue(db, T - 340000), 0, 'te vroeg');
+    assert.equal(await notifyDue(db, T - 320000), 2, 'aanvaller en verdediger');
     assert.equal(await notifyDue(db, T - 120000), 0, 'niet dubbel');
     assert.equal(await notifyDue(db, T - 70000), 2, 'bijwerking');
     assert.equal(await notifyDue(db, T - 30000), 0, 'daarna niets meer');
@@ -3752,17 +3752,14 @@ test('replay: ook als je zelf "Automatisch" kiest (uitslagkaartje) en bij een ro
   sql('UPDATE players SET created_at = ?', now - 2 * 86400000);
   sql("UPDATE towns SET state = json_set(state, '$.units.spear', 30, '$.units.archer', 6)");
   const bert = db.raw.prepare("SELECT t.id FROM towns t JOIN players p ON p.id = t.player_id WHERE p.name = 'Bert'").get().id;
-  assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 12 } }, a.cookie)).status, 200);
-  // Anna is online als haar leger aankomt: ze kiest 'Automatisch', Bert is er niet
+  assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 12 }, mode: 'auto' }, a.cookie)).status, 200);
+  // Anna is online als haar leger aankomt en koos 'Automatisch', Bert is er niet: meteen uitgerekend
   sql("UPDATE marches SET arrive_at = ? WHERE kind = 'attack'", now - 5000);
   sql("UPDATE players SET last_seen = 0 WHERE name = 'Bert'");
   const st = await call('GET', '/state', null, a.cookie);
-  const bt = st.data.battles.find((x) => x.status === 'choose');
-  assert.ok(bt, 'keuze: zelf of automatisch');
-  const r = await call('POST', '/battle/mode', { id: bt.id, mode: 'auto' }, a.cookie);
-  assert.equal(r.data.battle.status, 'done');
-  assert.ok(r.data.battle.result.replay, 'het uitslagkaartje kent de replay');
-  assert.equal((await call('GET', `/replay?id=${r.data.battle.result.replay}`, null, b.cookie)).data.replay.role, 'def');
+  assert.equal(st.data.battles.length, 0, 'geen slag om te openen');
+  const won = JSON.parse(db.raw.prepare("SELECT r.data FROM reports r JOIN players p ON p.id = r.player_id WHERE p.name = 'Anna' ORDER BY r.id DESC").get().data);
+  assert.equal((await call('GET', `/replay?id=${won.replay}`, null, b.cookie)).data.replay.role, 'def');
   // roverskamp
   const camp = db.raw.prepare('SELECT id FROM camps ORDER BY level LIMIT 1').get().id;
   assert.equal((await call('POST', '/march', { kind: 'attack', targetKind: 'camp', targetId: camp, units: { spear: 15, archer: 6 } }, a.cookie)).status, 200);
@@ -3984,19 +3981,18 @@ test('open veldslag: tegemoet gaan, verliezen of winnen, doorstoten of terugkere
   r = await call('POST', '/march/turnback', { id: A2.id }, a.cookie);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(one('SELECT status FROM marches WHERE id = ?', A2.id).status, 'back');
-  // 4. beide online: eerst kiezen; zelf besturen geeft een open slagveld, een verlaten slag wordt afgerond
+  // 4. beide online: zelf besturen geeft een open slagveld, een verlaten slag wordt afgerond
   sql("DELETE FROM marches");
   sql("UPDATE towns SET state = json_set(state, '$.units.spear', 20, '$.units.archer', 6)");
   r = await call('POST', '/march', { kind: 'attack', targetKind: 'town', targetId: bert, units: { spear: 10 } }, a.cookie);
   const A3 = one("SELECT * FROM marches WHERE kind = 'attack'");
   await call('POST', '/intercept', { march: A3.id, units: { spear: 10, archer: 6 } }, b.cookie);
+  sql("UPDATE marches SET pref_mode = 'manual'"); // allebei kozen ze vooraf: zelf besturen
   sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE kind = 'intercept'", Date.now() - 600000, Date.now() - 1000);
   await call('GET', '/state', null, b.cookie);
   const bt = one("SELECT * FROM battles WHERE target_kind = 'field'");
-  assert.ok(bt, 'keuze: zelf besturen of automatisch');
+  assert.ok(bt, 'een open veldslag');
   assert.equal(one('SELECT status FROM marches WHERE id = ?', A3.id).status, 'battle');
-  await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, b.cookie);
-  await call('POST', '/battle/mode', { id: bt.id, mode: 'manual' }, a.cookie);
   const live = (await call('GET', `/battle?id=${bt.id}`, null, b.cookie)).data.battle;
   assert.equal(live.status, 'live'); assert.equal(live.kind, 'field'); assert.equal(live.state.kind, 'field');
   assert.ok(live.state.meta.view.field, 'open veld in de browser');
