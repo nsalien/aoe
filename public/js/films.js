@@ -5,13 +5,13 @@ import { icon } from './icons.js';
 
 export const FILM_PART = 4 * 1024 * 1024;
 export const FILMS = {
-  'seizoen-2': {
-    size: 68691227, dur: 498, // bytes, seconden
-    title: 'Het spel en alles wat nieuw is in seizoen 2',
+  'seizoen-2-kort': {
+    size: 23298559, dur: 156, // bytes, seconden
+    title: 'Het doel van het spel, en wat nieuw is in seizoen 2',
     credit: 'Muziek: Scott Buckley (scottbuckley.com.au), CC BY 4.0; de titels staan op het einde van het filmpje. Verteller: een computerstem.',
     chapters: [
-      [0, 'Proloog'], [25, 'Je stad'], [67, 'Je volk'], [85, 'Je gebied'], [107, 'Je leger'], [143.5, 'De vallei en haar paden'], [189.7, 'De slag'],
-      [223.2, 'De priesters'], [253.8, 'De edelman'], [301, 'De clans'], [322.7, 'De zes buffs'], [383, 'De heuvelstad'], [430, 'De avondklok'], [445.2, 'Alles op een rij'],
+      [0, 'Proloog'], [14.1, 'Het doel'], [45, 'Vaste clans'], [56.6, 'Wegen en paden'], [65.8, 'Zelf het bevel'],
+      [77.6, 'De priesters'], [85.8, 'De edelman'], [103.8, 'De zes buffs'], [121.4, 'De avondklok'], [132.3, 'Alles op een rij'],
     ],
   },
 };
