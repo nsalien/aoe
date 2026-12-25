@@ -18,20 +18,16 @@ export const UPDATES = [
     at: '2026-12-25T00:30:00+01:00',
     tag: 'Uitleg',
     icon: 'play',
-    title: 'Het filmpje: zo werkt het spel, en dit is nieuw in seizoen 2',
-    intro: 'Zet je geluid aan: een verteller neemt je mee door de vallei, van je eerste dorpelingen tot de laatste relikwie. Na dit filmpje ben je helemaal mee met het spel en met alles wat er dit seizoen veranderde.',
+    title: 'Het filmpje: wat is het doel, en wat is nieuw in seizoen 2?',
+    intro: 'Zet je geluid aan: in tweeënhalve minuut weet je hoe je de vallei wint en wat er dit seizoen veranderde.',
     body: [
-      { film: 'seizoen-2' },
+      { film: 'seizoen-2-kort' },
       { h: 'Wat zie je?', icon: 'castle', ul: [
-        'Hoe het spel in elkaar zit: je stad en de vijf tijdperken, je volk, je gebied met de barbaren, je leger, muren, de wereldkaart en hoe een slag verloopt.',
-        'Alles wat nieuw is in seizoen 2. Je herkent het aan het rode lint <b>Nieuw in seizoen 2</b>: wegen en paden, priesters die gewonden verzorgen, de edelman, de twee vaste clans, de zes buffs, de heuvelstad, relikwiepunten en de avondklok.',
-        'Op het einde staat al het nieuws nog eens op één blad. Zet het filmpje daar gerust even op pauze.',
+        '<b>Het doel</b>: van het eerste monument tot de heuvelstad, de relikwie en de vier punten waarmee je clan wint.',
+        '<b>Nieuw in seizoen 2</b>: twee vaste clans, wegen en paden, zelf het bevel voeren, priesters, de edelman, de zes buffs en de avondklok.',
+        'Op het einde staat alles nog eens op één blad. Zet het filmpje daar gerust even op pauze.',
       ] },
-      { h: 'Waar vind je het terug?', icon: 'book', ul: [
-        'Bovenaan in de <b>Hulp</b>. Onder het filmpje staat een knop per hoofdstuk: zo spring je meteen naar wat je wil weten.',
-        'Op het aanmeldscherm, voor wie nog moet beginnen.',
-        'Alles is ondertiteld, dus je kan het ook zonder geluid volgen.',
-      ] },
+      { h: 'Waar vind je het terug?', icon: 'book', p: 'Bovenaan in de <b>Hulp</b> en op het aanmeldscherm. Onder het filmpje staat een knop per onderwerp, en alles is ondertiteld. Hoe de rest van het spel werkt (grondstoffen, gebouwen, leger), lees je in de Hulp zelf.' },
     ],
   },
   {
