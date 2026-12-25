@@ -28,7 +28,14 @@ test('filmpjes: elk stuk is er, klein genoeg voor Cloudflare, en samen precies z
     assert.ok(existsSync(new URL(`../public/media/${name}.jpg`, import.meta.url)), 'stilstaand beeld');
     assert.equal(f.chapters[0][0], 0);
     for (let i = 1; i < f.chapters.length; i++) assert.ok(f.chapters[i][0] > f.chapters[i - 1][0] && f.chapters[i][0] < f.dur, f.chapters[i][1]);
-    assert.ok(filmHtml(name).includes(`/film/${name}.mp4`));
+    const h = filmHtml(name);
+    assert.ok(h.includes(`/film/${name}.mp4`)); assert.ok(h.includes(`data-film="${name}"`));
+    assert.equal(h.match(/data-film-ch=/g).length, f.chapters.length);
+    // de andere taal: een knop ernaartoe, en dezelfde hoofdstukken in dezelfde volgorde (de knoppen gaan naar het zoveelste hoofdstuk)
+    if (f.other) {
+      const o = FILMS[f.other]; assert.equal(o.other, name); assert.notEqual(o.lang, f.lang);
+      assert.equal(o.chapters.length, f.chapters.length); assert.ok(h.includes(`data-film-lang="${f.other}"`));
+    }
     // de knoppen in de hulp naar één hoofdstuk bestaan echt (anders valt zo'n knop stil weg)
     for (const t of [...readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8').matchAll(new RegExp(`chapterBtn\\('${name}', '([^']+)'\\)`, 'g'))]) assert.ok(chapterBtn(name, t[1]), t[1]);
   }

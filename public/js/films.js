@@ -4,17 +4,24 @@
 import { icon } from './icons.js';
 
 export const FILM_PART = 4 * 1024 * 1024;
+// Hetzelfde filmpje in twee talen: `other` = de naam van de andere versie. Beide hebben dezelfde hoofdstukken in dezelfde volgorde (de
+// knoppen springen naar het zoveelste hoofdstuk van de versie die je bekijkt).
 export const FILMS = {
-  'seizoen-2-kort': {
-    size: 23298559, dur: 156, // bytes, seconden
-    title: 'Het doel van het spel, en wat nieuw is in seizoen 2',
+  'seizoen-2-uitleg': {
+    size: 35107772, dur: 235, lang: 'nl', // bytes, seconden
+    title: 'Het doel van het spel, en wat nieuw is in seizoen 2', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
     credit: 'Muziek: Scott Buckley (scottbuckley.com.au), CC BY 4.0; de titels staan op het einde van het filmpje. Verteller: een computerstem.',
     chapters: [
-      [0, 'Proloog'], [14.1, 'Het doel'], [45, 'Vaste clans'], [56.6, 'Wegen en paden'], [65.8, 'Zelf het bevel'],
-      [77.6, 'De priesters'], [85.8, 'De edelman'], [103.8, 'De zes buffs'], [121.4, 'De avondklok'], [132.3, 'Alles op een rij'],
+      [0, 'Proloog'], [14.1, 'Het doel'], [32.1, 'De heuvelstad'], [45.9, 'De relikwie'], [71, 'Vaste clans'],
+      [82.6, 'Wegen en paden'], [91.8, 'Zelf of automatisch'], [109.7, 'De priesters'], [122.1, 'De edelman'], [148.5, 'De zes buffs'],
+      [157.2, 'De drie uitdagingen'], [200.2, 'De avondklok'], [211.1, 'Alles op een rij'],
     ],
   },
 };
+const LANGS = { nl: 'Nederlands', en: 'English' };
+const LANG_LS = 'rvs-film-lang'; // gekozen taal, onthouden op dit toestel
+const wantLang = () => { try { return localStorage.getItem(LANG_LS); } catch { return null; } }; // (op de server is er geen opslag)
+const inLang = (name) => { const f = FILMS[name]; return f.other && wantLang() === FILMS[f.other].lang ? f.other : name; };
 
 // welke stukken (en welk deel ervan) horen bij de bytes a tot en met b?
 export function filmParts(film, a, b) {
@@ -29,28 +36,42 @@ export function filmParts(film, a, b) {
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-// het filmpje met een knop per hoofdstuk (id = om ernaartoe te springen)
+// het filmpje met een knop per hoofdstuk en de taalkeuze (id = om ernaartoe te springen)
 export function filmHtml(name, { id = '' } = {}) {
+  const now = inLang(name);
+  return `<figure class="upd-video film"${id ? ` id="${id}"` : ''} data-film="${now}">${filmBody(now)}</figure>`;
+}
+function filmBody(name) {
   const f = FILMS[name];
-  return `<figure class="upd-video film"${id ? ` id="${id}"` : ''}><video controls playsinline preload="none" poster="/media/${name}.jpg">
+  const langs = f.other ? [name, f.other].sort((a) => (FILMS[a].lang === 'nl' ? -1 : 1)) : [];
+  return `${langs.length ? `<div class="film-lang" role="group" aria-label="Taal / Language">${langs.map((n) => `<button type="button" class="btn small ${n === name ? 'primary' : ''}" data-film-lang="${n}" aria-pressed="${n === name}" lang="${FILMS[n].lang}">${LANGS[FILMS[n].lang]}</button>`).join('')}</div>` : ''}
+      <video controls playsinline preload="none" poster="/media/${name}.jpg">
       <source src="/film/${name}.mp4" type="video/mp4"></video>
-      <figcaption>${f.title} (${mmss(f.dur)}). Zet je geluid aan!</figcaption>
-      <div class="film-ch" role="group" aria-label="Hoofdstukken">${f.chapters.map(([t, n]) => `<button type="button" class="btn small" data-film-at="${t}"><b>${mmss(t)}</b> ${n}</button>`).join('')}</div>
-      <figcaption>${f.credit}</figcaption></figure>`;
+      <figcaption>${f.title} (${mmss(f.dur)}). ${f.sound}</figcaption>
+      <div class="film-ch" role="group" aria-label="${f.list}">${f.chapters.map(([t, n], i) => `<button type="button" class="btn small" data-film-ch="${i}"><b>${mmss(t)}</b> ${n}</button>`).join('')}</div>
+      <figcaption>${f.credit}</figcaption>`;
 }
 
 // een losse knop naar één hoofdstuk (elders op dezelfde pagina)
 export function chapterBtn(name, title) {
-  const c = FILMS[name].chapters.find((q) => q[1] === title);
-  return c ? `<p class="small"><button type="button" class="btn small" data-film-at="${c[0]}">${icon('play')} In het filmpje: ${title.charAt(0).toLowerCase()}${title.slice(1)}</button></p>` : '';
+  const i = FILMS[name].chapters.findIndex((q) => q[1] === title);
+  return i >= 0 ? `<p class="small"><button type="button" class="btn small" data-film-ch="${i}">${icon('play')} In het filmpje: ${title.charAt(0).toLowerCase()}${title.slice(1)}</button></p>` : '';
 }
 
-// op een hoofdstuk tikken: naar dat moment en spelen
+// op een hoofdstuk tikken: naar dat moment en spelen; op een taal tikken: de andere versie
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('[data-film-at]'); if (!b) return;
-    const v = (b.closest('.film') || document.querySelector('.film') || document).querySelector('video'); if (!v) return;
-    const go = () => { v.currentTime = Number(b.dataset.filmAt); v.play().catch(() => {}); };
+    const l = e.target.closest && e.target.closest('[data-film-lang]');
+    if (l) {
+      try { localStorage.setItem(LANG_LS, FILMS[l.dataset.filmLang].lang); } catch { /* geen opslag */ }
+      const box = l.closest('.film');
+      if (box.dataset.film !== l.dataset.filmLang) { box.dataset.film = l.dataset.filmLang; box.innerHTML = filmBody(l.dataset.filmLang); }
+      return;
+    }
+    const b = e.target.closest && e.target.closest('[data-film-ch]'); if (!b) return;
+    const box = b.closest('.film') || document.querySelector('.film'); const v = box && box.querySelector('video'); if (!v) return;
+    const c = FILMS[box.dataset.film].chapters[Number(b.dataset.filmCh)]; if (!c) return;
+    const go = () => { v.currentTime = c[0]; v.play().catch(() => {}); };
     v.scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (v.readyState >= 1) go(); else { v.preload = 'metadata'; v.addEventListener('loadedmetadata', go, { once: true }); v.load(); }
   });
