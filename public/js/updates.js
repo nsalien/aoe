@@ -14,6 +14,37 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 97,
+    at: '2026-12-25T10:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'hourglass',
+    title: 'Kies 5 minuten vooraf: zelf besturen of automatisch',
+    intro: 'Een leger wacht <b>niet meer voor de poort</b> op zijn bevelhebber. In de plaats kiezen aanvaller en verdediger vooraf, en begint de slag zodra het leger er is. Zo komt de volgende aanval in de rij ook altijd op tijd.',
+    body: [
+      {
+        h: 'Vijf minuten voor de aankomst', icon: 'bell',
+        ul: [
+          'Je krijgt een <b>melding</b>, als aanvaller en als verdediger (vroeger 2 minuten vooraf). Op Android en op de pc staan er twee knoppen in: <b>Zelf besturen</b> en <b>Automatisch</b>. Kies je Automatisch, dan hoef je het spel niet te openen.',
+          'Op een iPhone tik je op de melding: het spel opent en vraagt wat je wil.',
+          'Zit je al in het spel, dan verschijnt de vraag vanzelf. Daarna loopt er een aftelling, waar je je keuze nog kan veranderen tot het leger er is.',
+          'Koos je om zelf te besturen, dan krijg je <b>1 minuut vooraf</b> nog een seintje.',
+        ],
+      },
+      {
+        h: 'Is het leger er? Dan begint de slag', icon: 'swords',
+        ul: [
+          'Er wordt op niemand meer gewacht: niet voor de poort, en ook niet in een keuzevenster bij de aankomst.',
+          'Ben je er dan niet, of koos je niets, dan vecht je leger <b>automatisch</b>.',
+          'Zit je in het spel en koos je om zelf te besturen, dan opent de slag vanzelf.',
+        ],
+      },
+      {
+        h: 'Ook bij de heuvelstad', icon: 'crown',
+        p: 'Ben je koning van de heuvelstad, dan krijg je dezelfde melding bij elke aanval op de stad, en kies je op dezelfde manier. In een roverskamp en bij de Koninklijke Karavaan werkt het net zo.',
+      },
+    ],
+  },
+  {
     id: 96,
     at: '2026-12-25T00:30:00+01:00',
     tag: 'Uitleg',
@@ -72,11 +103,10 @@ export const UPDATES = [
         p: 'Verliep een slag automatisch? In het rapport staat nu <b>Speel deze slag zelf</b>: dezelfde legers en dezelfde stad, tegen de computer, zonder gevolgen. Je kan ook pauzeren en rustig je bevelen geven. Achteraf staat jouw uitslag naast die van het rapport. Dat kan tot 24 uur na de slag.',
       },
       {
-        h: 'Je leger wacht op jou', icon: 'hourglass',
+        h: 'Vooraf kiezen', icon: 'hourglass',
         ul: [
           'Je kiest nu al <b>bij het vertrek</b> hoe een aanval op een stad verloopt: <b>Zelf besturen</b> (staat standaard aan) of <b>Automatisch</b>. Veranderen kan nog zolang je leger onderweg is.',
-          'Koos je Zelf besturen maar ben je er niet als je leger aankomt? Dan wacht het <b>10 minuten voor de poort</b>. Je krijgt een melding als die aanstaan. Neem je het bevel niet op tijd, dan vecht je leger automatisch.',
-          'Let op: ook de verdediger ziet dat er een leger voor zijn poort staat, en kan zich in die tijd klaarmaken.',
+          'Een leger dat 10 minuten voor de poort op je wacht, bestaat <b>sinds 25 december niet meer</b>: je kiest nu 5 minuten vooraf, en de slag begint zodra het leger er is.',
           'Word je aangevallen, dan kan je ook vooraf kiezen: <b>Zelf verdedigen</b>, bij de aanval op de kaart of in de aftelbalk.',
         ],
       },
