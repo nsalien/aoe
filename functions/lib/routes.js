@@ -23,7 +23,7 @@ import {
 import {
   getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo, awayPops,
   battleView, setBattleMode, battleOrder, myBattles, startPractice, startRaid,
-  freshCampState, loadReplay, turnBack, takeSupport,
+  freshCampState, loadReplay, turnBack, takeSupport, leaderMessage,
 } from './game.js';
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
@@ -1424,13 +1424,7 @@ route('POST', '/admin/message', { admin: true }, async ({ db, request, now }) =>
   const body = await readJson(request);
   const text = String(body.text || '').trim().slice(0, 300);
   if (!text) throw new GameError('Leeg bericht.');
-  await db.prepare("INSERT INTO messages (channel, player_id, name, text, created_at) VALUES ('world', 0, 'Spelleider', ?, ?)")
-    .bind(text, now).run();
-  const players = (await db.prepare('SELECT id FROM players').all()).results;
-  if (players.length) {
-    await db.batch(players.map((p) => db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)')
-      .bind(p.id, now, 'info', 'Bericht van de spelleider', JSON.stringify({ type: 'info', text }))));
-  }
+  await leaderMessage(db, text, now);
   return json({ ok: true });
 });
 

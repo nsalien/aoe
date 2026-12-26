@@ -5,6 +5,8 @@
 import { generateTerrain, findSpot, isBuildable } from '../../public/shared/worldgen.js';
 import { removePlayers } from './remove.js';
 import { fixBlockedNoble, setLoyalty, makeVassal } from './vassal.js';
+import { leaderMessage } from './game.js';
+import { notifyPlayer, vapidKeys } from './push.js';
 
 // team = id of naam van de clan
 export async function relocateTeam(db, world, team, now, rnd = Math.random) {
@@ -53,11 +55,25 @@ export async function relocateTeam(db, world, team, now, rnd = Math.random) {
   return { team: t.name, moved, dist: Math.round(pick.d * 10) / 10 };
 }
 
+// Iedereen iets laten weten: een bericht van de spelleider in het spel (chat en berichten), en een melding op elk toestel dat
+// meldingen aan heeft (geen aparte soort: dit gaat naar alle toestellen).
+export async function tellEveryone(db, { title, text }, now) {
+  const players = await leaderMessage(db, `${title} ${text}`, now);
+  const rows = (await db.prepare('SELECT DISTINCT s.player_id AS id FROM push_subs s JOIN players p ON p.id = s.player_id WHERE p.bot = 0 LIMIT 12').all()).results;
+  let push = 0;
+  if (rows.length) {
+    const keys = await vapidKeys(db);
+    for (const r of rows) push += await notifyPlayer(db, keys, r.id, { tag: 'spelleider', url: '/', title, body: text }, 12 * 3600);
+  }
+  return { players, push };
+}
+
 // Eenmalige opdrachten (elk één keer, bijgehouden in config 'once:<key>'), uitgevoerd door de cron-worker.
 // team = een clan verplaatsen; remove = spelers (naam van de speler of van zijn stad) uit het spel halen (remove.js).
 // nobleFix = de trouw rechtzetten na een edelman die ten onrechte niets deed (fixBlockedNoble in vassal.js).
 // setLoyalty = de trouw van een stad op een vaste waarde zetten (setLoyalty in vassal.js).
 // vassal = een stad meteen vazal maken van een speler (makeVassal in vassal.js).
+// tell = een bericht en een melding naar alle spelers (tellEveryone).
 // 25/11: de gebruiker vroeg de 2 spelers van de Rozenwacht weg te zetten (5 spelers zaten te dicht bij elkaar).
 // 29/11: de gebruiker vroeg 2 spelers die niet meer spelen te verwijderen, met hun clan.
 // until = daarna niet meer uitvoeren (een volgend seizoen kan dezelfde namen hebben).
@@ -73,6 +89,11 @@ export const ONE_OFF = [
   { key: 'noble-fix-brabantse-wacht-3', setLoyalty: { town: 'Brabantse Wacht', value: 50, tell: 'MyHeroic', unrestOf: { attacker: 'MyHeroic', since: Date.UTC(2026, 11, 3) } }, until: Date.UTC(2026, 11, 8) },
   // 7/12: de 45%-regel is weg; de gebruiker vroeg Brabantse Wacht (Hertog Jan) alsnog vazal te maken van MyHeroic (geen nieuwsartikel)
   { key: 'vassal-brabantse-wacht-1', vassal: { town: 'Brabantse Wacht', lord: 'MyHeroic' }, until: Date.UTC(2026, 11, 10) },
+  // 26/12: de gebruiker vroeg alle spelers te melden dat het seizoen begonnen is (gestart om 12 u)
+  {
+    key: 'seizoen-start-2612', until: Date.UTC(2026, 11, 26, 18),
+    tell: { title: 'Het nieuwe seizoen is begonnen!', text: 'Je dorp wacht op je: zet je dorpelingen aan het werk en begin te bouwen. Veel succes!' },
+  },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -94,6 +115,7 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
       : job.nobleFix ? await fixBlockedNoble(db, world, job.nobleFix, now)
           : job.setLoyalty ? await setLoyalty(db, world, job.setLoyalty, now)
             : job.vassal ? await makeVassal(db, world, job.vassal, now)
+            : job.tell ? await tellEveryone(db, job.tell, now)
             : await relocateTeam(db, world, job.team, now);
     await db.prepare('UPDATE config SET v = ? WHERE k = ?').bind(JSON.stringify(r || { skipped: true, at: now }), k).run();
     console.log('eenmalig', job.key, JSON.stringify(r));
