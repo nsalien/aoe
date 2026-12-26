@@ -1878,11 +1878,78 @@ function clampToTerr(x, y) {
   return { x: Math.min(T_MAX - 0.6, Math.max(T_MIN + 0.6, x)), y: Math.min(T_MAX - 0.6, Math.max(T_MIN + 0.6, y)) };
 }
 
+const FIELD_FULL = `Je hebt al ${FIELD.maxGroups} groepen op pad (het maximum). Stuur er een naar huis, of zet groepen naast elkaar: dan trekken ze samen verder.`;
+
+const groupById = (s, id) => (s.field || []).find((x) => x.id === id);
+
+// Kunnen twee groepen samen verder als één groep? Soldaten bij soldaten (dorpelingen enkel met dezelfde taak), niet in gevecht,
+// dicht genoeg bij elkaar en zonder muur of water ertussen.
+function canJoin(s, a, b, now, reach) {
+  if (a.fight || b.fight || isVillagerGroup(a) !== isVillagerGroup(b) || (a.job || null) !== (b.job || null)) return false;
+  const p = groupPos(a, now); const q = groupPos(b, now);
+  return Math.hypot(p.x - q.x, p.y - q.y) <= reach && clearLine(blockGrid(s), p, q, tileIndex(Math.floor(p.x), Math.floor(p.y)));
+}
+
+// b gaat op in a (met de levens van gewonden: ontbrekende hp = gezond, zie combatants)
+function mergeUnits(a, b) {
+  for (const k of Object.keys(b.units)) {
+    const hp = [...((a.hp && a.hp[k]) || []), ...((b.hp && b.hp[k]) || [])];
+    if (hp.length) a.hp = { ...a.hp, [k]: hp };
+    a.units[k] = (a.units[k] || 0) + b.units[k];
+  }
+}
+
+// Groep 'from' sluit aan bij groep 'id' (die blijft bestaan, met haar plaats en opdracht).
+export function doFieldJoin(s, id, from, now) {
+  const a = groupById(s, id); const b = groupById(s, from);
+  if (!a || !b || a === b) throw new GameError('Die groep bestaat niet meer.');
+  // iets ruimer dan fieldRoom: de browser rekende een fractie eerder, en ze kunnen onderweg zijn
+  if (!canJoin(s, a, b, now, FIELD.joinReach + 1)) throw new GameError('Die groepen staan te ver van elkaar.');
+  if (b.pending) { const p = groupPos(b, now); withEx(s, (ex) => revealSegment(ex, b.x0, b.y0, p.x, p.y, groupVision(b))); }
+  mergeUnits(a, b);
+  s.field = s.field.filter((x) => x !== b);
+  return a;
+}
+
+// Plaats maken als een bevel nieuwe groepen vraagt en je al (bijna) aan FIELD.maxGroups zit: welke groepen gaan samen verder?
+// need(field) = hoeveel nieuwe groepen het bevel maakt, moves(g) = krijgt deze hele groep het bevel (dan mag ze nu onderweg of
+// aan het werk zijn; anders enkel wie stilstaat en niets doet), keep = groep die haar nummer houdt.
+// Geeft { joins: [[id, from], ...] (voor doFieldJoin, in deze volgorde), field (groepen erna), fits } terug; verandert niets aan s.
+export function fieldRoom(s, now, need, moves = () => false, keep = null) {
+  let field = (s.field || []).map((g) => ({ ...g, units: { ...g.units } }));
+  const joins = [];
+  const total = (f) => f.length + need(f);
+  const free = (g) => moves(g) || (!g.pending && !g.work && !g.order);
+  const kinds = (g) => Object.keys(g.units).sort().join();
+  while (total(field) > FIELD.maxGroups) {
+    let best = null;
+    for (let i = 0; i < field.length; i++) {
+      for (let j = i + 1; j < field.length; j++) {
+        // wie blijft staan, houdt zijn plaats: anders zou de rest van die groep de oude weg van de andere volgen
+        const swap = field[j].id === keep || (field[i].id !== keep && moves(field[i]) && !moves(field[j]));
+        const [a, b] = swap ? [field[j], field[i]] : [field[i], field[j]];
+        if (!free(a) || !free(b) || !canJoin(s, a, b, now, FIELD.joinReach)) continue;
+        const p = groupPos(a, now); const q = groupPos(b, now);
+        const d = Math.hypot(p.x - q.x, p.y - q.y) + (kinds(a) === kinds(b) ? 0 : FIELD.joinReach); // liefst dezelfde soort
+        if (best && d >= best.d) continue;
+        const m = { ...a, units: { ...a.units } };
+        mergeUnits(m, b);
+        const next = field.filter((g) => g !== b).map((g) => (g === a ? m : g));
+        if (total(next) < total(field)) best = { d, next, ids: [a.id, b.id] };
+      }
+    }
+    if (!best) break;
+    field = best.next;
+    joins.push(best.ids);
+  }
+  return { joins, field, fits: total(field) <= FIELD.maxGroups };
+}
+
 // Stuur een eenheid (of groep) vanuit de stad het veld in.
 // spec = { villager: 'wood' } (een dorpeling van die taak) of { units: { spear: 3 } }
 export function doFieldSend(s, spec, from, to, target, now, pace = null) {
   if (!s.terr) throw new GameError('Je gebied is nog niet klaar.');
-  if (s.field.length >= FIELD.maxGroups) throw new GameError(`Je hebt al ${FIELD.maxGroups} groepen op pad.`);
+  if (s.field.length >= FIELD.maxGroups) throw new GameError(FIELD_FULL);
   const units = {};
   let job = null;
   if (spec && spec.villager !== undefined) {
@@ -1918,7 +1985,7 @@ export function doFieldSend(s, spec, from, to, target, now, pace = null) {
 // Een deel van een groep apart een opdracht geven (bv. 1 soldaat aanklikken in een groep van 8).
 // units = { soort: aantal } die meegaan; is dat de hele groep, dan krijgt gewoon de hele groep de opdracht.
 export function doFieldSplit(s, id, units, to, target, now, pace = null) {
-  const g = (s.field || []).find((x) => x.id === id);
+  const g = groupById(s, id);
   if (!g) throw new GameError('Die groep bestaat niet meer.');
   const take = {};
   let all = true;
@@ -1929,7 +1996,7 @@ export function doFieldSplit(s, id, units, to, target, now, pace = null) {
   }
   if (!Object.keys(take).length) throw new GameError('Kies wie er op pad gaat.');
   if (all) return doFieldOrder(s, id, to, target, now, pace);
-  if (s.field.length >= FIELD.maxGroups) throw new GameError(`Je hebt al ${FIELD.maxGroups} groepen op pad.`);
+  if (s.field.length >= FIELD.maxGroups) throw new GameError(FIELD_FULL);
   let part;
   if (g.fight) {
     part = splitFromFight(s, g, take, now);
@@ -1953,7 +2020,7 @@ export function doFieldSplit(s, id, units, to, target, now, pace = null) {
 
 // Geef een groep in het veld een nieuwe opdracht: lopen, aanvallen, verzamelen, kappen of naar huis.
 export function doFieldOrder(s, id, to, target, now, pace = null) {
-  const g = (s.field || []).find((x) => x.id === id);
+  const g = groupById(s, id);
   if (!g) throw new GameError('Die groep bestaat niet meer.');
   if (g.fight && !leaveFight(s, g, now)) throw new GameError('Die groep is gesneuveld.');
   const pos = groupPos(g, now);

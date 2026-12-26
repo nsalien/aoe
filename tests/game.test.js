@@ -952,6 +952,91 @@ test('een leger met een gezamenlijk tempo komt samen aan', () => {
   assert.ok(c.t1 - c.t0 < b.t1 - b.t0);
 });
 
+// ---------- aan het maximum aantal groepen: wie naast elkaar staat, gaat samen verder ----------
+import { doFieldJoin, fieldRoom } from '../public/shared/sim.js';
+
+// 8 groepen van 1 soldaat die stilstaan: dicht bij elkaar (close) of ver uit elkaar
+function fullField(close, kinds = ['spear']) {
+  const s = terrTown();
+  s.units = {};
+  for (let i = 0; i < FIELD.maxGroups; i++) {
+    const k = kinds[i % kinds.length]; s.units[k] = (s.units[k] || 0) + 1;
+    const at = close ? { x: 5 + (i % 4) * 0.7, y: 13 + Math.floor(i / 4) * 0.7 } : { x: 2 + (i % 4) * 5, y: i < 4 ? 13 : -4 };
+    const g = doFieldSend(s, { units: { [k]: 1 } }, null, at, null, s.t);
+    // meteen op hun plek zetten (los van de route)
+    Object.assign(g, { x0: at.x, y0: at.y, x1: at.x, y1: at.y, t0: s.t, t1: s.t, pending: false, order: null }); delete g.via;
+  }
+  return s;
+}
+
+test('aan het maximum: groepen naast elkaar gaan samen, zodat ook soldaten thuis mee kunnen', () => {
+  const s = fullField(true, ['spear', 'archer']);
+  s.units = { sword: 3 };
+  assert.throws(() => doFieldSend(s, { units: { sword: 3 } }, null, { x: 6, y: 14 }, null, s.t), /al 8 groepen op pad/);
+  const before = JSON.stringify(s.field);
+  const r = fieldRoom(s, s.t, () => 1, () => true);
+  assert.equal(JSON.stringify(s.field), before, 'enkel een plan: de stad verandert niet');
+  assert.ok(r.fits); assert.equal(r.joins.length, 1, 'niet meer samenvoegen dan nodig');
+  const [id, from] = r.joins[0];
+  assert.deepEqual(s.field.find((g) => g.id === id).units, s.field.find((g) => g.id === from).units, 'liefst dezelfde soort');
+  for (const [a, b] of r.joins) doFieldJoin(s, a, b, s.t);
+  doFieldSend(s, { units: { sword: 3 } }, null, { x: 6, y: 14 }, null, s.t);
+  assert.equal(s.field.length, FIELD.maxGroups);
+  const n = {}; for (const g of s.field) for (const k of Object.keys(g.units)) n[k] = (n[k] || 0) + g.units[k];
+  assert.deepEqual(n, { spear: 4, archer: 4, sword: 3 }, 'niemand verdwijnt');
+});
+
+test('aan het maximum: groepen die ver uit elkaar, onderweg of in gevecht zijn, blijven apart', () => {
+  const far = fullField(false);
+  assert.deepEqual(fieldRoom(far, far.t, () => 1, () => true), { joins: [], field: far.field, fits: false });
+  const [a, b] = far.field;
+  assert.throws(() => doFieldJoin(far, a.id, b.id, far.t), /te ver/);
+  assert.throws(() => doFieldJoin(far, a.id, a.id, far.t), /bestaat niet meer/);
+  // onderweg: enkel samen als het bevel voor de hele groep geldt
+  const s = fullField(true);
+  for (const g of s.field) { g.pending = true; g.order = { type: 'move' }; g.t1 = s.t + 5000; }
+  assert.equal(fieldRoom(s, s.t, () => 1).fits, false);
+  assert.equal(fieldRoom(s, s.t, () => 1, () => true).fits, true);
+  for (const g of s.field) g.fight = 1;
+  assert.equal(fieldRoom(s, s.t, () => 1, () => true).fits, false);
+  // dorpelingen gaan niet op in een groep soldaten
+  const v = fullField(true); v.field[0].units = { villager: 1 }; v.field[0].job = 'wood';
+  assert.throws(() => doFieldJoin(v, v.field[0].id, v.field[1].id, v.t), /te ver|samen/);
+});
+
+test('samengaan: gewonden houden hun levens, en een muur ertussen houdt groepen apart', () => {
+  const s = fullField(true);
+  const [a, b] = s.field;
+  a.units = { spear: 2 }; b.units = { spear: 2, archer: 1 }; b.hp = { spear: [7], archer: [4] };
+  doFieldJoin(s, a.id, b.id, s.t);
+  assert.deepEqual(a.units, { spear: 4, archer: 1 });
+  assert.deepEqual(a.hp, { spear: [7], archer: [4] });
+  assert.ok(!s.field.includes(b));
+  const w = fullField(true);
+  Object.assign(w.field[0], { x1: 5.5, y1: 14.5 }); Object.assign(w.field[1], { x1: 7.5, y1: 14.5 });
+  w.walls = [tileIndex(6, 13), tileIndex(6, 14), tileIndex(6, 15)];
+  assert.throws(() => doFieldJoin(w, w.field[0].id, w.field[1].id, w.t), GameError);
+  w.walls = [];
+  doFieldJoin(w, w.field[0].id, w.field[1].id, w.t);
+});
+
+test('aan het maximum een soort uit gemengde groepen sturen: groepen gaan samen tot iedereen mee kan', () => {
+  const s = fullField(true);
+  for (const g of s.field) g.units = { spear: 1, archer: 1 };
+  const need = (f) => f.filter((g) => g.units.spear && Object.keys(g.units).length > 1).length;
+  const r = fieldRoom(s, s.t, need, (g) => !!g.units.spear && Object.keys(g.units).length === 1);
+  assert.ok(r.fits); assert.equal(r.field.length + need(r.field), FIELD.maxGroups);
+  for (const [a, b] of r.joins) doFieldJoin(s, a, b, s.t);
+  for (const g of [...s.field]) doFieldSplit(s, g.id, { spear: g.units.spear }, { x: 6, y: 14 }, null, s.t);
+  assert.equal(s.field.length, FIELD.maxGroups);
+  assert.equal(s.field.reduce((n, g) => n + (g.units.spear || 0), 0), 8);
+  // de groep die blijft staan, houdt haar plaats: wie onderweg is, sluit bij haar aan
+  const m = fullField(true); m.field[0].pending = true; m.field[0].order = { type: 'move' }; m.field[0].t1 = m.t + 9000;
+  for (const g of m.field.slice(1)) g.units = { spear: 1, archer: 1 };
+  const p = fieldRoom(m, m.t, need, (g) => Object.keys(g.units).length === 1);
+  assert.ok(p.joins.every(([, from]) => p.joins.every(([id]) => id !== m.field[0].id)));
+});
+
 test('een oude, volledig ommuurde stad zonder poort krijgt er automatisch een', () => {
   const s = terrTown();
   s.buildings.find((b) => b.type === 'wall').level = 1;

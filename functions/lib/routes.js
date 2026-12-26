@@ -27,7 +27,7 @@ import {
 } from './game.js';
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
-  townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit,
+  townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   doRepairWall, homePop, popCap,
   tradeWait, noteTrade,
@@ -681,6 +681,7 @@ function fieldOp(s, op, at) {
     return doFieldSend(s, op.spec || {}, from, to, target, at, pace);
   }
   if (op.action === 'split') return doFieldSplit(s, int(op.id), op.units && typeof op.units === 'object' ? op.units : {}, to, target, at, pace);
+  if (op.action === 'join') return doFieldJoin(s, int(op.id), int(op.from), at);
   return doFieldOrder(s, int(op.id), to, target, at, pace);
 }
 

@@ -145,7 +145,7 @@ Turkije en de Vikingen). Kiezen bij de registratie (met twee vaste clans geloot,
 Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebouwen, muren, grond, bomen en akkers (PR #1). Sinds 24/12 heeft elk volk een eigen omgeving (§7 punt 175).
 
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
-- Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen). Bomen kappen aan de rand =
+- Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen; zit je daaraan, dan gaan groepen naast elkaar vanzelf samen, §7 punt 185). Bomen kappen aan de rand =
   extra bouwgrond + hout; wilde bronnen ontginnen; wilde dieren jagen en slachten (elk volk een eigen dier, §7 punt 148).
 - **Wilde bronnen** (9 per gebied, vast uit de seed, eenmalig: leeg = weg): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
   zo snel als in de stad (zelfde tijdperk-, molen- en gildehuisbonus; `gatherPerHour`). Zie §7 punt 104.
@@ -2375,6 +2375,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Wereldkaart: meeuwen rond schepen en kust, dolfijnen, een walvis, trekvogels en een arend. Slagveld: cirkelende raven.
     - Keuzes van Claude: tik je vlak bij een dier, dan vliegt of loopt het weg (verandert niets aan het spel); in Rustige stad is alles weg behalve de kudde, die stilstaat. Geen nieuwsartikel (gevraagd).
     - Techniek: CLAUDE.md › Dieren en sfeer, Golven. Tests: `tests/wildlife.test.js`. Nagekeken op pc, gsm rechtop en liggend, overdag, avond en nacht, en in een oefenslag. Een echte gsm kon hier niet getest worden.
+
+185. **Aan 8 groepen: geen melding meer bij elke tik** (gemeld 26/12 met een schermafdruk: "Ik krijg heel vaak de melding dat max groepen bereikt is bij bewegen van troepen").
+    - Oorzaak: heel leger of alle van een soort gekozen, 8 groepen in het veld en nog soldaten thuis (pas getraind). Elke tik probeerde die als negende groep mee te sturen: de rest liep, zij niet, en telkens
+      weer een melding. Hetzelfde bij het afsplitsen van een soort uit gemengde groepen.
+    - Nu gaan groepen die naast elkaar staan samen als er plaats nodig is, zodat iedereen meekan (één soldaat eruit halen kan nog altijd). Staan ze te ver uit elkaar, dan komt de melding één keer, met wat je kan doen.
+    - Dezelfde foutmelding stapelt niet meer op: ze wordt vernieuwd. Geen nieuwsartikel (bugfix). Techniek: CLAUDE.md › territory.js. Tests: `tests/game.test.js` ('aan het maximum').
 
 ## 8. Bekende beperkingen en ideeën
 

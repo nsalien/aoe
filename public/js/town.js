@@ -8,7 +8,7 @@ import { soldierOpts, lookOf } from './troops.js';
 import { wallPieces } from './wallring.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
+  exploredNow, fieldRoom, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
   wallTileCost, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
@@ -2130,6 +2130,13 @@ export class TownView {
     return q;
   }
 
+  // groep 'from' ging op in groep 'id' (doFieldJoin): haar figuren stappen gewoon naar de anderen toe
+  joinSquads(id, from) {
+    const a = this.squads.get(id); const b = this.squads.get(from);
+    if (a && b) a.join(b);
+    this.squads.delete(from);
+  }
+
   // waar staat het eerste figuurtje van die soort in een groep?
   groupFigurePos(g, kind, now) {
     const q = this.squad(g, now);
@@ -2181,19 +2188,25 @@ export class TownView {
       const parts = [];
       const goingHome = target && target.type === 'home';
       const door = tcDoor();
+      // zit je aan het maximum aantal groepen? Dan gaan groepen die naast elkaar staan samen, zodat ook wie thuis is
+      // of afgesplitst wordt mee kan (fieldRoom)
+      const only = (g) => Object.keys(g.units).length === 1;
+      const { joins, field } = sel.type === 'kind'
+        ? fieldRoom(s, now, (f) => (!goingHome && (s.units || {})[sel.kind] > 0 ? 1 : 0) + f.filter((g) => g.units[sel.kind] && !only(g)).length, (g) => !!g.units[sel.kind] && only(g))
+        : fieldRoom(s, now, () => (!goingHome && ARMY_UNITS.some((k) => (s.units || {})[k] > 0) ? 1 : 0), (g) => !isVillagerGroup(g));
       if (sel.type === 'kind') {
         const home = sel.kind === 'villager' ? 0 : (s.units || {})[sel.kind] || 0;
         if (home && !goingHome) parts.push({ op: { action: 'send', spec: { units: { [sel.kind]: home } }, from: { x: sel.gx, y: sel.gy } }, pos: { x: sel.gx, y: sel.gy }, units: { [sel.kind]: home } });
-        for (const g of s.field || []) {
+        for (const g of field) {
           if (!g.units[sel.kind]) continue;
-          const op = Object.keys(g.units).length === 1 ? { action: 'order', id: g.id } : { action: 'split', id: g.id, units: { [sel.kind]: g.units[sel.kind] } };
+          const op = only(g) ? { action: 'order', id: g.id } : { action: 'split', id: g.id, units: { [sel.kind]: g.units[sel.kind] } };
           parts.push({ op, pos: groupPos(g, now), units: { [sel.kind]: g.units[sel.kind] } });
         }
       } else {
         const home = {};
         for (const k of ARMY_UNITS) if ((s.units || {})[k] > 0) home[k] = s.units[k];
         if (Object.keys(home).length && !goingHome) parts.push({ op: { action: 'send', spec: { units: home } }, pos: { x: door.gx, y: door.gy }, units: home });
-        for (const g of s.field || []) if (!isVillagerGroup(g)) parts.push({ op: { action: 'order', id: g.id }, pos: groupPos(g, now), units: g.units });
+        for (const g of field) if (!isVillagerGroup(g)) parts.push({ op: { action: 'order', id: g.id }, pos: groupPos(g, now), units: g.units });
       }
       if (!parts.length) return;
       // formatie: dezelfde onderlinge ligging als nu, maar compact rond het doel
@@ -2210,7 +2223,8 @@ export class TownView {
         offs.push([ox, oy]);
       });
       const pace = parts.length > 1 ? Math.min(...parts.map((p) => Math.min(...Object.keys(p.units).map((u) => FIELD.speed[u] || 1)))) : null;
-      const list = parts.map((p, i) => ({ ...p.op, to: to && { x: to.x + offs[i][0], y: to.y + offs[i][1] }, target, pace, keepSel: true }));
+      const list = joins.map(([id, from]) => ({ action: 'join', id, from }));
+      parts.forEach((p, i) => list.push({ ...p.op, to: to && { x: to.x + offs[i][0], y: to.y + offs[i][1] }, target, pace, keepSel: true }));
       if (this.onFieldOrders) this.onFieldOrders(list); else list.forEach((o) => this.onFieldOrder(o));
       if (sel.type === 'kind') this.selectKind(sel.kind); else this.selectArmy();
     }

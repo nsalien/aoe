@@ -324,6 +324,9 @@ const FAN = [[0, 0], [0.34, -0.06], [-0.06, 0.34], [0.36, 0.3], [-0.32, 0.04], [
 export class Squad {
   constructor(id) { this.id = id; this.key = null; this.off = { x: 0, y: 0 }; this.head = null; this.trail = []; this.figs = []; this.t = 0; }
 
+  // een andere groep sluit aan: haar figuren lopen mee vanaf waar ze nu staan
+  join(other) { this.extra = [...(this.extra || []), ...other.figs]; }
+
   // kinds = soorten figuren, seg = { x0, y0, x1, y1, t0, t1, moving }, grid = WalkGrid of null, now = speltijd
   update(kinds, seg, now, grid) {
     const dt = Math.max(0, Math.min(200, now - this.t)); const jump = this.head && (now - this.t > 4000 || now < this.t);
@@ -360,6 +363,10 @@ export class Squad {
     const lt = tr[tr.length - 1];
     if (!lt || Math.hypot(h.x - lt.x, h.y - lt.y) > 0.07) { tr.push({ x: h.x, y: h.y }); if (tr.length > 90) tr.shift(); }
     // de figuren
+    if (this.extra) {
+      const pool = [...this.figs, ...this.extra]; this.extra = null;
+      this.figs = kinds.map((k) => { const j = pool.findIndex((f) => f.k === k); return j < 0 ? null : pool.splice(j, 1)[0]; });
+    }
     while (this.figs.length > kinds.length) this.figs.pop();
     const sp = seg.moving ? Math.max(0.5, this.path.len / ((seg.t1 - seg.t0) / 1000)) : this.sp || 1; if (seg.moving) this.sp = sp;
     let lag = 0; let side = 0;
