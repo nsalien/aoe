@@ -65,6 +65,17 @@ export async function getWorld(db) {
   return db.prepare('SELECT * FROM world WHERE id = 1').first();
 }
 
+// Een bericht van de spelleider: in de chat van iedereen en als bericht bij elke speler (/admin/message, en 'tell' in relocate.js)
+export async function leaderMessage(db, text, now) {
+  const players = (await db.prepare('SELECT id FROM players').all()).results;
+  await db.batch([
+    db.prepare("INSERT INTO messages (channel, player_id, name, text, created_at) VALUES ('world', 0, 'Spelleider', ?, ?)").bind(text, now),
+    ...players.map((p) => db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)')
+      .bind(p.id, now, 'info', 'Bericht van de spelleider', JSON.stringify({ type: 'info', text }))),
+  ]);
+  return players.length;
+}
+
 export async function loadTown(db, id) {
   const row = await db.prepare('SELECT * FROM towns WHERE id = ?').bind(id).first();
   if (!row) return null;

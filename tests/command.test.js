@@ -6,6 +6,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { preChoice, kingPick, setMarchMode, cmdTally, cmdRecord } from '../functions/lib/command.js';
 import { notifyDue } from '../functions/lib/push.js';
+import { runOneOff } from '../functions/lib/relocate.js';
+import { getWorld } from '../functions/lib/game.js';
 import { COMMAND } from '../public/shared/rules.js';
 import { FB, duelBattle, duelResult, stepTo, giveOrder } from '../public/shared/fieldbattle.js';
 
@@ -160,6 +162,22 @@ async function pushes(devs, fn) {
   for (const [n, body] of raw) out[n] = await devs.find((d) => d.name === n).open(body);
   return out;
 }
+
+test('iedereen iets laten weten (eenmalige opdracht): in het spel voor alle spelers, en een melding op elk toestel, één keer', async () => {
+  const w = await world({}); const { sql, one } = w;
+  const devs = [await device(w, 'Anna'), await device(w, 'Bert')];
+  sql("UPDATE push_subs SET n_chat = 0, n_now = 0 WHERE endpoint LIKE '%Bert'"); // andere soorten uit: deze melding komt toch
+  const jobs = [{ key: 'test-start', tell: { title: 'Begonnen!', text: 'Veel succes.' } }];
+  const db = w.db; const now = Date.now();
+  const n = one('SELECT COUNT(*) AS c FROM players').c;
+  let done;
+  const got = await pushes(devs, async () => { done = await runOneOff(db, await getWorld(db), now, jobs); });
+  assert.deepEqual(done[0].r, { players: n, push: 2 });
+  for (const who of ['Anna', 'Bert']) assert.deepEqual([got[who].title, got[who].body, got[who].url], ['Begonnen!', 'Veel succes.', '/']);
+  assert.equal(one("SELECT COUNT(*) AS c FROM reports WHERE title = 'Bericht van de spelleider'").c, n, 'elke speler heeft het bericht');
+  assert.equal(one("SELECT text FROM messages WHERE channel = 'world' AND name = 'Spelleider'").text, 'Begonnen! Veel succes.');
+  assert.deepEqual(await pushes(devs, async () => { assert.equal((await runOneOff(db, await getWorld(db), now + 600000, jobs)).length, 0); }), {}, 'nooit twee keer');
+});
 
 test('melding ±5 minuten vooraf: aanvaller en verdediger kiezen meteen; 1 minuut vooraf nog een seintje voor wie zelf bestuurt', async () => {
   const w = await world({ mode: 'manual', on: ['Anna', 'Bert'] });
