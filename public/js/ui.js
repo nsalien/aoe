@@ -904,6 +904,7 @@ function fieldCardHtml(app, live) {
       <button class="btn small" data-action="fieldPick" data-id="${g.id}" title="Kies en toon op de kaart">${icon('target')}</button>
       ${g.order && g.order.type === 'home' && g.pending ? '' : `<button class="btn small" data-action="fieldHome" data-id="${g.id}" ${canAct ? '' : 'disabled'}>${icon('home')} Naar huis</button>`}</div>`;
   }
+  if (groups.length >= FIELD.maxGroups) html += `<p class="small muted">Meer dan ${FIELD.maxGroups} groepen kan niet. Groepen die naast elkaar staan, trekken vanzelf samen verder als er plaats nodig is.</p>`;
   if (canAct && groups.length < FIELD.maxGroups) {
     const home = ARMY_UNITS.filter((k) => live.units[k]);
     html += `<details class="field-send"><summary>${icon('plus')} Een groep samenstellen</summary><div class="field-send-body">`;
@@ -3165,7 +3166,8 @@ export function helpHtml(w, peaceEnd) {
     ze lopen er meteen naartoe en de mist verdwijnt waar ze komen. Tik op het stadscentrum of op <b>Naar huis</b> om ze terug te roepen.</p>
     <ul><li><b>1 klik</b>: één troep (ook één uit een groep in het veld).</li>
     <li><b>Dubbelklik</b>: alle troepen van die soort, thuis en in het veld.</li>
-    <li><b>Ingedrukt houden</b>: je hele leger, om samen te verplaatsen. Thuis vertrekken ze samen, aan het tempo van de traagste.</li></ul>
+    <li><b>Ingedrukt houden</b>: je hele leger, om samen te verplaatsen. Thuis vertrekken ze samen, aan het tempo van de traagste.</li>
+    <li>Je kan hooguit <b>${FIELD.maxGroups} groepen</b> tegelijk op pad hebben. Zit je daaraan en is er plaats nodig, dan gaan groepen die naast elkaar staan vanzelf samen verder als één groep.</li></ul>
     <ul><li><b>Bomen kappen</b>: stuur een dorpeling naar een boom aan de rand van je bouwgrond. Gekapte grond wordt bouwgrond en levert hout op.</li>
     <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.
       Boven elke ontdekte bron staat hoeveel er nog in zit (en hoe lang het nog duurt als er iemand werkt); onder <b>Op pad in je gebied</b> staan ze allemaal op een rij.</li>

@@ -523,6 +523,7 @@ export const FIELD = {
   }, // tegels per seconde
   vision: { villager: 2.6, scout: 5, rider: 3.6, knight: 3.4, chariot: 3.6, camel: 3.6, yabusame: 4, elephant: 3.8, firelancer: 3.6 }, // tegels; anders 3
   maxGroups: 8,
+  joinReach: 2.5, // zit je aan maxGroups, dan gaan groepen die zo dicht bij elkaar staan (tegels) samen als er plaats nodig is (fieldRoom)
   chopMs: 12000, // bos kappen duurt 12 echte seconden per boom
   chopWood: 25,
   clearReach: 3, // tot zoveel ringen voorbij het bouwvierkant kan je bos kappen

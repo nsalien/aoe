@@ -8,8 +8,8 @@ import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, raidReplay } from './battleview.js';
-import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
+import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -167,8 +167,12 @@ let battle = null;
 
 // ---------- meldingen ----------
 function toast(msg, type = '', ic = null, action = null) {
+  // staat dezelfde fout er nog? Dan die opnieuw tonen in plaats van ze op te stapelen (snel tikken op een gsm)
+  const same = /^err/.test(type) && !action && [...$('#toasts').children].find((x) => x.dataset.err === msg);
+  if (same) same.remove();
   const el = document.createElement('div');
   el.className = `toast ${type}`;
+  if (/^err/.test(type)) el.dataset.err = msg;
   if (action) { const [a, arg] = action.split(':'); el.dataset.action = a; if (arg) { el.dataset.chan = arg; el.dataset.id = arg; } el.classList.add('tap'); }
   const name = ic || (type === 'err' ? 'bell' : type === 'ok' ? 'star' : 'scroll');
   el.innerHTML = `${UI.icon(name)}<span>${UI.esc(msg)}</span>`;
@@ -1078,6 +1082,7 @@ function applyFieldOp(s, op) {
   advance(s, op.at, app.data.world.speed);
   if (op.action === 'send') return doFieldSend(s, op.spec || {}, op.from, op.to, op.target, op.at, op.pace);
   if (op.action === 'split') return doFieldSplit(s, op.id, op.units, op.to, op.target, op.at, op.pace);
+  if (op.action === 'join') return doFieldJoin(s, op.id, op.from, op.at);
   return doFieldOrder(s, op.id, op.to, op.target, op.at, op.pace);
 }
 
@@ -1093,6 +1098,23 @@ function setBaseState(state) {
   app.data.town.state = s;
 }
 
+// Eén nieuwe groep (op pad sturen, of een deel afsplitsen) terwijl je aan het maximum zit: laat groepen die naast elkaar staan
+// eerst samengaan. Voor een heel leger of een hele soort doet town.js dat zelf (issue).
+function roomFor(state, p, at) {
+  if ((p.action !== 'send' && p.action !== 'split') || (state.field || []).length < FIELD.maxGroups) return [];
+  const s = structuredClone(state);
+  advance(s, at, app.data.world.speed); // wie intussen aankwam, staat stil en kan samengaan
+  const need = (f) => {
+    if (p.action === 'send') return 1;
+    const g = f.find((x) => x.id === p.id);
+    return g && Object.keys(g.units).some((k) => ((p.units || {})[k] || 0) < g.units[k]) ? 1 : 0;
+  };
+  const r = fieldRoom(s, at, need, undefined, p.id);
+  return r.fits ? r.joins.map(([id, from]) => ({ action: 'join', id, from })) : [];
+}
+
+const partial = { msg: '', t: 0 }; // wat we laatst zeiden toen niet iedereen mee kon
+
 // Eén of meer bevelen tegelijk (een heel leger = één verzoek). Ze krijgen allemaal hetzelfde tijdstip en
 // worden meteen in de browser uitgevoerd; de server rekent ze op exact dat tijdstip na.
 function fieldOrders(list) {
@@ -1100,29 +1122,35 @@ function fieldOrders(list) {
   let s = structuredClone(app.data.town.state);
   const at = Math.max(Math.round(app.now()), s.t || 0);
   const ops = [];
-  let last = null; let err = null;
-  for (const p of list) {
+  const one = list.length === 1 ? list[0] : null;
+  let last = null; let err = null; let done = 0;
+  for (const p of one ? [...roomFor(s, one, at), one] : list) {
     const op = { action: p.action, id: p.id, spec: p.spec, units: p.units, from: p.from, to: p.to, target: p.target, pace: p.pace, at };
     try {
       const c = structuredClone(s);
       last = applyFieldOp(c, op);
       s = c;
       ops.push(op);
+      if (op.action !== 'join') done++;
     } catch (e) { err = err || e; }
   }
-  if (!ops.length) {
+  if (!done) {
     toast(err ? err.message : 'Dat lukt niet.', 'err');
-    if (list.length === 1 && list[0].action === 'send') town.clearSel();
+    if (one && one.action === 'send') town.clearSel();
     return null;
   }
-  if (err) toast(err.message, 'err');
+  // een deel kon niet mee, de rest loopt wel: dat zeggen we niet bij elke tik opnieuw
+  if (err && (partial.msg !== err.message || Date.now() - partial.t > 60000)) {
+    partial.msg = err.message; partial.t = Date.now();
+    toast(`Niet iedereen kan mee. ${err.message}`, 'err long', 'bell');
+  }
+  for (const op of ops) if (op.action === 'join') town.joinSquads(op.id, op.from);
   app.data.town.state = s;
   // nog niet verstuurde bevelen samen in één verzoek
   const tail = fieldQueue[fieldQueue.length - 1];
   if (tail && !tail.sent && tail.ops.length + ops.length <= 16) tail.ops.push(...ops);
   else fieldQueue.push({ ops, sent: false });
   computeLive(true);
-  const one = list.length === 1 ? list[0] : null;
   if (one && (one.action === 'send' || one.action === 'split') && last && !one.keepSel) town.setSel({ type: 'group', id: last.id });
   renderSelHint();
   renderPanel();
