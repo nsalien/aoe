@@ -18,6 +18,26 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 100,
+    at: '2026-12-27T12:10:00+01:00',
+    tag: 'Gebouwen',
+    icon: 'hammer',
+    title: 'De belegwerkplaats kan al in het Brons',
+    intro: 'Je hoeft niet meer te wachten op het Tijdperk van het IJzer om stormrammen te maken.',
+    body: [
+      { h: 'Wat is nieuw?', icon: 'hammer', ul: [
+        'De <b>belegwerkplaats</b> bouw je nu vanaf het <b>Tijdperk van het Brons</b>. Je vindt ze onderaan je stad bij <b>Bouwen</b>.',
+        'Ook de <b>stormram</b> maak je al in het Brons. De prijs en de bouwtijd blijven dezelfde.',
+        'Niveau 2 kan ook al in het Brons, niveau 3 vraagt het IJzer.',
+        'De <b>katapult</b> blijft voor later: die vraagt het IJzer en een onderzoek in de Academie.',
+      ] },
+      { h: 'Wat betekent dat voor jou?', icon: 'shield', p: [
+        'Een muur houdt een aanvaller in het Brons nog altijd tegen, maar niet meer zo lang als hij rammen meebrengt. Hou dus genoeg soldaten thuis, en doe een uitval op de rammen als je zelf bestuurt.',
+        'Val je zelf aan? Rammen slaan enkel op muren, poorten en torens. Stuur altijd een leger mee. Een ram neemt 3 plaatsen in je bevolking in.',
+      ] },
+    ],
+  },
+  {
     id: 96,
     pin: true,
     at: '2026-12-25T00:30:00+01:00',
