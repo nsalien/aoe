@@ -629,7 +629,7 @@ test('een groep kan zich terugtrekken uit een gevecht', () => {
 });
 
 // ---------- grond, muren en groepen ----------
-import { checkBuyLot, doBuyLot, isBuildable as canBuild, doPlaceWalls, wallEnclosed, effectiveWall, canPlaceAt as canPut, doPlaceGate, doRemoveWalls, doDemolish, gateList, homeSight, exploredNow } from '../public/shared/sim.js';
+import { wallWork, checkBuyLot, doBuyLot, isBuildable as canBuild, doPlaceWalls, wallEnclosed, effectiveWall, canPlaceAt as canPut, doPlaceGate, doRemoveWalls, doDemolish, gateList, homeSight, exploredNow } from '../public/shared/sim.js';
 import { LAND } from '../public/shared/rules.js';
 
 test('grond bijkopen per lot van 4 x 4, aansluitend en elke keer duurder', () => {
@@ -660,9 +660,12 @@ test('oorlogsmist: je bouwgrond (ook loten), je muren en een rand van 3 tegels z
   assert.ok(known(22, 1) && !known(23, 1), 'wat je ziet, is ook ontdekt (server en browser)');
   // een muur op het lot: de mist begint 3 tegels voorbij de muur
   s.buildings.find((b) => b.type === 'wall').level = 1;
-  doPlaceWalls(s, [[19, 0], [19, 1], [19, 2], [19, 3]]);
+  doPlaceWalls(s, [[19, 0], [19, 1], [19, 2], [19, 3]]); wallsDone(s);
   assert.ok(seen(22, 2) && !seen(24, 2));
 });
+
+// muur zetten kost tijd: wachten tot alles in aanbouw klaar is
+function wallsDone(s) { const w = wallWork(s); if (w.length) advance(s, w[w.length - 1].end, 1); }
 
 test('muren tegel per tegel; een gesloten muur verdedigt volledig', () => {
   const s = terrTown();
@@ -671,15 +674,15 @@ test('muren tegel per tegel; een gesloten muur verdedigt volledig', () => {
   s.buildings.find((b) => b.type === 'wall').level = 2;
   const ring = [];
   for (let i = 0; i < 12; i++) { ring.push([i, 0], [i, 11]); if (i > 0 && i < 11) ring.push([0, i], [11, i]); }
-  doPlaceWalls(s, ring.slice(0, 40));
+  doPlaceWalls(s, ring.slice(0, 40)); wallsDone(s);
   assert.equal(wallEnclosed(s), false, 'nog een gat');
   assert.ok(effectiveWall(s) < 2);
   // helemaal dicht zonder poort mag niet: eerst een poort in het laatste gat
   assert.throws(() => doPlaceWalls(s, ring.slice(40)), /poort/);
   const rest = ring.slice(40).filter(([i, j]) => !(i === 0 && j === 10));
-  doPlaceWalls(s, rest);
+  doPlaceWalls(s, rest); wallsDone(s);
   assert.equal(wallEnclosed(s), false, 'nog één gat');
-  doPlaceGate(s, 0, 10);
+  doPlaceGate(s, 0, 10); wallsDone(s);
   assert.deepEqual([...s.gates].sort((a, b) => a - b), [tileIndex(0, 9), tileIndex(0, 10)], 'een poort van 2 tegels (het muurstuk ernaast hoort erbij)');
   assert.equal(wallEnclosed(s), true, 'een dichte poort sluit de stad');
   assert.equal(effectiveWall(s), 2);
@@ -694,6 +697,7 @@ test('troepen lopen rond een los stuk muur en rond water; een doel in het water 
   s.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000 };
   s.buildings.find((b) => b.type === 'wall').level = 1;
   doPlaceWalls(s, [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2]]); // een muur dwars door de stad, open aan de zijkanten
+  wallsDone(s);
   s.units = { spear: 2 };
   const g = doFieldSend(s, { units: { spear: 2 } }, { x: 5.5, y: 3.5 }, { x: 5.5, y: 0.5 }, null, s.t);
   const walls = new Set(s.walls);
@@ -718,7 +722,7 @@ test('in een ommuurde stad gaan troepen enkel via de poort naar buiten en binnen
   const ring = [];
   for (let i = 0; i < 12; i++) { ring.push([i, 0], [i, 11]); if (i > 0 && i < 11) ring.push([0, i], [11, i]); }
   doPlaceWalls(s, ring.filter(([i, j]) => !(i === 5 && j === 11)));
-  doPlaceGate(s, 5, 11);
+  doPlaceGate(s, 5, 11); wallsDone(s);
   s.units = { spear: 3 };
   const g = doFieldSend(s, { units: { spear: 3 } }, null, { x: 15.5, y: 15.5 }, null, s.t);
   // de poort is 2 tegels breed (5 en 6, onderaan): de route gaat erdoor en nooit door een muur

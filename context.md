@@ -171,6 +171,10 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
 **Muren en poorten**
 - Stadsmuur-gebouw (niveau 1–5) bepaalt de sterkte; muren plaats je zelf tegel per tegel (`s.walls`).
   Niveau 1–2 houten palissade, vanaf 3 steen.
+- **Muren kosten tijd** (sinds 27/12, gevraagd: "zodat je muren na een aanval niet op 1 seconde terug herbouwd kunnen worden; hoe hoger het
+  niveau, hoe langer"; tijden bij snelheid 1): niveau verbeteren 20 min / 45 min / 1 u 30 / 2 u 45 / 4 u 30 (`BUILDINGS.wall.times`; bezet een bouwer, zoals
+  vroeger); een muurstuk plaatsen 1 / 2 / 4 / 6 / 10 min per stuk, een voor een (`WALL_TILE.time`; bezet geen bouwer), en telt pas mee als het klaar is.
+  Annuleren geeft alles terug. Zie §7 punt 188.
 - **Eén muurring** (sinds 30/11, gevraagd: "spelers zetten 5 lagen muur; geen oneindig veel muren, wel genoeg om je dorp goed te
   omringen, per stadhuisniveau; geen verschillende lagen"): hooguit zoveel muurstukken (poorten tellen mee) als één ring langs de
   rand van je bouwgrond nodig heeft, hoeken inbegrepen: **44 / 52 / 60 / 68 / 68** per niveau van het stadscentrum (het Kroontijdperk
@@ -185,10 +189,10 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   traag (×0,06, ruiters ×0,03, schutters ×0,02) en hooguit 2 levens per seconde per muurstuk, hoeveel er ook staan.
 - **Staat van de muur** (`s.wallHp`, 'levens' in %): verliest de verdediger, dan verliest de muur levens (automatisch 15% + 12% per
   overlevende ram; live 15% per kapot geslagen muurstuk, + 15%), op 0% zakt ze een niveau (hooguit 2 per slag). Bressen (automatisch
-  1 per 3 rammen, de eerste al met 1; live wat kapot ging) liggen in puin tot de speler ze opnieuw plaatst (dan is de stad open).
+  1 per 3 rammen, de eerste al met 1; live wat kapot ging) liggen in puin tot de speler de bres dicht (knop in het muurpaneel, of stuk per stuk); zolang is de stad open.
   Een beschadigde muur telt als lager niveau (niveau − 1 + staat) en heeft live minder levens (tot −40%). Herstelt vanzelf 4%/speluur,
-  of meteen in het muurpaneel (100% = de helft van de prijs van het huidige niveau); verbeteren maakt haar weer heel. Een afgeslagen
-  aanval kost de muur niets.
+  of sneller voor grondstoffen in het muurpaneel (100% = een kwart van de prijs van het huidige niveau, en even lang als dat niveau bouwen; geleidelijk);
+  verbeteren maakt haar weer heel. Een afgeslagen aanval kost de muur niets. Zolang ze beschadigd is of er puin ligt, kan je geen muurstukken verplaatsen.
 - **Wachttorens** (tijdperk 2, max. 4, niveau 1–3): schieten in een veldslag op de dichtstbijzijnde vijand;
   meer schade/levens per niveau; gesloopt = een niveau minder.
 
@@ -2391,6 +2395,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Nu ligt er tussen elk paar steden een getekende weg zonder grote omweg (over een bergpas waar dat korter is) en blijven legers erop. Ook naar de kampen in de buurt van elke stad. Gemeten op 180
       willekeurige kaarten: paren die door het veld liepen van 29% naar 0%, omwegen van meer dan 25% van 11% naar 0,1%.
     - Enkel beeld: reistijden bleven gelijk (rechte lijn). Geen nieuwsartikel (gevraagd). Techniek: CLAUDE.md › Wegen op de wereldkaart. Tests: `tests/roads.test.js`.
+188. **Muren kosten tijd** (gevraagd 27/12: "Laat het upgraden van muren ook wat tijd kosten. Dat zorgt er voor dat als je aangevallen bent geweest en je muren aangetast zijn, dat deze niet
+    op 1 seconde terug herbouwd kunnen worden. Hoe hoger het level, hoe langer het duurt. Eerst voorstel doen"; voorstel goedgekeurd: "Ok, pas aan, geen artikel").
+    - Een niveau verbeteren kostte al tijd (20 tot 131 min); wat meteen ging, was herstellen, muurstukken terugplaatsen en verplaatsen. Nieuwe tijden: zie §3 Muren en poorten.
+    - Herstellen: `s.wallFix`, geleidelijk, even lang als dat niveau bouwen (6 rammen op muur 5: ±4 u 10, zonder rammen ±55 min). Muurstukken en poorten in een gat: rij `s.wq`. Knop
+      **Bres dichten** zet alles in één keer in de rij, op de oude plaats (`s.rub` onthoudt wat er stond, 24 speluren). Herstellen en metselen bezetten geen bouwer (voorgelegd en goedgekeurd).
+    - Keuzes van Claude: een poort in een muur die er staat blijft meteen klaar; een muur die verbeterd wordt en schade krijgt, is evenredig later klaar (anders was ze soms meteen weer
+      heel); stukken in aanbouw betalen mee als je de muur verbetert; je kan een poort al plannen terwijl de ring nog gemetseld wordt.
+    - Te zien: afgebakende stukken, een groeiende muur met stelling en metselaar, puin op de plek van de bres (ook in je stad), kaartjes in het muurpaneel, bij Bouwplaats en in Bouwadvies,
+      en een melding als alles klaar is. Geen nieuwsartikel (gevraagd). Tests: `tests/wallwork.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

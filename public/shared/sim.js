@@ -187,10 +187,10 @@ export function maxBuilds(s) {
   return (age(s) >= 3 ? 3 : 2) + (bLevel(s, 'lodge') > 0 ? BUILDINGS.lodge.builders : 0);
 }
 
-// bouwduur in ms voor deze stad (de bouwloods bouwt sneller)
+// bouwduur in ms voor deze stad (de bouwloods bouwt sneller, en de buff Vlijtige bouwers)
+const buildFactor = (s, type) => (type === 'tc' || type === 'lodge' ? 1 : 1 - BUILDINGS.lodge.buildSpeed * bLevel(s, 'lodge')) * buffMult(s.buffs, 'build');
 export function buildTime(s, type, level, speed = 1) {
-  const f = (type === 'tc' || type === 'lodge' ? 1 : 1 - BUILDINGS.lodge.buildSpeed * bLevel(s, 'lodge')) * buffMult(s.buffs, 'build');
-  return Math.max(5000, Math.round(levelTime(type, level, speed) * f));
+  return Math.max(5000, Math.round(levelTime(type, level, speed) * buildFactor(s, type)));
 }
 
 // ---------- trouw ----------
@@ -246,11 +246,23 @@ function accrue(s, t, speed) {
     }
   }
   if (s.unrest && s.unrest <= t) delete s.unrest;
-  // een beschadigde muur herstelt vanzelf (WALL_HP.regen % per speluur)
+  // een beschadigde muur: eerst het betaalde herstel (s.wallFix, zo snel als dat niveau bouwen), anders vanzelf (WALL_HP.regen
+  // % per speluur)
   if (s.wallHp != null) {
-    s.wallHp = Math.min(100, s.wallHp + WALL_HP.regen * dt * speed);
-    if (s.wallHp >= 100 || !bLevel(s, 'wall')) delete s.wallHp;
+    const L = bLevel(s, 'wall');
+    let ms = t - s.t;
+    if (L && s.wallFix > 0) {
+      const full = buildTime(s, 'wall', L, speed); // ms voor 100%
+      const work = Math.min(ms, (s.wallFix * full) / 100);
+      const p = (work * 100) / full;
+      s.wallHp += p; s.wallFix -= p; ms -= work;
+      if (s.wallFix < 1e-6) delete s.wallFix;
+    }
+    s.wallHp += WALL_HP.regen * (ms / 3600000) * speed;
+    if (s.wallHp >= 100 - 1e-6 || !L) { delete s.wallHp; delete s.wallFix; }
   }
+  // oud puin verdwijnt
+  if (s.rub && t >= s.rub.t + (WALL_HP.rubble * 3600000) / speed) delete s.rub;
   const r = rates(s, speed);
   const extra = gatherAccrue(s, dt, speed);
   const cap = capacity(s);
@@ -274,7 +286,7 @@ function finishBuild(s, job) {
   const b = s.buildings.find((x) => x.id === job.bid);
   if (b) b.level = job.to;
   if (b && b.type === 'wall') {
-    delete s.wallHp; // een verbeterde muur is weer helemaal heel
+    delete s.wallHp; delete s.wallFix; // een verbeterde muur is weer helemaal heel
     if (s.wallTop && b.level >= s.wallTop) delete s.wallTop; // alles wat in een slag verloren ging, staat er weer
   }
   s.builds = s.builds.filter((x) => x !== job);
@@ -443,12 +455,15 @@ export function advance(s, t, speed = 1) {
     if (s.research && s.research.end < next) { next = s.research.end; job = null; qkey = null; hv = null; spawn = false; wild = null; rs = true; }
     let bj = false;
     if (s.boatJob && s.boatJob.end < next) { next = s.boatJob.end; job = null; qkey = null; hv = null; spawn = false; wild = null; rs = false; bj = true; }
+    let wp = false; // het muurstuk waar de metselaars aan werken, is klaar
+    if (s.wq && s.wq.at + s.wq.l[0].ms < next) { next = s.wq.at + s.wq.l[0].ms; job = null; qkey = null; hv = null; spawn = false; wild = null; rs = false; bj = false; wp = true; }
     let lf = false; // de trouw is weer vol: vanaf dan traint het leger weer op gewone snelheid
     const full = loyaltyFullAt(s, speed);
     if (full < next) { next = full; lf = true; }
     if (next > t) break;
     accrue(s, next, speed);
     if (lf) syncTraining(s, next);
+    else if (wp) finishWallPiece(s);
     else if (bj) finishBoat(s);
     else if (rs) finishResearch(s);
     else if (wild) applyWildEvent(s, wild, speed);
@@ -623,8 +638,65 @@ export const wallEnclosed = (s) => !!insideSet(s);
 // ---------- hoeveel muur: één ring, geen lagen (WALLS in rules.js) ----------
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
-// muurstukken en poorttegels samen
-export const wallCount = (s) => (s.walls || []).length + (s.gates || []).length;
+// ---------- muurstukken in aanbouw ----------
+// Muur zetten kost tijd (WALL_TILE.time): de metselaars werken de stukken een voor een af, los van je bouwers.
+// s.wq = { at: begin van het eerste, l: [{ t: [tegels], ms: duur, l: [niveau waaraan elke tegel betaald is], g: 1 (= een poort) }] }.
+// Een stuk staat pas in s.walls / s.gates als het klaar is: tot dan telt het nergens mee in een slag. Waar het over plaats gaat
+// (hoeveel muur je hebt, waar je nog kan bouwen, één ring, een poort), telt het wel al mee: gebruik daarvoor plannedWalls.
+export const wallQueue = (s) => (s.wq ? s.wq.l : []);
+const queuedTiles = (s) => wallQueue(s).flatMap((q) => q.t);
+// de stad alsof alles wat in aanbouw is, er al staat (enkel om te lezen)
+export function plannedWalls(s) {
+  if (!s.wq) return s;
+  const walls = new Set(s.walls || []); const gates = [...(s.gates || [])];
+  for (const q of s.wq.l) for (const x of q.t) if (q.g) { walls.delete(x); gates.push(x); } else walls.add(x);
+  return { ...s, walls: [...walls], gates, wq: null };
+}
+// het werk (muurstuk of poort) op tegel idx, of null
+export const wallJobAt = (s, idx) => wallQueue(s).find((q) => q.t.includes(idx)) || null;
+// wanneer elk werk klaar is: [{ q, start, end }]
+export function wallWork(s) {
+  let at = s.wq ? s.wq.at : 0;
+  return wallQueue(s).map((q) => { const start = at; at += q.ms; return { q, start, end: at }; });
+}
+// zoveel ms metselen aan n muurstukken (tijdens een verbetering al die van het nieuwe niveau, zoals de prijs)
+export const wallTileTime = (s, speed = 1, n = 1) => n * Math.max(200, Math.round((WALL_TILE.time[wallTileLevel(s)] * 1000 * buildFactor(s, 'wall')) / speed));
+
+function addWallWork(s, items, now) {
+  if (!items.length) return;
+  if (!s.wq) s.wq = { at: now, l: [] };
+  s.wq.l.push(...items);
+}
+// werk uit de rij halen (geannuleerd, of het wordt een poort); het volgende begint dan pas nu
+function dropWallWork(s, items, now) {
+  if (!s.wq || !items.length) return;
+  const first = s.wq.l[0];
+  s.wq.l = s.wq.l.filter((q) => !items.includes(q));
+  if (!s.wq.l.length) delete s.wq;
+  else if (s.wq.l[0] !== first) s.wq.at = Math.max(s.wq.at, now);
+}
+function finishWallPiece(s) {
+  const q = s.wq.l.shift();
+  s.wq.at += q.ms;
+  if (!s.wq.l.length) delete s.wq;
+  if (q.g) {
+    s.walls = (s.walls || []).filter((x) => !q.t.includes(x));
+    s.gates = [...(s.gates || []), ...q.t];
+  } else s.walls = [...(s.walls || []), ...q.t];
+  if (s.rub) { // het puin op die plek is weg
+    const left = (x) => !q.t.includes(x);
+    s.rub = { t: s.rub.t, w: s.rub.w.filter(left), g: s.rub.g.filter((g) => g.every(left)) };
+    if (!s.rub.w.length && !s.rub.g.length) delete s.rub;
+  }
+}
+
+// muurstukken en poorttegels samen (ook wat in aanbouw is)
+export function wallCount(s) {
+  const n = (s.walls || []).length + (s.gates || []).length;
+  if (!s.wq) return n;
+  const have = wallSet(s);
+  return n + queuedTiles(s).filter((x) => !have.has(x)).length;
+}
 
 // ---------- wat muur kost (WALL_TILE in rules.js) ----------
 // Prijs van één muurstuk nu: die van het niveau van je muur, en tijdens een verbetering al die van het nieuwe niveau
@@ -636,10 +708,10 @@ export function wallTileLevel(s) {
 }
 export const wallTileCost = (s) => WALL_TILE.cost[wallTileLevel(s)];
 const addCost = (out, cost, n = 1) => { for (const r of RES) if (cost[r] && n > 0) out[r] = (out[r] || 0) + cost[r] * n; return out; };
-// De stadsmuur naar niveau `to`: haar eigen prijs + die van elk muurstuk en elke poorttegel die er staat. rebuild = een niveau
-// dat in een slag verloren ging: goedkoper (WALL_HP.rebuild).
-export function wallUpCost(s, to, rebuild = !!s.wallTop && to <= s.wallTop) {
-  const out = addCost({ ...levelCost('wall', to) }, WALL_TILE.cost[Math.min(WALL_TILE.cost.length - 1, to)] || {}, wallCount(s));
+// De stadsmuur naar niveau `to`: haar eigen prijs + die van elk muurstuk en elke poorttegel die er staat of in aanbouw is.
+// rebuild = een niveau dat in een slag verloren ging: goedkoper (WALL_HP.rebuild).
+export function wallUpCost(s, to, rebuild = !!s.wallTop && to <= s.wallTop, n = wallCount(s)) {
+  const out = addCost({ ...levelCost('wall', to) }, WALL_TILE.cost[Math.min(WALL_TILE.cost.length - 1, to)] || {}, n);
   if (rebuild) for (const r of Object.keys(out)) out[r] = Math.ceil(out[r] * WALL_HP.rebuild);
   return out;
 }
@@ -851,13 +923,14 @@ export function checkPlaceGate(s, i, j) {
   if (!Number.isInteger(i) || !Number.isInteger(j) || !inTerr(i, j)) return 'Ongeldige plaats.';
   if (!isBuildable(s, i, j)) return 'Een poort kan enkel op je eigen bouwgrond.';
   const idx = tileIndex(i, j);
-  if ((s.gates || []).includes(idx)) return 'Hier staat al een poort.';
-  if (gateList(s).length >= GATE.max) return `Je hebt al ${GATE.max} poorten.`;
-  if (!(s.walls || []).includes(idx) && occupied(s).has(`${i},${j}`)) return 'Daar staat een gebouw.';
-  const span = gateSpan(s, i, j);
+  const p = plannedWalls(s); // muurstukken in aanbouw tellen mee: je kan de poort al plannen terwijl de ring nog gemetseld wordt
+  if ((p.gates || []).includes(idx)) return 'Hier staat al een poort.';
+  if (gateList(p).length >= GATE.max) return `Je hebt al ${GATE.max} poorten.`;
+  if (!(p.walls || []).includes(idx) && occupied(s).has(`${i},${j}`)) return 'Daar staat een gebouw.';
+  const span = gateSpan(p, i, j);
   if (!span) return 'Een poort is 2 tegels breed en moet in een recht stuk muur staan, met aan beide kanten een muurstuk.';
   // een poort in een gat van de muur: die tegels komen erbij
-  const after = wallSet(s);
+  const after = wallSet(p);
   const add = span.tiles.filter(([a, b]) => !after.has(tileIndex(a, b))).length;
   if (add && wallCount(s) + add > wallCap(s)) return capMsg(s, add);
   if (!canAfford(s.res, gateCost(s, add))) return 'Niet genoeg grondstoffen.';
@@ -868,23 +941,32 @@ export function checkPlaceGate(s, i, j) {
   return null;
 }
 
-// van twee muurstukken (of een gat van twee tegels tussen twee muurstukken) een poort maken
-export function doPlaceGate(s, i, j) {
+// Van twee muurstukken (of een gat van twee tegels tussen twee muurstukken) een poort maken. In een muur die er staat: meteen.
+// Anders metselen de muurlieden ze (zo lang als de tegels die ze dicht), na wat al in aanbouw is.
+export function doPlaceGate(s, i, j, now = s.t, speed = 1) {
   const err = checkPlaceGate(s, i, j);
   if (err) throw new GameError(err);
-  const span = gateSpan(s, i, j);
-  const idxs = span.tiles.map(([a, b]) => tileIndex(a, b));
-  pay(s.res, gateCost(s, idxs.filter((x) => !(s.walls || []).includes(x)).length));
-  s.walls = (s.walls || []).filter((x) => !idxs.includes(x));
-  if (!s.gates) s.gates = [];
-  s.gates.push(...idxs);
+  const idxs = gateSpan(plannedWalls(s), i, j).tiles.map(([a, b]) => tileIndex(a, b));
+  const built = new Set(s.walls || []);
+  const jobs = [...new Set(idxs.map((x) => wallJobAt(s, x)).filter(Boolean))]; // muurstukken in aanbouw die nu de poort worden
+  const fresh = idxs.filter((x) => !built.has(x) && !jobs.some((q) => q.t.includes(x)));
+  pay(s.res, gateCost(s, fresh.length));
+  const open = idxs.filter((x) => !built.has(x)).length;
+  if (!open) {
+    s.walls = s.walls.filter((x) => !idxs.includes(x));
+    s.gates = [...(s.gates || []), ...idxs];
+    return;
+  }
+  const L = wallTileLevel(s);
+  dropWallWork(s, jobs, now);
+  addWallWork(s, [{ t: idxs, ms: wallTileTime(s, speed, open), l: [...jobs.flatMap((q) => q.l), ...fresh.map(() => L)], g: 1 }], now);
 }
 
 // ---------- staat van de muur ('levens') ----------
 // s.wallHp = de levens van de stadsmuur op haar huidige niveau, in % (geen veld = 100). Na een verloren verdediging zakt ze
 // (damageWall); op 0% verliest de muur een niveau en begint dat niveau weer vol. Een beschadigde muur telt als een lager niveau:
 // niveau - 1 + staat (een muur 3 op 50% verdedigt als 2,5). Ze herstelt vanzelf (WALL_HP.regen % per speluur, in accrue) of
-// meteen voor grondstoffen (doRepairWall).
+// sneller voor grondstoffen: s.wallFix = hoeveel % er betaald is en nog hersteld moet worden (doRepairWall).
 export const wallCond = (s) => (bLevel(s, 'wall') > 0 && s.wallHp != null ? Math.max(0, Math.min(100, s.wallHp)) : 100);
 // het niveau dat telt, met de staat erbij (bv. 2,5)
 export function wallLevelNow(s) {
@@ -900,7 +982,8 @@ export function effectiveWall(s) {
 }
 
 // De muur verliest pct levens (% van een niveau): op 0% een niveau minder (hooguit maxLevels per slag; wat dan nog overblijft,
-// laat haar op 1%). Een lopende verbetering bouwt verder naar het niveau erboven. Geeft { hit, levels }.
+// laat haar op 1%). Een lopende verbetering bouwt verder naar het niveau erboven, maar duurt langer: eerst moet de schade weg
+// (anders is een muur die bijna klaar was met verbeteren, meteen na de aanval weer helemaal heel). Geeft { hit, levels }.
 export function damageWall(s, pct, maxLevels = COMBAT.maxWallDamage) {
   const b = s.buildings.find((x) => x.type === 'wall');
   if (!b || b.level <= 0 || !(pct > 0)) return { hit: 0, levels: 0 };
@@ -908,29 +991,46 @@ export function damageWall(s, pct, maxLevels = COMBAT.maxWallDamage) {
   let hp = wallCond(s) - pct;
   let levels = 0;
   while (hp <= 0 && levels < maxLevels && b.level > 0) { b.level -= 1; levels++; hp += 100; }
-  if (b.level <= 0) delete s.wallHp;
+  if (b.level <= 0) { delete s.wallHp; delete s.wallFix; }
   else {
     hp = Math.max(1, Math.min(100, Math.round(hp * 10) / 10));
-    if (hp >= 100) delete s.wallHp; else s.wallHp = hp;
+    if (hp >= 100) { delete s.wallHp; delete s.wallFix; } else s.wallHp = hp;
+    if (s.wallFix) s.wallFix = Math.min(s.wallFix, 100 - hp);
+  }
+  const job = s.builds.find((j) => j.bid === b.id);
+  if (job) {
+    const own = job.end - job.start - (job.add || 0); // haar gewone duur, zonder wat eerdere aanvallen erbij deden
+    const late = Math.round((own * levelTime('wall', top) * Math.min(pct, maxLevels * 100)) / (levelTime('wall', job.to) * 100));
+    job.add = (job.add || 0) + late; job.end += late;
   }
   if (levels) {
     s.wallTop = Math.max(s.wallTop || 0, top); // tot hier bouw je ze goedkoper terug (wallUpCost)
-    const job = s.builds.find((j) => j.bid === b.id);
     if (job) job.to = b.level + 1;
   }
   return { hit: Math.round(pct), levels };
 }
 
-// Muurstukken die in een slag kapot gingen, liggen in puin: ze verdwijnen (herbouwen = opnieuw plaatsen). Een poort gaat
-// altijd in zijn geheel. Geeft het aantal verdwenen tegels (muur + poort).
+// Muurstukken die in een slag kapot gingen, liggen in puin: ze verdwijnen (herbouwen = opnieuw plaatsen, of in één keer met
+// doFixBreach). Een poort gaat altijd in zijn geheel. s.rub = { t: moment, w: [muurtegels], g: [[poorttegels]] } onthoudt wat er
+// stond. Geeft het aantal verdwenen tegels (muur + poort).
 export function wreckWalls(s, idxs) {
   const rm = new Set((idxs || []).filter((x) => Number.isInteger(x)));
   if (!rm.size) return 0;
-  for (const g of gateList(s)) if (g.tiles.some(([a, b]) => rm.has(tileIndex(a, b)))) for (const [a, b] of g.tiles) rm.add(tileIndex(a, b));
+  const g = [];
+  for (const x of gateList(s)) {
+    const tl = x.tiles.map(([a, b]) => tileIndex(a, b));
+    if (tl.some((y) => rm.has(y))) { g.push(tl); for (const y of tl) rm.add(y); }
+  }
   const before = (s.walls || []).length + (s.gates || []).length;
+  const w = (s.walls || []).filter((x) => rm.has(x));
   s.walls = (s.walls || []).filter((x) => !rm.has(x));
   if (s.gates) s.gates = s.gates.filter((x) => !rm.has(x));
-  return before - s.walls.length - (s.gates || []).length;
+  const n = before - s.walls.length - (s.gates || []).length;
+  if (n) {
+    const gone = new Set([...w, ...g.flat()]); const old = s.rub || { w: [], g: [] };
+    s.rub = { t: s.t || 1, w: [...old.w.filter((x) => !gone.has(x)), ...w], g: [...old.g.filter((q) => !q.some((x) => gone.has(x))), ...g] };
+  }
+  return n;
 }
 
 // Automatische slag: de rammen sloegen n bressen in de muur aan de kant van de aanvaller (dir = vanwaar hij kwam, zoals in de
@@ -967,21 +1067,69 @@ export function breachTiles(s, dir, n) {
   return out.map((w) => w.idx);
 }
 
-// de muur meteen herstellen: (100 - staat)% van WALL_HP.cost x de prijs van het huidige niveau (met alle muurstukken)
+// Wat er van het puin nog opnieuw gezet kan worden: { w: [[i, j]], g: [[[i, j], [i, j]]] } (niet waar intussen iets anders staat of
+// al gemetseld wordt), of null.
+export function breachLeft(s) {
+  if (!s.rub) return null;
+  const have = wallSet(plannedWalls(s)); const occ = occupied(s); const cl = clearedSet(s);
+  const at = (x) => { const { i, j } = tileOf(x); return [i, j]; };
+  const free = (x) => { const [i, j] = at(x); return !have.has(x) && !occ.has(`${i},${j}`) && isBuildable(s, i, j, cl); };
+  const w = s.rub.w.filter(free).map(at); const g = s.rub.g.filter((q) => q.every(free)).map((q) => q.map(at));
+  return w.length || g.length ? { w, g } : null;
+}
+// wat de bres dichten kost en hoelang het metselen duurt
+export function breachCost(s, speed = 1) {
+  const b = breachLeft(s);
+  if (!b) return null;
+  const cost = addCost({}, wallTileCost(s), b.w.length);
+  for (const q of b.g) addCost(cost, gateCost(s, q.length));
+  const n = b.w.length + b.g.reduce((a, q) => a + q.length, 0);
+  return { n, cost, ms: wallTileTime(s, speed, n) };
+}
+function fixBreach(s, now, speed) {
+  const b = breachLeft(s);
+  if (!b) throw new GameError('Er is geen bres om te dichten.');
+  if (!canAfford(s.res, breachCost(s).cost)) throw new GameError('Niet genoeg grondstoffen.');
+  if (b.w.length) doPlaceWalls(s, b.w, now, speed);
+  for (const q of b.g) doPlaceGate(s, q[0][0], q[0][1], now, speed);
+}
+export function checkFixBreach(s) {
+  // proberen op een kopie: dezelfde regels als stuk voor stuk plaatsen
+  const c = { ...s, res: { ...s.res }, ...(s.wq ? { wq: { at: s.wq.at, l: [...s.wq.l] } } : {}) };
+  try { fixBreach(c, s.t, 1); return null; } catch (e) { return e.message; }
+}
+// alle vernielde muurstukken en poorten terug in de rij, op hun oude plaats
+export function doFixBreach(s, now = s.t, speed = 1) {
+  const err = checkFixBreach(s);
+  if (err) throw new GameError(err);
+  fixBreach(s, now, speed);
+}
+
+// De muur sneller herstellen: wat er nog niet betaald is (100 - staat - s.wallFix), aan WALL_HP.cost x de prijs van het huidige
+// niveau (met alle muurstukken die er staan).
+const wallMiss = (s) => Math.max(0, 100 - wallCond(s) - (s.wallFix || 0));
 export function wallRepairCost(s) {
   const L = bLevel(s, 'wall');
-  const miss = 100 - wallCond(s);
-  if (!L || miss <= 0) return null;
-  const base = wallUpCost(s, L, false);
+  const miss = wallMiss(s);
+  if (!L || miss <= 1e-6) return null;
+  const base = wallUpCost(s, L, false, (s.walls || []).length + (s.gates || []).length);
   const out = {};
   for (const r of RES) if (base[r]) out[r] = Math.max(1, Math.ceil((base[r] * WALL_HP.cost * miss) / 100));
   return out;
+}
+// zoveel ms metselen aan pct % van de muur: een volledig herstel duurt even lang als het huidige niveau bouwen
+export const wallFixTime = (s, pct, speed = 1) => (buildTime(s, 'wall', Math.max(1, bLevel(s, 'wall')), speed) * pct) / 100;
+// zoveel ms tot de muur weer heel is: het betaalde herstel, en daarna vanzelf (0 = ze is heel). all = alsof ook de rest betaald is
+export function wallWholeIn(s, speed = 1, all = false) {
+  const miss = 100 - wallCond(s);
+  const paid = all ? miss : Math.min(miss, s.wallFix || 0);
+  return wallFixTime(s, paid, speed) + ((miss - paid) / (WALL_HP.regen * speed)) * 3600000;
 }
 
 export function checkRepairWall(s) {
   if (!bLevel(s, 'wall')) return 'Je hebt geen stadsmuur.';
   const cost = wallRepairCost(s);
-  if (!cost) return 'Je muur is niet beschadigd.';
+  if (!cost) return s.wallFix ? 'Je muur wordt al hersteld.' : 'Je muur is niet beschadigd.';
   if (!canAfford(s.res, cost)) return 'Niet genoeg grondstoffen.';
   return null;
 }
@@ -990,7 +1138,7 @@ export function doRepairWall(s) {
   const err = checkRepairWall(s);
   if (err) throw new GameError(err);
   pay(s.res, wallRepairCost(s));
-  delete s.wallHp;
+  s.wallFix = 100 - wallCond(s);
 }
 
 export function checkPlaceWalls(s, tiles) {
@@ -998,7 +1146,8 @@ export function checkPlaceWalls(s, tiles) {
   if (!L) return 'Bouw eerst de stadsmuur (niveau 1) via het muurpaneel.';
   if (!Array.isArray(tiles) || !tiles.length) return 'Kies waar de muur moet komen.';
   if (tiles.length > WALL_TILE.maxPerOrder) return `Maximaal ${WALL_TILE.maxPerOrder} muurstukken tegelijk.`;
-  const cl = clearedSet(s); const occ = occupied(s); const walls = wallSet(s);
+  const p = plannedWalls(s);
+  const cl = clearedSet(s); const occ = occupied(s); const walls = wallSet(p);
   const seen = new Set();
   for (const t of tiles) {
     const [i, j] = t;
@@ -1010,25 +1159,33 @@ export function checkPlaceWalls(s, tiles) {
   }
   if (wallCount(s) + tiles.length > wallCap(s)) return capMsg(s, tiles.length);
   if (!canAfford(s.res, wallTileCost(s), tiles.length)) return 'Niet genoeg grondstoffen voor zoveel muur.';
-  const after = wallSet(s);
+  const after = wallSet(p);
   for (const [i, j] of tiles) after.add(tileIndex(i, j));
-  if (!(s.gates || []).length && insideSet(s, after)) return 'Zo is je stad helemaal dicht zonder poort. Maak eerst een poort (2 tegels breed) in een recht stuk muur.';
+  if (!(p.gates || []).length && insideSet(s, after)) return 'Zo is je stad helemaal dicht zonder poort. Maak eerst een poort (2 tegels breed) in een recht stuk muur.';
   if (innerWall(after) >= 0) return LAYER_MSG;
   return null;
 }
 
-export function doPlaceWalls(s, tiles) {
+// de muurstukken komen in de rij van de metselaars (s.wq)
+export function doPlaceWalls(s, tiles, now = s.t, speed = 1) {
   const err = checkPlaceWalls(s, tiles);
   if (err) throw new GameError(err);
   pay(s.res, wallTileCost(s), tiles.length);
-  if (!s.walls) s.walls = [];
-  for (const [i, j] of tiles) s.walls.push(tileIndex(i, j));
+  const L = wallTileLevel(s); const ms = wallTileTime(s, speed);
+  addWallWork(s, tiles.map(([i, j]) => ({ t: [tileIndex(i, j)], ms, l: [L] })), now);
 }
 
-// muurstukken (en poorten) afbreken
-export function doRemoveWalls(s, tiles) {
+// Muurstukken (en poorten) afbreken. Wat nog in aanbouw is, wordt geannuleerd: alles wat het kostte, komt terug.
+export function doRemoveWalls(s, tiles, now = s.t) {
   const rm = new Set((tiles || []).filter((t) => Array.isArray(t) && inTerr(t[0], t[1])).map(([i, j]) => tileIndex(i, j)));
   if (!rm.size) throw new GameError('Kies welke muur weg moet.');
+  const jobs = wallQueue(s).filter((q) => q.t.some((x) => rm.has(x)));
+  if (jobs.length) {
+    const back = {};
+    for (const q of jobs) { if (q.g) addCost(back, GATE.cost); for (const L of q.l) addCost(back, WALL_TILE.cost[L]); for (const x of q.t) rm.delete(x); }
+    dropWallWork(s, jobs, now);
+    addRes(s, back);
+  }
   // een poort gaat altijd in zijn geheel weg
   for (const g of gateList(s)) if (g.tiles.some(([a, b]) => rm.has(tileIndex(a, b)))) for (const [a, b] of g.tiles) rm.add(tileIndex(a, b));
   s.walls = (s.walls || []).filter((x) => !rm.has(x));
@@ -1065,8 +1222,18 @@ function gateFits(walls, gates, tl) {
 
 // Verplaats muurstukken (en poorten in hun geheel) over (dx, dy). Een poort alleen verplaatsen: de oude opening wordt muur.
 // Geeft de nieuwe { walls, gates } terug, of een foutmelding.
+// Niet zolang de muur beschadigd is of er nog puin ligt: verplaatsen is gratis en meteen, dus dan stond een bres in één tel weer
+// dicht. Ook niet terwijl er nog muurstukken in aanbouw zijn. wallMoveBlock = waarom het nu niet kan, of null.
+export function wallMoveBlock(s) {
+  if (s.wq) return 'Je metselaars zijn nog bezig: verplaatsen kan als alle muurstukken klaar zijn (of annuleer ze).';
+  if (wallCond(s) < 100) return 'Je muur is beschadigd: verplaatsen kan pas als ze weer helemaal heel is.';
+  if (breachLeft(s)) return 'Er ligt nog puin van je muur: dicht eerst de bres (in het muurpaneel).';
+  return null;
+}
 export function planWallMove(s, tiles, dx, dy) {
   if (!bLevel(s, 'wall')) return 'Bouw eerst de stadsmuur.';
+  const block = wallMoveBlock(s);
+  if (block) return block;
   if (!Array.isArray(tiles) || !tiles.length) return 'Kies welke muur je wil verplaatsen.';
   if (tiles.length > WALL_TILE.maxPerOrder) return `Maximaal ${WALL_TILE.maxPerOrder} muurstukken tegelijk.`;
   if (!Number.isInteger(dx) || !Number.isInteger(dy) || (!dx && !dy) || Math.abs(dx) > T_W || Math.abs(dy) > T_W) return 'Kies een nieuwe plek voor de muur.';
@@ -2135,7 +2302,7 @@ export function placeNear(s, type, x0, y0, ignoreId = null) {
   const cand = [];
   for (let y = -k; y < TOWN_GRID + k; y++) for (let x = -k; x < TOWN_GRID + k; x++) cand.push([(x - x0) ** 2 + (y - y0) ** 2 + (x + y) * 1e-6, x, y]);
   cand.sort((a, b) => a[0] - b[0]);
-  const cl = clearedSet(s); const occ = occupied(s, ignoreId); const walls = wallSet(s);
+  const cl = clearedSet(s); const occ = occupied(s, ignoreId); const walls = wallSet(plannedWalls(s));
   for (const [, x, y] of cand) {
     let ok = true;
     for (let dx = 0; dx < size && ok; dx++) {
@@ -2170,8 +2337,8 @@ export function canPlaceAt(s, type, x, y, ignoreId = null) {
   }
   const grid = occupied(s, ignoreId);
   for (let dx = 0; dx < size; dx++) for (let dy = 0; dy < size; dy++) if (grid.has(`${x + dx},${y + dy}`)) return false;
-  if ((s.walls || []).length) {
-    const walls = wallSet(s);
+  if ((s.walls || []).length || s.wq) {
+    const walls = wallSet(plannedWalls(s));
     for (let dx = 0; dx < size; dx++) for (let dy = 0; dy < size; dy++) if (walls.has(tileIndex(x + dx, y + dy))) return false;
   }
   return true;

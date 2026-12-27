@@ -18,7 +18,7 @@ import {
   GameError, age, slots, popCap, capacity, homePop, totalVillagers, homeVillagers, bLevel, findType, canAfford,
   checkUpgrade, doBuild, doUpgrade, checkTrain, doTrain, doAssign, canPlaceAt, maxBuilds, doPlaceWalls,
   doPlaceGate, gateList, marketRate, tradeRate, doTrade, unitsPop, tooBig, townScore, checkResearch, doResearch, noblesOwned, noblesMax,
-  clearedSet, occupied, wallSet, isBuildable, checkBuyLot, doBuyLot, rates, wallTileCost, gateCost,
+  clearedSet, occupied, wallSet, plannedWalls, isBuildable, checkBuyLot, doBuyLot, rates, wallTileCost, gateCost,
 } from '../../public/shared/sim.js';
 import { ringOf, ringForAge, tileIndex, T_MIN, T_MAX } from '../../public/shared/territory.js';
 
@@ -126,7 +126,7 @@ function spotFor(s, type) {
   const [x0, y0, x1, y1] = landBox(s);
   const W = x1 - x0;
   const free = new Uint8Array(W * (y1 - y0));
-  const cl = clearedSet(s); const occ = occupied(s); const walls = wallSet(s);
+  const cl = clearedSet(s); const occ = occupied(s); const walls = wallSet(plannedWalls(s));
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) free[(y - y0) * W + x - x0] = isBuildable(s, x, y, cl) && !occ.has(`${x},${y}`) && !walls.has(tileIndex(x, y)) ? 1 : 0;
   for (const [x, y] of spotOrder(x0, y0, x1, y1, size)) {
     let ok = true;
@@ -154,7 +154,7 @@ function buyLand(s, out, type) {
   s.terr.lots = [...lots, ...cand];
   const clAll = clearedSet(s);
   if (had) s.terr.lots = had; else delete s.terr.lots;
-  const cl = clearedSet(s); const occ = occupied(s); const walls = wallSet(s);
+  const cl = clearedSet(s); const occ = occupied(s); const walls = wallSet(plannedWalls(s));
   const at = (x, y) => (y - lo) * W + (x - lo);
   const ok = (x, y) => !street(x, y) && !wallRing(x, y) && !occ.has(`${x},${y}`) && !walls.has(tileIndex(x, y));
   const bld = new Uint8Array(W * W); const free = new Uint8Array(W * W); const gets = new Uint8Array(W * W);
@@ -334,21 +334,22 @@ export function wallPlan() {
   return { walls, gates };
 }
 
-function buildWall(s, out) {
+function buildWall(s, out, speed) {
   const L = bLevel(s, 'wall');
   if (!L) return;
   const plan = wallPlan();
-  const have = new Set([...(s.walls || []), ...(s.gates || [])]);
+  const p = plannedWalls(s); // wat al in aanbouw is, telt mee
+  const have = wallSet(p);
   const missing = plan.walls.filter(([i, j]) => !have.has(tileIndex(i, j)) && canPlaceAt(s, 'house', i, j));
   // stuk voor stuk (minstens 4 tegelijk), met hooguit de helft van zijn voorraad
   const cost = wallTileCost(s);
   const n = Math.min(missing.length, WALL_TILE.maxPerOrder, ...RES.filter((r) => cost[r]).map((r) => Math.floor((s.res[r] * 0.5) / cost[r])));
-  if (n >= Math.min(4, missing.length) && n > 0) attempt(out, `muur ${n}`, () => doPlaceWalls(s, missing.slice(0, n)));
-  if (gateList(s).length >= GATE.max) return;
+  if (n >= Math.min(4, missing.length) && n > 0) attempt(out, `muur ${n}`, () => doPlaceWalls(s, missing.slice(0, n), s.t, speed));
+  if (gateList(p).length >= GATE.max) return;
   for (const [i, j] of plan.gates) {
-    if (have.has(tileIndex(i, j)) || (s.gates || []).includes(tileIndex(i, j))) continue;
+    if (wallSet(plannedWalls(s)).has(tileIndex(i, j))) continue;
     if (!canAfford(s.res, gateCost(s, 2))) return;
-    attempt(out, 'poort', () => doPlaceGate(s, i, j));
+    attempt(out, 'poort', () => doPlaceGate(s, i, j, s.t, speed));
   }
 }
 
@@ -459,7 +460,7 @@ export function botEconomy(s, speed = 1, opt = {}) {
   if (a >= 2) {
     for (const ty of ['range', 'stable', 'smithy', 'market']) if (!findType(s, ty).length) grow(s, s.t, speed, out, ty, 1);
     if (!bLevel(s, 'wall') && !busy(s, 2)) attempt(out, 'stadsmuur', () => doUpgrade(s, 2, s.t, speed));
-    buildWall(s, out);
+    buildWall(s, out, speed);
     // een muur die meer dan een niveau achterloopt, gaat voor op de rest (verbeteren kost veel sinds 22/12: voor elk muurstuk)
     const wl = bLevel(s, 'wall');
     if (wl && wl < a - 1 && !busy(s, 2) && builders(s) > 0) attempt(out, `stadsmuur → ${wl + 1}`, () => doUpgrade(s, 2, s.t, speed));

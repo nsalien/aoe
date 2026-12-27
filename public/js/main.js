@@ -8,7 +8,8 @@ import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, raidReplay } from './battleview.js';
-import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
+import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
+import { tileIndex, tileOf } from '../shared/territory.js';
 import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
@@ -276,7 +277,7 @@ function startGame(data) {
     town = new TownView($('#townCanvas'));
     world = new WorldView($('#worldCanvas'));
     town.onSelect = (b) => { app.pickStack = town.pickStack; app.selBuilding = b ? b.id : null; app.selWall = b && b.type === 'wall' ? town.selWall : null; renderPanel(); openPanelMobile(!!b); };
-    town.onGate = async (i, j) => { const r = await act('/gate', { i, j }, 'Poort gebouwd'); if (r) setMode(null); };
+    town.onGate = async (i, j) => { if (await placeGate(i, j)) setMode(null); };
     town.onPlace = placeBuilding;
     town.onCancelPlace = cancelPlace;
     town.onMove = moveBuilding;
@@ -296,8 +297,9 @@ function startGame(data) {
     town.onFieldOrders = fieldOrders;
     town.onBuyLot = async (li, lj) => { await act('/land', { li, lj }, 'Grond gekocht! Je kan er nu bouwen.'); };
     town.onWalls = async (tiles, remove) => {
-      const r = await act('/walls', { tiles, remove }, remove ? 'Muur afgebroken' : `${tiles.length} muurstukken geplaatst`);
-      if (r && !remove && UI.isEnclosed(app.live)) toast('Je stad is volledig ommuurd!', 'ok', 'castle');
+      if (remove) { await removeWalls(tiles); return; }
+      const r = await act('/walls', { tiles, remove: false });
+      if (r) toast(`${tiles.length === 1 ? 'Muurstuk' : `${tiles.length} muurstukken`} in aanbouw: ${masonsText()}`, 'ok', 'hammer');
     };
     town.onHarvested = (node) => toast(`Je dorpeling bracht ${node.amount} ${RES_NAMES[node.res].toLowerCase()} mee!`, 'ok', 'star');
     town.onCelebrate = (b) => {
@@ -736,6 +738,34 @@ function activeBattle() {
   return (app.data.battles || []).find((b) => b.status === 'live' || (b.status === 'choose' && (b.role === 'att' ? b.attMode : b.defMode)));
 }
 
+// De metselaars (muurstukken in aanbouw en het herstel van de muur) zijn klaar: melden. Niet als de speler ze annuleerde.
+function wallNews(s) {
+  const was = app.wallWas;
+  const w = { q: wallQueue(s).length, n: (s.walls || []).length + (s.gates || []).length, fix: !!s.wallFix, hurt: s.wallHp != null };
+  app.wallWas = w;
+  if (!was) return;
+  if (was.q && !w.q && w.n > was.n) toast(wallEnclosed(s) ? 'Je muur is klaar: je stad is volledig ommuurd!' : 'Je muurstukken staan er.', 'ok', 'castle');
+  if (was.fix && !w.hurt && s.buildings.some((b) => b.type === 'wall' && b.level > 0)) toast('Je muur is weer helemaal heel.', 'ok', 'castle');
+}
+// 'klaar over 12 min' voor alles wat de metselaars nog te doen hebben
+function masonsText() {
+  const w = wallWork(app.live); const last = w[w.length - 1];
+  if (!last) return 'klaar';
+  const ms = Math.max(0, last.end - app.now());
+  return `alles klaar over ${ms < 3600000 ? `${Math.max(1, Math.round(ms / 60000))} min` : fmtDuration(ms)}`;
+}
+// een poort: meteen in een muur die er staat, anders metselen ze eraan
+async function placeGate(i, j) {
+  const r = await act('/gate', { i, j });
+  if (r) toast(wallJobAt(app.live, tileIndex(i, j)) ? `Poort in aanbouw: ${masonsText()}` : 'Poort gebouwd', 'ok', wallJobAt(app.live, tileIndex(i, j)) ? 'hammer' : '');
+  return r;
+}
+// muurstukken afbreken, of annuleren als ze nog in aanbouw zijn
+async function removeWalls(tiles) {
+  const busy = tiles.filter(([i, j]) => wallJobAt(app.live, tileIndex(i, j))).length;
+  return act('/walls', { tiles, remove: true }, busy === tiles.length ? 'Geannuleerd: je krijgt alles terug' : 'Muur afgebroken');
+}
+
 function computeLive(force) {
   const d = app.data;
   if (!d) return;
@@ -743,8 +773,10 @@ function computeLive(force) {
   advance(s, app.now(), d.world.speed);
   s._away = d.awayPop;
   app.live = s;
+  wallNews(s);
   const sig = [
     s.builds.map((j) => `${j.bid}:${j.to}`).join(','),
+    `${(s.walls || []).length}.${(s.gates || []).length}.${wallQueue(s).length}.${s.wallFix ? 1 : 0}.${s.rub ? 1 : 0}`,
     Object.entries(s.queues).map(([k, q]) => `${k}${q.length}:${q[0].done}`).join(','),
     s.buildings.map((b) => `${b.level}@${b.x},${b.y}`).join(''),
     JSON.stringify(s.units), JSON.stringify(s.villagers), s.rally,
@@ -1498,6 +1530,7 @@ async function moveWalls(tiles, dx, dy) {
   const base = app.serverState || app.data.town.state;
   try {
     const c = structuredClone(base);
+    advance(c, app.now(), app.data.world.speed); // (anders lijkt een muur die net klaar of heel is, dat nog niet)
     doMoveWalls(c, tiles, dx, dy);
     setBaseState(c);
     app.selWall = null; town.selWall = null; app.selBuilding = null; town.selected = null;
@@ -2139,11 +2172,11 @@ const actions = {
   wallRemove() { setMode('wallremove'); },
   gateMode() { setMode(app.mode === 'gate' ? null : 'gate'); },
   async gateHere(el) {
-    const r = await act('/gate', { i: Number(el.dataset.i), j: Number(el.dataset.j) }, 'Poort gebouwd');
+    const r = await placeGate(Number(el.dataset.i), Number(el.dataset.j));
     if (r) { town.selWall = { ...town.selWall, gate: true }; app.selWall = town.selWall; renderPanel(true); }
   },
   async wallTileRemove(el) {
-    const r = await act('/walls', { tiles: [[Number(el.dataset.i), Number(el.dataset.j)]], remove: true }, app.selWall && app.selWall.gate ? 'Poort afgebroken' : 'Muurstuk afgebroken');
+    const r = await removeWalls([[Number(el.dataset.i), Number(el.dataset.j)]]);
     if (r) { town.selWall = null; app.selWall = null; renderPanel(true); }
   },
   moveBuilding(el) {
@@ -2301,8 +2334,17 @@ const actions = {
   buildBoat() {
     act('/boat', {}, 'Het bootje wordt gebouwd: vrije dorpelingen gaan meteen aan boord.');
   },
+  // alles wat in aanbouw is, stoppen
+  wallCancelAll() {
+    const tiles = wallQueue(app.live).flatMap((q) => q.t).map((x) => { const { i, j } = tileOf(x); return [i, j]; });
+    if (tiles.length) removeWalls(tiles);
+  },
+  async fixBreach() {
+    const r = await act('/wall/breach', {});
+    if (r) toast(`De metselaars dichten de bres: ${masonsText()}`, 'ok', 'hammer');
+  },
   repairWall() {
-    act('/wall/repair', {}, 'Je muur is weer helemaal heel.');
+    act('/wall/repair', {}, 'Je metselaars herstellen de muur.');
   },
   trade() {
     act('/trade', { give: $('#tr-give').value, get: $('#tr-get').value, amount: Math.floor(Number($('#tr-amount').value) || 0) }, 'Ruil voltooid');

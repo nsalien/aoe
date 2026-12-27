@@ -19,6 +19,7 @@ import {
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, boatTime, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
+  wallWork, wallQueue, wallJobAt, wallTileTime, wallFixTime, wallWholeIn, wallMoveBlock, breachCost, checkFixBreach, plannedWalls,
   wallTileCost, gateCost, upgradeCost, gateSpan,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
@@ -106,7 +107,6 @@ export function civEmblem(civ, size = 18) {
   const e = EMBLEM[civ];
   return e ? `<svg class="civ-emblem" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${e}</svg>` : '';
 }
-export const isEnclosed = (live) => wallEnclosed(live);
 export const civName = (civ) => (CIVS[civ] ? CIVS[civ].name : '');
 // oude rivalen (RIVALS in rules.js): tegen wie is dit volk iets sterker, en wie is iets sterker tegen hem
 const RIV = Math.round(RIVAL * 100);
@@ -626,6 +626,15 @@ export function adviceBarHtml(app, live) {
       <span class="t" data-end="${j.end}">${fmtDuration(j.end - app.now())}</span>${bar(j.start, j.end)}
     </button>`;
   }
+  for (const m of masonJobs(app, live)) {
+    html += `<button class="bcard job" data-action="adviceGo" data-id="${live.buildings.find((x) => x.type === 'wall').id}" title="${esc(`${m.name}: naar de muur`)}">
+      <span class="cnt">${icon('hammer')}</span>
+      <img src="${buildingThumb('wall', Math.max(1, bLevel(live, 'wall')), team)}" alt="">
+      <span class="bn">Metselaars</span>
+      <span class="lv">${m.short}</span>
+      <span class="t" data-end="${m.end}">${fmtDuration(m.end - app.now())}</span>${m.start ? bar(m.start, m.end) : ''}
+    </button>`;
+  }
   html += '<span class="bb-sep" aria-hidden="true"></span>';
   const list = upgradeAdvice(live);
   // nieuwe gebouwen die je nog niet hebt (tik = meteen plaatsen, zoals in het bouwmenu)
@@ -764,7 +773,7 @@ export function townOverviewHtml(app, live) {
   }
 
   html += `<div class="card"><h3>${icon('castle')} Verdediging</h3>
-    <dl class="kv"><dt>Stadsmuur</dt><dd>${wall.level ? `niveau ${wall.level} · ${(live.walls || []).length ? (wallEnclosed(live) ? 'gesloten' : 'nog open') : 'nog geen muren'}` : 'geen'}</dd>
+    <dl class="kv"><dt>Stadsmuur</dt><dd>${wall.level ? `niveau ${wall.level} · ${(live.walls || []).length || live.wq ? `${wallEnclosed(live) ? 'gesloten' : 'nog open'}${live.wq ? ', in aanbouw' : ''}` : 'nog geen muren'}` : 'geen'}</dd>
     <dt>Wachttorens</dt><dd>${findType(live, 'tower').filter((b) => b.level).length}</dd>
     <dt>Verborgen in opslag</dt><dd>${fmt(protectAmount(live))} per grondstof</dd>
     ${live.terr ? `<dt>Barbarenkamp</dt><dd>${campText(live, app.now())}</dd>` : ''}</dl>
@@ -1123,6 +1132,14 @@ function courtHtml(app, live, b) {
     + trainHtml(app, live, b, ['noble']);
 }
 
+// wat de metselaars doen: muurstukken in aanbouw, en het betaalde herstel van de muur
+function masonJobs(app, live) {
+  const out = []; const w = wallWork(live);
+  if (w.length) out.push({ name: `Muur: ${wallWorkText(w)}`, short: `${w.length} in aanbouw`, start: w[0].start, end: w[w.length - 1].end });
+  if (live.wallFix) out.push({ name: 'Muur herstellen', short: 'herstel', end: app.now() + wallFixTime(live, live.wallFix, app.data.world.speed) });
+  return out;
+}
+
 function buildQueueHtml(app, live) {
   const builds = [...live.builds].sort((a, b) => a.end - b.end);
   let html = `<div class="card"><h3>${icon('hammer')} Bouwplaats <span class="right">${builds.length}/${maxBuilds(live)} bouwers bezig</span></h3>`;
@@ -1132,6 +1149,11 @@ function buildQueueHtml(app, live) {
     const name = b.type === 'tc' ? `Naar ${AGES[j.to].short}tijd` : `${BUILDINGS[b.type].name} → niv. ${j.to}`;
     html += `<div class="qitem"><img src="${buildingThumb(b.type, j.to, app.data.team.color)}" alt="">
       <div><div class="nm">${name}</div>${bar(j.start, j.end)}</div>${timer(j.end)}</div>`;
+  }
+  // de metselaars werken naast je bouwers
+  for (const m of masonJobs(app, live)) {
+    html += `<div class="qitem"><img src="${buildingThumb('wall', Math.max(1, bLevel(live, 'wall')), app.data.team.color)}" alt="">
+      <div><div class="nm">${m.name}</div>${m.start ? bar(m.start, m.end) : '<div class="small muted">door je metselaars, geen bouwer nodig</div>'}</div>${timer(m.end)}</div>`;
   }
   if (age(live) < 3) html += `<p class="small muted" style="margin:6px 0 0">Meer bouwers? In het ${AGES[3].name} (stadscentrum niveau 3) krijg je er een derde bij.</p>`;
   return html + '</div>';
@@ -1446,43 +1468,91 @@ function wallUpNoteHtml(live, to) {
 }
 
 // het muurstuk of de poort die je aantikte
-// staat van de muur (levens): zakt na een verloren verdediging, herstelt vanzelf of meteen voor grondstoffen
+// staat van de muur (levens): zakt na een verloren verdediging, herstelt vanzelf (traag) of sneller voor grondstoffen
 function wallStateHtml(app, live) {
   if (!bLevel(live, 'wall')) return '';
+  const speed = app.data.world.speed;
   const c = wallCond(live);
   const cost = wallRepairCost(live);
   const err = checkRepairWall(live);
-  const full = cost ? ((100 - c) / (WALL_HP.regen * app.data.world.speed)) * 3600000 : 0;
+  const fix = live.wallFix || 0;
+  const done = app.now() + wallWholeIn(live, speed); // het betaalde herstel, en de rest vanzelf
   return `<div class="card"><h3>${icon('castle')} Staat van de muur <span class="right">${Math.floor(c)}%</span></h3>
     ${loyBar(c, c < 35 ? 'low' : '', 'Staat van de muur')}
     <p class="small muted" style="margin:6px 0 0">Verlies je een verdediging, dan verliest je muur levens (rammen kosten veel meer dan een bestorming zonder).
-    Op 0% zakt ze een niveau (dat herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs); muurstukken die kapot gingen, liggen in puin tot je ze opnieuw plaatst.
+    Op 0% zakt ze een niveau (dat herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs); muurstukken die kapot gingen, liggen in puin tot je de bres dicht.
     Een beschadigde muur verdedigt minder.</p>
-    ${cost ? `<div class="row small" style="margin-top:6px"><span class="grow">Meteen herstellen: ${costHtml(cost, live.res)}</span>
+    ${fix ? `<div class="row small" style="margin-top:6px"><span class="grow">${icon('hammer')} Je metselaars herstellen de muur${cost ? ` tot ${Math.floor(c + fix)}%` : ''}, klaar over</span>${timer(app.now() + wallFixTime(live, fix, speed))}</div>` : ''}
+    ${cost ? `<div class="row small" style="margin-top:6px"><span class="grow">${fix ? 'Ook de nieuwe schade herstellen' : 'Laten herstellen'}: ${costHtml(cost, live.res)} <span class="muted">${icon('clock')} ${fmtDuration(wallWholeIn(live, speed, true))}</span></span>
       <button class="btn small primary" data-action="repairWall" ${app.canAct && !err ? '' : 'disabled'}>${icon('hammer')} Herstellen</button></div>
-      <p class="small muted" style="margin:4px 0 0">Of wacht: je dorpelingen herstellen ze vanzelf (${WALL_HP.regen}% per speluur, helemaal over <span data-end="${app.now() + full}">${fmtDuration(full)}</span>).</p>` : ''}
+      <p class="small muted" style="margin:4px 0 0">Ze wordt geleidelijk sterker. Of wacht: je dorpelingen herstellen ze vanzelf (${WALL_HP.regen}% per speluur, helemaal over <span data-end="${done}">${fmtDuration(done - app.now())}</span>).</p>` : ''}
   </div>`;
+}
+
+const pieces = (n) => `${n} muurstuk${n > 1 ? 'ken' : ''}`;
+// '4 muurstukken en 1 poort'
+const wallWorkText = (w) => {
+  const g = w.filter((x) => x.q.g).length; const n = w.length - g;
+  return [n ? pieces(n) : '', g ? `${g} poort${g > 1 ? 'en' : ''}` : ''].filter(Boolean).join(' en ');
+};
+
+// een bres: alle vernielde muurstukken en poorten in één keer terug laten metselen, op hun oude plaats
+function wallBreachHtml(app, live) {
+  const b = breachCost(live, app.data.world.speed);
+  if (!b) return '';
+  const err = checkFixBreach(live);
+  return `<div class="card"><h3>${icon('swords')} Bres in je muur <span class="right">${pieces(b.n)}</span></h3>
+    <p class="small muted" style="margin:0">Dit deel van je muur ligt in puin. Je metselaars bouwen het stuk voor stuk weer op; tot dan is je stad open.</p>
+    <div class="row small" style="margin-top:6px"><span class="grow">${costHtml(b.cost, live.res)} <span class="muted">${icon('clock')} ${fmtDuration(b.ms)}</span></span>
+      <button class="btn small primary" data-action="fixBreach" ${app.canAct && !err ? '' : 'disabled'}>${icon('hammer')} Bres dichten</button></div>
+    ${err && !/grondstoffen/.test(err) ? `<p class="req">${err}</p>` : ''}</div>`;
+}
+
+// muurstukken (en poorten) in aanbouw: waar ze aan bezig zijn, en wanneer alles klaar is
+function wallWorkHtml(app, live) {
+  const w = wallWork(live);
+  if (!w.length) return '';
+  return `<div class="card"><h3>${icon('hammer')} In aanbouw <span class="right">${wallWorkText(w)}</span></h3>${bar(w[0].start, w[0].end)}
+    <div class="row small" style="margin-top:6px"><span class="grow muted">Nu bezig aan een ${w[0].q.g ? 'poort' : 'muurstuk'}, klaar over</span>${timer(w[0].end)}</div>
+    ${w.length > 1 ? `<div class="row small"><span class="grow muted">Alles klaar over</span>${timer(w[w.length - 1].end)}</div>` : ''}
+    <p class="small muted" style="margin:4px 0 0">Je metselaars werken stuk voor stuk; ze bezetten geen bouwer. Wat nog niet klaar is, telt niet mee in een slag.</p>
+    <div class="actions"><button class="btn small" data-action="wallCancelAll" ${app.canAct ? '' : 'disabled'}>Alles annuleren</button></div></div>`;
 }
 
 function wallTileHtml(app, live) {
   const w = app.selWall;
   if (!w) return '';
   const canAct = app.canAct;
-  if (w.gate) {
+  const idx = tileIndex(w.i, w.j);
+  const job = wallJobAt(live, idx);
+  if (job) {
+    const x = wallWork(live).find((y) => y.q === job);
+    const busy = x.start <= app.now();
+    return `<div class="card"><h3>${icon('hammer')} ${job.g ? 'Deze poort' : 'Dit muurstuk'} <span class="right">in aanbouw</span></h3>
+      ${busy ? bar(x.start, x.end) : ''}<div class="row small" style="margin-top:6px"><span class="grow muted">${busy ? '' : 'Wacht op zijn beurt. '}Klaar over</span>${timer(x.end)}</div>
+      <div class="actions"><button class="btn small" data-action="wallTileRemove" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>Annuleren (alles terug)</button></div></div>`;
+  }
+  const gate = (live.gates || []).includes(idx);
+  if (!gate && !(live.walls || []).includes(idx)) return ''; // intussen verdwenen
+  const block = wallMoveBlock(live); // beschadigd, een bres of nog in aanbouw: niet verplaatsen
+  const mvOff = canAct && !block ? '' : 'disabled';
+  if (gate) {
     return `<div class="card"><h3>${icon('castle')} Deze poort</h3>
       <p class="small muted" style="margin:0">2 tegels breed. Gaat vanzelf open als je troepen erdoor willen en weer dicht als ze voorbij zijn.</p>
-      <div class="actions move-row"><button class="btn" data-action="moveWall" data-what="gate" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Poort verplaatsen</button></div>
+      <div class="actions move-row"><button class="btn" data-action="moveWall" data-what="gate" data-i="${w.i}" data-j="${w.j}" ${mvOff}>${icon('move')} Poort verplaatsen</button></div>${block ? `<p class="small muted" style="margin:4px 0 0">${block}</p>` : ''}
       <div class="actions"><button class="btn danger small" data-action="wallTileRemove" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>Poort afbreken</button></div></div>`;
   }
   const err = checkPlaceGate(live, w.i, w.j);
   const run = wallRun(live, w.i, w.j).length;
-  const span = gateSpan(live, w.i, w.j); const std = new Set(live.walls || []);
+  const plan = plannedWalls(live); const span = gateSpan(plan, w.i, w.j); const std = new Set(plan.walls || []); const built = new Set(live.walls || []);
   const gCost = gateCost(live, span ? span.tiles.filter(([a, b]) => !std.has(tileIndex(a, b))).length : 0);
+  const gOpen = span ? span.tiles.filter(([a, b]) => !built.has(tileIndex(a, b))).length : 0; // nog te metselen tegels van de poort
   return `<div class="card"><h3>${icon('hammer')} Dit muurstuk</h3>
     <div class="small muted" style="margin-bottom:4px">Verplaatsen (gratis):</div>
-    <div class="actions move-row" style="margin-top:0"><button class="btn" data-action="moveWall" data-what="one" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Dit muurstuk</button>
-      ${run > 1 ? `<button class="btn" data-action="moveWall" data-what="run" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>${icon('move')} Rechte muur (${run})</button>` : ''}</div>
-    <div class="small muted">Poort maken (2 tegels breed, met het muurstuk ernaast): ${costHtml(gCost, live.res)}</div>
+    <div class="actions move-row" style="margin-top:0"><button class="btn" data-action="moveWall" data-what="one" data-i="${w.i}" data-j="${w.j}" ${mvOff}>${icon('move')} Dit muurstuk</button>
+      ${run > 1 ? `<button class="btn" data-action="moveWall" data-what="run" data-i="${w.i}" data-j="${w.j}" ${mvOff}>${icon('move')} Rechte muur (${run})</button>` : ''}</div>
+    ${block ? `<p class="small muted" style="margin:0 0 6px">${block}</p>` : ''}
+    <div class="small muted">Poort maken (2 tegels breed, met het muurstuk ernaast): ${costHtml(gCost, live.res)}${gOpen ? ` ${icon('clock')} ${fmtDuration(wallTileTime(live, app.data.world.speed, gOpen))}` : ''}</div>
     ${err && !/grondstoffen/.test(err) ? `<p class="req">${err}</p>` : ''}
     <div class="actions"><button class="btn small" data-action="gateHere" data-i="${w.i}" data-j="${w.j}" ${canAct && !err ? '' : 'disabled'}>Poort van maken</button>
       <button class="btn danger small" data-action="wallTileRemove" data-i="${w.i}" data-j="${w.j}" ${canAct ? '' : 'disabled'}>Afbreken</button></div></div>`;
@@ -1628,13 +1698,14 @@ function buildingInfo(app, live, b) {
       const eff = effectiveWall(live);
       // een aanval zonder rammen of katapulten verliest tot zoveel (per soort, zie wallPenalty in battle.js)
       const pen = (t) => `−${Math.round(Math.min(COMBAT.wallMaxPen, eff * COMBAT.wallAtk[t]) * 100)}%`;
-      return `${wallTileHtml(app, live)}${wallStateHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken (met poorten)</dt><dd>${n} / ${cap}</dd>
+      return `${wallTileHtml(app, live)}${wallBreachHtml(app, live)}${wallWorkHtml(app, live)}${wallStateHtml(app, live)}<div class="card"><dl class="kv"><dt>Muurstukken (met poorten)</dt><dd>${n} / ${cap}</dd>
         <dt>Je stad is</dt><dd>${!n ? 'niet ommuurd' : closed ? '<b style="color:#3f8f3c">volledig ommuurd</b>' : '<b style="color:#b2372a">nog open</b>'}</dd>
+        ${L ? `<dt>Een muurstuk plaatsen</dt><dd>${fmtDuration(wallTileTime(live, app.data.world.speed))}</dd>` : ''}
         <dt>Verdedigingsbonus</dt><dd>${eff ? `+${Math.round(eff * COMBAT.wallBonus * 100)}% en +${fmt(eff * COMBAT.wallFlat)}${closed ? '' : ' (30% zolang er een gat is)'}` : '—'}</dd>
         ${eff ? `<dt>Aanval zonder rammen</dt><dd>ruiters ${pen('cav')}, voetvolk ${pen('inf')}, schutters ${pen('rng')}</dd>` : ''}</dl>
       <p class="small muted" style="margin:6px 0 0">Komt een vijand <b>zonder rammen of katapulten</b>, dan moet hij je poort traag openhakken:
       zijn aanval is zwakker en je verdediging sterker. Elke ram (een katapult telt als 2) heft één niveau van je muur op.</p>
-      <p class="small muted" style="margin:6px 0 0">Plaats muren zelf, tegel per tegel. Een gesloten ring rond je stadscentrum verdedigt volledig.
+      <p class="small muted" style="margin:6px 0 0">Plaats muren zelf, tegel per tegel. Je metselaars bouwen ze een voor een: hoe hoger het niveau, hoe langer een stuk duurt. Een gesloten ring rond je stadscentrum verdedigt volledig.
       Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond (hoeken en poorten inbegrepen): nu ${cap} muurstukken.
       Een hoger tijdperk of gekochte grond geeft meer. Een tweede muur binnen je muur kan niet.
       Is je stad helemaal ommuurd, dan gaan je troepen enkel via een <b>poort</b> naar binnen en buiten.
@@ -2606,7 +2677,7 @@ function wallReportHtml(d, kind) {
   const lvl = d.wallDamage ? ` en zakte <b>${d.wallDamage} niveau${d.wallDamage > 1 ? 's' : ''}</b>` : '';
   const ruin = d.wallLost ? ` <b>${d.wallLost} muurstuk${d.wallLost > 1 ? 'ken' : ''}</b> ${d.wallLost > 1 ? 'liggen' : 'ligt'} in puin.` : '';
   html += `<p class="req">${icon('castle')} De muur van ${att || guest ? esc(d.defender.town) : 'je stad'} verloor <b>${d.wallHit}%</b> van haar levens${lvl}.${ruin}</p>`;
-  if (!att && !guest) html += `<p class="small muted">Herstel ze in het muurpaneel${d.wallLost ? ' en plaats de muurstukken opnieuw' : ''}${d.wallDamage ? '; een verloren niveau herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs' : ''}. De levens herstellen ook vanzelf, traag.</p>`;
+  if (!att && !guest) html += `<p class="small muted">Laat ze herstellen in het muurpaneel${d.wallLost ? ' en dicht er de bres' : ''}${d.wallDamage ? `; een verloren niveau herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs` : ''}. Dat kost tijd: begin er dus snel aan. De levens herstellen ook vanzelf, traag.</p>`;
   return html;
 }
 
@@ -3270,11 +3341,16 @@ export function helpHtml(w, peaceEnd) {
     <h3>Muren, poorten en afbreken</h3>
     <p>Muren plaats je tegel per tegel. Je krijgt genoeg muur voor <b>één ring</b> langs de rand van je bouwgrond, hoeken en poorten
     inbegrepen: ${WALLS.base.slice(1).join(', ')} muurstukken in de vijf tijdperken (het Kroontijdperk geeft geen extra bouwgrond), en meer
-    als je grond bijkoopt. Een tweede muur binnen je muur kan niet: wil je een grotere ring, verplaats je muur dan (gratis) of breek ze af.
+    als je grond bijkoopt. Een tweede muur binnen je muur kan niet: wil je een grotere ring, verplaats je muur dan (gratis, maar niet zolang ze beschadigd is) of breek ze af.
+    Je metselaars zetten de stukken <b>een voor een</b>: per stuk ${WALL_TILE.time.slice(1).map((t, i) => `${t / 60} min op niveau ${i + 1}`).join(', ')}. Tot een stuk klaar is, telt het niet mee. Annuleren geeft alles terug.
     Een hoger <b>niveau</b> maakt je hele muur in één keer sterker, dus je betaalt voor <b>elk muurstuk</b> dat er staat (poorten tellen als twee): ${WALL_TILE.cost.slice(2).map((c, i) => `niveau ${i + 2}: ${RES.filter((r) => c[r]).map((r) => `${c[r]} ${RES_NAMES[r].toLowerCase()}`).join(' + ')}`).join('; ')} per stuk.
     Een nieuw muurstuk plaatsen kost evenveel. Een niveau dat je in een slag verloor, herbouw je voor ${Math.round(WALL_HP.rebuild * 100)}% van de prijs.
-    Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
-    <b>Poort van maken</b> (het muurstuk ernaast wordt mee de poort), of laat een gat van twee tegels en kies <b>Poort maken</b>. Is je stad helemaal ommuurd, dan gaan je troepen enkel via een poort naar binnen
+    De hele muur een niveau hoger brengen duurt ${BUILDINGS.wall.times.map((t, i) => `${fmtDuration(t * 1000)} (niveau ${i + 1})`).join(', ')}.</p>
+    <p><b>Na een verloren verdediging</b> is je muur beschadigd en ligt er soms een stuk in puin. In het muurpaneel laat je ze <b>herstellen</b>: helemaal herstellen duurt
+    even lang als dat niveau bouwen, een kleine beschadiging evenredig korter, en ze wordt geleidelijk sterker. Met <b>Bres dichten</b> metselen ze alle vernielde stukken terug op hun plaats.
+    Werd je muur net verbeterd, dan loopt die verbetering vertraging op. Herstellen en metselen bezetten geen bouwer.</p>
+    <p>Een <b>poort</b> is <b>2 tegels breed</b> en komt in een recht stuk muur: tik op een muurstuk en kies
+    <b>Poort van maken</b> (het muurstuk ernaast wordt mee de poort), of laat een gat van twee tegels en kies <b>Poort maken</b> (in een gat duurt dat even lang als twee muurstukken). Is je stad helemaal ommuurd, dan gaan je troepen enkel via een poort naar binnen
     en buiten; die gaat vanzelf open en dicht. Een gebouw of muurstuk dat je aantikt, krijgt een gouden pijl; in het paneel kan je het
     ook <b>afbreken</b> (je krijgt een deel van de grondstoffen terug).</p>
     <h3>Op je gsm als app</h3>

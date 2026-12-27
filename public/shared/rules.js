@@ -70,6 +70,7 @@ export const BUILDINGS = {
   },
   wall: {
     name: 'Stadsmuur', size: 0, max: 1, maxLevel: 5, age: 1, cost: { wood: 120, stone: 80 }, time: 1200,
+    times: [1200, 2700, 5400, 9900, 16200], // bouwtijd per niveau (27/12: 20 min, 45 min, 1 u 30, 2 u 45, 4 u 30); ook de duur van een volledig herstel
     placeable: false, desc: 'Bepaalt hoe sterk je muren zijn. Plaats ze zelf, tegel per tegel. Een volledig gesloten muur verdedigt het best.',
   },
   range: {
@@ -233,8 +234,10 @@ export const landCost = (n) => {
 // daarna terug te plaatsen; tijdens een verbetering plaats je al aan de prijs van het nieuwe niveau (wallTileCost).
 // Een volle ring verbeteren (22/12/2026, gevraagd: "veel duurder"): niveau 2 ±2.400, 3 ±5.400, 4 ±11.200, 5 ±21.400
 // grondstoffen (vroeger 340 tot 1.700, los van hoeveel muur er stond).
+// time[L] = seconden (bij snelheid 1) om een muurstuk op niveau L te metselen, een voor een (s.wq in sim.js; 27/12, gevraagd: een
+// aangetaste muur mag niet op 1 seconde terug staan). Een poort in een gat duurt even lang als de tegels die ze dicht.
 export const WALL_TILE = {
-  cost: [null, { wood: 20 }, { wood: 30, stone: 10 }, { stone: 60, wood: 20 }, { stone: 120, wood: 30 }, { stone: 200, wood: 50, gold: 40 }], maxPerOrder: 60,
+  cost: [null, { wood: 20 }, { wood: 30, stone: 10 }, { stone: 60, wood: 20 }, { stone: 120, wood: 30 }, { stone: 200, wood: 50, gold: 40 }], time: [0, 60, 120, 240, 360, 600], maxPerOrder: 60,
 };
 // Poort: in een recht stuk muur. Is je stad helemaal dicht, dan gaan je troepen enkel via een poort binnen en buiten.
 // Komt ze (deels) in een gat, dan betaal je ook het muurstuk van elke nieuwe tegel (gateCost in sim.js).
@@ -632,11 +635,13 @@ export const COMBAT = {
   ramsPerMonument: 6,
 };
 // Staat van de muur ('levens', s.wallHp in %, zie sim.js): zakt na een verloren verdediging; op 0% verliest de muur een niveau.
-// Herstelt vanzelf (regen % per speluur) of meteen voor grondstoffen: 100% herstel kost cost x de prijs van het huidige niveau
-// (met alle muurstukken, wallUpCost). Een beschadigde muur telt als een lager niveau (niveau - 1 + staat) en heeft in een live
+// Herstelt vanzelf (regen % per speluur) of sneller voor grondstoffen (s.wallFix): 100% herstel kost cost x de prijs van het huidige
+// niveau (met alle muurstukken, wallUpCost) en duurt even lang als dat niveau bouwen; ze wordt geleidelijk sterker. Een beschadigde muur telt als een lager niveau (niveau - 1 + staat) en heeft in een live
 // slag minder levens per muurstuk. Een niveau dat in een slag verloren ging (s.wallTop = tot waar ze ooit stond), bouw je terug
 // voor rebuild x de prijs: anders kost één gewonnen aanval met rammen de verdediger tienduizenden grondstoffen.
-export const WALL_HP = { regen: 4, cost: 0.25, live: 0.4, rebuild: 0.4 };
+// rubble = zoveel speluren blijft het puin van een kapotte muur liggen (s.rub): zolang kan je de bres met één knop dichten, en
+// kan je geen muurstukken verplaatsen (anders schuif je er gratis en meteen een ander stuk in).
+export const WALL_HP = { regen: 4, cost: 0.25, live: 0.4, rebuild: 0.4, rubble: 24 };
 
 // Roverskampen op de wereldkaart (functions/lib/game.js: attackCamp, spawnCamp). Een verslagen kamp verdwijnt van de kaart en
 // meteen slaan elders nieuwe rovers (van hetzelfde niveau) hun tenten op. Hoe langer niemand het kamp verslaat, hoe groter
@@ -838,7 +843,8 @@ export function levelCost(type, level) {
 
 // bouwduur in ms
 export function levelTime(type, level, speed = 1) {
-  const base = type === 'tc' ? AGE_UP[level].time : BUILDINGS[type].time * Math.pow(1.6, level - 1);
+  const own = type !== 'tc' && BUILDINGS[type].times; // een eigen tijd per niveau (de stadsmuur)
+  const base = type === 'tc' ? AGE_UP[level].time : own ? own[Math.min(own.length, level) - 1] : BUILDINGS[type].time * Math.pow(1.6, level - 1);
   return Math.max(5000, Math.round((base * 1000) / speed));
 }
 

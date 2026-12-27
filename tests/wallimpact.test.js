@@ -6,11 +6,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import {
   newTownState, advance, effectiveWall, wallCond, wallLevelNow, damageWall, wreckWalls, breachTiles, wallRepairCost, checkRepairWall, doRepairWall,
-  bLevel, wallEnclosed, wallUpCost, wallCount,
+  bLevel, wallEnclosed, wallUpCost, wallCount, wallWholeIn,
 } from '../public/shared/sim.js';
 import { tileIndex, tileOf } from '../public/shared/territory.js';
 import { createBattle, stepTo, battleOutcome, FB } from '../public/shared/fieldbattle.js';
-import { COMBAT, WALL_HP, WALL_TILE, levelCost } from '../public/shared/rules.js';
+import { COMBAT, WALL_HP, WALL_TILE, levelCost, levelTime } from '../public/shared/rules.js';
 import { wallPlan } from '../functions/lib/botbrain.js';
 
 // een stad met een ring van muren rond (-2..13) en een poort van 2 tegels in het midden van elke kant
@@ -96,7 +96,7 @@ test('live: muren maken het zonder rammen echt moeilijker; met een ram is er sne
   for (const idx of o.wallsDown) assert.ok(rams.walls.some((w) => w.hp <= 0 && tileIndex(w.i, w.j) === idx));
 });
 
-test('staat van de muur: levens, een niveau verliezen, vanzelf herstellen of meteen voor grondstoffen; een beschadigde muur is zwakker', () => {
+test('staat van de muur: levens, een niveau verliezen, vanzelf herstellen of sneller voor grondstoffen; een beschadigde muur is zwakker', () => {
   const s = town({ walls: 3 });
   assert.equal(wallCond(s), 100); assert.equal(wallLevelNow(s), 3); assert.equal(effectiveWall(s), 3);
   assert.ok(wallEnclosed(s));
@@ -107,7 +107,7 @@ test('staat van de muur: levens, een niveau verliezen, vanzelf herstellen of met
   assert.deepEqual(damageWall(s, 80), { hit: 80, levels: 1 });
   assert.equal(bLevel(s, 'wall'), 2); assert.equal(wallCond(s), 80); assert.equal(effectiveWall(s), 1.8);
   // hooguit COMBAT.maxWallDamage niveaus per slag; een lopende verbetering bouwt naar het niveau erboven
-  s.builds.push({ bid: 2, to: 3, start: 0, end: 1e12 });
+  s.builds.push({ bid: 2, to: 3, start: 0, end: 1e9 });
   assert.equal(damageWall(s, 500).levels, 2);
   assert.equal(bLevel(s, 'wall'), 0); assert.equal(s.wallHp, undefined); assert.equal(effectiveWall(s), 0);
   assert.equal(s.builds[0].to, 1);
@@ -120,7 +120,7 @@ test('staat van de muur: levens, een niveau verliezen, vanzelf herstellen of met
   assert.ok(Math.abs(wallCond(r) - (50 + 10 * WALL_HP.regen)) < 0.01, 'sneller op een snellere wereld');
   advance(r, 3600000 * 200, 1);
   assert.equal(r.wallHp, undefined, 'helemaal hersteld');
-  // meteen herstellen: (100 - staat)% van WALL_HP.cost x de prijs van het niveau
+  // sneller herstellen: (100 - staat)% van WALL_HP.cost x de prijs van het niveau
   const m = town({ walls: 4 });
   assert.equal(wallRepairCost(m), null); assert.match(checkRepairWall(m), /niet beschadigd/);
   damageWall(m, 50);
@@ -131,7 +131,15 @@ test('staat van de muur: levens, een niveau verliezen, vanzelf herstellen of met
   assert.match(checkRepairWall(m), /grondstoffen/);
   m.res = { food: 0, wood: 50000, stone: 50000, gold: 0 };
   doRepairWall(m);
-  assert.equal(wallCond(m), 100); assert.equal(m.res.stone, 50000 - cost.stone);
+  assert.equal(wallCond(m), 50, 'niet in één tel'); assert.equal(m.res.stone, 50000 - cost.stone);
+  assert.equal(wallRepairCost(m), null); assert.match(checkRepairWall(m), /al hersteld/);
+  // half zo lang als niveau 4 bouwen, en geleidelijk
+  const half4 = levelTime('wall', 4) / 2;
+  assert.equal(wallWholeIn(m), half4);
+  advance(m, m.t + half4 / 2, 1);
+  assert.ok(Math.abs(wallCond(m) - 75) < 0.01, `halverwege: ${wallCond(m)}`); assert.ok(Math.abs(effectiveWall(m) - 3.75) < 0.01);
+  advance(m, m.t + half4 / 2, 1);
+  assert.equal(wallCond(m), 100); assert.equal(m.wallFix, undefined); assert.equal(m.wallHp, undefined);
   // een verbeterde muur is weer helemaal heel
   const u = town({ walls: 3 });
   damageWall(u, 60);
@@ -259,20 +267,27 @@ test('server: de muur van de verliezer verliest levens (en bressen met rammen); 
   assert.equal(bLevel(s, 'wall'), 2);
   assert.equal(s.walls.length + s.gates.length, tiles0 - 2);
   assert.ok(!wallEnclosed(s), 'er zit een gat in de muur');
+  // de bres dichten: in de rij van de metselaars, niet meteen
+  assert.equal(s.rub.w.length, 2);
+  w.edit('Dirk', (x) => { x.buildings.find((b) => b.type === 'tc').level = 2; x.res = { food: 5000, wood: 5000, stone: 5000, gold: 5000 }; }); // (ring 1 is pas bouwgrond in het Brons)
+  const br = await w.call('POST', '/wall/breach', {}, w.P.Dirk);
+  assert.equal(br.status, 200, JSON.stringify(br.data)); assert.equal(br.data.state.wq.l.length, 2); assert.ok(!wallEnclosed(br.data.state));
+  assert.equal((await w.call('POST', '/wall/breach', {}, w.P.Dirk)).status, 400, 'geen tweede keer');
+  assert.match((await w.call('POST', '/walls/move', { tiles: [[-1, 0]], dx: 1, dy: 0 }, w.P.Dirk)).data.error, /metselaars|beschadigd/);
   // een afgeslagen aanval: de muur van de winnaar verliest niets
-  w.edit('Dirk', (x) => { x.units = { spear: 60, archer: 40 }; x.walls = s0.walls; x.gates = s0.gates; });
+  w.edit('Dirk', (x) => { x.units = { spear: 60, archer: 40 }; x.walls = s0.walls; x.gates = s0.gates; delete x.wq; delete x.rub; });
   const before = w.state('Dirk');
   rep = await w.attack({ knight: 10 });
   assert.equal(rep.attWins, false);
   assert.equal(rep.wallHit, 0); assert.equal(rep.wallLost, 0);
   s = w.state('Dirk');
   assert.equal(bLevel(s, 'wall'), 2); assert.ok(wallCond(s) >= wallCond(before));
-  // meteen herstellen voor grondstoffen
+  // herstellen voor grondstoffen: betaald, en dan duurt het nog even
   w.edit('Dirk', (x) => { x.res = { food: 5000, wood: 5000, stone: 5000, gold: 5000 }; });
   const r = await w.call('POST', '/wall/repair', {}, w.P.Dirk);
   if (wallCond(s) < 100) {
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.equal(wallCond(r.data.state), 100);
+    assert.ok(wallCond(r.data.state) < 100 && r.data.state.wallFix > 0);
   } else assert.equal(r.status, 400);
-  assert.equal((await w.call('POST', '/wall/repair', {}, w.P.Dirk)).status, 400, 'niet beschadigd');
+  assert.equal((await w.call('POST', '/wall/repair', {}, w.P.Dirk)).status, 400, 'niet twee keer betalen');
 });

@@ -9,7 +9,7 @@ import { wallPieces } from './wallring.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
   exploredNow, fieldRoom, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
-  wallTileCost, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
+  wallTileCost, wallTileTime, wallWork, wallQueue, plannedWalls, breachLeft, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
 import { ICON } from './ui.js';
@@ -25,6 +25,7 @@ import { SHADOW as SUN_SHADOW } from './render3d.js';
 import * as GH from './groundhd.js';
 import * as CL from './canvasloss.js';
 import * as OC from './occlude.js';
+import { drawRubblePile } from './rubble.js';
 import { lakeField, lakeHD, drawWater, drawReeds, drawGlints } from './water.js';
 import { Wildlife } from './wildlife.js';
 import { Mist, MIST, MIST_LIGHT } from './mist.js';
@@ -1454,6 +1455,41 @@ export class TownView {
     return segs;
   }
 
+  // Wat er van de muur nog in aanbouw is (s.wq): per tegel het stadium van de bouwplaats en welke buren er al (of later) zijn. Het
+  // eerste werk groeit, de rest ligt klaar. En het puin van een bres die nog niet gedicht wordt.
+  wallSites(now) {
+    const s = this.state;
+    if (this.battleMode || (!s.wq && !s.rub)) return [];
+    const L = bLevel(s, 'wall'); const stone = L >= 3 ? 64 : 0; const out = [];
+    if (s.wq) {
+      const all = wallSet(plannedWalls(s)); const has = (i, j) => inTerr(i, j) && all.has(tileIndex(i, j));
+      wallWork(s).forEach(({ q, start, end }, k) => {
+        const st = k ? 0 : 1 + Math.min(2, Math.max(0, Math.floor(((now - start) / (end - start)) * 3)));
+        const built = q.g ? new Set(s.walls || []) : null;
+        for (const x of q.t) {
+          if (built && built.has(x)) continue; // hier staat nog muur tot de poort klaar is
+          const { i, j } = tileOf(x); const m = (has(i + 1, j) ? 1 : 0) | (has(i, j + 1) ? 2 : 0) | (has(i - 1, j) ? 4 : 0) | (has(i, j - 1) ? 8 : 0);
+          out.push({ i, j, v: stone + st * 16 + m, work: !k });
+        }
+      });
+    }
+    const b = breachLeft(s);
+    if (b) for (const [i, j] of [...b.w, ...b.g.flat()]) out.push({ i, j, rubble: true, stone: !!stone });
+    return out;
+  }
+
+  drawWallSite(ctx, q, t, emit) {
+    const c = toWorld(q.i + 0.5, q.j + 0.5);
+    if (!this.onScr(c.x - 50, c.y - 50, 100, 80)) return;
+    if (q.rubble) { drawRubblePile(ctx, c.x, c.y, q.i * 31 + q.j * 17, 0.8, q.stone, false, S3.lookCiv(this.state.civ)); return; }
+    if (!A.prop3d(ctx, 'wallsite', q.v, c.x, c.y)) A.scaffold(ctx, c.x, c.y, 1, ((q.v >> 4) & 3) / 4);
+    if (!q.work || this.calm) return;
+    // een metselaar aan het werk, naast de muur aan de kant van de kijker
+    const [wx, wy] = q.v & 5 ? A.P(0.05, 0.42, 0) : A.P(0.42, 0.05, 0);
+    A.person(ctx, c.x + wx, c.y + wy, { s: 0.9, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer', working: true, phase: t * WORK_W * 1.2, civ: this.state.civ, face: q.v & 5 ? 6 : 4 });
+    if (emit) this.particles.dust(c.x + wx, c.y + wy - 4, 2);
+  }
+
   // Gaat er nu (of zo meteen) iemand door deze poort? Iedereen telt mee: groepen in je gebied, dorpelingen, de wacht en de
   // soldaten thuis, wie een vondst haalt, en barbaren op weg naar je stad.
   gateUser(seg, now) {
@@ -1749,8 +1785,8 @@ export class TownView {
     this.pickStack = null;
     // een muurtegel aanklikken = het muurpaneel
     const wall = s.buildings.find((b) => b.type === 'wall');
-    if (wall && ((s.walls || []).length || (s.gates || []).length)) {
-      const set = wallSet(s);
+    if (wall && ((s.walls || []).length || (s.gates || []).length || s.wq)) {
+      const set = wallSet(plannedWalls(s));
       for (const [dx, dy] of [[0, 0], [0, 0.35], [0.35, 0], [0.35, 0.35]]) {
         const i = Math.floor(g.gx + dx); const j = Math.floor(g.gy + dy);
         if (i >= T_MIN && j >= T_MIN && i < T_MAX && j < T_MAX && set.has(tileIndex(i, j))) {
@@ -2394,7 +2430,8 @@ export class TownView {
       this.dressState = s; this.dressLight = lk;
       const key = dressKey(s, `${lk}|${wallLevel}`);
       if (!this.dress || this.dress.key !== key) {
-        const wallTiles = [...(s.walls || []), ...(s.gates || [])].map((t) => { const q = tileOf(t); return [q.i, q.j]; });
+        // (ook waar nog gemetseld wordt of waar puin ligt, komt geen aankleding)
+        const wallTiles = [...wallSet(plannedWalls(s)), ...(s.rub ? [...s.rub.w, ...s.rub.g.flat()] : [])].map((t) => { const q = tileOf(t); return [q.i, q.j]; });
         this.dress = buildDress({ state: s, seed: this.seed, wallTiles, shadows: (g) => this.drawShadows(g, segs, wallLevel, light, null) });
         this.dress.key = key;
       }
@@ -2684,6 +2721,7 @@ export class TownView {
     // een muurtegel staat precies tussen wat ervoor en wat erachter ligt (i + j + 1); een poort iets later (gateDepth in motion.js)
     this.wallView = this.viewRect(90);
     for (const seg of segs) items.push({ depth: (seg.x0 + seg.x1) / 2 + (seg.y0 + seg.y1) / 2 + (seg.tile ? 0.01 : 0.2), kind: 'wall', seg });
+    for (const q of this.wallSites(now)) items.push({ depth: q.i + q.j + 1 + (q.rubble ? -0.2 : 0.01), kind: 'wallsite', q });
     if (dress) for (const p of dress.props) if (inView(toWorld(p.gx, p.gy))) items.push({ depth: p.depth, kind: 'prop', p });
     if (!calm) for (const w of this.walkers) if ((w.wait <= 0 || w.phase === 'work' || w.job === 'idle') && shown(w.gx, w.gy)) items.push({ depth: gateDepth(gates, w.gx, w.gy), kind: 'walker', w });
     if (this.showSoldiers()) for (const sol of this.soldierSpots()) if (shown(sol.gx, sol.gy)) items.push({ depth: gateDepth(gates, sol.gx, sol.gy), kind: 'soldier', sol });
@@ -2735,6 +2773,7 @@ export class TownView {
         case 'tree': this.drawTree(ctx, it.tr, t, it.shake); break;
         case 'stump': this.drawStump(ctx, it.st); break;
         case 'wall': this.drawWallPiece(ctx, it.seg, wallLevel); break;
+        case 'wallsite': this.drawWallSite(ctx, it.q, t, emit); break;
         case 'building':
           if (this.moveB && it.b.id === this.moveB.id) { ctx.save(); ctx.globalAlpha = 0.35; this.drawBuilding(ctx, it.b, jobs.get(it.b.id), t, now, false); ctx.restore(); } else this.drawBuilding(ctx, it.b, jobs.get(it.b.id), t, now, emit);
           break;
@@ -2785,6 +2824,10 @@ export class TownView {
       this.drawProgress(ctx, c.x, c.y - (b.level === 0 ? 50 : (SPRITE_H[b.type] || 60)), job, now);
     }
     if (wall && jobs.has(wall.id)) this.drawWallProgress(ctx, jobs.get(wall.id), now);
+    if (s.wq) { // het muurstuk waar de metselaars aan werken
+      const w = wallWork(s)[0]; const p = w.q.t.map(tileOf); const c = toWorld(p.reduce((a, q) => a + q.i, 0) / p.length + 0.5, p.reduce((a, q) => a + q.j, 0) / p.length + 0.5);
+      this.drawProgress(ctx, c.x, c.y - 42, w, now);
+    }
     this.drawWorkProgress(ctx, now);
     this.drawDepositLabels(ctx, now);
     if (this.fighting && this.fighting.length) this.drawProjectiles(ctx, this.fighting, now);
@@ -2846,7 +2889,7 @@ export class TownView {
     if (!h) return;
     const i = Math.floor(h.gx); const j = Math.floor(h.gy);
     const err = checkPlaceGate(this.state, i, j);
-    const span = !err ? gateSpan(this.state, i, j) : null;
+    const span = !err ? gateSpan(plannedWalls(this.state), i, j) : null;
     ctx.save();
     ctx.transform(A.TW / 2, A.TH / 2, -A.TW / 2, A.TH / 2, 0, 0);
     ctx.fillStyle = err ? 'rgba(230,90,70,0.45)' : 'rgba(120,230,110,0.5)';
@@ -3521,7 +3564,7 @@ export class TownView {
       const txt = remove ? `${tiles.length} muurstukken afbreken`
         : have + tiles.length > cap ? `${tiles.length} muurstukken · er kunnen er nog ${Math.max(0, cap - have)} bij (hooguit ${cap})`
           : err === LAYER_MSG ? 'Maar één muurring: niet binnen of tegen een andere muur'
-            : `${tiles.length} muurstukken · ${Object.entries(cost).map(([r, v]) => `${v * tiles.length} ${RES_NAMES[r].toLowerCase()}`).join(', ')} · ${have + tiles.length}/${cap}`;
+            : `${tiles.length} muurstukken · ${Object.entries(cost).map(([r, v]) => `${v * tiles.length} ${RES_NAMES[r].toLowerCase()}`).join(', ')} · ${fmtDuration(wallTileTime(s, this.speed || 1, tiles.length))} · ${have + tiles.length}/${cap}`;
       this.modeTip = { x: p.x, y: p.y - 40, txt, ok };
     }
   }
@@ -4098,7 +4141,7 @@ export class TownView {
 
   // de stadsmuur heeft geen eigen plaats: naar het midden van de muren (of het stadscentrum als er nog geen zijn)
   centerOnWalls() {
-    const s = this.state;
+    const s = plannedWalls(this.state);
     const tiles = [...(s.walls || []), ...(s.gates || [])];
     if (!tiles.length) { this.centerOn(s.buildings.find((b) => b.type === 'tc')); return; }
     // een poort als die er is (die ziet men het best), anders het muurstuk dat het dichtst bij het midden ligt

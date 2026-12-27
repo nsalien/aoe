@@ -299,7 +299,7 @@ export function doorOf(b, size) {
 export function dressKey(s, extra) {
   const parts = [];
   for (const b of s.buildings) if (b.type !== 'wall' && !b.rp) parts.push(`${b.type}${b.x},${b.y},${b.level}${b.r ? 'r' + b.r : ''}`);
-  return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${S3.lookCiv(s.civ) || ''}#${extra}`;
+  return `${parts.join('|')}#${(s.walls || []).length}:${(s.walls || []).reduce((a, w) => (a * 31 + w) | 0, 7)}#${(s.gates || []).join(',')}#${s.wq ? s.wq.l.map((q) => q.t.join()).join(';') : ''}#${s.rub ? `${s.rub.w.join()};${s.rub.g.join()}` : ''}#${S3.lookCiv(s.civ) || ''}#${extra}`;
 }
 
 // o: { state, seed, shadows(ctx) }

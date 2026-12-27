@@ -1041,6 +1041,41 @@ const MODELS = {
     // bouwstof: planken en een stapeltje stenen
     if (n > 1 || st < 2) { const px = -e * 0.2; const py = -e * 0.1; for (let i = 0; i < 4; i++) s.box(px - 0.16, py - 0.05 + i * 0.012, st >= 2 ? hw + 0.03 + i * 0.012 : 0.012 + i * 0.012, px + 0.16, py + 0.03 + i * 0.01, (st >= 2 ? hw + 0.03 : 0.012) + (i + 1) * 0.012, i % 2 ? pale : beam); }
   },
+  // Muurstuk in aanbouw (s.wq in sim.js): v = steen (0/1) x 64 + stadium x 16 + buren (1 = +x, 2 = +y, 4 = -x, 8 = -y).
+  // Stadium 0 = afgebakend, met het materiaal klaar; 1-3 = de muur groeit, met een stelling aan de voorkant.
+  wallsite(s, v) {
+    const stn = v >= 64; const st = (v >> 4) & 3; const m = v & 15; const R = rnd(v * 7 + 3); const w = 0.15;
+    const beam = wood('#8f6236', 0.03); const pale = wood('#b98a52', 0.03); const mat = stn ? { k: 'stone', c: rgb('#b3a68c'), row: 0.07, bw: 0.13 } : { k: 'bark', c: rgb('#8a5d33') };
+    const arms = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter((_, k) => m & (1 << k)); if (!arms.length) arms.push([1, 0], [-1, 0]);
+    // de uitgegraven sleuf waar de muur komt
+    for (const [x, y] of arms) s.box(Math.min(x * 0.5, x ? 0 : -w - 0.05), Math.min(y * 0.5, y ? 0 : -w - 0.05), 0, Math.max(x * 0.5, x ? 0 : w + 0.05), Math.max(y * 0.5, y ? 0 : w + 0.05), 0.01, { k: 'dirt', c: [0.47, 0.37, 0.25] });
+    s.box(-w - 0.05, -w - 0.05, 0, w + 0.05, w + 0.05, 0.01, { k: 'dirt', c: [0.47, 0.37, 0.25] });
+    const h = [0, 0.13, 0.27, 0.4][st];
+    if (st === 0) { // piketten met een touw errond, en het materiaal
+      for (const [x, y] of arms) for (const d of [-1, 1]) {
+        const p = [x * 0.42 + (y ? d * (w + 0.03) : 0), y * 0.42 + (x ? d * (w + 0.03) : 0)]; const q = [y ? d * (w + 0.03) : 0, x ? d * (w + 0.03) : 0];
+        for (const a of [p, q]) s.cap([a[0], a[1], 0], [a[0], a[1], 0.13], 0.011, pale);
+        s.cap([p[0], p[1], 0.11], [q[0], q[1], 0.11], 0.005, plain('#e8dcc0'));
+      }
+      if (stn) for (let k = 0; k < 5; k++) rockShape(s, k + 2, (R() - 0.5) * 0.22, (R() - 0.5) * 0.18, 0.05, 0.045, 0.055, rockM('#aba292'));
+      else for (let k = 0; k < 4; k++) s.hcyl('x', -0.06 + k * 0.045, 0.028 + (k === 1 ? 0.045 : 0), 0.024, -0.15, 0.15, bark('#8a5d33'));
+      return;
+    }
+    for (const [x, y] of arms) {
+      if (stn) s.box(x ? Math.min(0, x * 0.5) : -w, y ? Math.min(0, y * 0.5) : -w, 0, x ? Math.max(0, x * 0.5) : w, y ? Math.max(0, y * 0.5) : w, h * (0.9 + R() * 0.1), mat);
+      else for (let k = 0; k < 5; k++) { const a = 0.05 + k * 0.1; const z = Math.max(0.06, h * (st === 3 ? 1 : 0.65 + R() * 0.55)); s.cyl(x * a, y * a, 0.05, 0, z, mat); s.cone(x * a, y * a, 0.05, z, z + 0.05, plain('#d3a869')); }
+      if (stn) for (let k = 0; k < 2; k++) { const a = 0.12 + R() * 0.28; s.box(x * a - 0.05, y * a - 0.05, h * 0.9, x * a + 0.05, y * a + 0.05, h + 0.05, mat); } // de volgende laag, half gelegd
+    }
+    // stelling aan de kant van de kijker (+y voor een muur langs x, +x voor een muur langs y)
+    const X = m & 5 || !m; const Y = m & 10; const zt = h + 0.2; const o = w + 0.13;
+    const side = (al) => { // al: 1 = langs x
+      const P = (a, d, z) => (al ? [a, d, z] : [d, a, z]); const lo = al ? (m & 4 || !m ? -0.45 : -0.1) : (m & 8 ? -0.45 : -0.1); const hi = al ? (m & 1 || !m ? 0.45 : 0.1) : (m & 2 ? 0.45 : 0.1);
+      for (const a of [lo, (lo + hi) / 2, hi]) s.cap(P(a, o, 0), P(a, o, zt), 0.012, beam);
+      const q0 = P(lo, w + 0.01, h - 0.03); const q1 = P(hi, o + 0.02, h - 0.012); s.box(Math.min(q0[0], q1[0]), Math.min(q0[1], q1[1]), h - 0.03, Math.max(q0[0], q1[0]), Math.max(q0[1], q1[1]), h - 0.014, pale);
+      s.cap(P(lo, o, zt - 0.03), P(hi, o, zt - 0.03), 0.009, beam); s.cap(P(lo, o, 0.02), P(hi, o, h - 0.02), 0.007, pale);
+    };
+    if (X && !(Y && m & 2)) side(1); if (Y && !(X && m & 1)) side(0);
+  },
   // het Koninklijke Bouwwerk op de wereldkaart (v = fase 0-9) en de stapels met geleverde grondstoffen ernaast (royal3d.js)
   royal(s, v) { s.anchors = royalScene(s, v); },
   depot(s, v) { depotScene(s, v); },

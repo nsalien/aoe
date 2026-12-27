@@ -247,11 +247,20 @@ Daarom:
   (`biggestParts`). Poorten blijven als ze volledig in de ring liggen; kosten terug via `addResources`; melding `s.wcut`
   (`wallCutHtml`, venster `wallcut` in `main.js`, één keer per stad en toestel, localStorage `rvs-wcut-<stad>`). Browser: teller
   `n/max` op het kaartje Muur, in de muurmodus en het muurpaneel; `gainsHtml` bij het stadscentrum toont 'Muurstukken (hooguit)'.
+  **Muurstukken in aanbouw** (sinds 27/12, `s.wq` = `{ at, l: [{ t: [tegels], ms, l: [betaald niveau per tegel], g: 1 = poort }] }`): plaatsen kost tijd (`WALL_TILE.time`,
+  `wallTileTime`), een voor een, zonder bouwer; klaar in `advance()` (`finishWallPiece`). `s.walls`/`s.gates` = enkel wat er echt staat (slag, routes, `effectiveWall`).
+  **Gaat het over plaats** (limiet, waar je nog kan bouwen, één ring, poorten): gebruik `plannedWalls(s)` (alsof alles klaar is), nooit rechtstreeks `s.walls`; `wallCount` telt ze al mee.
+  `doPlaceWalls`/`doPlaceGate`/`doRemoveWalls`/`doFixBreach` krijgen `(…, now, speed)`; annuleren = `doRemoveWalls` (alles terug). Een poort in een muur die er staat is meteen klaar.
+  In een test: na het plaatsen tot het einde van `wallWork(s)` verder rekenen. Tekenen: `wallSites`/`drawWallSite` (`town.js`), spul `wallsite` (v = steen x 64 + stadium x 16 + buren).
+  **Puin** (`s.rub` = `{ t, w: [muurtegels], g: [[poorttegels]] }`, gezet door `wreckWalls`, weg na `WALL_HP.rubble` speluren): `breachLeft`/`breachCost`/`doFixBreach` (route `/wall/breach`),
+  getekend met `rubble.js` (ook op het slagveld). `wallMoveBlock(s)` = waarom verplaatsen nu niet kan (in aanbouw, beschadigd of puin): anders schuif je gratis en meteen een stuk in de bres.
   **Staat van de muur** (`s.wallHp` = 'levens' in %, `WALL_HP` in `rules.js`): enkel de verliezer verliest; automatisch `b.wallHit`
   (`COMBAT.wallWear` + `ramWear` per overlevende ram) en `b.breaches`, live `fieldResult` (`battleOutcome` → `wallsDown`/`wallWorth`).
   `attackTown` → `damageWall(s, pct)` (op 0% een niveau lager, hooguit `maxWallDamage`) + `wreckWalls(s, b.wallsDown || breachTiles(s, dir, n))`
   (stukken in puin = de stad is open tot de speler ze opnieuw plaatst). `wallLevelNow`/`effectiveWall` tellen de staat mee, live
-  minder levens per muurstuk (`townMap`). Herstel: vanzelf in `accrue`, of `/wall/repair` (`doRepairWall`); verbeteren = weer heel.
+  minder levens per muurstuk (`townMap`). Herstel: vanzelf in `accrue`, of sneller voor grondstoffen met `/wall/repair` (`doRepairWall`):
+  `s.wallFix` = % dat betaald is en nog moet gebeuren, even snel als dat niveau bouwen (`buildTime`), geleidelijk (`wallWholeIn` = ms tot ze heel is). Verbeteren = weer heel, maar schade tijdens een
+  verbetering schuift haar einde op (`job.add` in `damageWall`). Bouwtijd per niveau: `BUILDINGS.wall.times` (gebruikt door `levelTime` in plaats van × 1,6).
   **Zonder belegeringstuig**: automatisch `wallLeft` (1 ram = 1 niveau, voetvolk via `footBreakers` hooguit een halve ram) en
   `wallPenalty` (`COMBAT.wallAtk`); live `FB.wallMelee` en `crowdCap` (hooguit `FB.wallCrowd` levens/s per muurstuk, rammen niet).
   `tryMove`/`shove` ronden af (`R3`) vóór ze de tegel kiezen, anders glipt een soldaat door de muur. Tests: `tests/wallimpact.test.js`.

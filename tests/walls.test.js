@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   newTownState, ensureTerritory, wallCap, wallCount, wallSet, innerWall, trimWalls, wallEnclosed, gateList, checkPlaceWalls,
   doPlaceWalls, checkPlaceGate, doPlaceGate, doBuyLot, checkBuyLot, planWallMove, LAYER_MSG, bLevel,
-  advance, doUpgrade, doRemoveWalls, damageWall, wallUpCost, wallTileCost, gateCost, upgradeCost,
+  wallWork, advance, doUpgrade, doRemoveWalls, damageWall, wallUpCost, wallTileCost, gateCost, upgradeCost,
 } from '../public/shared/sim.js';
 import { WALLS, WALL_TILE, WALL_HP, GATE, RES, TOWN_GRID, levelCost } from '../public/shared/rules.js';
 import { ringOf, ringForAge, tileIndex, tileOf } from '../public/shared/territory.js';
@@ -28,7 +28,10 @@ function placeRing(s, r) {
   const tiles = ringTiles(r).filter(([i, j]) => !(j === -r && (i === 5 || i === 6)));
   for (let k = 0; k < tiles.length; k += 60) doPlaceWalls(s, tiles.slice(k, k + 60));
   doPlaceGate(s, 5, -r);
+  finish(s);
 }
+// muur zetten kost tijd: wachten tot alles in aanbouw klaar is
+function finish(s) { const w = wallWork(s); if (w.length) advance(s, w[w.length - 1].end, 1); }
 
 test('muren: genoeg voor één ring langs de rand van je bouwgrond, per niveau van het stadscentrum', () => {
   for (let a = 1; a <= 5; a++) {
@@ -65,12 +68,12 @@ test('muren: maar één ring, een tweede muur binnen (of tegen) de eerste kan ni
   // buiten de ring mag een stukje (het raakt de buitenkant)
   assert.equal(checkPlaceWalls(s, [[-3, 2], [-3, 3], [-3, 4]]), null);
   // een los stuk muur buiten de ring naar binnen verplaatsen kan ook niet (een stuk uit de ring zelf wel: dan is ze open)
-  doPlaceWalls(s, [[-3, 3]]);
+  doPlaceWalls(s, [[-3, 3]]); finish(s);
   assert.equal(planWallMove(s, [[-3, 3]], 5, 0), LAYER_MSG);
   assert.notEqual(typeof planWallMove(s, [[-1, 3]], 3, 0), 'string');
   // een open muur in twee lagen raakt overal de buitenkant: mag, maar wie ze sluit, krijgt een dubbele muur
   const o = town(4, 3);
-  doPlaceWalls(o, [[-3, 0], [-3, 1], [-3, 2], [-2, 0], [-2, 1], [-2, 2]]);
+  doPlaceWalls(o, [[-3, 0], [-3, 1], [-3, 2], [-2, 0], [-2, 1], [-2, 2]]); finish(o);
   assert.equal(innerWall(wallSet(o)), -1);
 });
 
@@ -81,6 +84,8 @@ test('muren: een poort in een gat telt mee voor de limiet', () => {
   assert.equal(wallCount(s), 50);
   assert.equal(checkPlaceGate(s, 5, -1), null, 'de poort vult het gat: 52 van de 52');
   doPlaceGate(s, 5, -1);
+  assert.equal(wallCount(s), 52);
+  finish(s);
   assert.equal(wallCount(s), 52);
   assert.ok(wallEnclosed(s));
 });

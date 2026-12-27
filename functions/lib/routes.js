@@ -29,7 +29,7 @@ import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
   townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
-  doRepairWall, homePop, popCap,
+  doRepairWall, doFixBreach, homePop, popCap,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
@@ -593,11 +593,13 @@ route('POST', '/demolish', { auth: true, active: true }, async (ctx) => {
 // poort in de stadsmuur (op een muurstuk of in een gat van één tegel)
 route('POST', '/gate', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  return townAction(ctx, (s) => doPlaceGate(s, int(body.i, -9999), int(body.j, -9999)));
+  return townAction(ctx, (s) => doPlaceGate(s, int(body.i, -9999), int(body.j, -9999), ctx.now, ctx.world.speed));
 });
 
-// de beschadigde stadsmuur meteen herstellen (voor grondstoffen; anders herstelt ze vanzelf, traag)
+// de beschadigde stadsmuur sneller laten herstellen (voor grondstoffen; anders herstelt ze vanzelf, traag)
 route('POST', '/wall/repair', { auth: true, active: true }, async (ctx) => townAction(ctx, (s) => doRepairWall(s)));
+// alle vernielde muurstukken en poorten opnieuw laten metselen
+route('POST', '/wall/breach', { auth: true, active: true }, async (ctx) => townAction(ctx, (s) => doFixBreach(s, ctx.now, ctx.world.speed)));
 
 route('POST', '/upgrade', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
@@ -665,7 +667,7 @@ route('POST', '/land', { auth: true, active: true }, async (ctx) => {
 route('POST', '/walls', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const tiles = Array.isArray(body.tiles) ? body.tiles.slice(0, 80).map((t) => (Array.isArray(t) ? [int(t[0], NaN), int(t[1], NaN)] : null)).filter(Boolean) : [];
-  return townAction(ctx, (s) => (body.remove ? doRemoveWalls(s, tiles) : doPlaceWalls(s, tiles)));
+  return townAction(ctx, (s) => (body.remove ? doRemoveWalls(s, tiles, ctx.now) : doPlaceWalls(s, tiles, ctx.now, ctx.world.speed)));
 });
 
 // eenheden in je eigen gebied besturen (verkennen, aanvallen, verzamelen, bos kappen, naar huis)
