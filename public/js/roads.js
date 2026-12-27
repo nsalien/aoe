@@ -11,6 +11,10 @@ COST[T.DEEP] = 60; COST[T.SHALLOW] = 14; COST[T.SAND] = 1.4; COST[T.GRASS] = 1; 
 // de wegen door het midden: een bergpas loont, anders kronkelen ze alsnog om elke bergketen heen
 const PASS = COST.slice(); PASS[T.FOREST] = 1.3; PASS[T.HILL] = 1.4; PASS[T.MOUNTAIN] = 1.8;
 const ON_ROAD = 0.6; const ON_TRAIL = 0.75; // zoveel keer sneller stapt men over een weg of pad: nieuwe wegen sluiten er vanzelf op aan
+const NEW_ROAD = [0.7, 1]; // een kortere weg aanleggen: aansluiten op wat er al ligt (geen twee wegen naast elkaar), en helpt dat niet, dan rechtdoor
+const OFF = 3; // wie van stad naar stad of kamp trekt, blijft op de weg: ernaast lopen telt zoveel keer zwaarder
+const DETOUR = 1.25; // zoveel keer langer dan de kortste begaanbare weg mag de weg tussen twee steden hooguit zijn
+const NEAR = 14; // zo dicht bij een stad (tegels) hoort er vanuit die stad een goed pad naar een kamp te lopen
 const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // hoeken afronden (Chaikin)
@@ -55,7 +59,8 @@ export class RoadNet {
   }
 
   // goedkoopste weg over de tegels (A*): lijst tegelnummers van a naar b. Altijd in dezelfde richting gezocht: heen = terug.
-  tilesFrom(a, b, cost = COST) {
+  // on = wat een bestaande weg kost, off = hoeveel keer zwaarder het ernaast is, bare = doe alsof er nog geen enkele weg ligt.
+  tilesFrom(a, b, cost = COST, { on = ON_ROAD, off = 1, bare = false } = {}) {
     const { size: S, tiles, road, pen, g, from, closed } = this;
     const flip = b.y * S + b.x < a.y * S + a.x; if (flip) { const q = a; a = b; b = q; }
     const s = a.y * S + a.x; const t = b.y * S + b.x;
@@ -84,7 +89,7 @@ export class RoadNet {
         if (closed[j]) continue;
         // niet schuin over een hoek met water
         if (q > 3 && tiles[j] > T.SHALLOW && (tiles[y * S + nx] <= T.SHALLOW || tiles[ny * S + x] <= T.SHALLOW)) continue;
-        const c = (road[j] === 1 ? ON_ROAD : road[j] ? ON_TRAIL : cost[tiles[j]]) + (pen[j] && !near(nx, ny) ? pen[j] : 0);
+        const c = (road[j] && !bare ? (road[j] === 1 ? on : Math.max(on, ON_TRAIL)) : cost[tiles[j]] * off) + (pen[j] && !near(nx, ny) ? pen[j] : 0);
         const ng = g[i] + c * (q > 3 ? 1.42 : 1);
         if (ng < g[j]) { g[j] = ng; from[j] = i; push(ng + h(nx, ny), j); }
       }
@@ -108,8 +113,8 @@ export class RoadNet {
   center(i) { const x = i % this.size; return [x + 0.5, (i - x) / this.size + 0.5]; }
 
   // een weg of pad aanleggen; wat al bestaat, wordt niet nog eens getekend
-  build(a, b, trail, cost = COST) {
-    const list = this.tilesFrom(a, b, cost);
+  build(a, b, trail, cost = COST, opt) {
+    const list = this.tilesFrom(a, b, cost, opt);
     const { road } = this; let run = [];
     const end = () => { if (run.length > 1) { const raw = chaikin(this.join(run), 3); this.lines.push({ raw, pts: raw.map((q) => this.wobble(q)), trail }); } run = []; };
     for (let k = 0; k < list.length; k++) {
@@ -134,10 +139,26 @@ export class RoadNet {
     return pts;
   }
 
+  // hoelang is een lijst tegels? (in tegels)
+  span(list) { const S = this.size; let n = 0; for (let k = 1; k < list.length; k++) { const d = Math.abs(list[k] - list[k - 1]); n += d === 1 || d === S ? 1 : 1.42; } return n; }
+
+  // de tegels waarover een leger van a naar b loopt: tussen twee plaatsen op de kaart over de weg, anders waar het best gaat
+  walk(a, b) {
+    const known = (p) => this.places.some((q) => q.x === p.x && q.y === p.y);
+    return this.tilesFrom(a, b, COST, { off: known(a) && known(b) ? OFF : 1 });
+  }
+
+  // Is de weg van a naar b te lang, of loopt hij een stuk door het veld? Dan hoort er een (kortere) weg te liggen. De maat is de kortste
+  // begaanbare weg: rond het water, over een bergpas.
+  poor(a, b, cost = PASS) {
+    const list = this.walk(a, b);
+    return list.some((i) => !this.road[i]) || this.span(list) > DETOUR * this.span(this.tilesFrom(a, b, cost, { bare: true }));
+  }
+
   // de weg van a naar b voor een leger: { pts: [{x, y}], cum, len } (motion.js pathAt). a en b = tegels (x, y).
   route(a, b) {
     const A = { x: Math.round(a.x), y: Math.round(a.y) }; const B = { x: Math.round(b.x), y: Math.round(b.y) };
-    const pts = this.tilesFrom(A, B).map((i) => this.center(i));
+    const pts = this.walk(A, B).map((i) => this.center(i));
     pts[0] = [a.x + 0.5, a.y + 0.5]; if (pts.length > 1) pts[pts.length - 1] = [b.x + 0.5, b.y + 0.5]; else pts.push([b.x + 0.5, b.y + 0.5]);
     const out = this.curve(pts); out[0] = pts[0]; out[out.length - 1] = pts[pts.length - 1];
     return makePath(out.map(([x, y]) => ({ x, y })));
@@ -167,24 +188,27 @@ export function* roadNetGen({ tiles, size, towns, camps, hill = null }) {
   net.avoid([...towns, ...camps, ...(hill ? [hill] : [])]);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const T0 = [...towns].sort((a, b) => a.id - b.id);
-  // elke stad naar haar twee dichtste buren, en daarna nog wat nodig is om alles met elkaar te verbinden
-  const done = new Set(); const root = new Map(T0.map((t) => [t.id, t.id]));
-  const top = (i) => { while (root.get(i) !== i) i = root.get(i); return i; };
-  const pairs = [];
-  const add = (a, b) => { const k = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`; if (done.has(k)) return; done.add(k); pairs.push([a, b]); root.set(top(a.id), top(b.id)); };
-  for (const a of T0) for (const b of T0.filter((o) => o !== a).sort((p, q) => dist(p, a) - dist(q, a) || p.id - q.id).slice(0, 2)) add(a, b);
-  const all = []; for (const a of T0) for (const b of T0) if (a.id < b.id) all.push([dist(a, b), a, b]);
-  for (const [, a, b] of all.sort((p, q) => p[0] - q[0])) if (top(a.id) !== top(b.id)) add(a, b);
+  const pairs = []; for (const a of T0) for (const b of T0) if (a.id < b.id) pairs.push([dist(a, b), a, b]);
+  pairs.sort((p, q) => p[0] - q[0] || p[1].id - q[1].id || p[2].id - q[2].id);
   // Eerst de wegen dwars door het midden, tussen steden die tegenover elkaar liggen: dan zoeken ze hun eigen weg over het land. Na de
   // ringweg zouden ze die gewoon volgen (een bestaande weg is goedkoper), en dan loopt iedereen naar de overkant helemaal rond.
   for (const [a, b] of crossPairs(T0, size)) { yield; net.build(a, b, false, PASS); }
-  for (const [a, b] of pairs) { yield; net.build(a, b, false); }
+  // Daarna elk paar steden, de dichtste eerst: ligt er nog geen weg, of is het een flinke omweg, dan komt er een rechtstreekse weg. Zo hangt
+  // alles aan elkaar en is de weg tussen twee steden nooit veel langer dan nodig (DETOUR).
+  for (const [, a, b] of pairs) for (const on of NEW_ROAD) { yield; if (!net.poor(a, b)) break; yield; net.build(a, b, false, PASS, { on }); }
   // paden: elk kamp (en de heuvelstad) naar de dichtste stad; de dichtste kampen eerst, verdere sluiten op die paden aan
   if (T0.length) {
     const ends = [...(hill ? [{ x: hill.x, y: hill.y, id: -1 }] : []), ...camps].map((c) => { const t = T0.reduce((m, q) => (dist(q, c) < dist(m, c) ? q : m)); return { c, t, d: dist(t, c) }; });
     ends.sort((p, q) => (q.c.id < 0) - (p.c.id < 0) || p.d - q.d || p.c.id - q.c.id);
     for (const { c, t } of ends) { yield; net.build(c, t, c.id >= 0); }
+    // ook vanuit de andere steden in de buurt loopt er een pad zonder grote omweg
+    for (const { c, t, d } of ends) for (const o of T0) {
+      if (o === t || dist(o, c) > Math.max(NEAR, d * 1.2)) continue;
+      yield; if (net.poor(o, c, COST)) { yield; net.build(o, c, true, COST, { on: NEW_ROAD[0] }); }
+    }
   }
+  // wat er nu nog een stukje door het veld loopt (een later pad gaf een nog kortere weg), wordt ook een weg
+  for (const [, a, b] of pairs) { yield; if (net.walk(a, b).some((i) => !net.road[i])) net.build(a, b, false, COST, { off: OFF }); }
   return net;
 }
 

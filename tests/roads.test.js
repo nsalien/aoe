@@ -70,3 +70,37 @@ test('er lopen wegen door het midden: naar de overkant hoef je niet helemaal ron
   assert.ok(ratios[ratios.length >> 1] < 1.25, `omweg ${ratios[ratios.length >> 1]}`);
   assert.equal(crossPairs([{ id: 1, x: 5, y: 5 }], S).length, 0);
 });
+
+const span = (net, list) => net.span(list);
+const PASS = [60, 14, 1.4, 1, 1.3, 1.4, 1.8]; // wat een tegel kost voor wie de kortste weg over land zoekt (bergpas mag)
+const bare = (net, a, b) => span(net, net.tilesFrom(a, b, PASS, { bare: true }));
+
+test('tussen twee steden ligt altijd een getekende weg zonder grote omweg, en naar een kamp in de buurt een pad', () => {
+  let long = 0; let all = 0;
+  for (let seed = 1; seed <= 14; seed++) for (const n of [3, 8]) {
+    const { towns, camps, net } = world(seed * 7919, n);
+    for (const a of towns) for (const b of towns) {
+      if (a.id >= b.id) continue;
+      const list = net.walk(a, b); all++;
+      assert.ok(list.every((i) => net.road[i]), `${seed}/${n}: van ${a.id} naar ${b.id} loopt een leger door het veld`);
+      const k = span(net, list) / bare(net, a, b); if (k > 1.26) long++;
+      assert.ok(k < 1.6, `${seed}/${n}: van ${a.id} naar ${b.id} is ${k.toFixed(2)} keer te lang`);
+    }
+    for (const a of towns) for (const c of camps) if (Math.hypot(a.x - c.x, a.y - c.y) <= 14) assert.ok(net.walk(a, c).filter((i) => !net.road[i]).length <= 1, `${seed}/${n}: naar kamp ${c.id} ligt een pad`);
+  }
+  assert.ok(long / all < 0.02, `${long} van ${all} wegen zijn een omweg`);
+});
+
+// de kaart van december 2026 (gemeld 27/12): Yamato en Griekenland hadden geen weg (het leger stak het gras over), Turken en Vikingen
+// lagen 12 tegels uit elkaar en liepen er 35
+test('de kaart waar er een weg ontbrak: rechtstreeks van buur naar buur', () => {
+  const tr = generateTerrain(570363827, S); const at = (l) => l.map(([x, y], i) => ({ id: i + 1, x, y }));
+  const towns = at([[15, 17], [41, 39], [31, 45], [25, 11], [45, 28], [11, 28], [20, 43]]);
+  const camps = at([[36, 20], [18, 33], [3, 29], [9, 21], [20, 49], [32, 19], [50, 30], [5, 21], [11, 46], [39, 6], [47, 15], [45, 49], [27, 35], [29, 28], [24, 19], [16, 29], [32, 14], [30, 40], [47, 37]]);
+  const g = roadNetGen({ tiles: tr.tiles, size: S, towns, camps }); let r; do r = g.next(); while (!r.done);
+  const net = r.value; const [, vik, turk, yam, greek] = towns;
+  for (const [a, b] of [[yam, greek], [turk, vik], [turk, greek]]) {
+    assert.ok(net.walk(a, b).every((i) => net.road[i] === 1), 'op een brede weg');
+    assert.ok(net.route(a, b).len < 1.25 * Math.hypot(a.x - b.x, a.y - b.y), `${net.route(a, b).len.toFixed(1)} tegels`);
+  }
+});

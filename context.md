@@ -2384,6 +2384,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 186. **Belegwerkplaats al in het Brons** (gevraagd 27/12: "Zorg dat het belegwerk al gebouwd kan worden in bronzen tijd"): `BUILDINGS.workshop.age` en
     `UNITS.ram.age` = 2 (zonder ram was het gebouw nutteloos). Niveau 2 kan daardoor ook in het Brons, niveau 3 vraagt het IJzer. De katapult blijft
     IJzer (onderzoek in de Academie). Prijzen en tijden ongewijzigd. Bots bouwen ze nog altijd pas vanaf het IJzer (sparen eerst). Nieuws nr. 100.
+187. **Logische wegen tussen alle steden** (gevraagd 27/12 met twee schermafdrukken: "Zorg dat er tussen de steden voldoende en logische paden zijn zonder uren omweg";
+    daarna: "er is blijkbaar wel een pad, maar wordt gewoon niet standaard getoond?").
+    - Oorzaak: elke stad kreeg enkel een weg naar haar twee dichtste buren. Waar er geen lag, liep een leger door het gras (de lijn leek dan een verborgen pad) of helemaal rond: op de lopende kaart liep
+      Yamato-Griekenland voor 29% door het veld en Turken-Vikingen 35 tegels voor een afstand van 12.
+    - Nu ligt er tussen elk paar steden een getekende weg zonder grote omweg (over een bergpas waar dat korter is) en blijven legers erop. Ook naar de kampen in de buurt van elke stad. Gemeten op 180
+      willekeurige kaarten: paren die door het veld liepen van 29% naar 0%, omwegen van meer dan 25% van 11% naar 0,1%.
+    - Enkel beeld: reistijden bleven gelijk (rechte lijn). Geen nieuwsartikel (gevraagd). Techniek: CLAUDE.md › Wegen op de wereldkaart. Tests: `tests/roads.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
