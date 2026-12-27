@@ -465,6 +465,7 @@ export function botEconomy(s, speed = 1, opt = {}) {
     if (wl && wl < a - 1 && !busy(s, 2) && builders(s) > 0) attempt(out, `stadsmuur → ${wl + 1}`, () => doUpgrade(s, 2, s.t, speed));
     if (findType(s, 'tower').length < 2) grow(s, s.t, speed, out, 'tower', 1, true);
   }
+  // (mag sinds 27/12 al in het Brons, maar bots sparen dan eerst voor het IJzer: rammen staan pas vanaf dan in armyPlan)
   if (a >= 3 && !findType(s, 'workshop').length) grow(s, s.t, speed, out, 'workshop', 1);
   if (a >= 3 && !findType(s, 'academy').length) grow(s, s.t, speed, out, 'academy', 1);
   if (a >= 4 && !findType(s, 'lodge').length) grow(s, s.t, speed, out, 'lodge', 1);

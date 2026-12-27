@@ -3917,6 +3917,18 @@ test('priester: in de live slag moed voor wie bij hem staat, de computer laat he
 import { TECHS as TK2, towerRange, CATAPULT } from '../public/shared/rules.js';
 import { checkResearch as cRes } from '../public/shared/sim.js';
 
+test('belegwerkplaats: al in het Brons te bouwen, met stormrammen; de katapult pas vanaf het IJzer', () => {
+  const s1 = harborTown(1);
+  assert.match(cBuild(s1, 'workshop'), /Brons/);
+  const s = harborTown(2);
+  s.res = { food: 1e5, wood: 1e5, stone: 1e5, gold: 1e5 };
+  assert.equal(cBuild(s, 'workshop'), null);
+  addB(s, 'workshop', 1, 8, 10);
+  assert.equal(cTrain(s, 'ram', 1), null);
+  assert.match(cTrain(s, 'catapult', 1), /later tijdperk/);
+  assert.deepEqual([1, 2, 3].map((L) => lvlAge('workshop', L)), [2, 2, 3], 'niveau 3 vraagt het IJzer');
+});
+
 test('katapult: onderzoek nodig om te bouwen, brandende projectielen daarna; telt tegen muren in de automatische slag', () => {
   assert.equal(TK2.catapult.line, 'siege'); assert.equal(TK2.firestones.row, 2);
   const s = bigTown(5);

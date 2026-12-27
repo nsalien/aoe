@@ -59,7 +59,7 @@ Alle getallen staan in `public/shared/rules.js`; dit is een samenvatting.
 - **Groottes**: stadscentrum, kazerne, schietbaan, stal, markt, belegwerkplaats, Academie, gildehuis, bouwloods en Adelshof 2x2;
   kathedraal en monument 3x3; de rest 1x1 (zie 66 en 103).
 - **Gebouwen**: stadscentrum, huis, boerderij, houthakkerskamp, steengroeve, goudmijn, opslagplaats, kazerne, stadsmuur
-  (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.) (2); belegwerkplaats, **Academie** (3);
+  (tijdperk 1); schietbaan, stal, smidse, markt, wachttoren, **molen** (+5% voedsel/niv.), belegwerkplaats met stormram (sinds 27/12, vroeger 3) (2); **Academie** (3);
   **kathedraal** (trouw +1/u per niveau, 600 punten/niv., traint **priesters**), **gildehuis** (+3% alles/niv.), **bouwloods** (4); **Adelshof**
   (edelmannen), monument (+0,5 trouw/u per niveau) (5; kathedraal en monument wisselden van tijdperk op 22/12, §7 punt 154). Productiebonussen: `boost()` in `sim.js`. Molen en gildehuis werken **vanzelf** (je maakt er niets;
   de bonus geldt voor dorpelingen in de stad en vissers, niet voor oogsten in je gebied).
@@ -2381,6 +2381,9 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       weer een melding. Hetzelfde bij het afsplitsen van een soort uit gemengde groepen.
     - Nu gaan groepen die naast elkaar staan samen als er plaats nodig is, zodat iedereen meekan (één soldaat eruit halen kan nog altijd). Staan ze te ver uit elkaar, dan komt de melding één keer, met wat je kan doen.
     - Dezelfde foutmelding stapelt niet meer op: ze wordt vernieuwd. Geen nieuwsartikel (bugfix). Techniek: CLAUDE.md › territory.js. Tests: `tests/game.test.js` ('aan het maximum').
+186. **Belegwerkplaats al in het Brons** (gevraagd 27/12: "Zorg dat het belegwerk al gebouwd kan worden in bronzen tijd"): `BUILDINGS.workshop.age` en
+    `UNITS.ram.age` = 2 (zonder ram was het gebouw nutteloos). Niveau 2 kan daardoor ook in het Brons, niveau 3 vraagt het IJzer. De katapult blijft
+    IJzer (onderzoek in de Academie). Prijzen en tijden ongewijzigd. Bots bouwen ze nog altijd pas vanaf het IJzer (sparen eerst). Nieuws nr. 100.
 
 ## 8. Bekende beperkingen en ideeën
 

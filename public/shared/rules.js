@@ -93,7 +93,7 @@ export const BUILDINGS = {
     defense: 80, desc: 'Schiet tijdens een veldslag op de dichtstbijzijnde vijand. Elk niveau geeft meer schade en levens. Aanvallers kunnen hem slopen.',
   },
   workshop: {
-    name: 'Belegwerkplaats', size: 2, max: 1, maxLevel: 3, age: 3, cost: { wood: 350, gold: 200, stone: 100 }, time: 3600,
+    name: 'Belegwerkplaats', size: 2, max: 1, maxLevel: 3, age: 2, cost: { wood: 350, gold: 200, stone: 100 }, time: 3600,
     trains: true, desc: 'Bouw stormrammen om muren en monumenten te slopen.',
   },
   monument: {
@@ -190,7 +190,7 @@ export const UNITS = {
     desc: 'Zwaar gepantserde elite.',
   },
   ram: {
-    name: 'Stormram', type: 'inf', building: 'workshop', bl: 1, age: 3, cost: { wood: 220, gold: 100 }, time: 720,
+    name: 'Stormram', type: 'inf', building: 'workshop', bl: 1, age: 2, cost: { wood: 220, gold: 100 }, time: 720,
     // wallsOnly (gevraagd 22/12): vecht niet tegen soldaten, als aanvaller noch als verdediger; enkel muren, poorten en torens
     // (en het monument na een gewonnen aanval). def telt enkel nog als pantser in een live slag.
     atk: 0, def: { inf: 20, cav: 10, rng: 60 }, speed: 5, carry: 0, pop: 3, siege: true, wallsOnly: true,
