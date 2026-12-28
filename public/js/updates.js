@@ -18,6 +18,36 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 102,
+    at: '2026-12-28T10:55:00+01:00',
+    tag: 'Je gebied',
+    icon: 'sun',
+    title: 'De natuur heeft eindelijk begrepen hoe ze werkt',
+    intro: 'Bessenstruiken en eikenbossen in je gebied groeien voortaan terug. Goud en steen niet: die hebben daar nog altijd geen zin in.',
+    body: [
+      { h: 'Wat was er aan de hand?', icon: 'chat', p: [
+        'Tot vandaag plukte een dorpeling een struik kaal en die struik dacht: goed, dat was het dan, ik stop ermee. Voor altijd. Ook de eiken namen na één bezoekje met de bijl ontslag.',
+        'Een boze delegatie eekhoorns kwam klagen, en ze hadden een punt. Een bes hoort terug te komen. Dat is zowat het enige wat een bes moet kunnen.',
+      ] },
+      { h: 'Wat is nieuw?', icon: 'hourglass', ul: [
+        '<b>Bessenstruiken</b> en het <b>oude eikenbos</b> groeien terug nadat je ze <b>helemaal</b> leeghaalde, op dezelfde plek en met de volle voorraad: 600 voedsel of 800 hout.',
+        'Bessen zijn er sneller weer dan eiken. Hoelang het precies duurt, is elke keer anders: een struik werkt niet met een agenda.',
+        '<b>Goudaders</b> en <b>rotswanden</b> blijven op. Onze geleerden gaven een rots drie weken lang water. De rots is nu nat.',
+        'Bronnen die je vroeger al leeghaalde, doen ook mee. Voor hen begint het groeien vandaag.',
+      ] },
+      { h: 'Waar zie je het?', icon: 'map', ul: [
+        'Op de kaart van je stad: stronken met jonge eikjes, of struiken zonder bessen, die stilaan groter worden.',
+        'In het stadsoverzicht, onder <b>Op pad in je gebied</b>: een groene balk en hoelang het nog duurt.',
+        'Is het zover terwijl je speelt, dan krijg je een berichtje.',
+      ] },
+      { h: 'Wat betekent dat voor jou?', icon: 'people', p: [
+        'Laat geen bodempje achter: met nog drie bessen aan de tak vindt een struik zichzelf vol, en begint er niets te groeien. Pluk dus door tot het op is.',
+        'Dorpelingen verzamelen aan een bron drie keer zo snel als in de stad, maar ze vertrekken niet uit zichzelf. Hangt alles weer vol? Stuur er dan zelf opnieuw een paar heen. Ze zullen zuchten, maar ze gaan.',
+        'Zie je een dorpeling met een gieter bij de goudader staan? Laat hem. Hij gelooft er nog in.',
+      ] },
+    ],
+  },
+  {
     id: 101,
     at: '2026-12-28T10:45:00+01:00',
     tag: 'Gevechten',
