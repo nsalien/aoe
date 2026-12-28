@@ -41,7 +41,7 @@ test('nieuws: een nieuwe wereld begint met enkel het filmpje, en dat staat voor 
   const html = updatesHtml({ seen: 0, joinedAt: start, since: start });
   assert.equal(html.split('<article').length - 1, 1);
   assert.equal(html.split('<video').length - 1, 1);
-  assert.ok(html.includes('/film/seizoen-2-film.mp4') && !html.includes('data-film-lang'), 'enkel de Nederlandse versie');
+  assert.ok(html.includes('/film/seizoen-2-doel.mp4') && !html.includes('data-film-lang'), 'enkel de Nederlandse versie');
   // de instellingen worden per wereld en per speler onthouden
   const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
   assert.match(main, /rvs-news-\$\{k\}-\$\{app\.data\.world\.seed\}-\$\{app\.data\.me\.id\}/);

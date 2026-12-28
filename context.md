@@ -2410,7 +2410,8 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       Koninklijke Karavaan en de stad van een computerspeler.
     - Keuzes van Claude (gemeld): (1) de Wachters zijn een computer, dus ook 's nachts; wie de heuvelstad dan verovert, houdt ze tot 6 u zonder tegenaanval; (2) computerspelers vallen 's nachts
       nog altijd geen steden aan (nachtrust), roverskampen wel.
-    - Nieuwsartikel nr. 101, tests in `tests/curfew.test.js`.
+    - Nieuwsartikel nr. 101, tests in `tests/curfew.test.js`. Ook de scène in het filmpje (beide talen): 'kan niemand een aanval sturen' is uit de stem geknipt, op het kaartje staat nu
+      'Spelers vallen elkaar dan niet aan. Rovers aanvallen mag altijd.' Nieuwe namen: `seizoen-2-doel` en `season-2-explained`.
 
 ## 8. Bekende beperkingen en ideeën
 
