@@ -18,6 +18,37 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 104,
+    at: '2026-12-28T20:00:00+01:00',
+    tag: 'Gevechten',
+    icon: 'shield',
+    title: 'Een stad geeft zich niet zomaar gewonnen',
+    intro: 'Neem je zelf het bevel, dan kan je nog altijd meer uit je leger halen dan de berekening. Maar met een veel te klein leger een stad innemen, en dan ook nog met de helft van je soldaten naar huis: dat was te mooi.',
+    body: [
+      { h: 'Wat was er aan de hand?', icon: 'chat', p: [
+        'In een slag die je zelf bestuurt, had de aanvaller het te makkelijk. Hij won vaak van een stad die op papier een stuk sterker was, en hield dan nog ongeveer de helft van zijn soldaten over.',
+        'De verdediger stond achter zijn muren, naast zijn torens, met evenveel volk, en was alles kwijt. Dat klopte niet.',
+      ] },
+      { h: 'Wat is nieuw?', icon: 'shield', ul: [
+        '<b>Thuisvoordeel</b>: wie een stad verdedigt, vecht <b>20% sterker</b>. Zijn soldaten slaan harder, krijgen minder schade en slaan minder snel op de vlucht. Muren, torens en kokende pek komen daar nog bij.',
+        '<b>Met de rug tegen de muur</b>: hoe minder soldaten een kant overheeft, hoe <b>feller</b> de rest vecht. Dat geldt voor aanvaller én verdediger. Winnen kost dus altijd troepen.',
+      ] },
+      { h: 'Val je aan?', icon: 'swords', p: [
+        'Met een leger dat 30% te klein is, won je vroeger ongeveer 4 op de 10 keer. Nu is dat ongeveer 1 op de 8. Zijn jullie op papier even sterk, dan heb je nog altijd een kleine voorsprong.',
+        'Je voordeel zit nu vooral in <b>slim spelen</b>: speerdragers op ruiters, ruiters in de flank, schutters buiten bereik van de muur tot de rammen een bres sloegen.',
+      ] },
+      { h: 'Word je aangevallen?', icon: 'castle', p: [
+        'Zelf verdedigen loont meer dan vroeger. Zet je schutters op de muur waar de vijand staat, en jaag met een uitval op zijn rammen.',
+      ] },
+      { h: 'Goed om te weten', icon: 'hourglass', ul: [
+        'Wie zelf bestuurt en wint, verliest gemiddeld nog altijd <b>een derde minder soldaten</b> dan in de automatische berekening.',
+        'Het geldt in elke slag om een stad die iemand zelf bestuurt, ook bij de heuvelstad, een overval van de barbaren, een vriendschappelijke slag en de oefenslag.',
+        'In het <b>open veld</b>, tegen <b>roverskampen</b> en in <b>automatische</b> slagen verandert er niets. Het voordeel tegen je rivaal komt er gewoon nog bij.',
+        'Liever eerst proberen? Start een <b>oefenslag</b> op de wereldkaart.',
+      ] },
+    ],
+  },
+  {
     id: 103,
     at: '2026-12-28T18:45:00+01:00',
     tag: 'Clanuitdaging',
