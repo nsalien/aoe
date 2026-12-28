@@ -18,6 +18,31 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 103,
+    at: '2026-12-28T18:45:00+01:00',
+    tag: 'Clanuitdaging',
+    icon: 'hammer',
+    title: 'Het Koninklijke Bouwwerk vraagt 40.000 van elke grondstof',
+    intro: 'De eerste clanuitdaging wordt een pak groter: geen 12.000 maar 40.000 voedsel, hout, steen en goud per clan. Je karavanen ernaartoe laden daarom dubbel zoveel.',
+    body: [
+      { h: 'Wat verandert er?', icon: 'hammer', ul: [
+        'Om te winnen levert je clan <b>40.000 van elke grondstof</b>, samen 160.000. Dat is ongeveer 16 uur opbrengst van een hele clan.',
+        'Een karavaan naar het bouwwerk laadt <b>dubbel zoveel</b> als een gewone. Kan je markt 3.000 sturen, dan neemt ze er 6.000 mee. Je andere karavanen blijven zoals ze waren.',
+        'De bouwplaats staat op een andere plek in het midden van de kaart. Ze ligt nu voor beide clans <b>ongeveer even ver</b>.',
+      ] },
+      { h: 'Wat blijft hetzelfde?', icon: 'hourglass', ul: [
+        'Het begint <b>dinsdag om 18 u</b>. Is er woensdag om 21.30 u nog niemand klaar, dan wint de clan die het meest leverde.',
+        'Je hebt een markt nodig en mag één karavaan tegelijk onderweg hebben. Niemand kan ze tegenhouden.',
+        'De winnaar krijgt de buff <b>Grote karavanen</b>. De verliezer krijgt de helft van zijn lading terug.',
+      ] },
+      { h: 'Hoe bereid je je voor?', icon: 'cart', p: [
+        'Spaar vanaf nu, en spreek in de clanchat af wie wat brengt. Alle vier de grondstoffen moeten vol zijn: een berg hout te veel helpt niemand.',
+        'Een hogere markt en het onderzoek <b>Grote karren</b> maken elke rit groter, en dat telt hier dubbel.',
+        'Vertrekt je karavaan net voor je gaat slapen, dan rijdt ze terwijl jij droomt.',
+      ] },
+    ],
+  },
+  {
     id: 102,
     at: '2026-12-28T10:55:00+01:00',
     tag: 'Je gebied',
