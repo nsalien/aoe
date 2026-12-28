@@ -171,14 +171,15 @@ test('computer: na een bres rijden rammen niet tussen de verdedigers door naar h
 test('computer: wie op de bres wacht, staat buiten bereik van de schutters op de muur en de torens', () => {
   const st = siege({ sword: 36, ram: 2 }, { hoplite: 17, peltast: 12 }, { walls: 3, towers: 1 });
   const swords0 = 36;
-  let waited = 0;
+  let waited = 0; let left = swords0;
   for (let t = 1000; t <= 120000 && st.over == null; t += 500) {
     stepTo(st, t);
-    if (st.walls.some((w) => w.hp <= 0)) break;
+    // (zijn de rammen gesneuveld, dan hakken ze zelf op de muur: dan wachten ze niet meer)
+    if (st.walls.some((w) => w.hp <= 0) || st.regs.some((r) => r.s === 0 && r.k === 'sword' && r.st === 'wall')) break;
     if (st.phase === 'battle') waited = t;
+    left = st.units.filter((u) => u.s === 0 && u.k === 'sword' && u.hp > 0).reduce((a, u) => a + aliveN(u), 0);
   }
   assert.ok(waited > 15000, 'er was een tijd te wachten');
-  const left = st.units.filter((u) => u.s === 0 && u.k === 'sword' && u.hp > 0).reduce((a, u) => a + aliveN(u), 0);
   assert.ok(left >= swords0 - 1, `voor de bres sneuvelde (bijna) niemand die stond te wachten (${swords0 - left})`);
 });
 

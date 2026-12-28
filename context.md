@@ -2437,6 +2437,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       dezelfde nieuwe regels (16 uur, hooguit 7 ritten).
     - De bouwplaats stond voor de ene clan 74 en voor de andere 96 minuten ver: `middle` nam de dichtste vrije plek bij het midden. Nu de eerlijkste plek daar vlakbij (`evenSpot`), ook voor de Slag om de Vallei.
     - Nieuwsartikel nr. 103. Tests: `tests/quests.test.js`.
+194. **Thuisvoordeel in een live slag om een stad** (gevraagd 28/12: "het voordeel van manueel aanvallen is nu iets te sterk … maar het mag ook niet overdreven sterk zijn", en daarna: een aanvaller mag met slim spelen
+    een iets beter resultaat halen, maar wie 40% te zwak is, hoort niet te winnen en zeker niet met de helft van zijn troepen; ook zelf verdedigen moet lonen).
+    - Aanleiding: een aanvaller (±3.000 aanval tegen ±4.200 verdediging, 104 tegen 106 soldaten) won live met 50 doden; automatisch verloor hij alles.
+    - Oorzaken: de berekening telt dorpelingen en stadscentrum mee, de live slag niet; en live wint de grootste groep goedkoop (wie wankelt, doet bijna geen schade meer en vlucht). In het open veld is er geen voordeel
+      voor de aanvaller (72 slagen: omslagpunt 1,05), dus daar is niets veranderd.
+    - Gebouwd: `FB.home` 1,2, `FB.homeRout` 15, `FB.grit` 3 (wortel). Enkel meer schade voor de verdediger (zonder felheid) maakte winnen zeldzamer, maar niet duurder.
+    - Gemeten (computer tegen computer, 132 slagen om de echte steden met muur 0-5, legers als deel van wat automatisch net wint): aanvaller wint met 0,7 x: 39% → 13%, met 0,85 x: 37%, met 1,0 x: 85% → 61%, met 1,2 x: 81%.
+      Verlies van een winnende aanvaller met 1,2 x: ±31% → 47% (automatisch 76%); een winnende verdediger 45-52% (automatisch 59-78%).
+    - `WHY` (command.js) zegt nu 'een derde minder' in plaats van 'half zoveel'. Het filmpje (scène `slag`, zin `b2`) zegt nog 'half zoveel': nog niet opnieuw gemaakt.
+    - De oefenslag bleef 30 tegen 30, met een iets sterkere samenstelling voor de aanvaller (computer wint 6 op 10). Nieuwsartikel nr. 104.
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -2444,9 +2454,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   hooguit 10 tikken; in een koude worker 2-3x meer. Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
   gewoon opnieuw. Nakijken in het Cloudflare-dashboard (Workers & Pages › rijken-van-de-vallei › Metrics); definitieve
   oplossing: Workers Paid (30 s CPU) of de slag zelf lichter maken (minder figuren per kant, `FB.maxPerSide`).
-- **Live is gunstiger voor de aanvaller dan de berekening** (gemeten 24/12, computer tegen computer, 144 slagen om een stad met 0-5 muurniveaus): van de
-  slagen die de verdediger op papier wint, verliest hij er live de helft (37 van 72; de aanvaller had 60-85% van de sterkte die hij op papier nodig heeft).
-  Nu zelf besturen aangemoedigd wordt, telt dat meer. Voorgelegd aan de gebruiker op 24/12, nog niet beslist.
+- **Live was te gunstig voor de aanvaller van een stad** (gemeten 24/12 en 28/12): bijgestuurd met het thuisvoordeel, zie punt 194. Wat overblijft: ±8% met de computer aan beide kanten, plus wat de speler er zelf uit haalt.
 - Voor de poort wachten (`att_mode` 'wait') bestaat enkel voor aanvallen op een stad, niet voor de heuvelstad (wachtrij), open veld of roverskampen.
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).

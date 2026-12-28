@@ -3308,6 +3308,9 @@ export function helpHtml(w, peaceEnd) {
     Bestuurt één van beiden zelf, dan wordt de slag live uitgevochten; wie niet zelf bestuurt, laat de computer zijn troepen leiden. Kiest niemand om zelf te besturen, dan rekent het spel de slag automatisch uit.</p>
     <p><b>Waarom zelf besturen?</b> ${WHY} Soms win je zelfs een slag die je op papier verliest, en ook wie verliest, redt vaak een deel van zijn leger (automatisch sneuvelt de verliezer helemaal).
     Na elke live slag zie je in de uitslag en in het rapport wat de automatische berekening ervan gemaakt had. Let op als <b>verdediger</b>: tegen een aanvaller die zelf bestuurt, is een stad die op papier sterk genoeg is niet zeker veilig. Sta er dus zelf.</p>
+    <p><b>Een stad vecht terug</b>: in een slag die je zelf bestuurt, vecht wie een stad verdedigt <b>${Math.round((FB.home - 1) * 100)}% sterker</b>. Zijn soldaten slaan harder, krijgen minder schade en slaan minder snel op de vlucht.
+    En hoe minder soldaten een kant overheeft, hoe <b>feller</b> de rest vecht. Dat geldt voor aanvaller en verdediger: winnen kost dus altijd troepen, en met een veel te klein leger neem je zelden een stad in.
+    Dit geldt niet in het open veld en tegen roverskampen.</p>
     <p><b>Eerst eens proberen?</b> In het rapport van een automatische slag staat <b>Speel deze slag zelf</b>: dezelfde legers en dezelfde stad, tegen de computer en zonder gevolgen (tot 24 uur erna). Of speel een <b>oefenslag</b> op de wereldkaart.</p>
     <p>Je vecht met <b>regimenten</b>, zoals in Rome: Total War: elk kaartje onderaan en elk vaandel boven het slagveld is één eenheid die samen loopt en samen vecht.</p>
     <ul><li><b>Kiezen</b> gaat zoals in je stad: <b>1 tik</b> op een soldaat = enkel die troep (geef je hem een bevel, dan gaat hij apart als eigen regiment),

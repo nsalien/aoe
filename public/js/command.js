@@ -13,9 +13,9 @@ const men = (n) => `${fmt(n)} ${n === 1 ? 'soldaat' : 'soldaten'}`;
 export const CHOICE_MIN = COMMAND.choiceMs / 60000;
 export const BTN_SELF = 'Zelf besturen';
 
-// Gemeten (december 2026): de slagmotor tegenover de berekening, 144 slagen om een stad en 96 om een kamp, en de 35 kampen die
-// spelers vorig seizoen zelf bevochten: wie live wint, verliest als aanvaller én als verdediger ±half zoveel.
-export const WHY = 'Wie zelf bestuurt en wint, verliest gemiddeld <b>half zoveel soldaten</b> als in de automatische berekening.';
+// Gemeten op 28/12 met het thuisvoordeel (FB.home en FB.grit in fieldbattle.js), computer tegen computer, 132 slagen om een stad: een
+// aanvaller die live wint, verliest 47% waar de berekening 76% zegt, een verdediger 45-52% waar ze 59-78% zegt. (Open veld: ±de helft.)
+export const WHY = 'Wie zelf bestuurt en wint, verliest gemiddeld <b>een derde minder soldaten</b> dan in de automatische berekening.';
 
 // 'Jij als bevelhebber: 6 slagen, 4 gewonnen, 87 soldaten gespaard' (of '' als je er nog geen bestuurde)
 export function recordHtml(cmd) {

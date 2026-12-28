@@ -61,6 +61,13 @@ export const FB = {
   hold: 1.5, leash: 2.6, // wie op zijn plek staat, slaat vijanden binnen 'hold' en loopt hooguit 'leash' van zijn plek
   contact: 1.7, // zo dicht bij het doelwit begint een regiment echt te vechten (elk zoekt dan een tegenstander)
   catchUp: 1.3, // wie achterop raakt in de formatie, loopt zoveel sneller
+  // Een live slag in een stad (st.hm, sinds 28/12; niet in een replay). De automatische berekening telt de dorpelingen en het
+  // stadscentrum mee en laat de winnaar veel verliezen; zonder dit won een aanvaller live met 30-40% te weinig leger, en hield hij de helft over.
+  // home: wie zijn eigen stad verdedigt, doet zoveel keer meer schade en krijgt er zoveel keer minder (niet op muren en torens),
+  // homeRout: en slaat pas onder die moed op de vlucht. grit: hoe minder een kant overheeft, hoe feller ze vecht (schade
+  // / wortel van wat er nog leeft, hooguit x grit; beide kanten): winnen kost zo ±een derde minder dan automatisch, niet de helft of meer.
+  // Gemeten met de computer aan beide kanten: wie op papier even sterk is, wint 1 op de 2 keer. Het voordeel komt van wie goed stuurt.
+  home: 1.2, homeRout: 15, grit: 3,
   rout: 30, rally: 50, rallyMs: 8000, // moed: eronder slaat een regiment op de vlucht; na 8 s rust (en genoeg moed) hergroepeert het
   pace: 0.35, // gevechten trager dan de ruwe schade: een slag duurt minuten, geen seconden
   capR: 2.4, capMs: 30000, // het plein: zo lang houden zonder verdedigers in de buurt = gewonnen
@@ -832,7 +839,7 @@ export function duelResult(rec, st) {
 
 // De slag van een replay: de computer aan beide kanten, en de vaste uitslag.
 export function replayBattle(rec, cal = null) {
-  const st = recipeBattle(rec, [true, true]);
+  const st = recipeBattle(rec, [true, true], { home: false }); // de uitslag ligt vast: geen thuisvoordeel nodig
   const camp = rec.kind === 'camp' || rec.kind === 'field';
   // het stadscentrum schiet mee (de bezetting en de dorpelingen: in het automatische gevecht een deel van de verdediging)
   const tc = camp ? null : ((rec.view || {}).buildings || []).find((b) => b.type === 'tc');
@@ -999,6 +1006,7 @@ export function createBattle(o) {
   // geen plein te veroveren: 1 = twee gelijke kanten (Slag om de Vallei), na maxMs wint het leger dat het meest waard is; 2 = de
   // Koninklijke Karavaan, de aanvaller moet alle wachters verslaan of verjagen
   if (o.even) st.even = Number(o.even) || 1;
+  if (o.kind === 'town' && o.home !== false) st.hm = 1; // thuisvoordeel en felheid (FB.home, FB.grit); een slag van vroeger heeft dit niet
   if (o.wait && (o.wait[0] || o.wait[1])) { st.wait = [!!o.wait[0], !!o.wait[1]]; st.dw = 0; }
   if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
   else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);
@@ -1805,6 +1813,16 @@ function techHit(st, u) {
   return 1;
 }
 
+// Felheid (FB.grit): elke seconde, per kant: wat er nog leeft (in waarde) tegenover het begin. Stormrammen tellen niet, ze vechten niet.
+function gritTick(st) {
+  const v = [0, 0];
+  for (const u of st.units) if (u.k !== 'tower' && u.k !== 'ram' && UNITS[u.k] && u.hp > 0) v[u.s] += (u.hp / u.hp0) * (u.n || 1) * costValue(UNITS[u.k].cost || {});
+  if (!st.gr0) st.gr0 = v.map((x) => Math.round(x));
+  st.gr = v.map((x, s) => (x > 0 && st.gr0[s] > 0 ? R3(Math.max(1, Math.min(FB.grit, 1 / Math.sqrt(x / st.gr0[s])))) : 1));
+}
+// onder zoveel moed slaat een regiment op de vlucht: later bij een priester, en later in je eigen stad
+const routAt = (st, r) => Math.min(r.bl ? PRIEST.rout : FB.rout, st.hm && r.s === 1 ? FB.homeRout : FB.rout);
+
 function damage(st, nv, u, e) {
   const mult = u.s ? st.md : st.ma;
   // een priester loopt alleen: van een figuur die voor meer soldaten staat, slaan er hooguit zoveel op hem als er priesters staan
@@ -1828,6 +1846,7 @@ function damage(st, nv, u, e) {
   }
   if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 * burn : isRangedK(u.k) ? 0.15 * fire : 0.5);
   let d = hitDamage(u.k, e.k, mult, eliteArm(u, e, re)) * counter(u.k, e.k) * n * FB.pace;
+  if (st.hm) d *= (u.s ? FB.home : 1 / FB.home) * (st.gr ? st.gr[u.s] : 1); // thuisvoordeel en felheid (zie FB)
   if (u.s === 1 && K(u.k).defMult) d *= K(u.k).defMult; // leeuwenwacht als verdediger: meer schade (en pantser, moed)
   d *= techHit(st, u);
   const ru = regOf(st, u); const fu = fxOf(ru);
@@ -2445,7 +2464,7 @@ function regTick(st, nv, r, list, M, alive, byId) {
     r.m = m;
     return;
   }
-  if (role(r.k) !== 'siege' && r.mo < (r.bl ? PRIEST.rout : FB.rout) && (!st.fate || fateMayRout(st, r))) { regRout(st, r, list, M); r.m = m; return; }
+  if (role(r.k) !== 'siege' && r.mo < routAt(st, r) && (!st.fate || fateMayRout(st, r))) { regRout(st, r, list, M); r.m = m; return; }
   if (r.mo < 100 && !list.some((u) => fought(st, u, 3000))) r.mo = R3(Math.min(100, r.mo + 0.15 * (r.bl ? PRIEST.regen : 1)));
   if (!st.ai[r.s] && !st.fate && underFire(st, nv, r, list, M, alive, byId)) { r.m = m; return; }
   if (r.st === 'move') {
@@ -2751,6 +2770,7 @@ function step(st) {
   blessTick(st, alive, M);
   fearTick(st, alive, M);
   regenTick(st, alive);
+  if (st.hm && (st.n - st.ph1) % 10 === 0) gritTick(st);
   for (const r of st.regs) {
     const list = M.get(r.id);
     if (!list) continue;
