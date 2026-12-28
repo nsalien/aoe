@@ -988,8 +988,11 @@ export function brusselsOffset(t) {
 
 // Avondklok (gevraagd 23/12/2026: 'om iedereen zijn rust te gunnen 's nachts'): op de avonden in `days` (0 = zondag) kan niemand
 // nog een aanval sturen vanaf `from` tot de volgende ochtend `to` (Belgische tijd, uren in ms). Vrijdag- en zaterdagavond niet, dus ook
-// zaterdag- en zondagochtend niet. Geldt voor elke mars van de soort 'attack' (stad, heuvelstad, roverskamp), ook van de bots.
-// Wat al onderweg is, komt gewoon aan; verkennen, versterken, karavanen, tegemoet gaan en terugroepen kunnen altijd.
+// zaterdag- en zondagochtend niet. Wat al onderweg is, komt gewoon aan; verkennen, versterken, karavanen, tegemoet gaan en
+// terugroepen kunnen altijd.
+// Sinds 28/12 enkel nog tussen echte spelers ('rovers mogen 24/7 aangevallen worden'): ze geldt voor een mars van de soort 'attack'
+// waar een echte speler verdedigt (zijn stad, of de heuvelstad die spelers houden): curfewFor(t, true). Verdedigt er een computer of
+// niemand (roverskamp, de Wachters, een lege heuvelstad, de Koninklijke Karavaan, de stad van een computerspeler), dan mag het altijd.
 export const CURFEW = { from: 21.5 * 3600000, to: 6 * 3600000, days: [0, 1, 2, 3, 4] };
 const DAY_MS = 86400000;
 const fromBrussels = (local) => local - brusselsOffset(local - 3600000);
@@ -1009,6 +1012,8 @@ export function curfewEnd(t) {
   if (local - day < CURFEW.to && CURFEW.days.includes((wd + 6) % 7)) return fromBrussels(day + CURFEW.to);
   return 0;
 }
+// hetzelfde voor één aanval: human = verdedigt daar een echte speler?
+export const curfewFor = (t, human) => (human ? curfewEnd(t) : 0);
 // het begin van de eerstvolgende avondklok na t
 export function nextCurfew(t) {
   const today = Math.floor((t + brusselsOffset(t)) / DAY_MS) * DAY_MS;

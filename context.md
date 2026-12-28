@@ -197,7 +197,8 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   meer schade/levens per niveau; gesloopt = een niveau minder.
 
 **Wereldkaart en aanvallen**
-- **Avondklok** (sinds 23/12, §7 punt 162): zondag- t/m donderdagavond van 21.30 u tot 6 u kan niemand een aanval sturen (Belgische tijd).
+- **Avondklok** (sinds 23/12, §7 punt 162): zondag- t/m donderdagavond van 21.30 u tot 6 u vallen spelers elkaar niet aan (Belgische tijd). Waar de computer
+  verdedigt (roverskampen, de Wachters, computerspelers), mag het altijd (sinds 28/12, punt 189).
 - Roverskampen (niveau 1–5; aan te vallen, ook tijdens je vrede) en steden. Legers marcheren in echte tijd
   (`marches`), komen aan, vechten, keren terug met buit. Verkenners verkennen.
 - **Roverskampen groeien en verhuizen** (sinds 9/12, zie §7 punt 108; `CAMP`, `campNow`, `campLoot` in `rules.js`):
@@ -2404,6 +2405,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       heel); stukken in aanbouw betalen mee als je de muur verbetert; je kan een poort al plannen terwijl de ring nog gemetseld wordt.
     - Te zien: afgebakende stukken, een groeiende muur met stelling en metselaar, puin op de plek van de bres (ook in je stad), kaartjes in het muurpaneel, bij Bouwplaats en in Bouwadvies,
       en een melding als alles klaar is. Geen nieuwsartikel (gevraagd). Tests: `tests/wallwork.test.js`.
+189. **Avondklok enkel tussen echte spelers** (gevraagd 28/12: "Rovers mogen 24/7 aangevallen worden, geen avondklok. Enkel klok tussen echte spelers"). Vervangt de keuze van punt 162.
+    - De avondklok geldt waar een echte speler verdedigt: zijn stad, of de heuvelstad zolang er een speler koning is. Altijd aan te vallen: roverskampen, de Wachters, een lege heuvelstad, de
+      Koninklijke Karavaan en de stad van een computerspeler.
+    - Keuzes van Claude (gemeld): (1) de Wachters zijn een computer, dus ook 's nachts; wie de heuvelstad dan verovert, houdt ze tot 6 u zonder tegenaanval; (2) computerspelers vallen 's nachts
+      nog altijd geen steden aan (nachtrust), roverskampen wel.
+    - Nieuwsartikel nr. 101, tests in `tests/curfew.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

@@ -9,7 +9,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS, buffMult,
-  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, nextCurfew, hourText,
+  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, curfewFor, nextCurfew, hourText,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -285,17 +285,25 @@ export function peaceText(ms) {
   return m >= 60 && m % 60 === 0 ? `${m / 60} uur` : m >= 60 ? `${(m / 60).toFixed(1).replace('.', ',')} uur` : `${m} min`;
 }
 
-// avondklok (CURFEW): uitleg zolang ze loopt, en een aankondiging in de laatste uren ervoor
+// avondklok (CURFEW, enkel waar een echte speler verdedigt): uitleg zolang ze loopt, en een aankondiging in de laatste uren ervoor
 const CURFEW_SOON = 3 * 3600000;
 export function curfewHtml(app) {
   const now = app.now();
   const end = curfewEnd(now);
   if (end) {
-    return `<p class="req">${icon('moon')} Avondklok tot ${hourText(CURFEW.to)} (nog ${timer(end)}): niemand kan nu een aanval sturen. Legers die al onderweg zijn, komen gewoon aan.</p>`;
+    return `<p class="req">${icon('moon')} Avondklok tot ${hourText(CURFEW.to)} (nog ${timer(end)}): spelers kunnen elkaar nu niet aanvallen. Roverskampen kan je wel aanvallen. Legers die al onderweg zijn, komen gewoon aan.</p>`;
   }
   const next = nextCurfew(now);
   if (next - now > CURFEW_SOON) return '';
-  return `<p class="small muted">${icon('moon')} Avondklok over ${timer(next)}: van ${hourText(CURFEW.from)} tot ${hourText(CURFEW.to)} kan niemand een aanval sturen.</p>`;
+  return `<p class="small muted">${icon('moon')} Avondklok over ${timer(next)}: van ${hourText(CURFEW.from)} tot ${hourText(CURFEW.to)} kunnen spelers elkaar niet aanvallen. Roverskampen altijd wel.</p>`;
+}
+// zit er een echte speler in de heuvelstad (niet de Wachters, niet leeg)?
+const hillHuman = (h) => !!(h && !h.bot && h.king && !h.king.bot);
+// verdedigt er een echte speler bij dit doelwit? Enkel dan geldt de avondklok
+function humanDefends(app, target) {
+  if (target.kind === 'hill') return hillHuman(app.map && app.map.hill && app.map.hill.hill);
+  const t = target.kind === 'town' && app.map && app.map.towns.find((x) => x.id === target.id);
+  return target.kind === 'town' && !(t && t.bot);
 }
 
 // balk bovenaan: aftellen tot de start of tot het einde van je vrede; daarna niets (het seizoen heeft geen einde)
@@ -1914,8 +1922,7 @@ function campPanelHtml(app, c) {
       <p class="small muted" style="margin:8px 0 2px">Buit (alles gaat mee als je wint):</p>${costHtml(cn.res)}
       <p class="small muted" style="margin:8px 0 2px">Plus krijgsbuit als je alle rovers verslaat (${Math.round(WAR.bounty * 100)}% van hun uitrusting):</p>${costHtml(bounty)}
       ${most > room ? `<p class="req small">${icon('cart')} Je opslag heeft nog maar plaats voor ${fmt(room)} per grondstof: wat te veel is, gaat verloren als je leger thuiskomt.</p>` : ''}</div>
-    ${curfewHtml(app)}
-    <div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${app.canAct && !curfewEnd(now) ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
+    <div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${app.canAct ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
     <button class="btn" data-action="send" data-kind="scout" ${app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
 }
 
@@ -1995,7 +2002,7 @@ export function worldPanelHtml(app, sel) {
       const why = nobleWhy(app, t);
       html += `<p class="small ${why ? 'req' : 'muted'}">${icon('crown')} ${why ? `Edelmannen kunnen hier niets doen: ${why}.` : `Stuur een edelman mee (hij blijft achteraan): wint je leger, dan zakt de trouw (${nobleHitText(bLevel(app.live, 'court'))}). Eén edelman per aanval.`}</p>`;
     }
-    html += `${curfewHtml(app)}<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && !lordClan && app.canAct && !curfewEnd(now) ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
+    html += `${t.bot ? '' : curfewHtml(app)}<div class="actions"><button class="btn danger" data-action="send" data-kind="attack" ${!mine && !lordClan && app.canAct && !curfewFor(now, !t.bot) ? '' : 'disabled'}>${icon('swords')} Aanvallen</button>
       <button class="btn" data-action="send" data-kind="scout" ${!mine && !lordClan && app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
     // onderhandelen en clans: een bericht sturen, uitnodigen in je clan of vragen om bij de zijne te komen
     if (!t.bot) {
@@ -2238,7 +2245,7 @@ export function sendHtml(app, live, target, kind, mode = 'manual') {
       leger terug en blijft je stad (en je voorraad) gespaard. Verlies je, dan kan de vijand met wat overblijft verder naar je stad:
       daar staan je muren, torens en de troepen die thuis bleven nog klaar.</p>`
     : `<h2>${titles[kind]}: ${esc(target.name)}</h2><p class="desc">Afstand: ${dist.toFixed(1)} tegels.</p>`;
-  if (kind === 'attack') {
+  if (kind === 'attack' && humanDefends(app, target)) {
     html += curfewHtml(app);
     if (curfewEnd(app.now())) return html;
   }
@@ -3256,10 +3263,11 @@ export function helpHtml(w, peaceEnd) {
     <p>In deze wereld is er <b>geen vrede</b>: je mag meteen vijandelijke steden aanvallen, en zij jou. Zorg dus snel voor een muur en soldaten.`}
     <b>Roverskampen</b> mag je ${w.peaceMs > 0 ? 'ook tijdens je vrede' : 'ook'} aanvallen: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker. Hoe langer niemand een kamp verslaat, hoe groter en vooral hoe rijker het wordt (na een week tot ×${dec(CAMP.growMax)} troepen en ×${CAMP.lootMax} buit). Wie wint, neemt de hele schat mee; het kamp verdwijnt en elders duiken nieuwe rovers op. Zwakke kampen verschijnen bij de zwakste steden.</p>
     <h3>3. Oorlog</h3>
-    <p>${w.peaceMs > 0 ? 'Na je vrede mag je' : 'Je mag'} vijandelijke steden aanvallen en plunderen, en zij jou (enkel niet tijdens de avondklok).${w.peaceMs > 0 ? ` Wie later begint, krijgt ook ${pt} vrede:
+    <p>${w.peaceMs > 0 ? 'Na je vrede mag je' : 'Je mag'} vijandelijke steden aanvallen en plunderen, en zij jou (niet tijdens de avondklok).${w.peaceMs > 0 ? ` Wie later begint, krijgt ook ${pt} vrede:
     zo'n stad toont op de kaart hoelang nog.` : ''} Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
-    <p>${icon('moon')} <b>Avondklok:</b> van zondag- tot en met donderdagavond kan niemand een aanval sturen tussen <b>${hourText(CURFEW.from)} en ${hourText(CURFEW.to)}</b> de volgende ochtend
-    (Belgische tijd), ook niet naar roverskampen of de heuvelstad. Computerspelers doen dat dan ook niet. Op vrijdag- en zaterdagavond is er geen avondklok. Een leger dat al onderweg is, komt gewoon aan.
+    <p>${icon('moon')} <b>Avondklok:</b> van zondag- tot en met donderdagavond kunnen spelers elkaar niet aanvallen tussen <b>${hourText(CURFEW.from)} en ${hourText(CURFEW.to)}</b> de volgende ochtend
+    (Belgische tijd). Dat geldt ook voor de heuvelstad zolang er een speler koning is. <b>Roverskampen</b> kan je dag en nacht aanvallen, net als de Wachters in de heuvelstad: daar verdedigt de computer.
+    Op vrijdag- en zaterdagavond is er geen avondklok. Een leger dat al onderweg is, komt gewoon aan.
     Verkennen, troepen en grondstoffen sturen, een vijandelijk leger tegemoet gaan en terugroepen kan altijd.</p>
     <p><b>Wie valt wie aan?</b> Op de wereldkaart heeft elke speler die onderweg is zijn eigen kleur: vijanden rood, oranje, roze of paars, clanleden blauw of groen, jijzelf goud.
     Lopen legers over dezelfde weg, dan liggen hun lijnen naast elkaar, en een bordje zegt wie naar wie trekt. Tik op een stad, een leger of een lijn: de andere lijnen vervagen.
@@ -3500,7 +3508,8 @@ export function hillPanelHtml(app, h) {
     const out = myHillAttacks(app, h.id).length;
     const full = out >= HILL.maxAttacks;
     if (full && !peace) html += hillFullHtml(out, h.name);
-    html += `${curfewHtml(app)}<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace && !full && !curfewEnd(now) ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
+    const human = hillHuman(h);
+    html += `${human ? curfewHtml(app) : ''}<div class="actions wrapbtns"><button class="btn danger" data-action="send" data-kind="attack" ${can && !peace && !full && !curfewFor(now, human) ? '' : 'disabled'}>${icon('swords')} ${empty ? 'Innemen' : 'Aanvallen'}</button>
       ${empty ? `<button class="btn green" data-action="send" data-kind="support" ${can ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>` : ''}
       <button class="btn" data-action="send" data-kind="scout" ${app.canAct ? '' : 'disabled'}>${icon('magnifier')} Verkennen</button></div>`;
   }

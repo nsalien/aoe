@@ -1152,7 +1152,7 @@ export async function hillPublic(db, world, player, now) {
   out.hill = {
     id: h.id, round: h.round, name: h.name, x: h.x, y: h.y, civ: h.civ, bot: !!h.bot, createdAt: h.created_at,
     start: unitsPop(h.bot_start), // hoeveel bevolking aan soldaten de Wachters bij het begin hadden (niet hoeveel er nog zijn)
-    king: king ? { id: king.id, name: king.name, teamId: king.team_id } : null, teamId: h.holder_team || null, since: h.held_since || null,
+    king: king ? { id: king.id, name: king.name, teamId: king.team_id, bot: !!king.bot } : null, teamId: h.holder_team || null, since: h.held_since || null,
     endAt: hillEndAt(h), holdMs: HILL.holdMs,
     times: Object.entries(times).map(([id, ms]) => ({ teamId: Number(id), ms, name: (teams.get(Number(id)) || {}).name || '?', color: (teams.get(Number(id)) || {}).color || '#888' }))
       .sort((a, b) => b.ms - a.ms),

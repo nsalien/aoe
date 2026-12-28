@@ -37,7 +37,7 @@ import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
-  seasonRules, SEASON_V, LOYALTY, CURFEW, curfewEnd, hourText, buffMult, QUEST,
+  seasonRules, SEASON_V, LOYALTY, CURFEW, curfewFor, hourText, buffMult, QUEST,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -722,14 +722,17 @@ route('POST', '/trade', { auth: true, active: true }, async (ctx) => {
 // zelf besturen of automatisch, al gekozen bij het vertrek (of null: de vraag komt 5 minuten voor de aankomst)
 const modeOf = (v) => (v === 'manual' || v === 'auto' ? v : null);
 
+// avondklok: 's nachts vallen echte spelers elkaar niet aan (human = verdedigt er een echte speler?)
+function checkCurfew(now, human) {
+  if (!curfewFor(now, human)) return;
+  throw new GameError(`Het is avondklok: tussen ${hourText(CURFEW.from)} en ${hourText(CURFEW.to)} kunnen spelers elkaar niet aanvallen. Vanaf ${hourText(CURFEW.to)} kan het weer. Roverskampen kan je altijd aanvallen.`);
+}
+
 route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
   const kind = String(body.kind);
   if (!['attack', 'scout', 'support', 'trade'].includes(kind)) throw new GameError('Ongeldige opdracht.');
-  if (kind === 'attack' && curfewEnd(now)) {
-    throw new GameError(`Het is avondklok: tussen ${hourText(CURFEW.from)} en ${hourText(CURFEW.to)} kan niemand een aanval sturen. Vanaf ${hourText(CURFEW.to)} kan het weer.`);
-  }
   const home = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(player.id).first();
   const homeState = JSON.parse(home.state);
   const homeTech = homeState.tech || null;
@@ -745,12 +748,13 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
     target = await db.prepare('SELECT id, x, y, state FROM camps WHERE id = ?').bind(int(body.targetId)).first();
     if (!target || JSON.parse(target.state).dead) throw new GameError('Dit roverskamp is er niet meer: iemand versloeg het al. Kijk op de kaart waar nieuwe rovers opdoken.');
   } else {
-    target = await db.prepare('SELECT t.id, t.x, t.y, t.player_id, p.team_id, p.created_at, p.peace_until, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
+    target = await db.prepare('SELECT t.id, t.x, t.y, t.player_id, p.team_id, p.created_at, p.peace_until, p.bot, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
       .bind(int(body.targetId)).first();
     if (target) targetTeam = target.team_id;
   }
   if (!target) throw new GameError('Doelwit niet gevonden.');
   if (tkind === 'town' && target.id === home.id) throw new GameError('Dat is je eigen stad.');
+  if (kind === 'attack') checkCurfew(now, tkind === 'town' && !target.bot);
   // heer en vazal vallen elkaar niet aan, maar mogen elkaar wel helpen; een vazal valt ook de clan van zijn heer niet aan
   const { rel, lordTeam } = tkind === 'town' ? await vassalTies(db, player.id, target.player_id) : { rel: null, lordTeam: 0 };
   const sameClan = tkind === 'town' && targetTeam === player.team_id;
@@ -831,6 +835,8 @@ async function marchToHill(ctx, body, kind, home, homeTech, road) {
   const mine = !h.bot && h.holder_team === player.team_id;
   const empty = !h.bot && !h.holder_team;
   if (kind === 'attack' && mine) throw new GameError('Je clan houdt de heuvelstad al: stuur versterking.');
+  // avondklok: enkel als er spelers in zitten (de Wachters, een lege stad en computerspelers mag je altijd aanvallen)
+  if (kind === 'attack' && !h.bot && !empty) checkCurfew(now, !((await db.prepare('SELECT bot FROM players WHERE id = ?').bind(h.holder_player).first()) || {}).bot);
   if (kind === 'support' && !mine && !empty) throw new GameError('Versterking kan enkel als je clan de heuvelstad houdt (of als ze leeg staat).');
   if (kind === 'attack' && now < peaceEnd(world, player)) throw new GameError('Je hebt nog vrede: tot dan kan je de heuvelstad niet aanvallen.');
   // hooguit HILL.maxAttacks aanvallen tegelijk onderweg (insertHillAttack controleert het nog eens, atomair)

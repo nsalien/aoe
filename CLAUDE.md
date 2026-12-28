@@ -141,10 +141,11 @@ Daarom:
   `attTech`/`defTech`), in de live slag via `st.tk` en `TK()` (`fieldbattle.js`; schildmuur, vuurpijlen, taxusboog, pijlenregen,
   hoefijzers `reg.sp`, lansen, flankrit, krijgsdrill `moLoss`, strijdkreet, kokende pek `pourPitch` → `g.pt`, torenkruisbogen,
   ijzerbeslag). Hoefijzers versnellen ook marsen (`slowestSpeed(units, tech)`).
-- **Avondklok** (`CURFEW`, `curfewEnd(t)`, `nextCurfew(t)` in `rules.js`, Belgische tijd via `brusselsOffset`): op zondag- t/m donderdagavond kan
-  niemand een aanval sturen van 21.30 u tot 6 u de ochtend erna. `/march` weigert `kind: 'attack'` (stad, heuvelstad, roverskamp), bots slaan stap 4
-  van `military` over (`attAt` = 0, dus na 6 u kiest elke bot een nieuw willekeurig moment; de eigen heuvelstad versterken mag). Wat al onderweg is, komt aan; de
-  rest (verkennen, versterken, karavaan, tegemoet, terugroepen) kan altijd. Browser: `curfewHtml` + knoppen uit (`ui.js`), melding bij begin en einde (`tick` in `main.js`).
+- **Avondklok** (`CURFEW`, `curfewEnd(t)`, `nextCurfew(t)` in `rules.js`, Belgische tijd via `brusselsOffset`): op zondag- t/m donderdagavond vallen
+  **echte spelers elkaar** niet aan van 21.30 u tot 6 u de ochtend erna. Sinds 28/12 enkel waar een echte speler verdedigt (`curfewFor(t, human)`): zijn stad, of de heuvelstad met een
+  speler als koning. Roverskampen, de Wachters, een lege heuvelstad, de Koninklijke Karavaan en de stad van een computerspeler kan je altijd aanvallen. `/march` weigert `kind: 'attack'`
+  met `checkCurfew`; bots vallen dan geen steden aan (`night` in `military`: `attAt` = 0, dus na 6 u kiest elke bot een nieuw willekeurig moment), roverskampen wel. Wat al onderweg is, komt aan; de
+  rest (verkennen, versterken, karavaan, tegemoet, terugroepen) kan altijd. Browser: `curfewHtml` + knoppen uit (`humanDefends`, `hillHuman` in `ui.js`), melding bij begin en einde (`tick` in `main.js`).
   **Tests draaien daarom op een vaste klok** (`tests/clock.js`, geladen door `npm test`: vrijdag 9 u). Eén testbestand:
   `node --import ./tests/clock.js --test tests/x.test.js`, anders falen aanvallen in de tests 's avonds. SQL met de klok van SQLite: vergelijk met `realNow`.
 - **Groottes van gebouwen** (`size` in `BUILDINGS`): kazerne, schietbaan, stal, markt, belegwerkplaats, Academie, gildehuis,

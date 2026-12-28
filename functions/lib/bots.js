@@ -395,9 +395,9 @@ async function military(db, world, bot, town, now, ctx) {
   const value = armyValue(send);
   // Koning van de Heuvel (versterken, innemen, aanvallen)
   if (await botHill(db, world, bot, town, now, { ...ctx, out, send, value, H, tier })) return out;
-  // avondklok: ook bots vallen dan niemand aan (geen stad, geen kamp); 's ochtends kiezen ze elk een nieuw moment
-  if (curfewEnd(now)) { mem.attAt = 0; return out; }
   if (value < 60 + 60 * age(s)) { mem.attAt = 0; return out; }
+  // avondklok: ook bots vallen dan geen steden aan (roverskampen wel); 's ochtends kiezen ze elk een nieuw moment
+  const night = curfewEnd(now) > 0;
   const smithy = bLevel(s, 'smithy');
   const nextAttAt = () => now + L.attackHours * tier.attack * H * (0.75 + ((now / 1000) % 50) / 100);
   const myLord = isVassal(s, now) ? s.vas.ltown : 0;
@@ -409,7 +409,7 @@ async function military(db, world, bot, town, now, ctx) {
 
   // 4a. de clan valt samen aan: sluit aan als volgende golf, BOT_WAR.step na de vorige (eigen wachttijd telt niet).
   // Ook hier weet hij niet wat er in de stad staat: wie genoeg leger heeft, doet mee.
-  if (clan && clan.wave && Array.isArray(clan.waves) && clan.waves.length && now < clan.until && clan.t !== myLord
+  if (!night && clan && clan.wave && Array.isArray(clan.waves) && clan.waves.length && now < clan.until && clan.t !== myLord
     && !clan.waves.some((w) => w.p === bot.id)) {
     const tr = await db.prepare('SELECT t.id, t.x, t.y, t.state, p.created_at, p.peace_until, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?')
       .bind(clan.t).first();
@@ -442,7 +442,7 @@ async function military(db, world, bot, town, now, ctx) {
   // 4b. zelf aanvallen. Voelt hij zich sterk (genoeg van zijn leger thuis), dan kiest hij een willekeurig moment binnen
   // BOT_WAR.wait speluren; voelt hij zich intussen niet meer sterk, dan wacht hij opnieuw. Het moment hangt dus enkel af
   // van zijn eigen leger, nooit van of het leger van een ander thuis is.
-  if (now >= (mem.nextAtt || 0)) {
+  if (!night && now >= (mem.nextAtt || 0)) {
     if (!feelsStrong(s)) mem.attAt = 0;
     else if (!mem.attAt) mem.attAt = now + (BOT_WAR.wait[0] + rand() * (BOT_WAR.wait[1] - BOT_WAR.wait[0])) * H;
   } else mem.attAt = 0;
@@ -562,7 +562,7 @@ async function botHill(db, world, bot, town, now, c) {
   if (isVassal(s, now)) return false;
   const home = { x: town.x, y: town.y };
   const mine = !h.bot && h.holder_team === bot.team_id;
-  if (!mine && curfewEnd(now)) return false; // avondklok: enkel versterken
+  if (!mine && !h.bot && h.holder_team && curfewEnd(now)) return false; // avondklok: geen aanval op een garnizoen van spelers
   const busy = await db.prepare("SELECT 1 AS x FROM marches WHERE player_id = ? AND target_kind = 'hill' AND status IN ('out', 'battle') LIMIT 1").bind(bot.id).first();
   if (busy) return false;
   const there = await db.prepare('SELECT units FROM hill_troops WHERE hill_id = ? AND player_id = ?').bind(h.id, bot.id).first();

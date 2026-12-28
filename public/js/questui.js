@@ -1,13 +1,13 @@
 // Clanuitdagingen in de browser (functions/lib/quest.js, QUEST en BUFFS in rules.js): buffbord, balk bovenaan, panelen op de wereldkaart,
 // de vensters om karavanen en legers te sturen, en de rapporten. app.data.quests komt met elke peiling mee (questPublic).
 import {
-  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, curfewEnd, hourText, shipMax, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
+  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, hourText, shipMax, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
 } from '../shared/rules.js';
 import { bLevel, isVassal, protectAmount } from '../shared/sim.js';
 import { chasePlan, slowestSpeed, countUnits, attackPower, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
 import {
-  esc, fmt, ICON, resImg, costHtml, unitThumb, unitsText, timer, clockTime, unitTable, targetMarchesHtml, curfewHtml, rulesOf,
+  esc, fmt, ICON, resImg, costHtml, unitThumb, unitsText, timer, clockTime, unitTable, targetMarchesHtml, rulesOf,
 } from './ui.js';
 
 const quests = (app) => (app && app.data && app.data.quests) || null;
@@ -195,8 +195,7 @@ export function questPanelHtml(app, q0) {
     const active = q.status === 'active' && app.now() >= q.dep;
     html += `<p class="desc">${q.leg === 2 ? (active ? 'De karavaan rijdt terug: dit is de laatste kans.' : `De karavaan ontsnapte en rust aan de overkant. Ze rijdt terug over ${timer(q.dep)}.`) : active ? 'De karavaan is onderweg.' : 'De karavaan vertrekt nog.'}
       Je leger haalt haar onderweg in. Gesneuvelde wachters komen niet terug, dus val aan in golven: de laatste klap wint de buff.</p>
-      <div class="actions"><button class="btn danger" data-action="questSend" data-id="${q.id}" data-kind="attack" ${act || (q.status !== 'active' || curfewEnd(app.now()) ? 'disabled' : '')}>${icon('swords')} Aanvallen</button></div>
-      ${curfewHtml(app)}
+      <div class="actions"><button class="btn danger" data-action="questSend" data-id="${q.id}" data-kind="attack" ${act || (q.status !== 'active' ? 'disabled' : '')}>${icon('swords')} Aanvallen</button></div>
       <div class="card"><h3>${icon('shield')} De Koninklijke Wacht</h3><div class="unitgrid">${Object.keys(q.units).filter((k) => q.units[k] > 0).map((k) => `<div class="ucell"><img src="${unitThumb(k, '#b8860b')}" alt=""><b>${fmt(q.units[k])}</b>${UNITS[k].name}</div>`).join('')}</div></div>
       <div class="card"><h3>${icon('cart')} Lading</h3>${costHtml(q.res)}<p class="small muted" style="margin:4px 0 0">Wordt verdeeld volgens wie hoeveel wachters versloeg, ook bij de verliezende clan.</p></div>`;
   }
@@ -236,8 +235,8 @@ export function questSendHtml(app, live, target) {
     return `<h2>${icon('swords')} Troepen voor ${K(q).name}</h2><p class="desc">Ze wachten op het veld tot de slag begint. Tot dan kan je ze terughalen. <b>De verliezen zijn echt</b>, en wie op het veld staat, verdedigt je stad niet.</p>
       ${list.length ? allBtn + unitRows(app, live, list) + go('support', 'Naar het veld') : none}`;
   }
-  return `<h2>${icon('swords')} ${K(q).name} aanvallen</h2>${curfewHtml(app)}<p class="desc">Nog <b>${fmt(countUnits(q.units))}</b> wachters. Win je niet, dan blijven de wachters die je versloeg toch weg: je clanleden kunnen het afmaken.</p>
-    ${curfewEnd(app.now()) ? '' : list.length ? allBtn + unitRows(app, live, list) + go('attack', 'Aanvallen', 'danger') : none}`;
+  return `<h2>${icon('swords')} ${K(q).name} aanvallen</h2><p class="desc">Nog <b>${fmt(countUnits(q.units))}</b> wachters. Win je niet, dan blijven de wachters die je versloeg toch weg: je clanleden kunnen het afmaken.</p>
+    ${list.length ? allBtn + unitRows(app, live, list) + go('attack', 'Aanvallen', 'danger') : none}`;
 }
 
 export function questSummaryHtml(app, live, target, units, res) {

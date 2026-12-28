@@ -864,7 +864,7 @@ function tick() {
   const curfew = curfewEnd(now) > 0;
   if (app.curfew !== curfew) {
     if (app.curfew != null) {
-      toast(curfew ? `De avondklok begint: tot ${hourText(CURFEW.to)} kan niemand een aanval sturen.` : 'De avondklok is voorbij: je kan weer aanvallen.', '', 'moon');
+      toast(curfew ? `De avondklok begint: tot ${hourText(CURFEW.to)} kunnen spelers elkaar niet aanvallen. Roverskampen kan je altijd aanvallen.` : 'De avondklok is voorbij: spelers kunnen elkaar weer aanvallen.', '', 'moon');
       renderPanel();
     }
     app.curfew = curfew;
