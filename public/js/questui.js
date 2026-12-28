@@ -1,7 +1,7 @@
 // Clanuitdagingen in de browser (functions/lib/quest.js, QUEST en BUFFS in rules.js): buffbord, balk bovenaan, panelen op de wereldkaart,
 // de vensters om karavanen en legers te sturen, en de rapporten. app.data.quests komt met elke peiling mee (questPublic).
 import {
-  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, hourText, shipMax, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
+  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, hourText, siteShip, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
 } from '../shared/rules.js';
 import { bLevel, isVassal, protectAmount } from '../shared/sim.js';
 import { chasePlan, slowestSpeed, countUnits, attackPower, healedText } from '../shared/battle.js';
@@ -63,7 +63,7 @@ export function questRulesHtml() {
   const S = QUEST.site; const C = QUEST.convoy;
   return `<ul class="small">
     <li><b>${icon('hammer')} ${QUEST.kinds.site.name}</b> (dinsdag 18 u): in het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Je hebt een <b>markt</b> nodig en kan
-      maar <b>één karavaan tegelijk</b> onderweg hebben. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
+      maar <b>één karavaan tegelijk</b> onderweg hebben, die wel <b>dubbel zoveel</b> laadt als een gewone. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
       Op de kaart groeit er met elke levering een <b>paleis</b>. Je ziet enkel dat van je <b>eigen clan</b>: hoe ver de andere staat, blijft geheim tot de ronde voorbij is.
       De verliezer krijgt ${Math.round(S.refund * 100)}% van zijn lading terug. Is er woensdag om ${hourText(S.endAt)} niemand klaar, dan wint wie het meest leverde.</li>
     <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b> (donderdag 20 u): vanaf woensdag 20 u stuur je troepen naar het veld in het midden van de kaart. Elke clan duidt één <b>bevelhebber</b> aan, die het hele leger
@@ -174,7 +174,7 @@ export function questPanelHtml(app, q0) {
       ${standHtml(app, q)}</div>`;
   if (q.kind === 'site') {
     const mc = myCaravan(app, q); const L = bLevel(app.live, 'market');
-    html += `<p class="desc">Wie als eerste ${fmt(q.need)} van elke grondstof levert, wint. Niemand kan je karavanen onderweg tegenhouden. Met elke levering groeit het paleis op de kaart.</p>
+    html += `<p class="desc">Wie als eerste ${fmt(q.need)} van elke grondstof levert, wint. Een karavaan naar het bouwwerk laadt dubbel zoveel als anders. Niemand kan je karavanen onderweg tegenhouden. Met elke levering groeit het paleis op de kaart.</p>
       <div class="actions"><button class="btn primary" data-action="questSend" data-id="${q.id}" data-kind="trade" ${act || (q.status !== 'active' || mc || !L ? 'disabled' : '')}>${icon('cart')} Karavaan sturen</button></div>
       ${!L ? '<p class="req">Je hebt een markt nodig om karavanen te sturen.</p>' : mc ? `<p class="small muted">${icon('hourglass')} Je karavaan komt aan over ${timer(mc.arriveAt)}. Daarna kan je de volgende sturen.</p>` : q.status === 'open' ? '<p class="small muted">Spaar alvast: karavanen kunnen pas vertrekken als het bouwwerk begint.</p>' : ''}`;
   }
@@ -218,11 +218,11 @@ export function questSendHtml(app, live, target) {
   const q = questById(app, target.id);
   if (!q) return '<p class="empty">Deze uitdaging is voorbij.</p>';
   if (q.kind === 'site') {
-    const L = bLevel(live, 'market'); const cap = shipMax(L, live.tech, live.buffs); const g = q.got;
+    const L = bLevel(live, 'market'); const cap = siteShip(L, live.tech, live.buffs); const g = q.got;
     if (!L) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">Je hebt een markt nodig om karavanen te sturen.</p>`;
     const mc = myCaravan(app, q);
     if (mc) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">${icon('hourglass')} Je hebt al een karavaan onderweg. Ze komt aan over ${timer(mc.arriveAt)}.</p>`;
-    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Je markt kan <b>${fmt(cap)}</b> grondstoffen per karavaan sturen. Je mag er één tegelijk onderweg hebben. Niemand kan ze onderweg tegenhouden.</p>
+    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Naar het bouwwerk laadt je karavaan <b>dubbel zoveel</b> als anders: <b>${fmt(cap)}</b> grondstoffen. Je mag er één tegelijk onderweg hebben. Niemand kan ze onderweg tegenhouden.</p>
       <div class="actions recall-quick"><button class="btn small" data-action="questFill" data-cap="${cap}">${icon('scales')} Vul de karavaan</button></div>
       ${RES.map((r) => { const left = Math.max(0, q.need - (g[r] || 0)); const max = Math.min(Math.floor(live.res[r]), left);
     return `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${left ? `nog ${fmt(left)} nodig · ${fmt(live.res[r])} beschikbaar` : 'klaar: niets meer nodig'}</div></div>
@@ -245,7 +245,7 @@ export function questSummaryHtml(app, live, target, units, res) {
   const power = () => `<span>${icon('people')} Troepen <b>${fmt(n)}</b></span><span>${icon('swords')} Aanvalskracht <b>${fmt(attackPower(units, bLevel(live, 'smithy'), live.tech || null).total)}</b></span>`;
   const q = questById(app, target.id); if (!q) return '';
   if (q.kind === 'site') {
-    const t = sum(res); const cap = shipMax(bLevel(live, 'market'), live.tech, live.buffs);
+    const t = sum(res); const cap = siteShip(bLevel(live, 'market'), live.tech, live.buffs);
     if (!t) return '<span class="muted">Kies wat je wil sturen.</span>';
     const sp = MARKET.merchantSpeed * road;
     const ms = Math.max(10000, (Math.hypot(q.x - me.x, q.y - me.y) / sp) * 3600000 / ws);

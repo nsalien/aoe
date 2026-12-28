@@ -2430,6 +2430,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       voorspelling in het verzendvenster rekenden met het volle kamp, en na een zelf bestuurde slag ververste de kaart enkel bij het begin, niet bij het einde. Aan zijn kamp moest dus niets veranderd worden.
     - Nu: `/map` geeft `hurt` mee, het paneel toont '16 / 61' per soort en 'Verzwakt … nog 102 van de 182 rovers', de voorspelling rekent met wie er bij aankomst staat, het rapport zegt hoeveel rovers weg zijn.
       Iedereen ziet dat (vroeger moest je daarvoor verkennen). Aanvullen blijft geleidelijk, in 6 speluren vanaf de slag. Test in `tests/camps.test.js`.
+193. **Het Koninklijke Bouwwerk vraagt veel meer** (gevraagd 28/12: "12000 van elke resource in deze fase van het spel is weinig. Doe ander voorstel, kijk naar wat spelers verdienen en hebben").
+    - Gemeten in de echte database op dag 3: gemiddeld ±2.500 per uur en ±35.000 in voorraad per speler; 12.000 van elk = nog geen 5 uur werk van een clan. Voorgesteld: 30.000 met dubbele lading; de gebruiker koos
+      **40.000 met dubbele lading** (±16 uur opbrengst). Enkel het getal verhogen kon niet: één karavaan tegelijk, ±3.000 per rit en ±85 minuten onderweg.
+    - Ronde 1 was al aangekondigd met 12.000: eenmalige opdracht `bouwwerk-40000` (`resizeSite` in `quest.js`) past ze aan en de heraut zegt het in de chat van iedereen, met een melding (gevraagd). Ronde 4 rekent met
+      dezelfde nieuwe regels (16 uur, hooguit 7 ritten).
+    - De bouwplaats stond voor de ene clan 74 en voor de andere 96 minuten ver: `middle` nam de dichtste vrije plek bij het midden. Nu de eerlijkste plek daar vlakbij (`evenSpot`), ook voor de Slag om de Vallei.
+    - Nieuwsartikel nr. 103. Tests: `tests/quests.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

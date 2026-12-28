@@ -5,12 +5,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { cronTick } from '../functions/lib/crontick.js';
 import { wrapDb } from '../functions/lib/http.js';
-import { BUFFS, QUEST, RES, MARKET, LOYALTY, questNeed, questGuards, unitValue, shipMax, nextWeekly, nextDayAt, UNITS, SITE_DONE, questStage, questPile } from '../public/shared/rules.js';
+import { BUFFS, QUEST, RES, MARKET, LOYALTY, questNeed, questGuards, unitValue, shipMax, siteShip, nextWeekly, nextDayAt, UNITS, SITE_DONE, questStage, questPile } from '../public/shared/rules.js';
 import { newTownState, rates, buildTime, boatTime, protectAmount, doTrain } from '../public/shared/sim.js';
 import { chasePlan, resolveBattle, countUnits } from '../public/shared/battle.js';
 import { createBattle, stepTo, battleOutcome, sideValue, FB } from '../public/shared/fieldbattle.js';
-import { generateTerrain, borderRoute, clanSide, isBuildable, campSpot } from '../public/shared/worldgen.js';
+import { generateTerrain, borderRoute, clanSide, isBuildable, campSpot, findSpot, evenSpot } from '../public/shared/worldgen.js';
 import { questSpots } from '../functions/lib/quest.js';
+import { runOneOff } from '../functions/lib/relocate.js';
+import { getWorld } from '../functions/lib/game.js';
 import { propScene } from '../public/js/propmodels.js';
 import { render } from '../public/js/render3d.js';
 
@@ -114,11 +116,14 @@ test('buffs: elk effect klopt, en Geheime kelders staat stil zolang je vazal ben
   assert.ok(LOYALTY.max);
 });
 
-test('omvang: groeit mee met het spel; het bouwwerk vraagt nooit meer dan 4 ritten per speler', () => {
+test('omvang: groeit mee met het spel; het bouwwerk vraagt nooit meer dan 7 ritten per speler, met dubbele lading', () => {
   assert.ok(questNeed(700, 1000, 4) < questNeed(1130, 2000, 4) && questNeed(1130, 2000, 4) < questNeed(2500, 5000, 4));
   for (const [prod, ship] of [[700, 1000], [1130, 1000], [1800, 4000], [2700, 7000], [9000, 3000]]) {
-    assert.ok(questNeed(prod, ship, 4) * RES.length <= ship * QUEST.site.trips * 4 + 400, `${prod}/${ship}`);
+    assert.ok(questNeed(prod, ship, 4) * RES.length <= QUEST.site.load * ship * QUEST.site.trips * 4 + 2000, `${prod}/${ship}`);
   }
+  assert.equal(siteShip(3, null), 2 * shipMax(3, null));
+  // de wereld van 28/12 (gemiddeld 2520 per uur en 3000 per karavaan): 40.000 van elke grondstof, zoals de gebruiker koos
+  assert.equal(questNeed(2520, 3000, 4), 40000);
   // de wachters: 2 gemiddelde legers waard, dus één zo'n leger verliest en drie na elkaar winnen; minstens 40 soldaten
   const army = { spear: 20, sword: 25, archer: 25, knight: 8 };
   let g = questGuards(unitValue(army) * 2, 3); let waves = 0;
@@ -190,7 +195,7 @@ test('bouwwerk: leveren, één karavaan tegelijk, de eerste clan wint de buff, d
   assert.equal(q.status, 'active');
   assert.equal(local(q.end_at), 'woensdag 21:30');
   // te veel voor de markt, en een tweede karavaan terwijl de eerste nog onderweg is
-  assert.match((await march(w, w.A[0], load(600))).data.error, /maximaal 2000/);
+  assert.match((await march(w, w.A[0], load(1100))).data.error, /maximaal 4000/); // een markt van niveau 2, met dubbele lading
   const before = w.state(w.A[0]).res.food;
   assert.equal((await march(w, w.A[0], load(500))).status, 200);
   assert.match((await march(w, w.A[0], load(500))).data.error, /al een karavaan/);
@@ -222,6 +227,48 @@ test('bouwwerk: leveren, één karavaan tegelijk, de eerste clan wint de buff, d
   const st = (await w.call('GET', '/state?v=1', null, w.P[w.A[0]])).data;
   assert.deepEqual(st.town.state.buffs, { ship: 1 });
   assert.equal(st.quests.rounds[0].winner.id, w.T1);
+});
+
+test('bouwwerk: de plek is voor beide clans zo goed als even ver', () => {
+  let was = 0; let is = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    const terrain = generateTerrain(seed, 56);
+    // twee clans van vier, elk aan een kant van de kaart
+    const sides = [[9, 17], [42, 34]].map(([x, y]) => [0, 1, 2, 3].map((i) => ({ x: x + (i % 2) * 5, y: y + (i >> 1) * 5 })));
+    const taken = sides.flat(); const diff = (p) => { const [a, b] = sides.map((l) => l.reduce((s, c) => s + Math.hypot(c.x - p.x, c.y - p.y), 0) / l.length); return Math.abs(a - b); };
+    const near = findSpot(terrain, 28, 28, taken, 3.6); const p = evenSpot(terrain, 28, 28, taken, 3.6, sides);
+    assert.ok(isBuildable(terrain.tiles[p.y * 56 + p.x]) && taken.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 3.6));
+    assert.ok(Math.hypot(p.x - 28, p.y - 28) <= Math.hypot(near.x - 28, near.y - 28) + 1.5 + 1e-9, 'nog altijd in het midden');
+    assert.ok(diff(p) <= diff(near) + 1e-9);
+    assert.deepEqual(evenSpot(terrain, 28, 28, taken, 3.6, []), near, 'zonder vaste clans: gewoon de dichtste');
+    was += diff(near); is += diff(p);
+  }
+  assert.ok(is < was / 2, `verschil ${(was / 25).toFixed(2)} -> ${(is / 25).toFixed(2)} tegels`);
+});
+
+test('bouwwerk groter maken na de aankondiging (eenmalige opdracht): nieuw aantal, eerlijke plek, en iedereen leest het in de chat', async () => {
+  const w = await world();
+  await w.go(w.quest(1).announce_at + 1000);
+  const jobs = [{ key: 'test-groter', quest: { n: 1, need: 40000 } }];
+  w.sql("UPDATE quests SET data = json_set(data, '$.need', 12000), x = x + 3 WHERE n = 1"); // zoals ze eerst aangekondigd was
+  const q0 = w.quest(1); const db = wrapDb(w.db);
+  const said = () => w.all("SELECT text FROM messages WHERE channel = 'world' AND name = 'Heraut' AND text LIKE '%wordt groter%'").map((m) => m.text);
+  await runOneOff(db, await getWorld(db), clock, jobs);
+  const q = w.quest(1);
+  assert.deepEqual([q.status, q.data.need, q.start_at], ['open', 40000, q0.start_at]);
+  assert.notDeepEqual([q.x, q.y], [q0.x, q0.y]);
+  assert.equal(said().length, 1);
+  assert.match(said()[0], /geen 12\.000 maar 40\.000 van elke grondstof.*dubbel zoveel.*verhuist.*dinsdag/);
+  assert.equal(w.one("SELECT COUNT(*) AS c FROM hill_log WHERE text LIKE '%wordt groter%' AND push = 1").c, 1, 'ook een melding');
+  assert.equal((await runOneOff(db, await getWorld(db), clock + 60000, jobs)).length, 0, 'nooit twee keer');
+  // een ronde die al bezig is, verandert niet meer
+  await w.go(q.start_at + 1000);
+  const r = await runOneOff(db, await getWorld(db), clock, [{ key: 'test-te-laat', quest: { n: 1, need: 90000 } }]);
+  assert.equal(r[0].r, null);
+  assert.equal(w.quest(1).data.need, 40000);
+  assert.equal(said().length, 1);
+  // de dubbele lading werkt echt: een markt van niveau 2 brengt 4000
+  assert.equal((await march(w, w.A[0], { kind: 'trade', targetKind: 'quest', targetId: q.id, res: Object.fromEntries(RES.map((k) => [k, 1000])) })).status, 200);
 });
 
 test('bouwwerk: tijd om = wie het meest leverde wint; niemand = de buff verdwijnt', async () => {

@@ -31,8 +31,11 @@ Geen plek die je bezet moet houden (dat is de heuvelstad al).
 
 - In het midden van de kaart krijgt elke clan een eigen teller. Wie als eerste alle vier de grondstoffen volledig levert, wint.
 - Elke speler mag maar **één karavaan tegelijk** naar het bouwwerk onderweg hebben.
-- Hoeveel er nodig is, groeit mee met het spel (gemeten bij de aankondiging, voor beide clans gelijk): ±**5 uur productie** van een
-  gemiddelde clan, maar nooit meer dan **4 ritten per speler** met een gemiddelde markt.
+- Een karavaan naar het bouwwerk laadt **dubbel zoveel** als een gewone (sinds 28/12).
+- Hoeveel er nodig is, groeit mee met het spel (gemeten bij de aankondiging, voor beide clans gelijk): ±**16 uur productie** van een
+  gemiddelde clan, maar nooit meer dan **7 ritten per speler** met een gemiddelde markt en dubbele lading. (Tot 28/12: 5 uur en 4 gewone ritten;
+  dat gaf 12.000 van elke grondstof voor ronde 1, en de gebruiker vond dat te weinig: "Maak er 40000 van".)
+- De bouwplaats ligt in het midden van de kaart, op de plek die voor beide clans zo goed als even ver is (hetzelfde voor het veld van de Slag om de Vallei).
 - Karavanen onderweg zijn **veilig**: niemand kan ze afpakken of onderscheppen, dus er is ook geen escorte (gevraagd 25/12; tot dan kon de andere clan ze overvallen).
 - **Geheim**: een clan ziet enkel haar eigen vooruitgang en haar eigen karavanen, niets van de andere clan (gevraagd 25/12).
 - Op de kaart staat een **paleis** dat in tien fasen groeit met wat je clan leverde, met een stapel per grondstof ernaast. Elke clan ziet dus haar eigen bouwplaats op dezelfde plek.

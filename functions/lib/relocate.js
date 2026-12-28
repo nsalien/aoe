@@ -7,6 +7,7 @@ import { removePlayers } from './remove.js';
 import { fixBlockedNoble, setLoyalty, makeVassal } from './vassal.js';
 import { leaderMessage } from './game.js';
 import { notifyPlayer, vapidKeys } from './push.js';
+import { resizeSite } from './quest.js';
 
 // team = id of naam van de clan
 export async function relocateTeam(db, world, team, now, rnd = Math.random) {
@@ -94,6 +95,8 @@ export const ONE_OFF = [
     key: 'seizoen-start-2612', until: Date.UTC(2026, 11, 26, 18),
     tell: { title: 'Het nieuwe seizoen is begonnen!', text: 'Je dorp wacht op je: zet je dorpelingen aan het werk en begin te bouwen. Veel succes!' },
   },
+  // 28/12: de gebruiker vond 12.000 per grondstof te weinig voor ronde 1 en koos 40.000 met dubbele lading (enkel tot ze begint: di 29/12 18 u)
+  { key: 'bouwwerk-40000', quest: { n: 1, need: 40000 }, until: Date.UTC(2026, 11, 29, 17) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -116,6 +119,7 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
           : job.setLoyalty ? await setLoyalty(db, world, job.setLoyalty, now)
             : job.vassal ? await makeVassal(db, world, job.vassal, now)
             : job.tell ? await tellEveryone(db, job.tell, now)
+            : job.quest ? await resizeSite(db, world, job.quest, now)
             : await relocateTeam(db, world, job.team, now);
     await db.prepare('UPDATE config SET v = ? WHERE k = ?').bind(JSON.stringify(r || { skipped: true, at: now }), k).run();
     console.log('eenmalig', job.key, JSON.stringify(r));

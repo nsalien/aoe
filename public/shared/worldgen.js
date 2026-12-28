@@ -165,6 +165,25 @@ export function findSpot(terrain, cx, cy, taken, minDist) {
   return null;
 }
 
+// Zoals findSpot, maar eerlijk voor twee kanten (sides = twee lijsten met steden): van de vrije plekken die hooguit `slack` tegels
+// verder van (cx, cy) liggen dan de dichtste, die waar de gemiddelde afstand tot beide kanten het minst verschilt.
+export function evenSpot(terrain, cx, cy, taken, minDist, sides, slack = 1.5) {
+  const near = findSpot(terrain, cx, cy, taken, minDist);
+  if (!near || sides.length !== 2) return near;
+  const { size, tiles } = terrain; const R = Math.hypot(near.x - cx, near.y - cy) + slack;
+  const far = (list, x, y) => list.reduce((a, p) => a + Math.hypot(p.x - x, p.y - y), 0) / list.length;
+  let best = near; let bestD = Infinity;
+  for (let y = Math.max(2, Math.floor(cy - R)); y <= Math.min(size - 3, Math.ceil(cy + R)); y++) {
+    for (let x = Math.max(2, Math.floor(cx - R)); x <= Math.min(size - 3, Math.ceil(cx + R)); x++) {
+      if (Math.hypot(x - cx, y - cy) > R || !isBuildable(tiles[y * size + x])) continue;
+      if (taken.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || minDist))) continue;
+      const d = Math.abs(far(sides[0], x, y) - far(sides[1], x, y));
+      if (d < bestD - 1e-9) { bestD = d; best = { x, y }; }
+    }
+  }
+  return best;
+}
+
 export function generateCamps(seed, size, terrain, extra) {
   const rnd = mulberry32(seed ^ 0x5eed);
   const regions = [];

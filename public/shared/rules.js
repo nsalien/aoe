@@ -1140,8 +1140,9 @@ export const QUEST = {
     convoy: { name: 'De Koninklijke Karavaan', icon: 'cart', day: 6, at: 10 * QH, ahead: 14 * QH },
   },
   // Bouwwerk: elke clan levert `need` van elke grondstof (questNeed). hours = zoveel uur productie van een gemiddelde clan, maar
-  // nooit meer dan een clan in `trips` ritten per speler kan brengen; het einde is de volgende avond om endAt.
-  site: { hours: 5, trips: 4, min: 1000, round: 100, endAt: 21.5 * QH, refund: 0.5 },
+  // nooit meer dan een clan in `trips` ritten per speler kan brengen; een karavaan ernaartoe laadt `load` keer zoveel als een gewone
+  // (siteShip); het einde is de volgende avond om endAt.
+  site: { hours: 16, trips: 7, load: 2, min: 1000, round: 1000, endAt: 21.5 * QH, refund: 0.5 },
   spotGap: 4.6, // zo ver staan het bouwwerk, het veld en een heuvelstad of roverskamp minstens van elkaar (tegels)
   // Slag om de Vallei: na maxMs (FB) wint het leger dat het meest waard is; zo lang wacht de slag op een bevelhebber
   field: { waitMs: 3 * 60000, noUnits: ['noble', 'ram', 'scout'] },
@@ -1150,11 +1151,13 @@ export const QUEST = {
   convoy: { rideMs: 14 * QH, backAt: 10 * QH, backMs: 11.5 * QH, guards: 2, min: 40, lootHours: 3 },
 };
 // Hoeveel van elke grondstof een clan moet leveren. prod = gemiddelde productie per uur van een speler (alles samen), ship = wat zijn
-// markt per karavaan meekan, n = spelers per clan.
+// markt per gewone karavaan meekan (shipMax), n = spelers per clan.
 export function questNeed(prod, ship, n) {
-  const S = QUEST.site; const per = Math.min(prod * S.hours, ship * S.trips) * Math.max(1, n) / RES.length;
+  const S = QUEST.site; const per = Math.min(prod * S.hours, ship * S.load * S.trips) * Math.max(1, n) / RES.length;
   return Math.max(S.min, Math.round(per / S.round) * S.round);
 }
+// zoveel laadt een karavaan naar het bouwwerk (server en browser)
+export const siteShip = (level, tech, buffs = null) => shipMax(level, tech, buffs) * QUEST.site.load;
 // Hoe ver staat het bouwwerk van een clan? got = wat ze leverde, need = wat er van elke grondstof nodig is. Deel van het geheel (0..1),
 // waarbij te veel van één grondstof niet helpt, en de bouwfase: 0 = nog niets, 1-8 onderweg, SITE_DONE = alles geleverd (royal3d.js).
 export const SITE_DONE = 9;

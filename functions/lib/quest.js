@@ -12,14 +12,14 @@
 // - Wie wint, krijgt de buff in de stad van elk clanlid (s.buffs, handOut): zo rekenen advance() en de browser ze vanzelf mee.
 // Een ronde wijzigen gaat altijd met versiecontrole (mutateQuest); wat erop volgt (legers terug, buffs, berichten) gebeurt daarna.
 import {
-  QUEST, BUFFS, RES, UNITS, ARMY_UNITS, MARKET, WAR, shipMax, buffMult, unitValue, questNeed, questGuards, nextWeekly, nextDayAt, healPer, seasonRules, fmtDuration,
+  QUEST, BUFFS, RES, UNITS, ARMY_UNITS, MARKET, WAR, shipMax, siteShip, buffMult, unitValue, questNeed, questGuards, nextWeekly, nextDayAt, healPer, seasonRules, fmtDuration,
 } from '../../public/shared/rules.js';
 import { bLevel, rates, settleWar, GameError } from '../../public/shared/sim.js';
 import {
   resolveBattle, tendWounded, countUnits, subtractUnits, slowestSpeed, chasePlan, pickUnits, fateOf,
 } from '../../public/shared/battle.js';
 import { createBattle, battleOutcome, queueOrder, FB } from '../../public/shared/fieldbattle.js';
-import { generateTerrain, findSpot, borderRoute } from '../../public/shared/worldgen.js';
+import { generateTerrain, evenSpot, borderRoute } from '../../public/shared/worldgen.js';
 import {
   addReport, travelMs, mutateTown, participants, sendBack, saveReplay, saveBattle, sides, restCtx,
 } from './game.js';
@@ -138,20 +138,21 @@ export async function measure(db, world, t) {
 
 // Waar op de kaart staat er iets van een uitdaging: een bouwwerk of veld dat bezig is, en elk afgewerkt bouwwerk (dat blijft staan).
 // d = zo ver blijven andere dingen ervan weg (tegels; findSpot, campSpot en hillSpot).
-export async function questSpots(db) {
+export async function questSpots(db, not = 0) { // not = deze ronde niet meetellen
   return (await db.prepare(
-    "SELECT x, y FROM quests WHERE x IS NOT NULL AND ((kind != 'convoy' AND status IN ('open', 'active')) OR (kind = 'site' AND status = 'done' AND winner_team IS NOT NULL))",
-  ).all()).results.map((q) => ({ ...q, d: QUEST.spotGap }));
+    "SELECT x, y FROM quests WHERE id != ? AND x IS NOT NULL AND ((kind != 'convoy' AND status IN ('open', 'active')) OR (kind = 'site' AND status = 'done' AND winner_team IS NOT NULL))",
+  ).bind(not).all()).results.map((q) => ({ ...q, d: QUEST.spotGap }));
 }
 
-// een vrije plek zo dicht mogelijk bij het midden van de kaart: voor twee vaste clans even ver van elke stad
-async function middle(db, world) {
+// een vrije plek dicht bij het midden van de kaart, voor beide clans zo goed als even ver (evenSpot). not = de ronde die zelf verhuist.
+async function middle(db, world, not = 0) {
   const terrain = generateTerrain(world.seed, world.size);
-  const taken = (await db.prepare("SELECT x, y FROM towns UNION ALL SELECT x, y FROM camps").all()).results;
+  const taken = (await db.prepare("SELECT t.x, t.y, p.team_id AS team FROM towns t JOIN players p ON p.id = t.player_id UNION ALL SELECT x, y, NULL FROM camps").all()).results;
+  const sides = seasonRules(world).clans ? [...new Set(taken.map((r) => r.team).filter(Boolean))].map((t) => taken.filter((r) => r.team === t)) : [];
   const h = await db.prepare("SELECT x, y FROM hills WHERE status = 'active' LIMIT 1").first();
   if (h) taken.push(h);
-  taken.push(...await questSpots(db)); // het bouwwerk van dinsdag staat er woensdagavond nog als het veld aangekondigd wordt
-  return findSpot(terrain, world.size / 2, world.size / 2, taken, 3.6) || { x: Math.round(world.size / 2), y: Math.round(world.size / 2) };
+  taken.push(...await questSpots(db, not)); // het bouwwerk van dinsdag staat er woensdagavond nog als het veld aangekondigd wordt
+  return evenSpot(terrain, world.size / 2, world.size / 2, taken, 3.6, sides) || { x: Math.round(world.size / 2), y: Math.round(world.size / 2) };
 }
 
 // ---------- een ronde gaat verder ----------
@@ -178,10 +179,25 @@ async function announce(db, world, q, now) {
   });
   if (!ok) return;
   const b = BUFFS[q.buff]; const nm = questName(q);
-  const what = q.kind === 'site' ? `Wie als eerste ${fmt(q.data.need)} van elke grondstof naar het midden van de kaart brengt, wint.`
+  const what = q.kind === 'site' ? `Wie als eerste ${fmt(q.data.need)} van elke grondstof naar het midden van de kaart brengt, wint. Karavanen ernaartoe laden dubbel zoveel.`
     : q.kind === 'field' ? 'Stuur je leger naar het veld in het midden van de kaart en duid samen een bevelhebber aan. Wie de slag wint, wint de buff.'
       : 'Een karavaan met een leger rijdt over de kaart. Wie haar laatste wachters verslaat, wint.';
   await herald(db, now, 'quest', `Clanuitdaging ${q.n} van ${QUEST.rounds.length}: ${nm}! ${what} Te winnen: de buff "${b.name}" (${b.short}). Het begint ${when(q.start_at)}.`, true);
+}
+
+// Eenmalig (ONE_OFF in relocate.js): een bouwwerk dat al aangekondigd is maar nog niet begon, vraagt voortaan `need` van elke
+// grondstof en staat op de eerlijkste plek. De heraut zegt het in de chat van iedereen, met een melding.
+export async function resizeSite(db, world, { n, need }, now) {
+  const q0 = parse(await db.prepare("SELECT * FROM quests WHERE n = ? AND kind = 'site'").bind(n).first());
+  const ready = (x) => !!x && x.status === 'open' && x.start_at > now;
+  if (!ready(q0) || q0.data.need === need) return null;
+  const at = await middle(db, world, q0.id);
+  const { q, ok } = await mutateQuest(db, q0.id, (x) => { if (!ready(x)) return false; x.data.need = need; Object.assign(x, at); return true; });
+  if (!ok) return null;
+  const moved = at.x !== q0.x || at.y !== q0.y;
+  await herald(db, now, 'quest', `Clanuitdaging ${n} wordt groter! ${questName(q)} vraagt geen ${fmt(q0.data.need)} maar ${fmt(need)} van elke grondstof. Elke karavaan naar het bouwwerk mag wel dubbel zoveel laden als een gewone.${
+    moved ? ' De bouwplaats verhuist ook een beetje, zodat ze voor beide clans ongeveer even ver ligt.' : ''} Het begint zoals gepland: ${when(q.start_at)}.`, true);
+  return { need, from: { x: q0.x, y: q0.y }, to: at };
 }
 
 async function begin(db, world, q, now) {
@@ -688,8 +704,8 @@ export async function marchToQuest({ db, world, player, now }, body, kind) {
     if (q.kind === 'site') {
       const L = bLevel(s, 'market');
       if (!L) throw new GameError('Je hebt een markt nodig om karavanen te sturen.');
-      const cap = shipMax(L, s.tech, s.buffs);
-      if (sumRes(res) > cap) throw new GameError(`Je markt kan maximaal ${cap} per karavaan sturen.`);
+      const cap = siteShip(L, s.tech, s.buffs);
+      if (sumRes(res) > cap) throw new GameError(`Je markt kan maximaal ${cap} per karavaan naar het bouwwerk sturen.`);
       for (const r of Object.keys(res)) if (s.res[r] < res[r]) throw new GameError('Niet genoeg grondstoffen.');
     }
     takeUnits(s, units);
