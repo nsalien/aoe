@@ -291,3 +291,80 @@ test('roverskamp: een live slag tegen rovers (zelf besturen) gebruikt het gegroe
   assert.ok(rep.rovers.spawn, 'elders nieuwe rovers');
   assert.ok(Math.abs(sum(rep.loot) - sum(grown.res)) <= 4, 'de hele schat');
 });
+
+// Gevraagd 28/12: "Als je nu verliest, behoudt het roversdorp al zijn troepen. Die verliezen moeten ook afgetrokken worden, anders is je
+// aanval voor niks geweest." De server deed dat al, maar het paneel en de voorspelling toonden altijd het volle kamp.
+test('roverskamp: verlies je een aanval, dan zijn de verslagen rovers weg: op de kaart, in de voorspelling en bij de volgende aanval, tot ze hersteld zijn', async () => {
+  const { roverCamp, worldPanelHtml, sendSummaryHtml, reportDetailHtml } = await import('../public/js/ui.js');
+  const db = await memoryD1();
+  const env = { DB: db, ADMIN_KEY: 'k' };
+  const call = async (method, path, body, cookie) => {
+    const headers = { 'content-type': 'application/json', 'x-admin-key': 'k' };
+    if (cookie) headers.cookie = cookie;
+    const res = await handle({ request: new Request(`http://x/api${path}`, { method, headers, body: body && JSON.stringify(body) }), env });
+    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  assert.equal((await call('POST', '/admin/reset', { peaceHours: 24, teamSize: 1, seed: 7, bots: 0 })).status, 200);
+  const a = await call('POST', '/register', { name: 'Anna', password: 'geheim123', civ: 'turks' });
+  const c = await call('POST', '/register', { name: 'Cees', password: 'geheim123', civ: 'persia' });
+  const sql = (q, ...v) => db.raw.prepare(q).run(...v);
+  const one = (q, ...v) => db.raw.prepare(q).get(...v);
+  const n = (u) => Object.values(u).reduce((x, y) => x + y, 0);
+  const now = Date.now();
+  sql('UPDATE world SET start_at = ?', now - 6 * DAY);
+  sql('UPDATE players SET created_at = ?', now - 5 * DAY);
+  sql("UPDATE towns SET state = json_set(state, '$.units.sword', 400)");
+  const camp = one('SELECT id, x, y, level FROM camps WHERE level = 4 LIMIT 1');
+  const born = now - 2 * DAY;
+  sql('UPDATE camps SET state = ? WHERE id = ?', JSON.stringify({ born }), camp.id);
+  const onMap = async (cookie) => (await call('GET', '/map', null, cookie)).data.camps.find((x) => x.id === camp.id);
+  assert.equal((await onMap(a.cookie)).hurt, undefined, 'een vol kamp');
+  const report = () => JSON.parse(one("SELECT data FROM reports WHERE kind = 'attack' ORDER BY id DESC LIMIT 1").data);
+
+  // 1. Anna bestuurt zelf (zoals Mohammed) en verliest
+  let r = await call('POST', '/march', { kind: 'attack', targetKind: 'camp', targetId: camp.id, units: { sword: 45 } }, a.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ?, pref_mode = 'manual'", now - 600000, Date.now() - 1000);
+  await call('GET', '/state', null, a.cookie);
+  const bt = one("SELECT id FROM battles WHERE target_kind = 'camp'");
+  await call('GET', `/battle?id=${bt.id}`, null, a.cookie);
+  sql('UPDATE battles SET updated_at = ?', Date.now() - FB.staleMs - 1000);
+  sql('UPDATE players SET last_seen = 0');
+  await call('GET', '/state', null, c.cookie);
+  const lost = report();
+  assert.equal(lost.attWins, false); assert.equal(lost.live, true);
+  assert.ok(n(lost.defLost) >= 5, `ze versloeg rovers (${n(lost.defLost)})`);
+  const left = Object.fromEntries(Object.keys(lost.defUnits).map((k) => [k, lost.defUnits[k] - (lost.defLost[k] || 0)]));
+  assert.match(reportDetailHtml({ id: 1, kind: 'attack', title: 'x', created_at: now, data: lost }),
+    new RegExp(`de ${n(lost.defLost)} die je versloeg, zijn weg</b> uit het kamp: er bleven er ${n(left)} over`));
+
+  // 2. iedereen ziet het verzwakte kamp op de kaart, ook in de voorspelling van een nieuwe aanval
+  const seen = await onMap(c.cookie);
+  assert.deepEqual(seen.hurt.units, left);
+  const hit = seen.hurt.at;
+  const app = { now: () => hit, canAct: true, live: null, data: { world: { speed: 1 }, town: { id: 1, x: camp.x + 3, y: camp.y }, me: { peaceEnd: 0 }, marches: [] } };
+  assert.deepEqual(roverCamp(app, seen).units, left);
+  const html = worldPanelHtml(app, { kind: 'camp', obj: seen });
+  assert.match(html, new RegExp(`nog ${n(left)} van de ${n(lost.defUnits)} rovers`));
+  assert.match(html, new RegExp(`<b>${left.spear}<small> / ${lost.defUnits.spear}</small></b>`));
+  const live = JSON.parse(one('SELECT state FROM towns LIMIT 1').state);
+  assert.match(sendSummaryHtml(app, live, { kind: 'camp', id: camp.id, x: camp.x, y: camp.y, camp: seen }, 'attack', { sword: 1 }, {}), /nederlaag.*nog van een afgeslagen aanval/s);
+  // halfweg zijn er al meer, na CAMP.healHours is het kamp weer vol
+  const later = (h) => n(roverCamp(app, seen, hit + h * 3600000).units);
+  assert.ok(later(CAMP.healHours / 2) > n(left) && later(CAMP.healHours / 2) < later(CAMP.healHours));
+  assert.equal(roverCamp(app, seen, hit + CAMP.healHours * 3600000).healAt, 0);
+
+  // 3. Cees valt een uur later aan (automatisch): hij treft enkel wie overbleef en wie er intussen bij kwam
+  const st = JSON.parse(one('SELECT state FROM camps WHERE id = ?', camp.id).state);
+  st.hurt.at -= 3600000;
+  sql('UPDATE camps SET state = ? WHERE id = ?', JSON.stringify(st), camp.id);
+  r = await call('POST', '/march', { kind: 'attack', targetKind: 'camp', targetId: camp.id, units: { sword: 20 } }, c.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  sql('UPDATE players SET last_seen = 0');
+  const at = Date.now() - 1000;
+  sql("UPDATE marches SET depart_at = ?, arrive_at = ? WHERE status = 'out'", at - 3600000, at);
+  await call('GET', '/state', null, a.cookie);
+  const next = report();
+  assert.deepEqual(next.defUnits, campNow(4, st, at).units);
+  assert.ok(n(next.defUnits) < n(lost.defUnits), 'minder rovers dan bij de eerste aanval');
+});

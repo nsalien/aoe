@@ -1895,10 +1895,10 @@ function marchPanelHtml(app, m) {
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
 
-// Een roverskamp zoals het nu is (of op tijdstip at): de browser kent enkel het moment van ontstaan en de extra buit; hoeveel
-// rovers er na een afgeslagen aanval nog zijn, weet enkel wie verkent (dan: het volle kamp als schatting).
+// Een roverskamp zoals het nu is (of op tijdstip at), precies zoals de server het rekent: gegroeid sinds het ontstond, zonder de
+// rovers die in een afgeslagen aanval sneuvelden (hurt; ze vullen aan tot healAt) en met de extra buit.
 export function roverCamp(app, c, at = app.now()) {
-  return campNow(c.level, { born: c.born, extra: c.extra }, at, app.data.world.speed);
+  return campNow(c.level, { born: c.born, hurt: c.hurt, extra: c.extra }, at, app.data.world.speed);
 }
 
 const growTxt = (g) => `troepen ×${dec(g.troops)} · buit ×${dec(g.loot)}`;
@@ -1914,6 +1914,7 @@ function campPanelHtml(app, c) {
   const next = roverCamp(app, c, now + day);
   const maxed = cn.grow.troops >= CAMP.growMax && cn.grow.loot >= CAMP.lootMax;
   const u = cn.units;
+  const weak = cn.healAt > 0; // na een afgeslagen aanval: de verslagen rovers zijn weg, tot het kamp hersteld is
   const bounty = bountyOf(u);
   // past de buit in je opslag?
   const live = app.live;
@@ -1929,9 +1930,9 @@ function campPanelHtml(app, c) {
       <dt>Gegroeid</dt><dd>${growTxt(cn.grow)}</dd>
       <dt>Over een dag</dt><dd>${maxed ? 'niet groter meer: het kamp is op zijn sterkst en rijkst' : growTxt(next.grow)}</dd>
     </dl>
-    ${c.healAt && c.healAt > now ? `<p class="small">${icon('shield')} Sloeg onlangs een aanval af: nog niet op volle sterkte (hersteld over ${timer(c.healAt)}). Verken het kamp om te zien hoeveel rovers er nog zijn.</p>` : ''}
+    ${weak ? `<p class="small">${icon('shield')} <b>Verzwakt</b> door een afgeslagen aanval: nog ${fmt(countUnits(u))} van de ${fmt(countUnits(cn.full))} rovers. Ze vullen hun rangen weer aan (volle sterkte over ${timer(cn.healAt)}).</p>` : ''}
     ${c.extra && sumOf(c.extra) ? `<p class="small muted">De rovers raapten de uitrusting van gesneuvelde aanvallers op: die zit nu ook in de buit.</p>` : ''}</div>
-    <div class="card"><h3>Bezetting (vol kamp, nu)</h3><div class="unitgrid">${Object.keys(u).filter((k) => u[k]).map((k) => `<div class="ucell"><img src="${unitThumb(k, '#333333')}" alt=""><b>${fmt(u[k])}</b>${UNITS[k].name}</div>`).join('')}</div>
+    <div class="card"><h3>Bezetting nu</h3><div class="unitgrid">${Object.keys(cn.full).filter((k) => cn.full[k]).map((k) => `<div class="ucell"><img src="${unitThumb(k, '#333333')}" alt=""><b>${fmt(u[k])}${weak ? `<small> / ${fmt(cn.full[k])}</small>` : ''}</b>${UNITS[k].name}</div>`).join('')}</div>
       <p class="small muted" style="margin:8px 0 2px">Buit (alles gaat mee als je wint):</p>${costHtml(cn.res)}
       <p class="small muted" style="margin:8px 0 2px">Plus krijgsbuit als je alle rovers verslaat (${Math.round(WAR.bounty * 100)}% van hun uitrusting):</p>${costHtml(bounty)}
       ${most > room ? `<p class="req small">${icon('cart')} Je opslag heeft nog maar plaats voor ${fmt(room)} per grondstof: wat te veel is, gaat verloren als je leger thuiskomt.</p>` : ''}</div>
@@ -2549,7 +2550,7 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   return html;
 }
 
-// Loont het? De slag tegen het volle kamp zoals het bij aankomst zal zijn (automatisch uitgerekend, zoals de server doet):
+// Loont het? De slag tegen het kamp zoals het bij aankomst zal zijn (automatisch uitgerekend, zoals de server doet):
 // je verliezen tegenover de buit en de krijgsbuit.
 function campForecastHtml(app, live, c, units, at) {
   if (!countUnits(units)) return '';
@@ -2559,8 +2560,8 @@ function campForecastHtml(app, live, c, units, at) {
   const lost = unitValue(b.attLost);
   const nLost = countUnits(b.attLost);
   if (!b.attWins) {
-    const weak = c.healAt && c.healAt > at ? ' Het kamp herstelt nog van een afgeslagen aanval: verken het, misschien heb je minder nodig.' : '';
-    return `<span class="req">${icon('cross')} Verwacht: <b>nederlaag</b> tegen het volle kamp bij aankomst (${fmt(b.A)} tegen ${fmt(b.D)}). Stuur meer troepen.${weak}</span>`;
+    const weak = cn.healAt ? ` Het kamp herstelt nog van een afgeslagen aanval: bij aankomst staan er ${fmt(countUnits(cn.units))} van de ${fmt(countUnits(cn.full))} rovers.` : '';
+    return `<span class="req">${icon('cross')} Verwacht: <b>nederlaag</b> tegen het kamp bij aankomst (${fmt(b.A)} tegen ${fmt(b.D)}). Stuur meer troepen.${weak}</span>`;
   }
   const gain = sumOf(cn.res) + sumOf(bountyOf(cn.units));
   const net = gain - lost;
@@ -2579,7 +2580,8 @@ function roverReportHtml(d) {
     html += `<p class="small muted">De hele schat ging mee op de karren van de rovers. Het kamp is verdwenen${r.spawn
       ? `; elders slaan nieuwe rovers (niveau ${r.spawn.level}) hun tenten op, rond (${r.spawn.x}, ${r.spawn.y})` : ''}.</p>`;
   } else {
-    html += `<p class="small muted">De rovers hielden stand. Wie overbleef, vult de rangen weer aan (${CAMP.healHours} speluren), en de uitrusting van je gesneuvelde troepen komt bij hun buit.</p>`;
+    const dead = countUnits(d.defLost);
+    html += `<p class="small muted">De rovers hielden stand${dead ? `, maar <b>de ${fmt(dead)} die je versloeg, ${dead === 1 ? 'is' : 'zijn'} weg</b> uit het kamp: er bleven er ${fmt(countUnits(d.defUnits) - dead)} over. Die vullen hun rangen in ${CAMP.healHours} speluren weer aan: val je eerder opnieuw aan, dan staan er minder` : ''}. De uitrusting van je gesneuvelde troepen komt bij hun buit.</p>`;
   }
   return html;
 }
@@ -3275,7 +3277,7 @@ export function helpHtml(w, peaceEnd) {
     <p>De eerste ${pt} nadat je begint, kan niemand je aanvallen en kan jij zelf geen spelers aanvallen. Gebruik die tijd om je economie op te bouwen,
     een muur te zetten en troepen te trainen.` : `<h3>2. Geen vrede</h3>
     <p>In deze wereld is er <b>geen vrede</b>: je mag meteen vijandelijke steden aanvallen, en zij jou. Zorg dus snel voor een muur en soldaten.`}
-    <b>Roverskampen</b> mag je ${w.peaceMs > 0 ? 'ook tijdens je vrede' : 'ook'} aanvallen: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker. Hoe langer niemand een kamp verslaat, hoe groter en vooral hoe rijker het wordt (na een week tot ×${dec(CAMP.growMax)} troepen en ×${CAMP.lootMax} buit). Wie wint, neemt de hele schat mee; het kamp verdwijnt en elders duiken nieuwe rovers op. Zwakke kampen verschijnen bij de zwakste steden.</p>
+    <b>Roverskampen</b> mag je ${w.peaceMs > 0 ? 'ook tijdens je vrede' : 'ook'} aanvallen: dat levert buit en punten op. Kampen dicht bij het midden zijn sterker. Hoe langer niemand een kamp verslaat, hoe groter en vooral hoe rijker het wordt (na een week tot ×${dec(CAMP.growMax)} troepen en ×${CAMP.lootMax} buit). Wie wint, neemt de hele schat mee; het kamp verdwijnt en elders duiken nieuwe rovers op. Verlies je, dan zijn de rovers die je versloeg toch weg: het kamp heeft ${CAMP.healHours} speluren nodig om weer aan te vullen. Zwakke kampen verschijnen bij de zwakste steden.</p>
     <h3>3. Oorlog</h3>
     <p>${w.peaceMs > 0 ? 'Na je vrede mag je' : 'Je mag'} vijandelijke steden aanvallen en plunderen, en zij jou (niet tijdens de avondklok).${w.peaceMs > 0 ? ` Wie later begint, krijgt ook ${pt} vrede:
     zo'n stad toont op de kaart hoelang nog.` : ''} Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>

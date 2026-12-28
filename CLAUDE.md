@@ -602,7 +602,8 @@ Daarom:
 - Roverskampen (wereldkaart, tabel `camps`): `state` = `{ born, hurt?, extra? }` (of `{ dead }` heel even bij het verslaan). Troepen,
   buit en verdediging volgen uit de tijd (`campNow` in `rules.js`, groei per `CAMP`). Verslagen = de hele schat mee, het kamp weg en
   meteen elders een nieuw (`spawnCamp` in `game.js`, plek uit `campSpot` in `worldgen.js`; eerst invoegen, dan het oude wissen zodat
-  ids nooit hergebruikt worden). `/map` stuurt `born`/`healAt`/`extra`; de browser rekent de groei zelf (`roverCamp` in `ui.js`).
+  ids nooit hergebruikt worden). `/map` stuurt `born`/`healAt`/`hurt`/`extra`; de browser rekent alles zelf (`roverCamp` in `ui.js`).
+  Een verloren aanval: de verslagen rovers zijn weg (`hurt` = wie overbleef) en vullen aan in `CAMP.healHours`; paneel en voorspelling tonen het kamp zoals het echt is, nooit het volle.
 - **Trouw en training**: zolang `loyalty(s) < 100` traint een stad haar leger (alles behalve dorpelingen) op `LOYALTY.trainSpeed` (70%).
   `syncTraining()` in `sim.js` herrekent dan `dur`/`start` van elke opdracht in de wachtrij (`dur0` = haar gewone duur; staat er enkel
   zolang ze vertraagd loopt) aan het begin van elke `advance()` en op het exacte moment dat de trouw weer vol is (`loyaltyFullAt`, een

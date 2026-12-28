@@ -438,14 +438,14 @@ route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
       peaceEnd: peaceEnd(world, r), ...publicSummary(s),
     };
   });
-  // roverskampen: de browser rekent zelf de groei uit (campNow met born); hurt = sinds een afgeslagen aanval nog niet hersteld
-  // (wanneer weer op volle sterkte; hoeveel rovers er nog zijn, ziet enkel wie verkent). Verslagen kampen zijn weg.
+  // roverskampen: de browser rekent zelf de groei uit (campNow met born); hurt = wie overbleef na een afgeslagen aanval, zolang
+  // het kamp niet hersteld is (healAt): zo ziet iedereen dat de verslagen rovers weg zijn. Verslagen kampen zijn weg.
   const camps = [];
   for (const c of (await db.prepare('SELECT id, x, y, level, state FROM camps').all()).results) {
     const s = JSON.parse(c.state);
     if (s.dead) continue;
     const cn = campNow(c.level, s, now, world.speed);
-    camps.push({ id: c.id, x: c.x, y: c.y, level: c.level, born: cn.born, ...(cn.healAt ? { healAt: cn.healAt } : {}), ...(s.extra ? { extra: s.extra } : {}) });
+    camps.push({ id: c.id, x: c.x, y: c.y, level: c.level, born: cn.born, ...(cn.healAt ? { healAt: cn.healAt, hurt: s.hurt } : {}), ...(s.extra ? { extra: s.extra } : {}) });
   }
   const teams = (await db.prepare('SELECT id, name, color, slot FROM teams').all()).results;
   const hill = await hillPublic(db, world, player, now);

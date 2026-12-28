@@ -2425,6 +2425,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       het opnieuw. Een conflict dat niemand oploste, laat main ongemoeid (de fout noemt nu ook het bestand). Wat op main ongedaan gemaakt werd, komt niet terug via een oudere branch.
     - Nagekeken op 28/12: al het werk van alle sessies staat op main. (Een sessie heeft vaak maar een stukje van de geschiedenis: eerst `git fetch --unshallow origin`, anders lijken honderden commits te ontbreken.)
     - De test 'op zee: dolfijnen en walvis' viel in 0,8% van de keren om en hield main dan tegen: de walvis kon echt tot op ondiep water zwemmen. Hij blijft nu in diep water (`SeaLife`).
+192. **Een verloren aanval op een roverskamp telt mee** (gevraagd 28/12: "Als je nu verliest, behoudt het roversdorp al zijn troepen. … anders is je aanval voor niks geweest. Geen artikel").
+    - Nagekeken in de echte database: de server trok de verliezen altijd al af (`hurt`; Mohammed versloeg 80 van de 182 rovers in kamp 31, en er stonden er nog 102). Maar het paneel ('Bezetting, vol kamp') en de
+      voorspelling in het verzendvenster rekenden met het volle kamp, en na een zelf bestuurde slag ververste de kaart enkel bij het begin, niet bij het einde. Aan zijn kamp moest dus niets veranderd worden.
+    - Nu: `/map` geeft `hurt` mee, het paneel toont '16 / 61' per soort en 'Verzwakt … nog 102 van de 182 rovers', de voorspelling rekent met wie er bij aankomst staat, het rapport zegt hoeveel rovers weg zijn.
+      Iedereen ziet dat (vroeger moest je daarvoor verkennen). Aanvullen blijft geleidelijk, in 6 speluren vanaf de slag. Test in `tests/camps.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

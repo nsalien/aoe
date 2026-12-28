@@ -423,9 +423,9 @@ function applyState(data, first = false) {
   const hk = data.hill ? `${data.hill.id || 0}|${data.hill.teamId || 0}|${data.hill.bot ? 1 : 0}|${data.hill.next || 0}` : '';
   if (app.hillKey != null && app.hillKey !== hk) setTimeout(() => loadMap(true), 0);
   app.hillKey = hk;
-  // een eigen leger bij een roverskamp aangekomen (of omgekeerd omdat het kamp weg is): kaart opnieuw (het kamp kan verdwenen
-  // zijn en elders kunnen nieuwe rovers opduiken)
-  const ck = (data.marches || []).filter((m) => m.own && m.to && m.to.kind === 'camp' && m.status === 'out').map((m) => m.id).join(',');
+  // een eigen leger bij een roverskamp aangekomen (of omgekeerd omdat het kamp weg is), of een slag die je er zelf bestuurde is
+  // gedaan: kaart opnieuw (het kamp kan verdwenen zijn of rovers verloren hebben, en elders kunnen nieuwe rovers opduiken)
+  const ck = (data.marches || []).filter((m) => m.own && m.to && m.to.kind === 'camp' && (m.status === 'out' || m.status === 'battle')).map((m) => m.id + m.status).join(',');
   if (app.campKey != null && app.campKey !== ck && app.map) setTimeout(() => loadMap(true), 0);
   app.campKey = ck;
   if (data.world.ended && !app.endShown) { app.endShown = true; setTimeout(() => openModal('end'), first ? 1500 : 0); }
