@@ -18,6 +18,29 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 101,
+    at: '2026-12-28T10:45:00+01:00',
+    tag: 'Gevechten',
+    icon: 'moon',
+    title: 'Rovers aanvallen kan voortaan dag en nacht',
+    intro: 'De avondklok geldt enkel nog tussen spelers. Waar de computer verdedigt, mag je leger altijd vertrekken.',
+    body: [
+      { h: 'Wat kan nu ook \'s nachts?', icon: 'tent', ul: [
+        '<b>Roverskampen</b> aanvallen, op elk uur van elke dag.',
+        'De <b>Wachters</b> in de heuvelstad aanvallen, of een heuvelstad innemen die leeg staat.',
+        'Verkennen, troepen en grondstoffen sturen, een vijandelijk leger tegemoet gaan en je leger terugroepen: dat kon al, en dat blijft zo.',
+      ] },
+      { h: 'Wat kan nog altijd niet?', icon: 'moon', p: [
+        'Van zondag- tot en met donderdagavond vallen spelers elkaar niet aan tussen <b>21.30 u en 6.00 u</b>. Dat geldt voor steden, en ook voor de heuvelstad zolang er een speler koning is.',
+        'Op vrijdag- en zaterdagavond is er geen avondklok. Een leger dat voor 21.30 u vertrok, komt gewoon aan.',
+      ] },
+      { h: 'Wat betekent dat voor jou?', icon: 'swords', p: [
+        'Je kan \'s avonds laat nog een leger naar een roverskamp sturen en \'s ochtends de buit in je stad vinden. Zorg wel dat je leger op tijd terug is: vanaf 6 uur mogen spelers weer aanvallen.',
+        'Verover je tijdens de avondklok de heuvelstad op de Wachters, dan kan de andere clan pas om 6 uur een nieuwe aanval op je sturen. Hou de heuvelstad dus ook \'s avonds laat in het oog.',
+      ] },
+    ],
+  },
+  {
     id: 100,
     at: '2026-12-27T12:10:00+01:00',
     tag: 'Gebouwen',
