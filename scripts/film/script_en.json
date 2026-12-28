@@ -20,7 +20,7 @@
 {"id": "q1", "sc": "bouwwerk", "t": "There are three challenges. Tuesday evening: the Royal Construction. Send caravans with resources to the middle of the map. The first clan to deliver everything, wins."},
 {"id": "q2", "sc": "slagvallei", "t": "Thursday evening: the Battle for the Valley. Send your troops to the battlefield in time. One commander per clan leads them all together, in one great battle. And the losses are real."},
 {"id": "q3", "sc": "karavaan", "t": "Saturday morning: the Royal Caravan. It travels with an army along the border between the clans. Attack it, wave after wave. The clan that defeats the last guard, wins."},
-{"id": "k1", "sc": "avondklok", "t": "And there is a curfew. From Sunday through Thursday, nobody can launch an attack, between half past nine in the evening and six in the morning."},
+{"id": "k1", "sc": "avondklok", "t": "And there is a curfew. From Sunday through Thursday, between half past nine in the evening and six in the morning."},
 {"id": "o1", "sc": "overzicht", "t": "One last time. This is everything new in season two."},
 {"id": "f2", "sc": "slot", "t": "Which name will they remember?"},
 {"id": "f3", "sc": "slot", "t": "Realms of the Valley. The gate stands open."}

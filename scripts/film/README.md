@@ -50,5 +50,7 @@ Zo is op 25/12 de scène `bouwwerk` vernieuwd (de zin over overvallen klopte nie
   begin-QP in de PPS uit de eerste ronde, dus probeer daar een andere bitrate tot het klopt (de Safari-speler leest enkel de eerste PPS).
 - Plak mp4-stukken met de concat-demuxer (`duration` erbij), nooit losse `.h264`: dan kloppen de tijdstempels niet.
 - Geluid: knip in een stilte tussen twee zinnen (kruisfade van 0,24 s) en luister de naad na met Whisper. De hoofdstukken erna schuiven op; het filmpje krijgt een nieuwe naam.
+- Klopt enkel een zinsdeel niet meer? Soms kan je het gewoon wegknippen (28/12, `avondklok`: 'kan niemand een aanval sturen' eruit, de juiste regel staat op het kaartje). Knip een geheel aantal beelden weg op
+  een stil moment (kijk naar de energie per 20 ms), kruisfade van 0,05 s, en maak de scène even veel korter. Kop gelijk krijgen: ook `-refs 4 -level 4.0`, en de bitrate van het stuk variëren (1100-1300k klopte).
 
 Muziek: Scott Buckley, https://www.scottbuckley.com.au, CC BY 4.0. Vermeld altijd de naam en de titels (eindbeeld van de film en `credit` in `films.js`).
