@@ -218,7 +218,8 @@ Daarom:
   eerder aankwam, ook het eigen leger dat naar huis keerde (`status = 'back'`). Tests: `tests/marches.test.js`.
 - `public/shared/territory.js` — het eigen gebied rond een stad (bomen, meren, bronnen, wilde dieren, barbarenkamp), puur uit
   de seed (= stad-id) en dus nooit opgeslagen. In `towns.state.terr` staat enkel wat veranderde: verkende tegels (bitset `ex`),
-  gekapte tegels (`cl`), voorraad van bronnen, kamp en logboek. Groepen in het veld (`state.field`) bewegen in echte tijd:
+  gekapte tegels (`cl`), voorraad van bronnen (`dep`), kamp en logboek. **Lege bronnen met `regrow`** (`WILD.deposits`: hout en voedsel) groeien terug: `sprout` zet
+  `terr.back[id]` = `{ k, from, at }` (null = goud of steen, blijft leeg), op `at` maakt `advance()` ze weer vol (`regrown`); `depGrowth(s, d, now)` = hoe ver (browser: `drawRegrowth`). Groepen in het veld (`state.field`) bewegen in echte tijd:
   hun positie volgt uit begin/eind en tijd (`groupPos`), aankomsten verwerkt `advance()`. Roep altijd `ensureTerritory()`
   aan vóór `advance()` op de server. Een deel van een groep apart sturen gaat met `doFieldSplit` (ook midden in een gevecht).
   **Hooguit `FIELD.maxGroups` (8) groepen**: vraagt een bevel dan nog een nieuwe groep (soldaten thuis, een afgesplitst deel), dan plant `fieldRoom` welke groepen

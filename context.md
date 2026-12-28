@@ -147,7 +147,7 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
 **Eigen gebied rond je stad** (`territory.js`, uit de stad-id):
 - Oorlogsmist; groepen (dorpelingen of soldaten) lopen in echte tijd (max. 8 groepen; zit je daaraan, dan gaan groepen naast elkaar vanzelf samen, §7 punt 185). Bomen kappen aan de rand =
   extra bouwgrond + hout; wilde bronnen ontginnen; wilde dieren jagen en slachten (elk volk een eigen dier, §7 punt 148).
-- **Wilde bronnen** (9 per gebied, vast uit de seed, eenmalig: leeg = weg): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
+- **Wilde bronnen** (9 per gebied, vast uit de seed; goud en steen: leeg = weg, bessenstruiken en eikenbos groeien na 24-48 en 36-72 speluren terug, §7 punt 190): een dorpeling verzamelt er `FIELD.gatherEff` = **3×**
   zo snel als in de stad (zelfde tijdperk-, molen- en gildehuisbonus; `gatherPerHour`). Zie §7 punt 104.
   Voorraad altijd zichtbaar: label boven elke ontdekte bron en een lijst in 'Op pad in je gebied' (§7 punt 105).
 - **Mist rond je stad** (gevraagd: "geen mist binnen je eigen muren"): je ziet altijd je bouwgrond (vierkant, gekochte
@@ -1316,7 +1316,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     ... los het op, zodat dit wel voordeliger is dan de farms in de stad. Maar dit zijn random events, dus niet constant mogelijk
     op te farmen"). Vroeger 80% van een werkplek in de stad, zonder molen/gildehuis. Nu `FIELD.gatherEff` 3 en `gatherPerHour`
     (geëxporteerd) rekent `boost()` mee. De hoeveelheden (`WILD.deposits`) bleven gelijk en een bron komt niet terug: het blijft een
-    eenmalige meevaller. Het groepje in 'Op pad in je gebied' toont nu ook '+X/u'. Hulptekst en nieuwsartikel nr. 35.
+    eenmalige meevaller (sinds 28/12 groeien hout en voedsel wel terug, punt 190). Het groepje in 'Op pad in je gebied' toont nu ook '+X/u'. Hulptekst en nieuwsartikel nr. 35.
     Test: 'een wilde bron levert per dorpeling duidelijk meer op dan een werkplek in de stad'.
 
 105. **Voorraad van wilde bronnen tonen** (gevraagd 9/12: "Toon ook de progress van die aders. Bv hoeveel resources er
@@ -2412,6 +2412,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       nog altijd geen steden aan (nachtrust), roverskampen wel.
     - Nieuwsartikel nr. 101, tests in `tests/curfew.test.js`. Ook de scène in het filmpje (beide talen): 'kan niemand een aanval sturen' is uit de stem geknipt, op het kaartje staat nu
       'Spelers vallen elkaar dan niet aan. Rovers aanvallen mag altijd.' Nieuwe namen: `seizoen-2-doel` en `season-2-explained`.
+190. **Hout en eten groeien terug** (gevraagd 28/12: "Eens die harvest is gedaan, komen ze nooit terug. Voor steen en goud logisch. Hout en eten mag nu en dan eens terug
+    verschijnen. In de natuur komt dat ook gewoon terug. Online artikel met beetje humor").
+    - Een bron die **helemaal** leeg is, komt terug op dezelfde plek met de volle voorraad: bessenstruiken na 24-48 speluren, eikenbos na 36-72 (toeval, elke keer anders). Goud en steen niet.
+      Ook bronnen die al leeg waren (de tijd begint te lopen bij deze update). Dorpelingen gaan niet vanzelf terug. Keuze van Claude: hooguit ±3 dorpelingen op de akker waard, een meevaller.
+    - Te zien: stronken met jonge eikjes of struiken zonder bessen die groter worden, een groene balk met de resterende tijd in 'Op pad in je gebied', en een melding in het spel als het zover is.
+      Hulp aangepast, nieuwsartikel nr. 102 (met humor, gevraagd). Tests: 'bessenstruiken en eikenbos groeien terug, …' in `tests/game.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

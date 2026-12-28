@@ -429,6 +429,8 @@ export function advance(s, t, speed = 1) {
       c.since = Math.max(s.t, c.down || 0);
       if (!c.raid) scheduleRaid(s, fresh ? s.t + Math.round((c.day * (WILD.raid.firstHours - WILD.raid.quietHours)) / 24) : s.t);
     }
+    // bronnen die leeg raakten voor ze konden teruggroeien (tot 28/12): vanaf nu groeien ook die terug
+    for (const id of Object.keys(s.terr.dep)) if (s.terr.dep[id] <= 0 && !(s.terr.back && id in s.terr.back)) sprout(s, depositById(s, Number(id)), s.t, speed);
     autoReveal(s);
   }
   for (let guard = 0; guard < 20000; guard++) {
@@ -1438,6 +1440,28 @@ export function depLeft(s, d) {
   const v = s.terr.dep[d.id];
   return v === undefined ? WILD.deposits[d.kind].amount : v;
 }
+// Een lege bron: hout en voedsel groeien na een tijd terug, goud en steen niet (dan null, zodat we het niet opnieuw nakijken).
+// s.terr.back[id] = { k: soort, from, at }: leeg sinds from, weer vol op at (een gebeurtenis in advance()). s.terr.bn = hoe vaak er al
+// geloot werd, zodat elke keer anders is maar browser en server hetzelfde uitkomen.
+function sprout(s, d, t, speed) {
+  const back = s.terr.back || (s.terr.back = {});
+  if (!d) return;
+  const hours = WILD.deposits[d.kind].regrow;
+  if (!hours) { back[d.id] = null; return; }
+  s.terr.bn = (s.terr.bn || 0) + 1;
+  back[d.id] = { k: d.kind, from: t, at: t + Math.round(((hours[0] + (hours[1] - hours[0]) * wildRand(s, 1000 + s.terr.bn)) * 3600000) / speed) };
+}
+function regrown(s, id, t) {
+  const b = s.terr.back[id];
+  delete s.terr.back[id];
+  delete s.terr.dep[id]; // weer de volle voorraad
+  pushLog(s, t, 'dep', WILD.deposits[b.k].back);
+}
+// groeit deze lege bron terug? { from, at, p } met p = hoe ver ze is (0..1), of null
+export function depGrowth(s, d, now = s.t) {
+  const b = s.terr.back && s.terr.back[d.id];
+  return b ? { from: b.from, at: b.at, p: Math.max(0, Math.min(1, (now - b.from) / Math.max(1, b.at - b.from))) } : null;
+}
 // opbrengst per dorpeling per uur aan een wilde bron: FIELD.gatherEff keer de stad (zelfde tijdperk- en gebouwbonus)
 export function gatherPerHour(s, speed) {
   const mult = (1 + 0.1 * (age(s) - 1)) * speed * FIELD.gatherEff;
@@ -1525,6 +1549,7 @@ function nextWildEvent(s, speed) {
       take(s.t + Math.ceil((depLeft(s, d) / rate) * 3600000), { kind: 'depleted', id });
     }
   }
+  if (s.terr.back) for (const id of Object.keys(s.terr.back)) if (s.terr.back[id]) take(s.terr.back[id].at, { kind: 'regrown', id });
   const c = s.terr.camp;
   if (c.raid) take(c.raid.battle ? c.raid.bt + WILD.raid.liveMs : c.raid.at, { kind: 'raidHit' });
   else if (c.next != null) take(c.next, { kind: 'raid' });
@@ -1537,7 +1562,8 @@ function applyWildEvent(s, ev, speed) {
   else if (ev.kind === 'fight') finishFight(s, ev.f, ev.t, speed);
   else if (ev.kind === 'chopped') chopDone(s, ev.g, ev.t);
   else if (ev.kind === 'cut') cutDone(s, ev.g, ev.t);
-  else if (ev.kind === 'depleted') depleted(s, ev.id, ev.t);
+  else if (ev.kind === 'depleted') depleted(s, ev.id, ev.t, speed);
+  else if (ev.kind === 'regrown') regrown(s, ev.id, ev.t);
   else if (ev.kind === 'raid') raidStart(s, ev.t);
   else if (ev.kind === 'raidHit') raidAuto(s, ev.t);
 }
@@ -1798,11 +1824,13 @@ function cutDone(s, g, t) {
   if (isVillagerGroup(g)) goHome(s, g, t);
 }
 
-function depleted(s, id, t) {
+function depleted(s, id, t, speed) {
   const d = depositById(s, id);
   s.terr.dep[id] = 0;
   for (const g of [...s.field]) if (g.work && g.work.type === 'gather' && g.work.id === id) goHome(s, g, t);
-  if (d) pushLog(s, t, 'dep', `${WILD.deposits[d.kind].name} is helemaal ontgonnen.`);
+  if (!d) return;
+  sprout(s, d, t, speed);
+  pushLog(s, t, 'dep', WILD.deposits[d.kind].gone || `${WILD.deposits[d.kind].name} is helemaal ontgonnen.`);
 }
 
 // ---------- gevechten in je gebied (mannetje per mannetje, zie skirmish.js) ----------
@@ -2232,7 +2260,7 @@ export function doFieldOrder(s, id, to, target, now, pace = null) {
     const d = terr.deposits.find((x) => x.id === Number(target.id));
     if (!d || !known(d.x, d.y)) throw new GameError('Die bron heb je nog niet ontdekt.');
     if (!isVillagerGroup(g)) throw new GameError('Enkel dorpelingen kunnen verzamelen.');
-    if (depLeft(s, d) <= 0) throw new GameError('Die bron is uitgeput.');
+    if (depLeft(s, d) <= 0) throw new GameError(depGrowth(s, d, now) ? 'Die bron is leeg. Ze groeit terug, nog even geduld.' : 'Die bron is uitgeput.');
     dest = { x: d.x + 0.5, y: d.y + 0.5 };
     g.order = { type: 'gather', id: d.id };
   } else if (tt === 'tree') {

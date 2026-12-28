@@ -14,7 +14,7 @@ import {
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, tradeRate, maxBuilds, checkHarvest, homeVillagers,
-  depositById, depLeft, depositInfo, gatherPerHour, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
+  depositById, depLeft, depositInfo, depGrowth, gatherPerHour, depTotal, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
   checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor, drillFactor,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, boatTime, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
@@ -873,13 +873,21 @@ function preyHtml(app, live, now) {
   }).join('')}</div>`;
 }
 
+// na hoeveel tijd groeit een lege bron terug? bv. '24 tot 48 uur' (in een snelle wereld '15 tot 30 minuten')
+function regrowText(kind, speed) {
+  const [a, b] = WILD.deposits[kind].regrow.map((h) => h / speed);
+  return a >= 2 ? `${Math.round(a)} tot ${Math.round(b)} uur` : `${Math.max(1, Math.round(a * 60))} tot ${Math.max(1, Math.round(b * 60))} minuten`;
+}
+
 // De wilde bronnen die je al ontdekte: hoeveel er nog in zit (balk), wie er verzamelt en wanneer ze leeg is.
 function depositsHtml(app, live, now) {
   const deps = territory(live.terr.seed).deposits;
   const ex = exploredNow(live, now);
   const found = deps.filter((d) => exHas(ex, Math.floor(d.x), Math.floor(d.y)));
-  const empty = found.filter((d) => depLeft(live, d) <= 0).length;
-  let html = `<div class="field-deps"><div class="small muted">Bronnen in je gebied · ${found.length} van ${deps.length} ontdekt${empty ? `, ${empty} leeg` : ''}</div>`;
+  const bare = found.filter((d) => depLeft(live, d) <= 0);
+  const growing = bare.map((d) => ({ d, g: depGrowth(live, d, now) })).filter((r) => r.g).sort((a, b) => a.g.at - b.g.at);
+  const empty = bare.length - growing.length;
+  let html = `<div class="field-deps"><div class="small muted">Bronnen in je gebied · ${found.length} van ${deps.length} ontdekt${growing.length ? `, ${growing.length} aan het groeien` : ''}${empty ? `, ${empty} op` : ''}</div>`;
   if (!found.length) return `${html}<p class="small muted" style="margin:2px 0 0">Verken je gebied: in de mist liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken.</p></div>`;
   const coming = (d) => (live.field || []).filter((g) => g.pending && g.order && g.order.type === 'gather' && g.order.id === d.id)
     .reduce((n, g) => n + (g.units.villager || 0), 0);
@@ -896,6 +904,11 @@ function depositsHtml(app, live, now) {
       : coming ? `${coming} dorpeling${coming === 1 ? '' : 'en'} onderweg` : 'niemand aan het werk';
     html += `<div class="row small dep-row">${resImg(res)}<span class="grow"><b>${WILD.deposits[d.kind].name}</b> · nog ${fmt(Math.ceil(info.left))} van ${fmt(info.total)}
       <div class="bar dep-bar dep-${d.kind}"><i style="width:${pct}%"></i></div><span class="muted">${who}</span></span>
+      <button class="btn small" data-action="depPick" data-id="${d.id}" title="Toon op de kaart">${icon('target')}</button></div>`;
+  }
+  for (const { d, g } of growing) { // leeg, maar het groeit terug (hout en voedsel)
+    html += `<div class="row small dep-row">${resImg(WILD.deposits[d.kind].res)}<span class="grow"><b>${WILD.deposits[d.kind].name}</b> · leeg, groeit terug
+      <div class="bar dep-bar dep-grow"><i style="width:${Math.max(2, Math.round(g.p * 100))}%"></i></div><span class="muted">weer ${fmt(depTotal(d))} over <span data-end="${g.at}">${fmtDuration(g.at - now)}</span></span></span>
       <button class="btn small" data-action="depPick" data-id="${d.id}" title="Toon op de kaart">${icon('target')}</button></div>`;
   }
   return `${html}</div>`;
@@ -3248,6 +3261,7 @@ export function helpHtml(w, peaceEnd) {
     <li>Je kan hooguit <b>${FIELD.maxGroups} groepen</b> tegelijk op pad hebben. Zit je daaraan en is er plaats nodig, dan gaan groepen die naast elkaar staan vanzelf samen verder als één groep.</li></ul>
     <ul><li><b>Bomen kappen</b>: stuur een dorpeling naar een boom aan de rand van je bouwgrond. Gekapte grond wordt bouwgrond en levert hout op.</li>
     <li><b>Bronnen</b>: in de wildernis liggen goudaders, rotswanden, oude eikenbossen en bessenstruiken. Stuur er dorpelingen heen om ze leeg te halen: daar verzamelen ze ${FIELD.gatherEff} keer zo snel als in de stad, tot de bron op is.
+      Een <b>goudader</b> of <b>rotswand</b> die leeg is, blijft leeg. <b>Bessenstruiken</b> (na ${regrowText('food', w.speed)}) en een <b>eikenbos</b> (na ${regrowText('wood', w.speed)}) groeien vanzelf terug zodra ze helemaal leeg zijn.
       Boven elke ontdekte bron staat hoeveel er nog in zit (en hoe lang het nog duurt als er iemand werkt); onder <b>Op pad in je gebied</b> staan ze allemaal op een rij.</li>
     <li><b>Wilde dieren</b>: elk volk heeft een eigen dier in zijn gebied (${CIV_IDS.map((c) => `${civName(c)}: ${beastOf(c).name.toLowerCase()}`).join(', ')}). Kies een paar soldaten (twee à drie speerdragers volstaan) en tik op het dier om het te doden. Tik daarna nog eens op het gedode dier om het te slachten, met dezelfde soldaten of met een dorpeling: +${WILD.boar.loot.food} voedsel. Na een tijd komt er een nieuw dier.</li>
     <li><b>Barbarenkamp</b>: ergens in je gebied woont een bende barbaren die af en toe je stad overvalt en grondstoffen steelt.

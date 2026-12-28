@@ -8,7 +8,7 @@ import { soldierOpts, lookOf } from './troops.js';
 import { wallPieces } from './wallring.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, fieldRoom, homeSight, depLeft, depositInfo, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
+  exploredNow, fieldRoom, homeSight, depLeft, depositInfo, depGrowth, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
   wallTileCost, wallTileTime, wallWork, wallQueue, plannedWalls, breachLeft, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
@@ -2729,8 +2729,9 @@ export class TownView {
     if (s.terr && !this.battleMode) {
       const terr = this.terr;
       for (const d of terr.deposits) {
-        if (depLeft(s, d) <= 0 || !this.isExplored(d.x, d.y) || !inView(toWorld(d.x, d.y))) continue;
-        items.push({ depth: d.x + d.y, kind: 'deposit', d });
+        const grow = depLeft(s, d) <= 0 ? depGrowth(s, d, now) : null;
+        if ((depLeft(s, d) <= 0 && !grow) || !this.isExplored(d.x, d.y) || !inView(toWorld(d.x, d.y))) continue;
+        items.push({ depth: d.x + d.y, kind: 'deposit', d, grow });
       }
       const scene = this.fightScene(now);
       this.fighting = scene;
@@ -2780,7 +2781,7 @@ export class TownView {
         case 'walker': this.drawWalker(ctx, it.w, t); break;
         case 'node': this.drawNode(ctx, it.n, t, emit); break;
         case 'harvester': this.drawHarvester(ctx, it.hv, it.pos, t, emit); break;
-        case 'deposit': this.drawDeposit(ctx, it.d, t); break;
+        case 'deposit': if (it.grow) this.drawRegrowth(ctx, it.d, it.grow); else this.drawDeposit(ctx, it.d, t); break;
         case 'boar': this.drawBoar(ctx, it.b, it.bp, t); break;
         case 'prey': this.drawPrey(ctx, it.b, t); break;
         case 'camp': this.drawCamp(ctx, t, now); break;
@@ -3011,6 +3012,19 @@ export class TownView {
     const w = toWorld(d.x, d.y);
     ctx.save(); ctx.translate(w.x, w.y); ctx.scale(1.25, 1.25);
     this.drawDepositInner(ctx, d, t);
+    ctx.restore();
+  }
+
+  // Leeggehaald, maar het groeit terug (g = depGrowth): stronken met jonge eikjes, of struiken zonder bessen, die groter worden.
+  drawRegrowth(ctx, d, g) {
+    const w = toWorld(d.x, d.y);
+    ctx.save(); ctx.translate(w.x, w.y); ctx.scale(1.25, 1.25);
+    if (d.kind === 'wood') {
+      for (const [dx, dy, sc] of [[-12, 2, 1.75], [10, 0, 1.6], [-1, 9, 1.85]]) {
+        if (!A.prop3d(ctx, 'stump', (dx + 20) % 8, dx, dy, 1)) { ctx.fillStyle = '#6b4523'; ctx.fillRect(dx - 3.5, dy - 4, 7, 4); }
+        A.broadleaf(ctx, dx + 7, dy + 2, sc * (0.22 + 0.6 * g.p), 0.15);
+      }
+    } else for (const [dx, dy] of [[-12, 0], [0, -5], [11, 1], [-4, 8], [8, 9]]) A.bush(ctx, dx, dy, 1.5 * (0.4 + 0.55 * g.p));
     ctx.restore();
   }
 
@@ -3457,9 +3471,11 @@ export class TownView {
     if (!w || !s.terr || this.placing || this.battleMode) return;
     let label = null; let at = null; let y = null;
     for (const d of this.terr.deposits) {
-      if (depLeft(s, d) <= 0 || !this.isExplored(d.x, d.y)) continue;
+      const grow = depLeft(s, d) <= 0 ? depGrowth(s, d, this.now) : null;
+      if ((depLeft(s, d) <= 0 && !grow) || !this.isExplored(d.x, d.y)) continue;
       const p = toWorld(d.x, d.y);
       if (Math.abs(w.x - p.x) < 30 && w.y < p.y + 12 && w.y > p.y - 40) {
+        if (grow) { label = `${WILD.deposits[d.kind].name} · groeit terug, nog ${fmtDuration(grow.at - this.now)}`; at = p; y = null; continue; }
         // de voorraad staat al in het label erboven (drawDepositLabels): hier enkel de naam, net daarboven
         label = WILD.deposits[d.kind].name; at = p;
         y = p.y - DEP_TOP[d.kind] - DEP_PILL(depositInfo(s, d, this.speed, this.now)) * depScale(this.cam.zoom) - 5;

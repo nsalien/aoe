@@ -566,11 +566,13 @@ export const WILD = {
   // warnMs = zo lang (echte tijd) trekken de barbaren naar je dorp: zolang kan je kiezen om de slag zelf te spelen,
   // daarna gaat ze automatisch. liveMs = vangnet: een zelf gespeelde slag die nooit afgerond werd, gaat daarna automatisch.
   raid: { firstHours: 30, quietHours: 10, checkHours: 2, chance: 0.02, chancePerDay: 0.06, maxChance: 0.4, warnMs: 15 * 60000, liveMs: 30 * 60000, carry: 25, max: 60 },
+  // Wilde bronnen: leeg is leeg voor goud en steen, maar wat leeft, groeit terug: regrow = [min, max] speluren nadat de bron helemaal leeg is
+  // (toeval uit de seed, zie sprout in sim.js). Telkens dezelfde plek en dezelfde voorraad. gone/back = wat er dan in het logboek komt.
   deposits: {
     gold: { name: 'Goudader', res: 'gold', amount: 500 },
     stone: { name: 'Rotswand', res: 'stone', amount: 600 },
-    wood: { name: 'Oud eikenbos', res: 'wood', amount: 800 },
-    food: { name: 'Bessenstruiken', res: 'food', amount: 600 },
+    wood: { name: 'Oud eikenbos', res: 'wood', amount: 800, regrow: [36, 72], gone: 'Het oude eikenbos is gekapt. De eikels liggen al in de grond: het groeit terug.', back: 'Het eikenbos is teruggegroeid: er valt weer hout te kappen.' },
+    food: { name: 'Bessenstruiken', res: 'food', amount: 600, regrow: [24, 48], gone: 'De bessenstruiken zijn kaalgeplukt. Geef ze wat tijd: ze groeien terug.', back: 'De bessenstruiken hangen weer vol: tijd om te plukken.' },
   },
 };
 

@@ -256,7 +256,7 @@ test('oude steden zonder vondsten worden netjes bijgewerkt', () => {
 
 // ---------- eigen gebied ----------
 import {
-  ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, campSize, raidSize, depositInfo, preyLies,
+  ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, depGrowth, campSize, raidSize, depositInfo, preyLies,
 } from '../public/shared/sim.js';
 import { territory, exHas, exDecode, T_MIN, tileIndex, TILE } from '../public/shared/territory.js';
 import { WILD, FIELD, BEASTS, TECH_LIVE } from '../public/shared/rules.js';
@@ -385,6 +385,71 @@ test('voorraad van een wilde bron: totaal, wat er nog in zit en wanneer ze leeg 
   advance(s, info.end + 1, 1);
   assert.equal(depLeft(s, d), 0);
   assert.equal(depositInfo(s, d, 1).end, null);
+});
+
+// een bron met n dorpelingen helemaal leegmaken; geeft de bron terug
+function emptyDeposit(s, kind, speed = 1) {
+  const d = territory(s.terr.seed).deposits.find((x) => x.kind === kind);
+  const g = doFieldSend(s, { villager: 'wood', n: 3 }, null, { x: d.x, y: d.y }, null, s.t);
+  const go = () => { for (let k = 0; k < 40 && g.pending; k++) advance(s, g.t1 + 1, speed); };
+  go();
+  doFieldOrder(s, g.id, null, { type: 'dep', id: d.id }, s.t);
+  go();
+  assert.equal(g.work.type, 'gather');
+  advance(s, depositInfo(s, d, speed).end + 1, speed);
+  assert.equal(depLeft(s, d), 0);
+  return d;
+}
+
+test('bessenstruiken en eikenbos groeien terug, goud en steen niet', () => {
+  for (const kind of ['food', 'wood']) {
+    const s = terrTown();
+    const D = WILD.deposits[kind];
+    const d = emptyDeposit(s, kind);
+    assert.ok(s.terr.log.some((e) => e.text === D.gone));
+    const g = depGrowth(s, d);
+    const hours = (g.at - g.from) / 3600000;
+    assert.ok(hours >= D.regrow[0] && hours <= D.regrow[1], `${kind}: ${hours} uur`);
+    advance(s, g.at - 1000, 1);
+    assert.equal(depLeft(s, d), 0, 'nog niet');
+    assert.ok(depGrowth(s, d).p > 0.99);
+    const [t1, t2] = [structuredClone(s), structuredClone(s)]; // in één keer of in stappen: zelfde uitkomst
+    advance(t1, g.at + 7200000, 1);
+    advance(t2, g.at, 1); advance(t2, g.at + 1000, 1); advance(t2, g.at + 7200000, 1);
+    assert.deepEqual(t1.terr, t2.terr);
+    assert.equal(depLeft(t1, d), D.amount, 'weer de volle voorraad');
+    assert.equal(depGrowth(t1, d), null);
+    assert.equal(t1.terr.log.filter((e) => e.text === D.back).length, 1);
+    // en daarna kan je er gewoon opnieuw aan beginnen, met een andere wachttijd
+    t1.villagers.wood = 3;
+    assert.equal(emptyDeposit(t1, kind).id, d.id);
+    const g2 = depGrowth(t1, d);
+    assert.notEqual(g2.at - g2.from, g.at - g.from);
+  }
+  for (const kind of ['gold', 'stone']) {
+    const s = terrTown();
+    const d = emptyDeposit(s, kind);
+    assert.equal(depGrowth(s, d), null);
+    advance(s, s.t + 500 * 3600000, 1);
+    assert.equal(depLeft(s, d), 0, `${kind} blijft op`);
+  }
+});
+
+test('teruggroeien volgt de spelsnelheid, en ook wat vroeger al leeg was, groeit terug', () => {
+  const s = terrTown();
+  const d = emptyDeposit(s, 'food', 10);
+  const g = depGrowth(s, d);
+  assert.ok(g.at - g.from <= (WILD.deposits.food.regrow[1] * 3600000) / 10);
+  // een stad van voor deze regel: enkel dep = 0, zonder back
+  const old = terrTown();
+  const deps = territory(old.terr.seed).deposits;
+  const wood = deps.find((x) => x.kind === 'wood'); const gold = deps.find((x) => x.kind === 'gold'); const food = deps.find((x) => x.kind === 'food');
+  old.terr.dep = { [wood.id]: 0, [gold.id]: 0, [food.id]: 12 };
+  const copy = structuredClone(old);
+  advance(old, old.t + 1000, 1);
+  assert.ok(depGrowth(old, wood) && !depGrowth(old, gold) && !depGrowth(old, food), 'enkel wat helemaal leeg is');
+  advance(copy, copy.t + 1000 * 3600000, 1);
+  assert.deepEqual([wood, gold, food].map((x) => depLeft(copy, x)), [WILD.deposits.wood.amount, 0, 12]);
 });
 
 test('een wild dier doden en daarna slachten levert voedsel op (met soldaten of een dorpeling)', () => {

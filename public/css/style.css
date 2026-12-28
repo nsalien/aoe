@@ -856,6 +856,7 @@ body.in-battle .chat-pill { display: none; }
 .dep-gold > i { background: linear-gradient(90deg, #d9a43a, #f2c95a); }
 .dep-stone > i { background: linear-gradient(90deg, #8f949c, #c7cbd2); }
 .dep-wood > i { background: linear-gradient(90deg, #8a5a2b, #c98b4a); }
+.dep-bar.dep-grow > i { background: linear-gradient(90deg, #4f7d2e, #8fbf55); }
 .dep-food > i { background: linear-gradient(90deg, #b8402f, #e8705a); }
 
 /* volkeren */
