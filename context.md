@@ -2445,7 +2445,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Gebouwd: `FB.home` 1,2, `FB.homeRout` 15, `FB.grit` 3 (wortel). Enkel meer schade voor de verdediger (zonder felheid) maakte winnen zeldzamer, maar niet duurder.
     - Gemeten (computer tegen computer, 132 slagen om de echte steden met muur 0-5, legers als deel van wat automatisch net wint): aanvaller wint met 0,7 x: 39% → 13%, met 0,85 x: 37%, met 1,0 x: 85% → 61%, met 1,2 x: 81%.
       Verlies van een winnende aanvaller met 1,2 x: ±31% → 47% (automatisch 76%); een winnende verdediger 45-52% (automatisch 59-78%).
-    - `WHY` (command.js) zegt nu 'een derde minder' in plaats van 'half zoveel'. Het filmpje (scène `slag`, zin `b2`) zegt nog 'half zoveel': nog niet opnieuw gemaakt.
+    - `WHY` (command.js) zegt nu 'een derde minder' in plaats van 'half zoveel'. Ook in het filmpje (zin `b2`, ondertitel en balkje, Nederlands en Engels): nieuwe namen `seizoen-2-overzicht` en `season-2-overview` (zie `scripts/film/README.md` › Eén zin vervangen).
     - De oefenslag bleef 30 tegen 30, met een iets sterkere samenstelling voor de aanvaller (computer wint 6 op 10). Nieuwsartikel nr. 104.
 
 195. **Op bezoek in het dorp van je clanleden** (gevraagd 28/12: "Zorg dat je het dorp van je Clanmates kan bezoeken en bekijken").

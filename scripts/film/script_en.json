@@ -9,7 +9,7 @@
 {"id": "h5", "sc": "punt", "t": "The first clan with four points... wins the valley."},
 {"id": "n1", "sc": "clans", "t": "And this is new. There are two fixed clans. Four against four. Switching to another clan is no longer possible. And which people you lead, is decided by fate."},
 {"id": "n2", "sc": "paden", "t": "Armies no longer move in a straight line, over mountains and water. They now follow the roads and the paths of the valley."},
-{"id": "b2", "sc": "slag", "t": "Take command. Whoever leads the battle and wins, loses on average only half as many soldiers."},
+{"id": "b2", "sc": "slag", "t": "Take command. Whoever leads the battle and wins, loses on average a third fewer soldiers."},
 {"id": "n7", "sc": "slag", "t": "Five minutes before an army arrives, you get a notification. Command it yourself, or automatic? You decide. Because as soon as the army is there, the battle begins."},
 {"id": "n8", "sc": "priester", "t": "Bring priests. Win the battle, and every priest raises up to five percent of your fallen soldiers. With four priests, that is twenty percent."},
 {"id": "n10", "sc": "priester", "t": "They stay right behind your troops. So they fall far less often."},

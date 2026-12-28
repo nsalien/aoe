@@ -53,4 +53,14 @@ Zo is op 25/12 de scène `bouwwerk` vernieuwd (de zin over overvallen klopte nie
 - Klopt enkel een zinsdeel niet meer? Soms kan je het gewoon wegknippen (28/12, `avondklok`: 'kan niemand een aanval sturen' eruit, de juiste regel staat op het kaartje). Knip een geheel aantal beelden weg op
   een stil moment (kijk naar de energie per 20 ms), kruisfade van 0,05 s, en maak de scène even veel korter. Kop gelijk krijgen: ook `-refs 4 -level 4.0`, en de bitrate van het stuk variëren (1100-1300k klopte).
 
+## Eén zin vervangen (28/12, zin `b2`: 'een derde minder' in plaats van 'half zoveel')
+
+Zonder de scène opnieuw op te nemen, met de oude maat (`venv` buiten de repo; torch 2.16 mist `torch.jit.script`: zet er een lege functie voor in de plaats vóór `import voxcpm`):
+
+- **Stem los van de muziek**: zoek met een kruiscorrelatie (60-500 Hz) waar de muziek in het filmpje ligt (tot op één monster) en trek ze er met de gemeten sterkte (±0,21) af. Wat overblijft, is de verteller met zijn zaal.
+- **Zelfde stem**: VoxCPM2 met dat stuk als `prompt_wav_path` + `prompt_text` én `reference_wav_path` (geen omschrijving vooraan): even goed gelijkend als de oude zin (ECAPA 0,91). Met enkel `reference_wav_path` lukt het minder.
+  Knip de rommel vóór de eerste klank weg, geef de zin dezelfde duur (`atempo` ≥ 0,93) en dezelfde klank (1/3 octaaf) en leg ze op de muziek, met de naden in de stiltes ervoor en erna.
+- **Beeld**: decodeer het stuk tussen twee sleutelbeelden naar yuv420p, teken enkel de ondertitel (Chromium, EB Garamond 600) en het balkje opnieuw, en codeer met `-vf setsar=1 -chroma_sample_location center -b:v 2300k`
+  (verder dezelfde instellingen): dan zijn SPS en PPS gelijk. Steek de pakketten van beeld en geluid met PyAV op hun plaats; de rest blijft bit voor bit gelijk. Geen tijden of hoofdstukken veranderen.
+
 Muziek: Scott Buckley, https://www.scottbuckley.com.au, CC BY 4.0. Vermeld altijd de naam en de titels (eindbeeld van de film en `credit` in `films.js`).

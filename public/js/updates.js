@@ -180,7 +180,7 @@ export const UPDATES = [
     title: 'Het filmpje: wat is het doel, en wat is nieuw in seizoen 2?',
     intro: 'Zet je geluid aan: in vier minuten weet je hoe je de vallei wint en wat er dit seizoen veranderde.',
     body: [
-      { film: 'seizoen-2-doel', only: true },
+      { film: 'seizoen-2-overzicht', only: true },
       { h: 'Wat zie je?', icon: 'castle', ul: [
         '<b>Het doel</b>, stap voor stap: het eerste monument, 24 uur later de heuvelstad, die je samen 24 uur vasthoudt (opgeteld), en dan de relikwie, die 24 uur onafgebroken bij je blijft. Zo verdien je een punt dat niemand nog afpakt.',
         '<b>Nieuw in seizoen 2</b>: twee vaste clans, wegen en paden, zelf besturen of automatisch, priesters, de edelman, de zes buffs met hun drie uitdagingen, en de avondklok.',

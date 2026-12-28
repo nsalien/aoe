@@ -7,8 +7,8 @@ export const FILM_PART = 4 * 1024 * 1024;
 // Hetzelfde filmpje in twee talen: `other` = de naam van de andere versie. Beide hebben dezelfde hoofdstukken in dezelfde volgorde (de
 // knoppen springen naar het zoveelste hoofdstuk van de versie die je bekijkt).
 export const FILMS = {
-  'seizoen-2-doel': {
-    size: 36882673, dur: 235, lang: 'nl', other: 'season-2-explained', // bytes, seconden
+  'seizoen-2-overzicht': {
+    size: 37628205, dur: 235, lang: 'nl', other: 'season-2-overview', // bytes, seconden
     title: 'Het doel van het spel, en wat nieuw is in seizoen 2', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
     credit: 'Muziek: Scott Buckley (scottbuckley.com.au), CC BY 4.0; de titels staan op het einde van het filmpje. Verteller: een computerstem.',
     chapters: [
@@ -17,8 +17,8 @@ export const FILMS = {
       [162.4, 'De drie uitdagingen'], [201.9, 'De avondklok'], [211.1, 'Alles op een rij'],
     ],
   },
-  'season-2-explained': {
-    size: 36905161, dur: 239, lang: 'en', other: 'seizoen-2-doel',
+  'season-2-overview': {
+    size: 37872461, dur: 239, lang: 'en', other: 'seizoen-2-overzicht',
     title: 'The goal of the game, and what is new in season 2', sound: 'Turn on your sound!', list: 'Chapters',
     credit: 'Music: Scott Buckley (scottbuckley.com.au), CC BY 4.0; the track titles are at the end of the film. Narrator: a computer voice.',
     chapters: [
