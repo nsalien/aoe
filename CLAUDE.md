@@ -11,7 +11,7 @@ bevriest nooit. Hoe het seizoen eindigt, wordt later bepaald; `world.war_ms` is 
 1. Je werkt op je eigen sessie-branch (`claude/...` of `ccr-...`) en pusht daarheen.
 2. De GitHub-actie `.github/workflows/deploy.yml` doet dan vanzelf:
    - `npm test`
-   - **cherry-pick** van de nieuwe commits naar `main` (`scripts/promote.sh`)
+   - **cherry-pick** van de nieuwe commits naar `main` (`scripts/promote.sh`); botst dat, maar loste je branch het conflict al op, dan komt de branch met een merge-commit op `main`
    - **deploy** van `main` naar Cloudflare (`scripts/deploy.sh`): database-migraties, Pages-project, publicatie.
 3. Na ±2 minuten staat het op https://rijken-van-de-vallei.pages.dev
    (`deploy.sh` schrijft `public/version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild` in `main.js`)
@@ -27,7 +27,11 @@ Daarom:
   tag, icoon, titel, korte intro, blokken met tussenkoppen). Schrijf in gewone taal: wat is nieuw, waar vind je het, wat betekent
   het voor jou. Geen code of bestandsnamen. Spelers zien het via de knop **Nieuws** (rood getal + één melding) en op `/updates`.
   Een eigen commit ("Nieuws: …"), samen met de update gepusht.
-- Faalt de stap "Overnemen op main" door een conflict? Merge `origin/main` in je branch, los het conflict op, test, push opnieuw.
+- **Main moet altijd up to date zijn** (gevraagd 22/12 en 28/12). Kijk na elke push of de actie slaagde: `gh api "repos/nsalien/aoe/actions/runs?branch=<branch>&per_page=1"`. Pas klaar als je werk op `origin/main` staat.
+  Merge ook vlak vóór je pusht nog eens `origin/main`: andere sessies werken tegelijk, en nieuwsnummers en punten in `context.md` botsen het vaakst (neem dan het volgende nummer).
+- Faalt de stap "Overnemen op main" door een conflict? Merge `origin/main` in je branch, los het conflict op, test, push opnieuw: gewoon pushen volstaat (nooit force). Het script neemt dan
+  exact over wat in je branch staat. Zit er al wat op je branch van voor 28/12, dan krijg je het nieuwe script met die merge mee. Tests: `tests/promote.test.js` (zelf iets aan het script veranderen = eerst daar).
+- Geannuleerd (`cancelled`, kan als er drie pushes tegelijk wachten) of een test die door toeval omviel? Start de mislukte run opnieuw; zoek de oorzaak van een wankele test, want die houdt main voor iedereen tegen.
 - Wijzigingen aan `.github/workflows/` kunnen enkel automatisch naar main als het geheim `GH_PUSH_TOKEN` bestaat.
   Vermijd die wijzigingen tenzij de gebruiker erom vraagt.
 

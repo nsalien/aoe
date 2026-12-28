@@ -66,7 +66,7 @@ Het spel draait volledig op het **gratis plan van Cloudflare Pages + D1** — er
 Elke wijziging die Claude (bv. vanuit de Claude-app op je gsm) naar een sessie-branch pusht, wordt automatisch:
 
 1. **getest** (`npm test`),
-2. **gecherry-pickt naar `main`** (`scripts/promote.sh`), en
+2. **overgenomen op `main`** (`scripts/promote.sh`: cherry-pick, of een merge als de branch een conflict met main oploste), en
 3. **online gezet op Cloudflare** (`scripts/deploy.sh`) — inclusief database, migraties en het Pages-project.
 
 Dat regelt de GitHub-actie [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Je volgt het in het tabblad
@@ -181,7 +181,7 @@ public/                 statische website (Cloudflare Pages)
 functions/api/[[path]].js   alle /api-routes (Pages Functions)
 functions/lib/          sessies, database, verwerking van legers en gevechten
 migrations/             D1-databaseschema (nieuwe wijzigingen = nieuw bestand)
-scripts/promote.sh      neemt commits van een Claude-branch over op main (cherry-pick)
+scripts/promote.sh      neemt commits van een Claude-branch over op main (cherry-pick of merge)
 scripts/deploy.sh       zet alles online op Cloudflare (database, migraties, publicatie)
 .github/workflows/      de automatische test- en deploy-actie
 CLAUDE.md               afspraken voor Claude-sessies (ook vanaf je gsm)

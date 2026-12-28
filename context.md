@@ -315,7 +315,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 ## 4. Werkwijze en omgeving
 
 - Branch: die van je eigen sessie (zie de systeemprompt, bv. `ccr-0d5eaa85-zrgdzp`). Push → GitHub-actie test,
-  cherry-pickt naar `main` en zet alles online (±1–2 min). Controleer met `curl` dat een nieuw stukje code op de site staat.
+  cherry-pickt naar `main` (of merget, als je branch een conflict met main oploste, §7 punt 191) en zet alles online (±1–2 min). Controleer met `curl` dat een nieuw stukje code op de site staat.
 - `git merge --no-edit origin/main` geeft vaak conflicten omdat main uit cherry-picks bestaat. Is de inhoud gelijk
   (`git diff HEAD origin/main` leeg), gebruik dan `git merge -s ours --no-edit origin/main`.
 - **Bij elke volwaardige update een nieuwsartikel** in `public/js/updates.js` (gevraagd: "per volwaardige update of verandering
@@ -2418,6 +2418,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       Ook bronnen die al leeg waren (de tijd begint te lopen bij deze update). Dorpelingen gaan niet vanzelf terug. Keuze van Claude: hooguit ±3 dorpelingen op de akker waard, een meevaller.
     - Te zien: stronken met jonge eikjes of struiken zonder bessen die groter worden, een groene balk met de resterende tijd in 'Op pad in je gebied', en een melding in het spel als het zover is.
       Hulp aangepast, nieuwsartikel nr. 102 (met humor, gevraagd). Tests: 'bessenstruiken en eikenbos groeien terug, …' in `tests/game.test.js`.
+191. **Main altijd up to date** (gevraagd 28/12: "Los dat conflict met main op in het script. Zorg dat main altijd up to date is").
+    - Oorzaak: `promote.sh` cherry-pickte altijd de oorspronkelijke commits en sloeg merges over. Loste een sessie het conflict op met een merge, dan botsten dezelfde oude commits opnieuw, voor altijd. 6 van de
+      10 mislukte pushes in december kwamen daardoor; enkel een force-push of een nieuwe branch hielp.
+    - Nu: botst een commit, maar kent de branch main en is het opgelost, dan komt ze met een merge-commit op main. Ook wat enkel in een merge geschreven werd, komt mee. Schuift main op tijdens het pushen, dan probeert
+      het opnieuw. Een conflict dat niemand oploste, laat main ongemoeid (de fout noemt nu ook het bestand). Wat op main ongedaan gemaakt werd, komt niet terug via een oudere branch.
+    - Nagekeken op 28/12: al het werk van alle sessies staat op main. (Een sessie heeft vaak maar een stukje van de geschiedenis: eerst `git fetch --unshallow origin`, anders lijken honderden commits te ontbreken.)
+    - De test 'op zee: dolfijnen en walvis' viel in 0,8% van de keren om en hield main dan tegen: de walvis kon echt tot op ondiep water zwemmen. Hij blijft nu in diep water (`SeaLife`).
 
 ## 8. Bekende beperkingen en ideeën
 
