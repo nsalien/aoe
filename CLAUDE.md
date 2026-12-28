@@ -664,6 +664,11 @@ Daarom:
   (`troops.js`), dorpelingen in `town.js` met `civ: this.state.civ`. In een slag: `st.cv = [civA, civD]` (`createBattle` met
   `civA`/`civD`, ook in replay-recepten en de oefenslag; `participants` in `game.js` geeft `civ`), `sideCiv(side)` in `siegeview.js`.
   Enkel uitzicht: het volk verandert niets aan de slag zelf.
+- **Op bezoek bij een clanlid** (sinds 28/12; `functions/lib/visit.js`, browser `public/js/visit.js`): `GET /visit?town=` geeft het dorp van iemand van je **eigen clan** (anders 403), bijgerekend tot nu en
+  zonder iets te bewaren. `visitState` geeft enkel door wat er te zien is (`KEEP`, `KEEP_TERR`: nooit de hele toestand); `info` = de cijfers die het Team-venster al toont. Heeft het tekenen van de stad een nieuw veld
+  van de toestand nodig? Zet het ook in die lijst (test: 'de bezoeker rekent hetzelfde uit'). Browser: een derde weergave naast stad en wereldkaart, `app.view = 'visit'` (`openVisit`, `endVisit`, `pickVisit`, `visitTick`
+  in `main.js`; `viewNow()` = wat je nu ziet), dus meldingen, menu en rode balk blijven werken. Elk dorp = een nieuwe `VisitTown` (`TownView` zonder bevelen) met een eigen canvas; bij het vertrek `dispose()` (afmelden bij
+  `canvasloss.js`, geheugen vrij). Vernieuwt om de 30 s, of zodra er iets klaar is (`visitStale`). Nieuwe klik of bevel in `TownView`? Kijk of `VisitTown` het moet tegenhouden. Tests: `tests/visit.test.js`.
 - **Clans wisselen, verraad, privéberichten** (`functions/lib/clan.js`, regels in `CLAN` in `rules.js`, migratie `0013`): een speler
   zit altijd in precies één clan (`players.team_id`). `/clan/leave` = een eigen clan stichten (`teams.founder`, kleur via `pickColor`);
   `/clan/invite`, `/clan/request` en `/clan/answer` (tabel `clan_invites`, vervalt na 3 dagen; vroeg de andere kant het al, dan meteen

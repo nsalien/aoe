@@ -8,6 +8,7 @@ import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
 import { BattleView, raidReplay } from './battleview.js';
+import { VisitTown, visitStale, visitBarHtml, visitPanelHtml } from './visit.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
 import { tileIndex, tileOf } from '../shared/territory.js';
 import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
@@ -26,6 +27,7 @@ const app = {
   map: null,
   mapAt: 0,
   live: null,
+  visit: null, // op bezoek bij een clanlid (openVisit)
   sig: '',
   selBuilding: null,
   placing: null,
@@ -165,6 +167,7 @@ let town = null;
 let world = null;
 let authWorld = null;
 let battle = null;
+let visit = null; // het dorp van een clanlid dat je nu bezoekt (visit.js)
 
 // ---------- meldingen ----------
 function toast(msg, type = '', ic = null, action = null) {
@@ -258,14 +261,15 @@ let celebrateTimer = null;
 function flushCelebrate() {
   const q = celebrateQueue;
   celebrateQueue = [];
+  const at = app.visit ? 'In jouw stad: ' : ''; // op bezoek: het gaat niet over het dorp dat je ziet
   const tc = q.find((b) => b.type === 'tc');
-  if (tc) toast(`Je volk leeft nu in het ${UI.AGES_NAME(tc.level)}!`, 'ok', 'crown');
+  if (tc) toast(`${at}Je volk leeft nu in het ${UI.AGES_NAME(tc.level)}!`, 'ok', 'crown');
   const rest = q.filter((b) => b.type !== 'tc');
   if (rest.length === 1) {
     const b = rest[0];
-    toast(`${BUILDINGS[b.type].name} ${b.level === 1 ? 'is klaar' : `is nu niveau ${b.level}`}`, 'ok', 'hammer');
+    toast(`${at}${BUILDINGS[b.type].name} ${b.level === 1 ? 'is klaar' : `is nu niveau ${b.level}`}`, 'ok', 'hammer');
   } else if (rest.length > 1) {
-    toast(`${rest.length} bouwwerken zijn klaar`, 'ok', 'hammer');
+    toast(`${at}${rest.length} bouwwerken zijn klaar`, 'ok', 'hammer');
   }
 }
 
@@ -410,6 +414,7 @@ function applyState(data, first = false) {
     app.team = null;
     if (!app.chat.resetTeam) { app.chat.resetTeam = true; app.chat.last.team = null; toast(`Je zit nu in ${data.team.name}.`, 'ok', 'flag'); }
     setTimeout(() => loadMap(true), 0);
+    if (app.visit) setTimeout(refreshVisit, 0); // op bezoek bij iemand van je vorige clan: dat kan niet meer
   }
   app.serverState = data.town.state;
   S3.setCivLook(UI.rulesOf(app).civLook); // eigen uitzicht per volk: enkel als dit seizoen het zegt (seasonRules)
@@ -853,6 +858,7 @@ function tick() {
   renderArrival();
   updateTimers();
   renderAlert();
+  visitTick();
   const w = app.data.world;
   const now = app.now();
   if (app.inPeace && now >= app.data.me.peaceEnd) {
@@ -927,7 +933,72 @@ function renderAll() {
   renderViewTitle();
   renderAlert();
   renderPlacePill();
+  const vb = $('#visitBar');
+  vb.hidden = app.view !== 'visit';
+  if (!vb.hidden) setHTML(vb, visitBarHtml(app.visit.data));
   updateTimers();
+}
+
+// ---------- op bezoek in het dorp van een clanlid (visit.js, functions/lib/visit.js) ----------
+// app.visit = { data: het antwoord van de server, at: wanneer opgehaald, sel: gekozen gebouw, stack: gebouwen op die plek }.
+// Vertrekken doe je via het menu of 'Naar mijn stad': switchView ruimt het bezoek op (endVisit).
+const VISIT_MS = 30000; // zo vaak vernieuwen (of eerder, als er iets klaar is)
+let visitSeq = 0;
+let visitBusy = false;
+async function openVisit(id, el = null) {
+  const seq = ++visitSeq;
+  if (el) el.disabled = true;
+  try {
+    const data = await get(`/visit?town=${id}`);
+    if (seq !== visitSeq) return; // intussen ergens anders heen
+    endVisit();
+    closeModal();
+    openPanelMobile(false);
+    app.visit = { data, at: Date.now(), sel: null, stack: null };
+    visit = new VisitTown($('#stage'), data, { color: app.data.team.color, speed: app.data.world.speed, calm: town.calm, from: town.cam });
+    visit.onSelect = (b) => { app.visit.stack = visit.pickStack; app.visit.sel = b ? b.id : null; renderPanel(); openPanelMobile(!!b); };
+    app.views.visit = visit;
+    switchView('visit');
+  } catch (e) { if (seq === visitSeq) toast(e.message, 'err', 'eye'); } finally { if (el) el.disabled = false; }
+}
+
+function endVisit() {
+  if (visit) visit.dispose();
+  visit = app.visit = app.views.visit = null;
+}
+
+async function refreshVisit() {
+  const v = app.visit;
+  if (!v || visitBusy) return;
+  visitBusy = true;
+  try {
+    const data = await get(`/visit?town=${v.data.town.id}`);
+    if (app.visit !== v) return;
+    v.data = data;
+    visit.setState(data.town.state);
+    renderPanel();
+    renderViewTitle();
+  } catch (e) {
+    // geen clanlid meer, of het dorp is weg: terug naar je eigen stad (iets anders, bv. geen netwerk: straks opnieuw)
+    if (app.visit === v && (e.status === 403 || e.status === 404)) { toast(e.message, 'err', 'eye'); switchView('town'); }
+  } finally { v.at = Date.now(); visitBusy = false; }
+}
+
+function visitTick() {
+  const v = app.visit;
+  if (!v || document.hidden || humanPending() || (battle && battle.open)) return;
+  const old = Date.now() - v.at;
+  if (old > VISIT_MS || (old > 3000 && visitStale(v.data, app.now() - 500))) refreshVisit();
+}
+
+// een gebouw in het bezochte dorp kiezen (null = weer het overzicht van het dorp); go = de kaart erheen
+function pickVisit(id, go = false) {
+  const b = id != null ? visit.state.buildings.find((x) => x.id === id) : null;
+  if (!b || go) app.visit.stack = null;
+  app.visit.sel = visit.selected = b ? b.id : null;
+  visit.selWall = null; visit.lastPick = null;
+  if (b && go) { if (b.type === 'wall' || b.rp) visit.centerOnWalls(); else visit.centerOn(b); }
+  renderPanel();
 }
 
 // ---------- gebouwen die groter werden en opnieuw geplaatst moeten worden (gratis) ----------
@@ -1228,6 +1299,7 @@ function readFieldUnits() {
 
 function renderViewTitle() {
   const d = app.data;
+  if (app.view === 'visit') { const t = app.visit.data.town; $('#viewTitle').innerHTML = `${UI.esc(t.name)}<small>Op bezoek bij ${UI.esc(t.player)}</small>`; return; }
   $('#viewTitle').innerHTML = app.view === 'town'
     ? `${UI.esc(d.town.name)}<small>${UI.esc(d.me.name)} · ${UI.esc(d.team.name)}</small>`
     : 'De Vallei<small>Wereldkaart · sleep om rond te kijken</small>';
@@ -1296,6 +1368,7 @@ function closeSheet() {
   clearTimeout(app.sheetTimer);
   app.sheetTimer = setTimeout(() => {
     if (panel.classList.contains('open')) return;
+    if (app.visit) { if (app.visit.sel != null) pickVisit(null); return; }
     if (app.selBuilding == null && !app.selWall && !(world && world.selected)) return;
     app.selBuilding = null; town.selected = null; app.selWall = null; town.selWall = null; app.pickStack = null;
     if (world) world.selected = null;
@@ -1318,7 +1391,7 @@ document.addEventListener('pointerup', () => { sheetDrag = null; });
 
 function renderPanel(force = false) {
   const panel = $('#panel');
-  const key = `${app.view}|${app.selBuilding}|${app.selWall ? `${app.selWall.i},${app.selWall.j}` : ''}|${world && world.selected ? world.selected.kind + world.selected.obj.id : ''}`;
+  const key = `${app.view}|${app.selBuilding}|${app.selWall ? `${app.selWall.i},${app.selWall.j}` : ''}|${world && world.selected ? world.selected.kind + world.selected.obj.id : ''}|${app.visit ? `${app.visit.data.town.id},${app.visit.sel}` : ''}`;
   const newContext = key !== app.panelKey;
   if (!newContext && !force && isBusy('panel')) { pending.panel = true; return; }
   pending.panel = false;
@@ -1328,6 +1401,8 @@ function renderPanel(force = false) {
     if (!b) app.selBuilding = null;
     town.selected = app.selBuilding;
     html = b ? UI.buildingPanelHtml(app, app.live, b) : UI.townOverviewHtml(app, app.live);
+  } else if (app.view === 'visit') {
+    html = visitPanelHtml(app, app.visit);
   } else {
     html = UI.worldPanelHtml(app, world.selected);
   }
@@ -1436,13 +1511,13 @@ function frame(t) {
   const behind = !!(modalEl && !modalEl.hidden);
   if (behind && t - lastT < 200) return;
   const dt = t - lastT; lastT = t;
+  if (visit) visit.throttled = behind;
   if (town) town.throttled = behind; // dan zegt de beeldsnelheid niets over het toestel
   if (battle && battle.open) {
     // het slagveld tekent zichzelf; de stad hoeft dan niet mee te tekenen
   } else if (!$('#game').hidden && app.data) {
     const now = app.now();
-    if (app.view === 'town') town.draw(t, dt, now);
-    else world.draw(t, dt, now);
+    viewNow().draw(t, dt, now);
   } else if (authWorld && !$('#auth').hidden) {
     authWorld.cam.x += dt * 0.012;
     authWorld.cam.y += dt * 0.004;
@@ -1609,14 +1684,18 @@ async function sendAlloc() {
   renderPanel(true);
 }
 
+// de weergave die nu te zien is: je stad, de wereldkaart of het dorp waar je op bezoek bent
+const viewNow = () => (app.view === 'town' ? town : app.view === 'visit' ? visit : world);
+
 function switchView(v) {
   app.view = v;
+  if (v !== 'visit') { visitSeq++; endVisit(); }
   setTimeout(renderPlacePill, 0);
   for (const b of document.querySelectorAll('.navbtn[data-view]')) b.classList.toggle('active', b.dataset.view === v);
   $('#townCanvas').hidden = v !== 'town';
   $('#worldCanvas').hidden = v !== 'world';
   const calmBtn = $('#calmBtn');
-  if (calmBtn) calmBtn.hidden = v !== 'town'; // enkel voor de stad
+  if (calmBtn) calmBtn.hidden = v === 'world'; // enkel voor een stad
   if (v === 'world') {
     cancelPlace();
     // de eerste keer: op je eigen stad (ook als de kaart al op de achtergrond geladen werd)
@@ -2114,6 +2193,7 @@ const actions = {
   calmMode() {
     if (!town) return;
     town.calm = !town.calm;
+    if (visit) visit.calm = town.calm;
     store.set('rvs-calm', town.calm);
     // wie je net koos (een dorpeling of één soldaat) is niet meer te zien: loslaten
     if (town.calm && town.sel && ['walker', 'villagers', 'soldier'].includes(town.sel.type)) town.setSel(null);
@@ -2126,16 +2206,17 @@ const actions = {
     const order = ['auto', 'day', 'night'];
     const next = order[(order.indexOf(FX.getLightMode()) + 1) % order.length];
     FX.setLightMode(next);
-    town.lightSecond = -1; world.lightSecond = -1;
+    town.lightSecond = -1; world.lightSecond = -1; if (visit) visit.lightSecond = -1;
     renderLightBtn();
     toast({ auto: 'Licht volgt je klok (dag en nacht)', day: 'Altijd dag', night: 'Altijd nacht' }[next]);
   },
   zoom(el) {
-    const cam = app.view === 'town' ? town.cam : world.cam;
+    const { cam } = viewNow();
     cam.zoomAt(cam.w / 2, cam.h / 2, el.dataset.dir === '1' ? 1.25 : 0.8);
   },
   home() {
     if (app.view === 'town') town.centerOn(app.live.buildings.find((b) => b.type === 'tc'));
+    else if (app.view === 'visit') visit.home();
     else world.centerOnTile(app.data.town.x, app.data.town.y);
   },
   togglePanel() { $('#panel').classList.toggle('open'); },
@@ -2556,6 +2637,10 @@ const actions = {
     const t = app.map.towns.find((x) => x.id === Number(el.dataset.id));
     if (t) { world.selected = { kind: 'town', obj: t }; renderPanel(); }
   },
+  // op bezoek bij een clanlid: ernaartoe (ook naar het volgende dorp), een gebouw bekijken, en weer naar je eigen stad
+  visit(el) { openVisit(Number(el.dataset.id), el); },
+  visitPick(el) { if (app.visit) pickVisit(el.dataset.id ? Number(el.dataset.id) : null, el.dataset.go === '1'); },
+  visitLeave() { openPanelMobile(false); switchView('town'); },
   battleGo(el) { openBattle(Number(el.dataset.id)); },
   askLater() { hideAsk(); toast('Kiezen kan nog tot het leger er is, met de aftelbalk op de kaart.', '', 'hourglass'); },
   friendlyChallenge(el) { challengeFriendly(Number(el.dataset.id), el.dataset.role, el); },
@@ -2654,6 +2739,7 @@ document.addEventListener('keydown', (e) => {
   if (battle && battle.open) return; // het slagveld heeft zijn eigen toetsen
   if (e.key === 'Escape') {
     if (!$('#modal').hidden) closeModal();
+    else if (app.visit) { if (app.visit.sel != null) pickVisit(null); else switchView('town'); }
     else if (town && town.moveB) town.cancelMove();
     else if (app.placing) cancelPlace();
     else if (app.mode) setMode(null);

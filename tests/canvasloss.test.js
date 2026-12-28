@@ -12,6 +12,7 @@ const NO_CACHE = {
   'canvasloss.js': 'de bewaker zelf',
   'nature.js': 'maakt enkel nieuwe tekeningen; wie ze bewaart (town.js, worldmap.js) gooit ze weg',
   'render-worker.js': 'werker: zijn canvassen leven enkel tijdens het renderen',
+  'visit.js': 'enkel het canvas op het scherm zelf; TownView (town.js) meldt zich aan',
   'ui.js': 'kaartjes worden meteen een data-URL (staan niet op de GPU)',
 };
 

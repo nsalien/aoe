@@ -1494,6 +1494,19 @@ body.page-updates { height: auto; min-height: 100%; overflow: visible; backgroun
 .qp-cmd { display: flex; flex-wrap: wrap; gap: 6px; }
 .qs-stage { margin: 0 0 5px; color: #6a4a1c; font-weight: 600; } .qs-stage .ic { width: 14px; height: 14px; vertical-align: -2px; }
 
+/* op bezoek in het dorp van een clanlid (visit.js): balk onderaan met de buren en de weg naar huis */
+.visit-bar {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 20px);
+  padding: 6px 8px 6px 10px; border-radius: 14px; background: rgba(42, 32, 21, 0.9); border: 1px solid #6e5228; color: #fff3d6; box-shadow: var(--shadow);
+}
+.visit-bar .btn { flex: none; white-space: nowrap; }
+.visit-bar .btn[data-action="visit"] { font-size: 19px; line-height: 1; padding: 3px 12px 6px; }
+.vb-t { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; }
+.vb-t > .ic { width: 22px; height: 22px; }
+.vb-t > span { min-width: 0; }
+.vb-t b, .vb-t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+.vb-t b { font-size: 14px; } .vb-t small { font-size: 11.5px; color: #e8d6ae; }
+
 /* 'Speel je nog?' (humancheck.js): boven alles, ook boven een slag en het laadscherm */
 .human-ask { z-index: 200; }
 .human-card { width: min(420px, 100%); text-align: center; display: grid; gap: 10px; justify-items: center; }

@@ -274,8 +274,7 @@ export class TownView {
     this.groundComp = null; // grond + boomschaduwen als één laag
     // bewaarde tekeningen leeg (gsm lang op de achtergrond, zie canvasloss.js): bij het volgende beeld alles opnieuw
     this.gfxLost = false;
-    CL.onLost(() => { this.gfxLost = true; });
-    CL.addProbe(() => this.gfxBlank());
+    this.offs = [CL.onLost(() => { this.gfxLost = true; }), CL.addProbe(() => this.gfxBlank())];
     this.frameAvg = 0;
     this.frameN = 0;
     this.explored = null;
@@ -484,6 +483,16 @@ export class TownView {
     this.fogAt = 0;
     if (this.hdg) this.hdg.clear();
     if (this.terr) this.bakeGround();
+  }
+
+  // Deze weergave is niet meer nodig (het dorp dat je bezocht, visit.js): afmelden en het geheugen van de grote canvassen meteen
+  // vrijgeven. Vooral een iPhone geeft dat anders pas veel later terug.
+  dispose() {
+    for (const off of this.offs) off();
+    if (this.hdg) this.hdg.clear();
+    const g = this.ground; const L = this.groundComp; const d = this.dress;
+    for (const cv of [this.canvas, g && g.cv, this.groundBase, L && L.cv, d && d.cv]) if (cv) cv.width = cv.height = 0;
+    this.state = this.ground = this.groundComp = this.groundBase = this.dress = this.dressState = null;
   }
 
   // ---------- grond en decor (één keer per stad) ----------

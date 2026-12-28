@@ -2448,6 +2448,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - `WHY` (command.js) zegt nu 'een derde minder' in plaats van 'half zoveel'. Het filmpje (scène `slag`, zin `b2`) zegt nog 'half zoveel': nog niet opnieuw gemaakt.
     - De oefenslag bleef 30 tegen 30, met een iets sterkere samenstelling voor de aanvaller (computer wint 6 op 10). Nieuwsartikel nr. 104.
 
+195. **Op bezoek in het dorp van je clanleden** (gevraagd 28/12: "Zorg dat je het dorp van je Clanmates kan bezoeken en bekijken").
+    - Knop **Bezoeken** bij elk clanlid in het Team-venster en **Dorp bezoeken** op de wereldkaart. Je ziet zijn echte dorp van dat moment (zijn volk, dorpelingen, soldaten thuis, muren, bouwwerven, zijn gebied zoals hij het
+      verkende); tik op een gebouw = niveau en hoe ver jij staat. Paneel: voorraad, leger thuis, in aanbouw, troepen/karavaan/bericht sturen, andere dorpen. Balk onderaan: vorige, volgende, Naar mijn stad.
+    - Enkel kijken, enkel je eigen clan. Het toont niet meer dan het Team-venster al deed (voorraad en troepen), plus hoe het dorp ligt. Niet: wachtrijen, onderzoek, logboek of wanneer de volgende overval komt.
+    - Nagekeken op 1440×900, 390×844 en 915×412: openen via Team en kaart, gebouw kiezen, volgende dorp, vernieuwen als een bouw klaar is, en terug naar huis als hij van clan wisselt. Nieuwsartikel nr. 105. Zie CLAUDE.md.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu

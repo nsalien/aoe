@@ -2,6 +2,7 @@ import { json, readJson, int, wrapDb, GameError } from './http.js';
 import { vapidKeys, validPushEndpoint, notifyAll, notifyAttack, notifyPlayer, markChat, notifyChats, tellNews, choiceKey } from './push.js';
 import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
+import { visitTown } from './visit.js';
 import { removePlayers } from './remove.js';
 import { vassalTies, vassalShare } from './vassal.js';
 import { markSeen, parseStats, oddClient, noteOdd } from './stats.js';
@@ -476,6 +477,9 @@ route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
   });
   return json({ members, clan: await clanInfo(db, world, player, now) });
 });
+
+// op bezoek: het dorp van een clanlid bekijken (enkel kijken; verwerkt en bewaart niets)
+route('GET', '/visit', { auth: true, process: false }, async ({ db, world, player, now, url }) => json(await visitTown(db, world, player, int(url.searchParams.get('town')), now)));
 
 // ---------- clans: verlaten, uitnodigen, toetreding vragen, antwoorden, een verrader buitenzetten ----------
 

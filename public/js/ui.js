@@ -260,7 +260,7 @@ export function costHtml(cost, res, mult = 1) {
 }
 
 export const timer = (end, start) => `<span class="timer" data-end="${end}"${start ? ` data-start="${start}"` : ''}></span>`;
-const bar = (start, end) => `<div class="bar"><i data-bstart="${start}" data-bend="${end}" style="width:0"></i></div>`;
+export const bar = (start, end) => `<div class="bar"><i data-bstart="${start}" data-bend="${end}" style="width:0"></i></div>`;
 const ageWord = (a) => ['', 'eerste', 'tweede', 'derde', 'vierde', 'vijfde'][a];
 
 export const capacityOf = (live) => capacity(live);
@@ -997,7 +997,7 @@ function researchQueueHtml(app, live) {
 const TRAIN_SLOW = `${Math.round(LOYALTY.trainSpeed * 100)}%`; // tempo van het trainen zolang de trouw niet vol is
 // is deze stad (nog) vazal? until = 0: tot ze bevrijd wordt (oude vazallen hebben nog een einddatum)
 const vasOn = (v, now) => !!(v && (!v.until || v.until > now));
-const loyBar = (v, cls = '', label = 'Trouw') => `<div class="loybar ${cls}" title="${label} ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
+export const loyBar = (v, cls = '', label = 'Trouw') => `<div class="loybar ${cls}" title="${label} ${Math.floor(v)}/100"><i style="width:${Math.max(0, Math.min(100, v))}%"></i><span>${Math.floor(v)}</span></div>`;
 
 // Waarom kunnen edelmannen bij deze stad (t van de kaart) niets doen? null = ze kunnen er de trouw verlagen.
 // Dezelfde regels als nobleBlock op de server (geen grens op de grootte van de stad).
@@ -1991,7 +1991,7 @@ export function worldPanelHtml(app, sel) {
   } else if (ally) {
     const peace = now < d.me.peaceEnd || now < (t.peaceEnd || 0);
     html += `<p class="desc">${icon('team')} Dit is je bondgenoot. Help elkaar met troepen en grondstoffen!</p>
-      <div class="actions wrapbtns"><button class="btn green" data-action="send" data-kind="support" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>
+      <div class="actions wrapbtns"><button class="btn primary" data-action="visit" data-id="${t.id}">${icon('eye')} Dorp bezoeken</button><button class="btn green" data-action="send" data-kind="support" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Troepen sturen</button>
       <button class="btn" data-action="send" data-kind="trade" ${app.canAct ? '' : 'disabled'}>${icon('cart')} Grondstoffen</button>
       <button class="btn" data-action="dmOpen" data-id="${t.playerId}">${icon('chat')} Bericht</button></div>
       ${tradeNoteHtml(app, t)}${rulesOf(app).clans ? '' : `
@@ -2835,7 +2835,7 @@ export function reportDetailHtml(r, opts = {}) {
 }
 
 // ---------- team en chat ----------
-const agoText = (t) => {
+export const agoText = (t) => {
   const m = Math.floor((Date.now() - t) / 60000);
   if (m < 5) return '<span style="color:var(--green)">● online</span>';
   if (m < 60) return `${m} min geleden`;
@@ -2845,7 +2845,7 @@ const agoText = (t) => {
 const clanPill = (t) => (t ? `<span class="pill" style="background:${t.color || '#888'}">${esc(t.name)}</span>` : '');
 
 // bevolking van een clanlid: gebruikt / ruimte (vol = 400/400; net een oorlog verloren = bv. 10/400)
-function memberPopHtml(p) {
+export function memberPopHtml(p) {
   if (!p || !p.cap) return '';
   const pct = Math.max(0, Math.min(100, (p.used / p.cap) * 100));
   const tip = `Bevolking: ${p.used} van ${p.cap} plaatsen gebruikt${p.away ? `, waarvan ${p.away} buiten de stad (onderweg of als versterking)` : ''}`;
@@ -2869,7 +2869,8 @@ export function teamHtml(app, team, chan, clan) {
       ${costHtml(m.res)}
       <div class="small muted" style="margin-top:4px">${m.villagers} dorpelingen · ${unitsText(m.units)}</div>
       ${memberPopHtml(m.pop)}
-      <div class="actions wrapbtns">${m.me ? '' : `<button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button>
+      <div class="actions wrapbtns">${m.me ? '' : `<button class="btn small primary" data-action="visit" data-id="${m.townId}">${icon('eye')} Bezoeken</button>
+        <button class="btn small" data-action="mapTo" data-x="${m.x}" data-y="${m.y}" data-id="${m.townId}">Op kaart</button>
         <button class="btn small green" data-action="sendTo" data-kind="support" data-id="${m.townId}">Troepen</button>
         <button class="btn small" data-action="sendTo" data-kind="trade" data-id="${m.townId}">Karavaan</button>
         <button class="btn small" data-action="dmOpen" data-id="${m.playerId}">${icon('chat')} Bericht</button>
@@ -3295,6 +3296,8 @@ export function helpHtml(w, peaceEnd) {
     <p>Je wordt automatisch aan een bondgenoot gekoppeld. Stuur elkaar <b>versterking</b> (die verdedigt mee) en <b>karavanen</b> met grondstoffen via de markt. Overleg in de clanchat!
     Je versterking haal je terug met <b>Terugroepen</b> (tabblad Mijn leger of het stadsoverzicht): kies zelf welke troepen naar huis gaan, alles of een deel. De rest blijft.
     Versterking van anderen in je stad (en wie onderweg is naar je stad) zie je ook in het tabblad Mijn leger; met <b>Terugsturen</b> stuur je ze naar huis, alles of een deel.</p>
+    <p><b>Op bezoek</b>: met <b>Bezoeken</b> (venster Team) of <b>Dorp bezoeken</b> (tik op zijn stad op de wereldkaart) wandel je door het dorp van een clanlid: zijn gebouwen, muren, volk en leger thuis,
+    en waar zijn bouwers mee bezig zijn. Je kan enkel kijken. Dorpen van een andere clan kan je niet bezoeken.</p>
     ${sr.clans ? '<p>De clans liggen vast dit seizoen: niemand wisselt van clan, en je bondgenoten kan je niet aanvallen.</p>' : `<ul><li><b>Van clan wisselen</b> (Team-venster): vraag om bij een andere clan te komen, of nodig spelers uit in de jouwe (hooguit ${CLAN.maxMembers} leden).
     Aanvaard je een uitnodiging, dan wissel je meteen. Je kan je clan ook <b>verlaten</b>: dan sticht je je eigen clan. Na een wissel wacht je ${CLAN.switchMs / 3600000} uur voor de volgende.
     Troepen bij je oude bondgenoten komen dan naar huis.</li>

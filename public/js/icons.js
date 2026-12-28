@@ -32,6 +32,8 @@ const P = {
   swords: `<path d="M4.5 4.5l10 10M19.5 4.5l-10 10" stroke="${O}" stroke-width="3.4" stroke-linecap="round"/><path d="M4.5 4.5l10 10M19.5 4.5l-10 10" stroke="#e1e5ea" stroke-width="1.8" stroke-linecap="round"/>
     <path d="M7.6 13.2l3.2 3.2M16.4 13.2l-3.2 3.2" stroke="#d9a43a" stroke-width="2" stroke-linecap="round"/><path d="M9.3 17.5L6.5 20.3M14.7 17.5l2.8 2.8" stroke="#6b4a2b" stroke-width="2.2" stroke-linecap="round"/>`,
   magnifier: `<path d="M14.6 14.6l5.6 5.6" stroke="#6b4a2b" stroke-width="3" stroke-linecap="round"/><circle cx="10" cy="10" r="6.2" fill="#d6ecf7" stroke="${O}" stroke-width="1.8"/><path d="M7 8.2a3.4 3.4 0 0 1 3-2.4" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round"/>`,
+  eye: `<path d="M2 12.2C4.8 7.6 8.2 5.4 12 5.4s7.2 2.2 10 6.8c-2.8 4.6-6.2 6.8-10 6.8s-7.2-2.2-10-6.8z" fill="#fbf3df" ${S}/><circle cx="12" cy="12.2" r="4.3" fill="#3f7fd9" ${S}/>
+    <circle cx="12" cy="12.2" r="1.9" fill="${O}"/><circle cx="13.6" cy="10.6" r="1" fill="#fff"/>`,
   cart: `<path d="M17 10.5h4.5" ${S}/><ellipse cx="10" cy="8" rx="5.5" ry="2.4" fill="#f2c230" ${S}/><path d="M2.5 8.5h15l-1.6 7H4.1z" fill="#a8743f" ${S}/>
     <circle cx="7" cy="18" r="2.2" fill="#4a3220" ${S}/><circle cx="14" cy="18" r="2.2" fill="#4a3220" ${S}/>`,
   scales: `<path d="M12 3.5v15M7 21h10M4.5 7h15" ${S}/><circle cx="12" cy="3.6" r="1.2" fill="#f2c230" ${S}/>

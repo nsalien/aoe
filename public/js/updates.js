@@ -18,6 +18,31 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 105,
+    at: '2026-12-28T20:05:00+01:00',
+    tag: 'Clans',
+    icon: 'eye',
+    title: 'Ga op bezoek in het dorp van je clanleden',
+    intro: 'Je kan nu door het dorp van je clanleden wandelen: hun gebouwen, muren, volk en leger, zoals het er op dat moment echt uitziet.',
+    body: [
+      { h: 'Hoe doe je het?', icon: 'eye', ul: [
+        'Open <b>Team</b> en tik bij een clanlid op <b>Bezoeken</b>.',
+        'Of tik op de <b>wereldkaart</b> op zijn stad en kies <b>Dorp bezoeken</b>.',
+        'Met de pijltjes onderaan ga je naar het volgende dorp van je clan. <b>Naar mijn stad</b> brengt je terug.',
+      ] },
+      { h: 'Wat zie je?', icon: 'castle', ul: [
+        'Het dorp zelf, in de bouwstijl van zijn volk, met de dorpelingen aan het werk en de soldaten die thuis zijn.',
+        'Tik op een gebouw: je ziet het niveau, en hoe ver jij er zelf mee staat.',
+        'In het paneel (op je gsm: <b>Details</b>) staan de voorraad, het leger thuis, en waar de bouwers mee bezig zijn en hoelang dat nog duurt.',
+        'Heeft hij hulp nodig? Van daaruit stuur je meteen troepen, een karavaan of een bericht.',
+      ] },
+      { h: 'Goed om te weten', icon: 'shield', p: [
+        'Je kan <b>enkel kijken</b>: in het dorp van een ander bouw, verplaats of beveel je niets.',
+        'Dorpen van een andere clan kan je niet bezoeken, en zij het jouwe ook niet. Word je aangevallen terwijl je op bezoek bent, dan krijg je gewoon je melding.',
+      ] },
+    ],
+  },
+  {
     id: 104,
     at: '2026-12-28T20:00:00+01:00',
     tag: 'Gevechten',
