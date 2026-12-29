@@ -2492,6 +2492,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       nieuws tegen, en `checkBuild` merkte niets omdat `version.txt` bij de start al nieuw was. Nagespeeld in Chromium.
     - Nu: een onbekend filmpje wordt een zin met een link om te herladen, het spel vergelijkt met zijn eigen versie (`build.js`, zie §6), het verborgen kerstartikel blijft verborgen voor oude code
       (`xmasOn` begint op `false`), en als het nieuws toch niet laadt, staat er een gewone zin in plaats van een technische fout. Tests: `tests/updates.test.js`.
+201. **Geen dubbele aanval meer** (gemeld 29/12: janitsaar en boogschutter schieten "maar ze doen ook altijd een rare beweging waar ze naar voor springen en dan terug naar achter",
+     idem de speer; "check voor alle troepen"). Bij elke slag schoof de hele figuur nog eens naar voren en terug, een restant van voor de aanvalsbewegingen: in je gebied bij iedereen (`drawFighter`),
+     in een live slag bij wie van dichtbij vecht (`drawUnit`). Weg. Daarnaast staken troepen in je gebied per slag twee keer: de beweging duurde `rate`, de volgende slag valt pas na `rate` x
+     `FIELD.fightPace`; nu wachten ze in de aanslag en halen ze pas vlak voor de slag uit (`attackPhase` in `figures.js`). Schutters laten los op het moment dat hun pijl vertrekt (`SHOT_MS`).
+     Verkenner en edelman (zwaard), priester (staf) en stenenwerper (werparm) hadden geen eigen aanval en kregen er een. Enkel beeld. Tests: `tests/attackanim.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

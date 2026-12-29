@@ -161,12 +161,21 @@ const FRW = S3.FR16 ? 16 : FR;
 // Welke eenheden een aanvalsbeweging hebben, en in welke houding ze wachten op hun volgende slag of schot
 // (zwaard omhoog, speer naar achter, boog helemaal aangespannen).
 const ATK_KINDS = new Set(['villager', 'barbarian', 'boar', 'spear', 'sword', 'archer', 'rider', 'knight', 'hoplite', 'peltast', 'samurai', 'yabusame', 'lionguard', 'immortal', 'noble', 'elephant', 'ram', 'catapult', 'camel', 'chariot',
-  'chukonu', 'firelancer', 'janissary', 'bombard', 'berserker', 'huskarl']);
+  'chukonu', 'firelancer', 'janissary', 'bombard', 'berserker', 'huskarl', 'scout', 'priest', 'stonethrower']);
 export const hasAttackAnim = (k) => ATK_KINDS.has(k);
-// (ram: stam naar achter getrokken; olifant: kop en slurf omhoog)
-export const attackReady = (k) => (k === 'archer' || k === 'peltast' || k === 'yabusame' || k === 'chariot' || k === 'janissary' ? 0.9
+// (ram: stam naar achter getrokken; olifant: kop en slurf omhoog; werpspeer: arm naar achter)
+export const attackReady = (k) => (k === 'archer' || k === 'yabusame' || k === 'chariot' || k === 'janissary' ? 0.9
   : k === 'spear' || k === 'hoplite' || k === 'lionguard' || k === 'immortal' || k === 'rider' || k === 'knight' || k === 'elephant' || k === 'camel' || k === 'firelancer' ? 0.6
-    : k === 'ram' || k === 'boar' ? 0.55 : k === 'catapult' || k === 'bombard' ? 0.75 : k === 'chukonu' ? 0.85 : 0.8);
+    : k === 'ram' || k === 'boar' ? 0.55 : k === 'catapult' || k === 'bombard' || k === 'stonethrower' ? 0.75 : k === 'chukonu' ? 0.85 : 0.8);
+
+// Fase van de aanvalsbeweging (0..1), `age` ms na de vorige slag. De beweging zelf duurt `rate` ms, de volgende slag valt `gap` ms na de
+// vorige: is dat langer, dan wacht hij in de aanslag en haalt hij pas vlak voor die slag uit. Zo steekt hij per slag maar één keer.
+// (Deze beweging is alles wat je van een aanval ziet: verschuif de figuur zelf nooit naar haar doelwit.)
+export function attackPhase(k, age, rate, gap = rate) {
+  const ready = attackReady(k);
+  if (age == null || age < 0 || age >= gap) return ready;
+  return Math.max(Math.min(age / rate, ready), 1 - (gap - age) / rate);
+}
 
 // mode en beeld van een figuur (n = aantal beelden per cyclus). o.phase = plaats in de cyclus (radialen).
 // o.attack = fase in de aanvalscyclus (0..1, 0 = de slag of het schot): 'atk'. o.die = 0..1: valt om en blijft liggen.
@@ -569,10 +578,12 @@ function drawPerson(c, o, mode, f) {
       disc(c, ex, ey, 0.8, skin);
     }
   } else if (o.weapon === 'staff') { // priester: staf met een gouden zonneschijf
-    const [ex, ey] = arm(c, 2.1, ty + 1.1, walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 4);
+    const [ex, ey] = arm(c, 2.1, ty + 1.1, atk ? [1.5, 1.35, 0.95, 0.65, 0.6, 0.95, 1.35, 1.6][f] : walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 4);
+    c.save(); if (atk) { c.translate(ex, ey); c.rotate([1.0, 0.95, 0.55, 0.2, 0.05, -0.2, -0.35, 0.35][f]); c.translate(-ex, -ey); } // slaan met de staf
     line(c, ex + 0.2, 0.8, ex + 0.9, -24, '#6b4523', 0.9);
     disc(c, ex + 0.95, -25.6, 2.1, '#e0b23a');
     disc(c, ex + 1.05, -25.6, 1.1, '#fff1b8');
+    c.restore();
     disc(c, ex, ey, 0.8, skin);
   } else if (carry === 'food') {
     arm(c, 2.0, ty + 1.1, 0.75, sleeve, skin, 3.8);

@@ -1737,18 +1737,21 @@ export function bombard(ctx, x, y, s = 1, o = {}) {
   return false;
 }
 
-export function stoneThrower(ctx, x, y, s = 1, t = 0) {
+// attack = fase van de worp (0..1, 0 = de steen vertrekt): de arm klapt naar voren, zakt terug en krijgt een nieuwe steen
+const THROW_ANG = [0.95, 0.6, 0.1, -0.4, -0.75, -0.95, -1.05, -1.05];
+export function stoneThrower(ctx, x, y, s = 1, t = 0, attack = null) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(1, 0, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#6b4826'; ctx.fillRect(-11, -7, 22, 3.6);
   ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 0.6; ctx.strokeRect(-11, -7, 22, 3.6);
   ctx.strokeStyle = '#7a5129'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-4, -7); ctx.lineTo(-1, -17); ctx.lineTo(2, -7); ctx.moveTo(3, -7); ctx.lineTo(0, -17); ctx.stroke();
-  const ang = -0.9 + Math.sin(t * 0.002) * 0.08;
+  const f = (attack || 0) * 8; const i = Math.floor(f) % 8;
+  const ang = attack == null ? -0.9 + Math.sin(t * 0.002) * 0.08 : THROW_ANG[i] + (THROW_ANG[i === 7 ? 0 : i + 1] - THROW_ANG[i]) * (f - Math.floor(f));
   ctx.save(); ctx.translate(-0.5, -16); ctx.rotate(ang);
   ctx.fillStyle = '#8a6238'; ctx.fillRect(-1, -14, 2, 20);
   ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.arc(0, -14, 2.6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#9a958c'; ctx.beginPath(); ctx.arc(0, -15.2, 2.2, 0, Math.PI * 2); ctx.fill();
+  if (attack == null || i >= 5) { ctx.fillStyle = '#9a958c'; ctx.beginPath(); ctx.arc(0, -15.2, 2.2, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = '#5a5048'; ctx.fillRect(-2.6, 4, 5.2, 4);
   ctx.restore();
   ctx.fillStyle = '#2c5fae'; ctx.fillRect(-10, -6.4, 4, 2.4); ctx.fillStyle = '#e0b23a'; ctx.fillRect(-10, -5.6, 4, 0.7);

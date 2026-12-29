@@ -892,6 +892,8 @@ Daarom:
   `A.horseman` of `FIG.uniqueUnit`; `modeOf` in `figures.js` kiest dan `atk`. De fase komt uit de laatste slag en de
   `rate` van de eenheid: in de belegering `u.at` (`siegeview.js`), in je gebied `lastSwing` (`drawFighter` in `town.js`).
   Wie een doelwit heeft maar nog wacht, staat in de aanslag (`attackReady`). `hasAttackAnim` = welke eenheden dit kunnen.
+  Bereken de fase altijd met `attackPhase(soort, ms sinds de slag, rate, ms tot de volgende slag)`: één beweging per slag. **Verschuif een figuur nooit naar haar doelwit** (gemeld 29/12: 'dubbele animatie');
+  heeft een nieuwe eenheid geen eigen aanval, maak er dan een. Tests: `tests/attackanim.test.js` (elke eenheid).
 - **Grond van de stad** (`town.js` + `groundhd.js`): `bakeGround` bereidt alles voor en maakt een tekenfunctie
   `paintGround(g, R, S)` (g in wereldcoördinaten op schaal S, R = uitsnede in wereldpixels). Daarmee wordt de grond één keer
   op `BAKE` gebakken (uitgezoomd); ingezoomd tekent `drawGroundHD` het zichtbare deel in stukken op schermresolutie
