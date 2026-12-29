@@ -2457,6 +2457,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Nieuwe data (Belgische tijd): ronde 1 do 31/12 18 u, 2 za 2/1 20 u, 3 ma 4/1 10 u, 4 do 7/1 18 u, 5 za 9/1 20 u, 6 ma 11/1 10 u. Ronde 1 houdt haar plek en haar 40.000; de andere worden ook 2 dagen later
       aangekondigd en opgemeten. De heraut zegt het in de chat van iedereen, met een melding; geen apart nieuwsartikel (nr. 103 kreeg de nieuwe datum).
     - De uitleg op het buffbord en in de hulp leest de dagen nu uit de rondes zelf (`questRulesHtml(rounds)`) in plaats van vast dinsdag, donderdag en zaterdag. Het uitlegfilmpje zegt nog wel die vaste dagen.
+197. **Ruilgeschiedenis van de markt** (gevraagd 29/12, na de vraag of een speler per ongeluk veel goud naar voedsel had gewisseld: dat was nergens na te kijken).
+    - Elke stad onthoudt haar laatste 30 ruilen met de handelaars: tijdstip, gegeven, gekregen, en wat verloren ging omdat de opslag vol was. In het marktpaneel onder de ruilknop ('Je laatste ruilen'), en voor de
+      spelleider in `/admin.html` › Ruilgeschiedenis (een deel van de naam volstaat). Clanleden en andere spelers zien het niet. Ruilen van voor deze update zijn er niet bij. Nieuwsartikel nr. 106.
+    - Ook voorgesteld, maar niet gebouwd (de gebruiker vroeg enkel de geschiedenis): een bevestiging vragen bij een grote ruil.
 
 ## 8. Bekende beperkingen en ideeën
 

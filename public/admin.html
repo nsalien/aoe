@@ -100,6 +100,13 @@
   </div>
 
   <div class="box">
+    <h2>Ruilgeschiedenis</h2>
+    <p class="note">Wat een speler op de markt ruilde met de handelaars: de laatste 30 ruilen. Ruilen van voor 29 december 2026 werden niet bewaard. Een deel van de naam volstaat.</p>
+    <div class="row"><input id="trName" class="field grow" placeholder="naam van de speler of van zijn stad"><button class="btn" id="btnTrades">Tonen</button></div>
+    <div id="trades" class="note"></div>
+  </div>
+
+  <div class="box">
     <h2>Speler verwijderen</h2>
     <p class="note">Voor wie niet meer speelt: de speler, zijn stad en zijn legers verdwijnen; legers van anderen naar zijn stad keren om en zijn vazallen zijn vrij. Wordt zijn clan zo leeg, dan verdwijnt ook die. Geef de naam van de speler of van zijn stad. Dit kan je niet ongedaan maken.</p>
     <div class="row"><input id="remName" class="field grow" placeholder="naam van de speler of van zijn stad"><button class="btn" id="btnRemove">Verwijderen</button></div>
@@ -189,6 +196,16 @@ $('#btnRelocate').onclick = async () => {
     const r = await call('POST', '/admin/relocate', { team });
     alert(`${r.team}: ${r.moved.map((m) => `${m.name} (${m.from.x}, ${m.from.y}) → (${m.to.x}, ${m.to.y})`).join(', ')}. Dichtste andere stad: ${r.dist} tegels.`);
   } catch (e) { alert('Fout: ' + e.message); }
+};
+const RN = { food: 'voedsel', wood: 'hout', stone: 'steen', gold: 'goud' };
+const num = (n) => Number(n || 0).toLocaleString('nl-BE');
+$('#btnTrades').onclick = async () => {
+  const name = $('#trName').value.trim();
+  if (!name) return;
+  try {
+    const r = await call('GET', `/admin/trades?name=${encodeURIComponent(name)}`);
+    $('#trades').innerHTML = r.players.map((p) => `<p><b>${esc(p.name)}</b> (${esc(p.town)})</p><pre>${p.trades.length ? p.trades.map((x) => `${f(x.t)}: ${num(x.n)} ${RN[x.give]} gegeven, ${num(x.m)} ${RN[x.get]} gekregen${x.x ? ` (${num(x.x)} verloren: opslag vol)` : ''}`).join('\n') : 'Nog geen ruilen bewaard.'}</pre>`).join('');
+  } catch (e) { $('#trades').textContent = 'Fout: ' + e.message; }
 };
 $('#btnRemove').onclick = async () => {
   const name = $('#remName').value.trim();

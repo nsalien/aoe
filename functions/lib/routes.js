@@ -718,7 +718,7 @@ route('POST', '/field', { auth: true, active: true }, async (ctx) => {
 
 route('POST', '/trade', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
-  return townAction(ctx, (s) => doTrade(s, String(body.give), String(body.get), int(body.amount)));
+  return townAction(ctx, (s) => doTrade(s, String(body.give), String(body.get), int(body.amount), ctx.now));
 });
 
 // ---------- legers ----------
@@ -1387,6 +1387,18 @@ route('POST', '/admin/guard', { admin: true }, async ({ db, request }) => {
   const g = { strict: body.strict !== false, human: body.human !== false };
   await db.prepare('UPDATE world SET guard = ? WHERE id = 1').bind(JSON.stringify(g)).run();
   return json({ ok: true, guard: g });
+});
+
+// ruilgeschiedenis (s.trades, zie doTrade) van wie je zoekt: een deel van de naam van de speler of van zijn stad
+route('GET', '/admin/trades', { admin: true }, async ({ db, url }) => {
+  const name = (url.searchParams.get('name') || '').trim().slice(0, 40);
+  if (!name) throw new GameError('Geef de naam van de speler of van zijn stad.');
+  const list = (await db.prepare(
+    `SELECT p.name, t.name AS town, json_extract(t.state, '$.trades') AS trades FROM players p JOIN towns t ON t.player_id = p.id
+     WHERE p.bot = 0 AND (instr(lower(p.name), lower(?)) > 0 OR instr(lower(t.name), lower(?)) > 0) ORDER BY p.name LIMIT 10`,
+  ).bind(name, name).all()).results;
+  if (!list.length) throw new GameError(`Niet gevonden: ${name}.`, 404);
+  return json({ players: list.map((p) => ({ ...p, trades: JSON.parse(p.trades || '[]') })) });
 });
 
 // een clan naar een andere (willekeurige, verre) plek op de wereldkaart verplaatsen

@@ -893,6 +893,14 @@ body.in-battle .chat-pill { display: none; }
 .trade-tbl th { font-size: 11px; font-weight: 700; color: #7a5a2a; padding: 2px; }
 .trade-tbl td { padding: 3px 2px; border-top: 1px solid rgba(120, 85, 40, 0.18); font-weight: 700; }
 .trade-tbl td:first-child, .trade-tbl th:first-child { text-align: left; font-weight: 600; white-space: nowrap; }
+.trade-none { margin: 10px 0 0; }
+.trade-log { margin-top: 10px; border-top: 1px solid rgba(120, 85, 40, 0.3); padding-top: 6px; }
+.trade-rows { max-height: 190px; overflow-y: auto; }
+.trade-row { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 0 6px; align-items: center; padding: 3px 0; border-top: 1px solid rgba(120, 85, 40, 0.18); font-variant-numeric: tabular-nums; }
+.trade-row:first-child { border-top: 0; }
+.trade-row span:not(.muted):not(.lost) { font-weight: 700; text-align: right; }
+.trade-row img { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; }
+.trade-row .lost { grid-column: 1 / -1; color: #9a2a1e; }
 .civ-rival { display: block; font-size: 10px; line-height: 1.25; color: #6b5a40; }
 .rival.good b:first-of-type { color: #3f7a34; }
 .rival.bad b:first-of-type { color: #a2402c; }
