@@ -7,6 +7,7 @@ import { shipScene } from './boats3d.js';
 import { critterScene } from './critters3d.js';
 import { hull, prism } from './shapes.js';
 import { royalScene, depotScene } from './royal3d.js';
+import { XMAS_PROPS } from './xmas3d.js';
 
 const TAU = Math.PI * 2;
 const plain = (c, shiny = false) => ({ k: 'plain', c: rgb(c), shiny });
@@ -621,6 +622,7 @@ const MARBLE = (c = '#e4dfd2') => ({ k: 'stone', c: rgb(c), row: 0.06, bw: 0.12 
 // waar het licht van een lantaarn hangt [x, y, z] (towndress.js zet daar 's nachts de gloed)
 export const LAMP = { lamp: [0.117, -0.117, 0.58], clantern: [0.1, -0.1, 0.55], tlantern: [0.095, -0.095, 0.585] };
 const MODELS = {
+  ...XMAS_PROPS, // het kerstverhaal (xmas3d.js)
   // ---------- straatversiering per volk (towndress.js CIV_DRESS) ----------
   // stenen lantaarn (tōrō): voet, paal, lichtkamer, hoed met opgekrulde randen
   slantern(s) {
