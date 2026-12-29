@@ -2711,14 +2711,23 @@ export function tradeRate(s, give, get) {
   return marketRate(s) * (y.min[get] / y.max[give]);
 }
 
-export function doTrade(s, give, get, amount) {
+// now = het tijdstip voor de ruilgeschiedenis (s.trades, nieuwste eerst): { t, give, n = gegeven, get, m = gekregen, x = verloren omdat de
+// opslag vol was (enkel als er iets verloren ging) }. Zonder now (de bots) wordt er niets bijgehouden.
+export function doTrade(s, give, get, amount, now = 0) {
   if (!RES.includes(give) || !RES.includes(get) || give === get) throw new GameError('Ongeldige ruil.');
   const rate = tradeRate(s, give, get);
   if (!rate) throw new GameError('Je hebt een markt nodig.');
   if (!Number.isInteger(amount) || amount < 10) throw new GameError('Ruil minstens 10.');
   if (s.res[give] < amount) throw new GameError('Niet genoeg grondstoffen.');
+  const made = Math.floor(amount * rate);
+  const had = s.res[get];
   s.res[give] -= amount;
-  s.res[get] = Math.min(Math.max(capacity(s), s.res[get]), s.res[get] + Math.floor(amount * rate));
+  s.res[get] = Math.min(Math.max(capacity(s), had), had + made);
+  if (!now) return;
+  const m = Math.min(made, Math.round(s.res[get] - had));
+  const row = { t: now, give, n: amount, get, m };
+  if (made > m) row.x = made - m;
+  s.trades = [row, ...(s.trades || [])].slice(0, MARKET.logMax);
 }
 
 export function addResources(s, res) {

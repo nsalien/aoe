@@ -601,6 +601,8 @@ Daarom:
   Soldaten doden het (`finishFight` → `terr.prey[id] = 1`, geen buit), daarna slacht een groep het: bevel `{ type: 'prey', id }` → werk `cut`
   (`WILD.boar.cutMs` echte tijd) → `cutDone` geeft de buit. `preyLies(s, id, t)` = ligt er nog. Browser: `drawPrey`, `preyHtml`, acties
   `preyCut`/`preyShow`. Tekenen: `FIG.beast(ctx, x, y, { look, dead, … })`, met een 2D-terugval (`BEAST2D`).
+- **Ruilgeschiedenis** (sinds 29/12): `doTrade(s, give, get, amount, now)` zet elke ruil in `s.trades` (nieuwste eerst, hooguit `MARKET.logMax` = 30): `{ t, give, n, get, m, x }` (`n` gegeven, `m` echt gekregen,
+  `x` verloren omdat de opslag vol was). Zonder `now` (de bots) niets. Tonen: `tradeLogHtml` in het marktpaneel (enkel je eigen stad; niet in `KEEP` van `visit.js` zetten) en `/admin/trades?name=` (beheer). Tests: `tests/market.test.js`.
 - **Markt**: gebruik `tradeRate(s, give, get)` (niet `marketRate`): handelaars geven `marketRate` × wat een dorpeling er zelf in dezelfde tijd van
   maakt (`villagerYield`, met molen, gildehuis en vissers), dus zelf verzamelen wint altijd (`tests/market.test.js`).
 - Roverskampen (wereldkaart, tabel `camps`): `state` = `{ born, hurt?, extra? }` (of `{ dead }` heel even bij het verslaan). Troepen,

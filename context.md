@@ -2466,6 +2466,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Keuzes van Claude: tellers lopen over alle seizoenen samen; De Ongeschondene vraagt minstens 5 verslagen verdedigers en Het Kanonnenvoer minstens 10 soldaten (anders te makkelijk); titels tellen enkel tegen echte spelers van de andere clan
       (Het Kanonnenvoer en De Strateeg ook tegen rovers); wat al verdiend was in dit seizoen, komt er alsnog bij (eenmalig uit de rapporten).
     - Nagekeken op 1440×900, 390×844 en 915×412 met een lokale D1: titels kiezen, kaart, ranglijst, seizoen afsluiten, nieuwe wereld en opnieuw instappen met een andere naam. Nieuwsartikel nr. 106.
+198. **Ruilgeschiedenis van de markt** (gevraagd 29/12, na de vraag of een speler per ongeluk veel goud naar voedsel had gewisseld: dat was nergens na te kijken).
+    - Elke stad onthoudt haar laatste 30 ruilen met de handelaars: tijdstip, gegeven, gekregen, en wat verloren ging omdat de opslag vol was. In het marktpaneel onder de ruilknop ('Je laatste ruilen'), en voor de
+      spelleider in `/admin.html` › Ruilgeschiedenis (een deel van de naam volstaat). Clanleden en andere spelers zien het niet. Ruilen van voor deze update zijn er niet bij. Nieuwsartikel nr. 107.
+    - Ook voorgesteld, maar niet gebouwd (de gebruiker vroeg enkel de geschiedenis): een bevestiging vragen bij een grote ruil.
+    - Daarna gevraagd: de voorraad van die speler rechtzetten (+30.000 goud, −5.000 voedsel, geen nieuwsartikel). Eenmalige opdracht `voorraad-2912` (`res` in `ONE_OFF`, `fixRes` in `relocate.js`), door de cron-worker.
 
 ## 8. Bekende beperkingen en ideeën
 
