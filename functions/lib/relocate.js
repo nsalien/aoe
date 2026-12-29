@@ -5,7 +5,8 @@
 import { generateTerrain, findSpot, isBuildable } from '../../public/shared/worldgen.js';
 import { removePlayers } from './remove.js';
 import { fixBlockedNoble, setLoyalty, makeVassal } from './vassal.js';
-import { leaderMessage } from './game.js';
+import { leaderMessage, mutateTown } from './game.js';
+import { RES } from '../../public/shared/rules.js';
 import { notifyPlayer, vapidKeys } from './push.js';
 import { resizeSite, delayQuests } from './quest.js';
 
@@ -69,6 +70,26 @@ export async function tellEveryone(db, { title, text }, now) {
   return { players, push };
 }
 
+// Eenmalig (ONE_OFF): de voorraad van een speler rechtzetten na een vergissing. player = spelersnummer, add = { gold: 30000, food: -5000 }.
+// Wat erbij komt, mag boven de opslag uitkomen; wat eraf gaat, stopt op 0. s.fixed (sleutels van de opdrachten) staat in dezelfde
+// UPDATE als de voorraad: wordt de tik daarna onderbroken en opnieuw geprobeerd, dan gebeurt het toch geen tweede keer.
+export async function fixRes(db, world, { player, add }, key, now) {
+  const t = await db.prepare('SELECT id FROM towns WHERE player_id = ?').bind(player).first();
+  if (!t || !world) return null;
+  const { result } = await mutateTown(db, world, t.id, now, (s) => {
+    if ((s.fixed || []).includes(key)) return { town: t.id, already: true };
+    const before = {}; const after = {};
+    for (const r of RES) {
+      before[r] = Math.floor(s.res[r]);
+      s.res[r] = Math.max(0, s.res[r] + (add[r] || 0));
+      after[r] = Math.floor(s.res[r]);
+    }
+    s.fixed = [...(s.fixed || []), key];
+    return { town: t.id, before, after };
+  });
+  return result;
+}
+
 // Eenmalige opdrachten (elk één keer, bijgehouden in config 'once:<key>'), uitgevoerd door de cron-worker.
 // team = een clan verplaatsen; remove = spelers (naam van de speler of van zijn stad) uit het spel halen (remove.js).
 // nobleFix = de trouw rechtzetten na een edelman die ten onrechte niets deed (fixBlockedNoble in vassal.js).
@@ -76,6 +97,7 @@ export async function tellEveryone(db, { title, text }, now) {
 // vassal = een stad meteen vazal maken van een speler (makeVassal in vassal.js).
 // tell = een bericht en een melding naar alle spelers (tellEveryone).
 // quest = een aangekondigd bouwwerk aanpassen (resizeSite), questDelay = de clanuitdagingen later laten beginnen (delayQuests), beide in quest.js.
+// res = grondstoffen bij of af voor één speler (fixRes).
 // 25/11: de gebruiker vroeg de 2 spelers van de Rozenwacht weg te zetten (5 spelers zaten te dicht bij elkaar).
 // 29/11: de gebruiker vroeg 2 spelers die niet meer spelen te verwijderen, met hun clan.
 // until = daarna niet meer uitvoeren (een volgend seizoen kan dezelfde namen hebben).
@@ -100,6 +122,8 @@ export const ONE_OFF = [
   { key: 'bouwwerk-40000', quest: { n: 1, need: 40000 }, until: Date.UTC(2026, 11, 29, 17) },
   // 29/12: de gebruiker vroeg alle clanuitdagingen 2 dagen later te laten beginnen (ronde 1: van di 29/12 naar do 31/12, 18 u)
   { key: 'uitdagingen-2-dagen-later', questDelay: { n: 1, to: Date.UTC(2026, 11, 31, 17) }, until: Date.UTC(2026, 11, 29, 17) },
+  // 29/12: de gebruiker vroeg de voorraad van één speler recht te zetten na een vergissing (geen nieuwsartikel, geen bericht)
+  { key: 'voorraad-2912', res: { player: 1, add: { gold: 30000, food: -5000 } }, until: Date.UTC(2026, 11, 30, 12) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -122,6 +146,7 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
           : job.setLoyalty ? await setLoyalty(db, world, job.setLoyalty, now)
             : job.vassal ? await makeVassal(db, world, job.vassal, now)
             : job.tell ? await tellEveryone(db, job.tell, now)
+            : job.res ? await fixRes(db, world, job.res, job.key, now)
             : job.quest ? await resizeSite(db, world, job.quest, now)
             : job.questDelay ? await delayQuests(db, world, job.questDelay, now)
             : await relocateTeam(db, world, job.team, now);

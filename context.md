@@ -2461,6 +2461,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Elke stad onthoudt haar laatste 30 ruilen met de handelaars: tijdstip, gegeven, gekregen, en wat verloren ging omdat de opslag vol was. In het marktpaneel onder de ruilknop ('Je laatste ruilen'), en voor de
       spelleider in `/admin.html` › Ruilgeschiedenis (een deel van de naam volstaat). Clanleden en andere spelers zien het niet. Ruilen van voor deze update zijn er niet bij. Nieuwsartikel nr. 106.
     - Ook voorgesteld, maar niet gebouwd (de gebruiker vroeg enkel de geschiedenis): een bevestiging vragen bij een grote ruil.
+    - Daarna gevraagd: de voorraad van die speler rechtzetten (+30.000 goud, −5.000 voedsel, geen nieuwsartikel). Eenmalige opdracht `voorraad-2912` (`res` in `ONE_OFF`, `fixRes` in `relocate.js`), door de cron-worker.
 
 ## 8. Bekende beperkingen en ideeën
 
