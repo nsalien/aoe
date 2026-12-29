@@ -9,9 +9,9 @@ verzamelstuk voor in de stad. Techniek: CLAUDE.md, Kerstverhaal. Alle getallen s
 
 ## De drie hoofdstukken
 
-1. **Het spoor.** Rond elke stad liggen 4 verloren cadeaus. Een dorpeling haalt ze op, zoals een vondst (+60 voedsel). Samen hebben jullie er 3 per clanlid nodig,
+1. **Het spoor.** Rond elke stad liggen 6 verloren cadeaus. Een dorpeling haalt ze op, zoals een vondst (+60 voedsel). Samen hebben jullie er 4 per clanlid nodig,
    dus wie er meer vindt, vangt een ander op. Na 36 uur gaat het verhaal sowieso verder.
-2. **De rendieren.** In het gebied van elke speler zit een rendier gevangen, bewaakt door 4 + 2 per tijdperk kerstbarbaren. Je bevrijdt het met soldaten, zoals je op een
+2. **De rendieren.** In het gebied van elke speler zit een rendier gevangen, bewaakt door 6 + 4 per tijdperk kerstbarbaren. Je bevrijdt het met soldaten, zoals je op een
    wild dier jaagt. Verlies je, dan blijven de verslagen barbaren weg. Elk vrij rendier maakt de schuilplaats 10% zwakker. Na 36 uur zijn de andere weg.
 3. **De bevrijding.** De schuilplaats van Grimbaard staat op de wereldkaart, midden tussen de steden van de clan. Haar wachters zijn samen zoveel waard als 0,6 gemiddeld leger
    per clanlid. Wie sneuvelt, komt niet terug: val aan in golven, zelf bestuurd of automatisch. De helft van je eigen gesneuvelden blijkt enkel gewond.

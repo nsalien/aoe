@@ -114,10 +114,11 @@ test('uit = niets te zien; de cadeaus komen nooit vanzelf', async () => {
 test('het hele verhaal: cadeaus, rendieren, de schuilplaats, vier sloten en voor iedereen een ander geschenk', async () => {
   const w = await start();
   for (const n of NAMES) assert.equal(w.state(n).nodes.filter((x) => x.xm).length, XMAS.trail.each, n);
-  // 1. cadeaus: 3 per speler samen, maar wie meer vindt, vangt een ander op
-  await gather(w, w.A.slice(0, 3), 4);
+  // 1. cadeaus: samen genoeg voor iedereen; drie spelers kunnen een afwezige opvangen
+  assert.ok(XMAS.trail.each * 3 >= xmasNeed(4));
+  await gather(w, w.A.slice(0, 2), XMAS.trail.each); await gather(w, [w.A[2]], xmasNeed(4) - 2 * XMAS.trail.each);
   let d = await see(w, w.A[0]);
-  assert.equal(d.xmas.need, xmasNeed(4)); assert.equal(d.xmas.got, 12);
+  assert.equal(d.xmas.need, xmasNeed(4)); assert.equal(d.xmas.got, xmasNeed(4));
   await w.cron();
   assert.equal(story(w, w.T1).status, 'deer');
   assert.equal(story(w, w.T2).status, 'trail', 'de andere clan zit nog in hoofdstuk 1');
