@@ -13,7 +13,7 @@ import { hideV } from './xmasui.js';
 import { shipV, SAIL } from './boats3d.js';
 import { roadNetGen, alongRoute, cutRoute, lineFrac, shownPart } from './roads.js';
 import { makePath } from './motion.js';
-import { TITLES, withTitle } from '../shared/titles.js';
+import { TITLES, isLegend, withTitle } from '../shared/titles.js';
 import * as RL from './routelanes.js';
 import { SeaLife } from './wildlife.js';
 
@@ -38,6 +38,9 @@ export function apart(holes) {
   }
   return sets;
 }
+
+// bladgoud op het naambord van wie een legendarische titel draagt
+const GOLD = [[0, '#fff3b8'], [0.28, '#f3c845'], [0.45, '#fff6c9'], [0.62, '#f0bf3a'], [1, '#c98a15']];
 
 export class WorldView {
   constructor(canvas) {
@@ -1195,8 +1198,8 @@ export class WorldView {
   }
 
   // naambord: perkament met een houten rand en het schild van de clan
-  // sub = tweede regel, sub2 = derde regel (enkel bij een speler met een titel: die staat dan op de tweede)
-  label(ctx, x, y, text, sub, color, strong, sub2 = null) {
+  // sub = tweede regel, sub2 = derde regel (enkel bij een speler met een titel: die staat dan op de tweede), gold = een legendarische titel: gouden bord
+  label(ctx, x, y, text, sub, color, strong, sub2 = null, gold = false) {
     ctx.font = `${strong ? 700 : 600} 12px "Inter", system-ui, sans-serif`;
     const tw = ctx.measureText(text).width;
     if (sub) ctx.font = '500 10.5px "Inter", system-ui, sans-serif';
@@ -1211,9 +1214,13 @@ export class WorldView {
     if (this.plates) this.plates.push({ x, y, w, h });
     const x0 = Math.round(x - w / 2); const y0 = Math.round(y - h);
     ctx.fillStyle = 'rgba(20,12,4,0.3)'; ctx.beginPath(); ctx.roundRect(x0 + 1, y0 + 2.5, w, h, 5); ctx.fill();
-    const g = ctx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, '#f8ecce'); g.addColorStop(1, '#e2cb9c');
+    // legendarisch: een zachte gloed errond (drie randen; geen shadowBlur: traag op een gsm) en bladgoud met een schuine glans
+    if (gold) for (const [d, a] of [[7, 0.13], [4.5, 0.2], [2.5, 0.34]]) { ctx.fillStyle = `rgba(255,205,70,${a})`; ctx.beginPath(); ctx.roundRect(x0 - d, y0 - d, w + 2 * d, h + 2 * d, 5 + d); ctx.fill(); }
+    const g = gold ? ctx.createLinearGradient(x0, y0, x0 + w * 0.8, y0 + h * 1.6) : ctx.createLinearGradient(0, y0, 0, y0 + h);
+    if (gold) for (const [k, c] of GOLD) g.addColorStop(k, c); else { g.addColorStop(0, '#f8ecce'); g.addColorStop(1, '#e2cb9c'); }
     ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 5); ctx.fill();
-    ctx.strokeStyle = strong ? '#b8862c' : '#6b4a26'; ctx.lineWidth = strong ? 2 : 1.4; ctx.stroke();
+    ctx.strokeStyle = gold ? '#7d5206' : strong ? '#b8862c' : '#6b4a26'; ctx.lineWidth = strong || gold ? 2 : 1.4; ctx.stroke();
+    if (gold) { ctx.strokeStyle = 'rgba(255,250,215,0.85)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x0 + 2, y0 + 2, w - 4, h - 4, 3.5); ctx.stroke(); }
     // schildje
     const sx = x0 + 12; const sy = y0 + h / 2; const r = sub ? 6.4 : 5.4;
     ctx.beginPath(); ctx.moveTo(sx - r, sy - r); ctx.lineTo(sx + r, sy - r); ctx.lineTo(sx + r, sy + r * 0.2); ctx.quadraticCurveTo(sx + r * 0.8, sy + r * 0.9, sx, sy + r * 1.35); ctx.quadraticCurveTo(sx - r * 0.8, sy + r * 0.9, sx - r, sy + r * 0.2); ctx.closePath();
@@ -1222,8 +1229,8 @@ export class WorldView {
     ctx.fillStyle = '#38240e'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.font = `${strong ? 700 : 600} 12px "Inter", system-ui, sans-serif`;
     ctx.fillText(text, x0 + 24, y0 + 14);
-    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = sub2 ? '#7a4a00' : '#6a5030'; ctx.fillText(sub, x0 + 24, y0 + 26); }
-    if (sub2) { ctx.fillStyle = '#6a5030'; ctx.fillText(sub2, x0 + 24, y0 + 39); }
+    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = gold ? '#4a2c00' : sub2 ? '#7a4a00' : '#6a5030'; ctx.fillText(sub, x0 + 24, y0 + 26); }
+    if (sub2) { ctx.fillStyle = gold ? '#553803' : '#6a5030'; ctx.fillText(sub2, x0 + 24, y0 + 39); }
   }
 
   drawTownLabel(ctx, tw, now) {
@@ -1237,7 +1244,7 @@ export class WorldView {
     const near = this.cam.zoom > 0.9 || sel;
     const who = `${tw.player}${tw.bot ? ` (computer${tw.botTier ? `, ${tw.botTier}` : ''})` : ''}`; const pts = `${tw.score} ptn${peace}${tw.online ? ' · online' : ''}`;
     // met een titel: 'Mohammed - de Onvermoeibare' op een eigen regel
-    if (near && TITLES[tw.title]) this.label(ctx, s.x, s.y, tw.name, withTitle(who, tw.title), col, mine, pts);
+    if (near && TITLES[tw.title]) this.label(ctx, s.x, s.y, tw.name, withTitle(who, tw.title), col, mine, pts, isLegend(tw.title));
     else this.label(ctx, s.x, s.y, tw.name, near ? `${who} · ${pts}` : null, col, mine);
   }
 

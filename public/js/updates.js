@@ -85,7 +85,7 @@ export const UPDATES = [
         '<b>De Strateeg</b>: win zelf een slag die je volgens de berekening verloren had.',
       ] },
       { h: 'Op het einde van het seizoen', icon: 'trophy', p: [
-        'Wie bij de afsluiting ergens eerste staat, krijgt daar een titel voor: de meeste speeltijd, de meeste buit, de meeste verliezen, de hoogste score en nog tien andere. De winnende clan mag zich <b>Kampioen</b> noemen. Alles komt in de <b>erelijst</b>.',
+        'Wie bij de afsluiting ergens eerste staat, krijgt daar een titel voor: de meeste speeltijd, de meeste buit, de meeste verliezen, de hoogste score en nog negen andere. De winnende clan mag zich <b>Kampioen</b> noemen. Alles komt in de <b>erelijst</b>.',
       ] },
       { h: 'Je account blijft', icon: 'shield', p: [
         'Je login blijft voortaan bestaan. Begint er een nieuw seizoen, dan meld je je aan met dezelfde login en hetzelfde wachtwoord, en kies je opnieuw hoe je in het spel heet en hoe je stad heet. Je titels heb je dan nog.',

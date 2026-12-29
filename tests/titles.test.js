@@ -9,7 +9,7 @@ import { titlesFromReports } from '../functions/lib/titles.js';
 import { cronTick } from '../functions/lib/crontick.js';
 import { wrapDb } from '../functions/lib/http.js';
 import { getWorld } from '../functions/lib/game.js';
-import { TITLES, SEASON_TITLES, battleTitles, stateTitles, withTitle, titlesOn } from '../public/shared/titles.js';
+import { TITLES, SEASON_TITLES, battleTitles, stateTitles, withTitle, titlesOn, isLegend, seasonLegends } from '../public/shared/titles.js';
 import { newTownState } from '../public/shared/sim.js';
 import { ICON_NAMES } from '../public/js/icons.js';
 
@@ -63,7 +63,9 @@ test('titels: elke titel is volledig, uniek en past achter een naam', () => {
     assert.ok(ICON_NAMES.includes(t.icon), `${id}: icoon ${t.icon}`);
     assert.equal(!!t.stat, !!t.goal, id);
   }
-  assert.equal(SEASON_TITLES.length, 14);
+  assert.equal(SEASON_TITLES.length, 13);
+  assert.ok(!names.some((n) => /Judas/.test(n)), 'verraad bestaat niet in het spel');
+  const legends = Object.keys(TITLES).filter(isLegend); assert.equal(legends.length, 14); assert.ok(legends.every((id) => TITLES[id].g === 'legend'));
   assert.equal(withTitle('Mohammed', 's_play'), 'Mohammed - de Onvermoeibare');
   assert.equal(withTitle('Mohammed', 'kanonnenvoer'), 'Mohammed - het Kanonnenvoer');
   assert.equal(withTitle('Mohammed', null), 'Mohammed');
@@ -104,6 +106,22 @@ test('titels: wat een slag oplevert', () => {
   assert.deepEqual(battleTitles({ type: 'field', attWins: false, attUnits: { spear: 5 }, attLost: { spear: 5 }, defUnits: { sword: 9 }, defLost: { sword: 1 } }).def, ['onderschepper']);
   assert.deepEqual(T({ hill: true }, [false, true]).att, ['heuvelkoning']);
   assert.deepEqual(battleTitles({ type: 'scoutfield' }), { att: [], def: [], help: [] });
+});
+
+test('titels: legendarisch, vlak onder en op de grens', () => {
+  const T = (o) => battleTitles({ type: 'battle', attWins: true, attUnits: { knight: 200 }, attLost: {}, defUnits: { archer: 25 }, defLost: { archer: 25 }, loot: {}, ...o });
+  assert.deepEqual(T({}).att, ['ongeschonden', 'onsterfelijke']); assert.deepEqual(T({ defLost: { archer: 24 } }).att, ['ongeschonden']);
+  assert.ok(T({ loot: { gold: 40000 } }).att.includes('meesterdief')); assert.ok(!T({ loot: { gold: 39999 } }).att.includes('meesterdief'));
+  const D = (n, lost = {}) => T({ attWins: false, attUnits: { spear: n }, attLost: { spear: n }, defUnits: { archer: 300 }, defLost: lost }).def;
+  assert.deepEqual([D(50), D(49), D(50, { archer: 1 })], [['onneembaar', 'onbreekbare'], ['onneembaar'], []]);
+  assert.deepEqual(T({ attUnits: { spear: 10 }, attLost: { spear: 1 }, defUnits: { spear: 60 }, defLost: { spear: 60 } }).att, ['reuzendoder', 'godendoder']);
+  // het einde van een seizoen
+  assert.deepEqual(seasonLegends({ stats: { att: 10, attWon: 10, hit: 8, held: 8 }, firsts: 8, wins: 3 }), ['onoverwinnelijke', 'onaantastbare', 'allesheerser', 'dynastie']);
+  assert.deepEqual(seasonLegends({ stats: { att: 10, attWon: 9, hit: 7, held: 7 }, firsts: 7, wins: 2 }), []);
+  // de Levende Legende telt enkel andere, echte titels
+  const s = newTownState(0, 'greek'); const ids = Object.keys(TITLES).filter((id) => id !== 'legende');
+  const got = (n) => Object.fromEntries([...ids.slice(0, n), 'oud_en_weg'].map((id) => [id, { at: 1 }]));
+  assert.deepEqual(stateTitles({ got: got(34), s, now: 0 }).filter(isLegend), []); assert.deepEqual(stateTitles({ got: got(35), s, now: 0 }), ['legende']);
 });
 
 test('titels: wat je stad en je tellers opleveren', () => {
@@ -247,6 +265,14 @@ test('seizoen: twee verzoeken tegelijk delen nooit dubbel uit; de winnende clan 
   await Promise.all([settleSeason(wrapDb(g.db), { ...w }, 1000), settleSeason(wrapDb(g.db), { ...w }, 1000)]);
   assert.deepEqual([g.titles('Anna').s_play.n, g.titles('Bert').s_play.n, g.titles('Bert').kampioen.n, g.titles('Anna').kampioen], [1, 1, 1, undefined]);
   assert.equal(g.one('SELECT COUNT(*) AS c FROM seasons').c, 1); assert.equal(g.one('SELECT winner FROM seasons').winner, 'De clan');
+});
+
+test('seizoen: een legendarische titel komt ook in de erelijst', async () => {
+  const g = await game(); await g.join('Anna'); await g.join('Bert');
+  g.sql('UPDATE world SET start_at = ?', Date.now() - 10 * DAY); g.sql("UPDATE players SET stats = '{\"att\":12,\"attWon\":12}' WHERE name = 'Anna'");
+  await g.call('POST', '/admin/end');
+  assert.equal(g.titles('Anna').onoverwinnelijke.n, 1); assert.equal(g.titles('Bert').onoverwinnelijke, undefined);
+  assert.deepEqual((await g.call('GET', '/titles', null, g.P.Bert)).data.seasons[0].titles.onoverwinnelijke, ['Anna']);
 });
 
 test('seizoen: een korte wereld, een testwereld of een wereld met één speler telt niet', async () => {

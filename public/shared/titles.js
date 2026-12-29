@@ -4,9 +4,10 @@
 // Drie soorten:
 //   - uit een slag: battleTitles(rapport) kijkt naar het rapport van een gevecht (functions/lib/titles.js deelt ze uit)
 //   - onderweg: stateTitles(...) kijkt bij elke peiling naar de stad en de tellers (stat + goal: ook te zien hoe ver je bent)
-//   - bij het einde van een seizoen: SEASON_TITLES, de eerste plaats per statistiek (functions/lib/season.js)
+//   - bij het einde van een seizoen: SEASON_TITLES, de eerste plaats per statistiek, en seasonLegends (functions/lib/season.js)
+// Legendarische titels (legend: true, groep 'legend') zijn heel moeilijk en overal goud: in het venster, achter een naam en op de kaart.
 // Een nieuwe titel: een sleutel die nooit meer verandert (ze staat in de database), enkel letters en _.
-import { UNITS, LAND, FISH, TECHS, MAX_AGE, unitValue, withoutNobles } from './rules.js';
+import { UNITS, BUILDINGS, LAND, FISH, TECHS, MAX_AGE, unitValue, withoutNobles } from './rules.js';
 import { age, bLevel, capacity, wallEnclosed, exploredNow } from './sim.js';
 import { exDecode, T_W } from './territory.js';
 
@@ -17,14 +18,31 @@ export const titlesOn = (world) => !!world && world.speed <= TITLE_SPEED;
 export const TITLE_RULES = {
   flawlessKills: 5, fodder: 10, giant: 1.5, giantFoes: 20, holdFoes: 20, loot: 10000, wall: 4, close: 0.95,
   soldiers: 200, seen: 0.95, fullAge: 3, seasons: 3,
+  // legendarisch (nagerekend op 29/12: haalbaar, maar enkel met een groot leger en een heel goed plan)
+  L: { flawless: 25, hold: 50, giant: 3, giantFoes: 50, loot: 40000, attacks: 10, held: 8, firsts: 8, wins: 3, titles: 35 },
 };
 const TR = TITLE_RULES;
 const nf = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 
-export const TITLE_GROUPS = { fight: 'Op het slagveld', power: 'Macht en eer', shame: 'Met schade en schande', build: 'Je rijk', season: 'Einde van het seizoen' };
+export const TITLE_GROUPS = { legend: 'Legendarisch', fight: 'Op het slagveld', power: 'Macht en eer', shame: 'Met schade en schande', build: 'Je rijk', season: 'Einde van het seizoen' };
 
 const HOUR = 3600000;
 export const TITLES = {
+  // ---------- legendarisch ----------
+  onsterfelijke: { g: 'legend', legend: true, icon: 'star', name: 'De Onsterfelijke', desc: `Win een aanval op een andere speler zonder één soldaat te verliezen, tegen minstens ${TR.L.flawless} verdedigers.` },
+  onbreekbare: { g: 'legend', legend: true, icon: 'shield', name: 'De Onbreekbare', desc: `Sla een aanval van minstens ${TR.L.hold} soldaten op je stad af zonder zelf iemand te verliezen.` },
+  godendoder: { g: 'legend', legend: true, icon: 'swords', name: 'De Godendoder', desc: `Win een slag tegen een andere speler met een leger dat minstens ${TR.L.giant} keer zoveel waard is als dat van jou (${TR.L.giantFoes} soldaten of meer).` },
+  meesterdief: { g: 'legend', legend: true, icon: 'cart', name: 'De Koning der Dieven', desc: `Steel ${nf(TR.L.loot)} grondstoffen of meer in één aanval op een andere speler.` },
+  keizer: { g: 'legend', legend: true, icon: 'crown', name: 'De Keizer', stat: 'vassals', goal: 10, desc: 'Maak 10 keer een stad je vazal, over alle seizoenen samen.' },
+  maarschalk: { g: 'legend', legend: true, icon: 'flag', name: 'De Grootmaarschalk', stat: 'cmdWon', goal: 50, desc: 'Win 50 slagen tegen andere spelers of om de heuvelstad die je zelf bestuurde.' },
+  doodsengel: { g: 'legend', legend: true, icon: 'cross', name: 'De Doodsengel', stat: 'killed', goal: 25000, desc: 'Versla in totaal 25.000 vijandelijke soldaten en rovers.' },
+  relikwieheer: { g: 'legend', legend: true, icon: 'relic', name: 'De Heer der Relikwieën', stat: 'relics', goal: 5, desc: 'Steel in totaal 5 relikwieën uit monumenten van andere spelers.' },
+  eeuwigebouwer: { g: 'legend', legend: true, icon: 'castle', name: 'De Bouwer van de Eeuwigheid', desc: 'Breng je monument, je kathedraal en je muur naar het hoogste niveau.' },
+  onoverwinnelijke: { g: 'legend', legend: true, icon: 'trophy', name: 'De Onoverwinnelijke', desc: `Sluit een seizoen af met minstens ${TR.L.attacks} aanvallen op steden of de heuvelstad, en win ze allemaal.` },
+  onaantastbare: { g: 'legend', legend: true, icon: 'shield', name: 'De Onaantastbare', desc: `Krijg in één seizoen minstens ${TR.L.held} aanvallen op je stad en sla ze allemaal af.` },
+  allesheerser: { g: 'legend', legend: true, icon: 'crown', name: 'De Allesheerser', desc: `Sta bij de afsluiting van een seizoen op minstens ${TR.L.firsts} eerste plaatsen tegelijk.` },
+  dynastie: { g: 'legend', legend: true, icon: 'trophy', name: 'De Stichter van een Dynastie', desc: `Win ${TR.L.wins} seizoenen met je clan.` },
+  legende: { g: 'legend', legend: true, icon: 'medal', name: 'De Levende Legende', desc: `Verdien ${TR.L.titles} andere titels.` },
   // ---------- op het slagveld ----------
   ongeschonden: { g: 'fight', icon: 'star', name: 'De Ongeschondene', desc: `Win een aanval op een andere speler zonder één soldaat te verliezen, en versla er minstens ${TR.flawlessKills}.` },
   reuzendoder: { g: 'fight', icon: 'swords', name: 'De Reuzendoder', desc: `Win een slag tegen een andere speler met een leger dat minstens anderhalve keer zoveel waard is als dat van jou (${TR.giantFoes} soldaten of meer).` },
@@ -88,13 +106,13 @@ export const SEASON_TITLES = [
   ['score', 'De Grootvorst', 'trophy', 'de hoogste eindscore'],
   ['vassals', 'De Opperheer', 'crown', 'de meeste vazallen gemaakt'],
   ['relics', 'De Relikwieënrover', 'relic', 'de meeste relikwieën gestolen'],
-  ['betray', 'De Judas', 'dagger', 'het meeste verraad aan je eigen clan'],
 ].map(([k, name, icon, what]) => {
   const id = `s_${k}`;
   TITLES[id] = { g: 'season', icon, name, desc: `Sluit een seizoen af op de eerste plaats voor ${what}.` };
   return { k, id };
 });
 
+export const isLegend = (id) => !!(TITLES[id] && TITLES[id].legend);
 export const titleName = (id) => (TITLES[id] ? TITLES[id].name : '');
 // achter een naam: 'Mohammed - de Onvermoeibare'
 export const titleAfter = (id) => titleName(id).replace(/^(De|Het)\b/, (w) => w.toLowerCase());
@@ -131,6 +149,8 @@ export function battleTitles(d, bots = [false, false]) {
   const va = worth(d.attUnits); const vd = worth(d.defUnits);
   if (d.attWins && !ran && D.u >= TR.giantFoes && va > 0 && vd >= va * TR.giant) att.push('reuzendoder');
   if (!d.attWins && !ran && A.u >= TR.giantFoes && D.u >= TR.flawlessKills && va >= vd * TR.giant) def.push('reuzendoder');
+  if (d.attWins && !ran && D.u >= TR.L.giantFoes && va > 0 && vd >= va * TR.L.giant) att.push('godendoder');
+  if (!d.attWins && !ran && A.u >= TR.L.giantFoes && D.u >= TR.flawlessKills && va >= vd * TR.L.giant) def.push('godendoder');
   // automatisch en op een haar na gewonnen (A en D = de kracht van beide kanten, enkel bij een berekende slag)
   if (!d.live && d.A > 0 && d.D > 0) {
     if (!d.attWins && d.A >= d.D * TR.close) att.push('pechvogel');
@@ -142,6 +162,8 @@ export function battleTitles(d, bots = [false, false]) {
 
   if (d.attWins) {
     if (!A.lost && D.lost >= TR.flawlessKills) att.push('ongeschonden');
+    if (!A.lost && D.lost >= TR.L.flawless) att.push('onsterfelijke');
+    if (sum(d.loot) >= TR.L.loot) att.push('meesterdief');
     if (sum(d.loot) >= TR.loot) { att.push('graaier'); def.push('geplukt'); }
     if ((d.wallLost || 0) >= TR.wall) att.push('muurbreker');
     if (d.relics && d.relics.stolen) att.push('heiligschenner');
@@ -150,6 +172,7 @@ export function battleTitles(d, bots = [false, false]) {
     if (d.noble && d.noble.conquered) { att.push('leenheer'); def.push('geknechte'); }
   } else {
     if (!ran && !D.lost && A.u >= TR.holdFoes) def.push('onneembaar');
+    if (!ran && !D.lost && A.u >= TR.L.hold) def.push('onbreekbare');
     if (!ran) help.push('bondgenoot');
   }
   return out;
@@ -166,6 +189,8 @@ const STATE = {
   kroondrager: ({ s }) => age(s) >= MAX_AGE,
   wonderbouwer: ({ s }) => bLevel(s, 'monument') > 0,
   vestingbouwer: ({ s }) => bLevel(s, 'wall') >= 5 && wallEnclosed(s),
+  eeuwigebouwer: ({ s }) => ['monument', 'cathedral', 'wall'].every((t) => bLevel(s, t) >= BUILDINGS[t].maxLevel),
+  legende: ({ got }) => Object.keys(got).filter((id) => TITLES[id]).length >= TR.L.titles,
   geleerde: ({ s }) => Object.keys(TECHS).every((k) => s.tech && s.tech[k]),
   grootgrondbezitter: ({ s }) => ((s.terr && s.terr.lots) || []).length >= LAND.max,
   admiraal: ({ s }) => (s.boats || 0) >= Math.max(...FISH.boats),
@@ -181,8 +206,18 @@ export function stateTitles({ got = {}, s, stats = {}, soldiers = 0, now }) {
   const out = [];
   for (const [id, t] of Object.entries(TITLES)) {
     if (got[id]) continue;
-    if (t.stat ? (stats[t.stat] || 0) >= t.goal : STATE[id] && STATE[id]({ s, soldiers, now })) out.push(id);
+    if (t.stat ? (stats[t.stat] || 0) >= t.goal : STATE[id] && STATE[id]({ s, soldiers, now, got })) out.push(id);
   }
+  return out;
+}
+
+// Legendarische titels bij de afsluiting: stats = zijn tellers van dit seizoen, firsts = hoeveel eerste plaatsen, wins = seizoenen gewonnen
+export function seasonLegends({ stats = {}, firsts = 0, wins = 0 }) {
+  const out = [];
+  if ((stats.att || 0) >= TR.L.attacks && stats.attWon >= stats.att) out.push('onoverwinnelijke');
+  if ((stats.hit || 0) >= TR.L.held && stats.held >= stats.hit) out.push('onaantastbare');
+  if (firsts >= TR.L.firsts) out.push('allesheerser');
+  if (wins >= TR.L.wins) out.push('dynastie');
   return out;
 }
 

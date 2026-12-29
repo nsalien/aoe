@@ -11,7 +11,7 @@ import { BattleView, raidReplay } from './battleview.js';
 import { VisitTown, visitStale, visitBarHtml, visitPanelHtml } from './visit.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
 import { tileIndex, tileOf } from '../shared/territory.js';
-import { titleName, withTitle } from '../shared/titles.js';
+import { isLegend, titleName, withTitle } from '../shared/titles.js';
 import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
@@ -488,7 +488,8 @@ function titleNews(data) {
   const now = fresh.filter((id) => !old.includes(id));
   if (!now.length) return;
   store.set('rvs-titles-told', { [key]: [...old, ...now].slice(-80) });
-  toast(now.length === 1 ? `Nieuwe titel verdiend: ${titleName(now[0])}!` : `${now.length} nieuwe titels verdiend, onder andere ${titleName(now[0])}!`, 'ok long', 'medal', 'titles');
+  const top = now.find(isLegend); // een legendarische titel krijgt een eigen, gouden melding
+  toast(top ? `Legendarische titel verdiend: ${titleName(top)}!` : now.length === 1 ? `Nieuwe titel verdiend: ${titleName(now[0])}!` : `${now.length} nieuwe titels verdiend, onder andere ${titleName(now[0])}!`, `ok long${top ? ' legend' : ''}`, 'medal', 'titles');
 }
 
 // Het Koninklijke Bouwwerk van je clan kwam een bouwfase verder (tik = ernaartoe op de kaart)

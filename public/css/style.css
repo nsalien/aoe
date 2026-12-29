@@ -1584,3 +1584,21 @@ body.page-updates { height: auto; min-height: 100%; overflow: visible; backgroun
 .hall-l span { display: block; color: var(--ink2); }
 .join-hello { padding: 9px 11px; border-radius: 9px; background: rgba(217, 164, 58, 0.2); line-height: 1.45; }
 .auth-form [hidden] { display: none; }
+/* legendarische titels: bladgoud */
+.ttl.legend { border: 2px solid #c9962c; background: linear-gradient(135deg, #fdf1c4, #f0d68a); }
+.ttl.legend.got, .ttl-plate.legend, .ttl-card.legend {
+  border: 2px solid #8a5a06; color: #3a2300;
+  background: linear-gradient(115deg, #fff3b8 0%, #f3c845 28%, #fff6c9 45%, #f0bf3a 62%, #c98a15 100%);
+  box-shadow: 0 0 12px rgba(255, 200, 60, 0.75), inset 0 0 0 1px rgba(255, 250, 215, 0.85);
+}
+.ttl.legend.got small, .ttl-plate.legend small, .ttl-card.legend small { color: #553803; }
+.ttl.legend.on { box-shadow: 0 0 0 3px #7d5206, 0 0 16px rgba(255, 200, 60, 0.9); }
+.ttl.legend:not(.got) .ttl-ic { opacity: 0.75; filter: none; }
+.ttl.legend > .grow > b { color: #6b4200; }
+.ttl.legend.got > .grow > b { color: #3a2300; }
+.ttl-tag.legend {
+  display: inline-block; padding: 0 7px; border-radius: 8px; border: 1px solid #8a5a06; color: #3a2300; font-weight: 700; line-height: 1.45;
+  background: linear-gradient(115deg, #fff3b8, #f3c845 45%, #fff0b0 60%, #d99f22); box-shadow: 0 0 6px rgba(255, 200, 60, 0.7);
+}
+.hall-l .legend { padding: 3px 7px; margin: 0 -2px; border-radius: 7px; background: linear-gradient(115deg, #fff3b8, #f3c845 60%, #d99f22); }
+.toast.legend { border-color: #ffd34d; box-shadow: 0 0 18px rgba(255, 200, 60, 0.8); color: #ffe9a3; }

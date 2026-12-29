@@ -4,7 +4,7 @@
 // clan wordt Kampioen, de tellers gaan naar het account (career) en de stand naar de tabel seasons. Dat gebeurt bij het eerste verzoek of
 // de eerste cron-tik nadat het spel gedaan is, en in elk geval vóór /admin/reset iets wist: zo gaat er niets meer verloren.
 import { settleBuilds, townScore } from '../../public/shared/sim.js';
-import { SEASON_TITLES, TITLE_RULES, titlesOn } from '../../public/shared/titles.js';
+import { SEASON_TITLES, TITLE_RULES, seasonLegends, titlesOn } from '../../public/shared/titles.js';
 import { vassalShare } from './vassal.js';
 import { parseStats, STAT_KEYS } from './stats.js';
 import { parseTitles } from './titles.js';
@@ -78,7 +78,7 @@ export async function settleSeason(db, world, now) {
     titles: names, teams: teams.map(({ name, color, score, members }) => ({ name, color, score, members })),
     players: players.map((p) => ({ name: p.name, account: p.account || null, town: p.town, team: (teams.find((t) => t.id === p.teamId) || {}).name || null, bot: p.bot || undefined, score: p.score, stats: p.stats })),
   };
-  const st = [db.prepare('INSERT INTO seasons (world_key, start_at, end_at, winner, data) VALUES (?, ?, ?, ?, ?)').bind(key, world.start_at, end, world.winner_name || null, JSON.stringify(data))];
+  const st = [];
   for (const a of accounts) {
     const p = real.find((x) => x.account === a.id);
     if (!p) continue;
@@ -87,6 +87,9 @@ export async function settleSeason(db, world, now) {
     for (const k of STAT_KEYS) career[k] = (Number(old[k]) || 0) + (p.stats[k] || 0);
     st.push(db.prepare('UPDATE accounts SET career = ? WHERE id = ?').bind(JSON.stringify(career), a.id));
     const ids = Object.keys(won).filter((id) => won[id].includes(p));
+    const firsts = ids.filter((id) => id !== 'kampioen').length;
+    const wins = ((parseTitles(a.titles).kampioen || {}).n || 0) + (ids.includes('kampioen') ? 1 : 0);
+    for (const id of seasonLegends({ stats: p.stats, firsts, wins: ids.includes('kampioen') ? wins : 0 })) { ids.push(id); (names[id] ||= []).push(p.name); }
     if (career.seasons >= TITLE_RULES.seasons && !parseTitles(a.titles).veteraan) ids.push('veteraan');
     // elke titel op zijn eigen sleutel: n = hoe vaak, s = de afgelopen seizoenen (einde), at = de laatste keer (dan is ze weer 'nieuw')
     for (const id of ids) {
@@ -94,6 +97,7 @@ export async function settleSeason(db, world, now) {
       st.push(db.prepare(`UPDATE accounts SET titles = json_set(titles, '$.${id}', json(?)) WHERE id = ?`).bind(JSON.stringify({ at: now, n: (had.n || 0) + 1, s: [...(had.s || []), end].slice(-10) }), a.id));
     }
   }
+  st.unshift(db.prepare('INSERT INTO seasons (world_key, start_at, end_at, winner, data) VALUES (?, ?, ?, ?, ?)').bind(key, world.start_at, end, world.winner_name || null, JSON.stringify(data)));
   st.push(mark);
   try { await db.batch(st); } catch (e) {
     if (!/UNIQUE/i.test(String(e && e.message))) throw e; // een ander verzoek was net eerder
