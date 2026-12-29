@@ -20,6 +20,9 @@ Geen plek die je bezet moet houden (dat is de heuvelstad al).
 | 5 | donderdag 20 u | De Slag om de Vallei | Vlijtige bouwers | 10% kortere bouwtijd |
 | 6 | zaterdag 10 u | De Koninklijke Karavaan | Strenge drill | leger traint in 10% minder tijd |
 
+De dagen in de tabel zijn het vaste ritme van een nieuwe wereld. In de wereld van 26/12/2026 schoof alles **2 dagen** op (gevraagd 29/12): ronde 1 op do 31/12 18 u,
+2 op za 2/1 20 u, 3 op ma 4/1 10 u, 4 op do 7/1 18 u, 5 op za 9/1 20 u en 6 op ma 11/1 10 u.
+
 - **Geheime kelders** staat stil zolang een speler vazal is: dan geldt enkel de gewone bescherming tegen plunderaars. Schatting gaat altijd
   ook van de verborgen voorraad af ("dan moet je leveren aan je overste").
 - Elke ronde wordt een dag vooraf aangekondigd. De eerste ronde komt ten vroegste op dag 3 van de wereld.

@@ -3134,7 +3134,7 @@ function buildingWikiHtml() {
 }
 
 // ---------- hulp ----------
-export function helpHtml(w, peaceEnd) {
+export function helpHtml(w, peaceEnd, rounds) {
   const sr = seasonRules(w); // regels van dit seizoen
   const f = (t) => new Date(t).toLocaleString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const pt = peaceText(w.peaceMs);
@@ -3202,7 +3202,7 @@ export function helpHtml(w, peaceEnd) {
     Stuur je een edelman mee, dan zie je in het venster <b>Vertrekken</b> meteen of hij er iets kan doen en hoeveel trouw het kost. Een vazal doet niet mee om de heuvelstad.</p>
     ${w.quests ? `<h3 id="help-uitdagingen">${icon('medal')} Clanuitdagingen</h3>
     ${chapterBtn('seizoen-2-overzicht', 'De drie uitdagingen')}
-    <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op het <b>buffbord</b> (knop <b>Buffs</b> in het menu) en op de wereldkaart.</p>${questRulesHtml()}` : ''}
+    <p>Zes rondes, zes buffs voor je hele clan. Elke buff is maar één keer te winnen. Je vindt ze op het <b>buffbord</b> (knop <b>Buffs</b> in het menu) en op de wereldkaart.</p>${questRulesHtml(rounds)}` : ''}
     <h3 id="help-heuvel">${icon('crown')} Koning van de Heuvel en relikwieën</h3>
     ${chapterBtn('seizoen-2-overzicht', 'De heuvelstad')}
     <p>Op een willekeurige plek op de kaart verschijnt een volledig uitgebouwde <b>heuvelstad</b> (bovenaan zie je de aftelling). De <b>Wachters</b> verdedigen ze met

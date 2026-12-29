@@ -1786,7 +1786,7 @@ async function openModal(type, arg) {
   const body = $('#modalBody');
   $('#modal').hidden = false;
   clearInterval(chatTimer);
-  if (type === 'help') body.innerHTML = UI.helpHtml(app.data.world, app.data.me.peaceEnd);
+  if (type === 'help') body.innerHTML = UI.helpHtml(app.data.world, app.data.me.peaceEnd, app.data.quests ? app.data.quests.rounds : []);
   if (type === 'updates') {
     body.innerHTML = `<h2>${UI.icon('news')} Nieuws uit de vallei</h2><p class="empty">Laden…</p>`;
     try {
