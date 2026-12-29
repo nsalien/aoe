@@ -383,7 +383,7 @@ function markNewsSeen(id) {
 }
 async function checkNews() {
   try {
-    const N = await import('./updates.js');
+    const N = await import('./updates.js'); N.newsOptions(app.data.world);
     const fresh = N.unreadUpdates(newsSeen(), joinedAt());
     const b = $('#badgeNews');
     if (b) { b.hidden = !fresh.length; b.textContent = fresh.length; b.classList.toggle('pulse', fresh.length > 0); }
@@ -472,6 +472,7 @@ function xmasNews(data, first) {
   if (!x) { app.xmasKey = null; return; }
   const key = `${data.world.startAt}|${x.id}|${x.status}`; const seen = store.get('rvs-xmas') === key;
   if (app.xmasKey && app.xmasKey !== key) setTimeout(() => loadMap(true), 0); // de schuilplaats kwam op de kaart
+  if (!app.xmasKey && !first) setTimeout(checkNews, 5000); // net aangezet: het nieuwsartikel hoort er nu bij
   app.xmasKey = key;
   if (seen || app.modal || data.world.ended) return; // (is er een venster open, dan bij een volgende peiling)
   setTimeout(() => { if (!app.modal && !inLiveBattle() && !$('#game').hidden) { store.set('rvs-xmas', key); openModal('xmas'); } }, first ? 2500 : 600);
@@ -1804,7 +1805,7 @@ async function openModal(type, arg) {
   if (type === 'updates') {
     body.innerHTML = `<h2>${UI.icon('news')} Nieuws uit de vallei</h2><p class="empty">Laden…</p>`;
     try {
-      const N = await import('./updates.js');
+      const N = await import('./updates.js'); N.newsOptions(app.data.world);
       const since = app.data.world.startAt; // enkel het nieuws van deze wereld (en de vaste artikels)
       body.innerHTML = N.updatesHtml({ seen: newsSeen(), joinedAt: joinedAt(), since });
       const top = N.latestUpdate(since);

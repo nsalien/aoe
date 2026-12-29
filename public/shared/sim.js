@@ -1959,6 +1959,18 @@ function engage(s, g, foe, t) {
   g.fight = f.id; g.work = null; g.order = null; g.pending = false;
 }
 
+// Het kerstverhaal kost nooit soldaten (gevraagd 29/12: het mag de echte doelen van het spel niet in de weg zitten). Wie bij het rendier
+// valt, is enkel gewond en heeft nog de helft van zijn levens. Tijdens zo'n gevecht blijft g.units daarom de hele groep, met de gevallenen.
+const painless = (f) => f.foe.type === 'deer';
+function mended(units, sv) {
+  const hp = {};
+  for (const k of Object.keys(units)) {
+    const up = (sv && sv.hp[k]) || [];
+    hp[k] = [...up, ...Array(Math.max(0, units[k] - up.length)).fill(Math.round((UNITS[k].hp || 30) / 2))];
+  }
+  return { units: { ...units }, hp };
+}
+
 // een groep trekt zich terug uit een gevecht (met wat er nog van over is)
 function leaveFight(s, g, t) {
   const f = (s.terr.fights || []).find((x) => x.id === g.fight);
@@ -1974,6 +1986,7 @@ function leaveFight(s, g, t) {
   } else {
     f.t0 = t; f.a = rest; f.b = r.b.filter((u) => u.hp > 0).map(({ died, ...u }) => u); f.end = fightEnd(f);
   }
+  if (painless(f)) { Object.assign(g, mended(g.units, sv)); return true; }
   if (!sv) { s.field = s.field.filter((x) => x !== g); return false; }
   g.units = sv.units; g.hp = sv.hp;
   return true;
@@ -1987,7 +2000,7 @@ function splitFromFight(s, g, take, t) {
   const need = { ...take };
   const leaving = [];
   for (const u of r.a) if (u.g === g.id && u.hp > 0 && (need[u.k] || 0) > 0) { leaving.push(u); need[u.k]--; }
-  if (!leaving.length) throw new GameError('Die soldaten zijn al gesneuveld.');
+  if (!leaving.length) throw new GameError(painless(f) ? 'Die soldaten zijn gewond.' : 'Die soldaten zijn al gesneuveld.');
   const strip = ({ died, ...u }) => u;
   f.killed = (f.killed || 0) + r.b.filter((u) => u.hp <= 0).length;
   f.t0 = t;
@@ -1995,7 +2008,11 @@ function splitFromFight(s, g, take, t) {
   f.b = r.b.filter((u) => u.hp > 0).map(strip);
   f.end = fightEnd(f);
   const stay = survivorsByGroup(f.a.filter((u) => u.g === g.id))[g.id];
-  if (stay) { g.units = stay.units; g.hp = stay.hp; } else s.field = s.field.filter((x) => x !== g);
+  // (bij het rendier horen de gewonden nog bij de groep)
+  const left = painless(f) ? Object.fromEntries(Object.entries(subtractUnits(g.units, survivorsByGroup(leaving)[g.id].units)).filter(([, n]) => n > 0)) : null;
+  if (stay) { g.units = left || stay.units; g.hp = stay.hp; } else if (left && Object.keys(left).length) {
+    Object.assign(g, mended(left, null)); g.fight = null;
+  } else s.field = s.field.filter((x) => x !== g);
   if (!f.a.length) {
     s.terr.fights = s.terr.fights.filter((x) => x !== f);
     if (f.foe.type === 'camp') s.terr.camp.loss = (s.terr.camp.loss || 0) + f.killed;
@@ -2009,7 +2026,7 @@ function finishFight(s, f, t, speed) {
   const surv = survivorsByGroup(r.a);
   const won = r.b.every((u) => u.hp <= 0);
   let healed = null;
-  if (won) {
+  if (won && !painless(f)) {
     // gewonnen: de priesters die nog leven, verzorgen een deel van de gesneuvelden (tendWounded); die zijn dan nog half gewond
     const gs = s.field.filter((x) => x.fight === f.id && surv[x.id]);
     const b = tendWounded({
@@ -2026,10 +2043,16 @@ function finishFight(s, f, t, speed) {
     }
   }
   const tended = healed ? ` ${healedText(healed)}` : '';
-  let survivors = 0;
+  let survivors = 0; let wounded = 0;
   for (const g of s.field.filter((x) => x.fight === f.id)) {
     g.fight = null;
     const sv = surv[g.id];
+    if (painless(f)) {
+      const n = (u) => Object.values(u || {}).reduce((a, b) => a + b, 0);
+      wounded += n(g.units) - n(sv && sv.units); Object.assign(g, mended(g.units, sv));
+      if (!won) goHome(s, g, t);
+      continue;
+    }
     if (!sv) { s.field = s.field.filter((x) => x !== g); continue; }
     g.units = sv.units; g.hp = sv.hp;
     survivors += Object.values(sv.units).reduce((a, b) => a + b, 0);
@@ -2052,10 +2075,10 @@ function finishFight(s, f, t, speed) {
     if (!D || D.free) return;
     if (won) {
       D.free = t;
-      pushLog(s, t, 'deer', `Het rendier is vrij! Het vliegt weg naar de slee van de Kerstman.${tended}`);
+      pushLog(s, t, 'deer', `Het rendier is vrij! Het vliegt weg naar de slee van de Kerstman.${wounded ? ` ${wounded} ${wounded === 1 ? 'soldaat is' : 'soldaten zijn'} gewond, maar je verloor niemand.` : ''}`);
     } else {
       D.n = Math.max(1, D.n - killed); // wie sneuvelde, komt niet terug
-      pushLog(s, t, 'deer-lost', `De kerstbarbaren hielden stand (${killed} gesneuveld, nog ${D.n} over). Probeer het opnieuw!`);
+      pushLog(s, t, 'deer-lost', `De kerstbarbaren hielden stand (${killed} gesneuveld, nog ${D.n} over). Je soldaten trekken zich gewond terug, je verloor niemand. Probeer het opnieuw!`);
     }
     return;
   }
