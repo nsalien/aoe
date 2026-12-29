@@ -11,6 +11,7 @@ import { BattleView, raidReplay } from './battleview.js';
 import { VisitTown, visitStale, visitBarHtml, visitPanelHtml } from './visit.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
 import { tileIndex, tileOf } from '../shared/territory.js';
+import { titleName, withTitle } from '../shared/titles.js';
 import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
@@ -433,6 +434,7 @@ function applyState(data, first = false) {
   const ck = (data.marches || []).filter((m) => m.own && m.to && m.to.kind === 'camp' && (m.status === 'out' || m.status === 'battle')).map((m) => m.id + m.status).join(',');
   if (app.campKey != null && app.campKey !== ck && app.map) setTimeout(() => loadMap(true), 0);
   app.campKey = ck;
+  titleNews(data);
   if (data.world.ended && !app.endShown) { app.endShown = true; setTimeout(() => openModal('end'), first ? 1500 : 0); }
   town.setTown(data.town.id, data.team.color);
   computeLive(true);
@@ -463,6 +465,17 @@ function applyState(data, first = false) {
     }
   }
   renderAll();
+}
+
+// Een nieuwe titel: getal op de knop Ranglijst (tot je het venster Titels opent) en één melding per titel op dit toestel
+function titleNews(data) {
+  const fresh = UI.newTitles(data.me); const b = $('#badgeTitles');
+  b.hidden = !fresh.length; b.textContent = fresh.length;
+  const told = store.get('rvs-titles-told') || {}; const key = data.me.id + ':' + data.world.startAt; const old = told[key] || [];
+  const now = fresh.filter((id) => !old.includes(id));
+  if (!now.length) return;
+  store.set('rvs-titles-told', { [key]: [...old, ...now].slice(-80) });
+  toast(now.length === 1 ? `Nieuwe titel verdiend: ${titleName(now[0])}!` : `${now.length} nieuwe titels verdiend, onder andere ${titleName(now[0])}!`, 'ok long', 'medal', 'titles');
 }
 
 // Het Koninklijke Bouwwerk van je clan kwam een bouwfase verder (tik = ernaartoe op de kaart)
@@ -1797,6 +1810,15 @@ async function openModal(type, arg) {
       if (top) markNewsSeen(top.id);
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
+  if (type === 'titles') {
+    if (!app.titles) body.innerHTML = `<h2>${UI.icon('medal')} Titels</h2><p class="empty">Laden…</p>`;
+    body.parentElement.scrollTop = 0;
+    try {
+      app.titles = await get('/titles');
+      if (app.modal === 'titles') body.innerHTML = UI.titlesHtml(app, app.titles);
+      if (UI.newTitles(app.data.me).length) { await post('/titles/seen'); app.data.me.titleSeen = app.now(); $('#badgeTitles').hidden = true; renderPanel(); }
+    } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
+  }
   if (type === 'quests') body.innerHTML = UI.questBoardHtml(app);
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
   if (type === 'recall') { recallArg = arg; body.innerHTML = UI.recallHtml(app, arg); }
@@ -2100,6 +2122,18 @@ const actions = {
   team() { openModal('team'); },
   leaderboard() { openModal('leaderboard'); },
   lbOpen() { openModal('leaderboard'); },
+  titles() { openModal('titles'); },
+  async titlePick(el) {
+    el.disabled = true;
+    try {
+      const { title } = await post('/title', { id: el.dataset.id || null });
+      app.data.me.title = title; if (app.titles) app.titles.title = title;
+      for (const t of (app.map && app.map.towns) || []) if (t.playerId === app.data.me.id) t.title = title; // meteen op de kaart
+      if (app.modal === 'titles') { const top = $('#modalBody').parentElement.scrollTop; $('#modalBody').innerHTML = UI.titlesHtml(app, app.titles); $('#modalBody').parentElement.scrollTop = top; }
+      renderPanel();
+      toast(title ? `Vanaf nu ziet iedereen: ${withTitle(app.data.me.name, title)}` : 'Je draagt geen titel meer.', 'ok', 'medal');
+    } catch (e) { el.disabled = false; toast(e.message, 'err'); }
+  },
   // Koning van de Heuvel: naar de heuvelstad op de kaart (of het kaartje met de countdown)
   async hillGo() {
     closeModal();
@@ -2752,12 +2786,26 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// Je account bestaat al, maar je speelt nog niet mee in deze wereld (een nieuw seizoen): kies hoe je heet en hoe je stad heet
+let joinAs = null;
+function askJoin(r, password) {
+  joinAs = { name: r.login, password };
+  actions.authTab(document.querySelector('.tab[data-tab="register"]'));
+  document.querySelector('#auth .tabs').hidden = true;
+  const f = $('#registerForm');
+  for (const el of f.querySelectorAll('[data-new]')) { el.hidden = true; for (const i of el.querySelectorAll('input')) { i.disabled = true; i.value = ''; } }
+  f.elements.playerName.value = r.name || r.login;
+  $('#joinHello').hidden = false;
+  $('#joinHello').innerHTML = `<b>Welkom terug, ${UI.esc(r.login)}!</b> Er is een nieuw seizoen. Je login${r.titles ? ` en je ${r.titles === 1 ? 'titel' : `${r.titles} titels`} blijven` : ' blijft'} zoals ze ${r.titles ? 'zijn' : 'is'}. Kies hoe je dit seizoen heet en hoe je stad heet.`;
+}
+
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   $('#authError').textContent = '';
   try {
-    await post('/login', { name: f.get('name'), password: f.get('password') });
+    const r = await post('/login', { name: f.get('name'), password: f.get('password') });
+    if (r.join) { askJoin(r, f.get('password')); return; }
     startGame(await get('/state'));
   } catch (err) { $('#authError').textContent = err.message; }
 });
@@ -2766,10 +2814,11 @@ $('#registerForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   $('#authError').textContent = '';
+  const acc = joinAs || { name: f.get('name'), password: f.get('password') };
   const btn = e.target.querySelector('button[type=submit]');
   btn.disabled = true;
   try {
-    await post('/register', { name: f.get('name'), password: f.get('password'), townName: f.get('townName'), joinCode: f.get('joinCode'), civ: f.get('civ') });
+    await post('/register', { ...acc, playerName: f.get('playerName'), townName: f.get('townName'), joinCode: f.get('joinCode'), civ: f.get('civ') });
     startGame(await get('/state'));
   } catch (err) { $('#authError').textContent = err.message; } finally { btn.disabled = false; }
 });

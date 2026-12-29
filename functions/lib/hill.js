@@ -34,6 +34,7 @@ import { addReport, travelMs, armyLosses, defenderReport, lossTitle } from './ga
 import { tally, shares } from './stats.js';
 import { questSpots } from './quest.js';
 import { onPaper, cmdTally } from './command.js';
+import { awardBattle } from './titles.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const clean = (u) => { const o = {}; for (const k of Object.keys(u || {})) if ((u[k] || 0) > 0) o[k] = u[k]; return o; };
@@ -883,6 +884,7 @@ export async function attackHill(db, world, m, t, override, ctx) {
       ? `${data.attacker.name} (${tn}) versloeg het laatste leger van de Wachters en is de eerste koning van ${h.name}!`
       : `${data.attacker.name} (${tn}) veroverde ${h.name} op ${kingRow ? kingRow.name : '?'} (${await teamName(db, oldTeam)})!`, true);
   }
+  await awardBattle(db, world, { att: m.player_id, def: wasBot ? 0 : oldKing }, data, [!attacker || !!attacker.bot, wasBot || !!(kingRow && kingRow.bot)], t);
   return { attWins: win, attLeft, attLost: b.attLost, defLost, loot: {}, bounty: null, healed: b.healed || null, replay: data.replay || null, paper };
 }
 

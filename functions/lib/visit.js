@@ -25,7 +25,7 @@ export function visitState(s) {
 export async function visitTown(db, world, player, id, now) {
   // de stad en de andere dorpen van de clan (om van het ene naar het andere te gaan) in één vraag
   const r = await db.prepare(
-    `SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.kill_pts,
+    `SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.kill_pts, (SELECT title FROM accounts WHERE id = p.account_id) AS title,
             (SELECT json_group_array(json_object('id', t2.id, 'town', t2.name, 'player', p2.name))
                FROM players p2 JOIN towns t2 ON t2.player_id = p2.id WHERE p2.team_id = ? AND p2.id != ?) AS clan
      FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?`,
@@ -40,7 +40,7 @@ export async function visitTown(db, world, player, id, now) {
   for (const k of RES) res[k] = Math.floor(s.res[k]);
   return {
     now,
-    town: { id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, lastSeen: r.last_seen, state: visitState(s) },
+    town: { id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, title: r.title || null, lastSeen: r.last_seen, state: visitState(s) },
     info: {
       ...publicSummary(s), killPts: r.kill_pts, res, villagers: totalVillagers(s),
       pop: { used: homePop(s) + away, cap: popCap(s), away },
