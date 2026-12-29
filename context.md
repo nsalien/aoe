@@ -2497,6 +2497,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      in een live slag bij wie van dichtbij vecht (`drawUnit`). Weg. Daarnaast staken troepen in je gebied per slag twee keer: de beweging duurde `rate`, de volgende slag valt pas na `rate` x
      `FIELD.fightPace`; nu wachten ze in de aanslag en halen ze pas vlak voor de slag uit (`attackPhase` in `figures.js`). Schutters laten los op het moment dat hun pijl vertrekt (`SHOT_MS`).
      Verkenner en edelman (zwaard), priester (staf) en stenenwerper (werparm) hadden geen eigen aanval en kregen er een. Enkel beeld. Tests: `tests/attackanim.test.js`.
+202. **Weer 'De server is even overbelast': het gebied rond een stad werd te vaak uitgerekend** (gemeld 29/12, twee keer op een avond: "Ga oorzaak na", "Ga opnieuw na en los oorzaak op").
+     - Nagekeken: geen storing bij Cloudflare, geen live slag, geen achterstand, cron draaide. De echte wereld (alleen lezen via de D1-API, zonder wachtwoorden, sessies en privéberichten) nagespeeld in
+       `node:sqlite`, elk verzoek in een vers proces (`--single-threaded`): de meeste ±7 ms, maar een speler met dorpelingen bij een bron 17-20 ms bij élk verzoek (peilen, ruilen, …), idem het Team-venster van
+       zijn clan. Reden: `nextWildEvent` → `depositById` → `territory()` = alle 2116 tegels (±12 ms). Sinds die middag ook de nieuwe titel De Ontdekkingsreiziger: vanaf 80% verkend berekende `/state` elke
+       20 s het hele zicht (`exploredNow`, tot 21 ms) tot de titel er was (95%); drie spelers zaten daar tussenin. Ook gekochte grond (`clearedSet`) en elk bevel in het gebied (`blockGrid`).
+       Een POST wordt niet vanzelf herhaald, dus daar zag je de melding meteen.
+     - Opgelost, met exact dezelfde uitkomst (1500 gebieden, 3,2 miljoen tegels, 39.000 vergelijkingen van routes, kapbare bomen, bouwplaatsen en zicht): `territory()` rekent tegels en bomen pas uit als iemand ze
+       vraagt, `tileAt`/`waterAt` = één tegel, `blockGrid`/`blockedAt` kijkt per tegel, `known` in `doFieldOrder` kijkt eerst in wat bewaard is, de titel telt enkel wat bewaard is, `/visit` sorteert in SQL.
+       Koud gemeten (ms, oud → nieuw): `/state` 17-21 → 7-8, `/team` 17 → 8, ruilen 15 → 6, verplaatsen 16 → 6, grond kopen 16 → 6, troepen sturen 20 → 9 (een heel leger ver weg 23 → 12).
+     - Foutcijfers van Cloudflare (1102) blijven onzichtbaar vanuit een sessie: de oorzaak is gemeten, niet afgelezen. Wat zwaar blijft: het slagveld opbouwen (koud ±54 ms, zie §132; die peiling probeert het opnieuw).
+       Tests: `tests/cputime.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

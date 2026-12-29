@@ -66,6 +66,10 @@ Daarom:
   vooraf-test in plaats van overal `Math.hypot`, exact dezelfde uitkomst) en `advance()` van veel steden: overzichten van alle
   steden (`/map`, `/leaderboard`) gebruiken `settleBuilds` in plaats van `advance`. Elke D1-vraag is een rondreis: voeg vragen
   samen waar het kan (zoals in `/state`).
+- **Een pas gestarte server is de maatstaf** (29/12, 'De server is even overbelast'): warm kost bijna alles 1 ms, maar het eerste verzoek in een nieuwe isolate ±6-8 ms; er kan dus
+  amper iets bij. `territory(seed)` geeft bronnen, wild en kamp meteen, maar rekent `tiles`/`trees` (heel het gebied, koud ±12 ms) pas uit als iemand ze vraagt: gebruik op de server
+  `tileAt(terr, i, j)` of `waterAt(terr, i, j)` voor losse tegels, nooit `terr.tiles` in een gewone actie of peiling (`tests/cputime.test.js` bewaakt dat). Ook duur: `homeSight`/`exploredNow`
+  (±4-12 ms) en de eerste `localeCompare`/`toLocaleString` (±5 ms: sorteer in SQL of in de browser). Een voorwaarde voor een titel (`STATE` in `titles.js`) loopt bij **elke** peiling.
 - De browser peilt elke 20 s; verhoog dat niet zonder reden.
 
 ## Waar staat wat
