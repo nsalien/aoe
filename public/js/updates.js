@@ -18,12 +18,12 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
-    id: 106,
-    at: '2026-12-29T13:00:00+01:00',
+    id: 107,
+    at: '2026-12-29T13:30:00+01:00',
     tag: 'Markt',
     icon: 'scales',
     title: 'Je markt onthoudt wat je ruilde',
-    intro: 'Verkeerde grondstof gekozen, of een nul te veel getikt? Vanaf nu kan je in je markt nakijken wat je de laatste keren met de handelaars ruilde.',
+    intro: 'Wat gaf je ook weer, en wat kreeg je ervoor? Vanaf nu kan je in je markt nakijken wat je de laatste keren met de handelaars ruilde.',
     body: [
       { h: 'Waar vind je het?', icon: 'scales', ul: [
         'Tik op je <b>markt</b>. Onder <b>Ruilen met handelaars</b> staan <b>je laatste ruilen</b>, de nieuwste bovenaan.',
@@ -32,8 +32,37 @@ export const UPDATES = [
       ] },
       { h: 'Goed om te weten', icon: 'eye', ul: [
         'Je markt onthoudt de laatste <b>30 ruilen</b>. Wat je voor deze update ruilde, staat er niet bij.',
-        'Andere spelers zien je ruilen niet, ook je clanleden niet. Enkel de spelleider kan ze nakijken, bijvoorbeeld als er iets misliep.',
-        'Een ruil terugdraaien kan niet. Terugruilen wel, maar daar verlies je altijd bij: kijk dus goed na wat je geeft voor je op <b>Ruilen</b> tikt.',
+        'Andere spelers zien je ruilen niet, ook je clanleden niet. Enkel de spelleider kan ze nakijken.',
+        'Terugruilen kan, maar daar verlies je altijd bij: kijk dus goed na wat je geeft voor je op <b>Ruilen</b> tikt.',
+      ] },
+    ],
+  },
+  {
+    id: 106,
+    at: '2026-12-29T12:30:00+01:00',
+    tag: 'Titels',
+    icon: 'medal',
+    title: 'Verdien titels en draag er een op de kaart',
+    intro: 'Vanaf nu verdien je titels met wat je doet. Kies er één, en iedereen ziet ze achter je naam op de kaart. Je houdt ze voor altijd, ook in een volgend seizoen.',
+    body: [
+      { h: 'Hoe werkt het?', icon: 'medal', ul: [
+        'Open <b>Ranglijst</b> en kies <b>Titels en erelijst</b>, of tik op <b>Titels</b> in het overzicht van je stad.',
+        'Daar zie je alle titels, hoe je ze verdient en wie ze al heeft. Bij sommige zie je ook hoe ver je al bent.',
+        'Tik op <b>Dragen</b> bij een titel die je hebt. Op de kaart staat dan bijvoorbeeld <b>Mohammed - de Onvermoeibare</b>. Wisselen of afleggen kan altijd.',
+      ] },
+      { h: 'Een paar voorbeelden', icon: 'swords', ul: [
+        '<b>De Ongeschondene</b>: win een aanval op een andere speler zonder één soldaat te verliezen.',
+        '<b>Het Kanonnenvoer</b>: verlies een heel leger zonder één vijand te doden. Ja, ook dat onthouden we.',
+        '<b>De Onruststoker</b>: breng de trouw van een andere speler onder de 100.',
+        '<b>De Leenheer</b>: maak iemand je vazal. Doe je het nog eens, dan word je <b>De Overheerser</b>.',
+        '<b>De Strateeg</b>: win zelf een slag die je volgens de berekening verloren had.',
+      ] },
+      { h: 'Op het einde van het seizoen', icon: 'trophy', p: [
+        'Wie bij de afsluiting ergens eerste staat, krijgt daar een titel voor: de meeste speeltijd, de meeste buit, de meeste verliezen, de hoogste score en nog tien andere. De winnende clan mag zich <b>Kampioen</b> noemen. Alles komt in de <b>erelijst</b>.',
+      ] },
+      { h: 'Je account blijft', icon: 'shield', p: [
+        'Je login blijft voortaan bestaan. Begint er een nieuw seizoen, dan meld je je aan met dezelfde login en hetzelfde wachtwoord, en kies je opnieuw hoe je in het spel heet en hoe je stad heet. Je titels heb je dan nog.',
+        'Aan je login en je naam verandert nu niets. Wat je dit seizoen al verdiend had, krijg je er meteen bij.',
       ] },
     ],
   },

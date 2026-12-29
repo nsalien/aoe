@@ -7,6 +7,7 @@ import { TownView } from './town.js';
 import { BUILDINGS, AGES, UNITS, ARMY_UNITS, RES_NAMES } from '../shared/rules.js';
 import { bLevel, wallWork, wallCount } from '../shared/sim.js';
 import { icon } from './icons.js';
+import { titleTag } from './titlesui.js';
 import { esc, fmt, buildingThumb, unitThumb, costHtml, timer, bar, agoText, memberPopHtml, loyBar, civEmblem, civName } from './ui.js';
 
 export class VisitTown extends TownView {
@@ -107,7 +108,7 @@ function visitOverviewHtml(app, d) {
   const others = d.clan.filter((c) => c.id !== t.id);
   return `<div class="ph"><img class="thumb" src="${buildingThumb('tc', f.age, team.color, s.civ)}" alt="">
     <div><h2>${esc(t.name)}</h2><div class="lvl">${AGES[f.age].name}${s.civ ? ` · <span class="civ-tag">${civEmblem(s.civ, 14)} ${civName(s.civ)}</span>` : ''}</div>
-    <div class="small muted">${esc(t.player)} · ${agoText(t.lastSeen)}</div></div></div>
+    <div class="small muted">${esc(t.player)}${titleTag(t.title)} · ${agoText(t.lastSeen)}</div></div></div>
     <p class="desc">${icon('eye')} Je bent op bezoek bij je clanlid. Tik op een gebouw om het te bekijken.</p>
     <div class="actions wrapbtns"><button class="btn small green" data-action="sendTo" data-kind="support" data-id="${t.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Troepen</button>
       <button class="btn small" data-action="sendTo" data-kind="trade" data-id="${t.id}" ${app.canAct ? '' : 'disabled'}>${icon('cart')} Karavaan</button>
