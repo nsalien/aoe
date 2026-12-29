@@ -1820,6 +1820,20 @@ function shipNote(live) {
   return shipBuffNote(live) || (bLevel(live, 'academy') ? ' (meer met het onderzoek Handel in de Academie)' : '');
 }
 
+// de laatste ruilen met de handelaars (s.trades, zie doTrade): wanneer, wat je gaf en wat je kreeg
+function tradeLogHtml(app, live) {
+  const list = live.trades || [];
+  if (!list.length) return '<p class="small muted trade-none">Hier komen je laatste ruilen te staan.</p>';
+  const when = (t) => {
+    const d = new Date(t - (app.offset || 0));
+    const day = new Date().toDateString() === d.toDateString() ? '' : `${d.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' })} `;
+    return `${day}${d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}`;
+  };
+  return `<div class="trade-log"><div class="small muted">Je laatste ruilen</div><div class="trade-rows">${list.map((r) => `<div class="small trade-row">
+      <span class="muted">${when(r.t)}</span><span title="${RES_NAMES[r.give]} gegeven">−${fmt(r.n)} ${resImg(r.give)}</span><span title="${RES_NAMES[r.get]} gekregen">+${fmt(r.m)} ${resImg(r.get)}</span>
+      ${r.x ? `<span class="lost">${fmt(r.x)} verloren: je opslag was vol</span>` : ''}</div>`).join('')}</div></div>`;
+}
+
 function marketHtml(app, live) {
   const rate = marketRate(live);
   const canAct = app.canAct;
@@ -1833,7 +1847,8 @@ function marketHtml(app, live) {
     <div class="trainrow"><select class="field" id="tr-give" style="width:auto">${opts('food')}</select> →
       <select class="field" id="tr-get" style="width:auto">${opts('gold')}</select></div>
     <div class="trainrow"><input class="num" id="tr-amount" type="number" min="10" step="10" value="1000">
-      <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div></div>
+      <button class="btn primary small" data-action="trade" ${canAct ? '' : 'disabled'}>Ruilen</button></div>
+    ${tradeLogHtml(app, live)}</div>
     <div class="card"><h3>${icon('cart')} Karavaan naar bondgenoot</h3>
     <p class="small muted" style="margin:0 0 6px">Max. ${fmt(shipMax(L, live.tech, live.buffs))} grondstoffen per karavaan${shipNote(live)}, naar eenzelfde speler één karavaan per ${MARKET.tradeGapMs / 3600000} uur. Kies je bondgenoot op de wereldkaart of hieronder.</p>
     <div id="allyList" class="small muted">Bondgenoten laden…</div></div>`;

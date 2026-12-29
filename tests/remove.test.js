@@ -199,3 +199,29 @@ test('speler verwijderen via beheer: zijn clan blijft als er nog iemand in zit; 
   assert.notEqual(raw.status, 200);
   assert.equal(w.one('SELECT COUNT(*) AS c FROM players').c, 3);
 });
+
+test('voorraad rechtzetten (eenmalig): enkel die speler, boven de opslag mag, niet onder 0, en nooit dubbel na een onderbreking', async () => {
+  const w = await world();
+  const [A, B] = ['Anna', 'Bert'].map(w.id);
+  w.sql("UPDATE towns SET state = json_set(state, '$.res', json('{\"food\":6000,\"wood\":300,\"stone\":300,\"gold\":100}'))");
+  const res = (p) => JSON.parse(w.one('SELECT state FROM towns WHERE player_id = ?', p.id).state).res;
+  const wdb = wrapDb(w.db); const wld = await getWorld(wdb);
+  const jobs = [{ key: 'test-voorraad', res: { player: A.id, add: { gold: 30000, food: -5000 } } }];
+  const [{ r }] = await runOneOff(wdb, wld, w.now, jobs);
+  assert.equal(r.after.gold - r.before.gold, 30000); assert.equal(r.before.food - r.after.food, 5000);
+  assert.equal(Math.floor(res(A).gold), r.after.gold, 'ook als dat boven de opslag is');
+  assert.equal(res(B).gold, 100, 'andere spelers niets');
+  // later (peiling, bouwen) blijft het staan
+  assert.ok((await w.call('GET', '/state', null, w.P.Anna)).data.town.state.res.gold >= 30000);
+  assert.equal((await runOneOff(wdb, wld, w.now + 60000, jobs)).length, 0, 'maar één keer');
+  // onderbroken na het bewaren van de stad: opnieuw geprobeerd na 5 minuten, maar niet nog eens bijgeteld
+  const gold = res(A).gold;
+  w.sql("UPDATE config SET v = ? WHERE k = 'once:test-voorraad'", `busy:${w.now}`);
+  const again = await runOneOff(wdb, wld, w.now + 6 * 60000, jobs);
+  assert.equal(again[0].r.already, true); assert.ok(res(A).gold < gold + 1000);
+  // niet onder 0
+  await runOneOff(wdb, wld, w.now, [{ key: 'test-leeg', res: { player: B.id, add: { food: -1e6 } } }]);
+  assert.equal(Math.floor(res(B).food), 0);
+  assert.equal(w.one("SELECT COUNT(*) AS c FROM reports WHERE kind != 'info'").c, 0, 'geen bericht aan de spelers');
+  assert.ok(ONE_OFF.every((j) => j.until), 'elke opdracht vervalt (spelersnummers beginnen elk seizoen opnieuw)');
+});
