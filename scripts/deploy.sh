@@ -79,10 +79,15 @@ prev_civs || echo "::warning::De volkeren van vorig seizoen konden niet overgeno
 
 echo "▶ Publiceren…"
 # versie voor de browser: een spel dat al lang openstaat, ziet zo dat er een nieuwe versie is en laadt opnieuw (main.js)
+# hetzelfde nummer komt in de code zelf (build.js): zo merkt een browser ook dat hij oude code uit zijn cache draait
 BUILD="$(git rev-parse --short=12 HEAD 2>/dev/null || true)"
-printf '%s' "${BUILD:-$(date +%s)}" > public/version.txt
+BUILD="${BUILD:-$(date +%s)}"
+printf '%s' "$BUILD" > public/version.txt
+stamp() { sed -i.bak -E "s/^export const BUILD = '.*';/export const BUILD = '$1';/" public/js/build.js && rm -f public/js/build.js.bak; }
+stamp "$BUILD"
 "${W[@]}" pages deploy --project-name "$PROJECT" --branch main --commit-dirty=true \
   ${COMMIT_MSG:+--commit-message "$COMMIT_MSG"}
+stamp ''   # in git blijft het leeg
 after_publish
 
 echo "✔ Online: https://$PROJECT.pages.dev"

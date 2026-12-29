@@ -14,7 +14,7 @@
 //   body   lijst van blokken: { film } = een filmpje uit films.js (only: true = zonder taalkeuze), { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
 // In teksten mag <b>…</b> en <i>…</i>; de rest van de opmaak doet updatesHtml.
 import { icon } from './icons.js';
-import { filmHtml } from './films.js';
+import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
@@ -269,7 +269,8 @@ export const UPDATES = [
 
 // Wat een speler te zien krijgt: de vaste artikels, en wat er sinds de start van zijn wereld (since) bij kwam.
 // Een artikel met xmas: true wacht tot het kerstverhaal in deze wereld aanstaat (newsOptions, uit de gegevens van de server).
-let xmasOn = true;
+// Oude code (nog in de cache van een gsm) zegt niets: dan niet tonen.
+let xmasOn = false;
 export const newsOptions = ({ xmas }) => { xmasOn = !!xmas; };
 export const visibleUpdates = (since = 0) => UPDATES.filter((u) => (u.pin || Date.parse(u.at) >= since) && (xmasOn || !u.xmas));
 export const latestUpdate = (since = 0) => visibleUpdates(since)[0] || null;
@@ -286,8 +287,13 @@ const paras = (p) => (Array.isArray(p) ? p : p ? [p] : []).map((t) => `<p>${t}</
 const videoHtml = (b) => `<figure class="upd-video"><video controls playsinline preload="none"${b.poster ? ` poster="${b.poster}"` : ''}>
   <source src="${b.video}" type="video/mp4"></video>${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`;
 
+// Dit bestand laadt later dan de rest van het spel: draait een browser nog oude code uit zijn cache, dan kent zijn films.js een nieuw
+// filmpje nog niet. Eén blok mag nooit het hele nieuws tegenhouden.
+const filmBlock = (b) => (FILMS[b.film] ? filmHtml(b.film, { only: b.only })
+  : '<p class="upd-wait">Dit filmpje zie je zodra je <a href="/">het spel opnieuw laadt</a>.</p>');
+
 function articleHtml(u, isNew, open) {
-  const body = u.body.map((b) => (b.film ? filmHtml(b.film, { only: b.only }) : b.video ? videoHtml(b)
+  const body = u.body.map((b) => (b.film ? filmBlock(b) : b.video ? videoHtml(b)
     : `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`)).join('');
   return `<article class="upd${isNew ? ' new' : ''}" id="update-${u.id}">
     <details ${open ? 'open' : ''}><summary>

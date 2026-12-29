@@ -388,6 +388,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
   als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
   met `?v=1` (`api.js`, `index.html`); een browser zonder `v` (code van vóór 3/12) krijgt 401 en laadt zichzelf opnieuw.
+  **Ook net na het openen kan de code oud zijn**: een gsm die een gesloten pagina herstelt, of 'terug' in de browser, haalt de scripts
+  zonder navragen uit zijn cache, ondanks `must-revalidate`. Wat later geladen wordt (`updates.js`), is dan wel nieuw. Daarom staat het
+  versienummer ook in de code (`build.js`) en vergelijkt `checkBuild` daarmee: verschilt het, dan meteen herladen (hooguit één keer per versie). Zie §7 punt 200.
+  Naspelen in Chromium: oude versie openen, naar een andere pagina, bestanden wisselen, `page.goBack()` (met `--disable-features=BackForwardCache`).
 
 ## 7. Wat er al gebouwd is (geschiedenis, nieuwste onderaan)
 
@@ -2482,6 +2486,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 108. Tests: `tests/xmas.test.js`.
     - **Rustig uit te spelen** (gevraagd 29/12: "dat het event een tijdje duurt zodat spelers dit op gemak kunnen uitspelen zonder dat ze andere events van buffs moeten laten vallen"): 14 dagen in plaats van 6 (19 was te lang), hoofdstuk 1 en 2 hooguit 2 en 3 dagen,
       nooit echte verliezen (schuilplaats: `XMAS.camp.back` = 1; rendier: `painless`/`mended` in `sim.js`), nieuwsartikel pas zichtbaar als het verhaal aanstaat (`xmas: true`, `newsOptions`), en een clanuitdaging of heuvelstad gaat voor in de balk bovenaan (`xmasFirst`).
+
+200. **Nieuws opende niet bij sommige spelers** (gemeld 29/12 met een schermafbeelding: "undefined is not an object (evaluating 'f.other')"; uitdrukkelijk **geen nieuwsartikel**).
+    - Oorzaak: na de update met het kerstfilmpje draaide hun gsm nog oude scripts uit de cache, met een verse `updates.js` die een filmpje noemt dat de oude `films.js` niet kent. Eén fout hield het hele
+      nieuws tegen, en `checkBuild` merkte niets omdat `version.txt` bij de start al nieuw was. Nagespeeld in Chromium.
+    - Nu: een onbekend filmpje wordt een zin met een link om te herladen, het spel vergelijkt met zijn eigen versie (`build.js`, zie §6), het verborgen kerstartikel blijft verborgen voor oude code
+      (`xmasOn` begint op `false`), en als het nieuws toch niet laadt, staat er een gewone zin in plaats van een technische fout. Tests: `tests/updates.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
