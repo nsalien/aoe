@@ -28,7 +28,7 @@ export const UPDATES = [
       { h: 'Hoe werkt het?', icon: 'medal', ul: [
         'Open <b>Ranglijst</b> en kies <b>Titels en erelijst</b>, of tik op <b>Titels</b> in het overzicht van je stad.',
         'Daar zie je alle titels, hoe je ze verdient en wie ze al heeft. Bij sommige zie je ook hoe ver je al bent.',
-        'Tik op <b>Dragen</b> bij een titel die je hebt. Op de kaart staat dan bijvoorbeeld <b>Mohammed - de Onvermoeibare</b>. Wisselen of afleggen kan altijd.',
+        'Tik op <b>Dragen</b> bij een titel die je hebt. Op de kaart staat dan bijvoorbeeld <b>Karel - de Onvermoeibare</b>. Wisselen of afleggen kan altijd.',
       ] },
       { h: 'Een paar voorbeelden', icon: 'swords', ul: [
         '<b>De Ongeschondene</b>: win een aanval op een andere speler zonder één soldaat te verliezen.',
