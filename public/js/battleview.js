@@ -890,6 +890,7 @@ export class BattleView {
     const text = duel ? (r.retreat || r.dretreat ? 'Je blies de aftocht.' : won ? 'Je won de slag.' : 'De vijand won de slag.') : raid
       ? (r.late ? 'De overval was intussen al automatisch afgehandeld.' : won ? `Je dorp hield stand tegen de barbaren!${r.retreat ? ' Ze slopen terug naar hun kamp.' : ''}` : 'De barbaren braken door en plunderden je dorp.')
       : this.b.kind === 'valley' ? (r.late ? 'De slag was al voorbij.' : `${fled}${won ? `Je clan wint de Slag om de Vallei${BUFFS[r.buff] ? ` en de buff <b>${BUFFS[r.buff].name}</b> (${BUFFS[r.buff].short})` : ''}!` : `De andere clan wint de Slag om de Vallei${BUFFS[r.buff] ? ` en de buff <b>${BUFFS[r.buff].name}</b>` : ''}.`} De overlevenden keren naar huis.`)
+      : this.b.kind === 'xmas' ? `${fled}${won ? 'De laatste kerstbarbaren zijn verslagen: de weg naar de kooi is vrij!' : 'De schuilplaats houdt nog stand. De kerstbarbaren die je versloeg, komen niet terug: je clanleden kunnen het afmaken.'}`
       : this.b.kind === 'convoy' ? `${fled}${won ? 'De laatste wachters zijn verslagen: je clan wint de buff!' : 'De karavaan rijdt verder. De wachters die je versloeg, komen niet terug: je clanleden kunnen het afmaken.'}`
       : this.b.kind === 'field'
         ? `${fled}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
@@ -976,6 +977,7 @@ export class BattleView {
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')
         : (won ? 'De stad hield stand!' : 'De vijand brak door de verdediging.'))
       : raid ? (won ? 'Je dorp hield stand tegen de barbaren!' : 'De barbaren braken door en plunderden je dorp.')
+      : rec.xmas ? (won ? 'Je leger versloeg de laatste kerstbarbaren.' : 'De schuilplaats hield stand, met minder kerstbarbaren.')
       : rec.convoy ? (won ? 'Je leger versloeg de laatste wachters van de karavaan.' : 'De karavaan reed verder, met minder wachters.')
       : rec.kind === 'field' ? (att ? (won ? 'Je leger won de open veldslag.' : 'Je leger werd onderweg verslagen.') : (won ? 'Je troepen hielden het vijandelijke leger tegen.' : 'Het vijandelijke leger won de open veldslag.'))
       : att ? (won ? (camp ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.')

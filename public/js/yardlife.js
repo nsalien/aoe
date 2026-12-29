@@ -22,7 +22,7 @@ const DX = [1, 1, 0, -1, -1, -1, 0, 1]; const DY = [0, 1, 1, 1, 0, -1, -1, -1];
 const NEVER = new Set(['house', 'quarry', 'goldmine']);
 const SMALL = { farm: ['chinese', 'turks', 'vikings'], lumber: ['chinese', 'turks', 'vikings'], smithy: ['chinese', 'turks', 'vikings'], tower: ['chinese'], storage: ['chinese'], harbor: ['yamato', 'egypt', 'greek', 'babylon', 'persia', 'chinese', 'turks', 'vikings'], mill: ['egypt', 'greek', 'babylon', 'chinese'],
   tc: ['chinese', 'turks', 'vikings'], monument: ['egypt', 'chinese', 'turks', 'vikings'] };
-export const hasLife = (type, civ, own) => !NEVER.has(type) && (!SMALL[type] || (!!own && SMALL[type].includes(civ)));
+export const hasLife = (type, civ, own) => !NEVER.has(type) && !type.startsWith('gift') && /* (verzamelstukken van het kerstverhaal) */ (!SMALL[type] || (!!own && SMALL[type].includes(civ)));
 
 const SPEED = { p: 0.34, h: 0.5, s: 0.12, k: 0.3 }; // tegels per seconde
 const SHOT = 2600; const MUSKET = 4400; // van schot tot schot

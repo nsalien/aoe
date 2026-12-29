@@ -609,6 +609,12 @@ function woolCap(s, hz, col, hair) { // Vikingen: wollen muts met een slappe pun
   const P = []; for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; P.push({ c: [Math.cos(a) * 0.0398, Math.sin(a) * 0.0378, hz + 0.0075], r: [0.0092, 0.0092, 0.0078] }); }
   s.skin(P, { k: 'hair', c: rgb('#8a7458'), d: [0, 0, 1], f: 1.3 }, 0.006, { shadow: false });
 }
+function santaHat(s, hz) { // rode muts met een slappe punt, een rand van wit bont en een pluim
+  s.skin([{ c: [-0.004, 0, hz + 0.0185], r: [0.0415, 0.0395, 0.037] }, { a: [-0.006, 0, hz + 0.045], b: [-0.03, 0.006, hz + 0.074], ra: 0.026, rb: 0.015, k: 0.012 }, { a: [-0.03, 0.006, hz + 0.074], b: [-0.058, 0.014, hz + 0.052], ra: 0.015, rb: 0.007, k: 0.008 }],
+    cloth('#b81f2a'), 0.01, { clip: [[0, 0, -1, -(hz + 0.006)]] });
+  const P = []; for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; P.push({ c: [Math.cos(a) * 0.0405, Math.sin(a) * 0.0385, hz + 0.0095], r: [0.011, 0.011, 0.0095] }); }
+  s.skin(P, { k: 'fur', c: rgb('#f6f3ec') }, 0.006, { shadow: false }); s.ell(-0.064, 0.016, hz + 0.044, 0.0135, 0.0135, 0.0135, { k: 'fur', c: rgb('#f6f3ec') });
+}
 function bork(s, hz) { // janitsaar: hoge witte vilten muts (börk) met een flap op de rug en een gouden lepelhouder vooraan
   hairCap(s, hz, '#1f1a16');
   const wf = cloth('#f1ece0');
@@ -673,6 +679,12 @@ function head(s, L, hz, skin, capped = false) {
   else if (!L.look && !L.barb && !C.shave && (C.beard || (L.skin || 0) % 2 === 1)) {
     if (C.beard) curlBeard(s, hz, hair);
     else shortBeard(s, hz, hair);
+  }
+  if (L.look === 'santa' || (L.barb && L.xm)) { // de Kerstman, en de kerstbarbaren met een gestolen muts (xm 2 = Grimbaard: een ijsblauwe baard)
+    const hr = L.look ? '#f6f3ec' : L.xm === 2 ? '#7fa9c4' : ['#5a3a20', '#8a5a34', '#2e2018'][(L.skin || 0) % 3];
+    hairCap(s, hz, hr, false, L.look ? 0.008 : 0.026); beard(s, hz, hr, true);
+    if (L.look || L.xm === 2) s.skin([{ a: [0.022, 0, hz - 0.03], b: [0.034, 0, hz - 0.085], ra: 0.024, rb: 0.012, k: 0.01 }], hairM(hr), 0.008);
+    santaHat(s, hz); return;
   }
   if (L.barb) {
     const hr = ['#5a3a20', '#7a4a24', '#2e2018'][(L.skin || 0) % 3];

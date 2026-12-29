@@ -48,4 +48,5 @@ const flash=(t,a,k=0.8,d=0.6)=>{ const f=t-a; if(f<0||f>d) return; g.save(); g.g
 const clock=(x,y,r,f,label,a=1)=>{ if(a<=0)return; g.save(); g.globalAlpha=a; g.shadowColor='rgba(0,0,0,.6)'; g.shadowBlur=30; g.fillStyle='rgba(30,19,9,0.92)'; g.beginPath(); g.arc(x,y,r,0,7); g.fill(); g.shadowColor='transparent'; g.lineWidth=r*0.13; g.strokeStyle='rgba(120,85,35,0.6)'; g.beginPath(); g.arc(x,y,r*0.86,0,7); g.stroke(); g.strokeStyle='#f3c554'; g.beginPath(); g.arc(x,y,r*0.86,-Math.PI/2,-Math.PI/2+Math.PI*2*cl(f)); g.stroke(); const uu=/u$/.test(label); txt(uu?label.slice(0,-1):label,x,y+r*(uu?0.12:0.17),r*(uu?0.72:0.5),{fill:'gold'}); if(uu) txt('uur',x,y+r*0.46,r*0.24,{font:'Inter',w:700,fill:'#f4dfae',sh:0.3}); g.restore(); };
 
 const Q={setHour,openTown,drawTown,reveal,put,bld,ctr,openWorld,trees,drawWorld,mar,siege,drawBattle,mid,follow,stage,spot,arrow,flash,clock,cue,end,seatList,towns,CAMPS,TEAMS,NAAM,HEER,STAD,ORDER,SEED,MX,MY,C0,C1,DAY,WS,SZ};
-export const scenes=(await import('./kort.js')).make(Q);
+// welke film? page.html?film=kerst (ontvoering) of film=bevrijd (slotfilmpje) = het kerstverhaal (kerst.js), anders de film van seizoen 2
+export const scenes=(await import(['kerst','bevrijd'].includes(new URLSearchParams(location.search).get('film'))?'./kerst.js':'./kort.js')).make(Q);

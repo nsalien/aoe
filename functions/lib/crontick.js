@@ -12,6 +12,7 @@ import { getWorld, processDue } from './game.js';
 import { runOneOff } from './relocate.js';
 import { hillTick } from './hill.js';
 import { questTick } from './quest.js';
+import { xmasTick } from './xmas.js';
 import { settleSeason } from './season.js';
 
 export async function cronTick(db, now) {
@@ -28,6 +29,8 @@ export async function cronTick(db, now) {
   if (world) await hillTick(db, world, now).catch((e) => { console.error('heuvel', e && e.stack); });
   // clanuitdagingen: aankondigen, beginnen, afronden, buffs uitdelen (enkel als de beheerder ze aanzette)
   if (world && world.quests) await questTick(db, world, now).catch((e) => { console.error('uitdaging', e && e.stack); });
+  // het kerstverhaal: een hoofdstuk verder, cadeaus en rendieren in de steden (enkel als de beheerder het aanzette)
+  if (world && world.xmas === 1) await xmasTick(db, world, now).catch((e) => { console.error('kerst', e && e.stack); });
   const marches = world ? await processDue(db, world, now, 24, { max: 3 }).catch((e) => { console.error('legers', e && e.stack); return 0; }) : 0;
   if (db.ctx && db.ctx.news.length) await tellNews(db, db.ctx.news.splice(0), now).catch((e) => console.error('terugtocht', e && e.message)); // iemand trok zich terug
   if (marches) return { marches };

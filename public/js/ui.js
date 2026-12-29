@@ -5,7 +5,7 @@ import * as S3 from './sprite3d.js';
 import { SHIP_NAMES, shipV, SAIL } from './boats3d.js';
 import { kindOf, fleetCiv } from './fleet.js';
 import {
-  RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
+  isGift, RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS, buffMult,
@@ -33,6 +33,8 @@ import {
   questCardHtml, questPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
 } from './questui.js';
 export { icon };
+import { xmasCardHtml, xmasPanelHtml, xmasSendHtml, xmasSummaryHtml, xmasReportHtml } from './xmasui.js';
+export { xmasBarHtml, xmasFirst, xmasHtml, xmasLive, deerTeam, fillPics } from './xmasui.js';
 export { questBoardHtml, questBarHtml, questById, siteStageName } from './questui.js';
 import { titleTag, titleCardHtml } from './titlesui.js';
 import { titleName } from '../shared/titles.js';
@@ -676,9 +678,10 @@ export function adviceBarHtml(app, live) {
 }
 
 // ---------- stadsoverzicht ----------
+export const grown = (live) => toPlace(live).filter((b) => !isGift(b.type)); // (een geschenk van de Kerstman heeft zijn eigen kaartje)
 // gebouwen die groter werden en opnieuw geplaatst moeten worden (gratis, meteen klaar)
 function placeListHtml(live, team) {
-  const list = toPlace(live);
+  const list = grown(live);
   return list.map((b) => {
     const z = BUILDINGS[b.type].size;
     return `<div class="row"><img src="${buildingThumb(b.type, Math.max(1, b.level), team, live.civ)}" alt=""><span class="grow"><b>${BUILDINGS[b.type].name}</b> (niveau ${b.level})<br>
@@ -687,7 +690,7 @@ function placeListHtml(live, team) {
 }
 
 export function grewHtml(live, team) {
-  const list = toPlace(live);
+  const list = grown(live);
   return `<h2>${icon('move')} Gebouwen zijn groter geworden</h2>
     <p class="desc">Het <b>Adelshof</b> neemt nu <b>2x2 tegels</b> in, de <b>kathedraal</b> en het monument <b>3x3</b>
     (net als eerder de kazerne, schietbaan, stal, markt, belegwerkplaats, academie, het gildehuis en de bouwloods: 2x2).
@@ -718,7 +721,8 @@ export function townOverviewHtml(app, live) {
     <div><h2>${esc(d.town.name)}</h2><div class="lvl">${AGES[a].name}${live.civ ? ` · <span class="civ-tag">${civEmblem(live.civ, 14)} ${civName(live.civ)}</span>` : ''}</div>
     <div class="small muted">Positie (${d.town.x}, ${d.town.y}) · <span class="pill" style="background:${d.team.color}">${esc(d.team.name)}</span></div></div></div>`;
 
-  if (toPlace(live).length) {
+  html += xmasCardHtml(app, live);
+  if (grown(live).length) {
     html += `<div class="card clan-ask grew-list"><h3>${icon('move')} Opnieuw plaatsen (gratis)</h3>
       <p class="small muted" style="margin:0 0 4px">Deze gebouwen werden groter en passen niet meer op hun plek. Ze werken gewoon verder tot je ze neerzet.</p>
       ${placeListHtml(live, d.team.color)}</div>`;
@@ -843,6 +847,7 @@ export function groupStatus(live, g, now, speed = 0) {
     if (o === 'home') return `keert terug naar huis${eta}`;
     if (o === 'boar') return `op jacht naar ${beastOf(live.civ).een}${eta}`;
     if (o === 'prey') return `op weg om ${beastOf(live.civ).het} te slachten${eta}`;
+    if (o === 'deer') return `op weg om het rendier te bevrijden${eta}`;
     if (o === 'camp') return `trekt naar het barbarenkamp${eta}`;
     if (o === 'chop') return `op weg om een boom te kappen${eta}`;
     if (o === 'gather') { const d = depositById(live, g.order.id); return `op weg naar ${d ? WILD.deposits[d.kind].name.toLowerCase() : 'een bron'}${eta}`; }
@@ -975,7 +980,7 @@ function bonusCardHtml(app, live) {
     const def = BONUS.kinds[n.kind];
     const hv = (live.harvests || []).find((h) => h.node === n.id);
     const err = n.claimed ? null : checkHarvest(live, n.id);
-    html += `<div class="row bonus-row"><img src="${ICON[n.res]}" alt="" class="ico"><span class="grow"><b>${def.name}</b><br><span class="small muted">+${fmt(n.amount)} ${RES_NAMES[n.res].toLowerCase()}</span></span>
+    html += `<div class="row bonus-row">${n.xm ? icon('gift', 'ico') : `<img src="${ICON[n.res]}" alt="" class="ico">`}<span class="grow"><b>${def.name}</b><br><span class="small muted">+${fmt(n.amount)} ${RES_NAMES[n.res].toLowerCase()}</span></span>
       ${hv ? `<span class="small timer" data-end="${hv.end}"></span>` : `<button class="btn small primary" data-action="harvest" data-id="${n.id}" ${!app.canAct || err ? `disabled title="${esc(err || '')}"` : ''}>Oogsten</button>`}</div>`;
   }
   return html + '</div>';
@@ -1374,7 +1379,7 @@ export function buildingPanelHtml(app, live, b) {
   const canAct = app.canAct;
   const lvl = b.level;
   let html = `<div class="ph"><img class="thumb" src="${buildingThumb(b.type, Math.max(1, lvl), d.team.color)}" alt="">
-    <div><h2>${def.name}</h2><div class="lvl">${lvl ? `Niveau ${lvl} van ${def.maxLevel}` : 'In aanbouw'}${b.type === 'tc' ? ` · ${AGES[lvl].short}tijd` : ''}</div></div></div>`;
+    <div><h2>${def.name}</h2><div class="lvl">${def.gift ? 'Verzamelstuk' : lvl ? `Niveau ${lvl} van ${def.maxLevel}` : 'In aanbouw'}${b.type === 'tc' ? ` · ${AGES[lvl].short}tijd` : ''}</div></div></div>`;
   html += alsoHereHtml(app, live, b);
   html += `<p class="desc">${def.desc}</p>`;
   // verplaatsen: meteen bovenaan, zodat je de knop ook op een gsm direct ziet
@@ -1388,6 +1393,7 @@ export function buildingPanelHtml(app, live, b) {
     html += `<div class="card"><h3>${icon('hammer')} ${lvl ? (b.type === 'tc' ? `Naar het ${AGES[job.to].name}` : `Verbeteren naar niveau ${job.to}`) : 'In aanbouw'}</h3>${bar(job.start, job.end)}
       <div class="row small" style="margin-top:6px"><span class="grow muted">Klaar over</span>${timer(job.end)}</div>${gainsHtml(app, live, b, job.to)}${b.type === 'tc' ? unlocksHtml(app, live, job.to) : ''}</div>`;
   }
+  if (def.gift) return `${html}<p class="small muted">${icon('gift')} Enkel voor de sier: niemand kan het stelen of slopen, en het telt niet mee voor je punten.</p><div class="actions"><button class="btn ghost" data-action="deselect">← Terug naar overzicht</button></div>`;
   html += buildingInfo(app, live, b);
   if (!job && lvl < def.maxLevel) {
     const to = lvl + 1;
@@ -1975,6 +1981,7 @@ export function worldPanelHtml(app, sel) {
   const d = app.data;
   const now = app.now();
   if (!sel) return worldOverviewHtml(app);
+  if (sel.kind === 'xmas') return xmasPanelHtml(app);
   if (sel.kind === 'quest' || (sel.kind === 'march' && sel.obj.kind === 'royal')) return questPanelHtml(app, sel.kind === 'quest' ? sel.obj : { id: sel.obj.to.id });
   if (sel.kind === 'march') return marchPanelHtml(app, sel.obj);
   if (sel.kind === 'hill') return hillPanelHtml(app, sel.obj);
@@ -2089,7 +2096,7 @@ function marchItem(m, app = null, btns = true, go = false) {
   }
   const col = app && app.views && app.views.world ? app.views.world.lineColor(m) : null;
   // de slag die eraan komt: zelf besturen of automatisch (niet bij een roverskamp: dat vraagt het spel 5 minuten vooraf)
-  const pre = !go && app && m.status === 'out' && m.arriveAt > app.now() && m.to.kind !== 'camp' && m.to.kind !== 'quest' && canPreChoose(app, m)
+  const pre = !go && app && m.status === 'out' && m.arriveAt > app.now() && m.to.kind !== 'camp' && m.to.kind !== 'quest' && m.to.kind !== 'xmas' && canPreChoose(app, m)
     ? `<div class="march-pre"><span class="small">${m.kind === 'intercept' ? 'Bij de ontmoeting' : 'Bij aankomst'}:</span> ${preBtns(m)}</div>` : '';
   return `<div class="qitem${go ? ' qgo' : ''}"${go ? ` data-action="armyGo" data-what="march" data-id="${m.id}" title="Toon dit leger op de wereldkaart"` : ''}><span class="qicon">${icon(back ? 'home' : ic)}${col ? `<i class="mdot" style="background:${col}"></i>` : ''}</span>
     <div><div class="nm">${label}${fight}</div><div class="small muted">${marchCargo(m)}</div>
@@ -2211,6 +2218,7 @@ export function arrivalAskHtml(app, m) {
   const text = def ? 'Zet je schutters op de muur aan de kant van de aanval en je soldaten achter de poort, of laat de computer verdedigen.'
     : m.kind === 'intercept' ? 'Een open veldslag, zonder muren of torens. Win je, dan keert de vijand terug en blijft je stad gespaard.'
       : m.to.kind === 'camp' ? 'Stel je regimenten op en val het kamp zelf aan, of laat het gevecht automatisch uitrekenen.'
+        : m.to.kind === 'xmas' ? 'Bestorm de schuilplaats van Grimbaard. Kerstbarbaren die sneuvelen, komen niet terug: ook een nederlaag helpt je clan.'
         : m.to.kind === 'quest' ? 'Een open veldslag tegen de Koninklijke Wacht. Wachters die sneuvelen, komen niet terug: ook een nederlaag helpt je clan.'
           : 'Stel je regimenten op, ram de poort of sla een bres in de muur en verover het plein, of laat de slag automatisch uitrekenen.';
   return `<div class="bt-ask-card" role="dialog" aria-modal="true">
@@ -2244,6 +2252,7 @@ function worldOverviewHtml(app) {
   return `<div class="ph"><div><h2>De Vallei</h2><div class="lvl">Wereldkaart</div></div></div>
     <p class="desc">Klik op een stad of roverskamp. Bondgenoten herken je aan de kleur van hun gebied: <span class="pill" style="background:${d.team.color}">${esc(d.team.name)}</span></p>
     ${curfewHtml(app)}
+    ${xmasCardHtml(app, app.live)}
     ${questCardHtml(app)}
     ${hillCardHtml(app)}
     <div class="card"><h3>${icon('flag')} Onderweg</h3>${marchesHtml(app)}</div>
@@ -2261,6 +2270,7 @@ export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town'
 export { sendModeHtml };
 
 export function sendHtml(app, live, target, kind, mode = 'manual') {
+  if (target.kind === 'xmas') return xmasSendHtml(app, live); // kerstverhaal
   if (target.kind === 'quest') return questSendHtml(app, live, target); // clanuitdagingen
   const d = app.data;
   const me = d.town;
@@ -2489,6 +2499,7 @@ const ramNote = (units, kind) => {
 };
 
 export function sendSummaryHtml(app, live, target, kind, units, res) {
+  if (target.kind === 'xmas') return xmasSummaryHtml(app, live, units);
   if (target.kind === 'quest') return questSummaryHtml(app, live, target, units, res);
   const d = app.data;
   const me = d.town;
@@ -2774,6 +2785,7 @@ export function reportDetailHtml(r, opts = {}) {
         : `Je troepen zagen geen relikwie in ${esc(d.defender.town)}.`}</p>` : ''}
       ${d.hill ? `<p class="small muted">${icon('crown')} ${d.attWins ? `${esc(d.attacker.name)} is nu koning van ${esc(d.defender.town)}. Zijn overlevenden blijven in de stad.` : `${esc(d.defender.town)} hield stand.`}</p>` : ''}`;
   }
+  if (d.type === 'xmas') return xmasReportHtml(r, replayBtn); // kerstverhaal
   if (d.type === 'quest') return questReportHtml(r, replayBtn); // clanuitdagingen
   if (d.type === 'field') { // open veldslag: een aanval die onderweg tegengehouden werd
     const att = r.kind === 'attack';

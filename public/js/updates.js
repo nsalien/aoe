@@ -18,6 +18,33 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 108,
+    at: '2026-12-29T14:00:00+01:00',
+    tag: 'Kerstmis',
+    icon: 'gift',
+    xmas: true, // enkel te zien zodra de beheerder het kerstverhaal aanzet (newsOptions)
+    title: 'De Kerstman is ontvoerd!',
+    intro: 'Grimbaard en zijn kerstbarbaren haalden de slee van de Kerstman uit de lucht. Enkel een clan die samenwerkt, krijgt hem weer vrij. En dat levert ieder van jullie een eigen geschenk op.',
+    body: [
+      { film: 'kerstman-ontvoerd', only: true },
+      { h: 'Drie hoofdstukken, met je hele clan', icon: 'flag', ul: [
+        '<b>Het spoor.</b> Rond elke stad liggen verloren cadeaus. Laat je dorpelingen ze ophalen, en vind er samen genoeg.',
+        '<b>De rendieren.</b> In jouw gebied zit een rendier gevangen. Bevrijd het met je soldaten: zo wordt de schuilplaats zwakker.',
+        '<b>De bevrijding.</b> De schuilplaats verschijnt op de wereldkaart. Eén leger volstaat niet, maar kerstbarbaren die sneuvelen, komen niet terug. De kooi heeft <b>één slot per clanlid</b>: jullie hebben iedereen nodig.',
+      ] },
+      { h: 'Een eigen geschenk', icon: 'gift', p: [
+        'Is de Kerstman vrij, dan krijgt <b>elk clanlid een ander verzamelstuk</b>: van een kerstboom en een sneeuwpop tot een gouden rendier. Je zet het waar je wil in je stad, en niemand kan het stelen of slopen.',
+      ] },
+      { h: 'Goed om te weten', icon: 'star', ul: [
+        'Loopt het verhaal, dan zie je bovenaan een rode balk <b>Red de Kerstman</b>. Tik erop voor het verhaal en wat jij nu kan doen.',
+        'Elke clan speelt haar eigen verhaal. De andere clan kan jullie niet storen, en beide clans kunnen het halen.',
+        '<b>Je hebt geen haast.</b> Het verhaal loopt twee weken, naast de clanuitdagingen. In het verhaalvenster zie je tot wanneer.',
+        '<b>Je leger blijft heel.</b> In geen enkel gevecht van het kerstverhaal verlies je soldaten: wie valt, is enkel gewond. Je hebt ze dus nog allemaal voor de clanuitdagingen en de heuvelstad.',
+        'Is er iemand niet online? Dan gaat elk hoofdstuk na enkele dagen vanzelf verder.',
+      ] },
+    ],
+  },
+  {
     id: 107,
     at: '2026-12-29T13:30:00+01:00',
     tag: 'Markt',
@@ -241,7 +268,10 @@ export const UPDATES = [
 ];
 
 // Wat een speler te zien krijgt: de vaste artikels, en wat er sinds de start van zijn wereld (since) bij kwam.
-export const visibleUpdates = (since = 0) => UPDATES.filter((u) => u.pin || Date.parse(u.at) >= since);
+// Een artikel met xmas: true wacht tot het kerstverhaal in deze wereld aanstaat (newsOptions, uit de gegevens van de server).
+let xmasOn = true;
+export const newsOptions = ({ xmas }) => { xmasOn = !!xmas; };
+export const visibleUpdates = (since = 0) => UPDATES.filter((u) => (u.pin || Date.parse(u.at) >= since) && (xmasOn || !u.xmas));
 export const latestUpdate = (since = 0) => visibleUpdates(since)[0] || null;
 
 // Hoeveel artikels zijn nieuw voor deze speler? Gelezen = id ≤ seen; artikels van voor de speler begon, tellen niet (behalve vaste).

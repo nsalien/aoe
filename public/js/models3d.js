@@ -2,6 +2,7 @@
 // Het midden van de voet ligt op (0, 0); de deur zit aan de linkervoorkant (+y), de rechtervoorkant is +x.
 // Elk volk heeft een eigen stijl (muren, daken, kleuren); `build()` geeft een Scene met ankerpunten
 // (rook, vlag, gloed) die het spel gebruikt voor bewegende stukjes.
+import { XMAS_BUILD, setXmasKit } from './xmas3d.js';
 import { Scene, rgb, rotateScene, mapSkin, mapClip } from './render3d.js';
 import { rockShape, plants } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam, camel as figCamel, sheep as figSheep, at } from './figmodels.js';
@@ -3349,7 +3350,7 @@ const BIG = {
 // Eigen gebouwen per volk (een bestand per volk); wat er niet in staat, komt uit de code hieronder
 const CIV_BUILD = { yamato: YAMATO, egypt: EGYPT, greek: GREEK, babylon: BABYLON, persia: PERSIA, vikings: VIKINGS, chinese: CHINESE, turks: TURKS };
 
-const BUILD = { house, farm, lumber, quarry, goldmine, storage, barracks, range, stable, smithy, market, tower, workshop, monument, tc, mill, academy, guild, lodge, court, cathedral, harbor };
+const BUILD = { house, farm, lumber, quarry, goldmine, storage, barracks, range, stable, smithy, market, tower, workshop, monument, tc, mill, academy, guild, lodge, court, cathedral, harbor, ...XMAS_BUILD };
 export const HAS_3D = new Set(Object.keys(BUILD));
 const SIZE = { tc: 2, monument: 3, barracks: 2, range: 2, stable: 2, market: 2, workshop: 2, academy: 2, guild: 2, lodge: 2, court: 2, cathedral: 3 };
 // ontworpen op een ander grondvlak dan het gebouw nu heeft: het monument op 4x4 (-2..2), de kathedraal op -1..1; zo
@@ -3435,6 +3436,7 @@ export const GALLERY = [
 ];
 
 // hulpfuncties voor de gebouwen per volk (civkit.js K)
+setXmasKit({ person: figPerson, figXf });
 setKit({
   mat, rgb, tint, xf, xfPoint, figXf, fig, ground, paving, walls, roof, door, window2, barrel, crate, sacks, logPile, planks,
   blocks, hoist, lampPost, goldVane, fenceLine, trainingDummy, weaponRack, target, trough, stallAt, cart, fountain, statue,

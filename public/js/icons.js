@@ -71,6 +71,9 @@ const P = {
   // rozet (buffs van de clanuitdagingen, buffbord)
   medal: `<path d="M8.2 13.5L5.6 22l3.5-1.5 2 2.1 2-7zM15.8 13.5l2.6 8.5-3.5-1.5-2 2.1-2-7z" fill="#c0392b" ${S}/><circle cx="12" cy="8.8" r="6.9" fill="#f2c230" ${S}/>`
     + `<circle cx="12" cy="8.8" r="4.9" fill="#fff3cf" stroke="#b07d2a" stroke-width=".9"/><path d="M12 5.4l1.05 2.2 2.4.3-1.75 1.65.45 2.35L12 10.75 9.85 11.9l.45-2.35L8.55 7.9l2.4-.3z" fill="#c0392b"/>`,
+  lock: `<rect x="5" y="10.500" width="14" height="10" rx="1.500" fill="#e0b23a" ${S}/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3" fill="none" stroke="#6a6f78" stroke-width="2"/><circle cx="12" cy="15" r="1.600" fill="#4a3210"/>`,
+  gift: `<rect x="3.5" y="10" width="17" height="10.5" rx="1" fill="#c0282f" ${S}/><rect x="2.5" y="7" width="19" height="4" rx="1" fill="#d8434a" ${S}/><path d="M12 7v13.5" stroke="#f2c230" stroke-width="2.6"/><path d="M12 7C9 2 5 3.4 6.4 6 7 7 9.5 7 12 7zM12 7c3-5 7-3.6 5.6-1C17 7 14.500 7 12 7z" fill="#f2c230" ${S}/>`,
+  deer: `<path d="M8 12c0-3 1.600-4.500 4-4.500s4 1.500 4 4.500c0 4-1.500 8.500-4 8.500S8 16 8 12z" fill="#8a6547" ${S}/><path d="M9 8C7 7 5.500 5 5.500 2.500M7 6.200L3.500 5.500M15 8c2-1 3.500-3 3.500-5.500M17 6.200l3.500-.7" fill="none" stroke="#6b4a2b" stroke-width="1.700" stroke-linecap="round"/><circle cx="10.300" cy="12" r=".9" fill="#2a1c10"/><circle cx="13.700" cy="12" r=".9" fill="#2a1c10"/><circle cx="12" cy="17.600" r="1.900" fill="#e0252b"/>`,
   star: `<path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#f2c230" ${S}/>`,
   clock: `<circle cx="12" cy="12" r="9" fill="#fff6e0" ${S}/><path d="M12 6.5V12l3.8 2.2" stroke="${O}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
   tent: `<path d="M2 20L12 4l10 16z" fill="#a0402a" ${S}/><path d="M12 4l-3 16h6z" fill="#3b2612"/><path d="M12 4l4 16" stroke="#c2604a" stroke-width="1"/>`,

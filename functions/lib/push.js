@@ -171,7 +171,7 @@ export async function notifyDue(db, now, max = 6) {
         body: go ? last : `${body} ${HOW[pref || 'none']}`, choose: { id: m.id, p: player, pref: pref || null, key: await choiceKey(keys, m.id, player) },
       }, left / 1000, kind);
     };
-    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : m.target_kind === 'hill' ? m.hill || 'de heuvelstad' : 'het roverskamp';
+    const where = m.target_kind === 'town' ? m.town : m.target_kind === 'quest' ? 'de Koninklijke Karavaan' : m.target_kind === 'xmas' ? 'de schuilplaats van Grimbaard' : m.target_kind === 'hill' ? m.hill || 'de heuvelstad' : 'het roverskamp';
     const meet = m.kind === 'intercept';
     const pick = (v) => (v === 'manual' || v === 'auto' ? v : null);
     sent += await tellOne(m.player_id, pick(m.pref_mode), 'march', meet ? 'Je troepen ontmoeten de vijand over {left}' : 'Je leger komt over {left} aan',
@@ -447,7 +447,7 @@ export async function notifyRelics(db, now, max = CHAT_CRON) {
     const more = news.n - 1;
     const payload = {
       kind: 'relic', tag: 'relic', url: '/?view=world',
-      title: news.kind === 'quest' ? 'Clanuitdaging' : 'Koning van de Heuvel', body: more > 0 ? `${news.text}\n(+${more} ${more === 1 ? 'andere gebeurtenis' : 'andere gebeurtenissen'})` : news.text,
+      title: news.kind === 'xmas' ? 'De ontvoering van de Kerstman' : news.kind === 'quest' ? 'Clanuitdaging' : 'Koning van de Heuvel', body: more > 0 ? `${news.text}\n(+${more} ${more === 1 ? 'andere gebeurtenis' : 'andere gebeurtenissen'})` : news.text,
     };
     if (!keys) keys = await vapidKeys(db);
     try {
