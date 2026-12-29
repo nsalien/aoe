@@ -2,9 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UPDATES, unreadUpdates, updatesHtml, latestUpdate, visibleUpdates } from '../public/js/updates.js';
+import { UPDATES, unreadUpdates, updatesHtml, latestUpdate, visibleUpdates, newsOptions } from '../public/js/updates.js';
 import { ICON_NAMES } from '../public/js/icons.js';
 import { FILMS } from '../public/js/films.js';
+import { BUILD } from '../public/js/build.js';
+
+newsOptions({ xmas: 1 }); // het kerstartikel hoort erbij
 
 test('nieuws: elk artikel is volledig, het nieuwste staat bovenaan', () => {
   assert.ok(UPDATES.length >= 1);
@@ -64,4 +67,27 @@ test('nieuws: knop in het spel, link op het aanmeldscherm en een losse pagina', 
   assert.match(index, /href="\/updates"/);
   const page = readFileSync(new URL('../public/updates.html', import.meta.url), 'utf8');
   assert.match(page, /from '\/js\/updates\.js'/);
+});
+
+// 29/12: na een update haalde een gsm films.js nog uit zijn cache en updates.js vers van de server: 'undefined is not an object (f.other)'
+test('nieuws: een filmpje dat de oude code nog niet kent, houdt het nieuws niet tegen', () => {
+  const name = 'kerstman-ontvoerd'; const f = FILMS[name]; delete FILMS[name];
+  try {
+    const html = updatesHtml();
+    assert.equal(html.split('<article').length - 1, UPDATES.length, 'alle artikels staan er');
+    assert.ok(html.includes('upd-wait') && !html.includes(`/film/${name}.mp4`), 'een zin in plaats van het filmpje');
+  } finally { FILMS[name] = f; }
+  assert.ok(!updatesHtml().includes('upd-wait'));
+});
+
+test('oude code uit de cache: het spel kent zijn eigen versie en laadt opnieuw', () => {
+  assert.equal(BUILD, '', 'leeg in git: deploy.sh vult het in');
+  const deploy = readFileSync(new URL('../scripts/deploy.sh', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../public/js/build.js', import.meta.url), 'utf8');
+  assert.match(src, /^export const BUILD = '';$/m, 'de regel die deploy.sh zoekt');
+  const at = (s) => { const i = deploy.indexOf(s); assert.ok(i > 0, s); return i; };
+  assert.ok(at('> public/version.txt') < at('stamp "$BUILD"') && at('stamp "$BUILD"') < at('pages deploy --project-name'), 'ingevuld voor de publicatie');
+  const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  assert.match(main, /let buildId = BUILD \|\| null;/);
+  assert.match(main, /if \(!mayReload\(newBuild\)\)/, 'nooit eindeloos herladen');
 });

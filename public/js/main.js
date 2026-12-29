@@ -7,6 +7,7 @@ import { WorldView } from './world.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { setHTML, resetHTML } from './dom.js';
+import { BUILD } from './build.js';
 import { BattleView, raidReplay } from './battleview.js';
 import { VisitTown, visitStale, visitBarHtml, visitPanelHtml } from './visit.js';
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
@@ -335,8 +336,8 @@ function startGame(data) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } });
   // enkel echte invoer (isTrusted): een script in de pagina kan zo geen activiteit nabootsen (speeltijd, menscontrole)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, (e) => { if (e.isTrusted) activeAt = Date.now(); }, { capture: true, passive: true });
-  checkBuild();
-  setInterval(checkBuild, 5 * 60000);
+  checkBuild(!new URL(opened).search);
+  setInterval(() => checkBuild(), 5 * 60000);
   clearChatNotes();
   setTimeout(() => openLink(opened), 600);
   maybeShowIntro();
@@ -348,28 +349,37 @@ function startGame(data) {
 // intussen bij kwam (zoals de heuvelstad). scripts/deploy.sh schrijft bij elke publicatie /version.txt. Verandert die,
 // dan laadt het spel zichzelf opnieuw: als je terugkomt naar het spel, of zodra je even niets doet. Nooit tijdens een
 // slag of replay, en niet terwijl je een gebouw of muur plaatst.
-let buildId = null;
-let newBuild = false;
+// Een gsm die een gesloten pagina herstelt (of 'terug' in de browser), haalt de scripts zonder navragen uit zijn cache: dan start het spel met
+// oude code, terwijl wat later geladen wordt (updates.js) wel nieuw is. Daarom vergelijken we met de versie van deze code zelf (BUILD),
+// niet met wat version.txt bij de start zei, en herladen we dan meteen (fresh = net gestart, nog niets gedaan).
+let buildId = BUILD || null;
+let newBuild = '';
 // laatste klik, toets of scroll; na een automatische herlaadbeurt (nieuwe versie) de oude waarde, zodat een spel dat
 // onbeheerd openstaat niet opnieuw als 'bezig' telt
 let activeAt = Date.now();
 try { activeAt = Number(sessionStorage.getItem('rvs-active-at')) || activeAt; sessionStorage.removeItem('rvs-active-at'); } catch { /* geen opslag */ }
+const bootAt = activeAt;
 let buildRetry = 0;
-async function checkBuild() {
+// hooguit één keer herladen per versie: geeft de cache daarna nog altijd oude code, dan niet eindeloos opnieuw
+function mayReload(v) {
+  try { if (sessionStorage.getItem('rvs-build-try') === v) return false; sessionStorage.setItem('rvs-build-try', v); return true; } catch { return false; }
+}
+async function checkBuild(fresh = false) {
   clearTimeout(buildRetry);
   if (!newBuild) {
     try {
       const r = await fetch('/version.txt', { cache: 'no-store' });
       const v = r.ok ? (await r.text()).trim() : '';
-      if (v && v.length <= 80 && !/[<\s]/.test(v)) { if (buildId == null) buildId = v; else if (v !== buildId) newBuild = true; }
+      if (v && v.length <= 80 && !/[<\s]/.test(v)) { if (buildId == null) buildId = v; else if (v !== buildId) newBuild = v; }
     } catch { /* offline: later opnieuw */ }
   }
   if (!newBuild || (battle && battle.open) || app.placing || app.mode) return;
-  if (document.hidden || Date.now() - activeAt > 90000) {
+  if (document.hidden || Date.now() - activeAt > 90000 || (fresh && !app.modal && activeAt === bootAt)) {
+    if (!mayReload(newBuild)) { buildId = newBuild; newBuild = ''; return; }
     try { sessionStorage.setItem('rvs-active-at', String(activeAt)); } catch { /* privé-venster */ }
     location.reload();
   }
-  else buildRetry = setTimeout(checkBuild, 30000); // je bent nog bezig: straks opnieuw proberen
+  else buildRetry = setTimeout(() => checkBuild(), 30000); // je bent nog bezig: straks opnieuw proberen
 }
 
 // ---------- nieuws (updates.js wordt pas na het opstarten geladen) ----------
@@ -1824,7 +1834,10 @@ async function openModal(type, arg) {
       body.innerHTML = N.updatesHtml({ seen: newsSeen(), joinedAt: joinedAt(), since });
       const top = N.latestUpdate(since);
       if (top) markNewsSeen(top.id);
-    } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
+    } catch (e) {
+      console.error('nieuws', e);
+      body.innerHTML = `<h2>${UI.icon('news')} Nieuws uit de vallei</h2><p class="req">Het nieuws laadt nu niet. <a href="/">Laad het spel opnieuw</a> en probeer het nog eens.</p>`;
+    }
   }
   if (type === 'titles') {
     if (!app.titles) body.innerHTML = `<h2>${UI.icon('medal')} Titels</h2><p class="empty">Laden…</p>`;

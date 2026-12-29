@@ -14,7 +14,8 @@ bevriest nooit. Hoe het seizoen eindigt, wordt later bepaald; `world.war_ms` is 
    - **cherry-pick** van de nieuwe commits naar `main` (`scripts/promote.sh`); botst dat, maar loste je branch het conflict al op, dan komt de branch met een merge-commit op `main`
    - **deploy** van `main` naar Cloudflare (`scripts/deploy.sh`): database-migraties, Pages-project, publicatie.
 3. Na ±2 minuten staat het op https://rijken-van-de-vallei.pages.dev
-   (`deploy.sh` schrijft `public/version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild` in `main.js`)
+   (`deploy.sh` schrijft `public/version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild` in `main.js`; hetzelfde nummer komt in `public/js/build.js`
+   (`BUILD`, leeg in git: niet zelf invullen), want een gsm die een gesloten pagina herstelt, start met oude scripts uit zijn cache)
 
 Daarom:
 
@@ -697,6 +698,8 @@ Daarom:
   **Elke wereld begint met een schone lei** (gevraagd 25/12): spelers zien enkel de vaste artikels (`pin: true` = het filmpje, enkel de Nederlandse versie: blok
   `{ film, only: true }`) en wat er na `world.startAt` bij kwam (`visibleUpdates(since)`). Een artikel dat je publiceert **vóór** de start van een wereld, ziet daar dus
   niemand: hoort het in het filmpje of de hulp, zet het daar. De artikels 1-99 staan enkel nog in git; een volgend artikel krijgt nr. 100.
+  `updates.js` laadt later dan de rest en kan dus nieuwer zijn dan de code die draait (oude scripts uit de cache): gebruik er niets in wat een oude `films.js` of `icons.js` niet kent zonder
+  terugval (`filmBlock`), anders ziet zo'n speler geen nieuws.
   In het spel: knop Nieuws in het menu (`#badgeNews`), venster `openModal('updates')`; `main.js` laadt `updates.js` pas 4 s na
   het opstarten met een dynamische `import()` (`checkNews`: getal + één melding per nieuw artikel). Gelezen/gemeld wordt per wereld en per speler onthouden (`newsKey`,
   localStorage `rvs-news-seen-<seed>-<speler>`): in een nieuwe wereld staat er dus weer '1' op de knop. Artikels van vóór de start van de speler tellen niet als nieuw,
