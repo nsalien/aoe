@@ -10,6 +10,7 @@ import { onLost } from './canvasloss.js';
 import { esc, fmt, unitThumb, unitsText, timer, clockTime, unitTable, targetMarchesHtml, buildingThumb } from './ui.js';
 
 export const XMAS_FILM = 'kerstman-ontvoerd';
+export const XMAS_END = 'kerstman-bevrijd'; // het slotfilmpje, zodra de clan hem bevrijdde
 const st = (app) => (app && app.data && app.data.xmas) || null;
 export const xmasLive = (app) => { const x = st(app); return !!x && ['trail', 'deer', 'camp', 'cage'].includes(x.status) && !app.data.world.ended; };
 const CH = [
@@ -116,7 +117,8 @@ const SHOT = { trail: ['xsleigh', 0], deer: ['xdeer', 0], camp: ['xhide', 4], ca
 export function xmasHtml(app, live) {
   const x = st(app); if (!x) return '<p class="empty">Het kerstverhaal is voorbij.</p>';
   const T = TALE[x.status]; const on = xmasLive(app); const g = x.gift && BUILDINGS[x.gift];
-  const film = FILMS[XMAS_FILM] ? `<details class="xm-film" ${x.status === 'trail' ? 'open' : ''}><summary>${icon('play')} Bekijk het filmpje</summary>${filmHtml(XMAS_FILM)}</details>` : '';
+  const name = x.status === 'done' ? XMAS_END : XMAS_FILM;
+  const film = FILMS[name] ? `<details class="xm-film" ${['trail', 'done'].includes(x.status) ? 'open' : ''}><summary>${icon('play')} Bekijk ${x.status === 'done' ? 'de bevrijding' : 'het filmpje'}</summary>${filmHtml(name)}</details>` : '';
   return `<div class="xm-tale"><div class="xm-hero">${pic(SHOT[x.status][0], x.status === 'cage' || x.status === 'camp' ? hideV(x) : SHOT[x.status][1], 'big')}</div>
     <p class="xm-kick">De ontvoering van de Kerstman${on ? ` · hoofdstuk ${chapter(x) + 1} van 3` : ''}</p><h2>${T.h}</h2>${T.p.map((t) => `<p>${t}</p>`).join('')}
     ${x.status === 'done' && g ? `<div class="card xm-card xm-prize"><img src="${buildingThumb(x.gift, 1, app.data.team.color, live.civ)}" alt=""><div><b>${g.name}</b><p class="small">${g.desc}</p>${toPlace(live).some((b) => b.type === x.gift) ? `<button class="btn primary" data-action="placeNext" data-id="${toPlace(live).find((b) => b.type === x.gift).id}">${icon('move')} Zet het in je stad</button>` : '<span class="small bf-ok">Staat in je stad</span>'}</div></div>` : ''}

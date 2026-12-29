@@ -269,7 +269,7 @@ test('schermen: in elk hoofdstuk een balk, een kaartje, het verhaal en een knop 
   startTrail(live, 1); let h = X.xmasCardHtml(app({ status: 'trail' }), live); assert.match(h, /data-action="harvest"/); assert.match(X.xmasBarHtml(app({ status: 'trail' })).html, /7 van 12/);
   startDeer(live, 1); h = X.xmasCardHtml(app({ status: 'deer' }), live); assert.match(h, /data-action="xmasDeer"/); assert.ok(countUnits(X.deerTeam(live)) > live.xm.deer.n);
   for (const status of ['camp', 'cage']) { h = X.xmasPanelHtml(app({ status })); assert.match(h, /data-action="xmasSend"/); assert.match(X.xmasSendHtml(app({ status }), live), /data-action="dosend"/); assert.ok(X.xmasSummaryHtml(app({ status }), live, { spear: 6 }).includes('Aankomst')); }
-  giveGift(live, 'giftbread'); h = X.xmasHtml(app({ status: 'done', gift: 'giftbread' }), live); assert.match(h, /Peperkoekhuis/); assert.match(h, /data-action="placeNext"/); assert.equal(X.xmasBarHtml(app({ status: 'done' })), null);
+  giveGift(live, 'giftbread'); h = X.xmasHtml(app({ status: 'done', gift: 'giftbread' }), live); assert.match(h, /Peperkoekhuis/); assert.match(h, /data-film="kerstman-bevrijd"/); assert.match(h, /data-action="placeNext"/); assert.equal(X.xmasBarHtml(app({ status: 'done' })), null);
   for (const status of ['trail', 'deer', 'camp', 'cage', 'done', 'lost']) { h = X.xmasHtml(app({ status }), live); assert.ok(!h.includes('undefined') && !h.includes('NaN') && !h.includes('<b>Bert'), status); }
   assert.ok(!U.grewHtml(live, '#b33').includes('Peperkoek'), 'een geschenk is geen gebouw dat groter werd');
 });

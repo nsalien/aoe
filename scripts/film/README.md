@@ -77,4 +77,6 @@ node kerstmuziek.mjs $FILM_DIR/kerst.wav             # de tabbladen sturen elk b
 swiftc -O mac.swift -o $FILM_DIR/mac && $FILM_DIR/mac $FILM_DIR/beelden $FILM_DIR/kerst.wav $FILM_DIR/film.mp4
 ```
 
+Het slotfilmpje (`kerstman-bevrijd`, 29 s, te zien zodra een clan de Kerstman bevrijdde) gaat net zo, met `?film=bevrijd`, `bevrijd.json` en `kerstmuziek.mjs uit.wav bevrijd`; gebruik een eigen `FILM_DIR`, want de beelden heten hetzelfde.
+
 Proefbeelden: `mac.html?film=kerst&proef=kooi:2.6,8.8;slot:3`. Eén scène opnieuw: `&sc=kooi`. Daarna in stukken zoals hierboven.

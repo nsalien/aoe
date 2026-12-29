@@ -2460,7 +2460,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 
 196. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
     - Drie hoofdstukken per clan (cadeaus, rendieren, de schuilplaats met een slot per clanlid) en acht verzamelstukken voor in de stad. Staat **uit** tot de beheerder het aanzet in `/admin.html`.
-    - Introfilmpje `kerstman-ontvoerd` (1 min, zonder stem, eigen muziek), opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 106. Tests: `tests/xmas.test.js`.
+    - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 106. Tests: `tests/xmas.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 

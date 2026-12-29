@@ -14,6 +14,12 @@ export const FILMS = {
     credit: 'Muziek en geluid: eigen compositie, gemaakt voor dit filmpje.',
     chapters: [[0, 'Kerstnacht'], [19, 'Het spoor'], [25.5, 'De rendieren'], [33.5, 'De bevrijding'], [45, 'De geschenken']],
   },
+  'kerstman-bevrijd': { // het slot, te zien zodra je clan hem bevrijdde
+    size: 8189039, dur: 29, lang: 'nl',
+    title: 'De bevrijding van de Kerstman', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
+    credit: 'Muziek en geluid: eigen compositie, gemaakt voor dit filmpje.',
+    chapters: [[0, 'De sloten'], [7, 'Vrij!'], [13, 'Boven de vallei'], [21, 'De geschenken']],
+  },
   'seizoen-2-overzicht': {
     size: 37628205, dur: 235, lang: 'nl', other: 'season-2-overview', // bytes, seconden
     title: 'Het doel van het spel, en wat nieuw is in seizoen 2', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',

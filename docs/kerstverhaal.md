@@ -22,6 +22,8 @@ Is de tijd om voor de wachters verslagen zijn, dan is Grimbaard met de Kerstman 
 
 ## Het geschenk
 
+Is de Kerstman vrij, dan toont het verhaalvenster een slotfilmpje van een halve minuut, en krijgt elk clanlid een geschenk.
+
 Kerstboom, sneeuwpop, arrenslee, gouden rendier, notenkraker, peperkoekhuis, sneeuwbol of kerstster. Acht soorten: met acht spelers heeft niemand hetzelfde.
 Het staat op één tegel, je zet het waar je wil (verplaatsen en draaien kan altijd), en het is enkel voor de sier: geen punten, geen bonus, niet te stelen of te slopen.
 Bij een nieuwe wereld is het weg, zoals de rest van je stad.
