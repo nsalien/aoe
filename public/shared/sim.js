@@ -8,7 +8,7 @@ import { beastOf,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult,
 } from './rules.js';
 import {
-  territory, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exDecode, exEncode, revealCircle, revealSegment,
+  territory, tileAt, waterAt, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exHas, exDecode, exEncode, revealCircle, revealSegment,
 } from './territory.js';
 import { resolveBattle, computeLoot, carryCapacity, fateOf, tendWounded, healedText, subtractUnits } from './battle.js';
 import { combatants, runFight, fightEnd, survivorsByGroup } from './skirmish.js';
@@ -101,13 +101,13 @@ function finishBoat(s) {
 export function shoreTile(s, i, j, cl = null) {
   if (!s.terr || !inTerr(i, j)) return false;
   const terr = territory(s.terr.seed);
-  const T = terr.tiles[tileIndex(i, j)];
+  const T = tileAt(terr, i, j);
   if (T === TILE.WATER) return false;
   const set = cl || clearedSet(s);
   if (T === TILE.FOREST && !set.has(tileIndex(i, j)) && !isBuildable(s, i, j, set)) return false;
   if (ringOf(i, j) > ringForAge(age(s)) + FISH.reach) return false;
   if (reservedTile(terr, i, j)) return false;
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inTerr(i + dx, j + dy) && terr.tiles[tileIndex(i + dx, j + dy)] === TILE.WATER);
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inTerr(i + dx, j + dy) && waterAt(terr, i + dx, j + dy));
 }
 // alle tegels waar het havenhuis kan staan (om ze te tonen bij het plaatsen)
 export function shoreSpots(s, ignoreId = null) {
@@ -121,8 +121,8 @@ export function shoreSpots(s, ignoreId = null) {
 // aan welke kant ligt het water? 0 = +x, 1 = +y, 2 = -x, 3 = -y (voor de steiger van het model)
 export function shoreSide(s, i, j) {
   if (!s.terr) return 0;
-  const tiles = territory(s.terr.seed).tiles;
-  const w = (a, b) => inTerr(a, b) && tiles[tileIndex(a, b)] === TILE.WATER;
+  const terr = territory(s.terr.seed);
+  const w = (a, b) => inTerr(a, b) && waterAt(terr, a, b);
   // de kant met het meeste open water (de steiger met zijn vuurtoren is bijna 2 tegels lang); gelijk = de kant die je het best ziet
   let best = 0; let most = 0;
   for (const [k, dx, dy] of [[0, 1, 0], [1, 0, 1], [2, -1, 0], [3, 0, -1]]) { let n = 0; while (n < 4 && w(i + dx * (n + 1), j + dy * (n + 1))) n++; if (n > most) { most = n; best = k; } }
@@ -582,7 +582,7 @@ function deerSpot(s) {
     const i = Math.floor(x); const j = Math.floor(y);
     if (!inTerr(i, j) || ringOf(i, j) < 6 || Math.abs(x - mid) < 2 || Math.abs(y - mid) < 2) continue;
     let bad = 0;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const T = inTerr(i + dx, j + dy) ? terr.tiles[tileIndex(i + dx, j + dy)] : TILE.WATER; if (T === TILE.WATER) bad += 50; else if (T === TILE.FOREST && !cl.has(tileIndex(i + dx, j + dy))) bad += 1; }
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const T = inTerr(i + dx, j + dy) ? tileAt(terr, i + dx, j + dy) : TILE.WATER; if (T === TILE.WATER) bad += 50; else if (T === TILE.FOREST && !cl.has(tileIndex(i + dx, j + dy))) bad += 1; }
     if (cl.has(tileIndex(i, j)) || bad >= 50) continue;
     if (terr.camp && Math.hypot(terr.camp.x - x, terr.camp.y - y) < FIELD.aggro + 2.5) continue;
     for (const p of near) { const d = Math.hypot(p.x - x, p.y - y); if (d < 2.6) bad += 6; }
@@ -629,7 +629,7 @@ export function clearedSet(s) {
     for (const [li, lj] of s.terr.lots) {
       for (let j = lj * LAND.size; j < (lj + 1) * LAND.size; j++) {
         for (let i = li * LAND.size; i < (li + 1) * LAND.size; i++) {
-          if (!inTerr(i, j) || terr.tiles[tileIndex(i, j)] === TILE.WATER || reservedTile(terr, i, j)) continue;
+          if (!inTerr(i, j) || waterAt(terr, i, j) || reservedTile(terr, i, j)) continue;
           set.add(tileIndex(i, j));
         }
       }
@@ -1372,8 +1372,7 @@ export function isBuildable(s, i, j, cl = null) {
 // staat er (nog) een boom op tegel (i, j)?
 export function hasTree(s, i, j, cl = null) {
   if (!s.terr || !inTerr(i, j)) return false;
-  const terr = territory(s.terr.seed);
-  if (terr.tiles[tileIndex(i, j)] !== TILE.FOREST) return false;
+  if (tileAt(territory(s.terr.seed), i, j) !== TILE.FOREST) return false;
   return !isBuildable(s, i, j, cl);
 }
 
@@ -1651,19 +1650,25 @@ function setPath(g, from, to, t, pace = null) {
 // Niemand loopt over water of door een muur; een poort is een doorgang (de deuren gaan open). Een route = A* over de
 // tegels (8 richtingen, geen hoeken afsnijden langs een hindernis), daarna zo weinig mogelijk tussenstops waar je
 // rechtdoor kan. Puur en deterministisch (zelfde uitkomst in browser en server); geen Math.hypot.
+// b = { v: per tegel 0 = nog niet bekeken, 1 = vrij, 2 = geblokkeerd; terr }: of er water ligt, wordt per tegel pas uitgerekend als een route
+// er langs komt (het hele gebied kost de server meer dan zijn ±10 ms rekentijd per verzoek).
 let blockCache = null;
 function blockGrid(s) {
   const key = `${s.terr.seed}|${(s.walls || []).join()}|${(s.gates || []).join()}`;
   if (blockCache && blockCache.key === key) return blockCache.b;
-  const tiles = territory(s.terr.seed).tiles;
-  const b = new Uint8Array(T_W * T_W);
-  for (let k = 0; k < b.length; k++) if (tiles[k] === TILE.WATER) b[k] = 1;
-  for (const w of s.walls || []) if (w >= 0 && w < b.length) b[w] = 1;
-  for (const w of s.gates || []) if (w >= 0 && w < b.length) b[w] = 0;
+  const v = new Uint8Array(T_W * T_W);
+  for (const w of s.walls || []) if (w >= 0 && w < v.length) v[w] = 2;
+  for (const w of s.gates || []) if (w >= 0 && w < v.length) v[w] = 1;
+  const b = { v, terr: territory(s.terr.seed) };
   blockCache = { key, b };
   return b;
 }
-const blockedAt = (b, i, j) => !inTerr(i, j) || b[tileIndex(i, j)] === 1;
+function blockedAt(b, i, j) {
+  if (!inTerr(i, j)) return true;
+  const k = tileIndex(i, j);
+  if (!b.v[k]) b.v[k] = waterAt(b.terr, i, j) ? 2 : 1;
+  return b.v[k] === 2;
+}
 
 // raakt het lijnstuk een geblokkeerde tegel? (elke tegel waar het door gaat; precies door een hoek = beide buren)
 // skip = tegel die mag (waar de groep nu staat, ook als daar intussen een muur kwam)
@@ -2331,13 +2336,8 @@ export function doFieldOrder(s, id, to, target, now, pace = null) {
   g.order = null;
   g.x1 = pos.x; g.y1 = pos.y; g.pending = false;
   const terr = territory(s.terr.seed);
-  const seen = exploredNow(s, now);
-  const known = (x, y) => {
-    const i = Math.floor(x); const j = Math.floor(y);
-    if (!inTerr(i, j)) return false;
-    const k = tileIndex(i, j);
-    return ((seen[k >> 3] >> (k & 7)) & 1) === 1;
-  };
+  // al ontdekt? Eerst kijken in wat bewaard is; het zicht van nu (exploredNow, duur) enkel als het daar niet in staat
+  const known = (x, y) => { const i = Math.floor(x); const j = Math.floor(y); return exHas(exDecode(s.terr.ex), i, j) || exHas(exploredNow(s, now), i, j); };
   const tt = target && target.type;
   let dest;
   if (tt === 'home') {

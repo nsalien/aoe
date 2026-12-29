@@ -8,7 +8,7 @@
 // Legendarische titels (legend: true, groep 'legend') zijn heel moeilijk en overal goud: in het venster, achter een naam en op de kaart.
 // Een nieuwe titel: een sleutel die nooit meer verandert (ze staat in de database), enkel letters en _.
 import { UNITS, BUILDINGS, LAND, FISH, TECHS, MAX_AGE, unitValue, withoutNobles } from './rules.js';
-import { age, bLevel, capacity, wallEnclosed, exploredNow } from './sim.js';
+import { age, bLevel, capacity, wallEnclosed } from './sim.js';
 import { exDecode, T_W } from './territory.js';
 
 // In een versnelde testwereld verdien je niets: titels blijven voor altijd op je account staan.
@@ -179,11 +179,10 @@ export function battleTitles(d, bots = [false, false]) {
 }
 
 const bits = (b) => { let n = 0; for (let i = 0; i < b.length; i++) for (let x = b[i]; x; x &= x - 1) n++; return n; };
-// heel je gebied verkend? (eerst enkel wat bewaard is; pas als dat er dicht bij komt, ook wat je nu ziet)
-function explored(s, now) {
-  const all = T_W * T_W;
-  return bits(exDecode(s.terr.ex)) >= all * (TR.seen - 0.15) && bits(exploredNow(s, now)) >= all * TR.seen;
-}
+// Heel je gebied verkend? Dit loopt bij elke peiling (/state), dus enkel tellen wat bewaard is (waar je troepen waren en de rand rond je
+// stad). Het zicht rond je muren van nu erbij rekenen (exploredNow) scheelt hooguit een paar tegels en kost de server ±12 ms, elke 20
+// seconden opnieuw zolang iemand de titel nog niet heeft: zo gingen verzoeken over hun rekentijd ('de server is even overbelast', 29/12).
+const explored = (s) => bits(exDecode(s.terr.ex)) >= T_W * T_W * TR.seen;
 
 const STATE = {
   kroondrager: ({ s }) => age(s) >= MAX_AGE,
@@ -195,7 +194,7 @@ const STATE = {
   grootgrondbezitter: ({ s }) => ((s.terr && s.terr.lots) || []).length >= LAND.max,
   admiraal: ({ s }) => (s.boats || 0) >= Math.max(...FISH.boats),
   generaal: ({ soldiers }) => soldiers >= TR.soldiers,
-  ontdekker: ({ s, now }) => !!s.terr && explored(s, now),
+  ontdekker: ({ s }) => !!s.terr && explored(s),
   barbarentemmer: ({ s }) => !!(s.terr && s.terr.camp && s.terr.camp.down > 0),
   vrek: ({ s }) => age(s) >= TR.fullAge && Object.values(s.res).every((v) => v >= capacity(s) - 1),
 };
