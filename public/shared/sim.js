@@ -617,7 +617,7 @@ export function endDeer(s) {
 // het geschenk van de Kerstman: staat klaar om te plaatsen (b.rp, zoals een gebouw dat groter werd)
 export function giveGift(s, type) {
   if (!isGift(type) || findType(s, type).length) return false;
-  s.buildings.push({ id: s.nextId++, type, x: TC_POS.x, y: TC_POS.y, level: 1, rp: 1 });
+  s.buildings.push({ id: s.nextId++, type, x: TC_POS.x + 3, y: TC_POS.y + 3, level: 1, rp: 1 }); // (voorstel bij het plaatsen: vóór het stadscentrum)
   return true;
 }
 

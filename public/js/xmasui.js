@@ -72,7 +72,7 @@ function todoHtml(app, x, live) {
     if (!deerHeld(live)) return `<p class="small"><b class="bf-ok">${icon('check')} Jouw rendier is vrij!</b> Hoe meer rendieren vrij zijn, hoe zwakker de schuilplaats.</p>`;
     const D = live.xm.deer; const u = deerTeam(live); const busy = (live.field || []).some((g) => (g.order && g.order.type === 'deer') || (live.terr.fights || []).some((f) => f.foe.type === 'deer' && f.id === g.fight));
     return `<p class="small"><b>${D.n} kerstbarbaren</b> bewaken het rendier in jouw gebied. Kies zelf een groep soldaten en tik op het rendier, of stuur er meteen genoeg.</p>
-      <div class="actions"><button class="btn primary" data-action="xmasDeer" ${act || (busy || !countUnits(u) ? 'disabled' : '')}>${icon('swords')} ${busy ? 'Je soldaten zijn bezig' : countUnits(u) ? `Stuur ${countUnits(u)} soldaten` : 'Geen soldaten thuis'}</button><button class="btn" data-action="xmasDeerShow">${icon('eye')} Tonen</button></div>`;
+      <div class="actions"><button class="btn primary" data-action="xmasDeer" ${act || (busy || !countUnits(u) ? 'disabled' : '')}>${icon('swords')} ${busy ? 'Onderweg' : countUnits(u) ? `Stuur er ${countUnits(u)}` : 'Geen leger'}</button><button class="btn" data-action="xmasDeerShow">${icon('eye')} Tonen</button></div>`;
   }
   if (x.status === 'camp' || x.status === 'cage') {
     const mine = me(app, x).lock; const cage = x.status === 'cage';

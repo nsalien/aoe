@@ -153,7 +153,7 @@ export class WorldView {
 
   // het kerstverhaal: de schuilplaats van onze clan (app.data.xmas, xmas.js op de server)
   setXmas(x) {
-    this.xmas = x && x.x != null && x.status !== 'lost' ? { ...x, v: hideV(x) } : null;
+    this.xmas = x && x.x != null && x.status !== 'lost' && !(x.status === 'done' && Date.now() - x.at > 4 * 86400000) ? /* (hij blijft nog vier dagen feesten) */ { ...x, v: hideV(x) } : null;
     if (this.selected && this.selected.kind === 'xmas') this.selected = this.xmas ? { kind: 'xmas', obj: this.xmas } : null;
     if (this.xmas && !S3.busy()) S3.getProp('xhide', this.xmas.v); // alvast klaarzetten
   }

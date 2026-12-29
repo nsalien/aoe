@@ -468,7 +468,7 @@ function applyState(data, first = false) {
 
 // Het kerstverhaal: sneeuw zolang het loopt, en bij elk nieuw hoofdstuk één keer (per toestel) het verhaalvenster
 function xmasNews(data, first) {
-  const x = data.xmas; document.body.classList.toggle('snowing', UI.xmasLive(app) || !!(x && x.status === 'done' && data.world.xmas));
+  const x = data.xmas; document.body.classList.toggle('snowing', UI.xmasLive(app) || !!(x && x.status === 'done' && data.now - x.at < 48 * 3600000));
   if (!x) { app.xmasKey = null; return; }
   const key = `${data.world.startAt}|${x.id}|${x.status}`; const seen = store.get('rvs-xmas') === key;
   if (app.xmasKey && app.xmasKey !== key) setTimeout(() => loadMap(true), 0); // de schuilplaats kwam op de kaart
@@ -1793,7 +1793,7 @@ function updateSendSummary() {
 
 // ---------- vensters ----------
 let chatTimer = null;
-function xmasPics(body, n = 0) { UI.fillPics(body); if (n < 40 && app.modal === 'xmas') setTimeout(() => xmasPics(body, n + 1), 500); } // de 3D-beelden komen later
+function xmasPics(body, n = 0) { UI.fillPics(body); if (n < 200 && app.modal === 'xmas') setTimeout(() => xmasPics(body, n + 1), 500); } // de 3D-beelden komen later
 async function openModal(type, arg) {
   if (app.modal === 'grew' && type !== 'grew') app.grewAsked = false; // de uitleg werd weggedrukt: na dit venster opnieuw
   app.modal = type;
