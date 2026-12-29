@@ -24,6 +24,7 @@ Is de tijd om voor de wachters verslagen zijn, dan is Grimbaard met de Kerstman 
 
 - Het verhaal duurt **14 dagen** (was 6; 19 dagen was te lang). Begint het op 29/12 om 20 u, dan staat de schuilplaats er ten laatste op 3/1 en loopt alles tot 12/1, een dag na het begin van de laatste clanuitdaging.
 - **Je verliest nooit soldaten** in dit verhaal, niet bij het rendier en niet bij de schuilplaats (gevraagd: "dat verlies van troepen bij gevechten niet echte verliezen zijn. Zo vormt dit geen conflict voor de echte doelstellingen van het spel om te winnen"). Enkel de reistijd kan nog in de weg zitten.
+- Omdat het niets kost, telt het ook nergens mee: geen gevechtspunten voor de ranglijst en geen tellers voor de titels.
 - Het nieuwsartikel wacht tot de beheerder het verhaal aanzet.
 - Een clanuitdaging die aangekondigd of bezig is, en een heuvelstad die er staat of aftelt, gaan voor in de balk bovenaan.
 

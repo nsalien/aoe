@@ -1,5 +1,5 @@
 // Het kerstverhaal: Grimbaard en zijn kerstbarbaren hebben de Kerstman ontvoerd (docs/kerstverhaal.md; regels in XMAS in
-// public/shared/rules.js; tabel xmas, migratie 0037). De beheerder zet het aan (world.xmas = 1, startXmas).
+// public/shared/rules.js; tabel xmas, migratie 0038). De beheerder zet het aan (world.xmas = 1, startXmas).
 //
 // Elke clan speelt haar eigen verhaal (één rij in xmas) en kan het halen; het is geen wedstrijd en een clan ziet niets van een andere.
 //   trail  cadeaus rond elke stad (s.nodes met xm, een dorpeling haalt ze op); samen genoeg = het volgende hoofdstuk
@@ -10,13 +10,12 @@
 //   done   de Kerstman is vrij: elk clanlid krijgt een ander verzamelstuk (GIFTS, giveGift)
 // Wat er in een stad gebeurt (cadeau opgehaald, rendier vrij), meldt /state (xmasReport): de stad zelf weet niets van de clan.
 // Een hoofdstuk gaat enkel verder in xmasTick (cron): wie iets afrondt, zet `until` op nu. Een rij wijzigen: altijd mutate (versie).
-import { XMAS, GIFT_IDS, ARMY_UNITS, UNITS, WAR, xmasNeed, questGuards, unitValue, healPer, buffMult } from '../../public/shared/rules.js';
+import { XMAS, GIFT_IDS, ARMY_UNITS, UNITS, xmasNeed, questGuards, unitValue, healPer, buffMult } from '../../public/shared/rules.js';
 import { startTrail, endTrail, startDeer, endDeer, deerHeld, giveGift, GameError } from '../../public/shared/sim.js';
 import { resolveBattle, tendWounded, countUnits, slowestSpeed, fateOf } from '../../public/shared/battle.js';
 import { generateTerrain, findSpot } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, mutateTown, participants, sendBack, saveReplay } from './game.js';
 import { measure, questSpots } from './quest.js';
-import { tally } from './stats.js';
 import { herald } from './hill.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -300,7 +299,7 @@ export async function attackXmas(db, world, m, t, override = null) {
   }
   const lost = clean(b.groupsLost[0].units);
   await sendBack(db, m, b.attLeft, {}, t);
-  await tally(db, m.player_id, unitValue(lost) / WAR.campKillPts, { lost: countUnits(b.attLost), killed: countUnits(lost) });
+  // (geen gevechtspunten en geen tellers voor de titels: je verliest hier niemand, dus het telt ook niet mee voor de ranglijst)
   const seed = xmasSeed(q.id);
   const replay = !override && p.attacker && !p.attacker.bot ? await saveReplay(db, {
     v: 1, kind: 'field', xmas: true, title: xmasTitle, attP: m.player_id, att: m.units, defGroups: groups, smithyA: p.smithy, smithyD: 0, techA: p.tech || null, techD: null,

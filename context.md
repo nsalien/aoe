@@ -2457,10 +2457,19 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Nieuwe data (Belgische tijd): ronde 1 do 31/12 18 u, 2 za 2/1 20 u, 3 ma 4/1 10 u, 4 do 7/1 18 u, 5 za 9/1 20 u, 6 ma 11/1 10 u. Ronde 1 houdt haar plek en haar 40.000; de andere worden ook 2 dagen later
       aangekondigd en opgemeten. De heraut zegt het in de chat van iedereen, met een melding; geen apart nieuwsartikel (nr. 103 kreeg de nieuwe datum).
     - De uitleg op het buffbord en in de hulp leest de dagen nu uit de rondes zelf (`questRulesHtml(rounds)`) in plaats van vast dinsdag, donderdag en zaterdag. Het uitlegfilmpje zegt nog wel die vaste dagen.
+197. **Accounts die blijven en titels om te dragen** (gevraagd 29/12: "Iedereen heeft 1 login/account die doorheen de seizoenen blijven bestaan. De spelers kunnen titels verdienen op basis van prestaties/badges, alsook door titels die ze
+    verdienen op basis van seizoen afsluit … kiezen welke titel ze gebruiken zodat andere spelers hen zien met de titel op de kaart", bv. INSJALLAH / Mohammed - de onvermoeibare). Techniek: zie CLAUDE.md, Accounts en titels.
+    - Aanleiding: de titels van het seizoen van december 2026 (afgesloten 21/12) zijn **verloren**: ze werden enkel getoond op het eindscherm en `players.stats` werd op 22/12 gewist. De database terugzetten (Time Travel) wou de gebruiker niet,
+      en in een herstelpunt kijken zonder terug te zetten kan bij Cloudflare niet. Enkel de speeltijden van 18/12 zijn nog gekend. Vindt iemand een schermafbeelding, geef de titels dan met 'Titel geven' in het beheer.
+    - "Momenteel niets veranderen aan login namen of display names": in de lopende wereld heet iedereen nog zoals hij inschreef; login = die naam. Van naam veranderen kan pas bij het volgende seizoen.
+    - 55 titels: 39 door prestaties (de vijf voorbeelden van de gebruiker: De Ongeschondene, Het Kanonnenvoer, De Onruststoker, De Leenheer, De Overheerser) en 16 op het einde van een seizoen (de 14 van het seizoensoverzicht, De Kampioen, De Veteraan).
+    - Keuzes van Claude: tellers lopen over alle seizoenen samen; De Ongeschondene vraagt minstens 5 verslagen verdedigers en Het Kanonnenvoer minstens 10 soldaten (anders te makkelijk); titels tellen enkel tegen echte spelers van de andere clan
+      (Het Kanonnenvoer en De Strateeg ook tegen rovers); wat al verdiend was in dit seizoen, komt er alsnog bij (eenmalig uit de rapporten).
+    - Nagekeken op 1440×900, 390×844 en 915×412 met een lokale D1: titels kiezen, kaart, ranglijst, seizoen afsluiten, nieuwe wereld en opnieuw instappen met een andere naam. Nieuwsartikel nr. 106.
 
-197. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
+198. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
     - Drie hoofdstukken per clan (cadeaus, rendieren, de schuilplaats met een slot per clanlid) en acht verzamelstukken voor in de stad. Staat **uit** tot de beheerder het aanzet in `/admin.html`.
-    - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 106. Tests: `tests/xmas.test.js`.
+    - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 107. Tests: `tests/xmas.test.js`.
     - **Rustig uit te spelen** (gevraagd 29/12: "dat het event een tijdje duurt zodat spelers dit op gemak kunnen uitspelen zonder dat ze andere events van buffs moeten laten vallen"): 14 dagen in plaats van 6 (19 was te lang), hoofdstuk 1 en 2 hooguit 2 en 3 dagen,
       nooit echte verliezen (schuilplaats: `XMAS.camp.back` = 1; rendier: `painless`/`mended` in `sim.js`), nieuwsartikel pas zichtbaar als het verhaal aanstaat (`xmas: true`, `newsOptions`), en een clanuitdaging of heuvelstad gaat voor in de balk bovenaan (`xmasFirst`).
 

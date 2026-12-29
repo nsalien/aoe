@@ -18,8 +18,8 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
-    id: 106,
-    at: '2026-12-29T12:00:00+01:00',
+    id: 107,
+    at: '2026-12-29T13:30:00+01:00',
     tag: 'Kerstmis',
     icon: 'gift',
     xmas: true, // enkel te zien zodra de beheerder het kerstverhaal aanzet (newsOptions)
@@ -41,6 +41,35 @@ export const UPDATES = [
         '<b>Je hebt geen haast.</b> Het verhaal loopt twee weken, naast de clanuitdagingen. In het verhaalvenster zie je tot wanneer.',
         '<b>Je leger blijft heel.</b> In geen enkel gevecht van het kerstverhaal verlies je soldaten: wie valt, is enkel gewond. Je hebt ze dus nog allemaal voor de clanuitdagingen en de heuvelstad.',
         'Is er iemand niet online? Dan gaat elk hoofdstuk na enkele dagen vanzelf verder.',
+      ] },
+    ],
+  },
+  {
+    id: 106,
+    at: '2026-12-29T12:30:00+01:00',
+    tag: 'Titels',
+    icon: 'medal',
+    title: 'Verdien titels en draag er een op de kaart',
+    intro: 'Vanaf nu verdien je titels met wat je doet. Kies er één, en iedereen ziet ze achter je naam op de kaart. Je houdt ze voor altijd, ook in een volgend seizoen.',
+    body: [
+      { h: 'Hoe werkt het?', icon: 'medal', ul: [
+        'Open <b>Ranglijst</b> en kies <b>Titels en erelijst</b>, of tik op <b>Titels</b> in het overzicht van je stad.',
+        'Daar zie je alle titels, hoe je ze verdient en wie ze al heeft. Bij sommige zie je ook hoe ver je al bent.',
+        'Tik op <b>Dragen</b> bij een titel die je hebt. Op de kaart staat dan bijvoorbeeld <b>Mohammed - de Onvermoeibare</b>. Wisselen of afleggen kan altijd.',
+      ] },
+      { h: 'Een paar voorbeelden', icon: 'swords', ul: [
+        '<b>De Ongeschondene</b>: win een aanval op een andere speler zonder één soldaat te verliezen.',
+        '<b>Het Kanonnenvoer</b>: verlies een heel leger zonder één vijand te doden. Ja, ook dat onthouden we.',
+        '<b>De Onruststoker</b>: breng de trouw van een andere speler onder de 100.',
+        '<b>De Leenheer</b>: maak iemand je vazal. Doe je het nog eens, dan word je <b>De Overheerser</b>.',
+        '<b>De Strateeg</b>: win zelf een slag die je volgens de berekening verloren had.',
+      ] },
+      { h: 'Op het einde van het seizoen', icon: 'trophy', p: [
+        'Wie bij de afsluiting ergens eerste staat, krijgt daar een titel voor: de meeste speeltijd, de meeste buit, de meeste verliezen, de hoogste score en nog tien andere. De winnende clan mag zich <b>Kampioen</b> noemen. Alles komt in de <b>erelijst</b>.',
+      ] },
+      { h: 'Je account blijft', icon: 'shield', p: [
+        'Je login blijft voortaan bestaan. Begint er een nieuw seizoen, dan meld je je aan met dezelfde login en hetzelfde wachtwoord, en kies je opnieuw hoe je in het spel heet en hoe je stad heet. Je titels heb je dan nog.',
+        'Aan je login en je naam verandert nu niets. Wat je dit seizoen al verdiend had, krijg je er meteen bij.',
       ] },
     ],
   },

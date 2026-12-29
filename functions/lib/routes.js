@@ -4,10 +4,12 @@ import { botTick, ensureBots, BOT_MAX } from './bots.js';
 import { relocateTeam } from './relocate.js';
 import { visitTown } from './visit.js';
 import { removePlayers } from './remove.js';
-import { vassalTies, vassalShare } from './vassal.js';
+import { vassalTies } from './vassal.js';
 import { markSeen, parseStats, oddClient, noteOdd } from './stats.js';
 import { cmdRecord, kingPick, setMarchMode } from './command.js';
 import { HUMAN, guardOf, turnstileSite, verifyTurnstile, humanOk, humanAsk, noteHumanMiss } from './human.js';
+import { chooseTitle, giveTitle, myTitles, parseTitles, seenTitles, titlesView } from './titles.js';
+import { settleSeason, standings } from './season.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot, FIXED_CLANS } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
@@ -29,11 +31,12 @@ import {
 } from './game.js';
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
-  townScore, totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
+  totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   doRepairWall, doFixBreach, homePop, popCap,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
+import { soldiersIn } from '../../public/shared/titles.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
@@ -85,6 +88,8 @@ export async function handle(context) {
     ctx.guard = guard;
     const odd = guard.strict && oddClient(request, url);
     if (odd && !r.auth) return json({ error: NO_BROWSER }, 403);
+    // het seizoen is gedaan: één keer de titels uitdelen en de eindstand bewaren (season.js)
+    if (r.auth && ctx.world && ctx.world.ended_at && !ctx.world.settled_at) await settleSeason(db, ctx.world, now).catch((e) => console.error('seizoen', e && e.stack));
     if (r.auth) {
       ctx.player = await getSessionPlayer(db, request, now);
       if (!ctx.player) throw new GameError('Je bent niet aangemeld.', 401);
@@ -183,7 +188,7 @@ async function fixedClanSpot(db, world, terrain, name, prev) {
   if (least >= world.team_size) throw new GameError(`De wereld is vol: beide clans hebben al ${world.team_size} spelers.`);
   const cand = teams.filter((t) => t.c === least);
   const team = cand[Math.floor(Math.random() * cand.length)];
-  const towns = (await db.prepare("SELECT t.x, t.y, json_extract(t.state, '$.civ') AS civ, p.name FROM towns t JOIN players p ON p.id = t.player_id").all()).results;
+  const towns = (await db.prepare("SELECT t.x, t.y, json_extract(t.state, '$.civ') AS civ, COALESCE(a.login, p.name) AS name FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id").all()).results; // (name = login: zo herkent de loting wie vorig seizoen welk volk had)
   const taken = [...towns, ...(await db.prepare('SELECT x, y FROM camps').all()).results];
   const seats = clanSeats(world.seed, world.size, team.slot, world.team_size);
   const free = (q) => towns.reduce((m, t) => Math.min(m, Math.hypot(t.x - q.x, t.y - q.y)), Infinity);
@@ -233,26 +238,42 @@ async function autoClanSpot(db, world, terrain) {
   return { team, spot };
 }
 
+// Een account (loginnaam, wachtwoord, titels) blijft bestaan over de seizoenen; een speler (naam in het spel, stad, clan) hoort bij één
+// wereld. Loginnaam en naam in het spel mogen verschillen. Aanmelden kan met allebei: niemand mag een naam kiezen die een ander als login heeft.
+const findAccount = (db, name) => db.prepare(
+  'SELECT * FROM accounts WHERE login = ?1 OR id = (SELECT account_id FROM players WHERE name = ?1) ORDER BY login = ?1 DESC LIMIT 1',
+).bind(name).first();
+const passOk = async (acc, pw) => safeEqual(await hashPassword(String(pw || ''), acc.salt), acc.pass_hash);
+
+// Inschrijven in deze wereld. name + password = het account (bestaat het al, dan moet het wachtwoord kloppen), playerName = de naam in
+// het spel (leeg = dezelfde als vorige keer, of de loginnaam), townName = de naam van de stad.
 route('POST', '/register', { process: false }, async ({ request, env, db, world, now }) => {
   const body = await readJson(request);
   if (world.join_code && !safeEqual(String(body.joinCode || '').trim(), world.join_code)) {
     throw new GameError('Verkeerde deelnamecode.');
   }
-  const name = validateName(body.name);
+  const login = validateName(body.name);
   const pw = validatePassword(body.password);
+  const acc = await db.prepare('SELECT * FROM accounts WHERE login = ?').bind(login).first();
+  if (acc && !(await passOk(acc, pw))) throw new GameError('Die naam is al bezet. Is dit jouw account? Meld je dan aan met je eigen wachtwoord.');
+  const name = validateName(String(body.playerName || '').trim() || (acc && acc.name) || login);
   // geen stuurtekens of < > (het spel toont namen al veilig, maar zo kan er zeker geen HTML in een stadsnaam)
   let townName = typeof body.townName === 'string' ? body.townName.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
   if (townName.length < 2) townName = `Burcht van ${name}`;
-  const salt = newSalt();
-  let terrain = null; let hash = null; // rekenwerk: pas als de naam vrij is en er nog plaats is
+  const salt = acc ? acc.salt : newSalt();
+  let terrain = null; let hash = acc ? acc.pass_hash : null; // rekenwerk: pas als de naam vrij is en er nog plaats is
   // Clan, plek en volk hangen af van wie er al is. Schrijven er twee tegelijk in, dan lukt enkel de eerste: de speler wordt maar
-  // toegevoegd als er intussen niemand bij kwam (n), samen met zijn stad (één batch). De tweede kijkt opnieuw wat er nog vrij is.
+  // toegevoegd als er intussen niemand bij kwam (n), samen met zijn account en zijn stad (één batch). De tweede kijkt opnieuw wat er nog vrij is.
   let pid = 0;
   for (let i = 0; i < 6 && !pid; i++) {
-    const cur = await db.prepare('SELECT (SELECT COUNT(*) FROM players) AS n, (SELECT id FROM players WHERE name = ?) AS dup, (SELECT v FROM config WHERE k = ?) AS prev').bind(name, PREV_KEY).first();
-    if (cur.dup) throw new GameError('Die naam is al bezet.');
+    const cur = await db.prepare(
+      `SELECT (SELECT COUNT(*) FROM players) AS n, (SELECT id FROM players WHERE name = ?1) AS dup, (SELECT id FROM accounts WHERE login = ?1 AND login != ?2) AS other,
+         (SELECT id FROM players WHERE account_id = ?3) AS here, COALESCE((SELECT id FROM accounts WHERE login = ?2 AND id != ?3), (SELECT id FROM players WHERE name = ?2 AND IFNULL(account_id, -1) != ?3)) AS taken, (SELECT v FROM config WHERE k = ?4) AS prev`,
+    ).bind(name, login, acc ? acc.id : 0, PREV_KEY).first();
+    if (cur.here) throw new GameError('Je speelt al mee in deze wereld: meld je aan.');
+    if (cur.dup || cur.other || cur.taken) throw new GameError('Die naam is al bezet.');
     terrain ??= generateTerrain(world.seed, world.size);
-    const at = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain, name, prevCivs(cur.prev)) : await autoClanSpot(db, world, terrain);
+    const at = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain, login, prevCivs(cur.prev)) : await autoClanSpot(db, world, terrain);
     hash ??= await hashPassword(pw, salt);
     // het gelote volk, anders het gekozen volk (of een willekeurig als er niets gekozen is)
     const civ = at.civ || (CIV_IDS.includes(body.civ) ? body.civ : CIV_IDS[Math.floor(Math.random() * CIV_IDS.length)]);
@@ -260,8 +281,10 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
     const buffs = world.quests ? await teamBuffs(db, at.team.id) : null; // wat zijn clan al won in de clanuitdagingen
     if (buffs) state.buffs = buffs;
     await db.batch([
-      db.prepare('INSERT INTO players (name, pass_hash, salt, team_id, created_at, last_seen) SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM players) = ?')
-        .bind(name, hash, salt, at.team.id, now, now, cur.n),
+      acc ? db.prepare('UPDATE accounts SET name = ? WHERE id = ? AND (SELECT COUNT(*) FROM players) = ?').bind(name, acc.id, cur.n)
+        : db.prepare('INSERT INTO accounts (login, pass_hash, salt, name, created_at) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM players) = ?').bind(login, hash, salt, name, now, cur.n),
+      db.prepare('INSERT INTO players (name, pass_hash, salt, team_id, created_at, last_seen, account_id) SELECT ?, ?, ?, ?, ?, ?, (SELECT id FROM accounts WHERE login = ?) WHERE (SELECT COUNT(*) FROM players) = ?')
+        .bind(name, hash, salt, at.team.id, now, now, login, cur.n),
       db.prepare('INSERT INTO towns (player_id, name, x, y, state) SELECT id, ?, ?, ?, ? FROM players WHERE name = ? AND salt = ?')
         .bind(townName, at.spot.x, at.spot.y, JSON.stringify(state), name, salt),
     ]);
@@ -277,11 +300,22 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
 route('POST', '/login', { process: false }, async ({ request, env, db, now }) => {
   const body = await readJson(request);
   const name = String(body.name || '').trim();
-  const row = await db.prepare('SELECT * FROM players WHERE name = ?').bind(name).first();
-  const hash = row ? await hashPassword(String(body.password || ''), row.salt) : '';
-  if (!row || !safeEqual(hash, row.pass_hash)) throw new GameError('Naam of wachtwoord klopt niet.', 401);
-  await db.prepare('DELETE FROM sessions WHERE player_id = ? AND expires_at < ?').bind(row.id, now).run();
-  const sess = await createSession(db, row.id, now, turnstileSite(env) ? 0 : now);
+  let acc = await findAccount(db, name);
+  // wie inschreef met de vorige versie van het spel (net tijdens de update) heeft nog geen account: alsnog maken
+  const old = acc ? null : await db.prepare('SELECT * FROM players WHERE name = ? AND bot = 0 AND account_id IS NULL').bind(name).first();
+  if (!(acc || old) || !(await passOk(acc || old, body.password))) throw new GameError('Naam of wachtwoord klopt niet.', 401);
+  if (old) {
+    await db.batch([
+      db.prepare('INSERT OR IGNORE INTO accounts (login, pass_hash, salt, name, created_at) VALUES (?, ?, ?, ?, ?)').bind(old.name, old.pass_hash, old.salt, old.name, old.created_at),
+      db.prepare('UPDATE players SET account_id = (SELECT id FROM accounts WHERE login = ? AND salt = ?) WHERE id = ?').bind(old.name, old.salt, old.id),
+    ]);
+    acc = await findAccount(db, name);
+  }
+  const p = await db.prepare('SELECT id FROM players WHERE account_id = ?').bind(acc.id).first();
+  // het account klopt, maar speelt nog niet mee in deze wereld (een nieuw seizoen): de browser vraagt een naam en een stad (/register)
+  if (!p) return json({ ok: true, join: true, login: acc.login, name: acc.name || acc.login, titles: Object.keys(parseTitles(acc.titles)).length });
+  await db.prepare('DELETE FROM sessions WHERE player_id = ? AND expires_at < ?').bind(p.id, now).run();
+  const sess = await createSession(db, p.id, now, turnstileSite(env) ? 0 : now);
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie(sess.token, request) });
 });
 
@@ -401,9 +435,10 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   for (const s of mySupport) away += unitsPop(s.units);
   if (myHill) away += unitsPop(myHill.units);
   if (onField) away += unitsPop(onField.units);
+  const soldiers = soldiersIn(state.units, ...(state.field || []).map((g) => g.units), ...marches.filter((m) => m.own).map((m) => m.units), ...mySupport.map((x) => x.units), myHill && myHill.units, onField && onField.units);
   return json({
     now, world: worldInfo(world, now),
-    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)) },
+    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)), ...myTitles(ctx, state, soldiers) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
     awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests, xmas,
@@ -433,12 +468,12 @@ route('POST', '/human', { auth: true, anyHuman: true, process: false }, async ({
 
 route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
   const towns = (await db.prepare(
-    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.peace_until, p.bot FROM towns t JOIN players p ON p.id = t.player_id',
+    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.peace_until, p.bot, a.title FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id',
   ).all()).results.map((r) => {
     // geen volledige advance() per stad (te veel rekentijd): enkel afgewerkte bouwwerken (tijdperk, niveaus, punten)
     const s = settleBuilds(JSON.parse(r.state), now);
     return {
-      id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, teamId: r.team_id, civ: s.civ,
+      id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, title: r.title || null, teamId: r.team_id, civ: s.civ,
       online: !r.bot && now - r.last_seen < 5 * 60000, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null,
       peaceEnd: peaceEnd(world, r), ...publicSummary(s),
     };
@@ -459,7 +494,7 @@ route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
 
 route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
   const rows = (await db.prepare(
-    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at, p.bot FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?',
+    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at, p.bot, a.title FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id WHERE p.team_id = ?',
   ).bind(player.team_id).all()).results;
   const away = await awayPops(db, rows.map((r) => r.pid));
   const members = rows.map((r) => {
@@ -472,7 +507,7 @@ route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
     const out = away[r.pid] || 0;
     const pop = { used: homePop(s) + out, cap: popCap(s), away: out };
     return {
-      townId: r.id, town: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, me: r.pid === player.id,
+      townId: r.id, town: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, title: r.title || null, me: r.pid === player.id,
       lastSeen: r.last_seen, killPts: r.kill_pts, res, units: s.units, villagers: totalVillagers(s), bot: !!r.bot, pop,
       // viel de laatste dagen een clanlid aan: de clan kan hem buitenzetten
       traitor: !!(r.traitor_at && now - r.traitor_at < CLAN.traitorMs),
@@ -514,42 +549,30 @@ route('POST', '/clan/kick', { auth: true, process: false }, async ({ db, world, 
 });
 
 route('GET', '/leaderboard', { auth: true }, async ({ db, world, now }) => {
-  const rows = (await db.prepare(
-    'SELECT t.id, t.state, t.name AS town, p.id AS pid, p.name, p.team_id, p.kill_pts, p.bot, p.stats FROM towns t JOIN players p ON p.id = t.player_id',
-  ).all()).results;
-  const teams = (await db.prepare('SELECT id, name, color FROM teams').all()).results;
-  const vrows = (await db.prepare('SELECT player_id, lord_player FROM vassals').all()).results;
-  const players = rows.map((r) => {
-    const s = settleBuilds(JSON.parse(r.state), now); // zie /map: geen volledige advance() per stad
-    const build = townScore(s);
-    const p = { id: r.pid, name: r.name, town: r.town, teamId: r.team_id, build, kills: r.kill_pts, score: build + r.kill_pts, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null };
+  const { players: all, teams } = await standings(db, now); // season.js: dezelfde stand als bij de afsluiting
+  const players = all.map(({ id, account, stats, ...p }) => ({
+    ...p,
     // het seizoensoverzicht (speeltijd, aanvallen, verliezen, buit, ...) pas als het spel gedaan is
-    if (world.ended_at) p.stats = parseStats(r.stats);
-    p.cmd = r.bot ? null : cmdRecord(parseStats(r.stats)); // slagen tegen spelers die hij zelf bestuurde (altijd te zien)
-    return p;
-  });
-  // heren krijgen een deel van de punten van hun vazallen
-  const byId = new Map(players.map((p) => [p.id, p]));
-  const share = vassalShare(vrows, (id) => (byId.get(id) ? byId.get(id).build : 0));
-  for (const p of players) {
-    p.vassalPts = share[p.id] || 0; p.score += p.vassalPts;
-    p.vassals = vrows.filter((v) => v.lord_player === p.id).length;
-    const lord = vrows.find((v) => v.player_id === p.id);
-    p.lord = lord && byId.get(lord.lord_player) ? byId.get(lord.lord_player).name : null;
-  }
-  players.sort((a, b) => b.score - a.score);
-  for (const p of players) delete p.id;
-  const teamScores = teams.map((tm) => ({
-    ...tm,
-    score: players.filter((p) => p.teamId === tm.id).reduce((a, p) => a + p.score, 0),
-    members: players.filter((p) => p.teamId === tm.id).map((p) => p.name),
-  })).sort((a, b) => b.score - a.score);
+    ...(world.ended_at ? { stats } : {}),
+    cmd: p.bot ? null : cmdRecord(stats), // slagen tegen spelers die hij zelf bestuurde (altijd te zien)
+  }));
   // seizoensoverzicht: fightsFrom / playFrom = vanaf wanneer gevechten en speeltijd geteld zijn, als dat na de start was
   // (de wereld van december 2026 kreeg de tellers pas onderweg, zie migratie 0023); null = het hele seizoen
   const after = (v) => (v && v > world.start_at ? v : null);
   const season = world.ended_at ? { fightsFrom: after(world.stats_from), playFrom: after(world.play_from), end: world.ended_at } : null;
-  return json({ players, teams: teamScores, phase: phaseOf(world, now), hill: await hillBoard(db, world, now), season });
+  return json({ players, teams, phase: phaseOf(world, now), hill: await hillBoard(db, world, now), season });
 });
+
+// ---------- titels (titles.js) ----------
+
+route('GET', '/titles', { auth: true, process: false }, async ({ db, world, player }) => json(await titlesView(db, world, player)));
+
+route('POST', '/title', { auth: true, process: false }, async ({ db, player, request }) => {
+  const body = await readJson(request);
+  return json({ ok: true, title: await chooseTitle(db, player, body.id == null ? null : String(body.id)) });
+});
+
+route('POST', '/titles/seen', { auth: true, process: false }, async ({ db, player, now }) => { await seenTitles(db, player, now); return json({ ok: true }); });
 
 // ---------- acties in de eigen stad ----------
 
@@ -1332,8 +1355,9 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
   // welk volk had elke speler? De loting van het nieuwe seizoen geeft hem een ander (civdraw.js)
   const last = await getWorld(db);
+  if (last && last.start_at <= now) await settleSeason(db, last, now); // titels en erelijst van het vorige seizoen, als dat nog niet gebeurd was (lukt dat niet, dan wist dit niets)
   if (last && now - last.start_at >= SEASON_MIN_MS) {
-    const had = (await db.prepare("SELECT p.name, json_extract(t.state, '$.civ') AS civ FROM players p JOIN towns t ON t.player_id = p.id WHERE p.bot = 0").all()).results;
+    const had = (await db.prepare("SELECT COALESCE(a.login, p.name) AS name, json_extract(t.state, '$.civ') AS civ FROM players p JOIN towns t ON t.player_id = p.id LEFT JOIN accounts a ON a.id = p.account_id WHERE p.bot = 0").all()).results;
     if (had.length) stmts.push(db.prepare('INSERT OR REPLACE INTO config (k, v) VALUES (?, ?)').bind(PREV_KEY, JSON.stringify(Object.fromEntries(had.map((r) => [r.name, r.civ])))));
   }
   // Een nieuwe wereld speelt met de regels van het nieuwste seizoen (SEASON_V): de eerste heuvelstad verschijnt 24 uur nadat de
@@ -1404,6 +1428,12 @@ route('POST', '/admin/relocate', { admin: true }, async ({ db, request, now }) =
   return json({ ok: true, ...r });
 });
 
+// een titel met de hand geven (bv. van een seizoen waarvan de cijfers niet bewaard zijn)
+route('POST', '/admin/title', { admin: true }, async ({ db, request, now }) => {
+  const body = await readJson(request);
+  return json({ ok: true, ...(await giveTitle(db, String(body.name || '').trim(), String(body.id || ''), now)) });
+});
+
 // spelers die niet meer meespelen uit het spel halen (naam van de speler of van zijn stad; een lege clan verdwijnt mee)
 route('POST', '/admin/remove', { admin: true }, async ({ db, request, now }) => {
   const body = await readJson(request);
@@ -1420,6 +1450,7 @@ route('POST', '/admin/end', { admin: true }, async ({ db, now }) => {
   if (!world) throw new GameError('Er is nog geen wereld.');
   if (world.ended_at) throw new GameError('Het seizoen is al afgelopen.');
   await endSeason(db, world, now);
+  await settleSeason(db, world, now);
   return json({ ok: true, endedAt: now });
 });
 

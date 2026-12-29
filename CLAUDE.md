@@ -572,7 +572,7 @@ Daarom:
   relikwie die `relicScoreMs` (24 u) onafgebroken bij een clan lag een rij in `relic_points` en wist ze; diefstal = nieuwe `stored_at`; een
   aanval die op tijd aankwam, gaat voor. `checkWinner` telt dan punten; relikwieën verplaatsen kan niet. De heuvelstad ligt om beurten
   in de helft van elke clan (`halfFor`). Tests: `tests/season4.test.js`.
-- **Kerstverhaal** (`functions/lib/xmas.js`, regels `XMAS` en `GIFTS` in `rules.js`, tabel `xmas` met één rij per clan, migratie `0037`, spelregels in `docs/kerstverhaal.md`): staat **uit** tot de
+- **Kerstverhaal** (`functions/lib/xmas.js`, regels `XMAS` en `GIFTS` in `rules.js`, tabel `xmas` met één rij per clan, migratie `0038`, spelregels in `docs/kerstverhaal.md`): staat **uit** tot de
   beheerder het aanzet (`world.xmas` 0 uit, 1 bezig, 2 afgelopen; `/admin/xmas` `{ on, days }`, of `{ next: true }` = om te proberen: elke clan een hoofdstuk verder). `xmasTick` (cron) zet een clan verder:
   trail → deer → camp → cage → done (of lost op `world.xmas_end`). Een hoofdstuk eindigt als `until` voorbij is: wie het laatste stuk levert, zet `until` op nu. Een rij wijzigen: altijd `mutate` (versie).
   Wat in een stad gebeurt, staat in `s.xm` (`startTrail`, `startDeer`, `endDeer` in `sim.js`): cadeaus zijn vondsten met `xm: 1` (soort `present`), het rendier is een gevecht met `foe.type 'deer'`.
@@ -957,6 +957,16 @@ Daarom:
   krijgen elk een strook (`assignLanes`; wie er al was, houdt de zijne) en elke speler een kleur (`lineColors`: vijand warm, clanlid koel, jij goud; ook het bolletje in
   'Onderweg' via `world.lineColor`). `marchAt` = `marchPos` + de strook: gebruik dat om een leger te tekenen of aan te tikken. Gekozen of aangewezen stad, leger of lijn
   (`focusLines`, `pickLine`) → de rest vervaagt. Bordjes 'wie → wie': `drawMarchTags`. Uitgezoomd liggen de stroken verder uit elkaar (`laneK`). Tests: `tests/lanes.test.js`.
+- **Accounts en titels** (sinds 29/12, migratie `0037`): een **account** (`accounts`: loginnaam, wachtwoord, titels) blijft bestaan, een **speler** (`players`, `account_id`) hoort bij één wereld en
+  verdwijnt bij `/admin/reset`. Wis `accounts` en `seasons` dus **nooit**. De loginnaam blijft altijd dezelfde en is geheim voor anderen (enkel in `/titles` van de speler zelf); `players.name` = de naam in het spel, elk seizoen vrij te
+  kiezen (niet de login van een ander, en omgekeerd). `/login` kent beide namen; speelt het account nog niet mee, dan `{ join: true }` zonder sessie → `askJoin` (main.js) → `/register` met dezelfde login (`playerName`, `townName`).
+  Iemand herkennen over seizoenen heen = `accounts.login` (ook `civs:prev`), nooit `players.name`.
+  **Titels** = `TITLES` in `public/shared/titles.js` (sleutel verandert nooit: ze staat in `accounts.titles` = `{ sleutel: { at, n, s } }`, gekozen = `accounts.title`). Drie wegen: (1) `battleTitles(rapport, bots)` na elke slag via
+  `awardBattle` (`functions/lib/titles.js`; nieuwe soort slag? roep het daar ook op, met het **volledige** rapport), niet tegen bots of je eigen clan; (2) `stateTitles` bij elke `/state`: `stat` + `goal` = teller uit `players.stats` + `career`
+  (alle seizoenen samen), of een test in `STATE`; (3) `SEASON_TITLES` = eerste plaats per statistiek van het seizoensoverzicht. `award` = één UPDATE per titel (`json_set`), dus nooit dubbel. Versnelde wereld (`TITLE_SPEED`, > 10x) = geen titels.
+  **Afsluiten** (`functions/lib/season.js`): `settleSeason` deelt één keer per wereld (`seasons.world_key`, `world.settled_at`) de seizoenstitels uit, telt `stats` bij `career` en bewaart de eindstand in `seasons` (erelijst). Het loopt bij het
+  eerste verzoek of de cron na het einde, bij `/admin/end`, en altijd in `/admin/reset` **vóór** er iets gewist wordt; korter dan `SEASON_MIN_MS` (3 dagen) of één speler = geen seizoen. `standings` = ook `/leaderboard`.
+  Browser: `titlesui.js` (venster, `titleTag` = titel achter een naam, kaartje in het stadsoverzicht), `withTitle` op het naambord (`drawTownLabel`, derde regel), `titleNews` + `#badgeTitles`. Beheer: 'Titel geven' (`/admin/title`). Tests: `tests/titles.test.js`.
 - **Bewegen** (enkel beeld, `motion.js` + `gaits.js`): `gaits.js` = hoe benen bewegen en hoe ver een pas is (gedeeld met de 3D-modellen, zodat
   de voet op de grond blijft staan). `Mover` telt de afgelegde weg → fase, lopen of rennen, draaien per achtste; geef nooit zelf een
   fase uit de klok aan iemand die zich verplaatst. `WalkGrid`/`townGrid` = routes rond gebouwen, water en muren (`this.walkGrid()` in `town.js`),

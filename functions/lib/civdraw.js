@@ -1,7 +1,7 @@
 // Het volk loten bij het inschrijven (seasonRules(world).drawCiv, twee vaste clans).
 //  - elk volk één keer: enkel volkeren die nog niemand heeft (8 spelers = 8 volkeren; daarna een nieuwe ronde)
 //  - nooit het volk dat die speler vorig seizoen had. Welk dat was, staat in config 'civs:prev' = { naam: volk }: /admin/reset bewaart
-//    het vóór de spelers gewist worden. Een speler wordt herkend aan zijn naam (hoofdletters, spaties en accenten tellen niet).
+//    het vóór de spelers gewist worden. Een speler wordt herkend aan zijn loginnaam (accounts.login; hoofdletters, spaties en accenten tellen niet).
 import { CIV_IDS } from '../../public/shared/rules.js';
 
 export const PREV_KEY = 'civs:prev';

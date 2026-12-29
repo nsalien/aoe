@@ -36,7 +36,7 @@
 
   <div class="box">
     <h2>Nieuw seizoen starten</h2>
-    <p class="note"><b>Let op:</b> dit wist alle spelers, steden en berichten en maakt een nieuwe wereld.</p>
+    <p class="note"><b>Let op:</b> dit wist alle steden, clans en berichten en maakt een nieuwe wereld. De accounts blijven: iedereen meldt zich aan met zijn eigen login en houdt zijn titels. Liep het seizoen minstens 3 dagen en was het nog niet afgesloten, dan deelt het spel eerst de titels uit en bewaart het de eindstand in de erelijst.</p>
     <div class="grid">
       <label>Startmoment<input id="r-start" class="field" type="datetime-local"></label>
       <label>Vrede per speler (uren)<input id="r-prep" class="field" type="number" step="0.01" min="0" value="24"></label>
@@ -109,6 +109,12 @@
   </div>
 
   <div class="box">
+    <h2>Titel geven</h2>
+    <p class="note">Titels deelt het spel zelf uit, ook bij het afsluiten van een seizoen. Hier geef je er een met de hand, bv. voor een seizoen waarvan de cijfers niet bewaard zijn. De speler kiest zelf of hij ze draagt.</p>
+    <div class="row"><input id="ttlName" class="field grow" placeholder="login of naam in het spel"><select id="ttlId" class="field"></select><button class="btn" id="btnTitle">Geven</button></div>
+  </div>
+
+  <div class="box">
     <h2>Speler verwijderen</h2>
     <p class="note">Voor wie niet meer speelt: de speler, zijn stad en zijn legers verdwijnen; legers van anderen naar zijn stad keren om en zijn vazallen zijn vrij. Wordt zijn clan zo leeg, dan verdwijnt ook die. Geef de naam van de speler of van zijn stad. Dit kan je niet ongedaan maken.</p>
     <div class="row"><input id="remName" class="field grow" placeholder="naam van de speler of van zijn stad"><button class="btn" id="btnRemove">Verwijderen</button></div>
@@ -121,6 +127,7 @@
   <p class="note" style="color:#cdb88f">← <a href="/" style="color:#f2c95a">Terug naar het spel</a></p>
 </div>
 <script type="module">
+import { TITLES } from '/shared/titles.js';
 const $ = (s) => document.querySelector(s);
 try { $('#key').value = sessionStorage.getItem('rvs-admin') || ''; } catch {}
 const call = async (method, path, body) => {
@@ -203,6 +210,12 @@ $('#btnRelocate').onclick = async () => {
     const r = await call('POST', '/admin/relocate', { team });
     alert(`${r.team}: ${r.moved.map((m) => `${m.name} (${m.from.x}, ${m.from.y}) → (${m.to.x}, ${m.to.y})`).join(', ')}. Dichtste andere stad: ${r.dist} tegels.`);
   } catch (e) { alert('Fout: ' + e.message); }
+};
+$('#ttlId').innerHTML = Object.entries(TITLES).map(([id, t]) => `<option value="${id}">${esc(t.name)}</option>`).join('');
+$('#btnTitle').onclick = async () => {
+  const name = $('#ttlName').value.trim();
+  if (!name) return;
+  try { const r = await call('POST', '/admin/title', { name, id: $('#ttlId').value }); alert(r.had ? `${r.login} had die titel al.` : `${r.login} kreeg de titel ${r.title}.`); } catch (e) { alert('Fout: ' + e.message); }
 };
 $('#btnRemove').onclick = async () => {
   const name = $('#remName').value.trim();

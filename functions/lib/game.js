@@ -6,6 +6,7 @@ import {
 import { applyNobles, lordCount, addVassal, liberateByAttack, processVassals } from './vassal.js';
 import { finishFriendly, expireFriendly, friendlyPresence, buildFriendly } from './friendly.js';
 import { tally, shares } from './stats.js';
+import { awardBattle } from './titles.js';
 import { preChoice, kingPick, paperOf, onPaper, cmdTally } from './command.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
@@ -396,6 +397,7 @@ async function arriveTrade(db, world, m, t) {
     await addReport(db, target.player_id, t, 'trade', `${tribute ? 'Schatting' : 'Karavaan'} van ${sender ? sender.name : '?'} aangekomen`, {
       type: 'trade', from: sender ? sender.name : '?', res: m.res, tribute,
     });
+    if (!tribute && target.player_id !== m.player_id) await tally(db, m.player_id, 0, { gifts: sumRes(m.res) }); // titel De Gulle Gever
   }
   await deleteMarch(db, m.id);
 }
@@ -651,6 +653,7 @@ async function attackTown(db, world, m, t, override = null) {
     // wie versterking stuurde, ziet meteen (ook in de titel) wat hij zelf kwijt is
     await addReport(db, r.player_id, t, 'defense', `Versterking in ${def.name}: ${lossTitle(armies.get(r.player_id))}`, defenderReport(data, armies, r.player_id, { away: true }));
   }
+  await awardBattle(db, world, { att: m.player_id, def: def.player_id, help: supRows.map((r) => r.player_id) }, data, [!attacker || !!attacker.bot, !!def.bot], t);
   return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost, loot, bounty, healed: b.healed || null, replay: data.replay || null, paper };
 }
 
@@ -760,7 +763,7 @@ async function attackCamp(db, world, m, t, override = null) {
       side: { att: { name: attacker.name, color: attacker.color || '#2e6fb5' }, def: { name: 'Rovers', color: '#7a1b12' } },
       fate: fateOf(b, groups), res: { attWins: b.attWins, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty: bounty || null, healed: b.healed || null },
     }, t, [m.player_id]) : null;
-    await addReport(db, m.player_id, t, 'attack', b.attWins ? `${name} verslagen` : `Nederlaag bij ${name}`, {
+    const data = {
       type: 'battle', camp: true, attWins: b.attWins, A: b.A, D: b.D,
       attacker: { name: attacker ? attacker.name : '?', town: attacker ? attacker.town : '?' },
       defender: { name: 'Rovers', town: name },
@@ -769,7 +772,9 @@ async function attackCamp(db, world, m, t, override = null) {
       ...(b.healed ? { healed: b.healed } : {}), ...(paper ? { paper } : {}),
       // hoe oud en hoe gegroeid het kamp was, en waar de volgende rovers opdoken
       rovers: { ...roverInfo(cn.grow), spawn },
-    });
+    };
+    await addReport(db, m.player_id, t, 'attack', b.attWins ? `${name} verslagen` : `Nederlaag bij ${name}`, data);
+    await awardBattle(db, world, { att: m.player_id }, data, [!attacker || !!attacker.bot, true], t);
     return { attWins: b.attWins, attLeft: b.attLeft, attLost: b.attLost, defLost: b.groupsLost[0].units, loot, bounty, healed: b.healed || null, replay, paper };
   }
   return null;
@@ -816,6 +821,8 @@ async function scoutTown(db, world, m, t) {
     const owner = await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(def.player_id).first();
     if (team && (!owner || owner.team_id !== team)) await noteRelicIntel(db, team, def.id, relic, m.player_id, t);
   }
+  // titel De Meesterspion: enkel bij een echte speler van een andere clan
+  if (r.success) await db.prepare("UPDATE players SET stats = json_set(stats, '$.spied', IFNULL(json_extract(stats, '$.spied'), 0) + 1) WHERE id = ? AND EXISTS (SELECT 1 FROM players o WHERE o.id = ? AND o.bot = 0 AND o.team_id != players.team_id)").bind(m.player_id, def.player_id).run();
   const levels = {};
   for (const b of s.buildings) if (b.level > 0) levels[b.type] = Math.max(levels[b.type] || 0, b.level);
   await addReport(db, m.player_id, t, 'scout', r.success ? `Verkenning van ${def.name}` : `Verkenners gevangen bij ${def.name}`, {
@@ -1079,6 +1086,7 @@ async function fieldClash(db, world, A, I, t, override = null) {
   const dData = intel === 'full' ? data : { ...data, intel, attUnits: intel === 'partial' ? glimpse(A.units) : null, attLost: null, healed: null, replay: null, ...(paper ? { paper: { ...paper, attLost: null } } : {}) };
   if (dt) await addReport(db, I.player_id, t, 'defense', fled === 'att' ? `Open veldslag: ${attName} trok zich terug` : fled ? `Open veldslag: je trok je terug voor ${attName}`
     : b.attWins ? `Open veldslag verloren tegen ${attName}` : `Open veldslag gewonnen tegen ${attName}`, dData);
+  await awardBattle(db, world, { att: A.player_id, def: I.player_id }, data, [!attacker || !!attacker.bot, !dt || !!dt.bot], t);
   return { attWins: !!b.attWins, attLost: b.attLost, defLost, loot: {}, bounty, healed: b.healed || null, replay: data.replay || null, paper };
 }
 

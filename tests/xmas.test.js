@@ -144,6 +144,7 @@ test('het hele verhaal: cadeaus, rendieren, de schuilplaats, vier sloten en voor
   assert.equal(w.state(w.A[0]).units.sword, before, 'iedereen keert terug: je leger blijft heel voor de clanuitdagingen');
   assert.equal((await march(w, w.A[0], q.id, { sword: 380 })).status, 200);
   await arrive(w);
+  assert.equal(w.one('SELECT MAX(kill_pts) AS n FROM players').n, 0, 'het verhaal telt niet mee voor de ranglijst');
   q = story(w, w.T1);
   assert.equal(q.status, 'cage'); assert.deepEqual(Object.keys(q.data.locks).length, 1);
   // 4. de sloten: enkel wie er nog geen opende, minstens 5 soldaten

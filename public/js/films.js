@@ -7,7 +7,7 @@ export const FILM_PART = 4 * 1024 * 1024;
 // Hetzelfde filmpje in twee talen: `other` = de naam van de andere versie. Beide hebben dezelfde hoofdstukken in dezelfde volgorde (de
 // knoppen springen naar het zoveelste hoofdstuk van de versie die je bekijkt).
 export const FILMS = {
-  // het kerstverhaal (xmasui.js, nieuwsartikel 106): gemaakt met scripts/film/kerst.js
+  // het kerstverhaal (xmasui.js, nieuwsartikel 107): gemaakt met scripts/film/kerst.js
   'kerstman-ontvoerd': {
     size: 16489688, dur: 58, lang: 'nl',
     title: 'De ontvoering van de Kerstman', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',

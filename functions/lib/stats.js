@@ -17,9 +17,11 @@
 //   cmdWon  daarvan gewonnen
 //   cmdPaper / cmdLost  soldaten die je in die slagen verloren had volgens de automatische berekening / in het echt verloor
 //           (deze vier staan het hele seizoen in de ranglijst en in het keuzevenster)
+//   gifts   grondstoffen met karavanen naar andere spelers gestuurd (aangekomen); spied = geslaagde verkenningen van andere spelers
+//           (deze twee enkel voor de titels, public/shared/titles.js)
 import { countUnits } from '../../public/shared/battle.js';
 
-export const STAT_KEYS = ['play', 'att', 'attWon', 'hit', 'held', 'lost', 'killed', 'loot', 'looted', 'camps', 'vassals', 'betray', 'relics', 'cmd', 'cmdWon', 'cmdPaper', 'cmdLost'];
+export const STAT_KEYS = ['play', 'att', 'attWon', 'hit', 'held', 'lost', 'killed', 'loot', 'looted', 'camps', 'vassals', 'betray', 'relics', 'cmd', 'cmdWon', 'cmdPaper', 'cmdLost', 'gifts', 'spied'];
 const OK = new Set(STAT_KEYS);
 // speeltijd: hooguit zoveel tussen twee getelde peilingen telt mee (langer = je was weg). De browser peilt elke 20 s en
 // de server telt hooguit één keer per minuut: normaal zit er 60 à 80 s tussen, met ruimte voor één gemiste peiling.

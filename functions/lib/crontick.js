@@ -13,6 +13,7 @@ import { runOneOff } from './relocate.js';
 import { hillTick } from './hill.js';
 import { questTick } from './quest.js';
 import { xmasTick } from './xmas.js';
+import { settleSeason } from './season.js';
 
 export async function cronTick(db, now) {
   const world = await getWorld(db);
@@ -20,7 +21,10 @@ export async function cronTick(db, now) {
   if (world) await db.prepare('UPDATE world SET cron_at = ? WHERE id = 1').bind(now).run();
   const once = await runOneOff(db, world, now).catch((e) => { console.error('eenmalig', e && e.stack); return []; });
   if (once.some((d) => d.r)) return { once }; // iets verplaatst: genoeg voor deze minuut
-  if (world && world.ended_at) return { ended: true }; // het spel is gedaan (een clan heeft 4 relikwieën)
+  if (world && world.ended_at) { // het spel is gedaan (een clan heeft 4 relikwieën): enkel nog één keer de titels en de erelijst
+    await settleSeason(db, world, now).catch((e) => { console.error('seizoen', e && e.stack); });
+    return { ended: true };
+  }
   // Koning van de Heuvel: een nieuwe heuvelstad, het einde van een ronde, relikwieën onderweg (meestal 2-3 vragen)
   if (world) await hillTick(db, world, now).catch((e) => { console.error('heuvel', e && e.stack); });
   // clanuitdagingen: aankondigen, beginnen, afronden, buffs uitdelen (enkel als de beheerder ze aanzette)

@@ -13,6 +13,7 @@ import { hideV } from './xmasui.js';
 import { shipV, SAIL } from './boats3d.js';
 import { roadNetGen, alongRoute, cutRoute, lineFrac, shownPart } from './roads.js';
 import { makePath } from './motion.js';
+import { TITLES, withTitle } from '../shared/titles.js';
 import * as RL from './routelanes.js';
 import { SeaLife } from './wildlife.js';
 
@@ -1194,12 +1195,13 @@ export class WorldView {
   }
 
   // naambord: perkament met een houten rand en het schild van de clan
-  label(ctx, x, y, text, sub, color, strong) {
+  // sub = tweede regel, sub2 = derde regel (enkel bij een speler met een titel: die staat dan op de tweede)
+  label(ctx, x, y, text, sub, color, strong, sub2 = null) {
     ctx.font = `${strong ? 700 : 600} 12px "Inter", system-ui, sans-serif`;
     const tw = ctx.measureText(text).width;
     if (sub) ctx.font = '500 10.5px "Inter", system-ui, sans-serif';
-    const w = Math.max(tw, sub ? ctx.measureText(sub).width : 0) + 32;
-    const h = sub ? 32 : 20;
+    const w = Math.max(tw, sub ? ctx.measureText(sub).width : 0, sub2 ? ctx.measureText(sub2).width : 0) + 32;
+    const h = sub2 ? 45 : sub ? 32 : 20;
     // niet over een ander bord heen: een eindje hoger
     for (let k = 0; k < 4; k++) {
       const hit = (this.plates || []).find((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 2 && y > q.y - q.h - 2 && y - h < q.y + 2);
@@ -1220,7 +1222,8 @@ export class WorldView {
     ctx.fillStyle = '#38240e'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.font = `${strong ? 700 : 600} 12px "Inter", system-ui, sans-serif`;
     ctx.fillText(text, x0 + 24, y0 + 14);
-    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = '#6a5030'; ctx.fillText(sub, x0 + 24, y0 + 26); }
+    if (sub) { ctx.font = '500 10.5px "Inter", system-ui, sans-serif'; ctx.fillStyle = sub2 ? '#7a4a00' : '#6a5030'; ctx.fillText(sub, x0 + 24, y0 + 26); }
+    if (sub2) { ctx.fillStyle = '#6a5030'; ctx.fillText(sub2, x0 + 24, y0 + 39); }
   }
 
   drawTownLabel(ctx, tw, now) {
@@ -1231,8 +1234,11 @@ export class WorldView {
     const sel = this.selected && this.selected.kind === 'town' && this.selected.obj.id === tw.id;
     if (this.cam.zoom < 0.6 && !mine && !sel) return;
     const peace = (now < (tw.peaceEnd || 0) ? ' · vrede' : '') + (tw.vassal && (!tw.vassal.until || tw.vassal.until > now) ? ` · vazal van ${tw.vassal.lname}` : '');
-    const sub = this.cam.zoom > 0.9 || sel ? `${tw.player}${tw.bot ? ` (computer${tw.botTier ? `, ${tw.botTier}` : ''})` : ''} · ${tw.score} ptn${peace}${tw.online ? ' · online' : ''}` : null;
-    this.label(ctx, s.x, s.y, tw.name, sub, col, mine);
+    const near = this.cam.zoom > 0.9 || sel;
+    const who = `${tw.player}${tw.bot ? ` (computer${tw.botTier ? `, ${tw.botTier}` : ''})` : ''}`; const pts = `${tw.score} ptn${peace}${tw.online ? ' · online' : ''}`;
+    // met een titel: 'Mohammed - de Onvermoeibare' op een eigen regel
+    if (near && TITLES[tw.title]) this.label(ctx, s.x, s.y, tw.name, withTitle(who, tw.title), col, mine, pts);
+    else this.label(ctx, s.x, s.y, tw.name, near ? `${who} · ${pts}` : null, col, mine);
   }
 
   drawCampLabel(ctx, c, now) {
