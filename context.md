@@ -2458,6 +2458,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       aangekondigd en opgemeten. De heraut zegt het in de chat van iedereen, met een melding; geen apart nieuwsartikel (nr. 103 kreeg de nieuwe datum).
     - De uitleg op het buffbord en in de hulp leest de dagen nu uit de rondes zelf (`questRulesHtml(rounds)`) in plaats van vast dinsdag, donderdag en zaterdag. Het uitlegfilmpje zegt nog wel die vaste dagen.
 
+196. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
+    - Drie hoofdstukken per clan (cadeaus, rendieren, de schuilplaats met een slot per clanlid) en acht verzamelstukken voor in de stad. Staat **uit** tot de beheerder het aanzet in `/admin.html`.
+    - Introfilmpje `kerstman-ontvoerd` (1 min, zonder stem, eigen muziek), opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 106. Tests: `tests/xmas.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
