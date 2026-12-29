@@ -17,6 +17,7 @@ import {
 import {
   questTick, questPublic, marchToQuest, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs,
 } from './quest.js';
+import { xmasTick, xmasPublic, marchToXmas, startXmas, stopXmas, skipXmas, xmasTitle } from './xmas.js';
 import {
   hashPassword, newSalt, safeEqual, createSession, renewSession, sessionCookie, clearCookie, getSessionPlayer,
   destroySession, validateName, validatePassword,
@@ -111,6 +112,7 @@ export async function handle(context) {
         // Koning van de Heuvel (zonder cron-worker): nieuwe heuvelstad, einde van een ronde, relikwieën onderweg
         if (db.ctx.count < 30) await hillTick(db, ctx.world, now).catch((e) => console.error('heuvel', e && e.stack));
         if (ctx.world.quests === 1 && db.ctx.count < 24) await questTick(db, ctx.world, now).catch((e) => console.error('uitdaging', e && e.stack));
+        if (ctx.world.xmas === 1 && db.ctx.count < 20) await xmasTick(db, ctx.world, now).catch((e) => console.error('kerst', e && e.stack));
         // meldingen 'leger komt bijna aan' en 'bouwer vrij' (vangnet als de cron-worker niet draait)
         if (context.waitUntil) context.waitUntil(notifyAll(wrapDb(env.DB), now, 2, ctx.world).catch((e) => console.error('notify', e && e.message)));
       }
@@ -147,6 +149,7 @@ function worldInfo(w, now) {
     needsCode: !!w.join_code,
     // regels van dit seizoen (heuvelsteden per week, relikwieën verborgen, wachttijden bij verplaatsen)
     rules: seasonRules(w),
+    xmas: w.xmas || 0, // kerstverhaal: 0 = uit, 1 = bezig, 2 = elke clan is klaar
     quests: w.quests || 0, // clanuitdagingen: 0 = uit, 1 = bezig, 2 = alle rondes gespeeld
     ended: w.ended_at ? { at: w.ended_at, teamId: w.winner_team, name: w.winner_name } : null,
   };
@@ -306,7 +309,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     `SELECT m.*, p.name AS player_name, ft.name AS from_name,
             CASE WHEN m.target_kind = 'town' THEN tt.name WHEN m.target_kind = 'march' THEN 'Open veld'
                  WHEN m.target_kind = 'hill' THEN (SELECT name FROM hills WHERE id = m.target_id)
-                 WHEN m.target_kind = 'quest' THEN (SELECT kind FROM quests WHERE id = m.target_id) ELSE 'Roverskamp' END AS to_name,
+                 WHEN m.target_kind = 'quest' THEN (SELECT kind FROM quests WHERE id = m.target_id) WHEN m.target_kind = 'xmas' THEN '${xmasTitle}' ELSE 'Roverskamp' END AS to_name,
             CASE WHEN m.target_kind = 'hill' THEN (SELECT holder_player FROM hills WHERE id = m.target_id AND status = 'active') END AS king
      FROM marches m JOIN players p ON p.id = m.player_id JOIN towns ft ON ft.id = m.from_town
      LEFT JOIN towns tt ON tt.id = m.target_id AND m.target_kind = 'town'
@@ -390,6 +393,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     : world.ended_at ? null : hillNext(world, now);
   // clanuitdagingen: het buffbord, wat er bezig is en mijn troepen op het veld
   const quests = await questPublic(db, world, player);
+  const xmas = await xmasPublic(db, world, player, state.xm, now); // het kerstverhaal van mijn clan
   const field = quests && quests.cur.find((q) => q.troops);
   const onField = field && field.troops.find((r) => r.playerId === player.id);
   let away = 0;
@@ -402,7 +406,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
-    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests,
+    awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests, xmas,
     chat: {
       world: lastWorld.last || 0, team: lastTeam.last || 0, newWorld: counts.nw || 0, newTeam: counts.nt || 0,
       lastWorld: preview(counts.pw), lastTeam: preview(counts.pt),
@@ -746,6 +750,7 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   let targetTeam = 0;
   const tkind = body.targetKind === 'camp' ? 'camp' : body.targetKind === 'hill' ? 'hill' : 'town';
   if (body.targetKind === 'quest') return json(await marchToQuest(ctx, body, kind));
+  if (body.targetKind === 'xmas') return json(await marchToXmas(ctx, body, kind));
   if (tkind === 'hill') return marchToHill(ctx, body, kind, home, homeTech, road);
   if (tkind === 'camp') {
     if (kind !== 'attack' && kind !== 'scout') throw new GameError('Rovers kan je enkel aanvallen of verkennen.');
@@ -1322,7 +1327,7 @@ route('POST', '/admin/reset', { admin: true }, async ({ db, request, now }) => {
   const terrain = generateTerrain(seed, size);
   const camps = generateCamps(seed, size, terrain, CAMP_EXTRA);
   const stmts = ['world', 'teams', 'players', 'sessions', 'towns', 'camps', 'marches', 'support', 'reports', 'messages', 'battles', 'push_subs', 'vassals', 'replays', 'clan_invites', 'dms',
-    'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel', 'relic_points', 'quests', 'quest_troops']
+    'hills', 'hill_troops', 'relics', 'hill_log', 'relic_intel', 'relic_points', 'quests', 'quest_troops', 'xmas']
     .map((tb) => db.prepare(`DELETE FROM ${tb}`));
   stmts.push(db.prepare("DELETE FROM config WHERE k LIKE 'clan:%' OR k LIKE 'prey:%'")); // notities van de bots
   // welk volk had elke speler? De loting van het nieuwe seizoen geeft hem een ander (civdraw.js)
@@ -1431,6 +1436,17 @@ route('POST', '/admin/quests', { admin: true }, async ({ db, request, now }) => 
   } else if (body.on) await planQuests(db, world, now);
   else await stopQuests(db, world, now);
   return json({ ok: true, quests: await questPublic(db, world, { team_id: 0 }) });
+});
+
+// kerstverhaal: { on: true, days } = beginnen, { on: false } = stoppen, { next: true } = om te proberen: meteen naar het volgende hoofdstuk
+route('POST', '/admin/xmas', { admin: true }, async ({ db, request, now }) => {
+  const body = await readJson(request);
+  const world = await getWorld(db);
+  if (!world) throw new GameError('Er is nog geen wereld.');
+  if (body.next) { if (world.xmas !== 1) throw new GameError('Zet het kerstverhaal eerst aan.'); await skipXmas(db, world, now); }
+  else if (body.on) { await startXmas(db, world, now, Number(body.days) || undefined); await xmasTick(db, world, now); }
+  else await stopXmas(db, world, now);
+  return json({ ok: true, xmas: world.xmas });
 });
 
 route('POST', '/admin/message', { admin: true }, async ({ db, request, now }) => {

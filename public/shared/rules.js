@@ -135,6 +135,23 @@ export const BUILDINGS = {
   },
 };
 
+// Verzamelstukken van het kerstverhaal (XMAS): een cadeau dat je in je stad zet. Het staat tussen de gebouwen (zo werken plaatsen,
+// verplaatsen en draaien vanzelf), maar kost niets, doet niets en telt niet mee voor je punten. gift: true = geen echt gebouw.
+const gift = (name, desc) => ({ name, size: 1, max: 1, maxLevel: 1, age: 1, cost: {}, time: 0, placeable: false, gift: true, desc });
+export const GIFTS = {
+  gifttree: gift('Kerstboom', 'Een versierde spar met kaarsjes en een gouden ster. Geschenk van de Kerstman.'),
+  giftsnowman: gift('Sneeuwpop', 'Smelt nooit, ook niet in de woestijn. Geschenk van de Kerstman.'),
+  giftsleigh: gift('Arrenslee', 'Een kleine versie van de slee, volgeladen met pakjes. Geschenk van de Kerstman.'),
+  giftdeer: gift('Gouden rendier', 'Een verguld beeld van het rendier dat je bevrijdde. Geschenk van de Kerstman.'),
+  giftcracker: gift('Notenkraker', 'Een houten wachter die nooit slaapt. Geschenk van de Kerstman.'),
+  giftbread: gift('Peperkoekhuis', 'Met suikerglazuur op het dak. Afblijven! Geschenk van de Kerstman.'),
+  giftglobe: gift('Sneeuwbol', 'Een dorpje onder glas waar het altijd sneeuwt. Geschenk van de Kerstman.'),
+  giftstar: gift('Kerstster', 'Een stralende ster op een zuil. Je ziet ze van ver. Geschenk van de Kerstman.'),
+};
+export const GIFT_IDS = Object.keys(GIFTS);
+Object.assign(BUILDINGS, GIFTS);
+export const isGift = (type) => !!(BUILDINGS[type] && BUILDINGS[type].gift);
+
 export const BUILD_ORDER = ['house', 'farm', 'lumber', 'quarry', 'goldmine', 'storage', 'barracks', 'range',
   'stable', 'smithy', 'market', 'tower', 'mill', 'harbor', 'workshop', 'academy', 'guild', 'lodge', 'cathedral', 'court', 'monument'];
 
@@ -583,6 +600,7 @@ export const BONUS = {
     tree: { name: 'Eik vol brandhout', res: 'wood', amount: 90 },
     stone: { name: 'Losse rotsblokken', res: 'stone', amount: 70 },
     gold: { name: 'Glinsterende goudader', res: 'gold', amount: 55 },
+    present: { name: 'Verloren cadeau', res: 'food', amount: 60 }, // enkel tijdens het kerstverhaal (XMAS), nooit vanzelf
   },
   order: ['sheep', 'tree', 'stone', 'gold'],
   weights: [0.3, 0.3, 0.22, 0.18],
@@ -1176,6 +1194,22 @@ export function questGuards(value, a) {
   const v = Math.max(value, QUEST.convoy.min / Object.entries(mix).reduce((x, [k, f]) => x + f / val(k), 0)); // minstens `min` soldaten
   return Object.fromEntries(Object.entries(mix).map(([k, f]) => [k, Math.max(1, Math.round((v * f) / val(k)))]));
 }
+
+// ---------- het kerstverhaal: de ontvoering van de Kerstman (functions/lib/xmas.js, docs/kerstverhaal.md) ----------
+// Elke clan speelt haar eigen verhaal en kan het halen: het is geen wedstrijd. Drie hoofdstukken na elkaar; een hoofdstuk dat te lang duurt,
+// gaat vanzelf verder, zodat een speler die er niet is de anderen niet tegenhoudt.
+export const XMAS = {
+  days: 6, // zo lang loopt het verhaal (de beheerder kiest zelf wanneer het begint)
+  villain: 'Grimbaard', gang: 'De kerstbarbaren', color: '#4f8fb8',
+  trail: { each: 4, need: 3, maxMs: 36 * QH }, // cadeaus rond elke stad; de clan zoekt er samen need x het aantal spelers
+  deer: { base: 4, perAge: 2, maxMs: 36 * QH, weaker: 0.1 }, // barbaren bij een rendier; elk bevrijd rendier maakt de schuilplaats zoveel zwakker
+  // schuilplaats: haar wachters zijn samen zoveel waard als `perPlayer` gemiddelde legers per clanlid (minstens `min` soldaten); gesneuvelden
+  // komen niet terug. share = zoveel van de wachters moet je zelf verslaan om een slot te openen; back = deel van je gesneuvelden dat terugkomt
+  camp: { perPlayer: 0.6, min: 30, share: 0.08, back: 0.5 },
+  cage: { crew: 5, waitMs: 24 * QH }, // wachters weg: wie nog geen slot opende, stuurt crew soldaten; na waitMs gaat de rest vanzelf open
+};
+export const xmasNeed = (n) => XMAS.trail.need * Math.max(1, n);
+export const deerGuards = (a) => XMAS.deer.base + XMAS.deer.perAge * Math.max(1, a);
 
 // heuvelstad: alles op het hoogste niveau en al het onderzoek af
 export const HILL_TECH = Object.fromEntries(Object.keys(TECHS).map((k) => [k, 1]));

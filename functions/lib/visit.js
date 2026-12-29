@@ -8,7 +8,7 @@ import { RES } from '../../public/shared/rules.js';
 import { GameError } from './http.js';
 import { awayPops } from './game.js';
 
-const KEEP = ['t', 'civ', 'buildings', 'builds', 'walls', 'gates', 'wq', 'rub', 'villagers', 'units', 'field', 'harvests', 'nodes', 'boats', 'boatJob', 'tech', 'buffs'];
+const KEEP = ['t', 'civ', 'buildings', 'builds', 'walls', 'gates', 'wq', 'rub', 'villagers', 'units', 'field', 'harvests', 'nodes', 'boats', 'boatJob', 'tech', 'buffs', 'xm'];
 const KEEP_TERR = ['seed', 'ex', 'cl', 'lots', 'dep', 'back', 'boar', 'prey', 'fights'];
 
 // de stad zoals een bezoeker ze ziet (s = de bijgerekende toestand)

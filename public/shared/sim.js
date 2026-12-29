@@ -3,7 +3,7 @@
 // dezelfde code om grondstoffen en timers vloeiend te laten doortellen.
 import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
-  TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
+  XMAS, isGift, deerGuards, TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult,
 } from './rules.js';
@@ -350,7 +350,7 @@ function bonusSpot(s) {
 }
 
 function spawnBonus(s, t, speed) {
-  if (s.nodes.length < BONUS.maxNodes) {
+  if (s.nodes.filter((n) => !n.xm).length < BONUS.maxNodes) { // (cadeaus van het kerstverhaal nemen geen plaats in)
     const spot = bonusSpot(s);
     if (spot) {
       let r = bonusRand(s, 1);
@@ -371,6 +371,7 @@ function finishHarvest(s, hv) {
     const cap = capacity(s);
     const r = node.res;
     s.res[r] = Math.max(s.res[r], Math.min(cap, s.res[r] + node.amount));
+    if (node.xm && s.xm) s.xm.got = (s.xm.got || 0) + 1; // een verloren cadeau (kerstverhaal)
     s.nodes = s.nodes.filter((n) => n !== node);
   }
   s.harvests = s.harvests.filter((x) => x !== hv);
@@ -549,6 +550,75 @@ export function ensureTerritory(s, seed) {
   if (s.terr) { growBuildings(s); return; }
   s.terr = { seed, ex: '', rv: -1, cl: [], dep: {}, boar: {}, camp: { down: 0, raids: 0, loss: 0, next: null }, log: [], lid: 0 };
   growBuildings(s);
+}
+
+// ---------- het kerstverhaal in de stad (XMAS; de clan zelf staat in functions/lib/xmas.js) ----------
+// s.xm = { id (het verhaal van de clan), got (gevonden cadeaus), deer: { x, y, n (barbaren), free (moment) } }
+export const deerHeld = (s) => !!(s.xm && s.xm.deer && !s.xm.deer.free);
+
+// hoofdstuk 1: cadeaus rond de stad (een dorpeling haalt ze op, zoals een vondst)
+export function startTrail(s, id, speed = 1) {
+  if (s.xm && s.xm.id === id) return false;
+  ensureBonus(s, speed);
+  s.xm = { id, got: 0 };
+  for (let k = 0; k < XMAS.trail.each; k++) {
+    s.nodeSeq++;
+    const spot = bonusSpot(s);
+    if (spot) s.nodes.push({ id: s.nextId++, kind: 'present', res: BONUS.kinds.present.res, amount: BONUS.kinds.present.amount, gx: spot.gx, gy: spot.gy, at: s.t, claimed: false, xm: 1 });
+  }
+  return true;
+}
+// hoofdstuk voorbij: wat nog in de sneeuw ligt, verdwijnt (een dorpeling die al onderweg is, brengt het zijne nog mee)
+export function endTrail(s) { if (s.nodes) s.nodes = s.nodes.filter((n) => !n.xm || n.claimed); }
+
+// een open plek in het gebied, een eindje buiten de stad: geen water, bos of weg, en ver genoeg van het barbarenkamp en andere plekken
+function deerSpot(s) {
+  const terr = territory(s.terr.seed); const cl = clearedSet(s); const mid = TOWN_GRID / 2;
+  const near = [...terr.boars, ...terr.deposits, ...Object.values(terr.near), terr.pasture];
+  let best = null; let bestV = Infinity;
+  for (let k = 0; k < 220; k++) {
+    const a = k * 2.39996 + (s.terr.seed % 97); const r = 11.5 + ((k * 7) % 11) * 0.55;
+    const x = Math.round((mid + Math.cos(a) * r) * 10) / 10; const y = Math.round((mid + Math.sin(a) * r) * 10) / 10;
+    const i = Math.floor(x); const j = Math.floor(y);
+    if (!inTerr(i, j) || ringOf(i, j) < 6 || Math.abs(x - mid) < 2 || Math.abs(y - mid) < 2) continue;
+    let bad = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const T = inTerr(i + dx, j + dy) ? terr.tiles[tileIndex(i + dx, j + dy)] : TILE.WATER; if (T === TILE.WATER) bad += 50; else if (T === TILE.FOREST && !cl.has(tileIndex(i + dx, j + dy))) bad += 1; }
+    if (cl.has(tileIndex(i, j)) || bad >= 50) continue;
+    if (terr.camp && Math.hypot(terr.camp.x - x, terr.camp.y - y) < FIELD.aggro + 2.5) continue;
+    for (const p of near) { const d = Math.hypot(p.x - x, p.y - y); if (d < 2.6) bad += 6; }
+    if (bad < bestV) { bestV = bad; best = { x, y }; }
+    if (!bad) break;
+  }
+  return best;
+}
+
+// hoofdstuk 2: een gevangen rendier met een handvol barbaren erbij; de plek is meteen ontdekt
+export function startDeer(s, id) {
+  if (!s.xm || s.xm.id !== id) s.xm = { id, got: 0 };
+  if (s.xm.deer) return false;
+  endTrail(s);
+  const p = deerSpot(s);
+  if (!p) { s.xm.deer = { x: 0, y: 0, n: 0, free: s.t }; return true; } // geen enkele plek (kan haast niet): het ontsnapte zelf
+  s.xm.deer = { ...p, n: deerGuards(age(s)), free: 0 };
+  withEx(s, (b) => revealSegment(b, p.x, p.y, p.x, p.y, 3.2));
+  pushLog(s, s.t, 'deer', 'Verkenners vonden een gevangen rendier van de Kerstman in je gebied. Stuur soldaten om het te bevrijden!');
+  return true;
+}
+// hoofdstuk voorbij: een rendier dat nog vastzit, is weg (wie nog aan het vechten was, staat daar gewoon)
+export function endDeer(s) {
+  if (!deerHeld(s)) return false;
+  const ids = (s.terr.fights || []).filter((f) => f.foe.type === 'deer').map((f) => f.id);
+  for (const g of [...s.field]) { if (ids.includes(g.fight)) leaveFight(s, g, s.t); if (g.order && g.order.type === 'deer') g.order = { type: 'move' }; }
+  s.terr.fights = (s.terr.fights || []).filter((f) => f.foe.type !== 'deer');
+  s.xm.deer = null;
+  return true;
+}
+
+// het geschenk van de Kerstman: staat klaar om te plaatsen (b.rp, zoals een gebouw dat groter werd)
+export function giveGift(s, type) {
+  if (!isGift(type) || findType(s, type).length) return false;
+  s.buildings.push({ id: s.nextId++, type, x: TC_POS.x, y: TC_POS.y, level: 1, rp: 1 });
+  return true;
 }
 
 // tegels die bouwgrond werden: gekapt bos en gekochte loten (zonder water en de buurt van het barbarendorp)
@@ -1797,6 +1867,7 @@ function fieldArrive(s, g, t, speed) {
     return;
   }
   if (o.type === 'boar' && boarAlive(s, o.id, t)) { engage(s, g, { type: 'boar', id: o.id }, t); return; }
+  if (o.type === 'deer' && deerHeld(s)) { engage(s, g, { type: 'deer', id: 0 }, t); return; }
   if (o.type === 'camp' && campAlive(s, t)) engage(s, g, { type: 'camp', id: 0 }, t);
 }
 
@@ -1865,7 +1936,7 @@ function ambush(s, g, t) {
   engage(s, g, { type: 'camp', id: 0 }, t);
 }
 
-const foeSide = (s, foe, t) => (foe.type === 'boar' ? combatants({ boar: 1 }) : combatants({ barbarian: Math.max(1, campSize(s, t)) }));
+const foeSide = (s, foe, t) => (foe.type === 'boar' ? combatants({ boar: 1 }) : combatants({ barbarian: Math.max(1, foe.type === 'deer' ? s.xm.deer.n : campSize(s, t)) }));
 
 // gevecht beginnen, of aansluiten bij een lopend gevecht tegen dezelfde vijand
 function engage(s, g, foe, t) {
@@ -1973,6 +2044,18 @@ function finishFight(s, f, t, speed) {
     } else {
       const b = beastOf(s.civ).een;
       pushLog(s, t, 'boar-lost', `${b[0].toUpperCase()}${b.slice(1)} heeft je groep verslagen. Stuur een sterkere groep!`);
+    }
+    return;
+  }
+  if (f.foe.type === 'deer') { // het gevangen rendier (kerstverhaal)
+    const D = s.xm && s.xm.deer;
+    if (!D || D.free) return;
+    if (won) {
+      D.free = t;
+      pushLog(s, t, 'deer', `Het rendier is vrij! Het vliegt weg naar de slee van de Kerstman.${tended}`);
+    } else {
+      D.n = Math.max(1, D.n - killed); // wie sneuvelde, komt niet terug
+      pushLog(s, t, 'deer-lost', `De kerstbarbaren hielden stand (${killed} gesneuveld, nog ${D.n} over). Probeer het opnieuw!`);
     }
     return;
   }
@@ -2250,6 +2333,11 @@ export function doFieldOrder(s, id, to, target, now, pace = null) {
     if (!boar || !preyLies(s, boar.id, now)) throw new GameError('Hier ligt geen gedood dier meer.');
     dest = { x: boar.x - 0.45, y: boar.y + 0.45 };
     g.order = { type: 'prey', id: boar.id };
+  } else if (tt === 'deer') {
+    if (!deerHeld(s)) throw new GameError('Het rendier is al vrij.');
+    checkCanFight(g);
+    dest = { x: s.xm.deer.x - 0.8, y: s.xm.deer.y + 0.8 };
+    g.order = { type: 'deer' };
   } else if (tt === 'camp') {
     if (!terr.camp || !known(terr.camp.x, terr.camp.y)) throw new GameError('Dat kamp heb je nog niet ontdekt.');
     checkCanFight(g);
@@ -2485,6 +2573,7 @@ export function doUpgrade(s, bid, now, speed) {
 
 export function checkDemolish(s, bid) {
   const b = s.buildings.find((x) => x.id === bid);
+  if (b && isGift(b.type)) return 'Een geschenk van de Kerstman breek je niet af. Verplaatsen kan altijd.';
   if (!b) return 'Gebouw niet gevonden.';
   if (b.type === 'tc') return 'Je stadscentrum kan je niet afbreken.';
   if (b.type === 'wall') return 'Muren breek je stuk per stuk af: tik op een muurstuk.';
@@ -2775,6 +2864,7 @@ export function townScore(s) {
   let pts = 10;
   for (const id of Object.keys(s.tech || {})) if (TECHS[id]) pts += costValue(TECHS[id].cost) / 50;
   for (const b of s.buildings) {
+    if (isGift(b.type)) continue; // een verzamelstuk is geen gebouw
     for (let L = 1; L <= b.level; L++) {
       if (b.type === 'tc') { if (L >= 2) pts += costValue(AGE_UP[L].cost) / 50; }
       else pts += costValue(levelCost(b.type, L)) / 50;
@@ -2805,7 +2895,7 @@ export function settleWar(s, t) {
 export function publicSummary(s) {
   return {
     age: age(s),
-    buildings: s.buildings.filter((b) => b.level > 0 && b.type !== 'wall').length,
+    buildings: s.buildings.filter((b) => b.level > 0 && b.type !== 'wall' && !isGift(b.type)).length,
     wall: bLevel(s, 'wall'),
     monument: bLevel(s, 'monument'),
     score: townScore(s),
