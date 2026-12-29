@@ -29,6 +29,9 @@ const SPEAR_DZ = [-0.1, -0.1, -0.06, -0.01, 0.02, 0.02, -0.03, -0.08];
 export const BOW_DRAW = [0, 0, 0, 0, 0.35, 0.7, 1, 1];
 // werpspeer (peltast): arm ver naar achter en dan werpen; 0-2 heeft hij geen speer in de hand
 const JAV_ARM = [2.0, 1.2, 0.4, 0.5, 2.6, 3.2, 3.5, 2.8];
+// staf van de priester: arm en helling (+ = naar voren): opheffen en de zon op de vijand laten neerkomen
+const STAFF_ARM = [1.5, 1.35, 0.95, 0.65, 0.6, 0.95, 1.35, 1.6];
+const STAFF_ROT = [1.0, 0.95, 0.55, 0.2, 0.05, -0.2, -0.35, 0.35];
 // de romp doet mee: voorover (lean), draaien (twist, + = de rechterschouder naar voren) en het gewicht naar voren (step)
 const SLASH = { lean: [0.24, 0.27, 0.2, 0.1, 0.04, -0.05, -0.12, 0.04], twist: [0.45, 0.5, 0.35, 0.1, -0.05, -0.4, -0.62, -0.1], step: [0.034, 0.036, 0.025, 0.008, 0, -0.012, -0.02, 0.012] };
 const THRUST = { lean: [0.27, 0.24, 0.14, 0.06, 0.02, 0.0, 0.0, 0.14], twist: [0.42, 0.36, 0.15, -0.1, -0.28, -0.34, -0.3, 0.1], step: [0.04, 0.036, 0.018, 0.002, -0.008, -0.012, -0.008, 0.02] };
@@ -1321,7 +1324,7 @@ export function person(s, L, mode, f, seated = null) {
       low(s.ell(-0.07 - sw * 0.012, 0.07, hipZ - 0.092, 0.009, 0.009, 0.01, metal('#b08a3a')));
     }
   } else if (L.weapon === 'staff') { // priester: hoge staf met een gouden zonneschijf
-    const hand = arm(s, shR, walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, 0.9);
+    const hand = arm(s, shR, atk ? K(STAFF_ARM, f) : walk ? 0.45 + sw * 0.1 : 0.5, sleeve, skin, atk ? 0.35 : 0.9);
     const top = seated ? hipZ + 0.6 : 0.7; const iP = s.prims.length;
     s.cap([hand[0] + 0.012, hand[1], 0.02], [hand[0] + 0.03, hand[1], top], 0.0065, wood('#6b4523'));
     // zon: een gouden bol met stralen in het vlak dat naar de kijker staat (x - y)
@@ -1332,7 +1335,7 @@ export function person(s, L, mode, f, seated = null) {
       s.ell(cx + u * 0.707, cy - u * 0.707, cz + w, 0.009, 0.009, 0.009, { k: 'gold' });
     }
     s.ell(cx + 0.012, cy + 0.012, cz, 0.012, 0.012, 0.012, plain('#fff1b8', true));
-    if (die) poseRange(s.prims, iP, s.prims.length, rotX(1.2 * sm(dt)), s.pt(hand)); else if (walk) poseRange(s.prims, iP, s.prims.length, rotY(sw * 0.06 - lean), s.pt(hand));
+    if (die) poseRange(s.prims, iP, s.prims.length, rotX(1.2 * sm(dt)), s.pt(hand)); else if (atk) poseRange(s.prims, iP, s.prims.length, rotY(K(STAFF_ROT, f)), s.pt(hand)); else if (walk) poseRange(s.prims, iP, s.prims.length, rotY(sw * 0.06 - lean), s.pt(hand));
   } else if (L.look === 'peltast') {
     if (!die) {
       const hand = arm(s, shR, run ? 0.2 + sw * 0.5 : 0.5 + sw * 0.12, sleeve, skin, 0.95);

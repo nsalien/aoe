@@ -29,7 +29,8 @@ export function hitDamage(ka, kb, mult = 1, arm = 1) {
 
 // tijdstip van de eerste slag van eenheid i (iedereen stormt eerst op elkaar af; schutters schieten al eerder)
 const firstHit = (t0, k, i) => t0 + FIELD.engageMs + ((i * 211) % 700) + (UNITS[k] && UNITS[k].ranged ? -900 : 0);
-const rateOf = (k) => Math.round(((UNITS[k] && UNITS[k].rate) || 1500) * (FIELD.fightPace || 1));
+// tijd tussen twee slagen in je gebied (ook voor de animatie in de browser)
+export const rateOf = (k) => Math.round(((UNITS[k] && UNITS[k].rate) || 1500) * (FIELD.fightPace || 1));
 
 // Speel een gevecht af tot 'until' (of tot één kant uitgeschakeld is).
 // fight = { t0, a: [...], b: [...], ma?: schademultiplier kant a, mb?: idem kant b }

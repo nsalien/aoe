@@ -30,7 +30,7 @@ import { lakeField, lakeHD, drawWater, drawReeds, drawGlints } from './water.js'
 import { Wildlife } from './wildlife.js';
 import { Mist, MIST, MIST_LIGHT } from './mist.js';
 import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted, inGate, willPass, gateDepth } from './motion.js';
-import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
+import { runFight, lastSwing, rateOf, maxHp } from '../shared/skirmish.js';
 
 const XBARB = (i) => ({ body: i % 2 ? '#4f6a80' : '#5b6f7c', weapon: i % 3 === 2 ? 'spear' : 'sword', barb: true, xm: 1, skin: 1 + (i % 3) }); // kerstbarbaar (kerstverhaal)
 const N = TOWN_GRID;
@@ -48,6 +48,7 @@ const depScale = (zoom) => Math.min(1.5, Math.max(1, 1.2 / (zoom || 1)));
 const nlNum = (n) => Math.ceil(n).toLocaleString('nl-BE');
 
 const WORK_W = 0.0046; // tempo van het werken (radialen per ms: een slag om de 1,4 s)
+const SHOT_MS = 380; // zo lang is een pijl, kogel of steen onderweg in een gevecht in je gebied
 const NIGHT_WIN = 6; // 's nachts: hooguit zoveel ramen gloed per tegel grondvlak (drawNightLights)
 const SPRITE_H = { tc: 120, tower: 115, monument: 130, cathedral: 165, court: 95, barracks: 70, house: 60, workshop: 60, smithy: 70 };
 // gereedschap per soort werk
@@ -1326,13 +1327,13 @@ export class TownView {
       ctx.strokeStyle = 'rgba(255,225,90,0.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y, 9, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    if (s.kind === 'stonethrower') { facing(ctx, x, face == null ? 1 : FIG.sideOf(face), () => A.stoneThrower(ctx, x, y, 0.8, t)); return; }
+    if (s.kind === 'stonethrower') { facing(ctx, x, face == null ? 1 : FIG.sideOf(face), () => A.stoneThrower(ctx, x, y, 0.8, t, o.attack)); return; }
     if (FIG.uniqueUnit(ctx, s.kind, x, y, o)) return;
     if (s.kind === 'ram') { A.ram(ctx, x, y, 0.9, { team, walking: o.walking, phase: o.phase, attack: o.attack, die: o.die, face }); return; }
     if (s.kind === 'catapult') { A.catapult(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, die: o.die, face, fire: !!(this.state.tech || {}).firestones }); return; }
     if (s.kind === 'bombard') { A.bombard(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, die: o.die, face }); return; }
     // uitrusting volgens de smidse en het onderzoek van de Academie
-    const look = soldierOpts(s.kind, this.troopLook(), this.state.civ);
+    const look = soldierOpts(s.kind, this.troopLook(), this.state.civ, o.attack != null);
     if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: o.walking, run: o.run, phase: o.phase, attack: o.attack, die: o.die, breath: o.breath, face });
     else if (look) A.person(ctx, x, y, { ...o, ...look });
     else A.person(ctx, x, y, o);
@@ -3238,37 +3239,36 @@ export class TownView {
       ctx.restore();
       return;
     }
-    const ls = lastSwing(sc.f, u.side, u.i, u.k, now);
-    const swing = ls != null && now - ls < 340 ? Math.sin(((now - ls) / 340) * Math.PI) : 0;
-    const q = toWorld(u.x + u.ux * swing * 0.16, u.y + u.uy * swing * 0.16);
-    // aanvalsbeweging: fase tussen twee slagen (0 = de slag of het schot), daarvoor in de aanslag
-    const R = (UNITS[u.k] && UNITS[u.k].rate) || 1500;
-    const atk = !u.charging && FIG.hasAttackAnim(u.k) ? (ls != null && now - ls < R ? (now - ls) / R : FIG.attackReady(u.k)) : null;
+    // aanvalsbeweging: fase tussen twee slagen (0 = de slag of het schot), daarvoor in de aanslag. Hij blijft op zijn plaats staan: de
+    // beweging zelf toont de aanval. Een schot vertrekt SHOT_MS voor het raak is (drawProjectiles): dan laat ook de schutter los.
+    const D = UNITS[u.k] || {}; const at = D.ranged ? now + SHOT_MS : now;
+    const ls = lastSwing(sc.f, u.side, u.i, u.k, at);
+    const atk = !u.charging && FIG.hasAttackAnim(u.k) ? FIG.attackPhase(u.k, ls == null ? null : at - ls, D.rate || 1500, rateOf(u.k)) : null;
     const m = this.movers.get(`f${sc.f.id}|${u.side}|${u.i}`).step(u.x, u.y, t, gaitOf(u.k), 1, face);
     const o = m.moving ? m.opts() : { face: m.face, walking: false, attack: atk };
-    this.drawFightFigure(ctx, u, q.x, q.y, t, o);
+    this.drawFightFigure(ctx, u, p.x, p.y, t, o);
     // levensbalk (pas na de eerste treffer, anders wordt het te druk)
     if (u.hp >= u.max) return;
     const tall = u.k === 'elephant' ? 50 : UNITS[u.k] && UNITS[u.k].type === 'cav' ? 38 : 30;
     const frac = Math.max(0, u.hp / u.max);
     const w = u.k === 'elephant' ? 20 : 12;
-    ctx.fillStyle = 'rgba(20,12,6,0.7)'; ctx.fillRect(q.x - w / 2 - 1, q.y - tall - 1, w + 2, 4);
+    ctx.fillStyle = 'rgba(20,12,6,0.7)'; ctx.fillRect(p.x - w / 2 - 1, p.y - tall - 1, w + 2, 4);
     ctx.fillStyle = frac > 0.6 ? '#62d44c' : frac > 0.3 ? '#f2c230' : '#e2452f';
-    ctx.fillRect(q.x - w / 2, q.y - tall, w * frac, 2);
-    if (u.side) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(q.x - w / 2, q.y - tall, w * frac, 0.7); }
+    ctx.fillRect(p.x - w / 2, p.y - tall, w * frac, 2);
+    if (u.side) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(p.x - w / 2, p.y - tall, w * frac, 0.7); }
   }
 
   // pijlen van schutters vliegen naar hun doelwit
   drawProjectiles(ctx, scene, now) {
     for (const sc of scene) {
       for (const e of sc.future) {
-        const age = now - e.t + 380;
-        if (age < 0 || age > 380) continue;
+        const age = now - e.t + SHOT_MS;
+        if (age < 0 || age > SHOT_MS) continue;
         const from = sc.units.find((x) => x.side === e.side && x.i === e.i);
         const to = sc.units.find((x) => x.side !== e.side && x.i === e.target);
         if (!from || !to || !(UNITS[from.k] && UNITS[from.k].ranged)) continue;
         const a = toWorld(from.x, from.y); const b = toWorld(to.x, to.y);
-        const f = age / 380;
+        const f = age / SHOT_MS;
         const x = a.x + (b.x - a.x) * f; const y = a.y - 14 + (b.y - a.y + 6) * f - Math.sin(f * Math.PI) * 18;
         const ang = Math.atan2((b.y - a.y + 6) - Math.cos(f * Math.PI) * 18 * Math.PI, b.x - a.x);
         // bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien
