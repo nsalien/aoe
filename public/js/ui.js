@@ -34,7 +34,7 @@ import {
 } from './questui.js';
 export { icon };
 import { xmasCardHtml, xmasPanelHtml, xmasSendHtml, xmasSummaryHtml, xmasReportHtml } from './xmasui.js';
-export { xmasBarHtml, xmasHtml, xmasLive, deerTeam, fillPics } from './xmasui.js';
+export { xmasBarHtml, xmasFirst, xmasHtml, xmasLive, deerTeam, fillPics } from './xmasui.js';
 export { questBoardHtml, questBarHtml, questById, siteStageName } from './questui.js';
 export const AGES_NAME = (a) => AGES[a].name;
 

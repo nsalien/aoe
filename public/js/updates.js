@@ -37,8 +37,9 @@ export const UPDATES = [
       { h: 'Goed om te weten', icon: 'star', ul: [
         'Loopt het verhaal, dan zie je bovenaan een rode balk <b>Red de Kerstman</b>. Tik erop voor het verhaal en wat jij nu kan doen.',
         'Elke clan speelt haar eigen verhaal. De andere clan kan jullie niet storen, en beide clans kunnen het halen.',
-        'Is er iemand niet online? Dan gaat elk hoofdstuk na een tijdje vanzelf verder.',
-        'Bij de schuilplaats blijkt de helft van je gesneuvelden enkel gewond: die keren gewoon naar huis.',
+        '<b>Je hebt geen haast.</b> Het verhaal loopt bijna drie weken, ook nog na de laatste clanuitdaging. In het verhaalvenster zie je tot wanneer.',
+        '<b>Je leger blijft heel.</b> Wie bij de schuilplaats gewond raakt, keert na de slag gewoon mee naar huis. Je hebt dus nog altijd al je soldaten voor de clanuitdagingen.',
+        'Is er iemand niet online? Dan gaat elk hoofdstuk na enkele dagen vanzelf verder.',
       ] },
     ],
   },

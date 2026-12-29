@@ -2458,9 +2458,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       aangekondigd en opgemeten. De heraut zegt het in de chat van iedereen, met een melding; geen apart nieuwsartikel (nr. 103 kreeg de nieuwe datum).
     - De uitleg op het buffbord en in de hulp leest de dagen nu uit de rondes zelf (`questRulesHtml(rounds)`) in plaats van vast dinsdag, donderdag en zaterdag. Het uitlegfilmpje zegt nog wel die vaste dagen.
 
-196. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
+197. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
     - Drie hoofdstukken per clan (cadeaus, rendieren, de schuilplaats met een slot per clanlid) en acht verzamelstukken voor in de stad. Staat **uit** tot de beheerder het aanzet in `/admin.html`.
     - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 106. Tests: `tests/xmas.test.js`.
+    - **Rustig uit te spelen** (gevraagd 29/12: "dat het event een tijdje duurt zodat spelers dit op gemak kunnen uitspelen zonder dat ze andere events van buffs moeten laten vallen"): 19 dagen in plaats van 6, hoofdstuk 1 en 2 hooguit 3 en 4 dagen,
+      geen verliezen meer bij de schuilplaats (`XMAS.camp.back` = 1), en een clanuitdaging of heuvelstad gaat voor in de balk bovenaan (`xmasFirst`).
 
 ## 8. Bekende beperkingen en ideeën
 

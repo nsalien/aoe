@@ -140,7 +140,7 @@ test('het hele verhaal: cadeaus, rendieren, de schuilplaats, vier sloten en voor
   q = story(w, w.T1);
   assert.equal(q.status, 'camp');
   assert.ok(countUnits(q.data.units) < total, 'er zijn wachters gesneuveld');
-  assert.ok(before - w.state(w.A[0]).units.sword <= 6, 'de helft van de gesneuvelden komt terug');
+  assert.equal(w.state(w.A[0]).units.sword, before, 'iedereen keert terug: je leger blijft heel voor de clanuitdagingen');
   assert.equal((await march(w, w.A[0], q.id, { sword: 380 })).status, 200);
   await arrive(w);
   q = story(w, w.T1);
@@ -259,6 +259,16 @@ test('beelden: elk geschenk en elke stand van de schuilplaats is een eigen model
   const all = [...GIFT_IDS.map((g) => sig(build(g, 1))), ...[4, 3, 2, 1, 0, 14, 12, 11, 20].map((v) => sig(propScene('xhide', v))), sig(propScene('xdeer', 0)), sig(propScene('xdeer', 1)), sig(propScene('xsleigh', 0))];
   assert.equal(new Set(all).size, all.length);
   for (const g of GIFT_IDS) { const b = build(g, 1).prims.reduce((a, p) => [Math.min(a[0], p.bb[0]), Math.min(a[1], p.bb[1]), Math.max(a[2], p.bb[3]), Math.max(a[3], p.bb[4])], [9, 9, -9, -9]); assert.ok(b.every((v) => Math.abs(v) < 0.7), `${g} past op één tegel: ${b}`); }
+});
+
+test('op je gemak: tijd genoeg voor de schuilplaats, en een clanuitdaging of heuvelstad gaat voor in de balk', async () => {
+  const U = await import('../public/js/ui.js'); const DAY = 24 * H;
+  assert.ok(XMAS.days * DAY - XMAS.trail.maxMs - XMAS.deer.maxMs >= 10 * DAY, 'minstens 10 dagen voor de schuilplaats, ook als niemand zich haast');
+  const first = (cur, hill = null) => U.xmasFirst({ data: { quests: cur && { cur: cur.map((status) => ({ status })) }, hill } });
+  assert.equal(first(null), true); assert.equal(first(['done']), true);
+  assert.equal(first([], { monument: true }), true, 'er is nog geen heuvelstad in zicht');
+  assert.equal(first(['open']), false, 'aangekondigd: dan stuur je je leger al naar de vallei');
+  assert.equal(first(['active']), false); assert.equal(first([], { id: 3 }), false); assert.equal(first([], { next: 5 }), false);
 });
 
 test('schermen: in elk hoofdstuk een balk, een kaartje, het verhaal en een knop om iets te doen', async () => {

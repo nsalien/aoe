@@ -1199,13 +1199,16 @@ export function questGuards(value, a) {
 // Elke clan speelt haar eigen verhaal en kan het halen: het is geen wedstrijd. Drie hoofdstukken na elkaar; een hoofdstuk dat te lang duurt,
 // gaat vanzelf verder, zodat een speler die er niet is de anderen niet tegenhoudt.
 export const XMAS = {
-  days: 6, // zo lang loopt het verhaal (de beheerder kiest zelf wanneer het begint)
+  // Zo lang loopt het verhaal (de beheerder kiest zelf wanneer het begint). Ruim genoeg om het rustig naast de clanuitdagingen te spelen
+  // (gevraagd 29/12): ook na de laatste ronde blijft er tijd over. Wie sneller is, mag sneller verder.
+  days: 19,
   villain: 'Grimbaard', gang: 'De kerstbarbaren', color: '#bcdcec', // (ijswit: geen enkele clan heeft die kleur)
-  trail: { each: 6, need: 4, maxMs: 36 * QH }, // cadeaus rond elke stad; de clan zoekt er samen need x het aantal spelers
-  deer: { base: 6, perAge: 4, maxMs: 36 * QH, weaker: 0.1 }, // barbaren bij een rendier; elk bevrijd rendier maakt de schuilplaats zoveel zwakker
+  trail: { each: 6, need: 4, maxMs: 72 * QH }, // cadeaus rond elke stad; de clan zoekt er samen need x het aantal spelers
+  deer: { base: 6, perAge: 4, maxMs: 96 * QH, weaker: 0.1 }, // barbaren bij een rendier; elk bevrijd rendier maakt de schuilplaats zoveel zwakker
   // schuilplaats: haar wachters zijn samen zoveel waard als `perPlayer` gemiddelde legers per clanlid (minstens `min` soldaten); gesneuvelden
-  // komen niet terug. share = zoveel van de wachters moet je zelf verslaan om een slot te openen; back = deel van je gesneuvelden dat terugkomt
-  camp: { perPlayer: 0.6, min: 30, share: 0.08, back: 0.5 },
+  // komen niet terug. share = zoveel van de wachters moet je zelf verslaan om een slot te openen; back = deel van je gesneuvelden dat
+  // enkel gewond is en terugkomt (1 = iedereen: je leger blijft heel voor de clanuitdagingen)
+  camp: { perPlayer: 0.6, min: 30, share: 0.08, back: 1 },
   cage: { crew: 5, waitMs: 24 * QH }, // wachters weg: wie nog geen slot opende, stuurt crew soldaten; na waitMs gaat de rest vanzelf open
 };
 export const xmasNeed = (n) => XMAS.trail.need * Math.max(1, n);

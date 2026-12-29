@@ -36,6 +36,13 @@ function pic(kind, v, cls = '') {
 export function fillPics(root) { for (const i of root.querySelectorAll('img[data-pic]')) if (i.src.startsWith('data:image/gif')) { const [k, v] = i.dataset.pic.split(':'); const m = /src="([^"]+)"/.exec(pic(k, Number(v))); if (m && !m[1].startsWith('data:image/gif')) i.src = m[1]; } }
 export const hideV = (x) => (x.status === 'done' ? 20 : (x.status === 'cage' ? 10 : 0) + (x.crew.length ? Math.ceil(((x.crew.length - opened(x)) / x.crew.length) * 4) : 4));
 
+// Mag de balk bovenaan het kerstverhaal tonen? Een clanuitdaging die aangekondigd of bezig is (dan stuur je je leger) en een heuvelstad die er
+// staat of aftelt, gaan voor: het verhaal loopt weken en blijft te vinden via zijn kaartje.
+export function xmasFirst(app) {
+  const { quests, hill } = app.data;
+  return !(quests && quests.cur.some((q) => q.status === 'open' || q.status === 'active')) && !(hill && (hill.id || hill.next));
+}
+
 export function xmasBarHtml(app) {
   if (!xmasLive(app)) return null;
   const x = st(app);
@@ -106,7 +113,7 @@ const TALE = {
     `Bevrijd het jouwe met je eigen soldaten. Elk rendier dat vrij is, maakt de schuilplaats <b>${Math.round(XMAS.deer.weaker * 100)}% zwakker</b>.`] },
   camp: { h: `De schuilplaats van ${XMAS.villain}`, p: [
     'De rendieren wijzen de weg! De schuilplaats staat op de wereldkaart, en de Kerstman zit er in een ijzeren kooi.',
-    'De wacht is te sterk voor één leger, maar <b>wie sneuvelt, komt niet terug</b>. Val dus samen aan, in golven. De helft van je eigen gesneuvelden blijkt enkel gewond en keert naar huis.',
+    'De wacht is te sterk voor één leger, maar <b>wie sneuvelt, komt niet terug</b>. Val dus samen aan, in golven. Je eigen soldaten raken hoogstens gewond: na de slag keert <b>iedereen</b> naar huis.',
     '<b>De kooi heeft een slot per clanlid.</b> Iedereen kan er maar één openen: jullie hebben elkaar nodig.'] },
   cage: { h: 'Nog een paar sloten!', p: ['De kerstbarbaren zijn gevlucht. Maar de kooi zit nog dicht, en elk slot luistert maar naar één clanlid.'] },
   done: { h: 'De Kerstman is vrij!', p: ['De laatste ketting valt. "Hohoho! Zonder jullie was er dit jaar geen Kerstmis geweest."', 'Als dank krijgt <b>elk van jullie een ander geschenk</b>, om een mooie plek te geven in je stad.'] },
@@ -144,7 +151,7 @@ export function xmasSendHtml(app, live) {
   const x = st(app); if (!x || !['camp', 'cage'].includes(x.status)) return '<p class="empty">De schuilplaats is leeg.</p>';
   const cage = x.status === 'cage'; const list = ARMY_UNITS.filter((k) => live.units[k] > 0 && k !== 'noble');
   return `<h2>${icon(cage ? 'lock' : 'swords')} ${cage ? 'Jouw slot openen' : 'De schuilplaats aanvallen'}</h2>
-    <p class="desc">${cage ? `Er zijn geen wachters meer. Stuur minstens <b>${XMAS.cage.crew} soldaten</b>: ze openen jouw slot en keren meteen terug.` : `Nog <b>${fmt(countUnits(x.units))}</b> kerstbarbaren: ${unitsText(x.units)}. Win je niet, dan blijven de wachters die je versloeg toch weg. De helft van je gesneuvelden keert gewond naar huis.`}</p>
+    <p class="desc">${cage ? `Er zijn geen wachters meer. Stuur minstens <b>${XMAS.cage.crew} soldaten</b>: ze openen jouw slot en keren meteen terug.` : `Nog <b>${fmt(countUnits(x.units))}</b> kerstbarbaren: ${unitsText(x.units)}. Win je niet, dan blijven de wachters die je versloeg toch weg. Je verliest niemand: ook wie gewond raakt, keert naar huis.`}</p>
     ${list.length ? `${cage ? '' : `<div class="actions recall-quick"><button class="btn small" data-action="sendWhole">${icon('check')} Heel mijn leger</button></div>`}${list.map((k) => `<div class="sendrow"><img src="${unitThumb(k, app.data.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(live.units[k])} thuis</div></div>
       <input class="num" type="number" min="0" max="${live.units[k]}" value="0" data-send-unit="${k}"><button class="btn small" data-action="sendall" data-unit="${k}" data-n="${live.units[k]}">alle</button></div>`).join('')}
       <div id="sendSummary" class="summary"></div><div class="actions"><button class="btn ${cage ? 'primary' : 'danger'} big" data-action="dosend" data-kind="attack">${cage ? 'Vertrekken' : 'Aanvallen'}</button></div>` : '<p class="req">Je hebt geen troepen thuis.</p>'}`;
@@ -166,6 +173,6 @@ export function xmasReportHtml(r, replayBtn) {
   const back = countUnits(d.rescued || {});
   return `<p class="outcome ${d.attWins || countUnits(d.defLost) ? 'win' : 'lose'}">${d.attWins ? 'De laatste kerstbarbaren zijn verslagen!' : `${fmt(countUnits(d.defLost))} kerstbarbaren verslagen`}</p>${when}${replayBtn(d.replay, r.created_at)}
     <p>${d.open ? '<b>Jouw slot van de kooi is open!</b> ' : ''}${d.attWins ? 'De weg naar de kooi is vrij.' : `Er zijn er nog <b>${fmt(d.left)}</b>. Ze worden niet aangevuld: je clanleden kunnen het afmaken.`}</p>
-    <h3>Jouw leger</h3>${unitTable(rows(d.attUnits, d.attLost), '#d64545')}${back ? `<p class="small">${icon('star')} ${back} gewonde${back === 1 ? '' : 'n'} haalden het toch naar huis.</p>` : ''}
+    <h3>Jouw leger</h3>${unitTable(rows(d.attUnits, d.attLost), '#d64545')}${back ? `<p class="small">${icon('star')} ${back} gewonde${back === 1 ? '' : 'n'} keerden mee naar huis.</p>` : ''}
     <h3>${XMAS.gang}</h3>${unitTable(rows(d.defUnits, d.defLost), XMAS.color)}${d.healed ? `<p class="small">${icon('star')} ${healedText(d.healed)}</p>` : ''}`;
 }

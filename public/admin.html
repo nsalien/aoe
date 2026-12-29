@@ -89,7 +89,7 @@
     <h2>Kerstverhaal</h2>
     <p class="note">Grimbaard en zijn kerstbarbaren hebben de Kerstman ontvoerd. Elke clan speelt haar eigen verhaal in drie hoofdstukken (cadeaus zoeken, een rendier bevrijden, samen de schuilplaats innemen). Haalt een clan het, dan krijgt elk clanlid een ander verzamelstuk voor in zijn stad. Het begint meteen als je het aanzet. Zet je het uit, dan verdwijnt alles, maar gekregen geschenken blijven.</p>
     <div id="xmas" class="note">Druk bovenaan op Status.</div>
-    <div class="row"><input id="xDays" class="field" type="number" min="1" max="30" value="6" style="width:90px"> dagen <button class="btn primary" id="btnXOn">Aanzetten</button><button class="btn danger" id="btnXOff">Uitzetten</button></div>
+    <div class="row"><input id="xDays" class="field" type="number" min="1" max="30" value="19" style="width:90px"> dagen <button class="btn primary" id="btnXOn">Aanzetten</button><button class="btn danger" id="btnXOff">Uitzetten</button></div>
     <p class="note">Om te proberen: elke clan gaat meteen naar het volgende hoofdstuk.</p>
     <div class="actions"><button class="btn" id="btnXNext">Volgende hoofdstuk</button></div>
   </div>
@@ -180,7 +180,7 @@ $('#btnUpdate').onclick = async () => {
 };
 const quests = async (body, ask) => { if (ask && !confirm(ask)) return; try { await call('POST', '/admin/quests', body); status(); } catch (e) { alert('Fout: ' + e.message); } };
 const xmas = async (body, ask) => { if (!confirm(ask)) return; try { await call('POST', '/admin/xmas', body); status(); } catch (e) { alert('Fout: ' + e.message); } };
-$('#btnXOn').onclick = () => xmas({ on: true, days: Number($('#xDays').value) || 6 }, 'Het kerstverhaal nu laten beginnen? Alle spelers zien het meteen.');
+$('#btnXOn').onclick = () => xmas({ on: true, days: Number($('#xDays').value) || 19 }, 'Het kerstverhaal nu laten beginnen? Alle spelers zien het meteen.');
 $('#btnXOff').onclick = () => xmas({ on: false }, 'Het kerstverhaal stoppen? Cadeaus, rendieren en schuilplaatsen verdwijnen; legers keren terug.');
 $('#btnXNext').onclick = () => xmas({ next: true }, 'Elke clan meteen naar het volgende hoofdstuk?');
 $('#btnQOn').onclick = () => quests({ on: true }, 'De clanuitdagingen aanzetten? Alle spelers zien ze meteen in het spel.');

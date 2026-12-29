@@ -1066,7 +1066,7 @@ function renderResBar() {
 
 function renderPhase() {
   // vrede (of de start) gaat voor; daarna de heuvelstad: countdown, wie ze houdt en hoe lang nog, of de winnaar
-  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || (!(app.data.quests && app.data.quests.cur.some((q) => q.status === 'active')) && UI.xmasBarHtml(app)) || UI.questBarHtml(app) || UI.hillBarHtml(app);
+  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || (UI.xmasFirst(app) && UI.xmasBarHtml(app)) || UI.questBarHtml(app) || UI.hillBarHtml(app);
   const el = $('#phase');
   el.hidden = !p;
   if (!p) return;
