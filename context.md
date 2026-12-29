@@ -2471,6 +2471,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       spelleider in `/admin.html` › Ruilgeschiedenis (een deel van de naam volstaat). Clanleden en andere spelers zien het niet. Ruilen van voor deze update zijn er niet bij. Nieuwsartikel nr. 107.
     - Ook voorgesteld, maar niet gebouwd (de gebruiker vroeg enkel de geschiedenis): een bevestiging vragen bij een grote ruil.
     - Daarna gevraagd: de voorraad van die speler rechtzetten (+30.000 goud, −5.000 voedsel, geen nieuwsartikel). Eenmalige opdracht `voorraad-2912` (`res` in `ONE_OFF`, `fixRes` in `relocate.js`), door de cron-worker.
+199. **Legendarische titels, en geen Judas meer** (gevraagd 29/12: "Judas is niet mogelijk, verraad niet in het spel. Voeg nog legendary titels toe die heel uitzonderlijk of moeilijk zijn. Deze zien er goudachtig uit qua kleur. Geen artikel").
+    - De Judas is weg, ook als kaart in het seizoensoverzicht (de teller `betray` blijft bestaan voor een wereld zonder vaste clans). In artikel nr. 106 enkel het aantal aangepast; geen nieuw artikel.
+    - 14 legendarische titels (samen nu 68): De Onsterfelijke, De Onbreekbare, De Godendoder, De Koning der Dieven, De Keizer, De Grootmaarschalk, De Doodsengel, De Heer der Relikwieën, De Bouwer van de Eeuwigheid, De Onoverwinnelijke,
+      De Onaantastbare, De Allesheerser, De Stichter van een Dynastie en De Levende Legende.
+    - Nagerekend (automatische slag): een aanval zonder verlies lukt tegen 25 schutters enkel met ±200 ridders, 4 priesters en een smidse op niveau 5; een verdediging zonder verlies tegen 50 speerdragers enkel met een vol leger achter een volledige muur.
 
 ## 8. Bekende beperkingen en ideeën
 

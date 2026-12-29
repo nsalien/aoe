@@ -3673,7 +3673,6 @@ const SEASON_STATS = [
   { k: 'score', ic: 'trophy', label: 'Hoogste eindscore', desc: 'punten op de ranglijst' },
   { k: 'vassals', ic: 'crown', label: 'Meeste vazallen gemaakt', desc: 'steden onderworpen met edelmannen', optional: true },
   { k: 'relics', ic: 'relic', label: 'Meeste relikwieën gestolen', desc: 'uit het monument van een ander', optional: true },
-  { k: 'betray', ic: 'dagger', label: 'Meeste keren verraden', desc: 'aanvallen op een eigen clanlid', optional: true },
 ];
 const statVal = (p, k) => (k === 'score' ? p.score || 0 : ((p.stats || {})[k] || 0));
 const nth = (n) => `${n}e`;
