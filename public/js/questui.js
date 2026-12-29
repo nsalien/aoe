@@ -56,21 +56,26 @@ export function questBoardHtml(app) {
     <div class="bf-score">${score.map((t) => `<span>${pill(t)} <b>${got(t.id)}</b></span>`).join('')}<span class="muted">${Q.rounds.filter((r) => r.status !== 'done').length} nog te winnen</span></div>
     ${next && next.status !== 'planned' ? `<div class="actions"><button class="btn primary" data-action="questGo" data-id="${next.id}">${icon('map')} ${K(next).name} op de kaart</button></div>` : ''}
     <div class="bf-list">${Q.rounds.map(row).join('')}</div>
-    <details class="hill-rules"><summary>${icon('scroll')} Hoe werken de drie uitdagingen?</summary>${questRulesHtml()}</details>`;
+    <details class="hill-rules"><summary>${icon('scroll')} Hoe werken de drie uitdagingen?</summary>${questRulesHtml(Q.rounds)}</details>`;
 }
 
-export function questRulesHtml() {
+// rounds = de rondes van deze wereld (questPublic): de dag en het uur komen van de eerstvolgende ronde van die soort, want de beheerder kan ze verschuiven
+export function questRulesHtml(rounds = []) {
   const S = QUEST.site; const C = QUEST.convoy;
+  const start = (kind) => {
+    const r = rounds.find((x) => x.kind === kind && x.status !== 'done') || rounds.filter((x) => x.kind === kind).pop();
+    return r ? ` (${new Date(r.startAt).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', hour: '2-digit', minute: '2-digit' }).replace(' om ', ' ').replace(':00', ' u')})` : '';
+  };
   return `<ul class="small">
-    <li><b>${icon('hammer')} ${QUEST.kinds.site.name}</b> (dinsdag 18 u): in het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Je hebt een <b>markt</b> nodig en kan
+    <li><b>${icon('hammer')} ${QUEST.kinds.site.name}</b>${start('site')}: in het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Je hebt een <b>markt</b> nodig en kan
       maar <b>één karavaan tegelijk</b> onderweg hebben, die wel <b>dubbel zoveel</b> laadt als een gewone. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
       Op de kaart groeit er met elke levering een <b>paleis</b>. Je ziet enkel dat van je <b>eigen clan</b>: hoe ver de andere staat, blijft geheim tot de ronde voorbij is.
-      De verliezer krijgt ${Math.round(S.refund * 100)}% van zijn lading terug. Is er woensdag om ${hourText(S.endAt)} niemand klaar, dan wint wie het meest leverde.</li>
-    <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b> (donderdag 20 u): vanaf woensdag 20 u stuur je troepen naar het veld in het midden van de kaart. Elke clan duidt één <b>bevelhebber</b> aan, die het hele leger
+      De verliezer krijgt ${Math.round(S.refund * 100)}% van zijn lading terug. Is er de avond erna om ${hourText(S.endAt)} niemand klaar, dan wint wie het meest leverde.</li>
+    <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b>${start('field')}: vanaf ${QUEST.kinds.field.ahead / 3600000} uur vooraf stuur je troepen naar het veld in het midden van de kaart. Elke clan duidt één <b>bevelhebber</b> aan, die het hele leger
       bestuurt in één grote open veldslag. De anderen kijken live mee. De <b>verliezen zijn echt</b>, en wat je stuurt, verdedigt je stad niet. Smidse en onderzoek zijn die van de bevelhebber.
       Staan er na 10 minuten nog twee legers, dan wint het leger dat het meest waard is.</li>
-    <li><b>${icon('cart')} ${QUEST.kinds.convoy.name}</b> (zaterdag 10 u): een karavaan met een leger rijdt in ${C.rideMs / 3600000} uur over de grens tussen de clans. Gesneuvelde wachters komen niet terug: val aan in <b>golven</b>.
-      De clan die de <b>laatste wachters</b> verslaat, wint. De lading wordt verdeeld volgens wie hoeveel wachters versloeg. Ontsnapt ze, dan rijdt ze zondag één keer terug; daarna wint wie er het meest versloeg.</li></ul>`;
+    <li><b>${icon('cart')} ${QUEST.kinds.convoy.name}</b>${start('convoy')}: een karavaan met een leger rijdt in ${C.rideMs / 3600000} uur over de grens tussen de clans. Gesneuvelde wachters komen niet terug: val aan in <b>golven</b>.
+      De clan die de <b>laatste wachters</b> verslaat, wint. De lading wordt verdeeld volgens wie hoeveel wachters versloeg. Ontsnapt ze, dan rijdt ze de volgende dag één keer terug; daarna wint wie er het meest versloeg.</li></ul>`;
 }
 
 // ---------- balk bovenaan ----------

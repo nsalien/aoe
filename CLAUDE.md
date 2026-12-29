@@ -575,7 +575,7 @@ Daarom:
 - **Clanuitdagingen** (`functions/lib/quest.js`, regels `QUEST` en `BUFFS` in `rules.js`, tabellen `quests` en `quest_troops`, migratie `0035`, spelregels in
   `docs/uitdagingen.md`): zes rondes met elk één buff voor de clan die wint. Staan **uit** tot de beheerder ze aanzet (`world.quests` 0 uit, 1 bezig, 2 gespeeld; `/admin/quests`
   `{ on }`, of `{ next: minuten }` om de volgende ronde versneld te proberen; vinkje bij een nieuwe wereld). `planQuests` maakt de rijen; `questTick` (cron) zet een ronde verder:
-  planned → open (aangekondigd én opgemeten, `measure`: productie, markt, leger en tijdperk van de echte spelers) → active → done. Een ronde wijzigen: altijd `mutateQuest` (versie);
+  planned → open (aangekondigd én opgemeten, `measure`: productie, markt, leger en tijdperk van de echte spelers) → active → done. Een ronde wijzigen: altijd `mutateQuest` (versie); rondes later laten beginnen: `questDelay` in `ONE_OFF` (`delayQuests`; noem in teksten nooit vaste dagen, lees ze uit de rondes);
   gevolgen (legers terug, `sendHome` in één batch, heraut, buff) pas erna in `afterClose`. Marsen: `target_kind = 'quest'`, `target_id` = de ronde, en de soort zegt wat het is:
   `trade` naar het bouwwerk (`arriveSite`), `support` naar het veld (`arriveField` → `quest_troops`), `attack` op de karavaan (`arriveConvoy`/`attackConvoy`, wachters in `data.units`). `questMarch` verwerkt eerst wie eerder aankwam.
   **Het bouwwerk is geheim en veilig** (gevraagd 25/12): niemand kan een karavaan ernaartoe tegenhouden (overval en escorte bestaan niet meer), en een clan mag niets over de andere weten: `questPublic` geeft

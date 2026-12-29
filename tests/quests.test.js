@@ -271,6 +271,32 @@ test('bouwwerk groter maken na de aankondiging (eenmalige opdracht): nieuw aanta
   assert.equal((await march(w, w.A[0], { kind: 'trade', targetKind: 'quest', targetId: q.id, res: Object.fromEntries(RES.map((k) => [k, 1000])) })).status, 200);
 });
 
+test('alle rondes 2 dagen later (eenmalige opdracht): ook een aangekondigde ronde, nooit twee keer, en de uitleg volgt de nieuwe dagen', async () => {
+  const w = await world();
+  await w.go(w.quest(1).announce_at + 1000);
+  const D = 24 * H; const rows = () => w.all('SELECT * FROM quests ORDER BY n'); const old = rows(); const db = wrapDb(w.db);
+  const job = (key) => [{ key, questDelay: { n: 1, to: old[0].start_at + 2 * D } }];
+  await runOneOff(db, await getWorld(db), clock, job('later'));
+  const now = rows();
+  assert.deepEqual(now.map((r) => r.start_at - old[r.n - 1].start_at), Array(6).fill(2 * D));
+  assert.deepEqual(now.map((r) => r.announce_at - old[r.n - 1].announce_at), [0, ...Array(5).fill(2 * D)], 'ronde 1 was al aangekondigd');
+  assert.deepEqual([now[0].status, now[0].data, now[0].x, now[0].y], ['open', old[0].data, old[0].x, old[0].y], 'de plek en de hoeveelheid blijven');
+  const said = () => w.all("SELECT text FROM messages WHERE name = 'Heraut' AND text LIKE '%dagen later%'").map((m) => m.text);
+  assert.match(said()[0], /2 dagen later.*Koninklijke Bouwwerk begint nu donderdag \d+ \S+ om 18:00/);
+  // viel de opdracht stil na het verschuiven, dan schuift een tweede poging niets meer op
+  assert.equal((await runOneOff(db, await getWorld(db), clock, job('nog-eens')))[0].r, null);
+  assert.deepEqual(rows(), now); assert.equal(said().length, 1);
+  // op het oude moment gebeurt er niets, op het nieuwe begint ze, tot de avond erna
+  await w.go(old[0].start_at + 1000); assert.equal(w.quest(1).status, 'open');
+  const { questRulesHtml } = await import('../public/js/questui.js');
+  const html = questRulesHtml((await w.call('GET', '/state?v=1', null, w.P.Anna)).data.quests.rounds);
+  assert.match(html, /\(donderdag 18 u\).*\(zaterdag 20 u\).*\(maandag 10 u\)/s);
+  await w.go(now[0].start_at + 1000);
+  assert.equal(w.quest(1).status, 'active'); assert.equal(local(w.quest(1).end_at), 'vrijdag 21:30');
+  // een ronde die bezig is, verschuift niet meer
+  assert.equal((await runOneOff(db, await getWorld(db), clock, [{ key: 'te-laat', questDelay: { n: 1, to: clock + 9 * D } }]))[0].r, null);
+});
+
 test('bouwwerk: tijd om = wie het meest leverde wint; niemand = de buff verdwijnt', async () => {
   const w = await world();
   await w.go(w.quest(1).announce_at + 1000); await w.go(w.quest(1).start_at + 1000);

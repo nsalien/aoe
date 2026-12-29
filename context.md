@@ -2453,6 +2453,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       verkende); tik op een gebouw = niveau en hoe ver jij staat. Paneel: voorraad, leger thuis, in aanbouw, troepen/karavaan/bericht sturen, andere dorpen. Balk onderaan: vorige, volgende, Naar mijn stad.
     - Enkel kijken, enkel je eigen clan. Het toont niet meer dan het Team-venster al deed (voorraad en troepen), plus hoe het dorp ligt. Niet: wachtrijen, onderzoek, logboek of wanneer de volgende overval komt.
     - Nagekeken op 1440×900, 390×844 en 915×412: openen via Team en kaart, gebouw kiezen, volgende dorp, vernieuwen als een bouw klaar is, en terug naar huis als hij van clan wisselt. Nieuwsartikel nr. 105. Zie CLAUDE.md.
+196. **Alle clanuitdagingen 2 dagen later** (gevraagd 29/12). Eenmalige opdracht `uitdagingen-2-dagen-later` (`delayQuests` in `quest.js`), enkele uren voor ronde 1 zou beginnen; er was nog niets geleverd.
+    - Nieuwe data (Belgische tijd): ronde 1 do 31/12 18 u, 2 za 2/1 20 u, 3 ma 4/1 10 u, 4 do 7/1 18 u, 5 za 9/1 20 u, 6 ma 11/1 10 u. Ronde 1 houdt haar plek en haar 40.000; de andere worden ook 2 dagen later
+      aangekondigd en opgemeten. De heraut zegt het in de chat van iedereen, met een melding; geen apart nieuwsartikel (nr. 103 kreeg de nieuwe datum).
+    - De uitleg op het buffbord en in de hulp leest de dagen nu uit de rondes zelf (`questRulesHtml(rounds)`) in plaats van vast dinsdag, donderdag en zaterdag. Het uitlegfilmpje zegt nog wel die vaste dagen.
 
 ## 8. Bekende beperkingen en ideeën
 

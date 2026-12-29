@@ -200,6 +200,23 @@ export async function resizeSite(db, world, { n, need }, now) {
   return { need, from: { x: q0.x, y: q0.y }, to: at };
 }
 
+// Eenmalig (ONE_OFF in relocate.js): ronde n begint pas op `to`, en elke ronde die nog moet beginnen schuift even ver mee. Wat al
+// aangekondigd is, blijft staan zoals het is (plek, hoeveelheid); de rest wordt ook later aangekondigd en dus later opgemeten.
+// Een vast moment in plaats van een aantal dagen: zo schuift een opdracht die halverwege stilviel nooit twee keer.
+export async function delayQuests(db, world, { n, to }, now) {
+  const q = await db.prepare("SELECT kind, start_at FROM quests WHERE n = ? AND status IN ('planned', 'open') AND start_at > ?").bind(n, now).first();
+  const ms = q ? to - q.start_at : 0;
+  if (world.quests !== 1 || ms <= 0) return null;
+  const r = await db.prepare(
+    `UPDATE quests SET start_at = start_at + ?, announce_at = announce_at + (CASE status WHEN 'planned' THEN ? ELSE 0 END), version = version + 1
+     WHERE n >= ? AND status IN ('planned', 'open') AND start_at > ?`,
+  ).bind(ms, ms, n, now).run();
+  const at = new Date(to).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  await herald(db, now, 'quest', `Alle clanuitdagingen beginnen ${Math.round(ms / 86400000)} dagen later, zodat iedereen wat meer tijd heeft om zich voor te bereiden. ${
+    questName(q)} begint nu ${at}. De nieuwe data van alle rondes staan op het buffbord.`, true);
+  return { ms, rounds: r.meta.changes };
+}
+
 async function begin(db, world, q, now) {
   if (q.kind === 'field') return beginField(db, world, q, now);
   const { ok } = await mutateQuest(db, q.id, (x) => {

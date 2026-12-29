@@ -87,7 +87,7 @@ export const UPDATES = [
         'De bouwplaats staat op een andere plek in het midden van de kaart. Ze ligt nu voor beide clans <b>ongeveer even ver</b>.',
       ] },
       { h: 'Wat blijft hetzelfde?', icon: 'hourglass', ul: [
-        'Het begint <b>dinsdag om 18 u</b>. Is er woensdag om 21.30 u nog niemand klaar, dan wint de clan die het meest leverde.',
+        'Het begint <b>donderdag 31 december om 18 u</b> (2 dagen later dan eerst gepland). Is er op 1 januari om 21.30 u nog niemand klaar, dan wint de clan die het meest leverde.',
         'Je hebt een markt nodig en mag één karavaan tegelijk onderweg hebben. Niemand kan ze tegenhouden.',
         'De winnaar krijgt de buff <b>Grote karavanen</b>. De verliezer krijgt de helft van zijn lading terug.',
       ] },
