@@ -64,3 +64,17 @@ Zonder de scène opnieuw op te nemen, met de oude maat (`venv` buiten de repo; t
   (verder dezelfde instellingen): dan zijn SPS en PPS gelijk. Steek de pakketten van beeld en geluid met PyAV op hun plaats; de rest blijft bit voor bit gelijk. Geen tijden of hoofdstukken veranderen.
 
 Muziek: Scott Buckley, https://www.scottbuckley.com.au, CC BY 4.0. Vermeld altijd de naam en de titels (eindbeeld van de film en `credit` in `films.js`).
+
+## Kerstfilmpje (29/12: `kerstman-ontvoerd`, 1 minuut), op een Mac zonder Playwright of ffmpeg
+
+Zelfde gereedschap, andere film: `page.html?film=kerst` gebruikt `kerst.js` (scènes) en `kerst.json` (duur en ondertitels). Zonder stem; de muziek is een eigen compositie die `kerstmuziek.mjs` uitrekent.
+
+```bash
+export FILM_DIR=/pad/buiten/de/repo; cd scripts/film
+node towns.mjs yamato 121 14 && node towns.mjs vikings 156 14 && node towns.mjs greek 107 14   # en film/fonts/fonts.css
+node server.mjs &                                    # dan in de browser, in vier tabbladen: /film/mac.html?film=kerst&w=0&of=4 (w = 0 tot 3)
+node kerstmuziek.mjs $FILM_DIR/kerst.wav             # de tabbladen sturen elk beeld naar $FILM_DIR/beelden
+swiftc -O mac.swift -o $FILM_DIR/mac && $FILM_DIR/mac $FILM_DIR/beelden $FILM_DIR/kerst.wav $FILM_DIR/film.mp4
+```
+
+Proefbeelden: `mac.html?film=kerst&proef=kooi:2.6,8.8;slot:3`. Eén scène opnieuw: `&sc=kooi`. Daarna in stukken zoals hierboven.
