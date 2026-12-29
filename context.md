@@ -2466,10 +2466,15 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Keuzes van Claude: tellers lopen over alle seizoenen samen; De Ongeschondene vraagt minstens 5 verslagen verdedigers en Het Kanonnenvoer minstens 10 soldaten (anders te makkelijk); titels tellen enkel tegen echte spelers van de andere clan
       (Het Kanonnenvoer en De Strateeg ook tegen rovers); wat al verdiend was in dit seizoen, komt er alsnog bij (eenmalig uit de rapporten).
     - Nagekeken op 1440×900, 390×844 en 915×412 met een lokale D1: titels kiezen, kaart, ranglijst, seizoen afsluiten, nieuwe wereld en opnieuw instappen met een andere naam. Nieuwsartikel nr. 106.
+198. **Ruilgeschiedenis van de markt** (gevraagd 29/12, na de vraag of een speler per ongeluk veel goud naar voedsel had gewisseld: dat was nergens na te kijken).
+    - Elke stad onthoudt haar laatste 30 ruilen met de handelaars: tijdstip, gegeven, gekregen, en wat verloren ging omdat de opslag vol was. In het marktpaneel onder de ruilknop ('Je laatste ruilen'), en voor de
+      spelleider in `/admin.html` › Ruilgeschiedenis (een deel van de naam volstaat). Clanleden en andere spelers zien het niet. Ruilen van voor deze update zijn er niet bij. Nieuwsartikel nr. 107.
+    - Ook voorgesteld, maar niet gebouwd (de gebruiker vroeg enkel de geschiedenis): een bevestiging vragen bij een grote ruil.
+    - Daarna gevraagd: de voorraad van die speler rechtzetten (+30.000 goud, −5.000 voedsel, geen nieuwsartikel). Eenmalige opdracht `voorraad-2912` (`res` in `ONE_OFF`, `fixRes` in `relocate.js`), door de cron-worker.
 
-198. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
+199. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
     - Drie hoofdstukken per clan (cadeaus, rendieren, de schuilplaats met een slot per clanlid) en acht verzamelstukken voor in de stad. Staat **uit** tot de beheerder het aanzet in `/admin.html`.
-    - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 107. Tests: `tests/xmas.test.js`.
+    - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 108. Tests: `tests/xmas.test.js`.
     - **Rustig uit te spelen** (gevraagd 29/12: "dat het event een tijdje duurt zodat spelers dit op gemak kunnen uitspelen zonder dat ze andere events van buffs moeten laten vallen"): 14 dagen in plaats van 6 (19 was te lang), hoofdstuk 1 en 2 hooguit 2 en 3 dagen,
       nooit echte verliezen (schuilplaats: `XMAS.camp.back` = 1; rendier: `painless`/`mended` in `sim.js`), nieuwsartikel pas zichtbaar als het verhaal aanstaat (`xmas: true`, `newsOptions`), en een clanuitdaging of heuvelstad gaat voor in de balk bovenaan (`xmasFirst`).
 
