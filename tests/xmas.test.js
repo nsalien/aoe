@@ -252,3 +252,23 @@ test('een geschenk is geen gebouw: geen punten, geen werkplekken, geen productie
   assert.deepEqual([townScore(s), publicSummary(s).buildings, JSON.stringify(slots(s)), JSON.stringify(rates(s))], was);
   advance(s, s.t + 3600000, 1);
 });
+
+test('beelden: elk geschenk en elke stand van de schuilplaats is een eigen model', () => {
+  const sig = (s) => s.prims.map((p) => `${p.t}${p.bb.map((v) => v.toFixed(3)).join()}`).join('|');
+  const all = [...GIFT_IDS.map((g) => sig(build(g, 1))), ...[4, 3, 2, 1, 0, 14, 12, 11, 20].map((v) => sig(propScene('xhide', v))), sig(propScene('xdeer', 0)), sig(propScene('xdeer', 1)), sig(propScene('xsleigh', 0))];
+  assert.equal(new Set(all).size, all.length);
+  for (const g of GIFT_IDS) { const b = build(g, 1).prims.reduce((a, p) => [Math.min(a[0], p.bb[0]), Math.min(a[1], p.bb[1]), Math.max(a[2], p.bb[3]), Math.max(a[3], p.bb[4])], [9, 9, -9, -9]); assert.ok(b.every((v) => Math.abs(v) < 0.7), `${g} past op één tegel: ${b}`); }
+});
+
+test('schermen: in elk hoofdstuk een balk, een kaartje, het verhaal en een knop om iets te doen', async () => {
+  const U = await import('../public/js/ui.js'); const X = await import('../public/js/xmasui.js');
+  const live = newTownState(clock, 'greek'); ensureTerritory(live, 5); live.units = { spear: 40, sword: 10 };
+  const crew = [1, 2, 3, 4].map((id) => ({ id, name: id === 2 ? '<b>Bert' : `S${id}`, got: id, deer: id > 1, lock: id > 2, part: 0.03 }));
+  const app = (o) => ({ live, canAct: true, offset: 0, now: () => clock, data: { me: { id: 1, teamId: 1 }, team: { id: 1, name: 'A', color: '#b33' }, world: { ended: null, speed: 1 }, town: { x: 1, y: 1 }, marches: [], xmas: { id: 1, crew, need: 12, got: 7, until: clock + 1e6, endAt: clock + 1e8, x: 9, y: 9, units: { spear: 30 }, start: 60, free: 3, gift: null, ...o } } });
+  startTrail(live, 1); let h = X.xmasCardHtml(app({ status: 'trail' }), live); assert.match(h, /data-action="harvest"/); assert.match(X.xmasBarHtml(app({ status: 'trail' })).html, /7 van 12/);
+  startDeer(live, 1); h = X.xmasCardHtml(app({ status: 'deer' }), live); assert.match(h, /data-action="xmasDeer"/); assert.ok(countUnits(X.deerTeam(live)) > live.xm.deer.n);
+  for (const status of ['camp', 'cage']) { h = X.xmasPanelHtml(app({ status })); assert.match(h, /data-action="xmasSend"/); assert.match(X.xmasSendHtml(app({ status }), live), /data-action="dosend"/); assert.ok(X.xmasSummaryHtml(app({ status }), live, { spear: 6 }).includes('Aankomst')); }
+  giveGift(live, 'giftbread'); h = X.xmasHtml(app({ status: 'done', gift: 'giftbread' }), live); assert.match(h, /Peperkoekhuis/); assert.match(h, /data-action="placeNext"/); assert.equal(X.xmasBarHtml(app({ status: 'done' })), null);
+  for (const status of ['trail', 'deer', 'camp', 'cage', 'done', 'lost']) { h = X.xmasHtml(app({ status }), live); assert.ok(!h.includes('undefined') && !h.includes('NaN') && !h.includes('<b>Bert'), status); }
+  assert.ok(!U.grewHtml(live, '#b33').includes('Peperkoek'), 'een geschenk is geen gebouw dat groter werd');
+});

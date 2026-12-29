@@ -162,7 +162,8 @@ export const XMAS_PROPS = {
     present(s, 0, 0, 0.015, 0.105, 0.17, c[0], c[1], 0.35 + v * 0.2); if (v & 1) present(s, 0.16, -0.09, 0.012, 0.06, 0.09, [GREEN, '#2f6fb5'][v >> 1], '#e8c04a', 0.9);
   },
   // het gevangen rendier: aan een paal gebonden, tussen de sneeuw, bij een tentje (de barbaren tekent town.js zelf)
-  xdeer(s) {
+  xdeer(s, v) {
+    if (v) { reindeer(s, 0, 0, 1.3, 0, { nose: true, mode: 'walk', f: 2 }); return; } // v 1: los, het vliegt weg
     snowPatch(s, 0, 0, 1.05, 9, 0.035); hideTent(s, -0.55, -0.5, 0.31, 0.6, '#8a6a4a'); campfire(s, 0.5, -0.42);
     s.cyl(-0.12, 0.05, 0.028, 0, 0.44, log()); s.ell(-0.12, 0.05, 0.44, 0.032, 0.032, 0.02, SNOW());
     reindeer(s, 0.2, 0.16, 1.3, 0, { nose: true });

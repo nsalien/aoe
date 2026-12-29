@@ -305,7 +305,7 @@ function startGame(data) {
       const r = await act('/walls', { tiles, remove: false });
       if (r) toast(`${tiles.length === 1 ? 'Muurstuk' : `${tiles.length} muurstukken`} in aanbouw: ${masonsText()}`, 'ok', 'hammer');
     };
-    town.onHarvested = (node) => toast(`Je dorpeling bracht ${node.amount} ${RES_NAMES[node.res].toLowerCase()} mee!`, 'ok', 'star');
+    town.onHarvested = (node) => (node.xm ? toast('Een verloren cadeau! Je clan is een stap dichter bij de Kerstman.', 'ok', 'gift', 'xmasOpen') : toast(`Je dorpeling bracht ${node.amount} ${RES_NAMES[node.res].toLowerCase()} mee!`, 'ok', 'star'));
     town.onCelebrate = (b) => {
       celebrateQueue.push(b);
       clearTimeout(celebrateTimer);
@@ -442,6 +442,7 @@ function applyState(data, first = false) {
   if (app.questKey != null && app.questKey !== qk) setTimeout(() => loadMap(true), 0);
   app.questKey = qk;
   siteNews(data.quests, first);
+  world.setXmas(data.xmas); xmasNews(data, first);
   // knop Buffs in het menu; het goudkleurige uitroepteken staat er zolang een uitdaging aangekondigd of bezig is
   $('#navBuffs').hidden = !data.quests; $('#badgeQuest').hidden = !(data.quests && data.quests.cur.length && !data.world.ended);
   world.setMarches(data.marches);
@@ -463,6 +464,17 @@ function applyState(data, first = false) {
     }
   }
   renderAll();
+}
+
+// Het kerstverhaal: sneeuw zolang het loopt, en bij elk nieuw hoofdstuk één keer (per toestel) het verhaalvenster
+function xmasNews(data, first) {
+  const x = data.xmas; document.body.classList.toggle('snowing', UI.xmasLive(app) || !!(x && x.status === 'done' && data.world.xmas));
+  if (!x) { app.xmasKey = null; return; }
+  const key = `${data.world.startAt}|${x.id}|${x.status}`; const seen = store.get('rvs-xmas') === key;
+  if (app.xmasKey && app.xmasKey !== key) setTimeout(() => loadMap(true), 0); // de schuilplaats kwam op de kaart
+  app.xmasKey = key;
+  if (seen || app.modal || data.world.ended) return; // (is er een venster open, dan bij een volgende peiling)
+  setTimeout(() => { if (!app.modal && !inLiveBattle() && !$('#game').hidden) { store.set('rvs-xmas', key); openModal('xmas'); } }, first ? 2500 : 600);
 }
 
 // Het Koninklijke Bouwwerk van je clan kwam een bouwfase verder (tik = ernaartoe op de kaart)
@@ -789,7 +801,7 @@ function computeLive(force) {
     (s.nodes || []).map((n) => `${n.id}${n.claimed ? 'c' : ''}`).join(','),
     (s.harvests || []).map((h) => h.id).join(','),
     (s.field || []).map((g) => `${g.id}${g.pending ? 'p' : ''}${g.work ? g.work.type : ''}${g.order ? g.order.type : ''}`).join(','),
-    s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}:${Object.keys(s.terr.prey || {}).join('.')}` : '',
+    s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}:${Object.keys(s.terr.prey || {}).join('.')}` : '', s.xm ? `${s.xm.got}.${s.xm.deer ? s.xm.deer.free || s.xm.deer.n : ''}` : '',
   ].join('|');
   if (s.terr) announceLog(s.terr);
   town.speed = d.world.speed;
@@ -804,7 +816,7 @@ function computeLive(force) {
 }
 
 // nieuwe gebeurtenissen in je gebied (dier gedood, overval, ...) als melding tonen
-const LOG_ICON = { boar: 'target', prey: 'target', 'boar-lost': 'target', camp: 'swords', 'camp-lost': 'swords', 'raid-warn': 'swords', 'raid-lost': 'bell', 'raid-won': 'shield', dep: 'star' };
+const LOG_ICON = { deer: 'deer', 'deer-lost': 'deer', boar: 'target', prey: 'target', 'boar-lost': 'target', camp: 'swords', 'camp-lost': 'swords', 'raid-warn': 'swords', 'raid-lost': 'bell', 'raid-won': 'shield', dep: 'star' };
 function announceLog(terr) {
   if (app.lastLid == null || terr.lid < app.lastLid) { app.lastLid = terr.lid; return; }
   if (terr.lid === app.lastLid) return;
@@ -1009,9 +1021,9 @@ function renderPlacePill() {
   const list = toPlace(app.live);
   const show = list.length > 0 && app.view === 'town' && !(town && town.moveB);
   pill.hidden = !show;
-  if (show) setHTML(pill, `${UI.icon('move')}<span>${list.length === 1 ? `${BUILDINGS[list[0].type].name} opnieuw plaatsen` : `${list.length} gebouwen opnieuw plaatsen`}<span class="where"> (gratis)</span></span>`);
+  if (show) setHTML(pill, `${UI.icon('move')}<span>${list.length === 1 ? `${BUILDINGS[list[0].type].name} ${BUILDINGS[list[0].type].gift ? 'neerzetten' : 'opnieuw plaatsen'}` : `${list.length} gebouwen opnieuw plaatsen`}<span class="where"> (gratis)</span></span>`);
   const key = `rvs-grew${SIZE_V > 2 ? SIZE_V : ''}-${app.data.town.id}`; // per versie van de groottes (SIZE_V) één keer
-  if (list.length && app.live.szm && !app.grewAsked && !app.modal && (!store.get(key) || app.grewAgain)) {
+  if (UI.grown(app.live).length && app.live.szm && !app.grewAsked && !app.modal && (!store.get(key) || app.grewAgain)) {
     app.grewAsked = true;
     app.grewAgain = store.get(key) ? 0 : 1; // de eerste keer kan het welkomstvenster ervoor komen: dan nog één keer
     store.set(key, 1);
@@ -1054,7 +1066,7 @@ function renderResBar() {
 
 function renderPhase() {
   // vrede (of de start) gaat voor; daarna de heuvelstad: countdown, wie ze houdt en hoe lang nog, of de winnaar
-  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || UI.questBarHtml(app) || UI.hillBarHtml(app);
+  const p = UI.phaseHtml(app.data.world, app.now(), app.data.me.peaceEnd) || (!(app.data.quests && app.data.quests.cur.some((q) => q.status === 'active')) && UI.xmasBarHtml(app)) || UI.questBarHtml(app) || UI.hillBarHtml(app);
   const el = $('#phase');
   el.hidden = !p;
   if (!p) return;
@@ -1551,7 +1563,8 @@ async function harvestNode(nodeId, job) {
   if (!app.canAct) { toast('Het spel is nu niet actief.', 'err'); return; }
   const node = (app.live.nodes || []).find((n) => n.id === nodeId);
   const r = await act('/harvest', { nodeId, job });
-  if (r && node) toast(`Een dorpeling gaat de ${BONUS.kinds[node.kind].name.toLowerCase()} oogsten`, '', 'people');
+  if (r && node && node.xm) toast('Een dorpeling haalt het cadeau op', '', 'gift');
+  else if (r && node) toast(`Een dorpeling gaat de ${BONUS.kinds[node.kind].name.toLowerCase()} oogsten`, '', 'people');
   if (!r) town.pendingFrom = null;
 }
 
@@ -1595,7 +1608,7 @@ function renderMoveHint(m) {
     : m.same ? (mouse ? 'Klik op de nieuwe plek.' : `Tik op de nieuwe plek of sleep ${what}.`) : 'Daar kan het niet staan.';
   hint.hidden = false;
   renderPlacePill();
-  setHTML(hint, `<span><b>${UI.esc(name)} ${m.rp ? `opnieuw plaatsen (${BUILDINGS[b.type].size}x${BUILDINGS[b.type].size}, gratis)` : 'verplaatsen'}</b> <span class="muted">${how}</span></span>
+  setHTML(hint, `<span><b>${UI.esc(name)} ${m.rp && BUILDINGS[b.type].gift ? 'neerzetten' : m.rp ? `opnieuw plaatsen (${BUILDINGS[b.type].size}x${BUILDINGS[b.type].size}, gratis)` : 'verplaatsen'}</b> <span class="muted">${how}</span></span>
     ${!walls && m.rot ? rotBtn() : ''}<button class="btn small primary" data-action="moveHere" ${m.ok ? '' : 'disabled'}>Zet hier</button><button class="btn small" data-action="moveStop">Stoppen</button>`);
 }
 
@@ -1780,6 +1793,7 @@ function updateSendSummary() {
 
 // ---------- vensters ----------
 let chatTimer = null;
+function xmasPics(body, n = 0) { UI.fillPics(body); if (n < 40 && app.modal === 'xmas') setTimeout(() => xmasPics(body, n + 1), 500); } // de 3D-beelden komen later
 async function openModal(type, arg) {
   if (app.modal === 'grew' && type !== 'grew') app.grewAsked = false; // de uitleg werd weggedrukt: na dit venster opnieuw
   app.modal = type;
@@ -1798,6 +1812,7 @@ async function openModal(type, arg) {
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
   if (type === 'quests') body.innerHTML = UI.questBoardHtml(app);
+  if (type === 'xmas') { body.innerHTML = UI.xmasHtml(app, app.live); xmasPics(body); }
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
   if (type === 'recall') { recallArg = arg; body.innerHTML = UI.recallHtml(app, arg); }
   if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
@@ -2113,6 +2128,12 @@ const actions = {
     renderPanel();
     openPanelMobile(true);
   },
+  // kerstverhaal: het verhaal, het rendier bevrijden, de schuilplaats tonen of aanvallen
+  xmasOpen() { openModal('xmas'); },
+  xmasDeerShow() { const D = app.live.xm && app.live.xm.deer; if (!D) return; closeModal(); if (app.view !== 'town') switchView('town'); town.centerOnPos(D.x, D.y); openPanelMobile(false); },
+  xmasDeer() { closeModal(); fieldOrder({ action: 'send', spec: { units: UI.deerTeam(app.live) }, target: { type: 'deer' } }).then((r) => { if (r) actions.xmasDeerShow(); }); },
+  async xmasMap() { closeModal(); if (app.view !== 'world') switchView('world'); await loadMap(true); world.selectXmas(); renderPanel(); openPanelMobile(true); },
+  xmasSend() { const x = app.data.xmas; if (x) openSend({ kind: 'xmas', id: x.id, x: x.x, y: x.y }, 'attack'); },
   // clanuitdagingen: het buffbord, naar de uitdaging op de kaart, sturen, terughalen en de bevelhebber
   async questBoard() { openModal('quests'); if (!app.map) { await loadMap(true); if (app.modal === 'quests') openModal('quests'); } },
   async questGo(el) {

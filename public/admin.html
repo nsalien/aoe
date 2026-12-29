@@ -86,6 +86,15 @@
   </div>
 
   <div class="box">
+    <h2>Kerstverhaal</h2>
+    <p class="note">Grimbaard en zijn kerstbarbaren hebben de Kerstman ontvoerd. Elke clan speelt haar eigen verhaal in drie hoofdstukken (cadeaus zoeken, een rendier bevrijden, samen de schuilplaats innemen). Haalt een clan het, dan krijgt elk clanlid een ander verzamelstuk voor in zijn stad. Het begint meteen als je het aanzet. Zet je het uit, dan verdwijnt alles, maar gekregen geschenken blijven.</p>
+    <div id="xmas" class="note">Druk bovenaan op Status.</div>
+    <div class="row"><input id="xDays" class="field" type="number" min="1" max="30" value="6" style="width:90px"> dagen <button class="btn primary" id="btnXOn">Aanzetten</button><button class="btn danger" id="btnXOff">Uitzetten</button></div>
+    <p class="note">Om te proberen: elke clan gaat meteen naar het volgende hoofdstuk.</p>
+    <div class="actions"><button class="btn" id="btnXNext">Volgende hoofdstuk</button></div>
+  </div>
+
+  <div class="box">
     <h2>Clan verplaatsen</h2>
     <p class="note">Zet alle steden van een clan op een andere, willekeurige plek op de kaart, zo ver mogelijk van de andere steden (de steden zelf blijven zoals ze zijn).</p>
     <div class="row"><input id="relTeam" class="field grow" placeholder="naam van de clan, bv. Rozenwacht"><button class="btn" id="btnRelocate">Verplaatsen</button></div>
@@ -140,6 +149,7 @@ async function status() {
       <pre>${s.players.map((p) => `${p.team || '?'} — ${esc(p.name)}${p.bot ? ' (computer)' : ` (laatst gezien ${p.last_seen ? f(p.last_seen) : 'nooit'}, speeltijd ${hm(p.play)}, laatst bevestigd ${p.human_at ? f(p.human_at) : 'nog niet'}${p.hc_n ? `, ${p.hc_n} min. 'Speel je nog?' niet beantwoord` : ''}`}, ${p.kill_pts} gevechtspunten${p.bot ? '' : ')'}${p.odd_n ? `\n    LET OP: ${p.odd_n} min. verzoeken niet uit een gewone browser (script of gestuurde browser), laatst ${f(p.odd_at)}, user-agent: ${esc(p.odd_ua)}${(p.odd_log || []).slice(-15).reverse().map(([t, q, x]) => `\n      ${f(t)}  ${esc(q)}${x ? ` (${esc(x)})` : ''}`).join('')}` : ''}`).join('\n') || 'Nog geen spelers.'}</pre>`;
     const Q = s.quests; const KN = { site: 'Koninklijke Bouwwerk', field: 'Slag om de Vallei', convoy: 'Koninklijke Karavaan' };
     const BN = { ship: 'Grote karavanen', cellar: 'Geheime kelders', roads: 'Snelle wegen', harvest: 'Rijke oogst', build: 'Vlijtige bouwers', drill: 'Strenge drill' };
+    $('#xmas').innerHTML = `<b>${['Uit.', 'Bezig.', 'Afgelopen: elke clan is klaar.'][(s.world && s.world.xmas) || 0]}</b>`;
     $('#quests').innerHTML = !Q ? '<b>Uit.</b>' : `<b>${Q.on === 2 ? 'Alle rondes zijn gespeeld.' : 'Aan.'}</b><br>${Q.rounds.map((r) => `Ronde ${r.n}: ${KN[r.kind]} (${BN[r.buff]}) · ${f(r.startAt)} · ${r.status === 'done' ? (r.winner ? `gewonnen door <b>${esc(r.winner.name)}</b>` : 'geen winnaar') : { planned: 'gepland', open: 'aangekondigd', active: '<b>bezig</b>' }[r.status]}`).join('<br>')}`;
     $('#u-start').value = toLocal(w.startAt);
     $('#g-strict').checked = s.guard.strict; $('#g-human').checked = s.guard.human;
@@ -169,6 +179,10 @@ $('#btnUpdate').onclick = async () => {
   } catch (e) { alert('Fout: ' + e.message); }
 };
 const quests = async (body, ask) => { if (ask && !confirm(ask)) return; try { await call('POST', '/admin/quests', body); status(); } catch (e) { alert('Fout: ' + e.message); } };
+const xmas = async (body, ask) => { if (!confirm(ask)) return; try { await call('POST', '/admin/xmas', body); status(); } catch (e) { alert('Fout: ' + e.message); } };
+$('#btnXOn').onclick = () => xmas({ on: true, days: Number($('#xDays').value) || 6 }, 'Het kerstverhaal nu laten beginnen? Alle spelers zien het meteen.');
+$('#btnXOff').onclick = () => xmas({ on: false }, 'Het kerstverhaal stoppen? Cadeaus, rendieren en schuilplaatsen verdwijnen; legers keren terug.');
+$('#btnXNext').onclick = () => xmas({ next: true }, 'Elke clan meteen naar het volgende hoofdstuk?');
 $('#btnQOn').onclick = () => quests({ on: true }, 'De clanuitdagingen aanzetten? Alle spelers zien ze meteen in het spel.');
 $('#btnQOff').onclick = () => quests({ on: false }, 'De clanuitdagingen uitzetten? Een ronde die bezig is, stopt zonder winnaar en alles gaat terug naar de spelers.');
 $('#btnQNext').onclick = () => quests({ next: Number($('#qMin').value) || 0 }, 'De volgende ronde versneld laten beginnen? Ze wordt meteen aangekondigd.');

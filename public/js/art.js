@@ -2248,6 +2248,14 @@ const cache = new Map();
 const hiSprites = [];
 // bewaarde tekeningen leeg (zie canvasloss.js): alles opnieuw tekenen
 onLost(() => { cache.clear(); hiSprites.length = 0; rockCache.clear(); FLAGS.clear(); grainTex = null; });
+// een verzamelstuk van het kerstverhaal zolang het 3D-beeld er niet is: een ingepakt cadeau
+function giftBox(ctx) {
+  ctx.fillStyle = '#eef4fa'; ctx.beginPath(); ctx.ellipse(0, 0, 22, 11, 0, 0, Math.PI * 2); ctx.fill();
+  const f = (c, p) => { ctx.fillStyle = c; ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
+  f('#b3202a', [[-14, -4], [0, 3], [0, -17], [-14, -24]]); f('#8c1820', [[14, -4], [0, 3], [0, -17], [14, -24]]); f('#cf3a43', [[-14, -24], [0, -17], [14, -24], [0, -31]]);
+  f('#e8c04a', [[-8.5, -1.3], [-5.5, 0.2], [-5.5, -19.8], [-8.5, -21.3]]); f('#c79a2c', [[8.5, -1.3], [5.5, 0.2], [5.5, -19.8], [8.5, -21.3]]); ctx.fillStyle = '#f2d060'; for (const x of [-4, 4]) { ctx.beginPath(); ctx.ellipse(x, -27, 4.5, 2.6, x > 0 ? 0.5 : -0.5, 0, Math.PI * 2); ctx.fill(); }
+}
+
 export function buildingSprite(type, level, team = '#c0392b', civ = null, id = 0, need = 0) {
   const st = STYLES[civ] || null;
   const variant = type === 'house' ? Math.abs(id) % 3 : 0;
@@ -2285,7 +2293,7 @@ export function buildingSprite(type, level, team = '#c0392b', civ = null, id = 0
     apron(g0, size, type);
     const L = Math.max(1, level);
     if (st && type === 'tc' && L >= 3) TC_CIV[civ](ctx, L, team);
-    else (DRAW[type] || house)(ctx, L, team);
+    else (DRAW[type] || (type.startsWith('gift') ? giftBox : house))(ctx, L, team);
     const landmark = st && type === 'tc' && L >= 3;
     if (!landmark) for (const [px, py, fn] of PROPS[type] || []) if (type !== 'house' || fn !== propPots || level >= 2) fn(ctx, px, py, team);
     // versiering van het volk naast het gebouw
