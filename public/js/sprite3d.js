@@ -392,7 +392,7 @@ export function peekGate(level, ax, st, civ0 = null) {
 // 0 = +x (rechtsonder op het scherm, de oude richting: zelfde sleutel als vroeger), 1 = naar beneden, 2 = linksonder, ...
 // Zolang de gevraagde richting niet klaar is, komt een andere terug die er al is (eerst het spiegelbeeld, dan een buur,
 // dan richting 0): figFace zegt welke richting het beeld heeft (figures.js spiegelt het als dat dichter bij d komt).
-const FIG_KEYS = ['body', 'leg', 'armor', 'skin', 'helmet', 'hat', 'weapon', 'tool', 'carry', 'team', 'barb', 'look', 'horse', 'plate', 'kit', 'fire', 'roof', 'civ', 'noRider'];
+const FIG_KEYS = ['body', 'leg', 'armor', 'skin', 'helmet', 'hat', 'weapon', 'tool', 'carry', 'team', 'barb', 'look', 'horse', 'plate', 'kit', 'fire', 'roof', 'civ', 'noRider', 'xm'];
 export const FR16 = !LOW; // op een gsm of een lichte pc enkel de 8 gewone beelden per cyclus
 export let figFace = 0;
 // Figuren op een erf (yard.js) zijn een extraatje: enkel hun rustige houding komt vlot, hun bewegingen pas als al het andere klaar is

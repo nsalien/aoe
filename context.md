@@ -2472,6 +2472,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - Ook voorgesteld, maar niet gebouwd (de gebruiker vroeg enkel de geschiedenis): een bevestiging vragen bij een grote ruil.
     - Daarna gevraagd: de voorraad van die speler rechtzetten (+30.000 goud, −5.000 voedsel, geen nieuwsartikel). Eenmalige opdracht `voorraad-2912` (`res` in `ONE_OFF`, `fixRes` in `relocate.js`), door de cron-worker.
 
+199. **Kerstverhaal: de ontvoering van de Kerstman** (idee en pull request van medespeler DhollanderJonas, 29/12). Spelregels en open keuzes: `docs/kerstverhaal.md`. Techniek: CLAUDE.md, Kerstverhaal.
+    - Drie hoofdstukken per clan (cadeaus, rendieren, de schuilplaats met een slot per clanlid) en acht verzamelstukken voor in de stad. Staat **uit** tot de beheerder het aanzet in `/admin.html`.
+    - Introfilmpje `kerstman-ontvoerd` (1 min) en slotfilmpje `kerstman-bevrijd` (29 s), zonder stem en met eigen muziek, opgenomen op een Mac zonder Playwright of ffmpeg: `scripts/film/README.md`, Kerstfilmpje. Nieuwsartikel nr. 108. Tests: `tests/xmas.test.js`.
+    - **Rustig uit te spelen** (gevraagd 29/12: "dat het event een tijdje duurt zodat spelers dit op gemak kunnen uitspelen zonder dat ze andere events van buffs moeten laten vallen"): 14 dagen in plaats van 6 (19 was te lang), hoofdstuk 1 en 2 hooguit 2 en 3 dagen,
+      nooit echte verliezen (schuilplaats: `XMAS.camp.back` = 1; rendier: `painless`/`mended` in `sim.js`), nieuwsartikel pas zichtbaar als het verhaal aanstaat (`xmas: true`, `newsOptions`), en een clanuitdaging of heuvelstad gaat voor in de balk bovenaan (`xmasFirst`).
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu

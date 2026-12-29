@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>opnemen</title><body style="margin:0;background:#111;color:#eee;font:14px system-ui"><p id="s" style="padding:8px">…</p><iframe id="f" style="width:1280px;height:720px;border:0"></iframe>
+<script>
+// Neemt de film op in een gewone browser: elk beeld wordt getekend, en opgestuurd naar server.mjs (/beeld/00000.jpg).
+// mac.html?film=kerst&w=0&of=2 = werker 0 van 2 (open er een paar naast elkaar); &proef=vlucht:3,6 = enkel proefbeelden; &sc=vlucht = één scène
+(async()=>{ const q=new URLSearchParams(location.search); const say=(t)=>{ document.getElementById('s').textContent=t; document.title=t; }; const f=document.getElementById('f'); f.src='/film/page.html?film='+(q.get('film')||'');
+  await new Promise((r)=>{ f.onload=r; }); const w=f.contentWindow; while(!w.__ready) await new Promise((r)=>setTimeout(r,100)); await w.film.init();
+  const TL=await (await fetch('/film/'+(['kerst','bevrijd'].includes(q.get('film'))?q.get('film'):'timeline')+'.json')).json(); const bin=(b)=>Uint8Array.from(atob(b),(c)=>c.charCodeAt(0)); const send=(n,b)=>fetch('/beeld/'+n+'.jpg',{method:'POST',body:bin(b)});
+  if(q.get('proef')){ for(const p of q.get('proef').split(';')){ const [id,ts]=p.split(':'); await w.film.open(id); const L=ts.split(',').map(Number); let i=0; const N=L.map((x)=>Math.round(x*24)); for(let k=0;k<=Math.max(...N);k++){ if(k%6&&!N.includes(k)) continue; const b=await w.film.frame(k); if(k===N[i]){ await send(`proef-${id}-${L[i]}`,b); i++; } } } say('klaar'); return; }
+  const me=Number(q.get('w')||0),of=Number(q.get('of')||1); let at=0; for(const [i,s] of TL.scenes.entries()){ const n=Math.round(s.dur*24); if((q.get('sc')?q.get('sc')===s.id:i%of===me)){ await w.film.open(s.id); for(let k=0;k<n;k++){ await send(String(at+k).padStart(5,'0'),await w.film.frame(k)); if(k%12===0) say(`${s.id} ${k}/${n}`); } } at+=n; } say('klaar'); })().catch((e)=>{ document.getElementById('s').textContent='fout: '+(e.stack||e); document.title='fout'; });
+</script>

@@ -7,6 +7,19 @@ export const FILM_PART = 4 * 1024 * 1024;
 // Hetzelfde filmpje in twee talen: `other` = de naam van de andere versie. Beide hebben dezelfde hoofdstukken in dezelfde volgorde (de
 // knoppen springen naar het zoveelste hoofdstuk van de versie die je bekijkt).
 export const FILMS = {
+  // het kerstverhaal (xmasui.js, nieuwsartikel 108): gemaakt met scripts/film/kerst.js
+  'kerstman-ontvoerd': {
+    size: 16489688, dur: 58, lang: 'nl',
+    title: 'De ontvoering van de Kerstman', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
+    credit: 'Muziek en geluid: eigen compositie, gemaakt voor dit filmpje.',
+    chapters: [[0, 'Kerstnacht'], [19, 'Het spoor'], [25.5, 'De rendieren'], [33.5, 'De bevrijding'], [45, 'De geschenken']],
+  },
+  'kerstman-bevrijd': { // het slot, te zien zodra je clan hem bevrijdde
+    size: 8189039, dur: 29, lang: 'nl',
+    title: 'De bevrijding van de Kerstman', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
+    credit: 'Muziek en geluid: eigen compositie, gemaakt voor dit filmpje.',
+    chapters: [[0, 'De sloten'], [7, 'Vrij!'], [13, 'Boven de vallei'], [21, 'De geschenken']],
+  },
   'seizoen-2-overzicht': {
     size: 37628205, dur: 235, lang: 'nl', other: 'season-2-overview', // bytes, seconden
     title: 'Het doel van het spel, en wat nieuw is in seizoen 2', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',

@@ -8,7 +8,7 @@ import { soldierOpts, lookOf } from './troops.js';
 import { wallPieces } from './wallring.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, fieldRoom, homeSight, depLeft, depositInfo, depGrowth, boarAlive, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
+  exploredNow, fieldRoom, homeSight, depLeft, depositInfo, depGrowth, boarAlive, deerHeld, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
   wallTileCost, wallTileTime, wallWork, wallQueue, plannedWalls, breachLeft, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
@@ -32,6 +32,7 @@ import { Mist, MIST, MIST_LIGHT } from './mist.js';
 import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted, inGate, willPass, gateDepth } from './motion.js';
 import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
 
+const XBARB = (i) => ({ body: i % 2 ? '#4f6a80' : '#5b6f7c', weapon: i % 3 === 2 ? 'spear' : 'sword', barb: true, xm: 1, skin: 1 + (i % 3) }); // kerstbarbaar (kerstverhaal)
 const N = TOWN_GRID;
 const { toWorld, toGrid } = isoFns(A.TW, A.TH);
 const BAKE = FX.LOW_POWER ? 0.9 : 1.25;
@@ -1390,7 +1391,9 @@ export class TownView {
       ctx.fillStyle = `rgba(255,230,140,${0.08 + pulse * 0.08})`; ctx.fill();
     }
     let top = 30;
-    if (n.kind === 'sheep') {
+    if (n.kind === 'present') { // verloren cadeau (kerstverhaal)
+      if (!A.prop3d(ctx, 'xpresent', n.id & 3, p.x, p.y, 1.15)) { ctx.fillStyle = '#f2f6fa'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 13, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#b3202a'; ctx.fillRect(p.x - 6, p.y - 12, 12, 11); ctx.fillStyle = '#e8c04a'; ctx.fillRect(p.x - 1.5, p.y - 13, 3, 12); }
+    } else if (n.kind === 'sheep') {
       let sh = this.nodeSheep.get(n.id);
       if (!sh) { sh = { gx: n.gx, gy: n.gy, tx: null, ty: null, wait: 1e9, ph: n.id, dir: n.id % 2 ? 1 : -1 }; this.nodeSheep.set(n.id, sh); }
       this.drawSheep(ctx, sh, t);
@@ -1433,8 +1436,9 @@ export class TownView {
       ctx.strokeStyle = 'rgba(120,80,20,0.8)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(p.x, by, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(p.x - 3, by + 8); ctx.lineTo(p.x, by + 12); ctx.lineTo(p.x + 3, by + 8); ctx.fill();
-      const img = this.resImg[n.res];
+      const img = n.xm ? null : this.resImg[n.res];
       if (img && img.complete) ctx.drawImage(img, p.x - 7, by - 7, 14, 14);
+      if (n.xm) { ctx.fillStyle = '#c0282f'; ctx.fillRect(p.x - 5, by - 3, 10, 8); ctx.fillStyle = '#f2c230'; ctx.fillRect(p.x - 1, by - 3, 2, 8); ctx.fillRect(p.x - 6, by - 4, 12, 2); ctx.beginPath(); ctx.ellipse(p.x - 2.4, by - 5.4, 2.3, 1.4, 0.5, 0, Math.PI * 2); ctx.ellipse(p.x + 2.4, by - 5.4, 2.3, 1.4, -0.5, 0, Math.PI * 2); ctx.fill(); }
     }
   }
 
@@ -2286,13 +2290,14 @@ export class TownView {
         this.onFieldOrder({ action: 'order', id, to: to && { x: to.x + off[0], y: to.y + off[1] }, target });
       });
     }
-    if (mark) this.orderMark = { ...mark, at: performance.now(), attack: !!(target && (target.type === 'boar' || target.type === 'camp')) };
+    if (mark) this.orderMark = { ...mark, at: performance.now(), attack: !!(target && (target.type === 'boar' || target.type === 'camp' || target.type === 'deer')) };
   }
 
   targetPos(target) {
     if (!target) return null;
     const terr = this.terr;
     if (target.type === 'boar' || target.type === 'prey') { const b = terr.boars.find((x) => x.id === target.id); return b && { gx: b.x, gy: b.y }; }
+    if (target.type === 'deer') { const D = this.state.xm && this.state.xm.deer; return D && { gx: D.x, gy: D.y }; }
     if (target.type === 'camp') return terr.camp && { gx: terr.camp.x, gy: terr.camp.y };
     if (target.type === 'dep') { const d = terr.deposits.find((x) => x.id === target.id); return d && { gx: d.x, gy: d.y }; }
     if (target.type === 'tree') return { gx: target.i + 0.5, gy: target.j + 0.5 };
@@ -2316,6 +2321,10 @@ export class TownView {
       if (!preyLies(s, b.id, now) || !this.isExplored(b.x, b.y)) continue;
       const p = toWorld(b.x, b.y);
       if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) return { type: 'prey', id: b.id };
+    }
+    if (fighter && deerHeld(s)) { // het gevangen rendier (kerstverhaal)
+      const p = toWorld(s.xm.deer.x, s.xm.deer.y);
+      if (Math.abs(w.x - p.x) < 44 && w.y < p.y + 24 && w.y > p.y - 46) return { type: 'deer' };
     }
     if (fighter && terr.camp && campAlive(s, now) && this.isExplored(terr.camp.x, terr.camp.y)) {
       const p = toWorld(terr.camp.x, terr.camp.y);
@@ -2753,6 +2762,7 @@ export class TownView {
         if (!this.isVisible(bp.x, bp.y)) continue;
         items.push({ depth: bp.x + bp.y, kind: 'boar', b, bp });
       }
+      if (s.xm && s.xm.deer && s.xm.deer.n && inView(toWorld(s.xm.deer.x, s.xm.deer.y))) this.deerItems(items, s.xm.deer, scene.some((sc) => sc.f.foe.type === 'deer'), now);
       if (terr.camp && this.isExplored(terr.camp.x, terr.camp.y)) items.push({ depth: terr.camp.x + terr.camp.y, kind: 'camp' });
       this.boats = this.boatsNow().filter((bt) => this.isExplored(bt.gx, bt.gy) && shown(bt.gx, bt.gy)); for (const bt of this.boats) items.push({ depth: bt.depth, kind: 'boat', bt });
       const raid = this.raidParty(now);
@@ -2794,6 +2804,8 @@ export class TownView {
         case 'boar': this.drawBoar(ctx, it.b, it.bp, t); break;
         case 'prey': this.drawPrey(ctx, it.b, t); break;
         case 'camp': this.drawCamp(ctx, t, now); break;
+        case 'deer': this.drawDeer(ctx, it.D, it.busy, t, now); break;
+        case 'captor': { const p = toWorld(it.x, it.y); A.person(ctx, p.x, p.y, { ...XBARB(it.i), s: 1.05, face: it.face, phase: t * 0.003 + it.i }); break; }
         case 'raid': this.drawRaid(ctx, it.f, it.i, t); break;
         case 'boat': drawShip(ctx, it.bt, ta); break;
         case 'gfig': this.drawGroupFigure(ctx, it.g, it.f, it.q, t); break;
@@ -3127,6 +3139,30 @@ export class TownView {
     }
   }
 
+  // ---------- het gevangen rendier (kerstverhaal, XMAS in rules.js) ----------
+  // het rendier in de sneeuw, met zijn bewakers eromheen; vrij = het vliegt weg (een paar seconden) en het kampje blijft leeg
+  deerItems(items, D, busy, now) {
+    const gone = D.free && now - D.free > 6000;
+    if (D.free && now - D.free > 60000) return; // de sneeuw smelt
+    if (!gone || D.free) items.push({ depth: D.x + D.y - 0.6, kind: 'deer', D, busy });
+    if (D.free || busy) return;
+    for (let i = 0; i < Math.min(12, D.n); i++) {
+      const a = (i / Math.min(12, D.n)) * Math.PI * 2 + 0.5; const r = 1.15 + (i % 2) * 0.28; const x = D.x + Math.cos(a) * r; const y = D.y + Math.sin(a) * r;
+      items.push({ depth: x + y, kind: 'captor', x, y, i, face: FIG.octant(Math.cos(a), Math.sin(a)) });
+    }
+  }
+
+  drawDeer(ctx, D, busy, t, now) {
+    const p = toWorld(D.x, D.y); const el = D.free ? now - D.free : -1;
+    if (D.free) {
+      if (el < 6000) { const f = el / 6000; ctx.save(); ctx.globalAlpha = Math.min(1, (1 - f) * 2); A.prop3d(ctx, 'xdeer', 1, p.x + f * f * 170, p.y - Math.sin(f * Math.PI * 0.5) * 190, 1); ctx.restore(); if (Math.random() < 0.4) this.particles.sparkle(p.x + f * f * 170, p.y - 20 - Math.sin(f * Math.PI * 0.5) * 190, 2); }
+      return;
+    }
+    if (!A.prop3d(ctx, 'xdeer', 0, p.x, p.y, 1)) { ctx.fillStyle = '#eef4fa'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 34, 17, 0, 0, Math.PI * 2); ctx.fill(); }
+    const txt = busy ? 'Bevrijd het rendier!' : `${D.n} kerstbarbaren`; ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'center'; const tw = ctx.measureText(txt).width + 14; const y = p.y - 62 - Math.sin(t * 0.003) * 1.5;
+    ctx.fillStyle = 'rgba(140,20,28,0.9)'; ctx.beginPath(); ctx.roundRect(p.x - tw / 2, y, tw, 14, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.8; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(txt, p.x, y + 10);
+  }
+
   // ---------- gevechten ----------
 
   // waar staat elk mannetje in elk gevecht, en hoeveel levens heeft het nog?
@@ -3145,7 +3181,7 @@ export class TownView {
         const b = this.terr.boars.find((x) => x.id === f.foe.id);
         fx = b ? b.x : ax + 0.8; fy = b ? b.y : ay;
       } else {
-        const c = this.terr.camp; const d = Math.hypot(c.x - ax, c.y - ay) || 1;
+        const c = f.foe.type === 'deer' ? (s.xm && s.xm.deer) || { x: ax + 1, y: ay } : this.terr.camp; const d = Math.hypot(c.x - ax, c.y - ay) || 1;
         fx = ax + ((c.x - ax) / d) * 1.1; fy = ay + ((c.y - ay) / d) * 1.1;
       }
       let ux = fx - ax; let uy = fy - ay; const dl = Math.hypot(ux, uy) || 1; ux /= dl; uy /= dl;
@@ -3162,7 +3198,7 @@ export class TownView {
         const x = cx + ux * back * gap + px * col * 0.44 + ((i * 37) % 7 - 3) * 0.02;
         const y = cy + uy * back * gap + py * col * 0.44 + ((i * 53) % 7 - 3) * 0.02;
         const gone = u.died != null && now - u.died > 4500;
-        units.push({ side, i, k: u.k, hp: u.hp, max: maxHp(u.k), died: u.died, x, y, gone, charging: charge > 0.05, ux: side ? -ux : ux, uy: side ? -uy : uy });
+        units.push({ side, i, xm: f.foe.type === 'deer', k: u.k, hp: u.hp, max: maxHp(u.k), died: u.died, x, y, gone, charging: charge > 0.05, ux: side ? -ux : ux, uy: side ? -uy : uy });
       });
       place(r.a, 0, ax + ux * 0.1, ay + uy * 0.1);
       place(r.b, 1, fx - ux * 0.1, fy - uy * 0.1);
@@ -3244,7 +3280,8 @@ export class TownView {
 
   // o = beweging van de figuur (motion.js Mover.opts, of attack / die / face)
   drawFightFigure(ctx, u, x, y, t, o) {
-    if (u.k === 'barbarian') A.person(ctx, x, y, { ...o, s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3) });
+    if (u.k === 'barbarian' && u.xm) A.person(ctx, x, y, { ...o, ...XBARB(u.i), s: 1.05 });
+    else if (u.k === 'barbarian') A.person(ctx, x, y, { ...o, s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3) });
     else if (u.k === 'boar') FIG.beast(ctx, x, y, { ...o, look: beastOf(this.state.civ).look, s: 1.3, dead: o.die != null && o.die > 0.4 });
     else if (u.k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', civ: this.state.civ });
     else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, ...o }, x, y, t);
@@ -3808,6 +3845,7 @@ export class TownView {
       const p = toWorld(this.terr.camp.x, this.terr.camp.y);
       FX.drawGlow(ctx, p.x - 6, p.y - 2, 46, FX.FIRE, night * (0.8 + Math.sin(t * 0.013) * 0.15));
     }
+    if (deerHeld(s)) { const p = toWorld(s.xm.deer.x + 0.5, s.xm.deer.y - 0.42); FX.drawGlow(ctx, p.x, p.y - 4, 26, FX.FIRE, night * (0.75 + Math.sin(t * 0.013) * 0.15)); }
     for (const g of s.field || []) {
       const pos = this.squad(g).head; const p = toWorld(pos.x, pos.y);
       FX.drawGlow(ctx, p.x + 3, p.y - 10, 12, FX.WARM, night * 0.7);

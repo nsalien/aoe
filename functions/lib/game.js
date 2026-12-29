@@ -11,6 +11,7 @@ import { preChoice, kingPick, paperOf, onPaper, cmdTally } from './command.js';
 import {
   arriveHill, attackHill, storeCarried, stealRelics, relicsAt, hillGroups, hillTown, hillView, hillSeed, loadHill, hillPlayerGone, noteRelicIntel,
 } from './hill.js';
+import { xmasMarch, attackXmas, xmasGuards, xmasSeed, xmasSpots, GANG } from './xmas.js';
 import { questSpots, questMarch, attackConvoy, convoyGuards, questSeed, buildValley, finishValley, valleyRole, valleyPresence, GUARD } from './quest.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
@@ -258,6 +259,8 @@ async function resolveMarch(db, world, m, now = m.arrive_at) {
   }
   // clanuitdagingen (quest.js): karavanen en legers naar een uitdaging
   if (m.target_kind === 'quest' && m.status !== 'back') return questMarch(db, world, m, now, (x, title) => maybeOfferBattle(db, world, x, now, title));
+  // het kerstverhaal (xmas.js): legers naar de schuilplaats
+  if (m.target_kind === 'xmas' && m.status !== 'back') return xmasMarch(db, world, m, now, (x, title) => maybeOfferBattle(db, world, x, now, title));
   // de heuvelstad (Koning van de Heuvel, zie hill.js)
   if (m.target_kind === 'hill' && m.status !== 'back') return resolveHillMarch(db, world, m, now);
   // aanval en iemand is online: eerst kiezen tussen zelf besturen of automatisch
@@ -685,7 +688,7 @@ export async function spawnCamp(db, world, level, t, oldId = 0) {
   const near = (await db.prepare("SELECT x, y, 0 AS k FROM camps WHERE id != ? UNION ALL SELECT x, y, 1 AS k FROM hills WHERE status = 'active'")
     .bind(oldId).all()).results;
   const terrain = generateTerrain(world.seed, world.size);
-  const spot = campSpot({ terrain, size: world.size, level, towns, camps: [...near.filter((p) => !p.k), ...(world.quests ? await questSpots(db) : [])], hills: near.filter((p) => p.k) });
+  const spot = campSpot({ terrain, size: world.size, level, towns, camps: [...near.filter((p) => !p.k), ...(world.quests ? await questSpots(db) : []), ...(world.xmas ? await xmasSpots(db) : [])], hills: near.filter((p) => p.k) });
   if (!spot) return null;
   // in deze volgorde (een batch telt als één query)
   const ins = db.prepare('INSERT INTO camps (x, y, level, state) VALUES (?, ?, ?, ?)').bind(spot.x, spot.y, level, JSON.stringify({ born: t }));
@@ -908,7 +911,7 @@ async function maybeOfferBattle(db, world, m, now, questTitle = null) {
       const d = await db.prepare('SELECT id, last_seen FROM players WHERE id = ?').bind(h.holder_player).first();
       if (d) { defPlayer = d.id; defOn = isOnline(d, now); }
     }
-  } else if (m.target_kind === 'quest') title = questTitle; // de Koninklijke Karavaan
+  } else if (m.target_kind === 'quest' || m.target_kind === 'xmas') title = questTitle; // de Koninklijke Karavaan, de schuilplaats
   else {
     const c = await loadCamp(db, world, m.target_id, now);
     if (!c) return false; // het kamp is er niet meer: meteen afhandelen (het leger keert terug)
@@ -1232,6 +1235,11 @@ async function startBattle(db, world, b, now, by = null) {
       kind: 'field', att: m.units, defGroups: [{ key: 'field', units: { ...I.units } }], smithyA, smithyD: ds ? bLevel(ds, 'smithy') : 0,
       techA, techD: (ds && ds.tech) || null, edge: rivalEdge(civA, ds && ds.civ), campSeed: seed, view: { seed, camp: true, field: true }, civA, civD: (ds && ds.civ) || null,
     };
+  } else if (b.target_kind === 'xmas') {
+    const g = await xmasGuards(db, b.target_id);
+    if (!g) return autoBattle(db, world, b, now);
+    const seed = xmasSeed(g.id);
+    setup = { kind: 'field', even: 2, att: m.units, defGroups: [{ key: 'guard', units: { ...g.units } }], smithyA, techA, civA, campSeed: seed, view: { seed, camp: true, field: true } };
   } else if (b.target_kind === 'convoy') {
     const g = await convoyGuards(db, b.target_id);
     if (!g) return autoBattle(db, world, b, now);
@@ -1248,7 +1256,7 @@ async function startBattle(db, world, b, now, by = null) {
   // namen en kleuren voor het slagveld in de browser
   const side = (pid) => (pid ? db.prepare('SELECT p.name, tm.color FROM players p LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?').bind(pid).first() : null);
   const pa = await side(b.att_player); const pd = await side(b.def_player);
-  const nobody = b.target_kind === 'hill' ? ['De Wachters', '#4a4a4a'] : b.target_kind === 'convoy' ? [GUARD.name, GUARD.color] : ['Rovers', '#7a1b12'];
+  const nobody = b.target_kind === 'hill' ? ['De Wachters', '#4a4a4a'] : b.target_kind === 'convoy' ? [GUARD.name, GUARD.color] : b.target_kind === 'xmas' ? [GANG.name, GANG.color] : ['Rovers', '#7a1b12'];
   const sd = sides(pa ? pa.name : '?', pa && pa.color, pd ? pd.name : nobody[0], pd ? pd.color || '#c0392b' : nobody[1]);
   state.meta = {
     attInit: m.units, defInit: Object.fromEntries(setup.defGroups.map((g) => [g.key, g.units])), style: setup.style || null, level: setup.level || 0, view: setup.view,
@@ -1495,6 +1503,7 @@ async function autoBattle(db, world, b, now) {
   } else if (m && b.target_kind === 'hill') {
     r = await attackHill(db, world, m, now, null, await hillCtx(db, m, now));
   } else if (m && b.target_kind === 'convoy') r = await attackConvoy(db, world, m, now);
+  else if (m && b.target_kind === 'xmas') r = await attackXmas(db, world, m, now);
   else if (m) r = b.target_kind === 'town' ? await attackTown(db, world, m, now) : await attackCamp(db, world, m, now);
   b.status = 'done';
   b.result = { auto: true, attWins: !!(r && r.attWins), attLost: r ? r.attLost : {}, defLost: r ? r.defLost : {}, loot: r ? r.loot : {}, bounty: r ? r.bounty || null : null, healed: (r && r.healed) || null, replay: (r && r.replay) || null };
@@ -1591,6 +1600,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
     } else if (b.target_kind === 'hill') {
       r = await attackHill(db, world, m, now, override, await hillCtx(db, m, now));
     } else if (b.target_kind === 'convoy') r = await attackConvoy(db, world, m, now, override);
+    else if (b.target_kind === 'xmas') r = await attackXmas(db, world, m, now, override);
     else r = b.target_kind === 'town' ? await attackTown(db, world, m, now, override) : await attackCamp(db, world, m, now, override);
   }
   b.status = 'done';
