@@ -18,6 +18,26 @@ import { filmHtml } from './films.js';
 
 export const UPDATES = [
   {
+    id: 106,
+    at: '2026-12-29T13:00:00+01:00',
+    tag: 'Markt',
+    icon: 'scales',
+    title: 'Je markt onthoudt wat je ruilde',
+    intro: 'Verkeerde grondstof gekozen, of een nul te veel getikt? Vanaf nu kan je in je markt nakijken wat je de laatste keren met de handelaars ruilde.',
+    body: [
+      { h: 'Waar vind je het?', icon: 'scales', ul: [
+        'Tik op je <b>markt</b>. Onder <b>Ruilen met handelaars</b> staan <b>je laatste ruilen</b>, de nieuwste bovenaan.',
+        'Bij elke ruil zie je wanneer het was, wat je gaf en wat je ervoor kreeg.',
+        'Was je opslag vol, dan staat er ook bij hoeveel er daardoor <b>verloren</b> ging.',
+      ] },
+      { h: 'Goed om te weten', icon: 'eye', ul: [
+        'Je markt onthoudt de laatste <b>30 ruilen</b>. Wat je voor deze update ruilde, staat er niet bij.',
+        'Andere spelers zien je ruilen niet, ook je clanleden niet. Enkel de spelleider kan ze nakijken, bijvoorbeeld als er iets misliep.',
+        'Een ruil terugdraaien kan niet. Terugruilen wel, maar daar verlies je altijd bij: kijk dus goed na wat je geeft voor je op <b>Ruilen</b> tikt.',
+      ] },
+    ],
+  },
+  {
     id: 105,
     at: '2026-12-28T20:05:00+01:00',
     tag: 'Clans',
