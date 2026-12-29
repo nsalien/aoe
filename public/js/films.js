@@ -9,7 +9,7 @@ export const FILM_PART = 4 * 1024 * 1024;
 export const FILMS = {
   // het kerstverhaal (xmasui.js, nieuwsartikel 106): gemaakt met scripts/film/kerst.js
   'kerstman-ontvoerd': {
-    size: 16425906, dur: 58, lang: 'nl',
+    size: 16489688, dur: 58, lang: 'nl',
     title: 'De ontvoering van de Kerstman', sound: 'Zet je geluid aan!', list: 'Hoofdstukken',
     credit: 'Muziek en geluid: eigen compositie, gemaakt voor dit filmpje.',
     chapters: [[0, 'Kerstnacht'], [19, 'Het spoor'], [25.5, 'De rendieren'], [33.5, 'De bevrijding'], [45, 'De geschenken']],
