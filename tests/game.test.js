@@ -2452,7 +2452,7 @@ test('verbeterpaneel toont voor elk gebouw wat het volgende niveau oplevert', as
   s.buildings.find((b) => b.type === 'tc').level = 2;
   s.villagers = { food: 9, wood: 10, stone: 2, gold: 2, idle: 3 };
   let id = 100;
-  for (const t of Object.keys(BUILDINGS)) if (t !== 'tc' && t !== 'wall') s.buildings.push({ id: id++, type: t, x: 0, y: 0, level: 1 });
+  for (const t of Object.keys(BUILDINGS)) if (t !== 'tc' && t !== 'wall' && !BUILDINGS[t].gift) s.buildings.push({ id: id++, type: t, x: 0, y: 0, level: 1 });
   s.buildings.find((b) => b.type === 'wall').level = 1;
   s.walls = [1, 2, 3];
   const app = { data: { world: { speed: 1 }, awayPop: 0 } };

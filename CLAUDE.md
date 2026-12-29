@@ -572,6 +572,14 @@ Daarom:
   relikwie die `relicScoreMs` (24 u) onafgebroken bij een clan lag een rij in `relic_points` en wist ze; diefstal = nieuwe `stored_at`; een
   aanval die op tijd aankwam, gaat voor. `checkWinner` telt dan punten; relikwieën verplaatsen kan niet. De heuvelstad ligt om beurten
   in de helft van elke clan (`halfFor`). Tests: `tests/season4.test.js`.
+- **Kerstverhaal** (`functions/lib/xmas.js`, regels `XMAS` en `GIFTS` in `rules.js`, tabel `xmas` met één rij per clan, migratie `0037`, spelregels in `docs/kerstverhaal.md`): staat **uit** tot de
+  beheerder het aanzet (`world.xmas` 0 uit, 1 bezig, 2 afgelopen; `/admin/xmas` `{ on, days }`, of `{ next: true }` = om te proberen: elke clan een hoofdstuk verder). `xmasTick` (cron) zet een clan verder:
+  trail → deer → camp → cage → done (of lost op `world.xmas_end`). Een hoofdstuk eindigt als `until` voorbij is: wie het laatste stuk levert, zet `until` op nu. Een rij wijzigen: altijd `mutate` (versie).
+  Wat in een stad gebeurt, staat in `s.xm` (`startTrail`, `startDeer`, `endDeer` in `sim.js`): cadeaus zijn vondsten met `xm: 1` (soort `present`), het rendier is een gevecht met `foe.type 'deer'`.
+  `/state` meldt het aan de clan (`xmasReport`) en geeft enkel het eigen verhaal terug (`xmasPublic`). De schuilplaats: marsen en slagen met `target_kind = 'xmas'` (`marchToXmas`, `xmasMarch`, `attackXmas`).
+  **Verzamelstukken** staan tussen de gebouwen (`gift: true`, soorten `gift…`), komen binnen met `rp: 1` en worden dus geplaatst zoals een gebouw dat groter werd. Ga je over alle `BUILDINGS`, sla ze dan
+  over met `isGift` (geen punten, niet afbreken, niet meegeteld). Browser: `xmasui.js` (balk, kaartje, verhaalvenster, paneel, verzendvenster, rapport), `world.js` (`setXmas`, `drawXmas`), `town.js` (`deerItems`, `drawDeer`),
+  sneeuw in CSS (`#snow`, `body.snowing`). Modellen: `xmas3d.js` (`XMAS_PROPS`, `XMAS_BUILD`; figuren via `setXmasKit`), kerstmuts met `xm` in `figmodels.js`. Tests: `tests/xmas.test.js`.
 - **Clanuitdagingen** (`functions/lib/quest.js`, regels `QUEST` en `BUFFS` in `rules.js`, tabellen `quests` en `quest_troops`, migratie `0035`, spelregels in
   `docs/uitdagingen.md`): zes rondes met elk één buff voor de clan die wint. Staan **uit** tot de beheerder ze aanzet (`world.quests` 0 uit, 1 bezig, 2 gespeeld; `/admin/quests`
   `{ on }`, of `{ next: minuten }` om de volgende ronde versneld te proberen; vinkje bij een nieuwe wereld). `planQuests` maakt de rijen; `questTick` (cron) zet een ronde verder:

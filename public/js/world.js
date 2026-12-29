@@ -9,6 +9,7 @@ import * as WT from './worldtown.js';
 import * as CL from './canvasloss.js';
 import * as FIG from './figures.js';
 import * as S3 from './sprite3d.js';
+import { hideV } from './xmasui.js';
 import { shipV, SAIL } from './boats3d.js';
 import { roadNetGen, alongRoute, cutRoute, lineFrac, shownPart } from './roads.js';
 import { makePath } from './motion.js';
@@ -21,6 +22,7 @@ const TOWN_EDGE = 1.9; // rand van een stad (tegels vanaf haar midden): daar ver
 const LANE = 7.5; // afstand tussen twee stroken (kaartpixels)
 // Het Koninklijke Bouwwerk: schaal van het 3D-model, waar de stapels liggen (tegels vanaf het midden, volgorde van RES) en wie wat naar
 // de trappen draagt: [van, naar, lading, kleur van de kiel]
+const XMAS_K = 0.5; // schaal van de schuilplaats (kerstverhaal)
 const SITE_K = 0.47; const SITE_R = 2.4; // (SITE_R = straal van de cirkel)
 const SITE_PILES = [[1.75, -0.9], [-0.9, 1.75], [0.62, 1.85], [1.85, 0.62]];
 const SITE_CREW = [[[-0.62, 1.85], [0.06, 1.44], 'wood', '#7b5a3a'], [[1.85, 0.4], [1.44, 0.03], 'gold', '#5b6b85'], [[0.4, 1.88], [0.03, 1.46], 'stone', '#6b7a4a'], [[1.88, -0.62], [1.44, -0.06], 'food', '#8a4a3a']];
@@ -149,6 +151,24 @@ export class WorldView {
     if (this.selected && this.selected.kind === 'quest') { const f = this.quests.find((x) => x.id === this.selected.obj.id); this.selected = f ? { kind: 'quest', obj: f } : null; }
   }
 
+  // het kerstverhaal: de schuilplaats van onze clan (app.data.xmas, xmas.js op de server)
+  setXmas(x) {
+    this.xmas = x && x.x != null && x.status !== 'lost' && !(x.status === 'done' && Date.now() - x.at > 4 * 86400000) ? /* (hij blijft nog vier dagen feesten) */ { ...x, v: hideV(x) } : null;
+    if (this.selected && this.selected.kind === 'xmas') this.selected = this.xmas ? { kind: 'xmas', obj: this.xmas } : null;
+    if (this.xmas && !S3.busy()) S3.getProp('xhide', this.xmas.v); // alvast klaarzetten
+  }
+  selectXmas() { if (this.xmas) { this.centerOnTile(this.xmas.x, this.xmas.y); this.selected = { kind: 'xmas', obj: this.xmas }; } }
+
+  drawXmas(ctx, x, t) {
+    const p = this.townPos(x); const sel = this.selected && this.selected.kind === 'xmas'; const pulse = 0.5 + Math.sin(t * 0.003) * 0.25; const done = x.status === 'done';
+    ctx.save(); ctx.translate(p.x, p.y); ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
+    const g = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 2.5); g.addColorStop(0, 'rgba(240,247,253,0.95)'); g.addColorStop(0.55, 'rgba(236,244,251,0.6)'); g.addColorStop(1, 'rgba(236,244,251,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+    if ((!done || sel) && !this.stil) { ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003; ctx.strokeStyle = sel ? `rgba(255,255,255,${0.7 + pulse * 0.3})` : 'rgba(192,40,47,0.9)'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(0, 0, 1.75, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.restore();
+    if (!A.prop3d(ctx, 'xhide', x.v, p.x, p.y, XMAS_K)) { [[-20, -6], [18, -8], [0, 8]].forEach(([a, b], i) => A.tent(ctx, p.x + a, p.y + b, 0.6 - i * 0.05, '#7d5f43')); }
+    if (!done) A.smoke(ctx, p.x + 12, p.y - 8, t, 5, 0.5); else if (Math.random() < 0.08) this.particles.sparkle(p.x - 20 + Math.random() * 40, p.y - 20 - Math.random() * 20, 1);
+  }
+
   selectQuest(q, now) {
     const m = this.questMarches.find((x) => x.id === -q.id);
     if (m) { const p = this.marchPos(m, now); this.centerOnTile(Math.floor(p.gx), Math.floor(p.gy)); this.selected = { kind: 'march', obj: m }; return; }
@@ -167,7 +187,7 @@ export class WorldView {
   }
 
   // plekken waar een pad naartoe loopt: de roverskampen, en het bouwwerk of het veld van een clanuitdaging
-  places() { return [...this.camps, ...this.quests.map((q) => ({ id: -1000 - q.id, x: q.x, y: q.y }))]; }
+  places() { return [...this.camps, ...(this.xmas ? [{ id: -5000 - this.xmas.id, x: this.xmas.x, y: this.xmas.y }] : []), ...this.quests.map((q) => ({ id: -1000 - q.id, x: q.x, y: q.y }))]; }
 
   bakeGen() {
     const small = window.innerWidth < 800;
@@ -245,6 +265,11 @@ export class WorldView {
       const p = this.townPos(q); const s = this.cam.worldToScreen(p.x, p.y - 12);
       const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom) - 8;
       if (d < bd) { bd = d; best = { kind: 'quest', obj: q }; }
+    }
+    if (this.xmas) {
+      const p = this.townPos(this.xmas); const s = this.cam.worldToScreen(p.x, p.y - 12);
+      const d = Math.hypot(s.x - sx, s.y - sy) / Math.max(0.6, this.cam.zoom) - 8;
+      if (d < bd) { bd = d; best = { kind: 'xmas', obj: this.xmas }; }
     }
     return best || this.pickLine(sx, sy, now);
   }
@@ -352,6 +377,7 @@ export class WorldView {
     this.dustT += dt;
     const emit = this.dustT > 260;
     for (const q of this.quests) if (seen(q, 90)) { items.push({ d: q.x + q.y, kind: 'quest', o: q }); if (emit && q.kind === 'site') this.siteDust(q); }
+    if (this.xmas && seen(this.xmas, 90)) items.push({ d: this.xmas.x + this.xmas.y, kind: 'xmas', o: this.xmas });
     if (emit) this.dustT = 0;
     for (const m of this.marches) {
       const pos = this.marchAt(m, now);
@@ -367,6 +393,7 @@ export class WorldView {
       else if (it.kind === 'camp') this.drawCamp(ctx, it.o, t, now);
       else if (it.kind === 'hill') this.drawHill(ctx, it.o, t);
       else if (it.kind === 'quest') this.drawQuest(ctx, it.o, t);
+      else if (it.kind === 'xmas') this.drawXmas(ctx, it.o, t);
       else this.drawMarch(ctx, it.o, it.pos, t);
     }
     // relikwieën: een gouden glinstering boven steden die er een hebben, en relikwieën die over de kaart reizen
@@ -394,6 +421,7 @@ export class WorldView {
     for (const tw of this.towns.filter((o) => seen(o, 90)).sort((a, b) => rank(a) - rank(b) || b.x + b.y - (a.x + a.y))) this.drawTownLabel(ctx, tw, now);
     if (this.hill) this.drawHillLabel(ctx, this.hill, now);
     for (const q of this.quests) if (seen(q, 90)) this.drawQuestLabel(ctx, q, now);
+    if (this.xmas && seen(this.xmas, 90)) { const x = this.xmas; const p = this.townPos(x); const s = this.cam.worldToScreen(p.x, p.y - 46); this.label(ctx, s.x, s.y, x.status === 'done' ? 'De Kerstman is vrij!' : 'Schuilplaats van Grimbaard', x.status === 'done' ? 'dankzij jullie clan' : x.status === 'cage' ? `${x.crew.filter((c) => c.lock).length} van ${x.crew.length} sloten open` : `${Object.values(x.units || {}).reduce((a, b) => a + b, 0)} kerstbarbaren`, '#c0282f', true); }
     this.drawMarchTags(ctx, now);
   }
 
@@ -429,6 +457,7 @@ export class WorldView {
     }
     if (this.hill) { const p = this.townPos(this.hill); FX.drawGlow(ctx, p.x, p.y - 14, 60, FX.WARM, night * 0.5); }
     for (const q of this.quests) this.questNight(ctx, q, t, night);
+    if (this.xmas) { const p = this.townPos(this.xmas); FX.drawGlow(ctx, p.x, p.y - 4, 50, this.xmas.status === 'done' ? FX.WARM : FX.FIRE, night * (0.6 + Math.sin(t * 0.011) * 0.1)); }
     for (const tw of this.towns) if (this.relicTowns.has(tw.id)) { const p = this.townPos(tw); FX.drawGlow(ctx, p.x, p.y - 30, 18, FX.WARM, night * 0.6); }
     for (const m of this.marches) {
       const pos = this.marchAt(m, now);
@@ -567,7 +596,7 @@ export class WorldView {
     if (this.routes.size > 90) this.routes.clear();
     const { R } = l;
     // de lijn begint en eindigt aan de rand van de stad, niet eronder
-    const edge = (o) => (o.kind === 'march' || (o.kind === 'quest' && l.m.kind === 'attack') ? 0 : o.kind === 'camp' ? 0.75 : 1.75);
+    const edge = (o) => (o.kind === 'march' || (o.kind === 'quest' && l.m.kind === 'attack') ? 0 : o.kind === 'camp' ? 0.75 : o.kind === 'xmas' ? 1.4 : 1.75);
     let c0 = 1.2; let c1 = R.len - edge(l.m.to); if (l.back) { c0 = 1.75; c1 = R.len - (edge(l.m.to) ? 1.2 : 0); }
     if (c1 - c0 < 0.6) { c0 = 0; c1 = R.len; }
     const cut = cutRoute(R, c0 / R.len, c1 / R.len);
@@ -675,7 +704,7 @@ export class WorldView {
   // Bordje bij een leger: wie valt wie aan, en wanneer. Golven van dezelfde speler die vlak bij elkaar lopen, delen er één (×2).
   drawMarchTags(ctx, now) {
     const z = this.cam.zoom; const out = [];
-    const who = (t) => { const tw = this.towns.find((q) => q.id === t.id && t.kind !== 'camp' && t.kind !== 'hill' && t.kind !== 'quest'); return tw ? (tw.id === this.myTownId ? 'jou' : tw.player) : t.name; };
+    const who = (t) => { const tw = this.towns.find((q) => q.id === t.id && t.kind !== 'camp' && t.kind !== 'hill' && t.kind !== 'quest' && t.kind !== 'xmas'); return tw ? (tw.id === this.myTownId ? 'jou' : tw.player) : t.name; };
     for (const l of this.lines || []) {
       const near = this.focusA > 0.5 && this.focus && this.focus.has(l); const m0 = l.m;
       if (this.focusA > 0.5 && !near) continue;
