@@ -1200,7 +1200,7 @@ export function questGuards(value, a) {
 // gaat vanzelf verder, zodat een speler die er niet is de anderen niet tegenhoudt.
 export const XMAS = {
   days: 6, // zo lang loopt het verhaal (de beheerder kiest zelf wanneer het begint)
-  villain: 'Grimbaard', gang: 'De kerstbarbaren', color: '#4f8fb8',
+  villain: 'Grimbaard', gang: 'De kerstbarbaren', color: '#bcdcec', // (ijswit: geen enkele clan heeft die kleur)
   trail: { each: 4, need: 3, maxMs: 36 * QH }, // cadeaus rond elke stad; de clan zoekt er samen need x het aantal spelers
   deer: { base: 4, perAge: 2, maxMs: 36 * QH, weaker: 0.1 }, // barbaren bij een rendier; elk bevrijd rendier maakt de schuilplaats zoveel zwakker
   // schuilplaats: haar wachters zijn samen zoveel waard als `perPlayer` gemiddelde legers per clanlid (minstens `min` soldaten); gesneuvelden

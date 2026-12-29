@@ -1436,8 +1436,9 @@ export class TownView {
       ctx.strokeStyle = 'rgba(120,80,20,0.8)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(p.x, by, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(p.x - 3, by + 8); ctx.lineTo(p.x, by + 12); ctx.lineTo(p.x + 3, by + 8); ctx.fill();
-      const img = this.resImg[n.res];
+      const img = n.xm ? null : this.resImg[n.res];
       if (img && img.complete) ctx.drawImage(img, p.x - 7, by - 7, 14, 14);
+      if (n.xm) { ctx.fillStyle = '#c0282f'; ctx.fillRect(p.x - 5, by - 3, 10, 8); ctx.fillStyle = '#f2c230'; ctx.fillRect(p.x - 1, by - 3, 2, 8); ctx.fillRect(p.x - 6, by - 4, 12, 2); ctx.beginPath(); ctx.ellipse(p.x - 2.4, by - 5.4, 2.3, 1.4, 0.5, 0, Math.PI * 2); ctx.ellipse(p.x + 2.4, by - 5.4, 2.3, 1.4, -0.5, 0, Math.PI * 2); ctx.fill(); }
     }
   }
 

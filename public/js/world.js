@@ -163,7 +163,7 @@ export class WorldView {
     const p = this.townPos(x); const sel = this.selected && this.selected.kind === 'xmas'; const pulse = 0.5 + Math.sin(t * 0.003) * 0.25; const done = x.status === 'done';
     ctx.save(); ctx.translate(p.x, p.y); ctx.transform(WTW / 2, WTH / 2, -WTW / 2, WTH / 2, 0, 0);
     const g = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 2.5); g.addColorStop(0, 'rgba(240,247,253,0.95)'); g.addColorStop(0.55, 'rgba(236,244,251,0.6)'); g.addColorStop(1, 'rgba(236,244,251,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
-    if (!done || sel) { ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003; ctx.strokeStyle = sel ? `rgba(255,255,255,${0.7 + pulse * 0.3})` : 'rgba(192,40,47,0.9)'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(0, 0, 1.75, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    if ((!done || sel) && !this.stil) { ctx.setLineDash([0.22, 0.14]); ctx.lineDashOffset = -t * 0.0003; ctx.strokeStyle = sel ? `rgba(255,255,255,${0.7 + pulse * 0.3})` : 'rgba(192,40,47,0.9)'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(0, 0, 1.75, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
     ctx.restore();
     if (!A.prop3d(ctx, 'xhide', x.v, p.x, p.y, XMAS_K)) { [[-20, -6], [18, -8], [0, 8]].forEach(([a, b], i) => A.tent(ctx, p.x + a, p.y + b, 0.6 - i * 0.05, '#7d5f43')); }
     if (!done) A.smoke(ctx, p.x + 12, p.y - 8, t, 5, 0.5); else if (Math.random() < 0.08) this.particles.sparkle(p.x - 20 + Math.random() * 40, p.y - 20 - Math.random() * 20, 1);
@@ -704,7 +704,7 @@ export class WorldView {
   // Bordje bij een leger: wie valt wie aan, en wanneer. Golven van dezelfde speler die vlak bij elkaar lopen, delen er één (×2).
   drawMarchTags(ctx, now) {
     const z = this.cam.zoom; const out = [];
-    const who = (t) => { const tw = this.towns.find((q) => q.id === t.id && t.kind !== 'camp' && t.kind !== 'hill' && t.kind !== 'quest'); return tw ? (tw.id === this.myTownId ? 'jou' : tw.player) : t.name; };
+    const who = (t) => { const tw = this.towns.find((q) => q.id === t.id && t.kind !== 'camp' && t.kind !== 'hill' && t.kind !== 'quest' && t.kind !== 'xmas'); return tw ? (tw.id === this.myTownId ? 'jou' : tw.player) : t.name; };
     for (const l of this.lines || []) {
       const near = this.focusA > 0.5 && this.focus && this.focus.has(l); const m0 = l.m;
       if (this.focusA > 0.5 && !near) continue;
