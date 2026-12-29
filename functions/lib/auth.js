@@ -83,9 +83,10 @@ function readCookie(request) {
 export async function getSessionPlayer(db, request, now) {
   const token = readCookie(request);
   if (!token) return null;
-  // _sid = de sessie (gehashte sleutel), _human = haar laatste menscontrole (human.js)
+  // _sid = de sessie (gehashte sleutel), _human = haar laatste menscontrole (human.js); _title, _titles, _career, _tseen, _login = zijn account (titles.js)
   const row = await db.prepare(
-    `SELECT p.*, s.token AS _sid, s.human_at AS _human FROM sessions s JOIN players p ON p.id = s.player_id WHERE s.token = ? AND s.expires_at > ?`,
+    `SELECT p.*, s.token AS _sid, s.human_at AS _human, a.title AS _title, a.titles AS _titles, a.career AS _career, a.title_seen AS _tseen, a.login AS _login
+     FROM sessions s JOIN players p ON p.id = s.player_id LEFT JOIN accounts a ON a.id = p.account_id WHERE s.token = ? AND s.expires_at > ?`,
   ).bind(await sha256(token), now).first();
   return row || null;
 }

@@ -34,6 +34,9 @@ import {
 } from './questui.js';
 export { icon };
 export { questBoardHtml, questBarHtml, questById, siteStageName } from './questui.js';
+import { titleTag, titleCardHtml } from './titlesui.js';
+import { titleName } from '../shared/titles.js';
+export { titlesHtml, newTitles } from './titlesui.js';
 export const AGES_NAME = (a) => AGES[a].name;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,7 +145,7 @@ export function civPickerHtml() {
 export function civDrawHtml() {
   return `<p class="small">Er zijn ${CIV_IDS.length} volkeren en elk volk komt maar <b>één keer</b> voor. Je krijgt er vanzelf een dat nog niemand heeft:</p>
     <div class="civ-chips">${CIV_IDS.map((c) => `<span class="civ-chip">${civEmblem(c, 16)} ${civName(c)}</span>`).join('')}</div>
-    <p class="small">Speelde je vorig seizoen mee? Gebruik <b>dezelfde naam</b>: dan krijg je zeker een ander volk dan toen.</p>`;
+    <p class="small">Speelde je vorig seizoen mee? Gebruik <b>dezelfde login</b>: dan hou je je titels en krijg je zeker een ander volk dan toen.</p>`;
 }
 
 // bovenaan de hulp (die een nieuwe speler meteen ziet): welk volk heb ik, en wat is er bijzonder aan
@@ -720,6 +723,7 @@ export function townOverviewHtml(app, live) {
       <p class="small muted" style="margin:0 0 4px">Deze gebouwen werden groter en passen niet meer op hun plek. Ze werken gewoon verder tot je ze neerzet.</p>
       ${placeListHtml(live, d.team.color)}</div>`;
   }
+  html += titleCardHtml(app);
   html += relicCardHtml(app);
   html += myBuffsHtml(app, live);
   html += loyaltyCardHtml(app, live);
@@ -1967,7 +1971,7 @@ export function worldPanelHtml(app, sel) {
   const ally = t.teamId === d.me.teamId;
   const dist = Math.hypot(t.x - me.x, t.y - me.y);
   let html = `<div class="ph"><img class="thumb" src="${buildingThumb('tc', t.age, team ? team.color : '#888', t.civ)}" alt="">
-    <div><h2>${esc(t.name)}</h2><div class="lvl">${esc(t.player)} ${t.bot ? `· <span class="bot-tag" title="Een computerspeler: bouwt zijn rijk uit en valt aan zoals een echte speler. Sterkte: ${t.botTier || 'gemiddeld'} (t.o.v. de echte spelers)">computer${t.botTier ? ` · ${t.botTier}` : ''}</span>` : t.online ? '· <span style="color:#3f8f3c">● online</span>' : ''}</div>
+    <div><h2>${esc(t.name)}</h2><div class="lvl">${esc(t.player)}${titleTag(t.title)} ${t.bot ? `· <span class="bot-tag" title="Een computerspeler: bouwt zijn rijk uit en valt aan zoals een echte speler. Sterkte: ${t.botTier || 'gemiddeld'} (t.o.v. de echte spelers)">computer${t.botTier ? ` · ${t.botTier}` : ''}</span>` : t.online ? '· <span style="color:#3f8f3c">● online</span>' : ''}</div>
     ${t.civ ? `<div class="small">${civEmblem(t.civ, 14)} ${civName(t.civ)}</div>` : ''}
     ${team ? `<span class="pill" style="background:${team.color}">${esc(team.name)}</span>` : ''}</div></div>
     ${vasOn(t.vassal, now) ? `<p class="vassal-tag">${icon('crown')} Vazal van <b>${esc(t.vassal.lname)}</b>${t.vassal.until ? ` · nog ${timer(t.vassal.until)}` : ''}</p>` : ''}
@@ -2864,7 +2868,7 @@ export function teamHtml(app, team, chan, clan) {
     <div id="clanAsk">${clanAskHtml(c)}</div>
     <div id="friendlyAsk">${friendlyAskHtml(app)}</div>
     <div class="members">${(team || []).map((m) => `<div class="card${m.traitor ? ' traitor' : ''}" style="margin:0">
-      <h3>${esc(m.player)}${m.me ? ' (jij)' : ''}${m.traitor ? ` <span class="traitor-tag" title="Viel de laatste dagen een clanlid aan">${icon('swords')} verrader</span>` : ''}<span class="right">${agoText(m.lastSeen)}</span></h3>
+      <h3>${esc(m.player)}${m.me ? ' (jij)' : ''}${titleTag(m.title)}${m.traitor ? ` <span class="traitor-tag" title="Viel de laatste dagen een clanlid aan">${icon('swords')} verrader</span>` : ''}<span class="right">${agoText(m.lastSeen)}</span></h3>
       <div class="small">${esc(m.town)} · (${m.x}, ${m.y}) · ${AGES[m.age].short}tijd · ${fmt(m.score + m.killPts)} ptn</div>
       ${costHtml(m.res)}
       <div class="small muted" style="margin-top:4px">${m.villagers} dorpelingen · ${unitsText(m.units)}</div>
@@ -3063,13 +3067,14 @@ export function leaderboardHtml(app, lb) {
   const d = app.data;
   const max = Math.max(1, ...lb.teams.map((t) => t.score));
   return `<h2>${icon('trophy')} Ranglijst</h2>
+    <p><button class="btn" data-action="titles">${icon('medal')} Titels en erelijst</button></p>
     ${lb.season ? `<p><button class="btn primary" data-action="hillEnd">${icon('scroll')} Seizoensoverzicht</button></p>` : ''}
     ${lb.hill ? hillBoardHtml(app, lb.hill) : ''}
     <h3>Teams</h3>
     ${lb.teams.map((t, i) => `<div class="teambar"><b>${i + 1}.</b><div class="tb" title="${esc(t.name)} — ${t.members.map(esc).join(' & ')}"><i style="width:${(t.score / max) * 100}%;background:${t.color}"></i><span>${esc(t.name)} — ${t.members.map(esc).join(' & ')}</span></div><b>${fmt(t.score)}</b></div>`).join('')}
     <h3>Spelers</h3>
     <div class="lb-wrap"><table class="lb"><tr><th>#</th><th>Speler</th><th class="c-town">Burcht</th><th class="n">Opbouw</th><th class="n">Gevecht</th><th class="n">Totaal</th></tr>
-    ${lb.players.map((p, i) => `<tr class="${p.name === d.me.name ? 'me' : ''}"><td>${i + 1}</td><td><span class="pill" style="background:${(lb.teams.find((t) => t.id === p.teamId) || {}).color || '#888'}">${esc(p.name)}</span>${p.bot ? ` <span class="bot-tag">computer${p.botTier ? ` · ${p.botTier}` : ''}</span>` : ''}${p.lord ? ` <span class="vassal-mini" title="Vazal van ${esc(p.lord)}">${icon('crown')} vazal van ${esc(p.lord)}</span>` : ''}${p.vassals ? ` <span class="vassal-mini lord" title="${p.vassals} vazal(len): +${fmt(p.vassalPts)} punten">${icon('crown')} ${p.vassals}</span>` : ''}</td><td class="c-town">${esc(p.town)}</td><td class="n">${fmt(p.build + (p.vassalPts || 0))}</td><td class="n">${fmt(p.kills)}</td><td class="n">${fmt(p.score)}</td></tr>`).join('')}
+    ${lb.players.map((p, i) => `<tr class="${p.name === d.me.name ? 'me' : ''}"><td>${i + 1}</td><td><span class="pill" style="background:${(lb.teams.find((t) => t.id === p.teamId) || {}).color || '#888'}">${esc(p.name)}</span>${titleTag(p.title)}${p.bot ? ` <span class="bot-tag">computer${p.botTier ? ` · ${p.botTier}` : ''}</span>` : ''}${p.lord ? ` <span class="vassal-mini" title="Vazal van ${esc(p.lord)}">${icon('crown')} vazal van ${esc(p.lord)}</span>` : ''}${p.vassals ? ` <span class="vassal-mini lord" title="${p.vassals} vazal(len): +${fmt(p.vassalPts)} punten">${icon('crown')} ${p.vassals}</span>` : ''}</td><td class="c-town">${esc(p.town)}</td><td class="n">${fmt(p.build + (p.vassalPts || 0))}</td><td class="n">${fmt(p.kills)}</td><td class="n">${fmt(p.score)}</td></tr>`).join('')}
     </table></div>
     <p class="small muted">Opbouwpunten komen uit gebouwen, onderzoek, dorpelingen, troepen, het Monument en de Kathedraal, plus ${Math.round(VASSAL.scoreShare * 100)}% van de punten van je vazallen. Gevechtspunten verdien je door vijanden en rovers te verslaan.</p>
     ${commandersHtml(lb.players, d.me.name)}`;
@@ -3152,6 +3157,11 @@ export function helpHtml(w, peaceEnd, rounds) {
     ${sr.drawCiv ? `<p>Je <b>volk</b> kies je niet zelf: het wordt geloot als je inschrijft. Elk van de ${CIV_IDS.length} volkeren komt één keer voor, dus geen twee spelers
     hebben hetzelfde, en je krijgt nooit het volk dat je vorig seizoen had.</p>` : ''}
     <p>Het seizoen heeft <b>geen vaste einddatum</b>: het loopt tot een clan <b>${HILL.relics} ${sr.relicScoreMs ? 'relikwiepunten' : 'relikwieën'}</b> heeft (zie Koning van de Heuvel).</p>
+    <h3 id="help-titels">${icon('medal')} Je account en je titels</h3>
+    <p>Je login blijft bestaan in elk nieuw seizoen. Je begint dan opnieuw met een lege stad, en je kiest opnieuw hoe je in het spel heet en hoe je stad heet.
+    Wat je wel meeneemt, zijn je <b>titels</b>. Die verdien je met wat je doet (een aanval winnen zonder verlies, een vazal maken, alle onderzoek voltooien, maar ook een heel leger verliezen zonder iemand te raken) en als je
+    bij de afsluiting van een seizoen ergens eerste staat. Kies er één in het venster <b>Titels</b>: iedereen ziet ze achter je naam op de kaart.</p>
+    <p><button class="btn small" data-action="titles">${icon('medal')} Bekijk alle titels</button></p>
     <h3>1. Bouw je economie</h3>
     <ul><li>Je <b>dorpelingen</b> verzamelen voedsel, hout, steen en goud — ook als je offline bent.</li>
     <li>Elke grondstof heeft <b>werkplekken</b>: bouw boerderijen, houthakkerskampen, steengroeves en goudmijnen.</li>
@@ -3635,20 +3645,20 @@ const playTime = (ms) => {
   return h ? `${fmt(h)} u ${m % 60} min` : `${m} min`;
 };
 const SEASON_STATS = [
-  { k: 'play', ic: 'hourglass', label: 'Meeste speeltijd', title: 'De Onvermoeibare', desc: 'tijd met het spel open (en iets doen)', humans: true, show: playTime },
-  { k: 'att', ic: 'flag', label: 'Meeste aanvallen gedaan', title: 'De Oorlogszuchtige', desc: 'op steden van spelers en op de heuvelstad', sub: (s) => `${fmt(s.attWon)} gewonnen` },
-  { k: 'hit', ic: 'target', label: 'Meeste aanvallen binnengekregen', title: 'Het Mikpunt', desc: 'aanvallen op je eigen stad', sub: (s) => `${fmt(s.held)} afgeslagen` },
-  { k: 'lost', ic: 'cross', label: 'Meeste leger kwijtgeraakt', title: 'De Grafdelver', desc: 'eigen troepen gesneuveld', unit: 'troepen' },
-  { k: 'killed', ic: 'swords', label: 'Meeste leger verslagen', title: 'De Slachter', desc: 'troepen van spelers, rovers en Wachters', unit: 'troepen' },
-  { k: 'loot', ic: 'cart', label: 'Meeste buit gestolen', title: 'De Plunderaar', desc: 'grondstoffen geroofd uit steden' },
-  { k: 'looted', ic: 'door', label: 'Meeste buit verloren', title: 'De Melkkoe', desc: 'grondstoffen kwijt aan plunderaars' },
-  { k: 'attWon', ic: 'star', label: 'Meeste aanvallen gewonnen', title: 'De Veroveraar', desc: 'gewonnen aanvallen op steden en de heuvelstad' },
-  { k: 'held', ic: 'shield', label: 'Meeste aanvallen afgeslagen', title: 'De Rots', desc: 'aanvallen op je stad die je tegenhield' },
-  { k: 'camps', ic: 'tent', label: 'Meeste roverskampen verslagen', title: 'De Roversjager', desc: 'kampen op de wereldkaart' },
-  { k: 'score', ic: 'trophy', label: 'Hoogste eindscore', title: 'De Grootvorst', desc: 'punten op de ranglijst' },
-  { k: 'vassals', ic: 'crown', label: 'Meeste vazallen gemaakt', title: 'De Opperheer', desc: 'steden onderworpen met edelmannen', optional: true },
-  { k: 'relics', ic: 'relic', label: 'Meeste relikwieën gestolen', title: 'De Relikwieënrover', desc: 'uit het monument van een ander', optional: true },
-  { k: 'betray', ic: 'dagger', label: 'Meeste keren verraden', title: 'De Judas', desc: 'aanvallen op een eigen clanlid', optional: true },
+  { k: 'play', ic: 'hourglass', label: 'Meeste speeltijd', desc: 'tijd met het spel open (en iets doen)', humans: true, show: playTime },
+  { k: 'att', ic: 'flag', label: 'Meeste aanvallen gedaan', desc: 'op steden van spelers en op de heuvelstad', sub: (s) => `${fmt(s.attWon)} gewonnen` },
+  { k: 'hit', ic: 'target', label: 'Meeste aanvallen binnengekregen', desc: 'aanvallen op je eigen stad', sub: (s) => `${fmt(s.held)} afgeslagen` },
+  { k: 'lost', ic: 'cross', label: 'Meeste leger kwijtgeraakt', desc: 'eigen troepen gesneuveld', unit: 'troepen' },
+  { k: 'killed', ic: 'swords', label: 'Meeste leger verslagen', desc: 'troepen van spelers, rovers en Wachters', unit: 'troepen' },
+  { k: 'loot', ic: 'cart', label: 'Meeste buit gestolen', desc: 'grondstoffen geroofd uit steden' },
+  { k: 'looted', ic: 'door', label: 'Meeste buit verloren', desc: 'grondstoffen kwijt aan plunderaars' },
+  { k: 'attWon', ic: 'star', label: 'Meeste aanvallen gewonnen', desc: 'gewonnen aanvallen op steden en de heuvelstad' },
+  { k: 'held', ic: 'shield', label: 'Meeste aanvallen afgeslagen', desc: 'aanvallen op je stad die je tegenhield' },
+  { k: 'camps', ic: 'tent', label: 'Meeste roverskampen verslagen', desc: 'kampen op de wereldkaart' },
+  { k: 'score', ic: 'trophy', label: 'Hoogste eindscore', desc: 'punten op de ranglijst' },
+  { k: 'vassals', ic: 'crown', label: 'Meeste vazallen gemaakt', desc: 'steden onderworpen met edelmannen', optional: true },
+  { k: 'relics', ic: 'relic', label: 'Meeste relikwieën gestolen', desc: 'uit het monument van een ander', optional: true },
+  { k: 'betray', ic: 'dagger', label: 'Meeste keren verraden', desc: 'aanvallen op een eigen clanlid', optional: true },
 ];
 const statVal = (p, k) => (k === 'score' ? p.score || 0 : ((p.stats || {})[k] || 0));
 const nth = (n) => `${n}e`;
@@ -3674,7 +3684,7 @@ function statCardHtml(app, lb, def, players) {
   return `<div class="card stat-card">
     <div class="sc-head">${icon(def.ic)}<div><b>${def.label}</b>${def.desc ? `<small>${def.desc}</small>` : ''}</div></div>
     ${top.length ? `<ol class="sc-pod">${top.map((r) => `<li class="r${r.rank}${r.p.name === me ? ' me' : ''}"><span class="medal">${r.rank}</span>
-      <span class="who">${pill(r.p)}${r.rank === 1 ? `<span class="sc-title">${def.title}</span>` : ''}</span>
+      <span class="who">${pill(r.p)}${r.rank === 1 ? `<span class="sc-title">${titleName(`s_${def.k}`)}</span>` : ''}</span>
       <span class="v">${show(r.v)}${def.unit ? ` <i>${def.unit}</i>` : ''}${def.sub ? `<small>${def.sub(r.p.stats || {})}</small>` : ''}</span></li>`).join('')}</ol>`
     : '<p class="small muted sc-none">Niemand.</p>'}
     ${mine && !top.includes(mine) && (mine.rank || !def.optional) ? `<p class="sc-me">Jij: ${mine.rank ? `${nth(mine.rank)} met <b>${show(mine.v)}</b>` : `<b>${show(0)}</b>`}</p>` : ''}

@@ -8,6 +8,7 @@ import { fixBlockedNoble, setLoyalty, makeVassal } from './vassal.js';
 import { leaderMessage } from './game.js';
 import { notifyPlayer, vapidKeys } from './push.js';
 import { resizeSite, delayQuests } from './quest.js';
+import { titlesFromReports } from './titles.js';
 
 // team = id of naam van de clan
 export async function relocateTeam(db, world, team, now, rnd = Math.random) {
@@ -75,6 +76,7 @@ export async function tellEveryone(db, { title, text }, now) {
 // setLoyalty = de trouw van een stad op een vaste waarde zetten (setLoyalty in vassal.js).
 // vassal = een stad meteen vazal maken van een speler (makeVassal in vassal.js).
 // tell = een bericht en een melding naar alle spelers (tellEveryone).
+// titles = de titels van gevechten die al voorbij zijn, uit de rapporten (titlesFromReports in titles.js).
 // quest = een aangekondigd bouwwerk aanpassen (resizeSite), questDelay = de clanuitdagingen later laten beginnen (delayQuests), beide in quest.js.
 // 25/11: de gebruiker vroeg de 2 spelers van de Rozenwacht weg te zetten (5 spelers zaten te dicht bij elkaar).
 // 29/11: de gebruiker vroeg 2 spelers die niet meer spelen te verwijderen, met hun clan.
@@ -100,6 +102,8 @@ export const ONE_OFF = [
   { key: 'bouwwerk-40000', quest: { n: 1, need: 40000 }, until: Date.UTC(2026, 11, 29, 17) },
   // 29/12: de gebruiker vroeg alle clanuitdagingen 2 dagen later te laten beginnen (ronde 1: van di 29/12 naar do 31/12, 18 u)
   { key: 'uitdagingen-2-dagen-later', questDelay: { n: 1, to: Date.UTC(2026, 11, 31, 17) }, until: Date.UTC(2026, 11, 29, 17) },
+  // 29/12: titels ingevoerd toen het seizoen al 3 dagen liep; wat spelers in een gevecht al verdiend hadden, krijgen ze alsnog
+  { key: 'titels-uit-rapporten-1', titles: true, until: Date.UTC(2027, 0, 2) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -123,6 +127,7 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
             : job.vassal ? await makeVassal(db, world, job.vassal, now)
             : job.tell ? await tellEveryone(db, job.tell, now)
             : job.quest ? await resizeSite(db, world, job.quest, now)
+            : job.titles ? await titlesFromReports(db, world)
             : job.questDelay ? await delayQuests(db, world, job.questDelay, now)
             : await relocateTeam(db, world, job.team, now);
     await db.prepare('UPDATE config SET v = ? WHERE k = ?').bind(JSON.stringify(r || { skipped: true, at: now }), k).run();
