@@ -6,9 +6,12 @@
 //   - onderweg: stateTitles(...) kijkt bij elke peiling naar de stad en de tellers (stat + goal: ook te zien hoe ver je bent)
 //   - bij het einde van een seizoen: SEASON_TITLES, de eerste plaats per statistiek, en seasonLegends (functions/lib/season.js)
 // Legendarische titels (legend: true, groep 'legend') zijn heel moeilijk en overal goud: in het venster, achter een naam en op de kaart.
+// Titels van een volk (civ, CIV_TITLES): vier per volk, enkel te verdienen terwijl je dat volk speelt. Elk volk komt maar één keer voor
+// (vaste clans), dus niemand anders kan ze dat seizoen halen. Ze hangen nooit af van een ander volk: een rivaal kan in je eigen clan zitten.
+// stateTitles loopt bij elke peiling op de server: houd de tests hier gratis (enkel tellers en niveaus, zie context.md §7 punt 202).
 // Een nieuwe titel: een sleutel die nooit meer verandert (ze staat in de database), enkel letters en _.
-import { UNITS, BUILDINGS, LAND, FISH, TECHS, MAX_AGE, unitValue, withoutNobles } from './rules.js';
-import { age, bLevel, capacity, wallEnclosed } from './sim.js';
+import { UNITS, BUILDINGS, CIVS, CIV_IDS, beastOf, LAND, FISH, TECHS, MAX_AGE, unitValue, withoutNobles } from './rules.js';
+import { age, bLevel, capacity, wallEnclosed, unitsPop } from './sim.js';
 import { exDecode, T_W } from './territory.js';
 
 // In een versnelde testwereld verdien je niets: titels blijven voor altijd op je account staan.
@@ -20,11 +23,12 @@ export const TITLE_RULES = {
   soldiers: 200, seen: 0.95, fullAge: 3, seasons: 3,
   // legendarisch (nagerekend op 29/12: haalbaar, maar enkel met een groot leger en een heel goed plan)
   L: { flawless: 25, hold: 50, giant: 3, giantFoes: 50, loot: 40000, attacks: 10, held: 8, firsts: 8, wins: 3, titles: 35 },
+  civ: { hunt: 25, army: 60, battle: 30, share: 0.5, wonder: 3 }, // per volk: wild, elite (bevolking), elite in een gewonnen slag, wereldwonder
 };
 const TR = TITLE_RULES;
 const nf = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 
-export const TITLE_GROUPS = { legend: 'Legendarisch', fight: 'Op het slagveld', power: 'Macht en eer', shame: 'Met schade en schande', build: 'Je rijk', season: 'Einde van het seizoen' };
+export const TITLE_GROUPS = { legend: 'Legendarisch', civ: 'Per volk', fight: 'Op het slagveld', power: 'Macht en eer', shame: 'Met schade en schande', build: 'Je rijk', season: 'Einde van het seizoen' };
 
 const HOUR = 3600000;
 export const TITLES = {
@@ -112,6 +116,34 @@ export const SEASON_TITLES = [
   return { k, id };
 });
 
+// Per volk vier titels: jagen (het eigen wild), een leger van de eigen elite, een slag winnen met die elite, en het eigen wereldwonder
+const CIV_NAMES = {
+  egypt: ['De Harpoenier van de Nijl', 'De Wagenmenner van de Farao', 'De Held van Kadesh', 'De Farao'],
+  greek: ['De Jager van Artemis', 'De Polemarch', 'De Leeuw van Sparta', 'De Bouwmeester van het Parthenon'],
+  yamato: ['De Jager van Nara', 'De Daimyo', 'De Shogun', 'De Meester van de Pagode'],
+  babylon: ['De Stierendoder', 'De Leeuw van Babylon', 'De Uitverkorene van Marduk', 'De Hoeder van de Hangende Tuinen'],
+  persia: ['De Luipaardjager', 'De Satraap', 'De Koning der Koningen', 'De Heer van Persepolis'],
+  chinese: ['De Tijgerdoder', 'De Aanvoerder van het Terracottaleger', 'De Leerling van Sun Tzu', 'De Hoeder van de Hemeltempel'],
+  turks: ['De Berenworstelaar', 'De Aga der Janitsaren', 'De Veroveraar van Constantinopel', 'De Sultan'],
+  vikings: ['De Elandjager van het Noorden', 'De Jarl', 'De Held van Walhalla', 'De Meester van de Staafkerk'],
+};
+const WONDERS = {
+  egypt: 'je piramide', greek: 'je tempel', yamato: 'je pagode', babylon: 'je ziggurat', persia: 'je koepelpaleis', chinese: 'je Hemeltempel', turks: 'je grote moskee', vikings: 'je staafkerk',
+};
+const CP = TR.civ;
+export const CIV_PARTS = ['hunt', 'army', 'battle', 'wonder'];
+export const civTitles = (civ) => CIV_PARTS.map((p) => `v_${civ}_${p}`).filter((id) => TITLES[id]);
+for (const c of CIV_IDS) {
+  const [a, b] = CIVS[c].units.map((k) => UNITS[k].name); const of = `<b>${a}</b> en <b>${b}</b>`;
+  const T = [
+    { icon: 'target', goal: CP.hunt, desc: `Dood ${CP.hunt} ${beastOf(c).many} in je eigen gebied, in één seizoen.` },
+    { icon: 'swords', goal: CP.army, desc: `Heb een leger van je eigen elite (${of}) dat samen ${CP.army} plaatsen in je bevolking inneemt, thuis en onderweg.` },
+    { icon: 'flag', desc: `Win een slag tegen een andere speler met een leger dat voor minstens de helft uit je eigen elite bestaat (${of}, samen ${CP.battle} plaatsen of meer).` },
+    { icon: 'castle', goal: CP.wonder, desc: `Bouw ${WONDERS[c]}, het wereldwonder van je volk (het monument), en breng het naar niveau ${CP.wonder}.` },
+  ];
+  CIV_PARTS.forEach((p, i) => { TITLES[`v_${c}_${p}`] = { g: 'civ', civ: c, part: p, name: CIV_NAMES[c][i], ...T[i] }; });
+}
+
 export const isLegend = (id) => !!(TITLES[id] && TITLES[id].legend);
 export const titleName = (id) => (TITLES[id] ? TITLES[id].name : '');
 // achter een naam: 'Mohammed - de Onvermoeibare'
@@ -121,6 +153,13 @@ export const withTitle = (name, id) => (TITLES[id] ? `${name} - ${titleAfter(id)
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
 const men = (u) => Object.entries(withoutNobles(u || {})).reduce((a, [k, n]) => a + (UNITS[k] ? Number(n) || 0 : 0), 0);
 const worth = (u) => unitValue(withoutNobles(u || {}));
+
+const eliteIn = (civ, u) => Object.fromEntries((CIVS[civ] ? CIVS[civ].units : []).filter((k) => u && u[k] > 0).map((k) => [k, u[k]]));
+// vocht dit leger voor minstens de helft (naar waarde) met de elite van zijn volk?
+function eliteArmy(civ, u) {
+  const e = eliteIn(civ, u);
+  return unitsPop(e) >= CP.battle && unitValue(e) >= worth(u) * CP.share;
+}
 
 // Welke titels verdient wie met dit gevecht? d = het volledige rapport (dat van de aanvaller), bots = [aanvaller, verdediger] is een
 // computerspeler (rovers en de Wachters ook). Geeft { att, def, help } = lijsten met sleutels; def = de gastheer, de koning of wie het
@@ -158,6 +197,9 @@ export function battleTitles(d, bots = [false, false]) {
   }
   if (ran === 'att') att.push('haas'); else if (ran === 'def') def.push('haas');
   if (field && !d.attWins && !ran) def.push('onderschepper');
+  // met de elite van je eigen volk (civs = [aanvaller, verdediger], enkel bij een stad en in het open veld)
+  const w = d.attWins ? 0 : 1; const civ = (d.civs || [])[w];
+  if (!ran && civ && eliteArmy(civ, w ? d.defUnits : d.attUnits)) (w ? def : att).push(`v_${civ}_battle`);
   if (!town) return out;
 
   if (d.attWins) {
@@ -193,19 +235,26 @@ const STATE = {
   geleerde: ({ s }) => Object.keys(TECHS).every((k) => s.tech && s.tech[k]),
   grootgrondbezitter: ({ s }) => ((s.terr && s.terr.lots) || []).length >= LAND.max,
   admiraal: ({ s }) => (s.boats || 0) >= Math.max(...FISH.boats),
-  generaal: ({ soldiers }) => soldiers >= TR.soldiers,
+  generaal: ({ army }) => men(army) >= TR.soldiers,
   ontdekker: ({ s }) => !!s.terr && explored(s),
   barbarentemmer: ({ s }) => !!(s.terr && s.terr.camp && s.terr.camp.down > 0),
   vrek: ({ s }) => age(s) >= TR.fullAge && Object.values(s.res).every((v) => v >= capacity(s) - 1),
 };
 
+// hoe ver is een speler met een titel van zijn volk (ook voor de balkjes in het venster)
+export function civDone(part, s, army) {
+  if (part === 'hunt') return (s.terr && s.terr.hunted) || 0;
+  return part === 'army' ? unitsPop(eliteIn(s.civ, army)) : part === 'wonder' ? bLevel(s, 'monument') : 0;
+}
+
 // Titels die onderweg verdiend zijn en er nog niet bij staan. got = accounts.titles, s = de stad nu, stats = de tellers van alle
-// seizoenen samen, soldiers = alle soldaten samen (thuis, in het veld, onderweg en bij anderen).
-export function stateTitles({ got = {}, s, stats = {}, soldiers = 0, now }) {
+// seizoenen samen, army = al zijn troepen samen (thuis, in het veld, onderweg en bij anderen, zie armyOf).
+export function stateTitles({ got = {}, s, stats = {}, army = {}, now }) {
   const out = [];
   for (const [id, t] of Object.entries(TITLES)) {
-    if (got[id]) continue;
-    if (t.stat ? (stats[t.stat] || 0) >= t.goal : STATE[id] && STATE[id]({ s, soldiers, now, got })) out.push(id);
+    if (got[id] || (t.civ && t.civ !== s.civ)) continue;
+    if (t.civ) { if (t.goal && civDone(t.part, s, army) >= t.goal) out.push(id); continue; }
+    if (t.stat ? (stats[t.stat] || 0) >= t.goal : STATE[id] && STATE[id]({ s, army, now, got })) out.push(id);
   }
   return out;
 }
@@ -220,5 +269,9 @@ export function seasonLegends({ stats = {}, firsts = 0, wins = 0 }) {
   return out;
 }
 
-// alle soldaten in een lijst van legers (verkenners, priesters en belegeringstuig ook; edelmannen niet)
-export const soldiersIn = (...armies) => armies.reduce((a, u) => a + men(u), 0);
+// een lijst van legers samen: soort -> aantal
+export function armyOf(...armies) {
+  const out = {};
+  for (const u of armies) for (const k of Object.keys(u || {})) if (UNITS[k]) out[k] = (out[k] || 0) + (Number(u[k]) || 0);
+  return out;
+}

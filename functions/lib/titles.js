@@ -41,12 +41,12 @@ export function careerStats(world, player) {
 }
 
 // Voor /state: de titels van deze speler. Kwam er onderweg een bij (stad, tellers), dan wordt die na het antwoord bewaard.
-export function myTitles(ctx, state, soldiers) {
+export function myTitles(ctx, state, army) {
   const { world, player, now } = ctx;
   if (!player.account_id) return { title: null, titles: {}, titleSeen: 0 };
   const got = obj(player._titles);
   if (titlesOn(world) && !world.ended_at) {
-    const fresh = stateTitles({ got, s: state, stats: careerStats(world, player), soldiers, now });
+    const fresh = stateTitles({ got, s: state, stats: careerStats(world, player), army, now });
     if (fresh.length) {
       ctx.later((d) => award(d, world, [{ player: player.id, ids: fresh }], now));
       for (const id of fresh) got[id] = { at: now };

@@ -128,6 +128,8 @@ export const ONE_OFF = [
   { key: 'uitdagingen-2-dagen-later', questDelay: { n: 1, to: Date.UTC(2026, 11, 31, 17) }, until: Date.UTC(2026, 11, 29, 17) },
   // 29/12: titels ingevoerd toen het seizoen al 3 dagen liep; wat spelers in een gevecht al verdiend hadden, krijgen ze alsnog
   { key: 'titels-uit-rapporten-1', titles: true, until: Date.UTC(2027, 0, 2) },
+  // 30/12: titels per volk erbij: slagen die al met de eigen elite gewonnen waren, tellen ook (wie een titel al heeft, houdt zijn datum)
+  { key: 'titels-uit-rapporten-2', titles: true, until: Date.UTC(2027, 0, 5) },
   // 29/12: de gebruiker vroeg de voorraad van één speler recht te zetten na een vergissing (geen nieuwsartikel, geen bericht)
   { key: 'voorraad-2912', res: { player: 1, add: { gold: 30000, food: -5000 } }, until: Date.UTC(2026, 11, 30, 12) },
   // 30/12: beide clans hebben de Kerstman bevrijd; de gebruiker vroeg zijn dorpen van de kaart te halen (iedereen houdt zijn geschenk)

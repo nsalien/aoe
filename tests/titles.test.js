@@ -9,8 +9,9 @@ import { titlesFromReports } from '../functions/lib/titles.js';
 import { cronTick } from '../functions/lib/crontick.js';
 import { wrapDb } from '../functions/lib/http.js';
 import { getWorld } from '../functions/lib/game.js';
-import { TITLES, SEASON_TITLES, battleTitles, stateTitles, withTitle, titlesOn, isLegend, seasonLegends } from '../public/shared/titles.js';
+import { TITLES, SEASON_TITLES, battleTitles, stateTitles, withTitle, titlesOn, isLegend, seasonLegends, CIV_PARTS, civTitles, civDone, armyOf } from '../public/shared/titles.js';
 import { newTownState } from '../public/shared/sim.js';
+import { CIV_IDS, CIVS, UNITS } from '../public/shared/rules.js';
 import { ICON_NAMES } from '../public/js/icons.js';
 
 const dir = new URL('../migrations/', import.meta.url);
@@ -61,9 +62,9 @@ test('titels: elke titel is volledig, uniek en past achter een naam', () => {
     assert.match(t.name, /^(De|Het) /, t.name);
     assert.ok(t.desc.endsWith('.') && t.desc.length > 10, id);
     assert.ok(ICON_NAMES.includes(t.icon), `${id}: icoon ${t.icon}`);
-    assert.equal(!!t.stat, !!t.goal, id);
+    if (!t.civ) assert.equal(!!t.stat, !!t.goal, id);
   }
-  assert.equal(SEASON_TITLES.length, 13);
+  assert.equal(names.length, 100); assert.equal(SEASON_TITLES.length, 13);
   assert.ok(!names.some((n) => /Judas/.test(n)), 'verraad bestaat niet in het spel');
   const legends = Object.keys(TITLES).filter(isLegend); assert.equal(legends.length, 14); assert.ok(legends.every((id) => TITLES[id].g === 'legend'));
   assert.equal(withTitle('Mohammed', 's_play'), 'Mohammed - de Onvermoeibare');
@@ -124,13 +125,45 @@ test('titels: legendarisch, vlak onder en op de grens', () => {
   assert.deepEqual(stateTitles({ got: got(34), s, now: 0 }).filter(isLegend), []); assert.deepEqual(stateTitles({ got: got(35), s, now: 0 }), ['legende']);
 });
 
+test('titels: elk volk heeft er vier, en enkel wie dat volk speelt kan ze verdienen', () => {
+  for (const c of CIV_IDS) {
+    const ids = civTitles(c); assert.equal(ids.length, 4, c);
+    const s = newTownState(0, c); const [a, b] = CIVS[c].units;
+    const T = (army = {}) => stateTitles({ s, army, now: 0 }).filter((id) => TITLES[id].civ);
+    assert.deepEqual(T(), []);
+    // jagen: het eigen wild, geteld door sim.js
+    s.terr = { ...(s.terr || {}), ex: '', camp: { down: 0 }, hunted: 24 }; assert.deepEqual(T(), []); s.terr.hunted = 25; assert.deepEqual(T(), [`v_${c}_hunt`]);
+    // een leger van de eigen elite: 60 plaatsen in de bevolking, van elk volk even zwaar (olifanten tellen voor meer)
+    const n = Math.ceil(30 / UNITS[a].pop); const m = Math.ceil(30 / UNITS[b].pop);
+    assert.deepEqual(T({ [a]: Math.ceil(60 / UNITS[a].pop) - 1, spear: 150 }), [`v_${c}_hunt`]); assert.deepEqual(T({ [a]: n, [b]: m }), [`v_${c}_hunt`, `v_${c}_army`]);
+    assert.ok(civDone('army', s, armyOf({ [a]: n }, null, undefined, { [b]: m })) >= 60, 'legers op verschillende plaatsen samen');
+    s.buildings.push({ id: 99, type: 'monument', level: 3, x: 0, y: 0 }); assert.deepEqual(T(), [`v_${c}_hunt`, `v_${c}_wonder`]);
+    // een slag winnen met die elite: als aanvaller, als verdediger en in het open veld
+    const other = CIV_IDS.find((x) => x !== c); const army = { [a]: n, [b]: m }; const foe = { spear: 3 };
+    const B = (o) => { const g = battleTitles({ type: 'battle', civs: [c, other], attWins: true, attUnits: army, attLost: { [a]: 1 }, defUnits: foe, defLost: foe, loot: {}, ...o }); return [...g.att, ...g.def].filter((id) => TITLES[id].civ); };
+    const id = `v_${c}_battle`;
+    assert.deepEqual(B({}), [id]); assert.deepEqual(B({ type: 'field' }), [id]);
+    assert.deepEqual(B({ civs: [other, c], attWins: false, attUnits: foe, attLost: foe, defUnits: army, defLost: {} }), [id]);
+    assert.deepEqual(B({ attWins: false }), [], 'verloren'); assert.deepEqual(B({ civs: [other, c] }), [], 'elite van een ander volk');
+    assert.deepEqual(B({ attUnits: { ...army, sword: 400 } }), [], 'te weinig elite in het leger'); assert.deepEqual(B({ camp: true, betray: true }), []);
+  }
+  assert.equal(new Set(CIV_IDS.flatMap(civTitles)).size, CIV_IDS.length * CIV_PARTS.length);
+});
+
+test('titels: het nakijken bij elke peiling kost de server bijna niets', () => {
+  const s = newTownState(0, 'persia'); s.terr = { ex: '', camp: { down: 0 }, hunted: 3 };
+  const run = () => { const t = performance.now(); for (let i = 0; i < 200; i++) stateTitles({ s, stats: { camps: 3 }, army: { elephant: 5, spear: 40 }, now: 0 }); return (performance.now() - t) / 200; };
+  const best = Math.min(...Array.from({ length: 8 }, run));
+  assert.ok(best < 0.5, `${best.toFixed(3)} ms per peiling`);
+});
+
 test('titels: wat je stad en je tellers opleveren', () => {
   const s = newTownState(0, 'greek');
   const T = (o = {}) => stateTitles({ s, now: 0, ...o });
   assert.deepEqual(T(), []);
   assert.deepEqual(T({ stats: { camps: 25, vassals: 2 } }), ['roversschrik', 'overheerser']);
   assert.deepEqual(T({ stats: { camps: 25 }, got: { roversschrik: { at: 1 } } }), [], 'wat je al hebt, krijg je niet opnieuw');
-  assert.deepEqual(T({ soldiers: 200 }), ['generaal']);
+  assert.deepEqual(T({ army: { spear: 150, archer: 50, noble: 3 } }), ['generaal']);
   s.boats = 4; s.buildings.push({ id: 99, type: 'monument', level: 1, x: 0, y: 0 }); s.buildings.find((b) => b.type === 'tc').level = 5;
   assert.deepEqual(T().sort(), ['admiraal', 'kroondrager', 'wonderbouwer']);
 });
