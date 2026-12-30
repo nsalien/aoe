@@ -2537,6 +2537,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Gemeten (tikken stil tussen twee stappen): ridder 5,3 → 1,6%, lichte ruiter 5,6 → 1,6%, kameel 6,9 → 1,5%, strijdwagen 9,1 → 2,0%, verkenner 12,8 → 0,9%. Balans gelijk: 80 bijna gelijke slagen (veld en stad), 39 tegen 39 keer
        gewonnen door de aanvaller, wat er overblijft verschilt 1-3%. `CAL.v` = 9 (replays rekenen hun kalibratie één keer opnieuw). Tests: `tests/chase.test.js`.
 
+206. **Kerstdorpen van de kaart** (gevraagd 30/12: "Haal dorpen van kerstman weg, het evenement is door iedereen afgerond. Iedereen behoudt wel zijn cadeaus"; geen nieuwsartikel).
+     - Vooraf nagekeken in de echte wereld (alleen lezen): beide clans `done`, alle 8 spelers hebben hun geschenk en zetten het al in hun stad, geen legers of slagen meer bij een schuilplaats.
+     - Eenmalige opdracht `kerstdorpen-weg-3012` (`hideouts` in `ONE_OFF`, `clearHideouts` in `xmas.js`): wist enkel de plek (`x`, `y`) van clans die klaar zijn. De steden blijven onaangeroerd.
+       Bewust niet `stopXmas`: dan verdwijnen ook het nieuwsartikel en het verhaal. De sneeuw stopt vanzelf, 48 u na de bevrijding. Tests: `tests/xmas.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
