@@ -175,17 +175,24 @@ export function exHas(b, i, j) {
   return ((b[k >> 3] >> (k & 7)) & 1) === 1;
 }
 
-export function revealCircle(b, x, y, r) {
-  for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) {
-    for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {
-      if (!inTerr(i, j) || Math.hypot(i + 0.5 - x, j + 0.5 - y) > r) continue;
-      const k = tileIndex(i, j);
-      b[k >> 3] |= 1 << (k & 7);
+export function revealCircle(b, x, y, r) { revealSegment(b, x, y, x, y, r); }
+
+// Alles binnen r van de weg van (x0, y0) naar (x1, y1), gemeten vanaf punten om de halve tegel. Dit loopt bij elke aankomst van een groep, dus
+// ook bij elke peiling zolang de stad niet bewaard werd: daarom elke tegel één keer (met de punten het dichtst erbij) in plaats van een
+// cirkel per punt, en wat al ontdekt is, slaan we meteen over (terug naar huis = alles).
+export function revealSegment(b, x0, y0, x1, y1, r) {
+  const dx = x1 - x0; const dy = y1 - y0; const len2 = dx * dx + dy * dy;
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.5));
+  const near = (k, tx, ty) => { const ax = tx - (x0 + (dx * k) / n); const ay = ty - (y0 + (dy * k) / n); const d = ax * ax + ay * ay - r * r; return d < -1e-6 || (d < 1e-6 && Math.hypot(ax, ay) <= r); };
+  const i0 = Math.max(T_MIN, Math.floor(Math.min(x0, x1) - r)); const i1 = Math.min(T_MAX - 1, Math.ceil(Math.max(x0, x1) + r));
+  const j1 = Math.min(T_MAX - 1, Math.ceil(Math.max(y0, y1) + r));
+  for (let j = Math.max(T_MIN, Math.floor(Math.min(y0, y1) - r)); j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const q = tileIndex(i, j);
+      if (b[q >> 3] & (1 << (q & 7))) continue;
+      const tx = i + 0.5; const ty = j + 0.5;
+      const k = len2 > 0 ? Math.min(n - 1, Math.max(0, Math.floor((((tx - x0) * dx + (ty - y0) * dy) / len2) * n))) : 0;
+      if (near(k, tx, ty) || near(k + 1, tx, ty)) b[q >> 3] |= 1 << (q & 7);
     }
   }
-}
-
-export function revealSegment(b, x0, y0, x1, y1, r) {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.5));
-  for (let k = 0; k <= n; k++) revealCircle(b, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, r);
 }
