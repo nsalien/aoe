@@ -1594,7 +1594,7 @@ body.in-battle #snow { display: none; } /* onder het slagveld ziet niemand ze, m
 }
 .ttl.legend.got small, .ttl-plate.legend small, .ttl-card.legend small { color: #553803; }
 .ttl.legend.on { box-shadow: 0 0 0 3px #7d5206, 0 0 16px rgba(255, 200, 60, 0.9); }
-.ttl.legend:not(.got) .ttl-ic { opacity: 0.75; filter: none; }
+.ttl.legend:not(.got) .ttl-ic, .ttl.civ:not(.got) .ttl-ic { opacity: 0.8; filter: none; }
 .ttl.legend > .grow > b { color: #6b4200; }
 .ttl.legend.got > .grow > b { color: #3a2300; }
 .ttl-tag.legend {

@@ -36,7 +36,7 @@ import {
   doRepairWall, doFixBreach, homePop, popCap,
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
-import { soldiersIn } from '../../public/shared/titles.js';
+import { armyOf } from '../../public/shared/titles.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, lazyTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
@@ -440,10 +440,10 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   for (const s of mySupport) away += unitsPop(s.units);
   if (myHill) away += unitsPop(myHill.units);
   if (onField) away += unitsPop(onField.units);
-  const soldiers = soldiersIn(state.units, ...(state.field || []).map((g) => g.units), ...marches.filter((m) => m.own).map((m) => m.units), ...mySupport.map((x) => x.units), myHill && myHill.units, onField && onField.units);
+  const army = armyOf(state.units, ...(state.field || []).map((g) => g.units), ...marches.filter((m) => m.own).map((m) => m.units), ...mySupport.map((x) => x.units), myHill && myHill.units, onField && onField.units);
   return json({
     now, world: worldInfo(world, now),
-    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)), ...myTitles(ctx, state, soldiers) },
+    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)), ...myTitles(ctx, state, army) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state: saved || state },
     awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests, xmas,
