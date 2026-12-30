@@ -2528,7 +2528,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Opgelost: `syncClock` (`api.js`) bij elk antwoord met `now`, met het tijdstip van aankomst (ook voor de vroege vraag in `index.html`). Ook gevonden en opgelost: haalde een peiling een bevel in, dan was dat bevel
        even weg en versprong heel het leger (`rev` in `publicBattle`); elke peiling rekende slagveld en tien tikken opnieuw (nu enkel als de server iets anders zegt: `agrees`, 2,8 → 0,1 ms op een pc); de kerstsneeuw en het
        bakken van de wereldkaart liepen onder het slagveld door.
-     - Niet veranderd: ruiters die in het gevecht achter een vluchter aanzitten, stappen en stoppen om de tik (13% van hun stappen); dat zit in de regels van de slag (`actUnit`), al lang. Tests: `tests/battleclock.test.js`.
+     - Ruiters die in het gevecht achter een vluchter aanzaten, stapten en stopten om de tik: opgelost in punt 205. Tests: `tests/battleclock.test.js`.
+
+205. **Ruiters haperen niet meer in de achtervolging** (gevraagd 30/12: "Los ook het haperen van de ruiters op"; geen nieuwsartikel).
+     - Oorzaak: een ruiter (0,16-0,24 tegel per tik) is sneller dan wie vlucht (0,13). Zodra hij binnen bereik was, stond hij stil; de volgende tik was het doelwit te ver en deed hij een volle stap, tot 5 keer per seconde.
+       Nu loopt hij even snel mee en slaat hij ondertussen, en wie aankomt, loopt door tot zijn gewone afstand (`keepUp`, `u.gs` in `fieldbattle.js`; geldt voor iedereen die van dichtbij vecht).
+     - Ook: in het gedrang duwen soldaten elkaar traag opzij, net op de grens waar het beeld hen laat stappen; ze wisselden telkens tussen stappen en slaan. Wie zelf geen stap zet, staat nu (`still` in `motion.js`).
+     - Gemeten (tikken stil tussen twee stappen): ridder 5,3 → 1,6%, lichte ruiter 5,6 → 1,6%, kameel 6,9 → 1,5%, strijdwagen 9,1 → 2,0%, verkenner 12,8 → 0,9%. Balans gelijk: 80 bijna gelijke slagen (veld en stad), 39 tegen 39 keer
+       gewonnen door de aanvaller, wat er overblijft verschilt 1-3%. `CAL.v` = 9 (replays rekenen hun kalibratie één keer opnieuw). Tests: `tests/chase.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
