@@ -553,8 +553,40 @@ export const FIELD = {
   gatherEff: 3,
   aggro: 3.4, // wie zo dicht bij het barbarenkamp komt, wordt meteen aangevallen (tegels)
   armorK: 40, // schade x armorK / (armorK + verdediging)
-  engageMs: 1500, // eerst op elkaar af stormen, dan pas de eerste slag
   fightPace: 1.5, // gevechten in je gebied iets trager dan de ruwe aanvalssnelheid: beter te volgen
+};
+
+// Gevechten in je eigen gebied (skirmish.js), sinds 30/12 met echte plaatsen: iedereen staat, loopt en slaat apart. Wie van ver schiet,
+// kan dus schieten, wegstappen terwijl hij herlaadt en opnieuw schieten ('kiten', gevraagd 30/12). Een vijand die je even met rust laat,
+// houdt zijn wonden: pas na healMs zonder treffer is hij weer gezond (wie dood is, blijft dood).
+//   tick       alles gebeurt op vaste tikken van zoveel ms (de klok van de server): browser en server rekenen exact hetzelfde uit
+//   near       zo dicht (tegels) bij het doelwit van een aanval gaan je soldaten elk apart vechten
+//   run        in een gevecht lopen je soldaten zoveel sneller dan op weg (FIELD.speed): een boogschutter haalt dan 1,43
+//   speed      zo snel zijn het dier en de barbaren (tegels per seconde): iets trager dan een boogschutter, sneller dan de meeste zwaardvechters
+//              onderweg. Een schutter die goed stuurt, blijft hen voor; staat hij te lang stil, dan halen ze hem in
+//   range      zo ver schieten ze (tegels); wie hier niet staat, moet tot vlak bij de vijand (reach + de dikte van beide, zie skirmish.js)
+//   aim, swing zo lang staat een schutter stil voor hij loslaat, en iemand met een zwaard of speer voor hij raakt. Loop je eerder weg,
+//              dan gaat de slag niet door (maar je verliest er ook geen herlaadtijd mee)
+//   foeSwing   zo lang haalt een dier of een barbaar uit. Stapt een schutter in die tijd weg (verder dan het bereik + slack tegels), dan slaat de
+//              vijand in het ijle ('Mis!') en moet hij opnieuw uithalen. Wie zelf van dichtbij vecht, kan die klap niet ontwijken (gevraagd 30/12).
+//              rest = na zijn slag staat hij even stil
+//   guard      soldaten zonder aanvalsbevel slaan een vijand die zo dicht komt; join = een groep die niets doet, helpt vanaf hier mee
+//   sight      zo ver jaagt een vijand; giveUp = zo lang na de laatste klap (van eender wie) geeft hij de jacht op als hij verder dan
+//              `home` tegels van huis is (vlak bij huis blijft hij proberen)
+//   shun       kan hij niet bij je (een dichte muur, water rondom), dan trekt hij zich zo lang niets meer van je pijlen aan
+//   idle       gebeurt er zo lang niets, dan is het gevecht gedaan (vangnet)
+// Rekentijd (de server heeft ±10 ms per verzoek, en net gestart gaat alles er tien keer trager):
+//   big        met meer man dan dit (beide kanten samen) duurt een tik dubbel zo lang
+//   work       zoveel werk (tikken x man) doet de server hooguit in één verzoek: het spel stuurt daarom om de syncMs (of vaker bij een groot
+//              gevecht, syncEvery) een seintje, en een peiling rekent gevechten helemaal niet uit (dat doet de browser). Is er toch meer bij
+//              te rekenen (het spel ging dicht, en iemand valt je stad aan), dan beslist een korte formule (quickFight) in plaats van alle tikken
+export const SKIRMISH = {
+  v: 2, tick: 100, slow: 500, near: 5.5, run: 1.3, speed: { boar: 1.1, barbarian: 1.05 },
+  range: { archer: 4, peltast: 3.2, yabusame: 3.8, chukonu: 3.7, janissary: 4.2, stonethrower: 5, catapult: 5, bombard: 5 },
+  aim: 500, swing: 300, foeSwing: 400, slack: 0.35, rest: 350, reach: 0.42,
+  guard: 1.7, join: 3.2, wake: 1.5, sight: 9, giveUp: 7000, home: 6, shun: 8000, idle: 45000,
+  big: 60, work: 2000, syncMs: 6000,
+  healMs: 5 * 60000,
 };
 
 // De wildernis: wilde dieren, een barbarenkamp en wilde bronnen.

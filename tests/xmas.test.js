@@ -12,7 +12,6 @@ import { XMAS, GIFT_IDS, BUILDINGS, BUILD_ORDER, BONUS, UNITS, xmasNeed } from '
 import { newTownState, ensureTerritory, advance, startTrail, startDeer, endDeer, giveGift, townScore, publicSummary, canPlaceAt, placeNear, doMove, checkDemolish, toPlace, slots, rates, doFieldSend, doFieldSplit, doFieldOrder } from '../public/shared/sim.js';
 import { countUnits } from '../public/shared/battle.js';
 import { territory, inTerr, tileIndex, TILE } from '../public/shared/territory.js';
-import { runFight } from '../public/shared/skirmish.js';
 import { propScene } from '../public/js/propmodels.js';
 import { build } from '../public/js/models3d.js';
 
@@ -101,6 +100,8 @@ async function freeDeer(w, p) {
   const r = await w.call('POST', '/field', { action: 'send', spec: { units: { sword: 20 } }, target: { type: 'deer' }, at: clock }, w.P[p]);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   clock += 10 * MIN;
+  // (het spel stuurt tijdens en na een gevecht een seintje: de server rekent het dan in stukjes bij en bewaart het)
+  for (let k = 0, more = true; more; k++) { assert.ok(k < 12); const q = await w.call('POST', '/field', { ops: [{ action: 'sync', at: clock }] }, w.P[p]); assert.equal(q.status, 200); more = q.data.behind; }
   return see(w, p);
 }
 const arrive = async (w) => { clock = w.one("SELECT MAX(arrive_at) AS t FROM marches WHERE status = 'out'").t + 1000; await w.cron(); };
@@ -304,22 +305,23 @@ test('het rendier kost geen soldaten: gewonnen, verloren, teruggetrokken of gesp
   const all = (s) => ['sword', 'archer'].reduce((a, k) => a + (s.units[k] || 0) + s.field.reduce((b, g) => b + (g.units[k] || 0), 0), 0);
   const until = (s, ok) => { for (let i = 0; i < 4000 && !ok(); i++) advance(s, s.t + 1000, 1); assert.ok(ok(), 'gebeurde niet'); };
   const go = (s, units) => { doFieldSend(s, { units }, null, null, { type: 'deer' }, s.t); until(s, () => (s.terr.fights || []).length > 0); };
+  const over = (s) => !s.terr.fights.some((f) => f.a.length);
   // gewonnen, met gevallenen
-  let s = setup({ sword: 8 }); s.xm.deer.n = 20; go(s, { sword: 8 }); until(s, () => !s.terr.fights.length);
+  let s = setup({ sword: 8 }); s.xm.deer.n = 20; go(s, { sword: 8 }); until(s, () => over(s));
   assert.ok(s.xm.deer.free, 'vrij'); assert.equal(all(s), 8); assert.ok(s.field[0].hp.sword.some((h) => h < UNITS.sword.hp), 'er zijn gewonden');
   assert.match(s.terr.log.at(-1).text, /verloor niemand/);
   // verloren: iedereen gaat gewond naar huis, de verslagen barbaren blijven weg
-  s = setup({ sword: 4, archer: 3 }); s.xm.deer.n = 30; go(s, { sword: 4, archer: 3 }); until(s, () => !s.terr.fights.length);
+  s = setup({ sword: 4, archer: 3 }); s.xm.deer.n = 30; go(s, { sword: 4, archer: 3 }); until(s, () => over(s));
   assert.ok(!s.xm.deer.free && s.xm.deer.n <= 30); assert.equal(all(s), 7); assert.equal(s.field[0].order.type, 'home');
   until(s, () => !s.field.length); assert.deepEqual([s.units.sword, s.units.archer], [4, 3]);
   // teruggetrokken of gesplitst terwijl er al gevallen zijn
   for (const split of [false, true]) {
     s = setup({ sword: 12 }); s.xm.deer.n = 30; go(s, { sword: 12 });
-    until(s, () => runFight(s.terr.fights[0], s.t).a.some((u) => u.hp <= 0));
+    until(s, () => s.terr.fights[0].lost);
     const g = s.field[0];
     if (split) doFieldSplit(s, g.id, { sword: 2 }, { x: g.x1 - 2, y: g.y1 }, null, s.t); else doFieldOrder(s, g.id, null, { type: 'home' }, s.t);
     assert.equal(all(s), 12, split ? 'gesplitst' : 'teruggetrokken');
-    until(s, () => !s.terr.fights.length); assert.equal(all(s), 12);
+    until(s, () => over(s)); assert.equal(all(s), 12);
   }
 });
 

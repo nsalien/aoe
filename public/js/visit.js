@@ -5,7 +5,7 @@
 // (dispose), zodat er niets van het vorige dorp blijft hangen en een gsm zijn geheugen terugkrijgt.
 import { TownView } from './town.js';
 import { BUILDINGS, AGES, UNITS, ARMY_UNITS, RES_NAMES } from '../shared/rules.js';
-import { bLevel, wallWork, wallCount } from '../shared/sim.js';
+import { bLevel, wallWork, wallCount, runFights } from '../shared/sim.js';
 import { icon } from './icons.js';
 import { titleTag } from './titlesui.js';
 import { esc, fmt, buildingThumb, unitThumb, costHtml, timer, bar, agoText, memberPopHtml, loyBar, civEmblem, civName } from './ui.js';
@@ -38,6 +38,15 @@ export class VisitTown extends TownView {
     this.selected = b ? b.id : null;
     this.selWall = b && b.type === 'wall' ? this.pickedWall : null;
     if (this.onSelect) this.onSelect(b);
+  }
+
+  // een gevecht in zijn gebied loopt gewoon verder; wat er na afloop gebeurt (buit, logboek), zien we bij de volgende verversing
+  liveField(now) {
+    this.fieldView.live(this.state, now, (s) => {
+      const t = s.t; s.t = Math.max(t, this.fieldAt || 0);
+      for (let stop; (stop = runFights(s, now));) s.t = stop.t;
+      this.fieldAt = now; s.t = t;
+    });
   }
 
   longPress() { return false; }
