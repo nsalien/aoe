@@ -82,6 +82,7 @@ export async function api(method, path, body) {
 
 async function send(method, path, body) {
   const opts = { method, credentials: 'same-origin', headers: {} };
+  if (path === '/field') opts.keepalive = true; // het laatste bevel komt ook aan als je net het spel sluit
   if (body !== undefined) {
     opts.headers['content-type'] = 'application/json';
     opts.body = JSON.stringify(body);

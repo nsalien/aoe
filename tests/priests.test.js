@@ -148,9 +148,10 @@ test('overval van de barbaren: priesters thuis verzorgen de gewonden als het dor
 test('eigen gebied: win je van het barbarenkamp, dan verzorgen de priesters van die groepen de gewonden (nog half gewond)', () => {
   const run = (priest, level) => {
     const s = newTownState(0, 'greek'); ensureTerritory(s, 5); advance(s, 1000, 1);
+    s.buildings.find((b) => b.type === 'tc').level = 3;
     if (level) { s.buildings.push({ id: 90, type: 'cathedral', x: 1, y: 8, level }); s.tech = { ...T }; }
     advance(s, 6 * 86400000, 1); s.terr.camp.raid = null; s.terr.camp.next = null; // een kamp dat een tijd groeide
-    s.units = { spear: 10, ...(priest ? { priest } : {}) };
+    s.units = { spear: 18, ...(priest ? { priest } : {}) };
     const camp = territory(s.terr.seed).camp;
     const g = doFieldSend(s, { units: { ...s.units } }, null, { x: camp.x, y: camp.y }, null, s.t);
     for (let k = 0; k < 2000 && !s.terr.log.some((l) => l.kind === 'camp' || l.kind === 'camp-lost'); k++) advance(s, s.t + 500, 1);
@@ -160,7 +161,7 @@ test('eigen gebied: win je van het barbarenkamp, dan verzorgen de priesters van 
   assert.equal(a.log.kind, 'camp', a.log.text);
   const m = /verzorgden? (\d+) gewonde/.exec(a.log.text);
   assert.ok(m, a.log.text);
-  assert.ok(a.g.units.spear <= 10);
+  assert.ok(a.g.units.spear <= 18);
   assert.equal(a.g.hp.spear.length, a.g.units.spear, 'elke speerdrager heeft levenspunten');
   assert.ok(a.g.hp.spear.filter((h) => h === Math.round(UNITS.spear.hp / 2)).length >= 1, 'wie verzorgd werd, is nog half gewond');
 });

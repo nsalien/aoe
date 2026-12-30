@@ -258,7 +258,7 @@ test('oude steden zonder vondsten worden netjes bijgewerkt', () => {
 import {
   ensureTerritory, doFieldSend, doFieldOrder, canChop, groupPos, isBuildable as tileBuildable, depLeft, depGrowth, campSize, raidSize, depositInfo, preyLies,
 } from '../public/shared/sim.js';
-import { territory, exHas, exDecode, T_MIN, tileIndex, TILE } from '../public/shared/territory.js';
+import { territory, exHas, exDecode, exEncode, T_W, T_MIN, tileIndex, TILE } from '../public/shared/territory.js';
 import { WILD, FIELD, BEASTS, TECH_LIVE } from '../public/shared/rules.js';
 
 function terrTown(seed = 5) {
@@ -625,26 +625,45 @@ test('speciale eigenschappen werken in gevechten', () => {
 });
 
 // ---------- gevechten mannetje per mannetje ----------
-import { runFight, combatants } from '../public/shared/skirmish.js';
+import { SKIRMISH } from '../public/shared/rules.js';
+
+// een groep valt aan tot het gevecht gedaan is: { won, left: wie nog leeft, killed, ms }
+function brawl(units, type, change = null) {
+  const s = terrTown(); const terr = territory(s.terr.seed); const boar = terr.boars[0]; const at = type === 'boar' ? boar : terr.camp;
+  if (change) change(s);
+  s.units = { ...units }; const n0 = campSize(s);
+  const g = doFieldSend(s, { units: { ...units } }, null, { x: 6, y: 6 }, null, s.t);
+  const l = Math.hypot(6 - at.x, 6 - at.y); const p = { x: at.x + ((6 - at.x) / l) * 5, y: at.y + ((6 - at.y) / l) * 5 };
+  Object.assign(g, { x0: p.x, y0: p.y, x1: p.x, y1: p.y, t0: s.t, t1: s.t, pending: false, order: null }); delete g.via;
+  s.terr.ex = exEncode(new Uint8Array(Math.ceil((T_W * T_W) / 8)).fill(255));
+  doFieldOrder(s, g.id, null, { type, id: boar.id }, s.t);
+  assert.ok(g.fight, 'zo dichtbij begint het meteen');
+  const t0 = s.t; let f = s.terr.fights[0]; const half = [];
+  for (let k = 0; k < 3000 && s.terr.fights.some((x) => x.a.length); k++) { f = s.terr.fights[0]; half.push(structuredClone(f)); advance(s, s.t + 100, 1); }
+  const log = s.terr.log.at(-1);
+  return { s, won: log.kind === 'prey' || log.kind === 'camp', left: Object.values((s.field[0] || { units: {} }).units).reduce((a, b) => a + b, 0), killed: log.kind === 'camp' ? n0 : s.terr.camp.loss, ms: log.t - t0, half, n0 };
+}
 
 
 test('elke eenheid heeft levenspunten; betere eenheden hebben er meer', () => {
   assert.ok(U2.knight.hp > U2.rider.hp && U2.rider.hp > U2.spear.hp && U2.spear.hp > U2.villager.hp);
   assert.ok(U2.elephant.hp > U2.knight.hp);
-  const f = { t0: 0, a: combatants({ spear: 3 }), b: combatants({ boar: 1 }) };
-  const end = runFight(f).end;
-  const half = runFight(f, end / 2);
-  assert.ok(half.b[0].hp < U2.boar.hp && half.b[0].hp > 0, 'het everzwijn verliest geleidelijk levens');
-  assert.deepEqual(runFight(f, end / 2), half, 'zelfde verloop in browser en server');
+  const r = brawl({ spear: 3 }, 'boar');
+  const hp = r.half.map((f) => f.b[0].hp);
+  assert.ok(new Set(hp).size > 6 && hp.every((h, i) => !i || h <= hp[i - 1]), 'het dier verliest geleidelijk levens');
+  assert.ok(r.won && r.ms > 8000, `geen flits (${r.ms} ms)`);
+  assert.deepEqual(brawl({ spear: 3 }, 'boar').half, r.half, 'zelfde verloop in browser en server');
 });
 
 test('gevechten in je gebied: wie in de minderheid is, haalt toch vijanden neer en het duurt even', () => {
-  const r = runFight({ t0: 0, a: combatants({ spear: 5 }), b: combatants({ barbarian: 8 }) });
-  assert.ok(r.a.every((u) => u.hp <= 0), 'de kleine groep verliest');
-  assert.ok(r.b.filter((u) => u.hp <= 0).length >= 2, 'maar neemt barbaren mee');
-  assert.ok(r.end > 12000, `geen flits van een paar seconden (${r.end} ms)`);
-  const big = runFight({ t0: 0, a: combatants({ spear: 20, archer: 10 }), b: combatants({ barbarian: 14 }) });
-  assert.ok(big.b.every((u) => u.hp <= 0) && big.a.some((u) => u.hp > 0), 'een groot leger wint');
+  const age3 = (s) => { s.buildings.find((b) => b.type === 'tc').level = 3; }; // 8 barbaren
+  const r = brawl({ spear: 5 }, 'camp', age3);
+  assert.equal(r.n0, 8); assert.ok(!r.won && !r.left, 'de kleine groep verliest');
+  assert.ok(r.killed >= 2, `maar neemt barbaren mee (${r.killed})`);
+  assert.equal(campSize(r.s), 8 - r.killed, 'die komen niet terug');
+  assert.ok(r.ms > 12000, `geen flits van een paar seconden (${r.ms} ms)`);
+  const big = brawl({ spear: 20, archer: 10 }, 'camp', (s) => { age3(s); s.terr.camp.since = s.t - 3 * 86400000; });
+  assert.ok(big.won && big.n0 >= 14 && big.left > 20, 'een groot leger wint');
 });
 
 test('het barbarenkamp rond je stad is vrij makkelijk te verslaan', () => {
@@ -652,9 +671,9 @@ test('het barbarenkamp rond je stad is vrij makkelijk te verslaan', () => {
   const n = campSize(s);
   assert.ok(n <= 5, `klein kamp in het eerste tijdperk (${n})`);
   // ongeveer evenveel speerdragers als barbaren winnen, met hooguit een paar verliezen
-  const r = runFight({ t0: 0, a: combatants({ spear: n }), b: combatants({ barbarian: n }) });
-  assert.ok(r.b.every((u) => u.hp <= 0), 'de barbaren zijn verslagen');
-  assert.ok(r.a.filter((u) => u.hp > 0).length >= n - 2, 'en je verliest bijna niemand');
+  const r = brawl({ spear: n }, 'camp');
+  assert.ok(r.won, 'de barbaren zijn verslagen');
+  assert.ok(r.left >= n - 2, 'en je verliest bijna niemand');
   s.terr.camp.raids = 30;
   assert.equal(campSize(s), n, 'overvallen alleen maken het kamp niet sterker, de tijd wel');
 });
@@ -669,7 +688,8 @@ test('barbaren vallen meteen aan wie hun kamp nadert, ook een dorpeling', () => 
     if (v.fight) {
       seen = true;
       const p = groupPos(v, s.t);
-      assert.ok(Math.hypot(p.x - camp.x, p.y - camp.y) > FIELD.aggro - 0.2, 'aan de rand van het kamp tegengehouden');
+      assert.ok(Math.hypot(p.x - camp.x, p.y - camp.y) > FIELD.aggro - 0.4, 'al aan de rand van het kamp');
+      assert.equal(s.terr.fights[0].on, 1, 'ze stormen naar buiten');
     }
   }
   assert.ok(seen, 'onderweg aangevallen');
@@ -687,10 +707,12 @@ test('een groep kan zich terugtrekken uit een gevecht', () => {
   assert.ok(g.fight);
   advance(s, s.t + 2500, 1);
   doFieldOrder(s, g.id, { x: 6, y: 10 }, null, s.t);
-  assert.ok(!g.fight && s.field.includes(g), 'de groep loopt weg');
-  arrive(s, g);
-  assert.ok(!g.fight, 'niet opnieuw aangevallen op de terugweg');
-  assert.ok(Object.values(g.hp).flat().some((h) => h < U2.spear.hp), 'met schrammen');
+  assert.ok(g.fight && g.mv && s.field.includes(g), 'de groep loopt weg, met de barbaren achter haar aan');
+  for (let k = 0; k < 300 && g.fight; k++) advance(s, s.t + 200, 1);
+  assert.ok(!g.fight && s.field.includes(g), 'ze raakt hen kwijt');
+  arriveAll(s, g);
+  const p = groupPos(g, s.t); assert.ok(Math.hypot(p.x - 6, p.y - 10) < 1.2, 'en komt aan waar ze heen moest');
+  assert.ok(!g.fight, 'niet opnieuw aangevallen');
 });
 
 // ---------- grond, muren en groepen ----------
@@ -1001,11 +1023,10 @@ test('één soldaat uit een gevecht halen: de rest vecht verder', () => {
   advance(s, s.t + 3000, 1);
   const ng = doFieldSplit(s, g.id, { spear: 1 }, { x: 6, y: 10 }, null, s.t);
   assert.equal(Object.values(ng.units).reduce((a, b) => a + b, 0), 1);
-  assert.ok(!ng.fight && ng.pending, 'hij loopt weg');
-  assert.ok(g.fight, 'de rest vecht verder');
+  assert.ok(ng.mv && ng.fight === g.fight, 'hij loopt weg (en is pas uit het gevecht als hij ver genoeg is)');
   const f = s.terr.fights.find((x) => x.id === g.fight);
-  assert.ok(f.a.every((u) => u.g === g.id), 'enkel de achterblijvers staan nog in het gevecht');
-  assert.equal(f.a.length, 5);
+  assert.equal(f.a.filter((u) => u.g === ng.id).length, 1);
+  assert.equal(f.a.filter((u) => u.g === g.id).length, g.units.spear, 'de rest vecht verder');
 });
 
 test('een leger met een gezamenlijk tempo komt samen aan', () => {

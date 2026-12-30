@@ -2,13 +2,13 @@
 // eens naar voren en terug, en stak ze in je eigen gebied vlak na de slag een tweede keer in het ijle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARMY_UNITS, UNITS, FIELD } from '../public/shared/rules.js';
+import { ARMY_UNITS, UNITS } from '../public/shared/rules.js';
 import { FB } from '../public/shared/fieldbattle.js';
-import { lastSwing, rateOf } from '../public/shared/skirmish.js';
+import { rateOf, aimOf, fightTick, indexOf, wide, maxHp } from '../public/shared/skirmish.js';
+import { FieldView } from '../public/js/fieldview.js';
 import { attackPhase, hasAttackAnim } from '../public/js/figures.js';
 import { Movers } from '../public/js/motion.js';
 
-const { TownView } = await import('../public/js/town.js');
 const { SiegeView } = await import('../public/js/siegeview.js');
 const ALL = [...ARMY_UNITS, 'noble', 'priest', 'scout', 'barbarian', 'villager', 'boar'].filter((k, i, a) => UNITS[k] && a.indexOf(k) === i);
 
@@ -30,25 +30,34 @@ test('elke troep heeft een eigen aanvalsbeweging, en die loopt van slag tot slag
   }
 });
 
+// Eén soldaat (of de vijand) die op zijn plaats staat te vechten tegen iemand die nooit valt: wat tekent het spel, beeld per beeld?
+function fightFrames(k, ms) {
+  const foe = k === 'boar' || k === 'barbarian'; const hits = []; const shots = [];
+  const a = wide({ i: 1, k: foe ? 'spear' : k, hp: 1e6, g: 7, x: 4, y: 7 }); const b = wide({ i: 2, n: 1, k: foe ? k : 'barbarian', hp: 1e6, x: 4.7, y: 7, hx: 4.7, hy: 7 });
+  const f = { id: 1, foe: { type: 'camp', id: 0 }, a: [a], b: [b], on: 1, cb: 0, hit: 0, ma: 1 }; const g = { id: 7, order: { type: 'camp' } }; const me = foe ? b : a;
+  const E = { todo: [], dt: 100, index: indexOf(f), open: () => true, free: () => true, path: () => ({ p: [], ok: true }), group: () => g, die() {}, ev: (e) => { if (e.e === 'hit' && e.by === me.i) hits.push(e.t); if (e.e === 'shot' && e.u === me) shots.push(e.t); } };
+  const drawn = []; const v = new FieldView({ movers: new Movers(), squads: new Map(), state: { terr: { fights: [f] }, civ: 'greek' }, boarSpot: () => null, particles: { sparks() {}, text() {}, dust() {}, step() {} } });
+  v.figure = (c, q, x, y, t, o) => { if (q.u === me) drawn.push({ t, x, y, a: o.attack }); };
+  let tick = 1000; for (let now = 1000; now < 1000 + ms; now += 16) {
+    while (tick + 100 <= now) { tick += 100; fightTick(f, tick, E); }
+    v.update(now); for (const q of v.fights[0].units) { q.u.hp = maxHp(q.k); v.draw(ctx, q, now, now); q.u.hp = 1e6; }
+  }
+  return { drawn, hits, shots };
+}
+
 test('in je eigen gebied: wie vecht, blijft op zijn plaats en slaat één keer per slag', () => {
-  for (const k of ALL) {
-    const drawn = [];
-    const v = Object.assign(Object.create(TownView.prototype), { movers: new Movers(), state: { terr: {} }, drawFightFigure: (c, u, x, y, t, o) => drawn.push({ x, y, a: o.attack }) });
-    const f = { id: 1, t0: 0 }; const u = { side: 0, i: 0, k, hp: 5, max: 5, died: null, x: 4, y: 7, ux: 1, uy: 0 };
-    const from = FIELD.engageMs + 1000; const gap = rateOf(k);
-    for (let now = from; now < from + gap * 4; now += 16) v.drawFighter(ctx, u, { f }, now, now);
-    assert.equal(new Set(drawn.map((d) => `${d.x}|${d.y}`)).size, 1, `${k}: springt niet naar voren`);
-    assert.ok(drawn.every((d) => d.a != null), `${k}: altijd in de aanslag of aan het slaan`);
-    const n = turns(drawn.map((d) => d.a)); assert.ok(n >= 3 && n <= 4, `${k}: één beweging per slag (${n} in 4 slagen)`);
+  for (const k of ALL.filter((q) => !UNITS[q].wallsOnly)) {
+    const { drawn, hits, shots } = fightFrames(k, 2000 + rateOf(k) * 4); const at = UNITS[k].ranged ? shots : hits; const l = drawn.filter((d) => d.t > at[0] + 200);
+    assert.equal(new Set(l.map((d) => `${d.x.toFixed(3)}|${d.y.toFixed(3)}`)).size, 1, `${k}: springt niet naar voren`);
+    assert.ok(l.every((d) => d.a != null), `${k}: altijd in de aanslag of aan het slaan`);
+    assert.ok(Math.abs(turns(l.map((d) => d.a)) - at.filter((t) => t > at[0]).length) <= 1, `${k}: één beweging per slag (${turns(l.map((d) => d.a))} voor ${at.length} slagen)`);
+    assert.ok(at.slice(1).every((t, i) => Math.abs(t - at[i] - rateOf(k)) <= 200), `${k}: om de ${rateOf(k)} ms`);
   }
 });
 
-test('een schutter laat los op het moment dat zijn pijl vertrekt', () => {
-  let a = null; const f = { id: 1, t0: 0 }; const u = { side: 0, i: 0, k: 'archer', hp: 5, max: 5, died: null, x: 4, y: 7, ux: 1, uy: 0 };
-  const v = Object.assign(Object.create(TownView.prototype), { movers: new Movers(), state: { terr: {} }, drawFightFigure: (c, q, x, y, t, o) => { a = o.attack; } });
-  const hit = lastSwing(f, 0, 0, 'archer', 20000);
-  v.drawFighter(ctx, u, { f }, 0, hit - 381); assert.ok(a > 0.98, 'net ervoor: de pees gespannen');
-  v.drawFighter(ctx, u, { f }, 0, hit - 380); assert.equal(a, 0, 'de pijl vertrekt (drawProjectiles: 380 ms voor hij raak is)');
+test('een schutter laat los op het moment dat zijn pijl vertrekt, en houdt daarvoor even aan', () => {
+  const { drawn, shots } = fightFrames('archer', 9000); const s = shots[1]; const near = (t) => drawn.reduce((a, d) => (Math.abs(d.t - t) < Math.abs(a.t - t) ? d : a)).a;
+  assert.ok(near(s - 24) > 0.98, `net ervoor: de pees gespannen (${near(s - 24)})`); assert.ok(near(s + 24) < 0.05, 'en dan is hij weg'); assert.ok(near(s - aimOf('archer') - 60) >= 0.85, 'na het herladen staat hij klaar');
 });
 
 test('in een live slag: ook daar verschuift niemand bij een slag', () => {

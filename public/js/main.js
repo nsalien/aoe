@@ -1,5 +1,5 @@
 // Hoofdprogramma: aanmelden, spelstatus, tekenlus en alle knoppen.
-import { get, post, early, humanPending, clock } from './api.js';
+import { get, post as send, early, humanPending, clock } from './api.js';
 import { initHuman, setHuman } from './humancheck.js';
 import * as S3 from './sprite3d.js';
 import { TownView } from './town.js';
@@ -10,10 +10,10 @@ import { setHTML, resetHTML } from './dom.js';
 import { BUILD } from './build.js';
 import { BattleView, raidReplay } from './battleview.js';
 import { VisitTown, visitStale, visitBarHtml, visitPanelHtml } from './visit.js';
-import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
+import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, preyAt, fightsOn, syncEvery, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
 import { tileIndex, tileOf } from '../shared/territory.js';
 import { isLegend, titleName, withTitle } from '../shared/titles.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, SKIRMISH, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -333,7 +333,7 @@ function startGame(data) {
   if (location.search) history.replaceState(null, '', location.pathname);
   // het spel stond al open en je tikte op een melding (sw.js): ook dan naar dat gesprek
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'notify-open') openLink(e.data.url); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); clearChatNotes(); checkBuild(); } else pumpField(true); });
   // enkel echte invoer (isTrusted): een script in de pagina kan zo geen activiteit nabootsen (speeltijd, menscontrole)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, (e) => { if (e.isTrusted) activeAt = Date.now(); }, { capture: true, passive: true });
   checkBuild(!new URL(opened).search);
@@ -416,9 +416,13 @@ function maybeShowIntro() {
 }
 
 // ---------- spelstatus ----------
-function applyState(data, first = false) {
+function applyState(data, first = false, asked = null) {
   setHuman(data.human); // menscontrole: tot wanneer de bevestiging geldt (humancheck.js)
   const prevTeam = app.data && app.data.me.teamId;
+  // Gaf je intussen een bevel aan je troepen (asked = fieldSeq toen we dit vroegen)? Dan houden we onze eigen stad: dit antwoord kent dat
+  // bevel misschien nog niet, en zou je troepen even terugzetten.
+  if (app.data && (fieldQueue.length || (asked != null && asked !== fieldSeq)) && data.town.id === app.data.town.id) data.town.state = app.data.town.state;
+  else app.serverState = data.town.state;
   app.data = data;
   // van clan gewisseld (ook als de andere kant je verzoek aanvaardde of je clan je buitenzette): bondgenoten en kaart opnieuw
   if (prevTeam != null && prevTeam !== data.me.teamId) {
@@ -427,10 +431,8 @@ function applyState(data, first = false) {
     setTimeout(() => loadMap(true), 0);
     if (app.visit) setTimeout(refreshVisit, 0); // op bezoek bij iemand van je vorige clan: dat kan niet meer
   }
-  app.serverState = data.town.state;
   S3.setCivLook(UI.rulesOf(app).civLook); // eigen uitzicht per volk: enkel als dit seizoen het zegt (seasonRules)
   UI.setCiv(data.town.state.civ);
-  if (fieldQueue.length) setBaseState(data.town.state);
   app.canAct = data.world.phase === 'war' && !data.world.ended;
   app.inPeace = app.now() < data.me.peaceEnd;
   // Koning van de Heuvel: een nieuwe heuvelstad of een andere koning → kaart opnieuw; het spel is gedaan → eindscherm (één keer)
@@ -809,8 +811,10 @@ async function removeWalls(tiles) {
 function computeLive(force) {
   const d = app.data;
   if (!d) return;
+  const now = app.now();
+  if (town.state === app.live) town.liveField(now); // (zo mist het beeld geen enkel schot van een gevecht: zie fieldview.js)
   const s = structuredClone(d.town.state);
-  advance(s, app.now(), d.world.speed);
+  advance(s, now, d.world.speed);
   s._away = d.awayPop;
   app.live = s;
   wallNews(s);
@@ -823,7 +827,7 @@ function computeLive(force) {
     s.research ? s.research.id : '', Object.keys(s.tech || {}).join(','), Math.floor(s.loy ?? 100), s.vas ? s.vas.until : '',
     (s.nodes || []).map((n) => `${n.id}${n.claimed ? 'c' : ''}`).join(','),
     (s.harvests || []).map((h) => h.id).join(','),
-    (s.field || []).map((g) => `${g.id}${g.pending ? 'p' : ''}${g.work ? g.work.type : ''}${g.order ? g.order.type : ''}`).join(','),
+    (s.field || []).map((g) => `${g.id}${g.pending ? 'p' : ''}${g.fight ? 'f' : ''}${g.work ? g.work.type : ''}${g.order ? g.order.type : ''}`).join(','),
     s.terr ? `${s.terr.cl.length}:${s.terr.lid}:${s.terr.camp.down}:${Object.values(s.terr.boar).join('.')}:${Object.keys(s.terr.prey || {}).join('.')}` : '', s.xm ? `${s.xm.got}.${s.xm.deer ? s.xm.deer.free || s.xm.deer.n : ''}` : '',
   ].join('|');
   if (s.terr) announceLog(s.terr);
@@ -849,11 +853,12 @@ function announceLog(terr) {
 }
 
 async function poll() {
-  if (document.hidden || !app.data || fieldQueue.length || humanPending()) return;
+  if (document.hidden || !app.data || humanPending()) return;
   try {
-    const data = await get(statePath());
+    if (fieldQueue.length) await flushField();
+    const asked = fieldSeq; const data = await get(statePath());
     app.maintNoted = false;
-    applyState(data);
+    applyState(data, false, asked);
     if (app.view === 'world' && Date.now() - app.mapAt > 40000) loadMap();
   } catch (e) {
     if (e.status === 401) location.reload();
@@ -863,7 +868,7 @@ async function poll() {
 }
 
 async function refresh() {
-  try { applyState(await get(statePath())); } catch (e) { toast(e.message, 'err'); }
+  try { if (fieldQueue.length) await flushField(); const asked = fieldSeq; applyState(await get(statePath()), false, asked); } catch (e) { toast(e.message, 'err'); }
 }
 
 // quiet: op de achtergrond (na het opstarten), zodat de wereldkaart klaar is als je ze opent
@@ -890,6 +895,7 @@ function tick() {
     renderBuildBar();
     renderPhase(); // de balk van de heuvelstad (koning, aftellen) volgt de peiling
   }
+  fightSync(); kiteTip();
   renderArrival();
   updateTimers();
   renderAlert();
@@ -1215,13 +1221,16 @@ function setMode(mode) {
 // bovenop de laatste toestand van de server.
 const fieldQueue = [];
 let fieldBusy = false;
+let fieldSeq = 0; // telt elk bevel en elk antwoord erop (zie applyState)
 
 function applyFieldOp(s, op) {
-  advance(s, op.at, app.data.world.speed);
-  if (op.action === 'send') return doFieldSend(s, op.spec || {}, op.from, op.to, op.target, op.at, op.pace);
-  if (op.action === 'split') return doFieldSplit(s, op.id, op.units, op.to, op.target, op.at, op.pace);
-  if (op.action === 'join') return doFieldJoin(s, op.id, op.from, op.at);
-  return doFieldOrder(s, op.id, op.to, op.target, op.at, op.pace);
+  const at = Math.max(op.at, s.t || 0); // (zoals de server: nooit vóór de laatst bewaarde stand)
+  advance(s, at, app.data.world.speed);
+  if (op.action === 'sync') return null; // enkel bijrekenen (fightSync)
+  if (op.action === 'send') return doFieldSend(s, op.spec || {}, op.from, op.to, op.target, at, op.pace);
+  if (op.action === 'split') return doFieldSplit(s, op.id, op.units, op.to, op.target, at, op.pace, op.who || 0);
+  if (op.action === 'join') return doFieldJoin(s, op.id, op.from, at);
+  return doFieldOrder(s, op.id, op.to, op.target, at, op.pace);
 }
 
 // toestand van de server + de bevelen die nog onderweg zijn
@@ -1263,7 +1272,7 @@ function fieldOrders(list) {
   const one = list.length === 1 ? list[0] : null;
   let last = null; let err = null; let done = 0;
   for (const p of one ? [...roomFor(s, one, at), one] : list) {
-    const op = { action: p.action, id: p.id, spec: p.spec, units: p.units, from: p.from, to: p.to, target: p.target, pace: p.pace, at };
+    const op = { action: p.action, id: p.id, spec: p.spec, units: p.units, who: p.who || undefined, from: p.from, to: p.to, target: p.target, pace: p.pace, at };
     try {
       const c = structuredClone(s);
       last = applyFieldOp(c, op);
@@ -1284,6 +1293,7 @@ function fieldOrders(list) {
   }
   for (const op of ops) if (op.action === 'join') town.joinSquads(op.id, op.from);
   app.data.town.state = s;
+  fieldSeq++;
   // nog niet verstuurde bevelen samen in één verzoek
   const tail = fieldQueue[fieldQueue.length - 1];
   if (tail && !tail.sent && tail.ops.length + ops.length <= 16) tail.ops.push(...ops);
@@ -1298,28 +1308,78 @@ function fieldOrders(list) {
 
 const fieldOrder = async (p) => fieldOrders([p]);
 
-async function pumpField() {
-  if (fieldBusy) return;
+// Het eerste bevel gaat meteen naar de server; wie daarna snel na elkaar klikt (schieten, wegstappen, schieten), stuurt hooguit om de
+// FIELD_GAP ms een bundel. Elk bevel heeft zijn eigen tijdstip en de server rekent het op dat moment na, dus dat verandert niets aan het
+// gevecht, maar het spaart verzoeken en schrijfacties (gratis plan). now = niet wachten: voor elk ander verzoek (post hieronder) en als
+// het spel naar de achtergrond gaat.
+const FIELD_GAP = 2500;
+let fieldSent = 0; let fieldTimer = 0; let fieldNow = false; let fieldDone = null;
+function pumpField(now = false) {
+  if (now) fieldNow = true;
+  if (!fieldQueue.length) { fieldNow = false; return fieldDone || Promise.resolve(); }
+  clearTimeout(fieldTimer);
+  if (fieldBusy) return fieldDone;
+  const wait = fieldNow || fieldQueue.length > 1 ? 0 : fieldSent + FIELD_GAP - Date.now();
+  if (wait > 0) { fieldTimer = setTimeout(pumpField, wait); return Promise.resolve(); }
+  fieldDone = sendField().finally(() => { fieldDone = null; if (fieldQueue.length) pumpField(); else fieldNow = false; });
+  return fieldDone;
+}
+// alles wat nog klaarstaat, eerst naar de server (anders voert die een later verzoek uit op een stand waar onze bevelen nog niet in zitten)
+async function flushField() { for (let k = 0; k < 5 && (fieldQueue.length || fieldBusy); k++) await pumpField(true); }
+async function post(path, body) { if (path !== '/field' && fieldQueue.length) await flushField(); return send(path, body); }
+addEventListener('pagehide', () => pumpField(true));
+
+// Tijdens een gevecht (of als het net gedaan is) krijgt de server regelmatig een seintje om bij te rekenen en te bewaren: zo blijft het werk per
+// verzoek klein. Wie intussen bevelen geeft, stuurt er geen: die bevelen doen hetzelfde.
+function fightSync() {
+  if (fieldBusy || fieldQueue.length || !app.canAct || humanPending()) return;
+  const live = fightsOn(app.live); const base = fightsOn(app.data.town.state) || fieldLate(app.data.town.state);
+  if ((!live && !base) || Date.now() - fieldSent < (live ? syncEvery(app.live) : 1500)) return;
+  fieldQueue.push({ ops: [{ action: 'sync', at: Math.max(Math.round(app.now()), app.data.town.state.t || 0) }], sent: false });
+  pumpField(true);
+}
+// de eerste twee gevechten met schutters op dit toestel: hoe spaar je levens?
+function kiteTip() {
+  if (app.view !== 'town' || !town.selFights() || app.tipFight) return;
+  const g = (app.live.field || []).find((x) => x.fight && Object.keys(x.units).some((k) => SKIRMISH.range[k])); if (!g) return;
+  app.tipFight = true;
+  const n = store.get('rvs-tip-kite') || 0; if (n >= 2) return;
+  store.set('rvs-tip-kite', n + 1);
+  toast('Tip: tik op de grond om je schutters te laten wegstappen terwijl ze herladen (de ring onder hen loopt vol). Vol? Tik weer op de vijand.', 'long', 'target');
+}
+// er is een aanval begonnen die de bewaarde stad nog niet kent
+const fieldLate = (s) => (s.field || []).some((g) => g.pending && g.order && /^(boar|camp|deer)$/.test(g.order.type) && g.t1 < app.now());
+
+// was de server even overbelast (geen antwoord van het spel zelf), dan nog één keer: er is dan niets van uitgevoerd
+async function postField(ops) {
+  try { return await post('/field', { ops }); } catch (e) {
+    if (!e.retry || !(e.status >= 500)) throw e;
+    await new Promise((ok) => setTimeout(ok, 500));
+    return post('/field', { ops });
+  }
+}
+
+async function sendField() {
   fieldBusy = true;
-  while (fieldQueue.length) {
+  do {
     const b = fieldQueue[0];
-    b.sent = true;
+    b.sent = true; fieldSent = Date.now();
     try {
-      const r = await post('/field', { ops: b.ops });
-      fieldQueue.shift();
+      const r = await postField(b.ops); fieldSeq++;
+      if (r.behind) { b.ops.splice(0, r.done); fieldNow = true; } else fieldQueue.shift(); // (behind: de server heeft nog een stuk gevecht bij te rekenen)
       app.serverState = r.state;
       setBaseState(r.state);
       if (r.errors && r.errors.length) toast(r.errors[0], 'err');
     } catch (e) {
       fieldQueue.shift();
       if (app.serverState) setBaseState(app.serverState);
-      toast(e.message, 'err');
+      if (b.ops.some((o) => o.action !== 'sync')) toast(e.message, 'err'); // (een gemist seintje: het volgende haalt het in)
       if (e.status === 401) location.reload();
     }
     computeLive(true);
     renderAll();
     renderSelHint();
-  }
+  } while (fieldQueue.length && (fieldNow || fieldQueue.length > 1));
   fieldBusy = false;
 }
 
@@ -2401,13 +2461,14 @@ const actions = {
   preyShow(el) {
     const b = town.terr && town.terr.boars.find((x) => x.id === Number(el.dataset.id));
     if (!b) return;
-    town.centerOnPos(b.x, b.y);
+    const p = preyAt(app.live, b); town.centerOnPos(p.x, p.y);
     openPanelMobile(false);
   },
   // door de dichtste groep die niets doet, anders door een dorpeling uit de stad
   preyCut(el) {
-    const b = town.terr && town.terr.boars.find((x) => x.id === Number(el.dataset.id));
-    if (!b) return;
+    const q = town.terr && town.terr.boars.find((x) => x.id === Number(el.dataset.id));
+    if (!q) return;
+    const b = { id: q.id, ...preyAt(app.live, q) };
     const now = app.now(); const target = { type: 'prey', id: b.id };
     const far = (g) => { const p = groupPos(g, now); return Math.hypot(p.x - b.x, p.y - b.y); };
     const free = (app.live.field || []).filter((g) => !g.fight && !g.work && !(g.pending && now < g.t1)).sort((x, y) => far(x) - far(y));

@@ -31,7 +31,7 @@ import {
 } from './game.js';
 import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
-  totalVillagers, unitsPop, ensureTerritory, settleBuilds, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
+  totalVillagers, unitsPop, ensureTerritory, settleBuilds, fieldHot, fieldReach, limitFights, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   doRepairWall, doFixBreach, homePop, popCap,
   tradeWait, noteTrade,
@@ -43,6 +43,7 @@ import { generateTerrain, lazyTerrain, generateCamps, teamRegion, findSpot, clan
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
   seasonRules, SEASON_V, LOYALTY, CURFEW, curfewFor, hourText, buffMult, QUEST,
+  SKIRMISH,
 } from '../../public/shared/rules.js';
 
 const routes = [];
@@ -337,6 +338,10 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   ).bind(player.team_id, player.id).first();
   const state = JSON.parse(townRow.state);
   ensureTerritory(state, townRow.id);
+  // Vecht er iemand in zijn gebied? Dan krijgt de browser de stad zoals ze bewaard is en rekent hij het gevecht zelf verder (precies zoals de
+  // server het bij het volgende bevel of seintje doet, zie /field). Voor de rest van dit antwoord telt het gevecht niet mee: dat spaart rekentijd.
+  const saved = fieldHot(state) ? structuredClone(state) : null;
+  if (saved) { state.terr.fights = []; for (const g of state.field) if (g.fight || (g.order && /^(boar|camp|deer)$/.test(g.order.type))) { g.fight = null; g.pending = false; g.order = null; } }
   advance(state, now, world.speed);
   const team = townRow.team_name != null ? { id: player.team_id, name: townRow.team_name, color: townRow.team_color } : null;
   const marches = (await db.prepare(
@@ -440,7 +445,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     now, world: worldInfo(world, now),
     me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)), ...myTitles(ctx, state, soldiers) },
     team: team && { id: team.id, name: team.name, color: team.color },
-    town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state },
+    town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state: saved || state },
     awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests, xmas,
     chat: {
       world: lastWorld.last || 0, team: lastTeam.last || 0, newWorld: counts.nw || 0, newTeam: counts.nt || 0,
@@ -704,6 +709,7 @@ route('POST', '/walls', { auth: true, active: true }, async (ctx) => {
 // eenheden in je eigen gebied besturen (verkennen, aanvallen, verzamelen, bos kappen, naar huis)
 const FIELD_AT_WINDOW = 10000;
 const FIELD_MAX_OPS = 16;
+limitFights(SKIRMISH.work); // rekentijd: een verzoek rekent hooguit zoveel gevecht uit
 
 function fieldOp(s, op, at) {
   const to = op.to && { x: Number(op.to.x), y: Number(op.to.y) };
@@ -713,7 +719,7 @@ function fieldOp(s, op, at) {
     const from = op.from && { x: Number(op.from.x), y: Number(op.from.y) };
     return doFieldSend(s, op.spec || {}, from, to, target, at, pace);
   }
-  if (op.action === 'split') return doFieldSplit(s, int(op.id), op.units && typeof op.units === 'object' ? op.units : {}, to, target, at, pace);
+  if (op.action === 'split') return doFieldSplit(s, int(op.id), op.units && typeof op.units === 'object' ? op.units : {}, to, target, at, pace, int(op.who));
   if (op.action === 'join') return doFieldJoin(s, int(op.id), int(op.from), at);
   return doFieldOrder(s, int(op.id), to, target, at, pace);
 }
@@ -721,26 +727,34 @@ function fieldOp(s, op, at) {
 // Eén of meer bevelen (een heel leger = één verzoek). De browser voert ze meteen zelf uit en geeft het tijdstip
 // mee; de server rekent de stad tot exact dat tijdstip verder en voert ze daar uit, zodat beide hetzelfde pad
 // berekenen en niets verspringt. Enkel een tijdstip van de laatste seconden telt, en nooit vóór de laatst bewaarde stand.
+// { action: 'sync', at } = een seintje tijdens een gevecht: enkel bijrekenen en bewaren (dat mag van langer geleden zijn).
+// Is er te veel gevecht bij te rekenen voor één verzoek (fieldReach: ±10 ms rekentijd), dan doen we een stuk: behind = true en done = zoveel
+// bevelen zijn al gebeurd. Het spel stuurt de rest dan meteen opnieuw.
 route('POST', '/field', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
   const ops = (Array.isArray(body.ops) ? body.ops : [body]).filter((o) => o && typeof o === 'object').slice(0, FIELD_MAX_OPS);
   if (!ops.length) throw new GameError('Geen opdracht.');
-  const clampAt = (v) => Math.min(ctx.now, Math.max(ctx.now - FIELD_AT_WINDOW, Math.floor(Number(v)) || ctx.now));
+  const when = (op) => Math.min(ctx.now, Math.max(op.action === 'sync' ? 0 : ctx.now - FIELD_AT_WINDOW, Math.floor(Number(op.at)) || ctx.now));
   const id = await myTown(ctx);
-  const { town, result } = await mutateTown(ctx.db, ctx.world, id, clampAt(ops[0].at), (s) => {
-    const errors = [];
+  const { town, result } = await mutateTown(ctx.db, ctx.world, id, 0, (s) => {
+    const errors = []; let left = SKIRMISH.work; let done = 0;
     for (const op of ops) {
-      const at = Math.max(clampAt(op.at), s.t);
-      advance(s, at, ctx.world.speed);
+      const at = Math.max(when(op), s.t);
+      const r = fieldReach(s, at, left);
+      left -= r.work;
+      advance(s, r.t, ctx.world.speed);
+      if (r.t < at) return { errors, done, behind: true };
+      done++;
+      if (op.action === 'sync') continue;
       try { fieldOp(s, op, at); } catch (e) {
         if (!(e instanceof GameError)) throw e;
         errors.push(e.message);
       }
     }
     if (errors.length === ops.length) throw new GameError(errors[0]);
-    return errors;
+    return { errors, done, behind: false };
   });
-  return json({ ok: true, state: town.state, errors: result });
+  return json({ ok: true, state: town.state, ...result });
 });
 
 route('POST', '/trade', { auth: true, active: true }, async (ctx) => {
