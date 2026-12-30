@@ -5,8 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
-import { territory, tileAt, waterAt, tileIndex, exEncode, T_MIN, T_MAX, T_W, TILE } from '../public/shared/territory.js';
+import { territory, tileAt, waterAt, tileIndex, inTerr, revealSegment, exEncode, T_MIN, T_MAX, T_W, TILE } from '../public/shared/territory.js';
 import { newTownState, ensureTerritory, routeTo, homeSight } from '../public/shared/sim.js';
+import { generateTerrain, lazyTerrain, campSpot, generateCamps, findSpot } from '../public/shared/worldgen.js';
+import { createBattle } from '../public/shared/fieldbattle.js';
 import { stateTitles, TITLE_RULES } from '../public/shared/titles.js';
 
 async function memoryD1() {
@@ -94,4 +96,48 @@ test('De Ontdekkingsreiziger telt enkel wat bewaard is: geen duur zicht bij elke
   s.terr.ex = share(TITLE_RULES.seen + 0.01);
   assert.equal(has(), true);
   assert.ok(sight.length);
+});
+
+// 30/12: de drie zwaarste stukken die overbleven (aankomst van een groep, een nieuw roverskamp, het slagveld opbouwen)
+test('verkende tegels langs een weg: exact dezelfde als een cirkel per punt', () => {
+  const ref = (b, x0, y0, x1, y1, r) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.5));
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + ((x1 - x0) * k) / n; const y = y0 + ((y1 - y0) * k) / n;
+      for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) {
+        for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {
+          if (!inTerr(i, j) || Math.hypot(i + 0.5 - x, j + 0.5 - y) > r) continue;
+          const q = tileIndex(i, j); b[q >> 3] |= 1 << (q & 7);
+        }
+      }
+    }
+  };
+  const N = Math.ceil((T_W * T_W) / 8); let seed = 7;
+  const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  for (let q = 0; q < 3000; q++) {
+    const g = [0, 2, 10][q % 3]; const at = () => { const v = T_MIN - 2 + rnd() * (T_W + 4); return g ? Math.round(v * g) / g : v; };
+    const x0 = at(); const y0 = at(); const x1 = q % 7 ? at() : x0; const y1 = q % 5 ? at() : y0; const r = [2, 3, 3.2, 4, 5][q % 5];
+    const a = new Uint8Array(N); const b = new Uint8Array(N);
+    ref(a, x0, y0, x1, y1, r); revealSegment(b, x0, y0, x1, y1, r);
+    assert.deepEqual(b, a, `van ${x0},${y0} naar ${x1},${y1} met zicht ${r}`);
+  }
+});
+
+test('een nieuw roverskamp zoekt een plek zonder heel de wereldkaart uit te rekenen', () => {
+  const size = 56; const seed = 570363827; const full = generateTerrain(seed, size); const lazy = lazyTerrain(seed, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) assert.equal(lazy.at(x, y), full.tiles[y * size + x]);
+  const towns = [[12, 28], [28, 11], [44, 28], [28, 45]].map(([x, y], i) => ({ ...findSpot(full, x, y, [], 3), score: i * 100 }));
+  const camps = generateCamps(seed, size, full, 12);
+  let looked = 0; let most = 0;
+  const terrain = { size, at: (x, y) => { looked++; return lazy.at(x, y); } };
+  for (const level of [1, 2, 3, 4, 5]) for (let k = 0; k < 40; k++) { looked = 0; assert.ok(campSpot({ terrain, size, level, towns, camps })); most = Math.max(most, looked); }
+  assert.ok(most < 100, `${most} van de ${size * size} tegels bekeken`);
+});
+
+test('een slagveld opbouwen rekent enkel de tegels van het slagveld uit', () => {
+  const now = Date.now(); const army = { att: { sword: 20 }, defGroups: [{ key: 'home', units: { spear: 10 } }], dir: { x: 1, y: 0 }, now };
+  const s = newTownState(now, 'greek'); ensureTerritory(s, 900500);
+  createBattle({ ...army, kind: 'town', town: s, seed: 900500 }); assert.equal(territory(900500).painted, false, 'stad');
+  createBattle({ ...army, kind: 'camp', seed: 900501 }); assert.equal(territory(900501).painted, false, 'kamp');
+  createBattle({ ...army, kind: 'field', seed: 900502 }); assert.equal(territory(900502).painted, false, 'open veld');
 });

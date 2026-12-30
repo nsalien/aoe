@@ -70,6 +70,9 @@ Daarom:
   amper iets bij. `territory(seed)` geeft bronnen, wild en kamp meteen, maar rekent `tiles`/`trees` (heel het gebied, koud ±12 ms) pas uit als iemand ze vraagt: gebruik op de server
   `tileAt(terr, i, j)` of `waterAt(terr, i, j)` voor losse tegels, nooit `terr.tiles` in een gewone actie of peiling (`tests/cputime.test.js` bewaakt dat). Ook duur: `homeSight`/`exploredNow`
   (±4-12 ms) en de eerste `localeCompare`/`toLocaleString` (±5 ms: sorteer in SQL of in de browser). Een voorwaarde voor een titel (`STATE` in `titles.js`) loopt bij **elke** peiling.
+  Ook de **wereldkaart** (30/12): `generateTerrain` rekent 3136 tegels uit (koud ±15 ms). Zoekt de server een plek, dan `lazyTerrain(seed, size)` (zelfde tegels, pas uitgerekend als iemand kijkt) met
+  `findSpot`/`evenSpot`/`campSpot`/`hillSpot`; losse tegel = `typeAt(terrain, x, y)`, afstanden eerst nakijken en het terrein laatst. Wat in `advance()` bij een aankomst gebeurt (`fieldArrive`), rekent elke
+  peiling opnieuw tot de stad bewaard wordt, ook bij wie het Team-venster opent. `nav` van een slag wordt bij elke `/battle` opnieuw gemaakt: `lab0`/`lab1` zijn daarom lui.
 - De browser peilt elke 20 s; verhoog dat niet zonder reden.
 
 ## Waar staat wat
