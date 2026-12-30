@@ -18,6 +18,35 @@ import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
+    id: 109,
+    at: '2026-12-30T14:35:00+01:00',
+    tag: 'Gevechten',
+    icon: 'target',
+    title: 'Schiet, stap weg en schiet opnieuw',
+    intro: 'Vechten tegen wilde dieren en barbaren in je eigen gebied vraagt nu wat handigheid. Stuur je je schutters goed, dan raakt de vijand hen amper.',
+    body: [
+      { h: 'Hoe werkt het?', icon: 'target', ul: [
+        'Kies je boogschutters en <b>tik op het dier</b> of op het barbarenkamp. Ze schieten zodra ze dichtbij genoeg zijn. De stippellijn toont hoe ver dat is.',
+        'Na een schot moeten ze herladen. De <b>ring onder hun voeten</b> loopt dan vol.',
+        '<b>Tik intussen op de grond</b>: ze stappen weg, met de vijand achter zich aan.',
+        'Is de ring vol? Tik weer op de vijand, en begin opnieuw. Haalt een klap je net niet, dan zie je <b>Mis!</b>',
+      ] },
+      { h: 'En met zwaarden of speren?', icon: 'swords', p: [
+        'Ook zij kunnen wegstappen, maar ze moeten vlak bij de vijand komen om te slaan. Dan krijgen ze zelf ook een klap. Is er iemand zwaar gewond, tik dan op die ene soldaat en daarna op de grond: enkel hij stapt weg.',
+      ] },
+      { h: 'De vijand houdt zijn wonden', icon: 'heart', ul: [
+        'Trek je je terug, dan begint het gevecht <b>niet meer van nul</b>. Een gewond dier blijft gewond, en je ziet zijn levens boven zijn hoofd.',
+        'Je hebt <b>5 minuten</b> om terug te komen. Pas als er zo lang niemand hem raakt, is de vijand weer gezond.',
+        'Barbaren die sneuvelen, blijven weg, ook als je je terugtrekt.',
+      ] },
+      { h: 'Goed om te weten', icon: 'eye', ul: [
+        'Heb je geen zin om te sturen? Val gewoon aan en kijk toe: dat gaat ongeveer zoals vroeger.',
+        'Een dier of een bende barbaren jaagt op je tot je ver genoeg weg bent. Laat je hen met rust, dan keren ze na een tijdje om.',
+        'Doodde je een dier ver van zijn plek? Dan ligt het daar ook om te slachten.',
+      ] },
+    ],
+  },
+  {
     id: 108,
     at: '2026-12-29T14:00:00+01:00',
     tag: 'Kerstmis',
