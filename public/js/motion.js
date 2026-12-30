@@ -32,8 +32,9 @@ const near8 = (a) => ((Math.round(a / OCT) % 8) + 8) % 8;
 export class Mover {
   constructor(id = 0) { this.r = rnd(id); this.ph = this.r; this.face = null; this.want = 0; this.sp = 0; this.t = null; this.moving = false; this.run = false; this.beat = 0; this.used = 0; }
 
-  // (x, y) = plek in tegels op tijd t (ms), k = soort (gaitOf), scale = tekenschaal, face = richting als hij stilstaat
-  step(x, y, t, k = 'p', scale = 1, face = null) {
+  // (x, y) = plek in tegels op tijd t (ms), k = soort (gaitOf), scale = tekenschaal, face = richting als hij stilstaat,
+  // still = hij zet zelf geen stap (hij wordt hooguit wat opzij geduwd): dan staat hij, ook al verschuift hij een beetje
+  step(x, y, t, k = 'p', scale = 1, face = null, still = false) {
     this.beat = 0;
     if (this.t == null || t - this.t > 1200 || t < this.t) {
       this.x = x; this.y = y; this.t = t; this.ft = t; this.sp = 0; this.moving = false; this.run = false;
@@ -46,7 +47,7 @@ export class Mover {
     this.x = x; this.y = y; this.t = t;
     if (d > 2.5) { this.sp = 0; this.moving = false; if (face != null) this.want = this.face = face; return this; } // versprongen
     this.sp += ((d / dt) * 1000 - this.sp) * Math.min(1, dt / 100);
-    this.moving = this.sp > 0.09;
+    this.moving = !still && this.sp > 0.09;
     const at = RUN_AT[k];
     this.run = this.moving && (this.run ? this.sp > at * 0.82 : this.sp > at);
     if (this.moving) {
