@@ -2520,6 +2520,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Wat overblijft: aankomst bij een stad ±15 ms (allemaal opstartwerk, geen enkele zware plek), gewone peiling ±7-9, een slagveld ±22 (die peiling probeert het vanzelf opnieuw).
        Meten: om en om oud/nieuw (`git worktree` van `origin/main`), elk verzoek in een vers proces, mediaan van 7-9: na elkaar meten gaf 1-2 ms ruis. Tests: `tests/cputime.test.js`.
 
+204. **Live slag bewoog in stoten** (gemeld 30/12 door Mohammed na een zelf bestuurde aanval op rovers: "veel meer laggy dan gewoonlijk … Het bewoog in stoten, niet vloeiend"; geen nieuwsartikel).
+     - Oorzaak: de klok van het spel (`app.now()`). Die werd bij het opstarten gelijkgezet op het moment van **verwerken**, dus pas na de scripts en de 3D-beelden (tot 2,5 s na het antwoord), en een fout onder 1,5 s bleef
+       staan tot de volgende herlading. Liep ze meer dan ±0,8 s achter, dan was de server (die 0,7 s achterloopt) verder dan het scherm: elke peiling (0,6 s) een ruk vooruit, daarna stilstand. Zo oud als het spel, maar enkel
+       na een trage start, vandaar 'meer dan gewoonlijk'. In zijn slag (nr. 2, bewaarde stand): zijn scherm liep ±1,4 s achter op zijn gsm; bij de andere speler van die ochtend ±0,4 s.
+     - Nagespeeld met hetzelfde kamp en leger: klok 0,05 s achter = 0 correcties; 0,95 s = bij elke peiling, tot 0,8 tegel; 1,25 s = tot 2 tegels. De server haalde al zijn peilingen en de code werd sinds 24/12 niet trager (vier versies gemeten).
+     - Opgelost: `syncClock` (`api.js`) bij elk antwoord met `now`, met het tijdstip van aankomst (ook voor de vroege vraag in `index.html`). Ook gevonden en opgelost: haalde een peiling een bevel in, dan was dat bevel
+       even weg en versprong heel het leger (`rev` in `publicBattle`); elke peiling rekende slagveld en tien tikken opnieuw (nu enkel als de server iets anders zegt: `agrees`, 2,8 → 0,1 ms op een pc); de kerstsneeuw en het
+       bakken van de wereldkaart liepen onder het slagveld door.
+     - Niet veranderd: ruiters die in het gevecht achter een vluchter aanzitten, stappen en stoppen om de tik (13% van hun stappen); dat zit in de regels van de slag (`actUnit`), al lang. Tests: `tests/battleclock.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
