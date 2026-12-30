@@ -381,6 +381,8 @@ Daarom:
   `FB.home` (1,2) x zoveel schade en krijgt er zoveel keer minder (soldaten onder elkaar, niet op muren en torens), en vlucht pas onder `FB.homeRout`. **Felheid** (`gritTick`, `st.gr`, beide kanten):
   schade / wortel van wat er nog leeft, hooguit x `FB.grit`: zonder dat won de grootste groep te goedkoop. Doel (gevraagd): zelf besturen geeft een klein voordeel en wie goed stuurt haalt er meer uit, maar een veel te klein
   leger wint geen stad. Pas deze cijfers niet aan zonder te meten (context.md §7 punt 194). Tests: `tests/homebattle.test.js`.
+  **Achtervolgen** (30/12, `keepUp` in `fightUnit`): loopt het doelwit (`u.gs` = tik van zijn laatste eigen stap, gezet in `walk`), dan loopt wie van dichtbij vecht even snel mee in plaats van te stoppen en weer in te halen (ruiters haperden zo).
+  In beeld staat wie zelf geen stap zet (`still` in `Mover.step`), ook als hij opzij geduwd wordt. Tests: `tests/chase.test.js`.
   Bevelen gelden voor het hele regiment van de meegestuurde soldaten; vluchtende regimenten luisteren niet. Een bevel van de speler
   (lopen, vijand, muur) zet `r.po`: tot het klaar is, slaan ze onderweg niemand anders (geen tak C in `actUnit`, `pickFoe`/`shoot`
   enkel het doelwit, niet vastgepind); `resetReg` wist het. De computer gebruikt geen `giveOrder` en dus geen `po`.
