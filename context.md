@@ -165,8 +165,8 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   enkel met soldaten thuis) of automatisch (`resolveBattle` met muur, torens en dorpelingen). Niets kiezen = automatisch.
   Gemeten (tijdperk 3, kamp nooit aangevallen): 1e overval rond dag 1,8 met ±17 barbaren, daarna om de ±19 u, na een
   week om de ±13 u met 32 barbaren.
-- Gevechten in je gebied mannetje per mannetje (`skirmish.js`): eerst 1,5 s stormloop, tempo ×1,5, telkens met
-  minstens twee op dezelfde vijand.
+- Gevechten in je gebied mannetje per mannetje, met echte plaatsen (`skirmish.js`, sinds 30/12): schutters schieten, stappen weg terwijl ze herladen
+  en schieten opnieuw. De vijand jaagt, en houdt zijn wonden tot hij 5 minuten met rust gelaten werd. Zie §7 punt 207.
 
 **Muren en poorten**
 - Stadsmuur-gebouw (niveau 1–5) bepaalt de sterkte; muren plaats je zelf tegel per tegel (`s.walls`).
@@ -2541,6 +2541,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Vooraf nagekeken in de echte wereld (alleen lezen): beide clans `done`, alle 8 spelers hebben hun geschenk en zetten het al in hun stad, geen legers of slagen meer bij een schuilplaats.
      - Eenmalige opdracht `kerstdorpen-weg-3012` (`hideouts` in `ONE_OFF`, `clearHideouts` in `xmas.js`): wist enkel de plek (`x`, `y`) van clans die klaar zijn. De steden blijven onaangeroerd.
        Bewust niet `stopXmas`: dan verdwijnen ook het nieuwsartikel en het verhaal. De sneeuw stopt vanzelf, 48 u na de bevrijding. Tests: `tests/xmas.test.js`.
+
+207. **'Juken' tegen wild en barbaren** (gevraagd 30/12: "Bv als je iemand stuurt met boog, moet je kunnen schieten, beetje weglopen voor afstand te bewaren, terug schieten … Troepen met Melee kunnen hetzelfde doen,
+     maar komen in aanvals range … Dus niet zoals het nu is dat … het gevecht altijd vanaf 0 terug begint … Als er langer dan 5 minuten geen aanval meer binnen komt, komen de levens van de vijand terug. Bewaar de cloudflare limieten").
+     - Vroeger lag een gevecht bij het begin al vast (`runFight`, zonder plaatsen) en wiste elk nieuw bevel het. Nu een echte simulatie met plaatsen (`skirmish.js` herschreven, `SKIRMISH` in `rules.js`), nieuwsartikel 109, hulptekst, tip bij de eerste twee gevechten.
+     - Gekozen: gesneuvelde barbaren blijven weg (zoals vroeger), enkel de wonden genezen na 5 min; een klap ontwijken kan enkel een schutter; na een bevel om weg te lopen blijven ze daar staan en schieten ze vanzelf op wie dichtbij komt;
+       een tik tijdens een gevecht is altijd een bevel (ook op een gebouw of een wandelaar), behalve op je eigen mannetjes en het stadscentrum (naar huis).
+     - Balans gemeten tegen het oude gevecht: zonder sturen ongeveer dezelfde uitkomst (2 speerdragers winnen van een dier, 8 zwaardvechters van een kamp met 12). Met sturen: 4 boogschutters winnen van 8-12 barbaren (vroeger kansloos), 1 boogschutter van een dier
+       zolang hij binnen ±0,6 s reageert.
+     - Rekentijd (Node, zonder SQLite): warm bevel 2-6 ms, seintje 1,4-3 ms, peiling tijdens een gevecht 0,7-1 ms; koud (eerste verzoek ooit) 5-9 ms voor een peiling (vroeger 11-25) en 13-19 ms voor een bevel of seintje (vroeger 7-13).
+       Verzoeken: hooguit een per 2,5 s terwijl je klikt, anders een per 3-6 s zolang het gevecht duurt. Met 250 ms vertraging nooit een verschil of een sprong tussen browser en server.
+     - Een cronbeurt kon door meldingen over overvallen en de botcontrole aan 47-50 databasevragen geraken: boven 34 wachten die een minuut (`notifyAll`, `cronTick`).
 
 ## 8. Bekende beperkingen en ideeën
 
