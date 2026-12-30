@@ -153,3 +153,37 @@ test('oefenslag: de knop bouwt het slagveld niet op; de peiling van de slag wel 
   assert.equal(st.meta.def.name, 'Cees'); assert.equal(st.meta.att.name, 'Computer');
   assert.notEqual(st.meta.att.color, st.meta.def.color);
 });
+
+// Een beslissing en de uitslag (verliezen, buit, rapporten) samen was het zwaarste verzoek van een slag: de server doet ze na elkaar.
+const decide = async (w) => { // Anna's slag loopt; al haar soldaten vallen in de volgende tikken
+  const { call, sql, one, P } = w;
+  await call('GET', '/state', null, P.Anna); const { id } = row(one);
+  let r = await call('GET', `/battle?id=${id}`, null, P.Anna); assert.equal(r.data.battle.status, 'live');
+  const st = r.data.battle.state; const now = Date.now();
+  st.phase = 'battle'; st.ph1 = st.n; st.t = now - FB.delay - 3 * FB.tick; st.t0 = st.t - st.n * FB.tick;
+  for (const u of st.units) if (u.s === 0) u.hp = 0;
+  sql('UPDATE battles SET state = ? WHERE id = ?', JSON.stringify(st), id);
+  r = await call('GET', `/battle?id=${id}`, null, P.Anna);
+  assert.equal(r.data.battle.status, 'live', 'eerst enkel de beslissing');
+  assert.equal(r.data.battle.state.over, 1);
+  assert.equal(one("SELECT COUNT(*) c FROM reports WHERE kind = 'attack'").c, 0);
+  return id;
+};
+test('live slag: eerst de beslissing, bij de volgende peiling de uitslag', async () => {
+  const w = await world(); const id = await decide(w);
+  const r = await w.call('GET', `/battle?id=${id}`, null, w.P.Anna);
+  assert.equal(r.data.battle.status, 'done'); assert.equal(r.data.battle.result.attWins, false); assert.equal(r.data.battle.result.auto, false);
+  assert.deepEqual(r.data.battle.result.attLost, { sword: 30 });
+  assert.equal(w.one("SELECT COUNT(*) c FROM reports WHERE kind = 'attack'").c, 1);
+});
+test('live slag beslist en het spel gaat dicht: na enkele seconden komt de gewone uitslag er toch', async () => {
+  const w = await world(); const id = await decide(w);
+  w.sql('UPDATE world SET cron_at = 0');
+  await w.call('GET', '/state', null, w.P.Cees);
+  assert.equal(row(w.one).status, 'live', 'niet meteen: wie de slag open heeft, vraagt de uitslag zelf');
+  w.sql('UPDATE battles SET updated_at = ? WHERE id = ?', Date.now() - 6000, id);
+  await w.call('GET', '/state', null, w.P.Cees);
+  const b = w.one('SELECT status, result FROM battles WHERE id = ?', id);
+  assert.equal(b.status, 'done'); assert.equal(JSON.parse(b.result).auto, false, 'geen verlaten slag: ze was al beslist');
+  assert.equal(w.one("SELECT COUNT(*) c FROM reports WHERE kind = 'attack'").c, 1);
+});

@@ -33,7 +33,9 @@ export const FB = {
   maxTicksPerCall: 10,
   delay: 700, // de server rekent zo ver achter op de klok: bevelen komen zo op tijd aan
   lead: 2, // een bevel gaat zoveel tikken na de tik in (de tegenstander hoort het zo meestal vóór het gebeurt)
-  pollMs: 600, // zo vaak vraagt de browser tijdens een slag de stand op
+  // zo vaak vraagt de browser tijdens een slag de stand op: de server speelt dan telkens 4 tikken. Was 600 (6 tikken): vaker en korter
+  // houdt elk verzoek verder van de CPU-limiet (±10 ms), en verzoeken zijn er genoeg (een slag van 2 minuten = 300 van de 100.000 per dag)
+  pollMs: 400,
   maxPerSide: 64, // grote legers: één figuur staat dan voor meerdere soldaten
   squad: 12, // hooguit zoveel figuren per regiment (kaartje onderaan)
   siegeSolo: 16, // belegeringstuig (rammen, katapulten, stenenwerpers): tot zoveel per kant elk een eigen figuur en regiment
@@ -237,9 +239,33 @@ const proj = (st, x, y) => (x - st.plaza.x) * st.dir.x + (y - st.plaza.y) * st.d
 
 // afgeleide gegevens (niet bewaard): wie waar door kan, en welke tegels met elkaar verbonden zijn
 const NAV = new WeakMap();
+// De server leest de slag bij elke peiling opnieuw in (een nieuw object, dezelfde muren): wat enkel van het raster, de muren en het puin
+// afhangt, blijft daarom bewaard voor de laatste slagvelden (navBase). De rest (nv.op, nv.zl0) hoort bij deze ene stand.
+const BASES = [];
+function navBase(st) {
+  let up = ''; for (const wl of st.walls) up += wl.hp > 0 ? '1' : '0';
+  let ruin = ''; for (const u of st.units || []) if (u.k === 'tower' && u.hp <= 0) ruin += `${cellOf(st, u.x, u.y)},`;
+  const b = st.box; const w0 = st.walls[0]; const key = `${b.x0},${b.y0},${b.w},${b.h}|${st.enc ? 1 : 0}|${w0 ? `${w0.i},${w0.j}` : ''}|${up}|${ruin}`;
+  for (let i = 0; i < BASES.length; i++) {
+    const m = BASES[i];
+    if (m.key === key && m.grid === st.grid && m.ins === st.ins) { if (i) { BASES.splice(i, 1); BASES.unshift(m); } return m; }
+  }
+  const m = { key, grid: st.grid, ins: st.ins, ...navGrid(st), l0: null, l1: null };
+  BASES.unshift(m); if (BASES.length > 4) BASES.pop();
+  return m;
+}
 export function nav(st) {
   let n = NAV.get(st);
   if (n && n.nv === st.nv) return n;
+  const { w, h } = st.box; const m = navBase(st);
+  // welke tegels met elkaar verbonden zijn, per kant: pas uitgerekend als iemand het vraagt
+  n = { nv: st.nv, wallAt: m.wallAt, p0: m.p0, p1: m.p1, ins: st.ins, w, h, N: w * h,
+    get lab0() { return m.l0 || (m.l0 = labels(n, 0)); },
+    get lab1() { return m.l1 || (m.l1 = labels(n, 1)); } };
+  NAV.set(st, n);
+  return n;
+}
+function navGrid(st) {
   const { w, h } = st.box; const N = w * h;
   const wallAt = new Int16Array(N).fill(-1);
   st.walls.forEach((wl, k) => { if (wl.hp > 0) { const c = cellOf(st, wl.i + 0.5, wl.j + 0.5); if (c >= 0) wallAt[c] = k; } });
@@ -255,13 +281,7 @@ export function nav(st) {
     if ((ch === 'w' || ch === 'g') && wallAt[c] >= 0) { p1[c] = ch === 'g' ? 4 : st.enc ? 3 : 0; p0[c] = ch === 'w' && st.enc ? 3 : 0; continue; }
     p0[c] = p1[c] = ch === 'f' ? 2 : 1;
   }
-  // welke tegels met elkaar verbonden zijn, per kant: pas uitgerekend als iemand het vraagt (de server bouwt nav bij elke peiling opnieuw)
-  let l0 = null; let l1 = null;
-  n = { nv: st.nv, wallAt, p0, p1, ins: st.ins, w, h, N,
-    get lab0() { return l0 || (l0 = labels(n, 0)); },
-    get lab1() { return l1 || (l1 = labels(n, 1)); } };
-  NAV.set(st, n);
-  return n;
+  return { wallAt, p0, p1 };
 }
 const inside = (nv, c) => !!nv.ins && nv.ins.charCodeAt(c) === 49;
 
@@ -369,16 +389,18 @@ function labels(nv, side) {
 function clearLine(st, nv, side, k, ax, ay, bx, by) {
   const d = Math.sqrt(SQ(bx - ax) + SQ(by - ay));
   const n = Math.ceil(d / 0.25);
-  let prev = cellOf(st, ax, ay);
-  if (prev < 0) return false;
-  const w = st.box.w;
+  const { x0, y0, w, h } = st.box; const p = side ? nv.p1 : nv.p0;
+  let pi = Math.floor(ax) - x0; let pj = Math.floor(ay) - y0;
+  if (pi < 0 || pj < 0 || pi >= w || pj >= h) return false;
   for (let s = 1; s <= n; s++) {
-    const c = cellOf(st, ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n);
-    if (c === prev) continue;
-    if (c < 0 || !canStep(nv, side, k, prev, c)) return false;
-    const di = (c % w) - (prev % w); const dj = Math.floor(c / w) - Math.floor(prev / w);
-    if (di !== 0 && dj !== 0 && (!canStep(nv, side, k, prev, prev + di) || !canStep(nv, side, k, prev, prev + dj * w))) return false;
-    prev = c;
+    const i = Math.floor(ax + ((bx - ax) * s) / n) - x0; const j = Math.floor(ay + ((by - ay) * s) / n) - y0;
+    if (i === pi && j === pj) continue; // zolang hij in dezelfde tegel blijft, is er niets na te kijken
+    if (i < 0 || j < 0 || i >= w || j >= h) return false;
+    const prev = pj * w + pi; const c = j * w + i;
+    // zonder muur in de buurt telt enkel of de tegel vrij is (zie canStep)
+    if (!p[c] || ((p[c] === 3 || p[prev] === 3) && !canStep(nv, side, k, prev, c))) return false;
+    if (i !== pi && j !== pj && (!canStep(nv, side, k, prev, pj * w + i) || !canStep(nv, side, k, prev, j * w + pi))) return false;
+    pi = i; pj = j;
   }
   return true;
 }
@@ -386,6 +408,27 @@ function clearLine(st, nv, side, k, ax, ay, bx, by) {
 const SCR = {};
 export const STATS = { paths: 0 };
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+
+// De tegel van stuk l het dichtst bij tegel goal (even ver: het kleinste nummer). In ringen rond het doel: meestal ligt hij ernaast, en wie op
+// een muur mikt, vraagt dit heel vaak (heel het raster aflopen was de helft van de rekentijd van een route).
+function nearestLab(nv, lab, l, goal) {
+  const { w, h } = nv; const gi = goal % w; const gj = (goal / w) | 0;
+  let bd = Infinity; let bc = -1; const R = Math.max(w, h);
+  for (let r = 0; r <= R && r * r <= bd; r++) {
+    const j0 = Math.max(0, gj - r); const j1 = Math.min(h - 1, gj + r);
+    for (let j = j0; j <= j1; j++) {
+      const edge = j === gj - r || j === gj + r; const dj = (j - gj) * (j - gj);
+      for (let i = gi - r; i <= gi + r; i += edge || !r ? 1 : 2 * r) {
+        if (i < 0 || i >= w) continue;
+        const c = j * w + i;
+        if (lab[c] !== l) continue;
+        const d = (i - gi) * (i - gi) + dj;
+        if (d < bd || (d === bd && c < bc)) { bd = d; bc = c; }
+      }
+    }
+  }
+  return bc;
+}
 
 // A*: route van u naar (gx, gy) als lijst tussenstops. Kan het doel niet bereikt worden, dan tot zo dicht mogelijk
 // (blk = true). Deterministisch: bij gelijke kosten wint het kleinste tegelnummer.
@@ -399,14 +442,7 @@ function findPath(st, nv, side, k, sx, sy, gx, gy) {
   let unreachable = false;
   if (lab[start] >= 0 && lab[goal] !== lab[start]) {
     unreachable = true;
-    const gi0 = goal % w; const gj0 = (goal / w) | 0; const l = lab[start];
-    let bd = Infinity; let bc = start;
-    for (let c = 0; c < N; c++) {
-      if (lab[c] !== l) continue;
-      const d = SQ((c % w) - gi0) + SQ(((c / w) | 0) - gj0);
-      if (d < bd) { bd = d; bc = c; }
-    }
-    goal = bc;
+    goal = nearestLab(nv, lab, lab[start], goal);
     if (goal === start) return { pts: [], blk: true };
   }
   const gi = goal % w; const gj = (goal / w) | 0;
@@ -419,25 +455,27 @@ function findPath(st, nv, side, k, sx, sy, gx, gy) {
   g.fill(Infinity, 0, N); from.fill(-1, 0, N); closed.fill(0, 0, N);
   STATS.paths++;
   let hn = 0;
-  const less = (a, b) => HF[a] < HF[b] || (HF[a] === HF[b] && HC[a] < HC[b]);
-  const swap = (a, b) => { const f = HF[a]; HF[a] = HF[b]; HF[b] = f; const c = HC[a]; HC[a] = HC[b]; HC[b] = c; };
+  // de hoop (kleinste schatting eerst, bij gelijke schatting het kleinste tegelnummer): opschuiven in plaats van omwisselen
   const push = (f, c) => {
-    let i = hn++; HF[i] = f; HC[i] = c;
-    while (i > 0) { const pi = (i - 1) >> 1; if (!less(i, pi)) break; swap(i, pi); i = pi; }
+    let i = hn++;
+    while (i > 0) { const pi = (i - 1) >> 1; const pf = HF[pi]; if (!(f < pf || (f === pf && c < HC[pi]))) break; HF[i] = pf; HC[i] = HC[pi]; i = pi; }
+    HF[i] = f; HC[i] = c;
   };
   const pop = () => {
-    const c = HC[0]; hn--;
+    const top = HC[0]; hn--;
     if (hn > 0) {
-      HF[0] = HF[hn]; HC[0] = HC[hn]; let i = 0;
+      const f = HF[hn]; const c = HC[hn]; let i = 0;
       for (;;) {
-        const l = 2 * i + 1; const r = l + 1; let m = i;
-        if (l < hn && less(l, m)) m = l;
-        if (r < hn && less(r, m)) m = r;
-        if (m === i) break;
-        swap(m, i); i = m;
+        let m = 2 * i + 1;
+        if (m >= hn) break;
+        const r = m + 1;
+        if (r < hn && (HF[r] < HF[m] || (HF[r] === HF[m] && HC[r] < HC[m]))) m = r;
+        if (!(HF[m] < f || (HF[m] === f && HC[m] < c))) break;
+        HF[i] = HF[m]; HC[i] = HC[m]; i = m;
       }
+      HF[i] = f; HC[i] = c;
     }
-    return c;
+    return top;
   };
   g[start] = 0; push(hf(start), start);
   let best = start; let bestH = hf(start);
@@ -450,16 +488,23 @@ function findPath(st, nv, side, k, sx, sy, gx, gy) {
     if (a === goal) { found = true; break; }
     const ha = hf(a);
     if (ha < bestH || (ha === bestH && g[a] < g[best])) { best = a; bestH = ha; }
-    const x = a % w; const y = (a / w) | 0;
+    const x = a % w; const y = (a / w) | 0; const ga = g[a]; const pa = p[a];
     for (let d = 0; d < 8; d++) {
       const D = DIRS[d]; const dx = D[0]; const dy = D[1];
       const nx = x + dx; const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue;
-      const b = ny * w + nx;
-      if (closed[b] || !canStep(nv, side, k, a, b)) continue;
-      if (dx && dy && (!canStep(nv, side, k, a, a + dx) || !canStep(nv, side, k, a, a + dy * w))) continue;
-      const ng = g[a] + D[2] * (p[b] === 2 ? 1.6 : p[b] === 3 && side === 0 ? 3 : 1);
-      if (ng < g[b]) { g[b] = ng; from[b] = a; push(ng + hf(b), b); }
+      const b = ny * w + nx; const pb = p[b];
+      if (!pb || closed[b]) continue;
+      const ng = ga + D[2] * (pb === 2 ? 1.6 : pb === 3 && side === 0 ? 3 : 1);
+      if (!(ng < g[b])) continue;
+      // zonder muur in de buurt telt enkel of de tegel vrij is (zie canStep)
+      if ((pa === 3 || pb === 3) && !canStep(nv, side, k, a, b)) continue;
+      if (dx && dy) {
+        const c1 = a + dx; const c2 = a + dy * w;
+        if (!p[c1] || !p[c2]) continue;
+        if ((pa === 3 || p[c1] === 3 || p[c2] === 3) && (!canStep(nv, side, k, a, c1) || !canStep(nv, side, k, a, c2))) continue;
+      }
+      g[b] = ng; from[b] = a; push(ng + hf(b), b);
     }
   }
   const end = found ? goal : best;
@@ -1891,9 +1936,9 @@ function canHit(st, nv, u, e, uc) {
   if (offLevel(st, nv, u, e)) return lab[ec] === l;
   if (lab[ec] === l) return true;
   // naast een poort, toren of muur: bereikbaar als een buurtegel bij jouw gebied hoort
-  const w = st.box.w;
-  for (const b of [ec + 1, ec - 1, ec + w, ec - w, ec + w + 1, ec + w - 1, ec - w + 1, ec - w - 1]) if (b >= 0 && b < nv.N && lab[b] === l) return true;
-  return false;
+  // (een tegelnummer buiten het raster geeft undefined, dus nooit l)
+  const w = st.box.w; const a = ec - w; const z = ec + w;
+  return lab[ec + 1] === l || lab[ec - 1] === l || lab[z] === l || lab[a] === l || lab[z + 1] === l || lab[z - 1] === l || lab[a + 1] === l || lab[a - 1] === l;
 }
 
 // dichtstbijzijnde vijand binnen maxD van 'from'. stayIn: verdedigers binnen de muren gaan niet naar buiten.
@@ -1901,14 +1946,20 @@ function canHit(st, nv, u, e, uc) {
 function pickEnemy(st, nv, u, alive, maxD, from = u, stayIn = false, keepLevel = false) {
   const uc = cellOf(st, u.x, u.y);
   const stay = stayIn && uc >= 0 && (inside(nv, uc) || nv.p1[uc] === 4);
+  // Rekentijd: dit loopt voor elke soldaat om de paar tikken over alle vijanden. Dus eerst de afstand (bijna iedereen valt dan al af) en
+  // de rest pas voor wie dichtbij is. far = net iets ruimer dan maxD, de echte vergelijking volgt daarna.
+  const fx = from.x; const fy = from.y; const far = maxD * maxD * 1.000001 + 1e-9;
+  const list = alive.foes ? alive.foes[u.s] : alive;
   let best = null; let bd = Infinity;
-  for (const e of alive) {
-    if (e.s === u.s || e.hp <= 0) continue;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    const dx = e.x - fx; const dy = e.y - fy; const d2 = dx * dx + dy * dy;
+    if (d2 > far || e.hp <= 0 || e.s === u.s) continue;
+    const d = Math.sqrt(d2);
+    if (d > maxD) continue;
     if (stay) { const ec = cellOf(st, e.x, e.y); if (ec < 0 || !inside(nv, ec)) continue; }
     if (e.tc || fateSkip(st, u, e)) continue; // replay: het stadscentrum schiet enkel; zie fateSkip
     if (keepLevel && offLevel(st, nv, u, e)) continue;
-    const d = Math.sqrt(SQ(e.x - from.x) + SQ(e.y - from.y));
-    if (d > maxD) continue;
     // wie zelf kiest, mikt eerst op soldaten: een priester pas als er niemand anders in de buurt is (een toren nog veel later)
     const score = d + (e.k === 'tower' ? 2.5 : isSup(e.k) ? (u.k === 'tower' ? 6 : 2.5) : 0) + fateAim(st, u, e);
     if (score >= bd) continue;
@@ -1958,9 +2009,10 @@ function walk(st, nv, u, tx, ty, stop, spd) {
 function tryMove(st, nv, u, x, y) {
   // eerst afronden, dan pas de tegel kiezen: anders kan een soldaat vlak voor de muur net op de muurtegel belanden
   const nx = R3(x); const ny = R3(y);
-  const a = cellOf(st, u.x, u.y); const b = cellOf(st, nx, ny);
+  const b = cellOf(st, nx, ny);
   if (b < 0) return false;
-  if (a !== b) {
+  if (Math.floor(nx) !== Math.floor(u.x) || Math.floor(ny) !== Math.floor(u.y)) {
+    const a = cellOf(st, u.x, u.y);
     if (a < 0 || !canStep(nv, u.s, u.k, a, b)) return false;
     const w = st.box.w; const di = (b % w) - (a % w); const dj = Math.floor(b / w) - Math.floor(a / w);
     if (di && dj && (!canStep(nv, u.s, u.k, a, a + di) || !canStep(nv, u.s, u.k, a, a + dj * w))) return false;
@@ -2069,7 +2121,7 @@ function multiShot(st, nv, u, e, bt) {
 // berserkers genezen tijdens de slag: enkel hun wonden (een figuur die voor meer soldaten staat, wekt geen doden op), niet in
 // een replay (daar ligt vast hoeveel er sneuvelen)
 function regenTick(st, alive) {
-  if (st.fate) return;
+  if (st.fate || !st.regs.some((r) => K(r.k).regen)) return;
   for (const u of alive) {
     const r = K(u.k).regen;
     if (!r || u.hp <= 0) continue;
@@ -2184,7 +2236,7 @@ function shoot(st, nv, u, alive, byId, bt, r, M) {
 function pickFoe(st, nv, u, alive, r, M, uc) {
   const tl = r.tr ? M.get(r.tr) : null;
   let best = null; let bd = Infinity;
-  if (tl) for (const e of tl) { if (e.hp <= 0 || fateSkip(st, u, e)) continue; const d = SQ(e.x - u.x) + SQ(e.y - u.y); if (d < bd && canHit(st, nv, u, e, uc)) { bd = d; best = e; } }
+  if (tl) for (const e of tl) { const dx = e.x - u.x; const dy = e.y - u.y; const d = dx * dx + dy * dy; if (d < bd && e.hp > 0 && !fateSkip(st, u, e) && canHit(st, nv, u, e, uc)) { bd = d; best = e; } }
   if (r.po && r.tr) return best;
   const other = pickEnemy(st, nv, u, alive, 1.2);
   if (other && (!best || SQ(other.x - u.x) + SQ(other.y - u.y) < bd - 0.5)) best = other;
@@ -2358,15 +2410,14 @@ function regFight(st, nv, r, list, M, alive, byId) {
   const tgt = r.tu ? [byId.get(r.tu)] : M.get(r.tr).filter((e) => e.hp > 0);
   const tc = centroid(tgt);
   let near = Infinity;
-  for (const u of list) for (const e of tgt) { const d = SQ(u.x - e.x) + SQ(u.y - e.y); if (d < near) near = d; }
+  for (const u of list) { const ux = u.x; const uy = u.y; for (const e of tgt) { const dx = ux - e.x; const dy = uy - e.y; const d = dx * dx + dy * dy; if (d < near) near = d; } }
   near = Math.sqrt(near);
   const f = unitVec(tc.x - c.x, tc.y - c.y, null);
   if (f && !r.eng) { r.fx = f.x; r.fy = f.y; }
   if (ranged) {
     // dichterbij tot de meeste schutters binnen bereik staan (niet enkel de voorste)
-    let ok = 0;
+    let ok = 0; const rr = SQ(reachOf(st, nv, list[0], null) - 0.3); // (een regiment = één soort)
     for (const u of list) {
-      const rr = SQ(reachOf(st, nv, u, null) - 0.3);
       for (const e of tgt) if (SQ(u.x - e.x) + SQ(u.y - e.y) <= rr) { ok++; break; }
     }
     if (ok * 10 >= list.length * 7 || (r.eng && ok * 10 >= list.length * 3)) {
@@ -2527,8 +2578,10 @@ function regTick(st, nv, r, list, M, alive, byId) {
 }
 
 // routes uitrekenen voor wie erop wacht (een paar per tik, om de beurt)
-function planPaths(st, nv) {
-  const need = st.units.filter((u) => u.np && u.hp > 0);
+// wait = wie er bij het begin van deze tik op een route wachtte (enkel actUnit zet u.np)
+function planPaths(st, nv, wait) {
+  if (!wait.length) return;
+  const need = wait.filter((u) => u.np && u.hp > 0);
   if (!need.length) return;
   const start = st.n % need.length;
   for (let k = 0; k < Math.min(FB.paths, need.length); k++) {
@@ -2546,7 +2599,7 @@ function planPaths(st, nv) {
 // Welke regimenten staan bij een levende priester van hun kant (binnen PRIEST.aura tegels van hun midden)? r.bl = 1.
 function blessTick(st, alive, M) {
   const pri = [[], []];
-  for (const u of alive) if (isSup(u.k)) pri[u.s].push(u);
+  if (st.regs.some((r) => isSup(r.k))) for (const u of alive) if (isSup(u.k)) pri[u.s].push(u);
   const A2 = PRIEST.aura * PRIEST.aura;
   for (const r of st.regs) {
     const list = M.get(r.id);
@@ -2561,7 +2614,7 @@ function blessTick(st, alive, M) {
 // een priester (zoals in battle.js: geloof neemt de angst weg). r.fear = hoeveel verdediging ze verliezen (de grootste angst).
 function fearTick(st, alive, M) {
   const big = [[], []];
-  for (const u of alive) if (K(u.k).fear) big[u.s].push(u);
+  if (st.regs.some((r) => K(r.k).fear)) for (const u of alive) if (K(u.k).fear) big[u.s].push(u);
   const A2 = ELITE.aura * ELITE.aura;
   for (const r of st.regs) {
     const foes = big[1 - r.s]; const list = M.get(r.id);
@@ -2622,7 +2675,7 @@ function aiDefend(st, nv, alive, M) {
   for (const a of st.regs) if (a.s === 0 && a.st === 'wall' && st.walls[a.tw] && st.walls[a.tw].hp > 0 && M.has(a.id)) hits.set(a.tw, (hits.get(a.tw) || 0) + M.get(a.id).length * (role(a.k) === 'siege' ? 3 : 1));
   let focus = -1; let fv = 0;
   for (const [k, v] of hits) if (v > fv || (v === fv && k < focus)) { fv = v; focus = k; }
-  const inRange = (list) => list.some((u) => att.some((a) => SQ(a.x - u.x) + SQ(a.y - u.y) <= SQ(reachOf(st, nv, u, null) + 0.5)));
+  const inRange = (list) => list.some((u) => { const rr = SQ(reachOf(st, nv, u, null) + 0.5); return att.some((a) => SQ(a.x - u.x) + SQ(a.y - u.y) <= rr); });
   const toMove = [];
   aiFollow(st, nv, regs.filter((r) => isSup(r.k) && !r.spread), regs, M);
   for (const r of regs) {
@@ -2764,6 +2817,30 @@ function sallyReg(st, nv, regs, M, w) {
 }
 
 // ---------- een tik ----------
+// Wie leeft er nog: alive (met alive.foes[kant] = zijn vijanden), op nummer (byId), per regiment (M, zoals membersMap) en de torens. Sneuvelde
+// er niemand en veranderde er geen regiment sinds de vorige tik, dan is dat allemaal nog hetzelfde. wait = wie op een route wacht (planPaths).
+const ROLL = new WeakMap();
+function roll(st, wait) {
+  let r = ROLL.get(st);
+  if (r && r.regs === st.regs.length && r.all === st.units.length) {
+    let same = true;
+    for (const u of r.alive) { if (u.hp <= 0) { same = false; break; } if (u.np) wait.push(u); }
+    if (same) return r;
+    wait.length = 0;
+  }
+  const alive = []; const byId = new Map(); const M = new Map(); const towers = []; const foes = [[], []];
+  for (const u of st.units) {
+    if (u.k === 'tower') towers.push(u);
+    if (u.hp <= 0) continue;
+    alive.push(u); foes[1 - u.s].push(u); byId.set(u.id, u);
+    if (u.np) wait.push(u);
+    if (u.sq) { const l = M.get(u.sq); if (l) l.push(u); else M.set(u.sq, [u]); }
+  }
+  alive.foes = foes;
+  r = { alive, byId, M, towers, regs: st.regs.length, all: st.units.length };
+  ROLL.set(st, r);
+  return r;
+}
 function step(st) {
   const bt = st.n * FB.tick;
   // bevelen die voor deze tik klaarstaan
@@ -2779,9 +2856,8 @@ function step(st) {
     return;
   }
   let nv = nav(st);
-  const alive = st.units.filter((u) => u.hp > 0);
-  const byId = new Map(alive.map((u) => [u.id, u]));
-  const M = membersMap(st);
+  // wie leeft er nog (alive.foes[kant] = zijn vijanden), op nummer en per regiment (zoals membersMap): in één keer
+  const wait = []; const { alive, byId, M, towers } = roll(st, wait);
   if (st.fate) fateTick(st, nv, M);
   if (st.ai[1] && (st.n - st.ph1) % FB.ai === 0) aiDefend(st, nv, alive, M);
   if (st.ai[0] && (st.n - st.ph1) % FB.ai === 5) aiAttack(st, nv, alive, M);
@@ -2795,7 +2871,7 @@ function step(st) {
     regTick(st, nv, r, list, M, alive, byId);
     if (st.nv !== nv.nv) nv = nav(st);
   }
-  planPaths(st, nv);
+  planPaths(st, nv, wait);
   if (TK(st, 1, 'pitch') && (st.n - st.ph1) % 20 === 10) pourPitch(st, alive, bt);
   for (const u of alive) {
     if (u.hp <= 0) continue;
@@ -2803,7 +2879,7 @@ function step(st) {
     if (st.nv !== nv.nv) nv = nav(st);
   }
   // een gesloopte toren wordt puin waar je over kan: het raster is veranderd (zie nav), wie op weg is, zoekt opnieuw
-  let ruins = 0; for (const u of st.units) if (u.k === 'tower' && u.hp <= 0) ruins++;
+  let ruins = 0; for (const u of towers) if (u.hp <= 0) ruins++;
   if (ruins !== (st.tr || 0)) {
     st.tr = ruins; st.nv++; nv = nav(st);
     for (const r of st.regs) if (r.st === 'move' && r.gx != null) r.rp = 1;
@@ -2831,15 +2907,32 @@ function pourPitch(st, alive, bt) {
 }
 
 // een beetje uit elkaar gaan zodat ze niet op één hoop staan
+// (van links naar rechts, bij gelijke x op nummer. De volgorde van de vorige tik klopt bijna nog: invoegen kost dan veel minder dan sorteren)
+const ROW = new WeakMap();
 function separate(st, nv, alive) {
-  const mob = alive.filter((u) => u.hp > 0 && mobile(u)).sort((a, b) => a.x - b.x || a.id - b.id);
-  for (let i = 0; i < mob.length; i++) {
+  const last = ROW.get(st); const mob = []; const all = st.units.length;
+  if (last && last.all === all) {
+    for (const u of last.mob) {
+      if (u.hp <= 0) continue;
+      let i = mob.length;
+      while (i > 0 && (mob[i - 1].x > u.x || (mob[i - 1].x === u.x && mob[i - 1].id > u.id))) { mob[i] = mob[i - 1]; i--; }
+      mob[i] = u;
+    }
+  } else {
+    for (const u of alive) if (u.hp > 0 && mobile(u)) mob.push(u);
+    mob.sort((a, b) => a.x - b.x || a.id - b.id);
+  }
+  ROW.set(st, { mob, all });
+  const n = mob.length;
+  for (let i = 0; i < n; i++) {
     const a = mob[i];
-    for (let j = i + 1; j < mob.length; j++) {
+    for (let j = i + 1; j < n; j++) {
       const b = mob[j];
       const dx = b.x - a.x;
       if (dx > 0.42) break;
-      const dy = b.y - a.y; const d2 = dx * dx + dy * dy;
+      const dy = b.y - a.y;
+      if (dy > 0.43 || dy < -0.43) continue; // (in een formatie staan er veel achter elkaar op dezelfde x)
+      const d2 = dx * dx + dy * dy;
       if (d2 > 0.1764 || d2 === 0) continue;
       const d = Math.sqrt(d2); const push = (0.42 - d) * 0.16;
       const ox = (dx / d) * push; const oy = (dy / d) * push;
@@ -2852,9 +2945,10 @@ function separate(st, nv, alive) {
 
 function shove(st, nv, u, ox, oy) {
   const nx = R3(u.x + ox); const ny = R3(u.y + oy); // eerst afronden (zie tryMove)
-  const a = cellOf(st, u.x, u.y); const b = cellOf(st, nx, ny);
+  const b = cellOf(st, nx, ny);
   if (b < 0) return;
-  if (a !== b) {
+  if (Math.floor(nx) !== Math.floor(u.x) || Math.floor(ny) !== Math.floor(u.y)) {
+    const a = cellOf(st, u.x, u.y);
     if (a < 0 || !canStep(nv, u.s, u.k, a, b)) return;
     const p = u.s ? nv.p1 : nv.p0;
     if (p[a] === 3 && p[b] !== 3) return; // niet van de muur duwen
@@ -2902,6 +2996,29 @@ function judgeFate(st, att, attFled, attNear, def, defFled, towers) {
   } else if (done && (!att || attFled === att || (!def && !towers))) st.over = 1;
   if (st.over == null && (st.n - st.ph1) * FB.tick >= FATE.end) { f.settled = fateSettle(st); st.over = W; }
   else if (st.over != null && fateOwes(f, W)) f.wounds = fateSettle(st);
+}
+
+// Hoeveel tikken speelt de server in dit verzoek? Een pas gestarte server is de eerste tikken veel trager (de code is er nog niet vertaald):
+// 6 tikken kosten hem dan 8-14 ms, warm 1-3 ms. Daarom neemt hij de eerste peilingen kleinere happen (ramp) en haalt hij dat daarna rustig in
+// (steady; een peiling heeft er 4 nodig), zodat geen enkel verzoek over de CPU-limiet (±10 ms) gaat. Dat verandert niets aan de slag: de browser
+// rekent zelf verder, en een bevel gaat in op de tik waarop de speler het gaf. Loopt de server meer dan 'far' tikken achter (elke peiling bij een
+// andere, koude server, of een tijd keek er niemand), dan maakt hij grotere stappen (maxTicksPerCall).
+export const WARMUP = { ramp: [2, 3, 4], steady: 7, far: 20, spar: 15, n: 0 };
+export function serverTicks(st, t) {
+  const max = Math.floor((t - st.t) / FB.tick) > WARMUP.far ? FB.maxTicksPerCall : WARMUP.ramp[WARMUP.n] ?? WARMUP.steady;
+  if (st.phase === 'battle' && st.over == null) WARMUP.n++; // (de opstelling warmt hem niet op)
+  return max;
+}
+
+// Opwarmen tijdens de opstelling (een peiling heeft dan bijna niets te doen): de server speelt op een kopie van deze slag, met de computer aan
+// beide kanten, telkens één tik. Zo is de code al vertaald en zijn de stukken van het slagveld al berekend (navBase) als het echt begint: de
+// eerste tik van een stormloop kostte anders 10-14 ms. De kopie wordt nooit bewaard of getoond, de slag zelf blijft onaangeroerd.
+let SPAR = null;
+export function warmUp(st) {
+  if (st.phase !== 'deploy' || WARMUP.n >= WARMUP.spar) { SPAR = null; return; }
+  if (SPAR && SPAR.over == null) { step(SPAR); WARMUP.n++; return; }
+  SPAR = structuredClone({ ...st, meta: null, q: [], ai: [true, true], wait: undefined, phase: 'battle', ph1: st.n });
+  void nav(SPAR).lab0;
 }
 
 // speel de slag af tot tijdstip t (hooguit maxTicks tikken); geeft het aantal gespeelde tikken terug
@@ -2954,4 +3071,4 @@ export const deployLeft = (st) => Math.max(0, FB.deployMs - (st.n - (st.dw || 0)
 export { inside as cellInside, standable, onWall };
 
 // enkel voor de tests
-export const _t = { hit: (st, u, e) => hit(st, nav(st), u, e, st.n * FB.tick), damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)) };
+export const _t = { hit: (st, u, e) => hit(st, nav(st), u, e, st.n * FB.tick), damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)), nearestLab };
