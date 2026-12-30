@@ -29,7 +29,7 @@ import {
 import { newTownState, bLevel, settleBuilds, GameError, unitsPop } from '../../public/shared/sim.js';
 import { tileIndex } from '../../public/shared/territory.js';
 import { resolveBattle, countUnits, subtractUnits, slowestSpeed, fateOf, tendWounded, pickUnits } from '../../public/shared/battle.js';
-import { generateTerrain, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
+import { lazyTerrain, typeAt, isBuildable, mulberry32, clanSide } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, armyLosses, defenderReport, lossTitle } from './game.js';
 import { tally, shares } from './stats.js';
 import { questSpots } from './quest.js';
@@ -353,9 +353,9 @@ export function hillSpot(world, terrain, towns, camps, round, prevHalf = -1) {
       const cands = [];
       for (let y = e; y < size - e; y++) {
         for (let x = e; x < size - e; x++) {
-          if (halfAt(x, y) !== half || !isBuildable(terrain.tiles[y * size + x])) continue;
+          if (halfAt(x, y) !== half) continue;
           if (towns.some((p) => Math.hypot(p.x - x, p.y - y) < minD)) continue;
-          if (camps.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || 2.5))) continue;
+          if (camps.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || 2.5)) || !isBuildable(typeAt(terrain, x, y))) continue;
           cands.push({ x, y, half });
         }
       }
@@ -446,7 +446,7 @@ async function waitForMonument(db, world, now) {
 async function spawnHill(db, world, now) {
   const last = await db.prepare('SELECT round, x, y FROM hills ORDER BY id DESC LIMIT 1').first();
   const round = ((last && last.round) || 0) + 1;
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   const towns = (await db.prepare('SELECT x, y FROM towns').all()).results;
   const camps = [...(await db.prepare('SELECT x, y FROM camps').all()).results, ...(world.quests ? await questSpots(db) : [])]; // (en niet op een bouwwerk van een clanuitdaging)
   const spot = hillSpot(world, terrain, towns, camps, round, last ? halfFor(world)(last.x, last.y) : -1);
