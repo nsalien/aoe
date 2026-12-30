@@ -397,7 +397,7 @@ Daarom:
   enkel het doelwit, niet vastgepind); `resetReg` wist het. De computer gebruikt geen `giveOrder` en dus geen `po`.
   Bevelen gaan via `/battle/order` met de tik `at` in een wachtrij (`queueOrder`, `st.q`); de server rekent `FB.delay` achter op de
   klok zodat ze op dezelfde tik uitgevoerd worden als in de browser. De browser (`battleview.js` + `siegeview.js`, een `TownView`
-  met `battleMode`) peilt `/battle?id=&have=t0` elke `FB.pollMs` (0,6 s; met `have` laat de server de vaste delen `grid`/`ins`/`meta`
+  met `battleMode`) peilt `/battle?id=&have=t0` elke `FB.pollMs` (0,4 s; met `have` laat de server de vaste delen `grid`/`ins`/`meta`
   weg), rekent zelf verder en laat verschillen bijglijden (max. 2,5 tegels/s). Kiezen gebeurt per regiment (kaartje, vaandel of soldaat),
   rechts slepen (of de knop Lijn op een gsm) trekt een lijn (`cam.onRightDrag` / `cam.lineMode` in `iso.js`; een tweede vinger
   = knijpen). Zoomen: knoppen `.bt-zoom` (in, uit, `fitAll` = hele slagveld, `focus` = je troepen; toetsen + - 0 C), `fitLimits`
@@ -407,7 +407,11 @@ Daarom:
   soldaat = enkel die troep, 2 tikken = die soort, ingedrukt = heel leger, kaartje/vaandel = heel regiment, knop Klaar = keuze weg.
   De keuze is een set soldaten (`selU`); krijgt een deel van een regiment een bevel, dan splitst `giveOrder` het af (`splitRegs`).
   Met troepen gekozen is een tik naast een eigen soldaat een bevel (muis: ook rechts klikken). De server rekent per verzoek
-  hooguit `FB.maxTicksPerCall` (10) tikken: een achterstand haalt hij in stukjes in. **CPU-limiet (±10 ms/verzoek, gratis plan)**:
+  hooguit `FB.maxTicksPerCall` (10) tikken: een achterstand haalt hij in stukjes in. **Rekentijd van een peiling** (30/12, `tests/battlecpu.test.js`): `serverTicks` = hoeveel tikken dit verzoek mag (een pas gestarte
+  server 2, 3, 4, daarna `WARMUP.steady`), `warmUp` = tijdens de opstelling een kopie voorspelen zodat de code al vertaald is, `navBase` = raster en samenhang bewaard over verzoeken heen (nooit in `nv.p0`/`p1` schrijven),
+  `roll` = wie leeft er, per tik maar opnieuw als er iemand viel (verander `u.sq` of een lijst uit `M` dus niet zelf). In `pickEnemy` eerst de afstand, dan de rest. Een beslissing (`st.over`) wordt eerst enkel bewaard; de
+  volgende peiling rekent de uitslag uit (`tickBattle`; de browser vraagt die meteen, vangnet `OVER_GRACE`). Verander je iets aan de motor voor de snelheid: vergelijk elke stand letterlijk met de oude code.
+  **CPU-limiet (±10 ms/verzoek, gratis plan)**:
   het slagveld opbouwen (`createBattle`, warm ±4 ms, in een koude worker 25-30 ms) gebeurt enkel in de peiling van de slag zelf
   (`/battle` → `tickBattle`, een GET die de browser vanzelf opnieuw probeert) of, als niemand de slag opent, `START_GRACE` (20 s)
   later in de cron-worker. Nooit in `/battle/mode` (zet bij een zelf bestuurde slag enkel `choose_until` = nu), nooit bij het
