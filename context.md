@@ -2560,10 +2560,24 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
        vragen en verwijst hij na 10 s naar de rapporten (`showNoResult`). Een gewonnen kamp zegt nu 'Het kamp is verslagen'.
      - Tests: `tests/battleend.test.js` (tikken tot en met het eindscherm, en geen enkele klasse in de browser mag een eigen functie overschrijven). Nagespeeld in Chromium (Pixel 7): vroeger 196 fouten en geen eindscherm, nu 0 en wel.
 
+209. **Mail van Cloudflare 'Workers CPU limit exceeded' (100+ in 24 uur): zelf bestuurde slagen lichter** (gevraagd 30/12: "Maak de zelf bestuurde slagen alvast lichter zonder het spel of speelervaring te beïnvloeden"; geen nieuwsartikel,
+     er is niets van te zien).
+     - Oorzaak zoeken: de mail geldt voor heel het account (er staan nog twee andere apps op) en het token van een sessie mag de foutcijfers niet lezen. Nagemeten met de echte wereld: per zelf bestuurde slag gingen 3-5 peilingen over 10 ms en
+       een tiental tussen 7 en 10 (13 slagen in die 24 uur); daarnaast wat gisteravond en vanochtend al opgelost werd (punten 202 en 203).
+     - De motor doet minder werk per tik: een kamp en een stad ±de helft (ms per 6 tikken zonder vertaalde code: 6,1 → 4,0-4,7 en 3,6 → 1,9; in een rustig kamp 1,2 → 0,4 per tik). Zwaarst waren: elke soldaat die eerst de hoogte van elke vijand
+       nakeek en dan pas de afstand (`pickEnemy`), heel het raster aflopen voor elke route naar een muur (`nearestLab`), de samenhang van het raster bij elke peiling opnieuw (`navBase`), en de lijsten van wie leeft bij elke tik (`roll`).
+       Exact dezelfde uitkomst: 156 willekeurige slagen (stad, kamp, open veld, bevelen van beide kanten; ±150.000 tikken) en 16 replays met hun kalibratie, elke stand letterlijk vergeleken. `FB.v` en `CAL.v` bleven dus gelijk.
+     - Per verzoek minder ineens: peilen om de 0,4 s in plaats van 0,6 (4 tikken), kleine happen op een pas gestarte server (`serverTicks`), opwarmen tijdens de opstelling (`warmUp`), en de uitslag in een eigen verzoek (`tickBattle`).
+     - Gemeten, hele slag vanaf een pas gestarte server (ms, oud → nieuw): zwaarste peiling kamp 13-15 → 6,5-8, stad 16-17 → 7-10; peilingen boven 10 ms: kamp 3-4 → 0, stad 1 → 0 (enkel de uitslag zelf nog ±15-20, één keer). In Chromium
+       (pc en Pixel 7): alle 225 peilingen op de pc eens met de server, geen enkele correctie, uitslag even snel als vroeger.
+     - Wat zwaar blijft: het slagveld opbouwen (kamp ±17, stad ±33, één keer per slag, de browser probeert het vanzelf opnieuw). Kan nog in twee verzoeken gesplitst worden. Niet gedaan: opwarmen bij het opstarten van de worker (Cloudflare
+       zegt niet of die tijd bij het eerste verzoek geteld wordt). Workers Paid ($5) blijft de definitieve oplossing: uitgavenlimiet onder Billing › Spend Management (dekt D1 niet), PayPal kan pas weg na opzeggen.
+     - Tests: `tests/battlecpu.test.js`, `tests/battlestart.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
-- **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
-  hooguit 10 tikken; in een koude worker 2-3x meer. Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
+- **Rekentijd van live slagen** (zie §132 en §209): warm kost een peiling (4 tikken) in een grote slag 1-3 ms, een inhaalbeurt
+  hooguit 10 tikken; in een koude worker 2-3x meer (en dan hooguit 2-4 tikken). Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
   gewoon opnieuw. Nakijken in het Cloudflare-dashboard (Workers & Pages › rijken-van-de-vallei › Metrics); definitieve
   oplossing: Workers Paid (30 s CPU) of de slag zelf lichter maken (minder figuren per kant, `FB.maxPerSide`).
 - **Live was te gunstig voor de aanvaller van een stad** (gemeten 24/12 en 28/12): bijgestuurd met het thuisvoordeel, zie punt 194. Wat overblijft: ±8% met de computer aan beide kanten, plus wat de speler er zelf uit haalt.
