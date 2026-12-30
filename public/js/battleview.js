@@ -32,6 +32,21 @@ const BLOCKED = {
   water: 'Bij dit muurstuk ligt water: daar geraak je niet door. Kies een ander stuk.',
 };
 
+// Kort getal voor een stand van de slag: gelijk = dezelfde stand (server en browser rekenen exact hetzelfde).
+export function stateSum(st) {
+  let h = 2166136261;
+  const add = (v) => { h = Math.imul(h ^ ((v * 1000) | 0), 16777619); };
+  add(st.n); add(st.phase === 'battle' ? 1 : 0); add(st.nv); add(st.cap); add(st.uid); add(st.dw);
+  for (const k of [0, 1]) { add(st.ai[k] ? 1 : 0); add(st.ready[k] ? 1 : 0); }
+  for (const u of st.units) { add(u.x); add(u.y); add(u.hp); add(u.sq); add(u.tg); add(u.cd); }
+  for (const r of st.regs || []) {
+    add(r.st.charCodeAt(0)); add(r.f ? r.f.charCodeAt(0) * 256 + r.f.charCodeAt(1) : 0);
+    add(r.x); add(r.y); add(r.fx); add(r.fy); add(r.gx); add(r.gy); add(r.mo); add(r.tr); add(r.tu); add(r.tw); add(r.wid); add(r.path ? r.path.length : 0);
+  }
+  for (const w of st.walls) add(w.hp);
+  return h;
+}
+
 // ---------- replay van een automatisch uitgerekende slag ----------
 // rec = het recept van de server (/replay, zie saveReplay in game.js) of van een overval (raidReplay in fieldbattle.js).
 // De browser speelt de slag na (replayBattle in fieldbattle.js): de computer leidt beide kanten, setFate laat ze
@@ -114,6 +129,8 @@ export class BattleView {
     this.prev = new Map(); // positie één tik eerder (voor vloeiende beweging)
     this.offs = new Map(); // verschil met wat er op het scherm stond toen de server iets anders zei (vervaagt)
     this.pending = []; // eigen bevelen die de server nog niet bevestigde
+    this.marks = new Map(); // tik → stateSum van wat we toonden, en alle bevelen die daarin zitten (cid → tik): zie agrees
+    this.known = new Map();
     this.alpha = 0;
     this.drag = null; // lijn die je aan het trekken bent (richting en breedte van de formatie)
     this.view = new SiegeView(this.cv, this);
@@ -280,9 +297,38 @@ export class BattleView {
     } finally { this.polling = false; }
   }
 
+  // verder rekenen tot nu, tik per tik (de server stuurt elke peiling de echte toestand)
+  run(now) {
+    const st = this.state;
+    let k = 0;
+    while (st.over == null && st.t + FB.tick <= now && k < 40) {
+      for (const u of st.units) this.prev.set(u.id, { x: u.x, y: u.y });
+      stepTo(st, st.t + FB.tick, 1);
+      if (this.srv) this.mark(st);
+      k++;
+    }
+    if (k >= 40) this.prev.clear();
+    if (k) this.syncSel();
+  }
+
+  // onthouden wat we op deze tik toonden (om met de server te vergelijken)
+  mark(st) { this.marks.set(st.n, stateSum(st)); this.marks.delete(st.n - 80); }
+
+  // Zegt de server precies wat wij al berekenden (zelfde stand op zijn tik, en geen bevelen die we niet kennen)? Dan is er niets te doen.
+  // Dat is bijna altijd zo; alles opnieuw rekenen (slagveld + een tiental tikken) gaf op een gsm bij elke peiling een kleine hapering.
+  agrees(ns) {
+    const st = this.state;
+    if (!st || st.t0 !== ns.t0 || st.over != null || ns.over != null || this.marks.get(ns.n) !== stateSum(ns)) return false;
+    for (const q of ns.q) if (!q.cid || this.known.get(q.cid) !== q.n) return false;
+    for (const [cid, n] of this.known) if (n >= ns.n && !ns.q.some((q) => q.cid === cid) && !this.pending.some((p) => p.cid === cid)) return false;
+    return true;
+  }
+
   // nieuwe toestand van de server: verder rekenen tot nu, en het verschil met het scherm zacht wegwerken
   apply(b) {
     if (!b || b.id !== this.id) return;
+    // antwoorden kunnen elkaar inhalen (een peiling en een bevel tegelijk): een ouder beeld kent je laatste bevel nog niet
+    if (this.b && b.rev < this.b.rev) return;
     this.b = b;
     const ns = b.state;
     // de vaste delen (raster, binnenkant van de muren, stadsbeeld) komen maar één keer mee
@@ -297,6 +343,7 @@ export class BattleView {
       this.srv = { t0: ns.t0, n: ns.n };
       const tnow = performance.now();
       this.pending = this.pending.filter((p) => !(ns.ack || []).includes(p.cid) && tnow - p.sent < 10000);
+      if (this.agrees(ns)) { this.watchMorale(this.state); this.renderBars(); return; }
       for (const p of this.pending) queueOrder(ns, this.side, p.ids, p.o, p.at, p.cid);
       const before = new Map();
       const now = this.o.now();
@@ -321,9 +368,11 @@ export class BattleView {
       }
       const prev = new Map();
       let k = 0;
+      this.marks.clear(); this.mark(ns);
+      this.known = new Map(ns.q.filter((q) => q.cid).map((q) => [q.cid, q.n]));
       while (ns.over == null && ns.t + FB.tick <= now && k < 120) {
         if (ns.t + 2 * FB.tick > now) for (const u of ns.units) prev.set(u.id, { x: u.x, y: u.y });
-        stepTo(ns, ns.t + FB.tick, 1); k++;
+        stepTo(ns, ns.t + FB.tick, 1); this.mark(ns); k++;
       }
       this.state = ns;
       this.prev = prev;
@@ -422,7 +471,7 @@ export class BattleView {
     const cid = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
     // heel even later uitvoeren: zo kent de tegenstander het bevel meestal al vóór het gebeurt (minder correcties)
     const at = st.n + FB.lead;
-    queueOrder(st, this.side, ids, o, at, cid); // meteen tonen; de server voert het op dezelfde tik uit
+    this.known.set(cid, queueOrder(st, this.side, ids, o, at, cid)); // meteen tonen; de server voert het op dezelfde tik uit
     if (this.duel) return; // zelf overspelen: enkel in de browser
     this.pending.push({ cid, at, ids, o, sent: performance.now() });
     this.o.post('/battle/order', { id: this.id, ids, at, cid, have: this.have, ...o })
@@ -1023,17 +1072,7 @@ export class BattleView {
     // zelf overspelen: de klok loopt in de browser (staat stil bij pauze of in een ander tabblad)
     if (this.duel && st && !this.duel.paused && st.over == null) this.duel.t += dt;
     const now = this.clock();
-    if (st && this.b.status === 'live' && st.over == null) {
-      // verder rekenen tot nu, tik per tik (de server stuurt elke peiling de echte toestand)
-      let k = 0;
-      while (st.over == null && st.t + FB.tick <= now && k < 40) {
-        for (const u of st.units) this.prev.set(u.id, { x: u.x, y: u.y });
-        stepTo(st, st.t + FB.tick, 1);
-        k++;
-      }
-      if (k >= 40) this.prev.clear();
-      if (k) this.syncSel();
-    }
+    if (st && this.b.status === 'live' && st.over == null) this.run(now);
     if (st) this.alpha = Math.max(0, Math.min(1, (now - st.t) / FB.tick));
     // replay voorbij: nog even het slagveld tonen, dan de uitslag (die van het rapport)
     if (this.rp && st && st.over != null && !this.resultShown) {
