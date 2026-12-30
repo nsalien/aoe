@@ -1663,11 +1663,12 @@ async function retry(fn) {
 // have = t0 van de slag die de browser al kent: dan zonder de vaste delen (raster, binnenkant, stadsbeeld),
 // zo blijft elke peiling klein
 // watch = een clanlid dat meekijkt (Slag om de Vallei): role is dan de kant van zijn clan
+// rev = het hoeveelste bewaarde beeld: antwoorden kunnen elkaar onderweg inhalen, de browser neemt enkel het nieuwste
 export function publicBattle(b, role, have = null, watch = false) {
   let state = b.status === 'choose' ? null : b.state; // (een vriendschappelijke slag bewaart daar zolang wie aanvaardde)
   if (state && have != null && Number(have) === state.t0) state = { ...state, grid: undefined, ins: undefined, meta: undefined, lite: 1 };
   return {
-    id: b.id, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
+    id: b.id, rev: b.version, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
     attMode: b.att_mode, defMode: b.def_mode, state, result: b.result, ...(watch ? { watch: true } : {}),
   };
 }
