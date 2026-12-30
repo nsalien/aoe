@@ -1019,6 +1019,9 @@ Daarom:
 
 ## Snelheid (laden en tekenen) — hou dit zo
 
+- **De klok van de server** (30/12, 'het bewoog in stoten'): `app.now()` = `Date.now() + clock.offset` (`api.js`). `syncClock(now, sent, got)` loopt bij **elk** antwoord met `now` en houdt het snelste; bereken het verschil nooit zelf bij het
+  verwerken (na het laden is dat seconden te laat). Loopt de klok meer dan `FB.delay` achter, dan is de server verder dan het scherm en springt een live slag bij elke peiling. In een slag: `agrees` (`battleview.js`) vergelijkt de stand van de
+  server met wat de browser op die tik toonde (`stateSum`, bevelen in `known`) en doet dan niets; nieuw veld in de toestand dat het verloop bepaalt? Zet het in `stateSum`. `rev` = een ouder antwoord dat later aankomt, telt niet. Tests: `tests/battleclock.test.js`.
 - **Foutpagina's van Cloudflare** (te veel rekentijd/verzoeken, geen JSON): `api.js` probeert GET-verzoeken en het aanmelden
   vanzelf opnieuw (600 ms, 1,8 s) en toont anders "De server is even overbelast" (geen "Ongeldig antwoord").
 - **Laden**: `index.html` vraagt alle modules tegelijk (`<link rel="modulepreload">`) en start `/info` + `/state` al vóór de
