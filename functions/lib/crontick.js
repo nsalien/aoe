@@ -35,8 +35,8 @@ export async function cronTick(db, now) {
   if (db.ctx && db.ctx.news.length) await tellNews(db, db.ctx.news.splice(0), now).catch((e) => console.error('terugtocht', e && e.message)); // iemand trok zich terug
   if (marches) return { marches };
   const sent = await notifyAll(db, now, 8, world).catch((e) => { console.error('notify', e && e.stack); return 1; });
-  // meldingen versleutelen kost CPU: een bot enkel als er deze minuut niets verstuurd werd
-  if (sent) return { sent };
+  // meldingen versleutelen kost CPU: een bot enkel als er deze minuut niets verstuurd werd (en er nog plaats is in de 50 databasevragen)
+  if (sent || (db.ctx && db.ctx.count > 34)) return { sent };
   const bot = await botTick(db, world, now).catch((e) => { console.error('bot', e && e.stack); return null; });
   return { sent, bot };
 }
