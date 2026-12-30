@@ -4,3 +4,8 @@
 export const realNow = Date.now; // de echte klok (bv. voor een migratie die met de klok van SQLite rekent)
 const shift = Date.UTC(2027, 0, 8, 8, 0) - realNow();
 Date.now = () => realNow() + shift;
+
+// De server bouwt een slagveld in stappen op, een paar per peiling (BUILD in fieldbattle.js). De meeste tests peilen maar één keer en willen dan een
+// slag: hier dus alles in één verzoek. Hoe het echt gaat (stap voor stap), staat in tests/battlestart.test.js.
+const { BUILD } = await import('../public/shared/fieldbattle.js');
+BUILD.load = Infinity;

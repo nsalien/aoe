@@ -9,7 +9,7 @@
 //   status 'choose' = net aanvaard (choose_until = nu, state = { acc: wie aanvaardde }): de eerste peiling van de slag
 //                     (/battle, of na START_GRACE de cron-worker) bouwt het slagveld (buildFriendly). Zwaar: zo kost een
 //                     verzoek dat over de CPU-limiet gaat nooit het antwoord zelf.
-//   status 'live'   = createBattle met de legers van dat moment (wie de computer kiest, krijgt de AI).
+//   status 'live'   = het slagveld is klaar (prepBattle in game.js), met de legers van dat moment (wie de computer kiest, krijgt de AI).
 //                     De uitdager bestuurt zelf: hij daagde uit om te vechten. Zit hij nog niet in de slag (gsm weg, ander
 //                     venster), dan wacht de slag op hem (st.wait, de opstelling staat stil) en krijgt hij een melding. Opent hij
 //                     de slag, dan is hij er (friendlyPresence). Na FRIENDLY.waitMs, of als zijn clanlid 'niet wachten' kiest
@@ -18,11 +18,11 @@
 // Bij het aanvaarden rekent de server ook uit wat de automatische slag (resolveBattle, zoals bij een echte aanval die
 // niemand bestuurt) gezegd had (meta.auto): het eindscherm toont beide, zodat je ziet hoe ze verschillen.
 import { GameError } from './http.js';
-import { loadBattle, saveBattle, publicBattle, sides, townView, restCtx } from './game.js';
+import { loadBattle, saveBattle, publicBattle, prepBattle, townView, restCtx, sides } from './game.js';
 import { vapidKeys, notifyPlayer } from './push.js';
 import { ensureTerritory, advance, bLevel, effectiveWall, towerDefense, townBaseDef } from '../../public/shared/sim.js';
 import { resolveBattle, countUnits, subtractUnits, tendWounded } from '../../public/shared/battle.js';
-import { createBattle, battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
+import { battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
 import { FRIENDLY, UNITS, noblesAfter, rivalEdge, healPer } from '../../public/shared/rules.js';
 
 const roleOf = (b, pid) => (b.att_player === pid ? 'att' : b.def_player === pid ? 'def' : null);
@@ -176,22 +176,18 @@ export async function buildFriendly(db, world, b, now) {
   // wat de automatische slag gezegd had (zoals een echte aanval die niemand zelf bestuurt)
   const heal = [healPer(bLevel(A.s, 'cathedral'), A.s.tech), healPer(bLevel(D.s, 'cathedral'), D.s.tech)]; // priesters verzorgen gewonden (tendWounded)
   const auto = tendWounded(resolveBattle({ ...ctx, attUnits: att, groups: defGroups }), heal);
-  const state = createBattle({
+  const o = {
     kind: 'town', att, defGroups, town: D.s, townId: D.id, dir: { x: A.x - D.x, y: A.y - D.y },
-    smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, edge: ctx.edge, civA: A.s.civ || null,
-    aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
+    smithyA: ctx.attSmithy, smithyD: ctx.defSmithy, techA: ctx.attTech, techD: ctx.defTech, edge: ctx.edge, civA: A.s.civ || null, now,
     wait: [acc !== 'att', acc !== 'def'], // wie aanvaardde, zit er al (zijn slag opent meteen)
-  });
+  };
   const sd = sides(A.pname, A.color, D.pname, D.color); // zelfde clan: de aanvaller krijgt een andere kleur
-  state.meta = {
+  await prepBattle(db, b, now, o, {
     friendly: true, attInit: att, defInit: Object.fromEntries(defGroups.map((g) => [g.key, g.units])),
     style: { civ: D.s.civ, age: bLevel(D.s, 'tc') }, level: 0, view: townView(D.s, D.id), att: sd.att, def: sd.def,
     ctx, heal, players: { att: A.pid, def: D.pid },
     auto: { attWins: !!auto.attWins, attLost: auto.attLost, defLost: sumGroups(auto.groupsLost.map((g) => g.units)) },
-  };
-  b.status = 'live';
-  b.state = state;
-  await saveBattle(db, b, now);
+  });
 }
 
 // melding op de gsm van de uitdager: zijn clanlid aanvaardde, de slag wacht op hem

@@ -17,7 +17,7 @@ import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
   resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits,
 } from '../../public/shared/battle.js';
-import { createBattle, stepTo, queueOrder, battleOutcome, serverTicks, warmUp, FB, FORMS } from '../../public/shared/fieldbattle.js';
+import { stepTo, queueOrder, buildStart, buildStep, buildCost, BUILD, battleOutcome, serverTicks, warmUp, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
   RES, UNITS, CAMP, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
 } from '../../public/shared/rules.js';
@@ -1141,7 +1141,7 @@ export async function saveBattle(db, b, now) {
   b.version++;
 }
 
-// Een live slagveld opbouwen (createBattle) is het zwaarste wat de server doet: ±4 ms, en 25-30 ms in een koude worker (de
+// Een live slagveld opbouwen is het zwaarste wat de server doet: ±4 ms, en samen 15-35 ms in een koude worker, dus in stappen (buildOn; de
 // code draait er voor het eerst). Dat gebeurt dus enkel bij het opvragen van de slag zelf (/battle, tickBattle: wie zelf
 // bestuurt, heeft het slagveld open; een afgebroken peiling probeert de browser vanzelf opnieuw), en pas START_GRACE later
 // in de cron-worker als niemand de slag opende. Nooit meer in het verzoek van een andere speler of in een keuze-actie
@@ -1168,7 +1168,7 @@ async function processBattles(db, world, now, me = 0) {
     if (!b) continue;
     try {
       if (b.status === 'done') await db.prepare('DELETE FROM battles WHERE id = ?').bind(id).run();
-      else if (b.status === 'choose') await startBattle(db, world, b, now);
+      else if (b.status === 'choose') await startBattle(db, world, b, now, null, true);
       else if (b.status === 'invite') await expireFriendly(db, b, now); // vriendschappelijke uitdaging zonder antwoord
       else await finishBattle(db, world, b, now, !b.state || b.state.over == null); // (al beslist = een gewone uitslag)
     } catch (e) { console.error('battle', id, e && e.stack); }
@@ -1186,13 +1186,47 @@ function takeCommand(b, role) {
 
 // keuzetijd voorbij of iedereen koos: live slagveld of meteen automatisch. by = de kant van de speler die de slag opent ('att' of
 // 'def'; null = de cron-worker): wie zelf wil besturen maar er nog niet is, wordt zolang door de computer geleid (takeCommand).
-async function startBattle(db, world, b, now, by = null) {
+// whole = het slagveld in één keer opbouwen (de cron-worker: daar peilt niemand).
+async function startBattle(db, world, b, now, by = null, whole = false) {
+  const town = !PREP_ONLY.includes(b.target_kind);
+  if (town && b.att_mode !== 'manual' && b.def_mode !== 'manual') return autoBattle(db, world, b, now);
+  if (!(b.state && b.state.prep)) {
+    await gatherBattle(db, world, b, now, by);
+    if (!whole && BUILD.load !== Infinity) return;
+  }
+  if (b.status === 'choose' && b.state && b.state.prep) await buildOn(db, b, now, whole);
+}
+
+// Het slagveld opbouwen gaat in stappen (buildStep in fieldbattle.js). Eerst verzamelt één verzoek de legers en de stad (gatherBattle → prepBattle:
+// de slag blijft op 'choose' staan, state = { prep }), daarna doet elke peiling er een paar (buildOn), tot de slag 'live' is. Cloudflare telt de
+// rekentijd per verzoek: in één keer kostte dit een pas gestarte server 17 ms (kamp) tot 35 ms (stad), nu nergens meer dan ±10 (gevraagd 30/12).
+// De browser vraagt intussen snel door en toont hoe ver het staat (publicBattle: prep in %).
+const PREP_ONLY = ['practice', 'raid', 'friendly', 'valley'];
+export async function prepBattle(db, b, now, o, meta, by) {
+  b.status = 'choose';
+  b.state = { ...(b.state && b.state.acc ? { acc: b.state.acc } : {}), prep: { p: buildStart(o), meta, by } }; // (acc: zie answerFriendly)
+  await saveBattle(db, b, now);
+}
+async function buildOn(db, b, now, whole) {
+  const { p, meta, by } = b.state.prep;
+  let load = 0; let done = false;
+  while (!done && (whole || load < BUILD.load)) { load += buildCost(p); done = buildStep(p); }
+  if (done) {
+    const st = p.st; st.t0 = now; st.t = now; st.meta = meta; // de opstelling begint nu pas
+    // wie bestuurt er? (de speler kan tijdens het opbouwen nog van gedacht veranderd zijn). by: enkel wie de slag opende, zit er al (takeCommand)
+    const ai = (mode, side) => mode !== 'manual' || (by !== undefined && by !== side);
+    st.ai = [ai(b.att_mode, 'att'), ai(b.def_mode, 'def')]; st.ready = [...st.ai];
+    b.status = 'live'; b.state = st;
+  }
+  await saveBattle(db, b, now);
+}
+
+async function gatherBattle(db, world, b, now, by) {
   // oefenslag, overval en vriendschappelijke slag: de speler koos al (de knop maakte de slag met status 'choose')
   if (b.target_kind === 'practice') return buildPractice(db, world, b, now);
   if (b.target_kind === 'raid') return buildRaid(db, world, b, now);
   if (b.target_kind === 'friendly') return buildFriendly(db, world, b, now);
   if (b.target_kind === 'valley') return buildValley(db, world, b, now); // de Slag om de Vallei (clanuitdagingen)
-  if (b.att_mode !== 'manual' && b.def_mode !== 'manual') return autoBattle(db, world, b, now);
   const m = await loadMarch(db, b.march_id);
   if (!m) { await db.prepare('DELETE FROM battles WHERE id = ?').bind(b.id).run(); return; }
   const att = await db.prepare('SELECT t.state FROM towns t WHERE t.id = ?').bind(m.from_town).first();
@@ -1255,19 +1289,15 @@ async function startBattle(db, world, b, now, by = null) {
   }
   // de aanvaller komt uit de richting van zijn eigen stad
   const dir = { x: (m.from_x ?? m.to_x) - m.to_x, y: (m.from_y ?? m.to_y) - m.to_y };
-  const state = createBattle({ ...setup, dir, aiAtt: b.att_mode !== 'manual' || by !== 'att', aiDef: b.def_mode !== 'manual' || by !== 'def', now });
   // namen en kleuren voor het slagveld in de browser
   const side = (pid) => (pid ? db.prepare('SELECT p.name, tm.color FROM players p LEFT JOIN teams tm ON tm.id = p.team_id WHERE p.id = ?').bind(pid).first() : null);
   const pa = await side(b.att_player); const pd = await side(b.def_player);
   const nobody = b.target_kind === 'hill' ? ['De Wachters', '#4a4a4a'] : b.target_kind === 'convoy' ? [GUARD.name, GUARD.color] : b.target_kind === 'xmas' ? [GANG.name, GANG.color] : ['Rovers', '#7a1b12'];
   const sd = sides(pa ? pa.name : '?', pa && pa.color, pd ? pd.name : nobody[0], pd ? pd.color || '#c0392b' : nobody[1]);
-  state.meta = {
-    attInit: m.units, defInit: Object.fromEntries(setup.defGroups.map((g) => [g.key, g.units])), style: setup.style || null, level: setup.level || 0, view: setup.view,
-    att: sd.att, def: sd.def,
-  };
-  b.status = 'live';
-  b.state = state;
-  await saveBattle(db, b, now);
+  const { style, level, view, ...o } = setup;
+  await prepBattle(db, b, now, { ...o, dir, now }, {
+    attInit: m.units, defInit: Object.fromEntries(setup.defGroups.map((g) => [g.key, g.units])), style: style || null, level: level || 0, view, att: sd.att, def: sd.def,
+  }, by);
 }
 
 // een kleur die duidelijk verschilt van c (de computer in een oefenslag, of een verrader uit dezelfde clan)
@@ -1347,16 +1377,15 @@ async function buildPractice(db, world, b, now) {
     town = t.state; seed = t.id;
   }
   // je eigen onderzoek en smidse doen mee (zo zie je wat ze uithalen); de computer heeft er geen
-  const state = createBattle({
-    kind: 'town', att: PRACTICE.att, defGroups: [{ key: 'home', units: { ...PRACTICE.def } }], town, townId: seed, dir,
-    aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now,
+  const o = {
+    kind: 'town', att: PRACTICE.att, defGroups: [{ key: 'home', units: { ...PRACTICE.def } }], town, townId: seed, dir, now,
     techA: role === 'att' ? myTech : null, techD: role === 'def' ? myTech : null,
     smithyA: role === 'att' ? mySmithy : 0, smithyD: role === 'def' ? mySmithy : 0,
     civA: role === 'att' ? myCiv : null, civD: role === 'def' ? myCiv : town.civ,
-  });
+  };
   // de computer krijgt een kleur die duidelijk verschilt van de jouwe
   const foe = { name: 'Computer', color: contrastColor(myColor) }; const mine = { name: me.pname, color: myColor };
-  state.meta = {
+  await prepBattle(db, b, now, o, {
     practice: true, attInit: PRACTICE.att, defInit: { home: PRACTICE.def }, style: { civ: town.civ, age: bLevel(town, 'tc') }, level: 0,
     view: {
       seed, civ: town.civ || null,
@@ -1364,10 +1393,7 @@ async function buildPractice(db, world, b, now) {
       walls: town.walls || [], gates: town.gates || [], cl: (town.terr && town.terr.cl) || [], lots: (town.terr && town.terr.lots) || [],
     },
     att: role === 'att' ? mine : foe, def: role === 'def' ? mine : foe,
-  };
-  b.status = 'live';
-  b.state = state;
-  await saveBattle(db, b, now);
+  });
 }
 
 // ---------- overval van de barbaren: de slag zelf spelen (binnen de 15 minuten dat ze naar je dorp trekken) ----------
@@ -1436,17 +1462,12 @@ async function buildRaid(db, world, b, now) {
   const dir = camp ? { x: camp.x - (TC_POS.x + 1), y: camp.y - (TC_POS.y + 1) } : { x: -1, y: 0 };
   const att = { barbarian: raid.n };
   const home = { ...(raid.init || s.units) };
-  const state = createBattle({
-    kind: 'town', att, defGroups: [{ key: 'home', units: home }], town: s, townId: town.id, dir,
-    aiAtt: true, aiDef: b.def_mode !== 'manual', now, techD: s.tech || null, smithyD: bLevel(s, 'smithy'),
-  });
-  state.meta = {
+  await prepBattle(db, b, now, {
+    kind: 'town', att, defGroups: [{ key: 'home', units: home }], town: s, townId: town.id, dir, now, techD: s.tech || null, smithyD: bLevel(s, 'smithy'),
+  }, {
     raid: true, attInit: att, defInit: { home }, style: { civ: s.civ, age: bLevel(s, 'tc') }, level: 0, view: townView(s, town.id),
     att: { name: 'Barbaren', color: '#6b4a2b' }, def: { name: pl ? pl.name : '?', color: (pl && pl.color) || '#2e6fb5' },
-  };
-  b.status = 'live';
-  b.state = state;
-  await saveBattle(db, b, now);
+  });
 }
 
 // einde van de slag tegen de barbaren: overlevenden thuis, buit van de barbaren, logboek (zoals het automatische gevecht)
@@ -1675,6 +1696,7 @@ export function publicBattle(b, role, have = null, watch = false) {
   return {
     id: b.id, rev: b.version, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
     attMode: b.att_mode, defMode: b.def_mode, state, result: b.result, ...(watch ? { watch: true } : {}),
+    ...(b.status === 'choose' && b.state && b.state.prep ? { prep: Math.round((100 * (b.state.prep.p.n + 1)) / (b.state.prep.p.all + 1)) } : {}), // hoe ver staat het slagveld?
   };
 }
 
