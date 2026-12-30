@@ -2553,6 +2553,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
        Verzoeken: hooguit een per 2,5 s terwijl je klikt, anders een per 3-6 s zolang het gevecht duurt. Met 250 ms vertraging nooit een verschil of een sprong tussen browser en server.
      - Een cronbeurt kon door meldingen over overvallen en de botcontrole aan 47-50 databasevragen geraken: boven 34 wachten die een minuut (`notifyAll`, `cronTick`).
 
+208. **'this.mark is not a function' en een slag die op 'Voorbij' bleef staan** (gemeld 30/12, live slag tegen rovers op een gsm; geen nieuwsartikel).
+     - Oorzaak van allebei: punt 'Live slag vloeiend' van dezelfde dag gaf `BattleView` een functie `mark()`, maar `this.mark` bestond al als de plek van je laatste tik. Na de eerste tik op het slagveld was de functie weg en
+       mislukte elk antwoord van de server: je bevelen kwamen wel aan, maar de stand van de server (ook bevelen van een tegenstander) en de uitslag niet. De slag zelf, buit en rapport klopten altijd. De tik heet nu `tapAt`.
+     - Ook dicht gemaakt: `apply` toont de uitslag altijd (`finish`), ook als de laatste stand niets nieuws zegt of een fout geeft; staat de slag op voorbij maar rekent de server de uitslag nog uit (`pending`, `claimBattle`), dan blijft de browser
+       vragen en verwijst hij na 10 s naar de rapporten (`showNoResult`). Een gewonnen kamp zegt nu 'Het kamp is verslagen'.
+     - Tests: `tests/battleend.test.js` (tikken tot en met het eindscherm, en geen enkele klasse in de browser mag een eigen functie overschrijven). Nagespeeld in Chromium (Pixel 7): vroeger 196 fouten en geen eindscherm, nu 0 en wel.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
