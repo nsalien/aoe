@@ -2509,6 +2509,17 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Foutcijfers van Cloudflare (1102) blijven onzichtbaar vanuit een sessie: de oorzaak is gemeten, niet afgelezen. Wat zwaar blijft: het slagveld opbouwen (koud ±54 ms, zie §132; die peiling probeert het opnieuw).
        Tests: `tests/cputime.test.js`.
 
+203. **Opnieuw naar de performantie gekeken** (gevraagd 30/12: "Check opnieuw naar performantie. Hoe zit server belasting nu"; geen nieuwsartikel, spelers merken er enkel minder kans op een foutmelding van).
+     - Belasting (echte wereld, dag 4, 8 spelers, alleen lezen; geschat uit speeltijd, `towns.version` en `rows_read` per vraag): een peiling leest ±75 rijen en schrijft er hooguit 1, de cron in rust ±46 per minuut.
+       Per dag ±10% van de verzoeken, < 10% van de gelezen en < 20% van de geschreven rijen van het gratis plan. Cron op tijd, geen achterstand, geen 'dood' kamp (97 verslagen, 97 nieuwe): zware verzoeken werden dus
+       niet halverwege afgekapt. Enkel rekentijd is krap.
+     - Drie zware stukken gevonden en opgelost, met dezelfde uitkomst (60.000 wegen, 1.400 plekken, 126 slagen van 65.000 tikken vergeleken met de oude code). Koud gemeten, om en om (ms, oud → nieuw):
+       een roverskamp verslagen 37 → 12-15 en in de cron 36 → 8 (`spawnCamp` rekende heel de wereldkaart uit; nu `lazyTerrain` + `pickTile`: willekeurig prikken, elke plek evenveel kans);
+       peiling van wie groepen naar huis stuurde 12 → 9, Team-venster 14 → 10, bezoek 11 → 7 (`revealSegment`: elke tegel één keer, al ontdekte tegels overslaan);
+       live slagveld opbouwen 46 → 22 (`labels` pas op vraag en vlakker geschreven, enkel de tegels van het slagveld in plaats van het hele gebied).
+     - Wat overblijft: aankomst bij een stad ±15 ms (allemaal opstartwerk, geen enkele zware plek), gewone peiling ±7-9, een slagveld ±22 (die peiling probeert het vanzelf opnieuw).
+       Meten: om en om oud/nieuw (`git worktree` van `origin/main`), elk verzoek in een vers proces, mediaan van 7-9: na elkaar meten gaf 1-2 ms ruis. Tests: `tests/cputime.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
 - **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
