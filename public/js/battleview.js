@@ -15,6 +15,7 @@ import * as FX from './fx.js';
 
 // slagen die niemand hoeft te kiezen: met status 'choose' wordt hun slagveld nog klaargemaakt
 const PREP_KINDS = ['practice', 'raid', 'friendly', 'valley'];
+const RESULT_WAIT = 10000; // zo lang wachten we na het einde op een uitslag die de server nog aan het verwerken is
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // gewonden die jouw priesters (kant side) na de slag verzorgden: een rij in de uitslag
@@ -158,7 +159,7 @@ export class BattleView {
     this.duel = null;
     if (this.id !== id) {
       this.routs = new Map();
-      this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = []; this.fails = 0;
+      this.id = id; this.b = null; this.state = null; this.srv = null; this.fixed = null; this.clearSel(); this.prev.clear(); this.offs.clear(); this.pending = []; this.fails = 0; this.doneAt = 0;
       this.resultShown = false; this.resultEl.hidden = true; this.view.key = null; this.setLine(false);
     }
     this.root.hidden = false;
@@ -330,11 +331,21 @@ export class BattleView {
     // antwoorden kunnen elkaar inhalen (een peiling en een bevel tegelijk): een ouder beeld kent je laatste bevel nog niet
     if (this.b && b.rev < this.b.rev) return;
     this.b = b;
-    const ns = b.state;
+    // Is de slag voorbij, dan komt de uitslag er altijd, ook als de laatste stand niets nieuws zegt of niet verwerkt raakt:
+    // anders blijft het scherm op 'Voorbij' staan (gemeld 30/12).
+    let same = false;
+    try { same = this.take(b.state); } finally {
+      if (b.status === 'done') this.finish();
+      this.renderBars(!same || b.status === 'done');
+    }
+  }
+
+  // de stand van de server overnemen (true = ze zegt precies wat we al tonen)
+  take(ns) {
     // de vaste delen (raster, binnenkant van de muren, stadsbeeld) komen maar één keer mee
     if (ns && !ns.lite && ns.grid) this.fixed = { id: this.id, t0: ns.t0, grid: ns.grid, ins: ns.ins, meta: ns.meta };
     if (ns && ns.lite) {
-      if (!this.fixed || this.fixed.t0 !== ns.t0) { this.fixed = null; return; } // kan niet aanvullen: volgende peiling haalt alles
+      if (!this.fixed || this.fixed.t0 !== ns.t0) { this.fixed = null; return false; } // kan niet aanvullen: volgende peiling haalt alles
       ns.grid = this.fixed.grid; ns.ins = this.fixed.ins; ns.meta = this.fixed.meta; delete ns.lite;
     }
     // een antwoord dat na een nieuwer antwoord binnenkomt, slaan we over
@@ -343,7 +354,7 @@ export class BattleView {
       this.srv = { t0: ns.t0, n: ns.n };
       const tnow = performance.now();
       this.pending = this.pending.filter((p) => !(ns.ack || []).includes(p.cid) && tnow - p.sent < 10000);
-      if (this.agrees(ns)) { this.watchMorale(this.state); this.renderBars(); return; }
+      if (this.agrees(ns)) { this.watchMorale(this.state); return true; }
       for (const p of this.pending) queueOrder(ns, this.side, p.ids, p.o, p.at, p.cid);
       const before = new Map();
       const now = this.o.now();
@@ -351,10 +362,7 @@ export class BattleView {
       // De server haalt nog een achterstand in (een tijd keek niemand; hij rekent hooguit FB.maxTicksPerCall tikken per
       // verzoek). Onze eigen berekening is al verder: die blijven we tonen, anders springt alles bij elke peiling terug
       // en weer vooruit. Bevelen van de tegenstander komen er bij, zodra de server is bijgebeend.
-      if (ns.over == null && old && old.t0 === ns.t0 && now - ns.t > 120 * FB.tick && old.t > ns.t + 120 * FB.tick) {
-        this.renderBars(true);
-        return;
-      }
+      if (ns.over == null && old && old.t0 === ns.t0 && now - ns.t > 120 * FB.tick && old.t > ns.t + 120 * FB.tick) return false;
       if (old && old.t0 === ns.t0) {
         // de oude toestand eerst ook tot nu verder rekenen: zo vergelijken we posities op hetzelfde moment
         // (anders krijgt elke lopende soldaat bij elke peiling een schokje terug, zeker op een trage gsm)
@@ -389,8 +397,20 @@ export class BattleView {
       this.watchMorale(ns);
       this.view.setBattle(ns);
     }
-    if (b.status === 'done') { clearInterval(this.pollTimer); this.pollTimer = null; this.setLine(false); this.showResult(); }
-    this.renderBars(true);
+    return false;
+  }
+
+  // De slag is voorbij: de uitslag tonen en stoppen met peilen. De server zet een slag eerst op 'voorbij' en rekent dan pas verliezen en buit
+  // uit (claimBattle); valt een peiling daartussen, dan is er nog geen uitslag en vragen we ze opnieuw. Komt ze niet, dan staat ze in het rapport.
+  finish() {
+    this.setLine(false);
+    const r = this.b.result; const t = performance.now();
+    if (!r || r.pending) {
+      this.doneAt = this.doneAt || t;
+      if (t - this.doneAt < RESULT_WAIT) return;
+    }
+    clearInterval(this.pollTimer); this.pollTimer = null;
+    if (r && !r.pending) this.showResult(); else this.showNoResult();
   }
 
   // eigen regimenten die op de vlucht slaan of hergroeperen: even melden
@@ -703,7 +723,7 @@ export class BattleView {
         const mine = this.myUnits().filter((x) => this.selU.has(x.id));
         if (!mine.some((x) => isRangedK(x.k) || climbs(x.k))) {
           this.flashHint('Ruiters, olifanten, strijdwagens en belegeringstuig kunnen niet op de muur. Stuur voetvolk of schutters.');
-          this.mark = { x: u.x, y: u.y, at: performance.now(), warn: true };
+          this.tapAt = { x: u.x, y: u.y, at: performance.now(), warn: true };
           return;
         }
         const lab = this.side ? nv.lab1 : nv.lab0; const ec = cellOf(st, u.x, u.y);
@@ -712,7 +732,7 @@ export class BattleView {
         else if (mine.some((x) => !isRangedK(x.k) && !climbs(x.k))) this.flashHint('Enkel je voetvolk klimt op de muur; ruiters en belegeringstuig blijven beneden.');
       }
       this.order({ target: u.id });
-      this.mark = { x: u.x, y: u.y, at: performance.now(), attack: true };
+      this.tapAt = { x: u.x, y: u.y, at: performance.now(), attack: true };
       return;
     }
     const wk = this.pickWall(sx, sy);
@@ -724,7 +744,7 @@ export class BattleView {
       const inAlready = this.myUnits().some((x) => { const q = cellOf(st, x.x, x.y); return q >= 0 && nv.lab0[q] === pl; });
       const stop = st.enc && !inAlready ? breachBlock(st, nv, wk) : null;
       if (stop) this.flashHint(BLOCKED[stop]);
-      this.mark = { x: w.i + 0.5, y: w.j + 0.5, at: performance.now(), attack: true };
+      this.tapAt = { x: w.i + 0.5, y: w.j + 0.5, at: performance.now(), attack: true };
       return;
     }
     let { gx, gy } = this.view.screenTile(sx, sy);
@@ -735,7 +755,7 @@ export class BattleView {
     const outside = !battle && !inZone(st, nav(st), this.side, c);
     if (outside) this.flashHint('Dat ligt buiten je opstelgebied (gekleurd). Je troepen staan zo dicht mogelijk bij die plek.');
     this.order({ x: Math.round(gx * 100) / 100, y: Math.round(gy * 100) / 100 });
-    this.mark = { x: gx, y: gy, at: performance.now(), attack: false, warn: outside };
+    this.tapAt = { x: gx, y: gy, at: performance.now(), attack: false, warn: outside };
   }
 
   // lijn trekken (rechts slepen, of in de lijnstand met de vinger): waar en hoe breed de formatie komt te staan.
@@ -761,7 +781,7 @@ export class BattleView {
     if (c < 0) { this.flashHint('Dat ligt buiten het slagveld.'); return; }
     const r2 = (v) => Math.round(v * 100) / 100;
     this.order({ x: r2(m.gx), y: r2(m.gy), fx: r2(fx), fy: r2(fy), w: r2(w) });
-    this.mark = { x: m.gx, y: m.gy, at: performance.now(), attack: false };
+    this.tapAt = { x: m.gx, y: m.gy, at: performance.now(), attack: false };
     this.renderBars(true);
   }
 
@@ -943,7 +963,7 @@ export class BattleView {
       : this.b.kind === 'convoy' ? `${fled}${won ? 'De laatste wachters zijn verslagen: je clan wint de buff!' : 'De karavaan rijdt verder. De wachters die je versloeg, komen niet terug: je clanleden kunnen het afmaken.'}`
       : this.b.kind === 'field'
         ? `${fled}${this.b.role === 'att' ? (won ? 'Je leger trekt verder naar de stad (terugkeren kan nog op de wereldkaart).' : 'Je leger keert terug naar huis.') : (won ? 'Het vijandelijke leger is gestopt: je stad blijft gespaard.' : 'Het vijandelijke leger trekt verder naar je stad.')}`
-        : `${fled}${this.b.role === 'att' ? (won ? 'De stad is ingenomen.' : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
+        : `${fled}${this.b.role === 'att' ? (won ? (this.b.kind === 'camp' ? 'Het kamp is verslagen.' : 'De stad is ingenomen.') : 'De aanval is afgeslagen.') : (won ? 'Je stad hield stand!' : 'De vijand brak door je verdediging.')}`;
     // wat had de automatische berekening van dezelfde slag gemaakt? (na het overspelen: de uitslag van het rapport)
     const side = att ? 0 : 1;
     const init = att ? mt.attInit : Object.values(mt.defInit || {}).reduce((a, g) => { for (const [k, n] of Object.entries(g)) a[k] = (a[k] || 0) + n; return a; }, {});
@@ -965,6 +985,19 @@ export class BattleView {
       <div class="bt-ask-btns">${duel ? `<button class="btn primary" data-bact="duel">${icon('swords')} Nog eens</button><button class="btn" data-bact="duelReplay">${icon('play')} Replay</button>` : ''}${r.replay ? `<button class="btn primary" data-bact="replay" data-id="${r.replay}">${icon('play')} Bekijk de replay</button>` : ''}${duel ? '' : practice ? `<button class="btn primary" data-bact="again">${icon('swords')} Nog eens</button>` : raid ? '' : `<button class="btn${r.replay ? '' : ' primary'}" data-bact="reports">${icon('scroll')} Rapport</button>`}<button class="btn${raid ? ' primary' : ''}" data-bact="close">Sluiten</button></div></div>`;
     this.resultEl.hidden = false;
     if (won && this.view.cam) { const c = this.view.cam; for (let i = 0; i < 4; i++) setTimeout(() => this.view.particles.confetti(c.x + (i - 1.5) * 80, c.y - 60, 40), i * 250); }
+  }
+
+  // voorbij, maar de uitslag kwam niet door (bv. de server viel stil tijdens het uitrekenen)
+  showNoResult() {
+    if (this.resultShown) return;
+    this.resultShown = true;
+    const rep = !['practice', 'raid', 'friendly'].includes(this.b.kind); // (die hebben geen rapport)
+    this.resultEl.innerHTML = `<div class="bt-res-card">
+      <div class="bt-ask-crest">${icon('hourglass')}</div>
+      <h2>De slag is voorbij</h2>
+      <p>${rep ? 'De uitslag wordt nog verwerkt. Je vindt ze zo dadelijk bij je rapporten.' : 'De uitslag kwam niet door.'}</p>
+      <div class="bt-ask-btns">${rep ? `<button class="btn primary" data-bact="reports">${icon('scroll')} Rapporten</button>` : ''}<button class="btn" data-bact="close">Sluiten</button></div></div>`;
+    this.resultEl.hidden = false;
   }
 
   // einde van een vriendschappelijke slag: de uitslag, beide legers, en wat de automatische slag gezegd had

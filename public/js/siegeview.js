@@ -398,7 +398,7 @@ export class SiegeView extends TownView {
       ctx.restore();
     }
     // waar je net een bevel gaf
-    const m = bv.mark;
+    const m = bv.tapAt;
     if (m && performance.now() - m.at < 900) {
       const f = (performance.now() - m.at) / 900;
       const p = toWorld(m.x, m.y);
