@@ -18,10 +18,10 @@ import { bLevel, rates, settleWar, GameError } from '../../public/shared/sim.js'
 import {
   resolveBattle, tendWounded, countUnits, subtractUnits, slowestSpeed, chasePlan, pickUnits, fateOf,
 } from '../../public/shared/battle.js';
-import { createBattle, battleOutcome, queueOrder, FB } from '../../public/shared/fieldbattle.js';
+import { battleOutcome, queueOrder, FB } from '../../public/shared/fieldbattle.js';
 import { lazyTerrain, evenSpot, borderRoute } from '../../public/shared/worldgen.js';
 import {
-  addReport, travelMs, mutateTown, participants, sendBack, saveReplay, saveBattle, sides, restCtx,
+  addReport, travelMs, mutateTown, participants, sendBack, saveReplay, saveBattle, sides, restCtx, prepBattle,
 } from './game.js';
 import { tally, tallyStmt, shares } from './stats.js';
 import { herald } from './hill.js';
@@ -511,17 +511,15 @@ export async function buildValley(db, world, b, now) {
   const [A, D] = await valleySides(db, q, now);
   const seed = questSeed(q);
   const mid = await db.prepare('SELECT AVG(t.x) AS x, AVG(t.y) AS y FROM towns t JOIN players p ON p.id = t.player_id WHERE p.team_id = ?').bind(A.team).first();
-  const state = createBattle({
+  const o = {
     kind: 'field', even: 1, att: A.units, defGroups: [{ key: 'all', units: D.units }], campSeed: seed, dir: { x: (mid.x ?? q.x - 1) - q.x, y: (mid.y ?? q.y) - q.y },
-    smithyA: A.smithy, smithyD: D.smithy, techA: A.tech, techD: D.tech, civA: A.civ, civD: D.civ, aiAtt: b.att_mode !== 'manual', aiDef: b.def_mode !== 'manual', now, wait: [true, true],
-  });
+    smithyA: A.smithy, smithyD: D.smithy, techA: A.tech, techD: D.tech, civA: A.civ, civD: D.civ, now, wait: [true, true],
+  };
   const sd = sides(A.clan.name, A.clan.color, D.clan.name, D.clan.color);
-  state.meta = {
+  await prepBattle(db, b, now, o, {
     valley: true, attInit: A.units, defInit: { all: D.units }, style: null, level: 0, view: { seed, camp: true, field: true }, att: sd.att, def: sd.def,
     cmd: { att: A.name, def: D.name }, teams: { att: A.team, def: D.team },
-  };
-  b.status = 'live'; b.state = state;
-  await saveBattle(db, b, now);
+  });
 }
 
 // De slag is gespeeld (of verlaten: de rest wordt automatisch uitgerekend).

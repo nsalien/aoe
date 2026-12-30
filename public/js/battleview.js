@@ -14,6 +14,7 @@ import { setHTML } from './dom.js';
 import * as FX from './fx.js';
 
 // slagen die niemand hoeft te kiezen: met status 'choose' wordt hun slagveld nog klaargemaakt
+const PREP_GAP = 150; // ms tussen twee vragen terwijl het slagveld klaargemaakt wordt
 const PREP_KINDS = ['practice', 'raid', 'friendly', 'valley'];
 const RESULT_WAIT = 10000; // zo lang wachten we na het einde op een uitslag die de server nog aan het verwerken is
 
@@ -294,6 +295,8 @@ export class BattleView {
       // net beslist: de uitslag rekent de server pas uit bij de volgende vraag (tickBattle), dus die komt er meteen achteraan (één keer)
       const st = r.battle && r.battle.status === 'live' && r.battle.state;
       if (st && st.over != null && this.askedEnd !== this.id) { this.askedEnd = this.id; setTimeout(() => this.poll(), 0); }
+      // het slagveld wordt in stukjes opgebouwd (buildOn in game.js), een per vraag: niet op de gewone peiling wachten
+      if (r.battle && r.battle.prep != null) setTimeout(() => this.poll(), PREP_GAP);
     } catch (e) {
       if (e.status === 404 || e.status === 403) { this.o.toast(e.message, 'err'); this.close(); }
       // geen antwoord (geen netwerk, server even overbelast): zeggen dat we het opnieuw proberen
@@ -834,7 +837,7 @@ export class BattleView {
         <span class="bt-mode">${this.rp.paused ? 'Gepauzeerd' : `Automatisch verlopen · ${this.rp.speed}×`}</span>`;
     } else if (b.status === 'choose' || !st) {
       // de slag is begonnen: de volgende peiling bouwt het slagveld op (zie tickBattle in game.js)
-      mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Het slagveld wordt klaargemaakt…</span>`;
+      mid = `<b>${T}</b><span class="bt-clock">${icon('hourglass')} Het slagveld wordt klaargemaakt…${b.prep != null ? ` ${b.prep}%` : ''}</span>`;
     } else if (st.phase === 'deploy' && b.status !== 'done' && this.away) {
       // vriendschappelijk: je clanlid zit nog niet in de slag; daarna leidt de computer zijn troepen
       const who = esc(this.away);
@@ -1157,6 +1160,12 @@ export class BattleView {
     ctx.fillStyle = '#f4e8cc'; ctx.font = '600 16px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
     const dots = '.'.repeat(1 + Math.floor(t / 400) % 3);
     ctx.fillText(this.b && this.b.status === 'choose' ? `De legers stellen zich op${dots}` : `Slagveld laden${dots}`, w / 2, h / 2);
+    // hoe ver staat het slagveld? (publicBattle: prep; de balk loopt er vloeiend naartoe)
+    const p = this.b && this.b.status === 'choose' ? this.b.prep || 0 : 100;
+    this.prepAt = p < (this.prepAt ?? 0) - 50 ? p : (this.prepAt ?? 0) + (p - (this.prepAt ?? 0)) * 0.15;
+    const bw = Math.min(240, w * 0.6); const bx = (w - bw) / 2; const by = h / 2 + 18;
+    ctx.fillStyle = 'rgba(244, 232, 204, .18)'; ctx.fillRect(bx, by, bw, 6);
+    ctx.fillStyle = '#d4a017'; ctx.fillRect(bx, by, (bw * this.prepAt) / 100, 6);
   }
 }
 

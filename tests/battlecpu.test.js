@@ -2,7 +2,7 @@
 // uitkomst, en een pas gestarte server neemt de eerste peilingen kleinere happen. Deze tests bewaken dat daar niets van te merken is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBattle, giveOrder, queueOrder, stepTo, nav, breachOpens, serverTicks, warmUp, WARMUP, FB, _t } from '../public/shared/fieldbattle.js';
+import { createBattle, buildStart, buildStep, giveOrder, queueOrder, stepTo, nav, breachOpens, serverTicks, warmUp, WARMUP, FB, _t } from '../public/shared/fieldbattle.js';
 import { newTownState } from '../public/shared/sim.js';
 import { tileIndex } from '../public/shared/territory.js';
 
@@ -77,4 +77,18 @@ test('opwarmen tijdens de opstelling raakt de slag zelf niet aan', () => {
     assert.equal(JSON.stringify(st), was); assert.equal(WARMUP.n, WARMUP.spar, 'en het stopt vanzelf');
     WARMUP.n = 0; warmUp({ ...st, phase: 'battle' }); assert.equal(WARMUP.n, 0, 'enkel tijdens de opstelling');
   } finally { WARMUP.n = n; }
+});
+
+test('een slagveld in stappen, met ertussen alles als tekst bewaard: precies hetzelfde als in één keer', () => {
+  const setups = {
+    stad: { ...base, kind: 'town', att, defGroups: def, town: town(), townId: 7, techA: { horseshoes: 1 }, techD: { ironbound: 1 }, edge: [0.06, 0], civA: 'turks', wait: [true, false] },
+    openStad: { ...base, kind: 'town', att, defGroups: def, town: { ...town(), walls: [], gates: [] }, townId: 7, home: false },
+    kamp: { ...base, kind: 'camp', att, defGroups: def, campSeed: 50026 }, veld: { ...base, kind: 'field', att, defGroups: def, campSeed: 11, even: 1, dir: { x: 0, y: 0 } },
+  };
+  for (const [name, o] of Object.entries(setups)) {
+    const before = JSON.stringify(o); const whole = createBattle(o); assert.equal(JSON.stringify(o), before, 'de opdracht zelf verandert niet');
+    let p = copy(buildStart(o)); let done = false; let n = 0;
+    while (!done) { done = buildStep(p); p = copy(p); n++; }
+    assert.deepEqual(p.st, copy(whole), name); assert.equal(p.n, p.all, 'de voortgang klopt'); assert.equal(n, p.all);
+  }
 });

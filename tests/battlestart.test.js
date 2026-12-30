@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
-import { FB } from '../public/shared/fieldbattle.js';
+import { FB, BUILD } from '../public/shared/fieldbattle.js';
 
 async function memoryD1() {
   const { DatabaseSync } = await import('node:sqlite');
@@ -187,3 +187,52 @@ test('live slag beslist en het spel gaat dicht: na enkele seconden komt de gewon
   assert.equal(b.status, 'done'); assert.equal(JSON.parse(b.result).auto, false, 'geen verlaten slag: ze was al beslist');
   assert.equal(w.one("SELECT COUNT(*) c FROM reports WHERE kind = 'attack'").c, 1);
 });
+
+// ---------- het slagveld wordt in stappen opgebouwd, een paar per peiling (gevraagd 30/12: 'zodat de load minder zwaar is') ----------
+const stepwise = async (fn) => { const was = BUILD.load; BUILD.load = 3; try { return await fn(); } finally { BUILD.load = was; } };
+// peilen tot de slag er staat: geeft hoeveel peilingen het duurde
+const untilLive = async (get, one, id) => {
+  const seen = [];
+  for (let k = 0; k < 20; k++) {
+    const b = (await get()).data.battle;
+    if (b.status === 'live') { assert.ok(seen.every((p, i) => !i || p > seen[i - 1]), `het percentage loopt op: ${seen}`); return { b, polls: k + 1 }; }
+    assert.equal(b.status, 'choose'); assert.equal(b.state, null, 'een half slagveld gaat niet naar de browser'); assert.ok(b.prep > 0 && b.prep < 100, `${b.prep}%`);
+    seen.push(b.prep);
+  }
+  assert.fail('het slagveld kwam er niet');
+};
+
+test('slagveld in stappen: een aanval op een stad staat na enkele peilingen klaar, precies zoals in één keer', () => stepwise(async () => {
+  const { call, one, sql, P } = await world();
+  await call('GET', '/state', null, P.Anna); const { id } = row(one);
+  const start = Date.now(); const { b, polls } = await untilLive(() => call('GET', `/battle?id=${id}`, null, P.Anna), one, id);
+  assert.ok(polls >= 4 && polls <= 12, `${polls} peilingen`);
+  const st = b.state; assert.equal(st.phase, 'deploy'); assert.equal(st.n, 0);
+  assert.ok(st.t0 >= start, 'de opstelling begint pas als het slagveld er is'); assert.deepEqual(st.ai, [false, true]); assert.deepEqual(st.ready, [false, true]);
+  assert.equal(st.units.filter((u) => u.s === 0).length, 30); assert.equal(st.meta.att.name, 'Anna'); assert.ok(st.meta.view.buildings.length);
+  // dezelfde slag in één keer
+  sql("UPDATE battles SET status = 'choose', state = NULL WHERE id = ?", id); BUILD.load = Infinity;
+  const w = (await call('GET', `/battle?id=${id}`, null, P.Anna)).data.battle.state;
+  assert.deepEqual({ ...w, t: 0, t0: 0 }, { ...st, t: 0, t0: 0 });
+}));
+
+test('slagveld in stappen: wie intussen voor de computer kiest, krijgt de automatische slag; de cron maakt af wat bleef liggen', () => stepwise(async () => {
+  const w = await world(); await w.call('GET', '/state', null, w.P.Anna); const { id } = row(w.one);
+  for (let k = 0; k < 2; k++) await w.call('GET', `/battle?id=${id}`, null, w.P.Anna);
+  assert.equal(row(w.one).status, 'choose');
+  const r = await w.call('POST', '/battle/mode', { id, mode: 'auto' }, w.P.Anna);
+  assert.equal(r.data.battle.status, 'done'); assert.equal(r.data.battle.result.auto, true);
+  // het spel ging dicht tijdens het opbouwen
+  const v = await world(); await v.call('GET', '/state', null, v.P.Anna); const q = row(v.one).id;
+  await v.call('GET', `/battle?id=${q}`, null, v.P.Anna); assert.equal(row(v.one).status, 'choose');
+  v.sql('UPDATE battles SET choose_until = ? WHERE id = ?', Date.now() - 60000, q); v.sql('UPDATE world SET cron_at = 0');
+  await v.call('GET', '/state', null, v.P.Cees);
+  assert.equal(row(v.one).status, 'live', 'het vangnet bouwt de rest in één keer');
+}));
+
+test('slagveld in stappen: ook de oefenslag', () => stepwise(async () => {
+  const { call, one, P } = await world();
+  const r = await call('POST', '/battle/practice', { role: 'def' }, P.Cees); assert.equal(r.status, 200);
+  const { b } = await untilLive(() => call('GET', `/battle?id=${r.data.battle.id}`, null, P.Cees), one, r.data.battle.id);
+  assert.deepEqual(b.state.ai, [true, false]); assert.equal(b.state.meta.practice, true); assert.equal(b.state.meta.def.name, 'Cees');
+}));

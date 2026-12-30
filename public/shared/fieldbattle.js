@@ -1044,8 +1044,35 @@ const fateMayRout = (st, r) => !st.fate.tr && r.s !== st.fate.win && !!st.fate.d
 // st.wait: zolang een kant nog niet aanwezig is, staat de opstelling stil (st.dw telt de tikken dat er gewacht werd). Een
 // bevel van die kant (ook { join: true } van de server zodra de speler de slag opent, of { ai: true }) maakt hem aanwezig.
 export function createBattle(o) {
+  const p = buildStart(o);
+  while (!buildStep(p));
+  return p.st;
+}
+
+// Een slagveld opbouwen in stappen. In één keer kost dat een pas gestarte server 15-35 ms, en Cloudflare telt de rekentijd per verzoek (±10 ms):
+// de server doet daarom per peiling enkele stappen (prepBattle in game.js) en bewaart p ertussen als JSON; de browser (replay) doet ze in één keer.
+// p = { o: de opdracht, st: het slagveld tot nu toe, k: de volgende stap, j: de volgende rij van het raster, n: gedane stappen, all: alle stappen }.
+// Elke stap mag enkel lezen wat in p staat: zo is de uitkomst dezelfde, hoe je ze ook verdeelt (tests/battlecpu.test.js).
+const ROWS = 14; // zoveel rijen van het raster per stap
+const STEPS = { open: openStep, rows: rowsStep, close: closeStep, edge: edgeStep, troops: troopsStep, att: (p) => deployAttack(p.st, nav(p.st)), def: (p) => deployDefense(p.st, nav(p.st)) };
+const NEXT = ['open', 'rows', 'close', 'edge', 'troops', 'att', 'def'];
+export function buildStart(o) {
   // edelmannen wachten buiten, aan beide kanten: ze staan niet op het slagveld (zie withoutNobles; hun leger wint = ze leven)
-  o = { ...o, att: withoutNobles(o.att), defGroups: o.defGroups.map((g) => ({ ...g, units: withoutNobles(g.units) })) };
+  return { o: { ...o, att: withoutNobles(o.att), defGroups: o.defGroups.map((g) => ({ ...g, units: withoutNobles(g.units) })) }, st: null, k: 0, j: 0, n: 0, all: NEXT.length };
+}
+// Hoe zwaar is de volgende stap ongeveer (ms op een pas gestarte server)? De server stopt voor dit verzoek zodra hij aan BUILD.load zit.
+const COST = { open: 2, rows: 3, close: 1.5, edge: 1.5, troops: 1, att: 3, def: 3 };
+export const BUILD = { load: 3 }; // (Infinity = alles in één verzoek: tests/clock.js)
+export const buildCost = (p) => COST[NEXT[p.k]];
+// één stap; true = het slagveld (p.st) is klaar
+export function buildStep(p) {
+  if (STEPS[NEXT[p.k]](p) !== false) p.k++; // false = deze stap is nog niet af (rowsStep)
+  p.n++;
+  return p.k >= NEXT.length;
+}
+
+function openStep(p) {
+  const { o } = p;
   const st = {
     v: FB.v, kind: o.kind, t0: o.now, t: o.now, n: 0, phase: 'deploy', ph1: null, nv: 0,
     ma: (1 + 0.05 * (o.smithyA || 0)) * (1 + ((o.edge && o.edge[0]) || 0)), md: (1 + 0.05 * (o.smithyD || 0)) * (1 + ((o.edge && o.edge[1]) || 0)),
@@ -1058,9 +1085,34 @@ export function createBattle(o) {
   if (o.even) st.even = Number(o.even) || 1;
   if (o.kind === 'town' && o.home !== false) st.hm = 1; // thuisvoordeel en felheid (FB.home, FB.grit); een slag van vroeger heeft dit niet
   if (o.wait && (o.wait[0] || o.wait[1])) { st.wait = [!!o.wait[0], !!o.wait[1]]; st.dw = 0; }
-  if (o.kind === 'town' && o.town) townMap(st, o.town, o.townId);
-  else if (o.kind === 'field') fieldMap(st, o.campSeed || 1);
-  else campMap(st, o.campSeed || 1);
+  st.grid = '';
+  if (o.kind === 'town' && o.town) townBox(st, o.town);
+  else if (o.kind === 'field') fieldBox(st);
+  else campBox(st);
+  p.st = st; p.j = st.box.y0; p.all += Math.ceil(st.box.h / ROWS) - 1;
+}
+
+// het raster, een aantal rijen per keer
+function rowsStep(p) {
+  const { o, st } = p; const j1 = Math.min(st.box.y0 + st.box.h, p.j + ROWS);
+  if (o.kind === 'town' && o.town) townRows(st, o.town, o.townId, p.j, j1);
+  else if (o.kind === 'field') fieldRows(st, o.campSeed || 1, p.j, j1);
+  else campRows(st, o.campSeed || 1, p.j, j1);
+  p.j = j1;
+  return j1 >= st.box.y0 + st.box.h;
+}
+
+// muren, torens en het plein
+function closeStep(p) {
+  const { o, st } = p;
+  if (o.kind === 'town' && o.town) townWalls(st, o.town);
+  else st.towerDefs = [];
+  delete o.town; // (vanaf hier niet meer nodig: dat spaart lezen en bewaren)
+}
+
+// de opstelplaats van de aanvaller en het veld ervoor
+function edgeStep(p) {
+  const { o, st } = p;
   let dx = Number(o.dir && o.dir.x) || 0; let dy = Number(o.dir && o.dir.y) || 0;
   const dl = Math.sqrt(dx * dx + dy * dy);
   if (dl < 1e-6) { dx = -1; dy = 0; } else { dx /= dl; dy /= dl; }
@@ -1091,6 +1143,10 @@ export function createBattle(o) {
   }
   st.grid = cut;
   NAV.delete(st);
+}
+
+function troopsStep(p) {
+  const { o, st } = p;
   // troepen: grote legers krijgen figuren die voor meerdere soldaten staan; per soort regimenten van hooguit
   // FB.squad figuren, zo gelijk mogelijk verdeeld (13 figuren = 7 + 6). Belegeringstuig niet: elke ram, katapult of
   // stenenwerper is een eigen figuur en een eigen regiment (tot FB.siegeSolo per kant), zodat je ze los van elkaar stuurt.
@@ -1144,13 +1200,9 @@ export function createBattle(o) {
     st.units.push({ id: st.uid++, s: 1, k: 'tower', b: tw.id, L, x: tw.x, y: tw.y, hp: TOWER.hp[L], hp0: TOWER.hp[L], n: 1, cd: 600, tg: null, tw: -1, at: -1 });
   }
   delete st.towerDefs;
-  deployAttack(st, nav(st));
-  deployDefense(st, nav(st));
-  return st;
 }
 
-function townMap(st, s, seed) {
-  const terr = territory(seed);
+function townBox(st, s) {
   const k = ringForAge(townAge(s));
   let i0 = -k; let j0 = -k; let i1 = 11 + k; let j1 = 11 + k;
   const grow = (i, j) => { i0 = Math.min(i0, i); j0 = Math.min(j0, j); i1 = Math.max(i1, i); j1 = Math.max(j1, j); };
@@ -1159,25 +1211,34 @@ function townMap(st, s, seed) {
   const x0 = Math.max(T_MIN, i0 - M); const y0 = Math.max(T_MIN, j0 - M);
   const x1 = Math.min(T_MAX, i1 + 1 + M); const y1 = Math.min(T_MAX, j1 + 1 + M);
   st.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
+  st.ring = k + 1;
+  // de binnenkant van een volledig ommuurde stad (insideSet bevat zelf geen muren of poorten)
+  const ins = insideSet(s);
+  st.enc = !!ins; st.ins = null;
+  if (!ins) return;
+  let t = '';
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) t += ins.has(`${i},${j}`) ? '1' : '0';
+  st.ins = t;
+}
+function townRows(st, s, seed, j0, j1) {
+  const terr = territory(seed); const x0 = st.box.x0; const x1 = x0 + st.box.w;
   const occ = occupied(s); const cl = clearedSet(s);
   const walls = new Set(s.walls || []); const gates = new Set(s.gates || []);
-  const ins = insideSet(s);
-  st.enc = !!ins;
-  let grid = ''; let insS = '';
-  for (let j = y0; j < y1; j++) {
+  let t = '';
+  for (let j = j0; j < j1; j++) {
     for (let i = x0; i < x1; i++) {
       const idx = tileIndex(i, j);
-      let ch = '.';
-      if (walls.has(idx)) ch = 'w';
-      else if (gates.has(idx)) ch = 'g';
-      else if (occ.has(`${i},${j}`)) ch = 'b';
-      else if (waterAt(terr, i, j)) ch = '~';
-      else if (!isBuildable(s, i, j, cl) && tileAt(terr, i, j) === TILE.FOREST) ch = 'f';
-      grid += ch;
-      insS += ins && ins.has(`${i},${j}`) && ch !== 'w' && ch !== 'g' ? '1' : '0';
+      if (walls.has(idx)) t += 'w';
+      else if (gates.has(idx)) t += 'g';
+      else if (occ.has(`${i},${j}`)) t += 'b';
+      else if (waterAt(terr, i, j)) t += '~';
+      else t += !isBuildable(s, i, j, cl) && tileAt(terr, i, j) === TILE.FOREST ? 'f' : '.';
     }
   }
-  st.grid = grid; st.ins = ins ? insS : null;
+  st.grid += t;
+}
+function townWalls(st, s) {
+  const { x0, y0 } = st.box; const x1 = x0 + st.box.w; const y1 = y0 + st.box.h;
   const L = Math.max(1, bLevel(s, 'wall'));
   st.wallL = L;
   const ib = !!(s.tech && s.tech.ironbound); // ijzerbeslag: poorten houden langer stand
@@ -1185,7 +1246,6 @@ function townMap(st, s, seed) {
   const cf = 1 - WALL_HP.live * (1 - wallCond(s) / 100);
   for (const idx of s.walls || []) addWall(st, idx, L, false, false, cf);
   for (const idx of s.gates || []) addWall(st, idx, L, true, ib, cf);
-  st.ring = k + 1;
   // het plein voor de deur van het stadscentrum
   const tc = s.buildings.find((b) => b.type === 'tc') || { x: TC_POS.x, y: TC_POS.y };
   st.plaza = { x: tc.x + 1, y: tc.y + 2.5 };
@@ -1207,46 +1267,48 @@ function addWall(st, idx, L, gate, iron = false, cf = 1) {
 }
 
 // roverskamp: een open plek in het bos met tenten rond een kampvuur
-function campMap(st, seed) {
-  const terr = territory(seed);
+const TENTS = [[3, 3], [8, 2], [10, 7], [7, 10], [2, 8], [4, 6]];
+function campBox(st) {
   const x0 = -5; const y0 = -5; const x1 = 17; const y1 = 17;
   st.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
   st.plaza = { x: 6, y: 6 };
-  const tents = [[3, 3], [8, 2], [10, 7], [7, 10], [2, 8], [4, 6]];
-  st.tents = tents.map(([i, j]) => ({ i, j }));
-  let grid = '';
-  for (let j = y0; j < y1; j++) {
+  st.tents = TENTS.map(([i, j]) => ({ i, j }));
+  st.ins = null; st.enc = false; st.ring = 2; st.wallL = 0;
+}
+function campRows(st, seed, j0, j1) {
+  const terr = territory(seed); const x0 = st.box.x0; const x1 = x0 + st.box.w; let t = '';
+  for (let j = j0; j < j1; j++) {
     for (let i = x0; i < x1; i++) {
       let ch = '.';
-      if (tents.some(([a, b]) => a === i && b === j)) ch = 'x';
+      if (TENTS.some(([a, b]) => a === i && b === j)) ch = 'x';
       else if (waterAt(terr, i, j)) ch = '~';
       else if (ringOf(i, j) > 2 && tileAt(terr, i, j) === TILE.FOREST) ch = 'f';
-      grid += ch;
+      t += ch;
     }
   }
-  st.grid = grid; st.ins = null; st.enc = false; st.ring = 2; st.wallL = 0;
-  st.towerDefs = [];
+  st.grid += t;
 }
 
 // open veldslag (een leger dat een aanval onderweg tegemoet gaat): een open plek in het landschap, zonder muren of
 // gebouwen; de verdediger staat aan de ene kant van het midden, de aanvaller komt van de andere kant
-function fieldMap(st, seed) {
-  const terr = territory(seed);
+function fieldBox(st) {
   const x0 = -10; const y0 = -10; const x1 = 22; const y1 = 22;
   st.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
   st.plaza = { x: 6, y: 6 };
   st.tents = [];
-  let grid = '';
-  for (let j = y0; j < y1; j++) {
+  st.ins = null; st.enc = false; st.ring = 4; st.wallL = 0;
+}
+function fieldRows(st, seed, j0, j1) {
+  const terr = territory(seed); const x0 = st.box.x0; const x1 = x0 + st.box.w; let t = '';
+  for (let j = j0; j < j1; j++) {
     for (let i = x0; i < x1; i++) {
       let ch = '.'; const ring = ringOf(i, j);
       if (ring > 3 && waterAt(terr, i, j)) ch = '~';
       else if (ring > 5 && tileAt(terr, i, j) === TILE.FOREST) ch = 'f';
-      grid += ch;
+      t += ch;
     }
   }
-  st.grid = grid; st.ins = null; st.enc = false; st.ring = 4; st.wallL = 0;
-  st.towerDefs = [];
+  st.grid += t;
 }
 
 // ---------- opstelling ----------
