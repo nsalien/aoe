@@ -13,7 +13,7 @@
 import { XMAS, GIFT_IDS, ARMY_UNITS, UNITS, xmasNeed, questGuards, unitValue, healPer, buffMult } from '../../public/shared/rules.js';
 import { startTrail, endTrail, startDeer, endDeer, deerHeld, giveGift, GameError } from '../../public/shared/sim.js';
 import { resolveBattle, tendWounded, countUnits, slowestSpeed, fateOf } from '../../public/shared/battle.js';
-import { generateTerrain, findSpot } from '../../public/shared/worldgen.js';
+import { lazyTerrain, findSpot } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, mutateTown, participants, sendBack, saveReplay } from './game.js';
 import { measure, questSpots } from './quest.js';
 import { herald } from './hill.js';
@@ -133,7 +133,7 @@ async function hideout(db, world, mine) {
   const cx = mine.reduce((a, p) => a + p.x, 0) / Math.max(1, mine.length); const cy = mine.reduce((a, p) => a + p.y, 0) / Math.max(1, mine.length);
   const taken = (await db.prepare("SELECT x, y FROM towns UNION ALL SELECT x, y FROM camps UNION ALL SELECT x, y FROM hills WHERE status = 'active'").all()).results;
   taken.push(...await questSpots(db), ...await xmasSpots(db));
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   return findSpot(terrain, cx, cy, taken, 3) || findSpot(terrain, cx, cy, taken, 2) || { x: Math.round(cx), y: Math.round(cy) };
 }
 // waar staat er een schuilplaats? (andere dingen op de kaart blijven ervan weg)

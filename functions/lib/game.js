@@ -19,9 +19,9 @@ import {
 } from '../../public/shared/battle.js';
 import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
+  RES, UNITS, CAMP, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
 } from '../../public/shared/rules.js';
-import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
+import { lazyTerrain, campSpot } from '../../public/shared/worldgen.js';
 
 export class ConflictError extends Error {}
 
@@ -679,15 +679,16 @@ async function loadCamp(db, world, id, t) {
 // Nieuwe rovers slaan hun tenten op: een willekeurige plek (campSpot), zelfde niveau. Eerst het nieuwe kamp, dan pas het oude
 // weg: zo krijgt het nieuwe altijd een hoger id en verwijst een oud id (in een mars of rapport) nooit naar een ander kamp.
 export async function spawnCamp(db, world, level, t, oldId = 0) {
-  const towns = (await db.prepare('SELECT x, y, state FROM towns').all()).results.map((r) => {
+  const weak = !!CAMP.near[level]; // enkel zwakke kampen kijken hoe sterk de steden zijn (campSpot)
+  const towns = (await db.prepare(`SELECT x, y${weak ? ', state' : ''} FROM towns`).all()).results.map((r) => {
     let score = 0;
-    try { score = townScore(JSON.parse(r.state)); } catch { /* lege of kapotte staat: telt als zwak */ }
+    try { if (weak) score = townScore(JSON.parse(r.state)); } catch { /* lege of kapotte staat: telt als zwak */ }
     return { x: r.x, y: r.y, score };
   });
   // andere kampen (k = 0) en de heuvelstad (k = 1) in één query
   const near = (await db.prepare("SELECT x, y, 0 AS k FROM camps WHERE id != ? UNION ALL SELECT x, y, 1 AS k FROM hills WHERE status = 'active'")
     .bind(oldId).all()).results;
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   const spot = campSpot({ terrain, size: world.size, level, towns, camps: [...near.filter((p) => !p.k), ...(world.quests ? await questSpots(db) : []), ...(world.xmas ? await xmasSpots(db) : [])], hills: near.filter((p) => p.k) });
   if (!spot) return null;
   // in deze volgorde (een batch telt als één query)

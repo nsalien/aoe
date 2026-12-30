@@ -39,7 +39,7 @@ import {
 import { soldiersIn } from '../../public/shared/titles.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
-import { generateTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
+import { generateTerrain, lazyTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
   RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
   seasonRules, SEASON_V, LOYALTY, CURFEW, curfewFor, hourText, buffMult, QUEST,
@@ -272,7 +272,7 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
     ).bind(name, login, acc ? acc.id : 0, PREV_KEY).first();
     if (cur.here) throw new GameError('Je speelt al mee in deze wereld: meld je aan.');
     if (cur.dup || cur.other || cur.taken) throw new GameError('Die naam is al bezet.');
-    terrain ??= generateTerrain(world.seed, world.size);
+    terrain ??= lazyTerrain(world.seed, world.size);
     const at = seasonRules(world).clans ? await fixedClanSpot(db, world, terrain, login, prevCivs(cur.prev)) : await autoClanSpot(db, world, terrain);
     hash ??= await hashPassword(pw, salt);
     // het gelote volk, anders het gekozen volk (of een willekeurig als er niets gekozen is)
