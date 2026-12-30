@@ -291,6 +291,9 @@ export class BattleView {
       const r = await this.o.get(`/battle?id=${this.id}${h != null ? `&have=${h}` : ''}`);
       this.fails = 0;
       this.apply(r.battle);
+      // net beslist: de uitslag rekent de server pas uit bij de volgende vraag (tickBattle), dus die komt er meteen achteraan (één keer)
+      const st = r.battle && r.battle.status === 'live' && r.battle.state;
+      if (st && st.over != null && this.askedEnd !== this.id) { this.askedEnd = this.id; setTimeout(() => this.poll(), 0); }
     } catch (e) {
       if (e.status === 404 || e.status === 403) { this.o.toast(e.message, 'err'); this.close(); }
       // geen antwoord (geen netwerk, server even overbelast): zeggen dat we het opnieuw proberen
