@@ -2573,6 +2573,12 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Wat zwaar bleef: het slagveld opbouwen (kamp ±17, stad ±33, één keer per slag; intussen gesplitst, zie punt 210). Niet gedaan: opwarmen bij het opstarten van de worker (Cloudflare
        zegt niet of die tijd bij het eerste verzoek geteld wordt). Workers Paid ($5) blijft de definitieve oplossing: uitgavenlimiet onder Billing › Spend Management (dekt D1 niet), PayPal kan pas weg na opzeggen.
      - Tests: `tests/battlecpu.test.js`, `tests/battlestart.test.js`.
+210. **Titels per volk** (gevraagd 30/12: "Voorzie ook nog titels die eigen zijn aan het volk dat de speler speelt om ieder kans te geven op unieke titels"). Techniek: zie CLAUDE.md, Accounts en titels.
+     - Vier per volk (32, samen nu 100 titels): 25 dieren van het eigen wild doden, een leger van de eigen elite (60 bevolking), een slag tegen een andere speler winnen met minstens de helft elite, en het eigen wereldwonder op niveau 3.
+       Voor elk volk even zwaar (elite telt per plaats in de bevolking, dus een olifant voor 3). Bv. De Jager van Nara, De Daimyo, De Shogun en De Meester van de Pagode voor Yamato.
+     - Keuze van Claude: niets met de oude rivalen, want die kunnen in dezelfde clan zitten. De jacht telt vanaf de update; slagen van eerder in het seizoen tellen wel mee (eenmalig uit de rapporten, `titels-uit-rapporten-2`).
+     - Rekentijd: het nakijken kost 0,05 ms per peiling (koud ±0,2 ms extra). Geen nieuwsartikel (de vorige vraag over titels zei "Geen artikel").
+     - Nagekeken op 1440×900, 390×844 en 915×412: eigen volk bovenaan met hoe ver je bent, andere volkeren in uitklaplijsten.
 
 210. **Een slagveld opbouwen in stappen** (gevraagd 30/12: "Kan je het opbouwen van een slagveld niet wat langer laten duren naar bv 10 seconden zodat de load per seconde minder zwaar is?"; geen nieuwsartikel).
      - Cloudflare telt de rekentijd per **verzoek**, niet per seconde: langer wachten helpt niet, knippen wel. `createBattle` is nu een reeks stappen (`buildStep`: raster per 14 rijen, muren, opstelplaats, troepen, beide opstellingen); de server doet er

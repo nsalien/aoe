@@ -2316,6 +2316,7 @@ function finishFight(s, f, t, speed) {
     s.terr.boar[f.foe.id] = t + Math.round((WILD.boar.respawnHours * 3600000) / speed);
     if (!s.terr.prey) s.terr.prey = {};
     s.terr.prey[f.foe.id] = f.at || 1; // waar het viel
+    s.terr.hunted = (s.terr.hunted || 0) + 1; // titel van het volk (titles.js)
     pushLog(s, t, 'prey', `${beastOf(s.civ).name} gedood! Laat een groep ${beastOf(s.civ).het} slachten voor ${resText(WILD.boar.loot)}.${tended}`);
     return;
   }

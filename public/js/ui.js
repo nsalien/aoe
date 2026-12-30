@@ -3190,7 +3190,7 @@ export function helpHtml(w, peaceEnd, rounds) {
     <h3 id="help-titels">${icon('medal')} Je account en je titels</h3>
     <p>Je login blijft bestaan in elk nieuw seizoen. Je begint dan opnieuw met een lege stad, en je kiest opnieuw hoe je in het spel heet en hoe je stad heet.
     Wat je wel meeneemt, zijn je <b>titels</b>. Die verdien je met wat je doet (een aanval winnen zonder verlies, een vazal maken, alle onderzoek voltooien, maar ook een heel leger verliezen zonder iemand te raken) en als je
-    bij de afsluiting van een seizoen ergens eerste staat. Kies er één in het venster <b>Titels</b>: iedereen ziet ze achter je naam op de kaart.</p>
+    bij de afsluiting van een seizoen ergens eerste staat. Elk volk heeft ook <b>vier eigen titels</b>, die niemand anders dat seizoen kan halen. Kies er één in het venster <b>Titels</b>: iedereen ziet ze achter je naam op de kaart.</p>
     <p><button class="btn small" data-action="titles">${icon('medal')} Bekijk alle titels</button></p>
     <h3>1. Bouw je economie</h3>
     <ul><li>Je <b>dorpelingen</b> verzamelen voedsel, hout, steen en goud — ook als je offline bent.</li>
