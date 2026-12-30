@@ -1,5 +1,5 @@
 // Hoofdprogramma: aanmelden, spelstatus, tekenlus en alle knoppen.
-import { get, post, early, humanPending } from './api.js';
+import { get, post, early, humanPending, clock } from './api.js';
 import { initHuman, setHuman } from './humancheck.js';
 import * as S3 from './sprite3d.js';
 import { TownView } from './town.js';
@@ -24,7 +24,7 @@ const store = {
 const app = {
   info: null,
   data: null,
-  offset: 0,
+  get offset() { return clock.offset; }, // hoeveel ms de klok van de server voorloopt (api.js)
   view: 'town',
   map: null,
   mapAt: 0,
@@ -42,7 +42,7 @@ const app = {
   bbMin: !!store.get('rvs-buildbar-min'),
   bbTab: ['build', 'army', 'advice'].includes(store.get('rvs-buildbar-tab')) ? store.get('rvs-buildbar-tab') : 'build',
   adviceIdx: {}, // per soort + niveau: welk gebouw de vorige tik toonde (volgende tik = het volgende)
-  now() { return Date.now() + this.offset; },
+  now() { return Date.now() + clock.offset; },
 };
 window.__app = app; // handig bij het debuggen in de console
 
@@ -431,8 +431,6 @@ function applyState(data, first = false) {
   S3.setCivLook(UI.rulesOf(app).civLook); // eigen uitzicht per volk: enkel als dit seizoen het zegt (seasonRules)
   UI.setCiv(data.town.state.civ);
   if (fieldQueue.length) setBaseState(data.town.state);
-  const off = data.now - Date.now();
-  if (first || Math.abs(off - app.offset) > 1500) app.offset = off;
   app.canAct = data.world.phase === 'war' && !data.world.ended;
   app.inPeace = app.now() < data.me.peaceEnd;
   // Koning van de Heuvel: een nieuwe heuvelstad of een andere koning → kaart opnieuw; het spel is gedaan → eindscherm (één keer)
