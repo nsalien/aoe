@@ -15,7 +15,7 @@
 import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles, noblesAfter, costValue } from './rules.js';
 import { subtractUnits, tendWounded } from './battle.js';
 import { hitDamage } from './skirmish.js';
-import { territory, tileIndex, tileOf, ringOf, ringForAge, T_MIN, T_MAX, TILE } from './territory.js';
+import { territory, tileIndex, tileOf, ringOf, ringForAge, tileAt, waterAt, T_MIN, T_MAX, TILE } from './territory.js';
 import { occupied, isBuildable, clearedSet, insideSet, bLevel, wallCond, age as townAge } from './sim.js';
 
 export const FB = {
@@ -255,8 +255,11 @@ export function nav(st) {
     if ((ch === 'w' || ch === 'g') && wallAt[c] >= 0) { p1[c] = ch === 'g' ? 4 : st.enc ? 3 : 0; p0[c] = ch === 'w' && st.enc ? 3 : 0; continue; }
     p0[c] = p1[c] = ch === 'f' ? 2 : 1;
   }
-  n = { nv: st.nv, wallAt, p0, p1, ins: st.ins, w, h, N };
-  n.lab0 = labels(st, n, 0); n.lab1 = labels(st, n, 1);
+  // welke tegels met elkaar verbonden zijn, per kant: pas uitgerekend als iemand het vraagt (de server bouwt nav bij elke peiling opnieuw)
+  let l0 = null; let l1 = null;
+  n = { nv: st.nv, wallAt, p0, p1, ins: st.ins, w, h, N,
+    get lab0() { return l0 || (l0 = labels(n, 0)); },
+    get lab1() { return l1 || (l1 = labels(n, 1)); } };
   NAV.set(st, n);
   return n;
 }
@@ -334,25 +337,27 @@ const onWall = (st, nv, u) => { if (u.k === 'tower') return false; const c = cel
 // (bogen, werpsperen, ...). Een toren naast de muur kan wel.
 const offLevel = (st, nv, u, e) => meleeK(u.k) && mobile(e) && onWall(st, nv, u) && !onWall(st, nv, e);
 
-function labels(st, nv, side) {
+// Welke tegels hangen aan elkaar (voor voetvolk van deze kant)? Een volgnummer per stuk, -1 = geblokkeerd. Op vrije grond, in bos en in
+// een poort mag je altijd verder (dat is bijna alles); enkel als er een muur bij komt, beslist canStep.
+function labels(nv, side) {
   const lab = new Int16Array(nv.N).fill(-1);
   const p = side ? nv.p1 : nv.p0;
-  const { w, h } = nv;
-  let next = 0;
-  const q = new Int32Array(nv.N);
-  for (let s = 0; s < nv.N; s++) {
+  const { w, N } = nv;
+  let next = 0; let qh = 0; let qt = 0;
+  const q = new Int32Array(N);
+  const step = (a, b) => {
+    if (lab[b] >= 0 || !p[b] || ((p[a] === 3 || p[b] === 3) && !canStep(nv, side, 'spear', a, b))) return;
+    lab[b] = next; q[qt++] = b;
+  };
+  for (let s = 0; s < N; s++) {
     if (!p[s] || lab[s] >= 0) continue;
-    let qh = 0; let qt = 0;
-    q[qt++] = s; lab[s] = next;
+    qh = 0; qt = 1; q[0] = s; lab[s] = next;
     while (qh < qt) {
-      const a = q[qh++]; const x = a % w; const y = (a - x) / w;
-      for (let d = 0; d < 4; d++) {
-        const nx = x + (d === 0 ? 1 : d === 1 ? -1 : 0); const ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const b = ny * w + nx;
-        if (lab[b] >= 0 || !canStep(nv, side, 'spear', a, b)) continue;
-        lab[b] = next; q[qt++] = b;
-      }
+      const a = q[qh++]; const x = a % w;
+      if (x + 1 < w) step(a, a + 1);
+      if (x > 0) step(a, a - 1);
+      if (a + w < N) step(a, a + w);
+      if (a >= w) step(a, a - w);
     }
     next++;
   }
@@ -1121,8 +1126,8 @@ function townMap(st, s, seed) {
       if (walls.has(idx)) ch = 'w';
       else if (gates.has(idx)) ch = 'g';
       else if (occ.has(`${i},${j}`)) ch = 'b';
-      else if (terr.tiles[idx] === TILE.WATER) ch = '~';
-      else if (terr.tiles[idx] === TILE.FOREST && !isBuildable(s, i, j, cl)) ch = 'f';
+      else if (waterAt(terr, i, j)) ch = '~';
+      else if (!isBuildable(s, i, j, cl) && tileAt(terr, i, j) === TILE.FOREST) ch = 'f';
       grid += ch;
       insS += ins && ins.has(`${i},${j}`) && ch !== 'w' && ch !== 'g' ? '1' : '0';
     }
@@ -1167,11 +1172,10 @@ function campMap(st, seed) {
   let grid = '';
   for (let j = y0; j < y1; j++) {
     for (let i = x0; i < x1; i++) {
-      const idx = tileIndex(i, j);
       let ch = '.';
       if (tents.some(([a, b]) => a === i && b === j)) ch = 'x';
-      else if (terr.tiles[idx] === TILE.WATER) ch = '~';
-      else if (terr.tiles[idx] === TILE.FOREST && ringOf(i, j) > 2) ch = 'f';
+      else if (waterAt(terr, i, j)) ch = '~';
+      else if (ringOf(i, j) > 2 && tileAt(terr, i, j) === TILE.FOREST) ch = 'f';
       grid += ch;
     }
   }
@@ -1190,10 +1194,9 @@ function fieldMap(st, seed) {
   let grid = '';
   for (let j = y0; j < y1; j++) {
     for (let i = x0; i < x1; i++) {
-      const idx = tileIndex(i, j);
-      let ch = '.';
-      if (terr.tiles[idx] === TILE.WATER && ringOf(i, j) > 3) ch = '~';
-      else if (terr.tiles[idx] === TILE.FOREST && ringOf(i, j) > 5) ch = 'f';
+      let ch = '.'; const ring = ringOf(i, j);
+      if (ring > 3 && waterAt(terr, i, j)) ch = '~';
+      else if (ring > 5 && tileAt(terr, i, j) === TILE.FOREST) ch = 'f';
       grid += ch;
     }
   }
