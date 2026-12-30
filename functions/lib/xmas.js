@@ -139,6 +139,13 @@ async function hideout(db, world, mine) {
 // waar staat er een schuilplaats? (andere dingen op de kaart blijven ervan weg)
 export const xmasSpots = async (db) => (await db.prepare("SELECT x, y FROM xmas WHERE x IS NOT NULL AND status != 'lost'").all()).results.map((q) => ({ ...q, d: 3.2 }));
 
+// Eenmalig (ONE_OFF): de schuilplaatsen van clans die klaar zijn, van de wereldkaart halen (zonder plek tekent de browser niets, en de
+// tegel komt vrij voor iets anders). De steden blijven onaangeroerd: iedereen houdt zijn geschenk, en het verhaal blijft te lezen.
+export async function clearHideouts(db) {
+  const r = await db.prepare("UPDATE xmas SET x = NULL, y = NULL, version = version + 1 WHERE status = 'done' AND x IS NOT NULL").run();
+  return { hideouts: r.meta.changes };
+}
+
 // de Kerstman is vrij: iedereen krijgt een ander geschenk (over alle clans heen, zolang er genoeg soorten zijn)
 async function free(db, world, r, now) {
   const all = await players(db);

@@ -10,6 +10,7 @@ import { RES } from '../../public/shared/rules.js';
 import { notifyPlayer, vapidKeys } from './push.js';
 import { resizeSite, delayQuests } from './quest.js';
 import { titlesFromReports } from './titles.js';
+import { clearHideouts } from './xmas.js';
 
 // team = id of naam van de clan
 export async function relocateTeam(db, world, team, now, rnd = Math.random) {
@@ -100,6 +101,7 @@ export async function fixRes(db, world, { player, add }, key, now) {
 // titles = de titels van gevechten die al voorbij zijn, uit de rapporten (titlesFromReports in titles.js).
 // quest = een aangekondigd bouwwerk aanpassen (resizeSite), questDelay = de clanuitdagingen later laten beginnen (delayQuests), beide in quest.js.
 // res = grondstoffen bij of af voor één speler (fixRes).
+// hideouts = de schuilplaatsen van het kerstverhaal van de kaart, voor clans die klaar zijn (clearHideouts in xmas.js).
 // 25/11: de gebruiker vroeg de 2 spelers van de Rozenwacht weg te zetten (5 spelers zaten te dicht bij elkaar).
 // 29/11: de gebruiker vroeg 2 spelers die niet meer spelen te verwijderen, met hun clan.
 // until = daarna niet meer uitvoeren (een volgend seizoen kan dezelfde namen hebben).
@@ -128,6 +130,8 @@ export const ONE_OFF = [
   { key: 'titels-uit-rapporten-1', titles: true, until: Date.UTC(2027, 0, 2) },
   // 29/12: de gebruiker vroeg de voorraad van één speler recht te zetten na een vergissing (geen nieuwsartikel, geen bericht)
   { key: 'voorraad-2912', res: { player: 1, add: { gold: 30000, food: -5000 } }, until: Date.UTC(2026, 11, 30, 12) },
+  // 30/12: beide clans hebben de Kerstman bevrijd; de gebruiker vroeg zijn dorpen van de kaart te halen (iedereen houdt zijn geschenk)
+  { key: 'kerstdorpen-weg-3012', hideouts: true, until: Date.UTC(2027, 0, 4) },
 ];
 
 // Geeft terug wat er gedaan werd (leeg = niets te doen). Wordt de opdracht onderbroken (bv. CPU-limiet), dan probeert
@@ -153,6 +157,7 @@ export async function runOneOff(db, world, now, jobs = ONE_OFF) {
             : job.res ? await fixRes(db, world, job.res, job.key, now)
             : job.quest ? await resizeSite(db, world, job.quest, now)
             : job.titles ? await titlesFromReports(db, world)
+            : job.hideouts ? await clearHideouts(db)
             : job.questDelay ? await delayQuests(db, world, job.questDelay, now)
             : await relocateTeam(db, world, job.team, now);
     await db.prepare('UPDATE config SET v = ? WHERE k = ?').bind(JSON.stringify(r || { skipped: true, at: now }), k).run();
