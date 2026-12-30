@@ -117,7 +117,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 8, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 9, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -1948,6 +1948,7 @@ function walk(st, nv, u, tx, ty, stop, spd) {
   const s = Math.min(d, sp);
   const nx = u.x + (dx / d) * s; const ny = u.y + (dy / d) * s;
   if (tryMove(st, nv, u, nx, ny) || tryMove(st, nv, u, nx, u.y) || tryMove(st, nv, u, u.x, ny)) {
+    u.gs = st.n; // tik van zijn laatste stap (keepUp)
     u.mv = R3(Math.min(4, (u.mv || 0) + s));
     return d - s <= stop;
   }
@@ -2093,12 +2094,26 @@ function breakWall(st, w, bt) {
   for (const r of st.regs) if (r.st === 'move' && r.gx != null) r.rp = 1; // route van het vaandel opnieuw zoeken
 }
 
+// Loopt het doelwit zelf (op de vlucht, of voorbij), dan loopt hij even snel mee en slaat hij ondertussen. Bleef hij staan zodra hij erbij
+// kon, dan was het doelwit de volgende tik weer te ver: ruiters (sneller dan wie vlucht) stonden zo om de tik stil. Idem wie net aankomt:
+// hij loopt door tot zijn gewone afstand (die van approach) in plaats van op de rand te stoppen, waar één duwtje hem weer te ver zet.
+const walked = (st, u) => u.gs != null && st.n - u.gs <= 1;
+function keepUp(st, nv, u, e, r, spd) {
+  if (e.hp <= 0 || !(walked(st, e) || walked(st, u))) return;
+  const d = dist(u, e); const gap = d - r * 0.828;
+  if (gap > 0.001) walk(st, nv, u, u.x + ((e.x - u.x) / d) * gap, u.y + ((e.y - u.y) / d) * gap, 0, spd);
+}
+
 function fightUnit(st, nv, u, e, leash, bt, spd) {
   // man tegen man enkel op dezelfde hoogte: staat de vijand op de muur (en jij niet), dan eerst zelf de muur op;
   // sta jij op de muur en hij beneden, dan eerst naar beneden (enkel schutters schieten van de muur naar beneden)
   const up = (meleeK(u.k) && onWall(st, nv, e) && !onWall(st, nv, u)) || offLevel(st, nv, u, e);
   const r = reachOf(st, nv, u, e);
-  if (!up && dist(u, e) <= r) { u.path = null; if (u.cd <= 0) hit(st, nv, u, e, bt); return 'hit'; }
+  if (!up && dist(u, e) <= r) {
+    u.path = null; if (u.cd <= 0) hit(st, nv, u, e, bt);
+    if (leash === Infinity) keepUp(st, nv, u, e, r, spd);
+    return 'hit';
+  }
   if (leash !== Infinity && SQ(e.x - u.hx) + SQ(e.y - u.hy) > leash * leash) return 'blocked';
   return approach(st, nv, u, e.x, e.y, up ? 0.05 : r * 0.92, spd);
 }

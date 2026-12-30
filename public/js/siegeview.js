@@ -478,7 +478,9 @@ export class SiegeView extends TownView {
     if (tg) look = FIG.octant(tg.x - u.x, tg.y - u.y, look);
     else if (reg && reg.st === 'wall' && bv.state.walls[reg.tw]) look = FIG.octant(bv.state.walls[reg.tw].i + 0.5 - u.x, bv.state.walls[reg.tw].j + 0.5 - u.y, look);
     else if (reg && Math.abs(reg.fx) + Math.abs(reg.fy) > 0.15) look = FIG.octant(reg.fx, reg.fy, look);
-    if (u.hp > 0) m.step(p.x, p.y, bt, gaitOf(u.k), 1.05, look);
+    // in het gedrang duwen soldaten elkaar traag opzij: wie zelf geen stap zet (u.gs), staat. Anders wisselt hij telkens tussen stappen en slaan
+    const still = bv.state.phase === 'battle' && !(u.gs != null && bv.state.n - u.gs <= 2);
+    if (u.hp > 0) m.step(p.x, p.y, bt, gaitOf(u.k), 1.05, look, still);
     const face = m.face != null ? m.face : look;
     const moving = u.hp > 0 && m.moving;
     if (u.hp <= 0) {

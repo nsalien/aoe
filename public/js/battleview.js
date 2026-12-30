@@ -38,7 +38,7 @@ export function stateSum(st) {
   const add = (v) => { h = Math.imul(h ^ ((v * 1000) | 0), 16777619); };
   add(st.n); add(st.phase === 'battle' ? 1 : 0); add(st.nv); add(st.cap); add(st.uid); add(st.dw);
   for (const k of [0, 1]) { add(st.ai[k] ? 1 : 0); add(st.ready[k] ? 1 : 0); }
-  for (const u of st.units) { add(u.x); add(u.y); add(u.hp); add(u.sq); add(u.tg); add(u.cd); }
+  for (const u of st.units) { add(u.x); add(u.y); add(u.hp); add(u.sq); add(u.tg); add(u.cd); add(u.gs); }
   for (const r of st.regs || []) {
     add(r.st.charCodeAt(0)); add(r.f ? r.f.charCodeAt(0) * 256 + r.f.charCodeAt(1) : 0);
     add(r.x); add(r.y); add(r.fx); add(r.fy); add(r.gx); add(r.gy); add(r.mo); add(r.tr); add(r.tu); add(r.tw); add(r.wid); add(r.path ? r.path.length : 0);
