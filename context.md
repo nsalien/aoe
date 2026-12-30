@@ -2570,7 +2570,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Per verzoek minder ineens: peilen om de 0,4 s in plaats van 0,6 (4 tikken), kleine happen op een pas gestarte server (`serverTicks`), opwarmen tijdens de opstelling (`warmUp`), en de uitslag in een eigen verzoek (`tickBattle`).
      - Gemeten, hele slag vanaf een pas gestarte server (ms, oud → nieuw): zwaarste peiling kamp 13-15 → 6,5-8, stad 16-17 → 7-10; peilingen boven 10 ms: kamp 3-4 → 0, stad 1 → 0 (enkel de uitslag zelf nog ±15-20, één keer). In Chromium
        (pc en Pixel 7): alle 225 peilingen op de pc eens met de server, geen enkele correctie, uitslag even snel als vroeger.
-     - Wat zwaar bleef: het slagveld opbouwen (kamp ±17, stad ±33, één keer per slag; intussen gesplitst, zie punt 210). Niet gedaan: opwarmen bij het opstarten van de worker (Cloudflare
+     - Wat zwaar bleef: het slagveld opbouwen (kamp ±17, stad ±33, één keer per slag; intussen gesplitst, zie punt 211). Niet gedaan: opwarmen bij het opstarten van de worker (Cloudflare
        zegt niet of die tijd bij het eerste verzoek geteld wordt). Workers Paid ($5) blijft de definitieve oplossing: uitgavenlimiet onder Billing › Spend Management (dekt D1 niet), PayPal kan pas weg na opzeggen.
      - Tests: `tests/battlecpu.test.js`, `tests/battlestart.test.js`.
 210. **Titels per volk** (gevraagd 30/12: "Voorzie ook nog titels die eigen zijn aan het volk dat de speler speelt om ieder kans te geven op unieke titels"). Techniek: zie CLAUDE.md, Accounts en titels.
@@ -2580,7 +2580,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Rekentijd: het nakijken kost 0,05 ms per peiling (koud ±0,2 ms extra). Geen nieuwsartikel (de vorige vraag over titels zei "Geen artikel").
      - Nagekeken op 1440×900, 390×844 en 915×412: eigen volk bovenaan met hoe ver je bent, andere volkeren in uitklaplijsten.
 
-210. **Een slagveld opbouwen in stappen** (gevraagd 30/12: "Kan je het opbouwen van een slagveld niet wat langer laten duren naar bv 10 seconden zodat de load per seconde minder zwaar is?"; geen nieuwsartikel).
+211. **Een slagveld opbouwen in stappen** (gevraagd 30/12: "Kan je het opbouwen van een slagveld niet wat langer laten duren naar bv 10 seconden zodat de load per seconde minder zwaar is?"; geen nieuwsartikel).
      - Cloudflare telt de rekentijd per **verzoek**, niet per seconde: langer wachten helpt niet, knippen wel. `createBattle` is nu een reeks stappen (`buildStep`: raster per 14 rijen, muren, opstelplaats, troepen, beide opstellingen); de server doet er
        een paar per peiling en bewaart de tussenstand in de slag. Duurt ±1-2 s in plaats van één zware vraag; de speler ziet een balk met een percentage. Tien seconden hoeft niet: meer dan zes verzoeken levert niets meer op.
      - Gemeten (ms, pas gestarte server, zwaarste verzoek, oud → nieuw): kamp 17 → 7, stad 36 → 20. Die 20 is enkel nog het eerste verzoek bij een verdediger die al uren weg is en groepen in zijn gebied had (de stad bijrekenen, `advance`); de rest ≤ 6.
