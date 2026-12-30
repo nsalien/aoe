@@ -349,9 +349,18 @@ Daarom:
   anders verstuurd werd; spelers die een week weg zijn niet. Browser: `raidIncoming`/`offerRaid`/`defendRaid` in `main.js`,
   `raidAskHtml` in `ui.js` (in `#battleAsk` met `data-id="raid"`), rode balk (actie `raidAsk`), `raidParty` in `town.js`
   (verzamelen bij het kamp, de laatste 90 s optrekken), uitslag in `battleview.js` (`kind === 'raid'`, geen rapport).
-- Gevechten in het eigen gebied: `public/shared/skirmish.js` speelt ze mannetje per mannetje af (hp, dmg, rate per eenheid
-  in `rules.js`), deterministisch. Lopende gevechten staan in `state.terr.fights`; `advance()` verwerkt hinderlagen
-  (binnen `FIELD.aggro` van het barbarenkamp) en het einde van een gevecht. De browser tekent het verloop met `runFight(f, nu)`.
+- **Gevechten in het eigen gebied** (`public/shared/skirmish.js`, regels `SKIRMISH` in `rules.js`; sinds 30/12 met echte plaatsen, gevraagd: "zorg dat je gevechten kan 'juken'"): elke
+  soldaat, elk dier en elke barbaar loopt, mikt (`wu`) en herlaadt (`cd`) apart, op vaste tikken van de klok (100 ms, boven `big` man 200 ms), dus browser en server rekenen hetzelfde uit, ook in stukjes
+  (geen `Math.hypot`, sinus of cosinus zonder afronden; wat het verloop bepaalt, staat in de toestand; `tests/skirmish.test.js` vergelijkt 60 gevechten met willekeurige bevelen). `advance()` laat de tikken lopen met
+  `runFights(s, tot)`; gebeurt er iets dat de rest aangaat (winnaar, groep weg, vijand wakker), dan stopt hij daar en doet `settleFights` de rest. Een gevecht staat in `state.terr.fights` (velden: kop van `skirmish.js`), ook als er
+  even niemand vecht: de vijand houdt zijn wonden tot `SKIRMISH.healMs` (5 min) na de laatste treffer (`foeWounds`, `mendFoes`; gevraagd), en wie sneuvelde, is meteen weg (`camp.loss`).
+  Een bevel tijdens een gevecht (`doFieldOrder` → `fightMove`, `g.mv`) laat de groep **in** het gevecht: ze is er pas uit als niemand haar nog achternazit (`leaves`). `doFieldSplit(…, who)` = net die ene soldaat.
+  Schutters (`SKIRMISH.range`) kunnen een klap ontwijken door weg te stappen, wie van dichtbij vecht nooit (gevraagd). Pas `speed`, `aim`, `foeSwing` of `slack` niet aan zonder te meten: 1 boogschutter verliest stilstaand van een dier en wint als hij goed gestuurd wordt.
+  **Rekentijd**: een peiling (`/state`) rekent geen gevecht uit: is `fieldHot(state)`, dan geeft ze de stad zoals ze bewaard is en rekent de browser zelf verder. De server doet het enkel bij `/field`, hooguit `SKIRMISH.work` per
+  verzoek (`fieldReach`; meer = `{ behind, done }`, het spel stuurt de rest meteen opnieuw). Tijdens een gevecht stuurt het spel daarom een seintje (`{ action: 'sync' }`, `fightSync` in `main.js`, om de `syncEvery` ms).
+  Moet een ander verzoek toch veel bijrekenen (het spel ging dicht), dan beslist `quickFight` (formule). Bevelen gaan per bundel naar de server (`FIELD_GAP` 2,5 s, `pumpField`); `post()` stuurt eerst wat klaarstaat.
+  In de tikken nooit `delete` op een mannetje (maakt objecten traag, daarom `wide`/`slim`). Tekenen: `fieldview.js` (`FieldView`: vloeiend tussen de tikken, pijlen, ring die volloopt tijdens het herladen, bereik, 'Mis!');
+  `liveField` rekent de stad elk beeld bij zolang er iets gebeurt. Het gedode dier ligt waar het viel (`preyAt`), niet op zijn oude plek.
 - Veldslagen op de wereldkaart = **belegeringen in de echte stad** van de verdediger: komt een aanval aan terwijl aanvaller of
   verdediger online is, dan maakt `resolveMarch()` een rij in de tabel `battles` (status `choose`, het leger krijgt status `battle`).
   Beide kanten kozen vooraf `manual` of `auto` (zie Zelf besturen; tijdens de slag wisselen: `/battle/mode`). Bestuurt niemand zelf: automatisch via `resolveBattle` (`battle.js`). Anders een live
@@ -899,7 +908,7 @@ Daarom:
   (`SWORD_ARM`/`SWORD_ROT`), speer en lans (`SPEAR_X`, stoten), boog (`BOW_DRAW`: pijl uit de koker, op de pees, spannen,
   loslaten), werpspeer, bijl; ruiters doen het op het paard. Geef `attack` (fase 0..1 in de cyclus) mee aan `A.person`,
   `A.horseman` of `FIG.uniqueUnit`; `modeOf` in `figures.js` kiest dan `atk`. De fase komt uit de laatste slag en de
-  `rate` van de eenheid: in de belegering `u.at` (`siegeview.js`), in je gebied `lastSwing` (`drawFighter` in `town.js`).
+  `rate` van de eenheid: in de belegering `u.at` (`siegeview.js`), in je gebied `u.at` en `u.wu` (`FieldView.swing`).
   Wie een doelwit heeft maar nog wacht, staat in de aanslag (`attackReady`). `hasAttackAnim` = welke eenheden dit kunnen.
   Bereken de fase altijd met `attackPhase(soort, ms sinds de slag, rate, ms tot de volgende slag)`: één beweging per slag. **Verschuif een figuur nooit naar haar doelwit** (gemeld 29/12: 'dubbele animatie');
   heeft een nieuwe eenheid geen eigen aanval, maak er dan een. Tests: `tests/attackanim.test.js` (elke eenheid).
