@@ -144,7 +144,7 @@ Daarom:
   `db.ctx.news`; `handle()` en `cronTick` sturen het na het verzoek met `tellNews` → `notifyRetreat` (push.js: verdediger 'now', clan 'ally', `light: true` = in
   `sw.js` niets tonen als het spel in beeld is, wel de oude aanvalsmelding sluiten). In het spel: `retreatNews` en `handleBattles` (main.js). Vijandige legers: `/state` geeft `units`/`res` enkel voor eigen en
   bevriende marsen (`friendly`); de kaart tekent een vijandelijke aanval als twee soldaten met een vlag, nooit een ram (`drawMarch`).
-  replay `kind: 'field'`. Slagveld: `kind: 'field'` in `fieldbattle.js` (`fieldMap`: open plek, verdediger achter het midden,
+  replay `kind: 'field'`. Slagveld: `kind: 'field'` in `fieldbattle.js` (`fieldBox`/`fieldRows`: open plek, verdediger achter het midden,
   aanvaller vanaf `FB.fieldGap`), in de browser als 'kamp' zonder tenten (`view: { camp, field }`). Browser: legers aantikken op
   de wereldkaart (`pick` → `{ kind: 'march' }`, `marchPanelHtml`), knop Tegemoet gaan (`canIntercept`, venster `sendHtml` met
   `kind: 'intercept'` en ontmoetingstijd in `sendSummaryHtml`), Terugkeren in `marchItem`; een aanval in een open slag staat
@@ -272,7 +272,7 @@ Daarom:
   (`COMBAT.wallWear` + `ramWear` per overlevende ram) en `b.breaches`, live `fieldResult` (`battleOutcome` → `wallsDown`/`wallWorth`).
   `attackTown` → `damageWall(s, pct)` (op 0% een niveau lager, hooguit `maxWallDamage`) + `wreckWalls(s, b.wallsDown || breachTiles(s, dir, n))`
   (stukken in puin = de stad is open tot de speler ze opnieuw plaatst). `wallLevelNow`/`effectiveWall` tellen de staat mee, live
-  minder levens per muurstuk (`townMap`). Herstel: vanzelf in `accrue`, of sneller voor grondstoffen met `/wall/repair` (`doRepairWall`):
+  minder levens per muurstuk (`townWalls`). Herstel: vanzelf in `accrue`, of sneller voor grondstoffen met `/wall/repair` (`doRepairWall`):
   `s.wallFix` = % dat betaald is en nog moet gebeuren, even snel als dat niveau bouwen (`buildTime`), geleidelijk (`wallWholeIn` = ms tot ze heel is). Verbeteren = weer heel, maar schade tijdens een
   verbetering schuift haar einde op (`job.add` in `damageWall`). Bouwtijd per niveau: `BUILDINGS.wall.times` (gebruikt door `levelTime` in plaats van × 1,6).
   **Zonder belegeringstuig**: automatisch `wallLeft` (1 ram = 1 niveau, voetvolk via `footBreakers` hooguit een halve ram) en
@@ -412,7 +412,9 @@ Daarom:
   `roll` = wie leeft er, per tik maar opnieuw als er iemand viel (verander `u.sq` of een lijst uit `M` dus niet zelf). In `pickEnemy` eerst de afstand, dan de rest. Een beslissing (`st.over`) wordt eerst enkel bewaard; de
   volgende peiling rekent de uitslag uit (`tickBattle`; de browser vraagt die meteen, vangnet `OVER_GRACE`). Verander je iets aan de motor voor de snelheid: vergelijk elke stand letterlijk met de oude code.
   **CPU-limiet (±10 ms/verzoek, gratis plan)**:
-  het slagveld opbouwen (`createBattle`, warm ±4 ms, in een koude worker 25-30 ms) gebeurt enkel in de peiling van de slag zelf
+  het slagveld opbouwen (`createBattle`, in een koude worker 15-35 ms) gaat **in stappen** (30/12, gevraagd): `gatherBattle` verzamelt legers en stad → `prepBattle` (elke soort slag eindigt daarmee: geef `o` voor
+  `createBattle` en `meta`; de slag blijft 'choose' met `state = { prep: { p, meta, by } }`), daarna doet elke peiling enkele stappen (`buildOn`: `buildStep` tot `BUILD.load`) tot ze 'live' is; pas dan begint de opstelling.
+  Een stap leest enkel wat in `p` staat (JSON). De browser vraagt snel door (`PREP_GAP`) en toont `prep` in %. In de tests staat `BUILD.load` op Infinity (`tests/clock.js`: één peiling = klaar). Dat gebeurt enkel in de peiling van de slag zelf
   (`/battle` → `tickBattle`, een GET die de browser vanzelf opnieuw probeert) of, als niemand de slag opent, `START_GRACE` (20 s)
   later in de cron-worker. Nooit in `/battle/mode` (zet bij een zelf bestuurde slag enkel `choose_until` = nu), nooit bij het
   verwerken van een leger (vooraf 'zelf besturen': `choose_until` = nu) en nooit in het verzoek van een andere speler
