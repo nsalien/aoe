@@ -19,7 +19,7 @@ import { nobleBlock } from './vassal.js';
 import { freeSlot } from './clan.js';
 import { notifyAttack } from './push.js';
 import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/battle.js';
-import { generateTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
+import { lazyTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
 import { activeHill, hillGroups, insertHillAttack, HILL_DEF, isVassal as isVassalRow, relicIntel } from './hill.js';
 import { HILL, HILL_TECH, seasonRules, LOYALTY, curfewEnd } from '../../public/shared/rules.js';
@@ -91,7 +91,7 @@ async function createBot(db, world, now) {
   let pick = BOT_NAMES.find(([n]) => !taken.has(n.toLowerCase()));
   for (let k = 2; !pick; k++) if (!taken.has(`heer ${k}`)) pick = [`Heer ${k}`, `Burcht ${k}`];
   // de stad in het gebied van de clan
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   const region = teamRegion(world.seed, world.size, team.slot);
   const used = [...(await db.prepare('SELECT x, y FROM towns').all()).results, ...(await db.prepare('SELECT x, y FROM camps').all()).results];
   const ang = (team.c / Math.max(2, size)) * Math.PI * 2 + team.slot;

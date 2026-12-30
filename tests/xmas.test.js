@@ -5,11 +5,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { handle } from '../functions/lib/routes.js';
 import { cronTick } from '../functions/lib/crontick.js';
 import { wrapDb } from '../functions/lib/http.js';
+import { runOneOff } from '../functions/lib/relocate.js';
+import { getWorld } from '../functions/lib/game.js';
+import { xmasSpots } from '../functions/lib/xmas.js';
 import { XMAS, GIFT_IDS, BUILDINGS, BUILD_ORDER, BONUS, UNITS, xmasNeed } from '../public/shared/rules.js';
 import { newTownState, ensureTerritory, advance, startTrail, startDeer, endDeer, giveGift, townScore, publicSummary, canPlaceAt, placeNear, doMove, checkDemolish, toPlace, slots, rates, doFieldSend, doFieldSplit, doFieldOrder } from '../public/shared/sim.js';
 import { countUnits } from '../public/shared/battle.js';
 import { territory, inTerr, tileIndex, TILE } from '../public/shared/territory.js';
-import { runFight } from '../public/shared/skirmish.js';
 import { propScene } from '../public/js/propmodels.js';
 import { build } from '../public/js/models3d.js';
 
@@ -98,6 +100,8 @@ async function freeDeer(w, p) {
   const r = await w.call('POST', '/field', { action: 'send', spec: { units: { sword: 20 } }, target: { type: 'deer' }, at: clock }, w.P[p]);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   clock += 10 * MIN;
+  // (het spel stuurt tijdens en na een gevecht een seintje: de server rekent het dan in stukjes bij en bewaart het)
+  for (let k = 0, more = true; more; k++) { assert.ok(k < 12); const q = await w.call('POST', '/field', { ops: [{ action: 'sync', at: clock }] }, w.P[p]); assert.equal(q.status, 200); more = q.data.behind; }
   return see(w, p);
 }
 const arrive = async (w) => { clock = w.one("SELECT MAX(arrive_at) AS t FROM marches WHERE status = 'out'").t + 1000; await w.cron(); };
@@ -215,6 +219,29 @@ test('uitzetten ruimt alles op en stuurt legers naar huis; gekregen geschenken b
   assert.ok(!w.state(w.A[0]).xm); assert.equal((await see(w, w.A[0])).xmas, null);
 });
 
+test('de schuilplaatsen van de kaart halen: enkel van wie klaar is, en iedereen houdt zijn geschenk', async () => {
+  const w = await start();
+  await w.go(clock + XMAS.trail.maxMs + MIN); await w.go(clock + XMAS.deer.maxMs + MIN);
+  w.edit(w.A[0], (s) => { s.units = { knight: 500 }; });
+  await march(w, w.A[0], story(w, w.T1).id, { knight: 500 }); await arrive(w); await w.go(clock + XMAS.cage.waitMs + MIN); await home(w);
+  assert.equal(story(w, w.T1).status, 'done'); assert.equal(story(w, w.T2).status, 'camp');
+  // de ene heeft zijn geschenk al geplaatst, bij de anderen staat het nog klaar
+  const g = w.state(w.A[0]).buildings.find((b) => BUILDINGS[b.type].gift); const p = placeNear(w.state(w.A[0]), g.type, 2, 2, g.id);
+  assert.equal((await w.call('POST', '/move', { id: g.id, x: p.x, y: p.y }, w.P[w.A[0]])).status, 200);
+  const towns = () => JSON.stringify(w.all('SELECT id, state FROM towns ORDER BY id'));
+  const before = towns(); const jobs = [{ key: 'test-kerst', hideouts: true }];
+  const once = async () => { const d = wrapDb(w.db); return runOneOff(d, await getWorld(d), clock, jobs); };
+  assert.deepEqual((await once())[0].r, { hideouts: 1 });
+  assert.equal((await once()).length, 0, 'maar één keer');
+  assert.equal(towns(), before, 'geen enkele stad verandert');
+  const x = (await see(w, w.A[0])).xmas;
+  assert.equal(x.x, null, 'niets meer te tekenen op de kaart'); assert.equal(x.status, 'done', 'het verhaal blijft te lezen'); assert.equal(x.gift, g.type);
+  assert.equal((await xmasSpots(w.db)).length, 1, 'de plek is vrij; wie nog bezig is, houdt zijn schuilplaats');
+  await w.cron();
+  for (const n of w.A) assert.equal(w.state(n).buildings.filter((b) => BUILDINGS[b.type].gift).length, 1, n);
+  assert.equal(story(w, w.T1).x, null, 'en ze komt niet terug');
+});
+
 test('de schuilplaats live: zelf besturen kan, en de uitslag telt', async () => {
   const w = await start();
   await w.go(clock + XMAS.trail.maxMs + MIN); await w.go(clock + XMAS.deer.maxMs + MIN);
@@ -278,22 +305,23 @@ test('het rendier kost geen soldaten: gewonnen, verloren, teruggetrokken of gesp
   const all = (s) => ['sword', 'archer'].reduce((a, k) => a + (s.units[k] || 0) + s.field.reduce((b, g) => b + (g.units[k] || 0), 0), 0);
   const until = (s, ok) => { for (let i = 0; i < 4000 && !ok(); i++) advance(s, s.t + 1000, 1); assert.ok(ok(), 'gebeurde niet'); };
   const go = (s, units) => { doFieldSend(s, { units }, null, null, { type: 'deer' }, s.t); until(s, () => (s.terr.fights || []).length > 0); };
+  const over = (s) => !s.terr.fights.some((f) => f.a.length);
   // gewonnen, met gevallenen
-  let s = setup({ sword: 8 }); s.xm.deer.n = 20; go(s, { sword: 8 }); until(s, () => !s.terr.fights.length);
+  let s = setup({ sword: 8 }); s.xm.deer.n = 18; go(s, { sword: 8 }); until(s, () => over(s));
   assert.ok(s.xm.deer.free, 'vrij'); assert.equal(all(s), 8); assert.ok(s.field[0].hp.sword.some((h) => h < UNITS.sword.hp), 'er zijn gewonden');
   assert.match(s.terr.log.at(-1).text, /verloor niemand/);
   // verloren: iedereen gaat gewond naar huis, de verslagen barbaren blijven weg
-  s = setup({ sword: 4, archer: 3 }); s.xm.deer.n = 30; go(s, { sword: 4, archer: 3 }); until(s, () => !s.terr.fights.length);
+  s = setup({ sword: 4, archer: 3 }); s.xm.deer.n = 30; go(s, { sword: 4, archer: 3 }); until(s, () => over(s));
   assert.ok(!s.xm.deer.free && s.xm.deer.n <= 30); assert.equal(all(s), 7); assert.equal(s.field[0].order.type, 'home');
   until(s, () => !s.field.length); assert.deepEqual([s.units.sword, s.units.archer], [4, 3]);
   // teruggetrokken of gesplitst terwijl er al gevallen zijn
   for (const split of [false, true]) {
     s = setup({ sword: 12 }); s.xm.deer.n = 30; go(s, { sword: 12 });
-    until(s, () => runFight(s.terr.fights[0], s.t).a.some((u) => u.hp <= 0));
+    until(s, () => s.terr.fights[0].lost);
     const g = s.field[0];
     if (split) doFieldSplit(s, g.id, { sword: 2 }, { x: g.x1 - 2, y: g.y1 }, null, s.t); else doFieldOrder(s, g.id, null, { type: 'home' }, s.t);
     assert.equal(all(s), 12, split ? 'gesplitst' : 'teruggetrokken');
-    until(s, () => !s.terr.fights.length); assert.equal(all(s), 12);
+    until(s, () => over(s)); assert.equal(all(s), 12);
   }
 });
 

@@ -8,8 +8,8 @@ import { soldierOpts, lookOf } from './troops.js';
 import { wallPieces } from './wallring.js';
 import {
   canPlaceAt, totalVillagers, tcDoor, isPlaced, buildRing, clearedSet, isBuildable, canChop, groupPos, groupVision,
-  exploredNow, fieldRoom, homeSight, depLeft, depositInfo, depGrowth, boarAlive, deerHeld, preyLies, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
-  wallTileCost, wallTileTime, wallWork, wallQueue, plannedWalls, breachLeft, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
+  advance, exploredNow, fieldRoom, homeSight, depLeft, depositInfo, depGrowth, boarAlive, deerHeld, preyLies, preyAt, fightOf, campAlive, campSize, raidNow, campGrowth, isVillagerGroup, checkBuyLot, checkPlaceWalls, wallSet, bLevel, wallCount, wallCap, LAYER_MSG,
+  CAMP_SPOTS, wallTileCost, wallTileTime, wallWork, wallQueue, plannedWalls, breachLeft, checkPlaceGate, gateList, gateSpan, checkMove, checkMoveWalls, shoreSide, shoreSpots, boatsReady, placeNear, canRotate,
 } from '../shared/sim.js';
 import { territory, ringOf, tileIndex, tileOf, exHas, T_MIN, T_MAX, T_W, TILE, inTerr } from '../shared/territory.js';
 import { ICON } from './ui.js';
@@ -30,9 +30,9 @@ import { lakeField, lakeHD, drawWater, drawReeds, drawGlints } from './water.js'
 import { Wildlife } from './wildlife.js';
 import { Mist, MIST, MIST_LIGHT } from './mist.js';
 import { Mover, Movers, Squad, townGrid, makePath, pathAt, gaitOf, isMounted, inGate, willPass, gateDepth } from './motion.js';
-import { runFight, lastSwing, maxHp } from '../shared/skirmish.js';
+import { maxHp } from '../shared/skirmish.js';
+import { FieldView, barbLook, lifeBar } from './fieldview.js';
 
-const XBARB = (i) => ({ body: i % 2 ? '#4f6a80' : '#5b6f7c', weapon: i % 3 === 2 ? 'spear' : 'sword', barb: true, xm: 1, skin: 1 + (i % 3) }); // kerstbarbaar (kerstverhaal)
 const N = TOWN_GRID;
 const { toWorld, toGrid } = isoFns(A.TW, A.TH);
 const BAKE = FX.LOW_POWER ? 0.9 : 1.25;
@@ -239,6 +239,7 @@ export class TownView {
     this.walkers = [];
     this.movers = new Movers(); // stappen en richting van losse figuren (gevechten, dieren)
     this.squads = new Map(); // groepen in het veld: hoe hun figuren lopen (motion.js)
+    this.fieldView = new FieldView(this); // gevechten in je gebied (fieldview.js)
     this.homeGuard = []; // soldaten thuis
     this.life = new Wildlife(this); // vogels, eenden, schapen, hazen, vlinders, blaadjes (wildlife.js)
     this.lifeNew = true;
@@ -352,6 +353,13 @@ export class TownView {
   selGroup() {
     if (!this.sel || (this.sel.type !== 'group' && this.sel.type !== 'unit') || !this.state) return null;
     return (this.state.field || []).find((g) => g.id === this.sel.id) || null;
+  }
+
+  // is (een deel van) je keuze aan het vechten?
+  selFights() {
+    const sl = this.sel; if (!sl) return false;
+    const ids = sl.type === 'group' || sl.type === 'unit' ? [sl.id] : sl.ids || [];
+    return ids.some((id) => this.fieldView.has(id));
   }
 
   // kan de selectie bomen kappen of bronnen ontginnen? (enkel dorpelingen)
@@ -1326,13 +1334,13 @@ export class TownView {
       ctx.strokeStyle = 'rgba(255,225,90,0.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y, 9, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    if (s.kind === 'stonethrower') { facing(ctx, x, face == null ? 1 : FIG.sideOf(face), () => A.stoneThrower(ctx, x, y, 0.8, t)); return; }
+    if (s.kind === 'stonethrower') { facing(ctx, x, face == null ? 1 : FIG.sideOf(face), () => A.stoneThrower(ctx, x, y, 0.8, t, o.attack)); return; }
     if (FIG.uniqueUnit(ctx, s.kind, x, y, o)) return;
     if (s.kind === 'ram') { A.ram(ctx, x, y, 0.9, { team, walking: o.walking, phase: o.phase, attack: o.attack, die: o.die, face }); return; }
     if (s.kind === 'catapult') { A.catapult(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, die: o.die, face, fire: !!(this.state.tech || {}).firestones }); return; }
     if (s.kind === 'bombard') { A.bombard(ctx, x, y, 0.85, { team, walking: o.walking, phase: o.phase, attack: o.attack, die: o.die, face }); return; }
     // uitrusting volgens de smidse en het onderzoek van de Academie
-    const look = soldierOpts(s.kind, this.troopLook(), this.state.civ);
+    const look = soldierOpts(s.kind, this.troopLook(), this.state.civ, o.attack != null);
     if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: o.walking, run: o.run, phase: o.phase, attack: o.attack, die: o.die, breath: o.breath, face });
     else if (look) A.person(ctx, x, y, { ...o, ...look });
     else A.person(ctx, x, y, o);
@@ -1508,7 +1516,7 @@ export class TownView {
   gateUser(seg, now) {
     const s = this.state;
     if (this.battleMode) return false;
-    for (const g of s.field || []) if (this.squad(g, now).passes(seg)) return true;
+    for (const g of s.field || []) if (this.fieldView.has(g.id) ? this.fieldView.inGate(g.id, seg) : this.squad(g, now).passes(seg)) return true;
     const raid = this.squads.get('raid');
     if (raid && raid.at === now && this.raidPath && (raid.figs.some((f) => inGate(seg, f.x, f.y)) || (raid.moving && willPass(seg, this.raidPath.p, this.raidPath.d)))) return true;
     if (this.calm) return false; // rustige stad: verder wandelt er niemand
@@ -1866,10 +1874,10 @@ export class TownView {
     if (!order) {
       const grp = this.pickGroup(w);
       if (grp) {
-        const kind = this.groupFigureAt(grp, w);
+        const fig = this.groupFigureAt(grp, w); const kind = fig ? fig.k : Object.keys(grp.units)[0];
         if (dbl) this.selectKind(kind);
         else if (Object.values(grp.units).reduce((a, b) => a + b, 0) <= 1) this.setSel({ type: 'group', id: grp.id });
-        else this.setSel({ type: 'unit', id: grp.id, kind });
+        else this.setSel({ type: 'unit', id: grp.id, kind, who: this.fieldView.has(grp.id) && fig ? fig.i : 0 });
         return;
       }
     }
@@ -1888,7 +1896,10 @@ export class TownView {
       }
       const target = this.pickTarget(w);
       if (target) { this.issue(sel, null, target); return; }
-      if (!order) {
+      // vechten ze, dan is een tik altijd een bevel (naar huis of daarheen), ook als daar toevallig iemand loopt of een gebouw staat
+      const hot = this.selFights();
+      if (hot && !order) { const b = this.pick(sx, sy); if (b && b.type === 'tc') { this.issue(sel, null, { type: 'home' }); return; } }
+      if (!order && !hot) {
         const v = this.pickWalker(w);
         if (v) { if (dbl) this.selectAllVillagers(v); else this.setSel({ type: 'walker', w: v }); return; }
         const so = this.pickSoldier(w);
@@ -2166,7 +2177,7 @@ export class TownView {
   // de figuren van een groep (hooguit 12) en waar ze nu lopen: in een rij langs hun route, rond gebouwen (motion.js Squad)
   squad(g, now = this.now) {
     let q = this.squads.get(g.id);
-    if (!q) { q = new Squad(g.id); this.squads.set(g.id, q); }
+    if (!q) { q = new Squad(g.id); q.extra = this.fieldView.release(g.id); this.squads.set(g.id, q); }
     if (q.at === now && q.g === g) return q;
     // elke soort naar verhouding, van elke soort zeker één
     const cap = FX.LOW_POWER ? 7 : 12; const ks = Object.keys(g.units).filter((k) => g.units[k] > 0);
@@ -2186,23 +2197,33 @@ export class TownView {
     this.squads.delete(from);
   }
 
+  // de figuren van een groep: { k, x, y }, in een gevecht met i = het nummer van de soldaat (skirmish.js)
+  figsOf(g, now = this.now) { return this.fieldView.has(g.id) ? this.fieldView.figs(g.id) : this.squad(g, now).figs; }
+
   // waar staat het eerste figuurtje van die soort in een groep?
   groupFigurePos(g, kind, now) {
-    const q = this.squad(g, now);
-    const f = q.figs.find((x) => x.k === kind) || q.figs[0] || q.head;
+    const l = this.figsOf(g, now);
+    const f = l.find((x) => x.k === kind) || l[0] || this.squad(g, now).head;
     return toWorld(f.x, f.y);
   }
 
-  // welke soort staat er op die plek in een groep?
+  // welke figuur van een groep staat er op die plek?
   groupFigureAt(g, w) {
-    const q = this.squad(g);
-    let best = q.figs[0] && q.figs[0].k; let bd = Infinity;
-    for (const f of q.figs) {
+    let best = null; let bd = Infinity;
+    for (const f of this.figsOf(g)) {
       const p = toWorld(f.x, f.y);
       const d = Math.hypot(w.x - p.x, w.y - (p.y - 10));
-      if (d < bd) { bd = d; best = f.k; }
+      if (d < bd) { bd = d; best = f; }
     }
     return best;
+  }
+
+  // Is (een deel van) deze groep gekozen? null, of een functie die zegt of een figuur erbij hoort.
+  chosen(g, figs) {
+    const sl = this.sel; if (!sl) return null;
+    if (sl.type === 'unit' && sl.id === g.id) { const one = figs.find((f) => f.i === sl.who && f.k === sl.kind) || figs.find((f) => f.k === sl.kind) || figs[0]; return (f) => f === one; }
+    if ((sl.type === 'group' && sl.id === g.id) || ((sl.type === 'groups' || sl.type === 'army') && sl.ids.includes(g.id))) return () => true;
+    return sl.type === 'kind' && g.units[sl.kind] ? (f) => f.k === sl.kind : null;
   }
 
   selectAllVillagers(v) {
@@ -2228,7 +2249,7 @@ export class TownView {
     if (!this.onFieldOrder) return;
     let mark = to ? { gx: to.x, gy: to.y } : this.targetPos(target);
     if (sel.type === 'group') this.onFieldOrder({ action: 'order', id: sel.id, to, target });
-    else if (sel.type === 'unit') this.onFieldOrder({ action: 'split', id: sel.id, units: { [sel.kind]: 1 }, to, target });
+    else if (sel.type === 'unit') this.onFieldOrder({ action: 'split', id: sel.id, units: { [sel.kind]: 1 }, who: sel.who || 0, to, target });
     else if (sel.type === 'kind' || sel.type === 'army') {
       // thuis = één nieuwe groep; in het veld = elke groep (of het deel van die soort).
       // Alles in één bevel, in formatie (zoals ze nu staan) en aan het tempo van de traagste: samen aankomen.
@@ -2296,7 +2317,8 @@ export class TownView {
   targetPos(target) {
     if (!target) return null;
     const terr = this.terr;
-    if (target.type === 'boar' || target.type === 'prey') { const b = terr.boars.find((x) => x.id === target.id); return b && { gx: b.x, gy: b.y }; }
+    if (target.x != null && target.type !== 'tree') return { gx: target.x, gy: target.y }; // een vijand die aan het vechten is
+    if (target.type === 'boar' || target.type === 'prey') { const b = terr.boars.find((x) => x.id === target.id); const p = b && (target.type === 'prey' ? preyAt(this.state, b) : b); return p && { gx: p.x, gy: p.y }; }
     if (target.type === 'deer') { const D = this.state.xm && this.state.xm.deer; return D && { gx: D.x, gy: D.y }; }
     if (target.type === 'camp') return terr.camp && { gx: terr.camp.x, gy: terr.camp.y };
     if (target.type === 'dep') { const d = terr.deposits.find((x) => x.id === target.id); return d && { gx: d.x, gy: d.y }; }
@@ -2312,15 +2334,17 @@ export class TownView {
     const terr = this.terr;
     const now = this.now;
     const fighter = !this.selIsVillager();
+    const foe = fighter && this.fieldView.foeAt(w); // wie aan het vechten is, loopt rond
+    if (foe) return foe;
     for (const b of fighter ? terr.boars : []) {
-      if (!boarAlive(s, b.id, now) || !this.isVisible(b.x, b.y)) continue;
+      if (!boarAlive(s, b.id, now) || !this.isVisible(b.x, b.y) || this.fieldView.busy('boar', b.id)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
       if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 6 && w.y > p.y - 30) return { type: 'boar', id: b.id };
     }
     for (const b of terr.boars) { // een gedood dier: elke groep kan het slachten
-      if (!preyLies(s, b.id, now) || !this.isExplored(b.x, b.y)) continue;
-      const p = toWorld(b.x, b.y);
-      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) return { type: 'prey', id: b.id };
+      if (!preyLies(s, b.id, now)) continue;
+      const q = preyAt(s, b); const p = toWorld(q.x, q.y);
+      if (this.isExplored(q.x, q.y) && Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) return { type: 'prey', id: b.id };
     }
     if (fighter && deerHeld(s)) { // het gevangen rendier (kerstverhaal)
       const p = toWorld(s.xm.deer.x, s.xm.deer.y);
@@ -2347,8 +2371,9 @@ export class TownView {
   pickGroup(w) {
     let best = null; let bd = Infinity;
     for (const g of this.state.field || []) {
-      const tol = Math.max(11, 15 / this.cam.zoom);
-      for (const f of this.squad(g).figs) {
+      // (vecht je gekozen groep, dan moet je haar mannetjes echt raken om er één uit te kiezen: een tik ernaast = daarheen lopen)
+      const tol = Math.max(11, 15 / this.cam.zoom) * (this.sel && this.sel.id === g.id && this.fieldView.has(g.id) ? 0.6 : 1);
+      for (const f of this.figsOf(g)) {
         const p = toWorld(f.x, f.y);
         if (!(Math.abs(w.x - p.x) < tol && w.y < p.y + 8 && w.y > p.y - 28)) continue;
         const d = Math.abs(w.x - p.x) + Math.abs(w.y - (p.y - 10));
@@ -2639,6 +2664,9 @@ export class TownView {
     this.workMs = performance.now() - w0;
   }
 
+  // Vecht of loopt er iemand in je gebied? Dan rekent de browser de stad elk beeld verder (zelfde regels als de server).
+  liveField(now) { if (!this.battleMode) this.fieldView.live(this.state, now, (s, t) => advance(s, t, this.speed || 1)); }
+
   drawFrame(t, dt, now) {
     const ctx = this.ctx;
     const cam = this.cam;
@@ -2649,6 +2677,7 @@ export class TownView {
     if (this.gfxLost) this.renewGfx();
     if (!this.state || !this.ground) return;
     this.now = now;
+    this.liveField(now);
     this.frameT = t;
     dt = Math.min(dt, 100);
     if (Math.floor(t / 1000) !== this.lightSecond) { this.lightSecond = Math.floor(t / 1000); this.light = FX.daylight(); }
@@ -2751,29 +2780,26 @@ export class TownView {
         if ((depLeft(s, d) <= 0 && !grow) || !this.isExplored(d.x, d.y) || !inView(toWorld(d.x, d.y))) continue;
         items.push({ depth: d.x + d.y, kind: 'deposit', d, grow });
       }
-      const scene = this.fightScene(now);
-      this.fighting = scene;
-      for (const sc of scene) for (const u of sc.units) if (!u.gone) items.push({ depth: u.x + u.y, kind: 'fighter', u, sc });
-      const busyBoar = new Set(scene.filter((sc) => sc.f.foe.type === 'boar').map((sc) => sc.f.foe.id));
-      for (const b of terr.boars) if (preyLies(s, b.id, now) && this.isExplored(b.x, b.y)) items.push({ depth: b.x + b.y, kind: 'prey', b });
+      this.fieldView.update(now);
+      this.fieldView.items(items, shown, (x, y) => gateDepth(gates, x, y));
+      for (const b of terr.boars) { if (!preyLies(s, b.id, now)) continue; const q = preyAt(s, b); if (this.isExplored(q.x, q.y)) items.push({ depth: q.x + q.y, kind: 'prey', b, q }); }
       for (const b of terr.boars) {
-        if (!boarAlive(s, b.id, now) || busyBoar.has(b.id)) continue;
-        const bp = this.boarPos(b);
+        if (!boarAlive(s, b.id, now) || this.fieldView.busy('boar', b.id)) continue;
+        const bp = this.fieldView.homeward(b.id, this.boarPos(b), dt);
         if (!this.isVisible(bp.x, bp.y)) continue;
         items.push({ depth: bp.x + bp.y, kind: 'boar', b, bp });
       }
-      if (s.xm && s.xm.deer && s.xm.deer.n && inView(toWorld(s.xm.deer.x, s.xm.deer.y))) this.deerItems(items, s.xm.deer, scene.some((sc) => sc.f.foe.type === 'deer'), now);
+      if (s.xm && s.xm.deer && s.xm.deer.n && inView(toWorld(s.xm.deer.x, s.xm.deer.y))) this.deerItems(items, s.xm.deer, this.fieldView.busy('deer'), now);
       if (terr.camp && this.isExplored(terr.camp.x, terr.camp.y)) items.push({ depth: terr.camp.x + terr.camp.y, kind: 'camp' });
       this.boats = this.boatsNow().filter((bt) => this.isExplored(bt.gx, bt.gy) && shown(bt.gx, bt.gy)); for (const bt of this.boats) items.push({ depth: bt.depth, kind: 'boat', bt });
       const raid = this.raidParty(now);
       if (raid && this.isExplored(raid.x, raid.y)) for (let i = 0; i < raid.q.figs.length; i++) { const f = raid.q.figs[i]; if (shown(f.x, f.y)) items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'raid', f, i }); }
       for (const g of s.field || []) {
-        if (g.fight && scene.some((sc) => sc.f.id === g.fight)) continue;
+        if (this.fieldView.has(g.id)) continue;
         const q = this.squad(g, now);
         groups.push([g, q]);
         for (const f of q.figs) if (shown(f.x, f.y)) items.push({ depth: gateDepth(gates, f.x, f.y), kind: 'gfig', g, f, q });
       }
-      this.fightEffects(scene, now);
     }
     if (this.battleMode) this.battleItems(items, now, inView); // troepen, puin en tenten op het slagveld
     items.sort((a, b) => a.depth - b.depth);
@@ -2785,6 +2811,7 @@ export class TownView {
     this.drawOrderMark(ctx, t);
     this.drawPressMark(ctx);
     for (const [g, q] of groups) this.drawGroupGround(ctx, g, q, t, now);
+    if (!this.battleMode) this.fieldView.ground(ctx, t, now, (g, l) => this.chosen(g, l));
     this.baseT = ctx.getTransform(); // voor drawTree
     for (const it of items) {
       switch (it.kind) {
@@ -2802,14 +2829,14 @@ export class TownView {
         case 'harvester': this.drawHarvester(ctx, it.hv, it.pos, t, emit); break;
         case 'deposit': if (it.grow) this.drawRegrowth(ctx, it.d, it.grow); else this.drawDeposit(ctx, it.d, t); break;
         case 'boar': this.drawBoar(ctx, it.b, it.bp, t); break;
-        case 'prey': this.drawPrey(ctx, it.b, t); break;
+        case 'prey': this.drawPrey(ctx, it.b, it.q, t); break;
         case 'camp': this.drawCamp(ctx, t, now); break;
         case 'deer': this.drawDeer(ctx, it.D, it.busy, t, now); break;
-        case 'captor': { const p = toWorld(it.x, it.y); A.person(ctx, p.x, p.y, { ...XBARB(it.i), s: 1.05, face: it.face, phase: t * 0.003 + it.i }); break; }
+        case 'captor': { const p = toWorld(it.x, it.y); A.person(ctx, p.x, p.y, { ...barbLook(it.i, true), face: it.face, phase: t * 0.003 + it.i }); break; }
         case 'raid': this.drawRaid(ctx, it.f, it.i, t); break;
         case 'boat': drawShip(ctx, it.bt, ta); break;
         case 'gfig': this.drawGroupFigure(ctx, it.g, it.f, it.q, t); break;
-        case 'fighter': this.drawFighter(ctx, it.u, it.sc, t, now); break;
+        case 'fighter': this.fieldView.draw(ctx, it.q, t, now); break;
         case 'x': it.draw(ctx); break;
         default: { const p = toWorld(it.sol.gx, it.sol.gy); this.drawSoldier(ctx, it.sol, p.x, p.y, ta); }
       }
@@ -2852,7 +2879,7 @@ export class TownView {
     }
     this.drawWorkProgress(ctx, now);
     this.drawDepositLabels(ctx, now);
-    if (this.fighting && this.fighting.length) this.drawProjectiles(ctx, this.fighting, now);
+    if (!this.battleMode) { this.fieldView.drawShots(ctx, now); this.drawFightSel(ctx, t); }
     if (this.battleMode) this.overlay(ctx, t, now);
     this.drawHover(ctx);
     this.drawSelMarker(ctx, t);
@@ -3004,12 +3031,24 @@ export class TownView {
     const p = toWorld(bp.x, bp.y);
     const { moving } = this.boarWalk(b);
     const mv = this.movers.get(`b${b.id}`).step(bp.x, bp.y, t, 'a', 1.3);
-    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.3, walking: moving && mv.moving, phase: moving && mv.moving ? mv.phase : t * 0.0016 + b.id, face: mv.face });
+    const go = mv.moving && (moving || this.fieldView.boar.has(b.id));
+    FIG.beast(ctx, p.x, p.y, { look: beastOf(this.state.civ).look, s: 1.3, walking: go, phase: go ? mv.phase : t * 0.0016 + b.id, face: mv.face });
+    const w = this.fieldView.wounds('boar', b.id); // nog gewond van een gevecht (het geneest vanzelf)
+    if (w) lifeBar(ctx, p.x, p.y - 30, w.p, 20, true);
+  }
+
+  // waar loopt dit dier rond?
+  boarSpot(id) { const b = this.terr.boars.find((x) => x.id === id); return b ? this.boarPos(b) : null; }
+
+  // één soldaat uit een groep die vecht gekozen: een pijltje boven zijn hoofd
+  drawFightSel(ctx, t) {
+    const g = this.sel && this.sel.type === 'unit' && this.selGroup(); if (!g || !this.fieldView.has(g.id)) return;
+    const l = this.fieldView.figs(g.id); const q = l.find(this.chosen(g, l)); if (q) this.fieldView.marker(ctx, t, q);
   }
 
   // een gedood dier dat nog geslacht moet worden: ligt op zijn zij, met een gouden ring en een kaartje erboven
-  drawPrey(ctx, b, t) {
-    const p = toWorld(b.x, b.y);
+  drawPrey(ctx, b, q, t) {
+    const p = toWorld(q.x, q.y);
     const busy = (this.state.field || []).some((g) => g.work && g.work.type === 'cut' && g.work.id === b.id);
     if (!busy) {
       const pulse = 0.5 + Math.sin(t * 0.004 + b.id) * 0.5;
@@ -3089,7 +3128,7 @@ export class TownView {
 
   drawCampInner(ctx, t, now, s) {
     const p = { x: 0, y: 0 };
-    const busy = (this.fighting || []).some((sc) => sc.f.foe.type === 'camp');
+    const busy = this.fieldView.busy('camp');
     if (!campAlive(s, now) && A.prop3d(ctx, 'campruin', 0, p.x, p.y)) { // platgebrand (3D): as, verkoolde palen en ingezakte hutten
       if (!this.calm) { A.smoke(ctx, p.x - 26, p.y - 12, t, 3, 0.9); A.smoke(ctx, p.x + 22, p.y - 14, t, 5, 0.7); A.smoke(ctx, p.x + 2, p.y + 4, t, 7, 0.6); }
       return;
@@ -3114,21 +3153,21 @@ export class TownView {
     ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.arc(p.x + 51, p.y - 30, 2.2, 0, Math.PI * 2); ctx.fill();
     A.flag(ctx, p.x - 50, p.y - 4, 28, '#5a1a12', t + 700, 0.9);
     if (!busy) {
-      // zoveel barbaren als er echt wonen (tot 12 figuren; het aantal staat erboven)
-      const n = Math.min(12, Math.max(1, campSize(s)));
-      const spots = [[-30, 8, 0], [26, 8, 2], [8, -14, 4], [-14, 16, 1], [36, -8, 3], [-40, -4, 5],
-        [12, 18, 1], [-22, -12, 2], [44, 6, 4], [-48, 10, 3], [0, 4, 5], [20, -4, 0]];
-      for (let i = 0; i < n; i++) {
-        const [dx, dy, ph] = spots[i];
+      // zoveel barbaren als er echt wonen (tot 12 figuren; het aantal staat erboven), op hun plaats in het kamp
+      const f = fightOf(s, 'camp'); const c = this.terr.camp;
+      const at = f ? f.b.slice(0, 12).map((u) => [u.hx - c.x, u.hy - c.y, u.n - 1]) : CAMP_SPOTS.slice(0, Math.max(1, campSize(s))).map((q, i) => [q[0], q[1], i]);
+      for (const [gx, gy, i] of at) {
+        const dx = ((gx - gy) * 32) / 1.3; const dy = ((gx + gy) * 16) / 1.3;
         // kijken naar het midden van het kamp
-        A.person(ctx, p.x + dx, p.y + dy + Math.sin(t * 0.004 + ph) * 0.4, { s: 1.05, body: ph % 2 ? '#4f3a2a' : '#5b4636', weapon: ph === 2 || ph === 5 ? 'spear' : 'sword', barb: true, skin: 1 + (ph % 3), face: FIG.octantScreen(-dx, -dy) });
+        A.person(ctx, p.x + dx, p.y + dy + Math.sin(t * 0.004 + i) * 0.4, { ...barbLook(i), face: FIG.octantScreen(-dx, -dy) });
       }
     }
     if (b3 && f3) ctx.drawImage(f3.cv, -f3.ax, -f3.ay, f3.w, f3.h);
     else ctx.drawImage(spr.front, -spr.w / 2, -spr.ay, spr.w, spr.h);
     if (!busy) {
       // hoeveel barbaren wonen hier? (altijd zichtbaar, zodat je weet waar je aan begint)
-      const txt = `${Math.max(1, campSize(s))} barbaren`;
+      const w = this.fieldView.wounds('camp');
+      const txt = `${Math.max(1, campSize(s))} barbaren${w ? ` · ${w.n} gewond` : ''}`;
       ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'center';
       const tw = ctx.measureText(txt).width + 18;
       ctx.fillStyle = 'rgba(60,14,8,0.82)'; ctx.beginPath(); ctx.roundRect(-tw / 2, -78, tw, 14, 7); ctx.fill();
@@ -3161,130 +3200,6 @@ export class TownView {
     if (!A.prop3d(ctx, 'xdeer', 0, p.x, p.y, 1)) { ctx.fillStyle = '#eef4fa'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 34, 17, 0, 0, Math.PI * 2); ctx.fill(); }
     const txt = busy ? 'Bevrijd het rendier!' : `${D.n} kerstbarbaren`; ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'center'; const tw = ctx.measureText(txt).width + 14; const y = p.y - 62 - Math.sin(t * 0.003) * 1.5;
     ctx.fillStyle = 'rgba(140,20,28,0.9)'; ctx.beginPath(); ctx.roundRect(p.x - tw / 2, y, tw, 14, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.8; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(txt, p.x, y + 10);
-  }
-
-  // ---------- gevechten ----------
-
-  // waar staat elk mannetje in elk gevecht, en hoeveel levens heeft het nog?
-  fightScene(now) {
-    const s = this.state;
-    const out = [];
-    for (const f of (s.terr && s.terr.fights) || []) {
-      const groups = (s.field || []).filter((g) => g.fight === f.id);
-      if (!groups.length) continue;
-      const r = runFight(f, now, true);
-      let ax = 0; let ay = 0;
-      for (const g of groups) { const p = groupPos(g, now); ax += p.x; ay += p.y; }
-      ax /= groups.length; ay /= groups.length;
-      let fx; let fy;
-      if (f.foe.type === 'boar') {
-        const b = this.terr.boars.find((x) => x.id === f.foe.id);
-        fx = b ? b.x : ax + 0.8; fy = b ? b.y : ay;
-      } else {
-        const c = f.foe.type === 'deer' ? (s.xm && s.xm.deer) || { x: ax + 1, y: ay } : this.terr.camp; const d = Math.hypot(c.x - ax, c.y - ay) || 1;
-        fx = ax + ((c.x - ax) / d) * 1.1; fy = ay + ((c.y - ay) / d) * 1.1;
-      }
-      let ux = fx - ax; let uy = fy - ay; const dl = Math.hypot(ux, uy) || 1; ux /= dl; uy /= dl;
-      if (dl < 0.7) { ax = fx - ux * 0.8; ay = fy - uy * 0.8; }
-      const px = -uy; const py = ux;
-      const units = [];
-      // de eerste anderhalve seconde stormen beide kanten op elkaar af
-      const charge = Math.max(0, 1 - (now - f.t0) / FIELD.engageMs);
-      const place = (list, side, cx, cy) => list.forEach((u, i) => {
-        const per = 6;
-        const row = Math.floor(i / per); const col = (i % per) - Math.min(per - 1, list.length - 1 - row * per) / 2 + (row % 2) * 0.25;
-        const back = side ? 1 : -1;
-        const gap = row * 0.42 + charge * charge * (side ? 1.6 : 0.6);
-        const x = cx + ux * back * gap + px * col * 0.44 + ((i * 37) % 7 - 3) * 0.02;
-        const y = cy + uy * back * gap + py * col * 0.44 + ((i * 53) % 7 - 3) * 0.02;
-        const gone = u.died != null && now - u.died > 4500;
-        units.push({ side, i, xm: f.foe.type === 'deer', k: u.k, hp: u.hp, max: maxHp(u.k), died: u.died, x, y, gone, charging: charge > 0.05, ux: side ? -ux : ux, uy: side ? -uy : uy });
-      });
-      place(r.a, 0, ax + ux * 0.1, ay + uy * 0.1);
-      place(r.b, 1, fx - ux * 0.1, fy - uy * 0.1);
-      // treffers van de komende 0,4 s: daarvoor vliegen de pijlen al
-      const ranged = [...f.a, ...f.b].some((u) => UNITS[u.k] && UNITS[u.k].ranged);
-      const future = ranged ? runFight(f, now + 400, true).events.filter((e) => e.t > now - 50) : [];
-      out.push({ f, r, units, future });
-    }
-    return out;
-  }
-
-  // treffers: stofjes en vonken bij wie geraakt wordt
-  fightEffects(scene, now) {
-    const from = this.lastFightNow || now;
-    this.lastFightNow = now;
-    if (now <= from) return;
-    for (const sc of scene) {
-      for (const e of sc.r.events) {
-        if (e.t <= from || e.t > now) continue;
-        const u = sc.units.find((x) => x.side !== e.side && x.i === e.target);
-        if (!u) continue;
-        const p = toWorld(u.x, u.y);
-        if (e.kill) this.particles.dust(p.x, p.y - 4, 4); else this.particles.sparks(p.x, p.y - 10, 2);
-      }
-    }
-  }
-
-  drawFighter(ctx, u, sc, t, now) {
-    const p = toWorld(u.x, u.y);
-    const face = FIG.octant(u.ux, u.uy); // (ux, uy) = richting naar de vijand, in tegels
-    const dead = u.died != null && u.died <= now;
-    if (dead) {
-      // gesneuveld: valt om en vervaagt
-      const age = Math.min(1, (now - u.died) / 4500);
-      ctx.save(); ctx.globalAlpha = 1 - Math.max(0, age - 0.6) * 2.4;
-      this.drawFightFigure(ctx, u, p.x, p.y, t, { die: Math.min(1, (now - u.died) / 620), face });
-      ctx.restore();
-      return;
-    }
-    const ls = lastSwing(sc.f, u.side, u.i, u.k, now);
-    const swing = ls != null && now - ls < 340 ? Math.sin(((now - ls) / 340) * Math.PI) : 0;
-    const q = toWorld(u.x + u.ux * swing * 0.16, u.y + u.uy * swing * 0.16);
-    // aanvalsbeweging: fase tussen twee slagen (0 = de slag of het schot), daarvoor in de aanslag
-    const R = (UNITS[u.k] && UNITS[u.k].rate) || 1500;
-    const atk = !u.charging && FIG.hasAttackAnim(u.k) ? (ls != null && now - ls < R ? (now - ls) / R : FIG.attackReady(u.k)) : null;
-    const m = this.movers.get(`f${sc.f.id}|${u.side}|${u.i}`).step(u.x, u.y, t, gaitOf(u.k), 1, face);
-    const o = m.moving ? m.opts() : { face: m.face, walking: false, attack: atk };
-    this.drawFightFigure(ctx, u, q.x, q.y, t, o);
-    // levensbalk (pas na de eerste treffer, anders wordt het te druk)
-    if (u.hp >= u.max) return;
-    const tall = u.k === 'elephant' ? 50 : UNITS[u.k] && UNITS[u.k].type === 'cav' ? 38 : 30;
-    const frac = Math.max(0, u.hp / u.max);
-    const w = u.k === 'elephant' ? 20 : 12;
-    ctx.fillStyle = 'rgba(20,12,6,0.7)'; ctx.fillRect(q.x - w / 2 - 1, q.y - tall - 1, w + 2, 4);
-    ctx.fillStyle = frac > 0.6 ? '#62d44c' : frac > 0.3 ? '#f2c230' : '#e2452f';
-    ctx.fillRect(q.x - w / 2, q.y - tall, w * frac, 2);
-    if (u.side) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(q.x - w / 2, q.y - tall, w * frac, 0.7); }
-  }
-
-  // pijlen van schutters vliegen naar hun doelwit
-  drawProjectiles(ctx, scene, now) {
-    for (const sc of scene) {
-      for (const e of sc.future) {
-        const age = now - e.t + 380;
-        if (age < 0 || age > 380) continue;
-        const from = sc.units.find((x) => x.side === e.side && x.i === e.i);
-        const to = sc.units.find((x) => x.side !== e.side && x.i === e.target);
-        if (!from || !to || !(UNITS[from.k] && UNITS[from.k].ranged)) continue;
-        const a = toWorld(from.x, from.y); const b = toWorld(to.x, to.y);
-        const f = age / 380;
-        const x = a.x + (b.x - a.x) * f; const y = a.y - 14 + (b.y - a.y + 6) * f - Math.sin(f * Math.PI) * 18;
-        const ang = Math.atan2((b.y - a.y + 6) - Math.cos(f * Math.PI) * 18 * Math.PI, b.x - a.x);
-        // bij uitzoomen (gsm) groter, zodat je de pijlen blijft zien
-        A.shot(ctx, x, y, ang, 0.85 * Math.max(1, 1 / this.cam.zoom), from.k === 'stonethrower' ? 'stone' : from.k === 'catapult' ? ((this.state.tech || {}).firestones && e.side === 0 ? 'firestone' : 'stone')
-          : from.k === 'bombard' ? 'ball' : from.k === 'janissary' ? 'bullet' : 'arrow');
-      }
-    }
-  }
-
-  // o = beweging van de figuur (motion.js Mover.opts, of attack / die / face)
-  drawFightFigure(ctx, u, x, y, t, o) {
-    if (u.k === 'barbarian' && u.xm) A.person(ctx, x, y, { ...o, ...XBARB(u.i), s: 1.05 });
-    else if (u.k === 'barbarian') A.person(ctx, x, y, { ...o, s: 1.05, body: u.i % 2 ? '#4f3a2a' : '#5b4636', weapon: u.i % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.i % 3) });
-    else if (u.k === 'boar') FIG.beast(ctx, x, y, { ...o, look: beastOf(this.state.civ).look, s: 1.3, dead: o.die != null && o.die > 0.4 });
-    else if (u.k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', civ: this.state.civ });
-    else this.drawSoldier(ctx, { kind: u.k, gx: u.x, gy: u.y, ...o }, x, y, t);
   }
 
   // barbaren op weg naar je stad: eerst verzamelen ze voor hun kamp, de laatste anderhalve minuut trekken ze naar je stad
@@ -3369,7 +3284,7 @@ export class TownView {
   workFace(g, f) {
     const w = g.work; let q = null;
     if (w.type === 'chop') q = { x: w.i + 0.5, y: w.j + 0.5 };
-    else if (w.type === 'cut') q = this.terr.boars.find((x) => x.id === w.id);
+    else if (w.type === 'cut') { const b = this.terr.boars.find((x) => x.id === w.id); q = b && preyAt(this.state, b); }
     else q = this.terr.deposits.find((x) => x.id === w.id);
     return q ? FIG.octant(q.x - f.x, q.y - f.y, f.m.face) : f.m.face;
   }
@@ -3453,7 +3368,7 @@ export class TownView {
   drawWorkProgress(ctx, now) {
     for (const g of this.state.field || []) {
       if (g.work && g.work.type === 'cut') {
-        const b = this.terr.boars.find((x) => x.id === g.work.id); const q = b && toWorld(b.x, b.y);
+        const b = this.terr.boars.find((x) => x.id === g.work.id); const at = b && preyAt(this.state, b); const q = at && toWorld(at.x, at.y);
         if (q) this.drawProgress(ctx, q.x, q.y - 30, { start: g.work.end - WILD.boar.cutMs, end: g.work.end }, now);
       }
       if (!g.work || g.work.type !== 'chop') continue;
@@ -3528,13 +3443,13 @@ export class TownView {
       }
     }
     for (const b of this.terr.boars) {
-      if (!boarAlive(s, b.id, this.now) || !this.isVisible(b.x, b.y)) continue;
+      if (!boarAlive(s, b.id, this.now) || !this.isVisible(b.x, b.y) || this.fieldView.busy('boar', b.id)) continue;
       const bp = this.boarPos(b); const p = toWorld(bp.x, bp.y);
-      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 6 && w.y > p.y - 30) { label = `${beastOf(s.civ).name} · +${WILD.boar.loot.food} voedsel`; at = p; y = null; }
+      if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 6 && w.y > p.y - 30) { const wd = this.fieldView.wounds('boar', b.id); label = `${beastOf(s.civ).name} · ${wd ? `gewond, weer gezond over ${fmtDuration(wd.at - this.now)}` : `+${WILD.boar.loot.food} voedsel`}`; at = p; y = null; }
     }
     for (const b of this.terr.boars) {
-      if (!preyLies(s, b.id, this.now) || !this.isExplored(b.x, b.y)) continue;
-      const p = toWorld(b.x, b.y);
+      if (!preyLies(s, b.id, this.now)) continue;
+      const q = preyAt(s, b); const p = toWorld(q.x, q.y); if (!this.isExplored(q.x, q.y)) continue;
       if (Math.abs(w.x - p.x) < 20 && w.y < p.y + 12 && w.y > p.y - 34) { label = `${beastOf(s.civ).name} · slachten: +${WILD.boar.loot.food} voedsel`; at = p; y = null; }
     }
     const c = this.terr.camp;

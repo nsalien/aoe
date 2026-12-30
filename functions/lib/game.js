@@ -17,11 +17,11 @@ import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
   resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits,
 } from '../../public/shared/battle.js';
-import { createBattle, stepTo, queueOrder, battleOutcome, FB, FORMS } from '../../public/shared/fieldbattle.js';
+import { createBattle, stepTo, queueOrder, battleOutcome, serverTicks, warmUp, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
+  RES, UNITS, CAMP, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
 } from '../../public/shared/rules.js';
-import { generateTerrain, campSpot } from '../../public/shared/worldgen.js';
+import { lazyTerrain, campSpot } from '../../public/shared/worldgen.js';
 
 export class ConflictError extends Error {}
 
@@ -679,15 +679,16 @@ async function loadCamp(db, world, id, t) {
 // Nieuwe rovers slaan hun tenten op: een willekeurige plek (campSpot), zelfde niveau. Eerst het nieuwe kamp, dan pas het oude
 // weg: zo krijgt het nieuwe altijd een hoger id en verwijst een oud id (in een mars of rapport) nooit naar een ander kamp.
 export async function spawnCamp(db, world, level, t, oldId = 0) {
-  const towns = (await db.prepare('SELECT x, y, state FROM towns').all()).results.map((r) => {
+  const weak = !!CAMP.near[level]; // enkel zwakke kampen kijken hoe sterk de steden zijn (campSpot)
+  const towns = (await db.prepare(`SELECT x, y${weak ? ', state' : ''} FROM towns`).all()).results.map((r) => {
     let score = 0;
-    try { score = townScore(JSON.parse(r.state)); } catch { /* lege of kapotte staat: telt als zwak */ }
+    try { if (weak) score = townScore(JSON.parse(r.state)); } catch { /* lege of kapotte staat: telt als zwak */ }
     return { x: r.x, y: r.y, score };
   });
   // andere kampen (k = 0) en de heuvelstad (k = 1) in één query
   const near = (await db.prepare("SELECT x, y, 0 AS k FROM camps WHERE id != ? UNION ALL SELECT x, y, 1 AS k FROM hills WHERE status = 'active'")
     .bind(oldId).all()).results;
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   const spot = campSpot({ terrain, size: world.size, level, towns, camps: [...near.filter((p) => !p.k), ...(world.quests ? await questSpots(db) : []), ...(world.xmas ? await xmasSpots(db) : [])], hills: near.filter((p) => p.k) });
   if (!spot) return null;
   // in deze volgorde (een batch telt als één query)
@@ -1146,6 +1147,7 @@ export async function saveBattle(db, b, now) {
 // in de cron-worker als niemand de slag opende. Nooit meer in het verzoek van een andere speler of in een keuze-actie
 // (/battle/mode): ging dat over de CPU-limiet, dan kreeg die speler 'De server is even overbelast' en bleef de slag hangen.
 const START_GRACE = 20000;
+const OVER_GRACE = 5000; // een besliste slag waar niemand meer naar kijkt (het spel ging net dicht): na 5 s toch de uitslag uitrekenen
 
 // slagen die niemand opende, verlaten slagvelden en opruimen. Een vriendschappelijke slag die nog op een speler wacht
 // (state.wait), krijgt FRIENDLY.staleMs: wie wacht, mag even naar een ander venster (bv. om zijn clanlid te roepen).
@@ -1157,8 +1159,9 @@ async function processBattles(db, world, now, me = 0) {
     `SELECT id FROM battles WHERE ((status = 'invite' AND choose_until <= ?)
      OR (status = 'choose' AND choose_until <= ? AND ((att_mode IS NOT 'manual' AND def_mode IS NOT 'manual') OR choose_until <= ?))
      OR (status = 'live' AND updated_at < ? AND (target_kind NOT IN ('friendly', 'valley') OR updated_at < ? OR json_extract(state, '$.wait') IS NULL))
+     OR (status = 'live' AND updated_at < ? AND json_extract(state, '$.over') IS NOT NULL)
      OR (status = 'done' AND updated_at < ?)) AND (? = 0 OR att_player = ? OR def_player = ?) LIMIT 3`,
-  ).bind(now, now, manualBefore, now - FB.staleMs, now - FRIENDLY.staleMs, now - 15 * 60000, me, me, me).all()).results;
+  ).bind(now, now, manualBefore, now - FB.staleMs, now - FRIENDLY.staleMs, now - OVER_GRACE, now - 15 * 60000, me, me, me).all()).results;
   for (const { id } of due) {
     if (db.ctx.count > 20) break;
     const b = await loadBattle(db, id);
@@ -1167,7 +1170,7 @@ async function processBattles(db, world, now, me = 0) {
       if (b.status === 'done') await db.prepare('DELETE FROM battles WHERE id = ?').bind(id).run();
       else if (b.status === 'choose') await startBattle(db, world, b, now);
       else if (b.status === 'invite') await expireFriendly(db, b, now); // vriendschappelijke uitdaging zonder antwoord
-      else await finishBattle(db, world, b, now, true);
+      else await finishBattle(db, world, b, now, !b.state || b.state.over == null); // (al beslist = een gewone uitslag)
     } catch (e) { console.error('battle', id, e && e.stack); }
   }
 }
@@ -1617,10 +1620,13 @@ async function tickBattle(db, world, b, now, by = null) {
   if (b.status !== 'live') return;
   // slag van een oudere versie: automatisch afronden
   if (!b.state || b.state.v !== FB.v) { await finishBattle(db, world, b, now, true); return; }
-  // de server rekent iets achter op de klok, zodat bevelen van beide spelers op tijd binnen zijn
-  stepTo(b.state, now - FB.delay, FB.maxTicksPerCall);
-  if (b.state.over != null) await finishBattle(db, world, b, now);
-  else await saveBattle(db, b, now);
+  // de server rekent iets achter op de klok, zodat bevelen van beide spelers op tijd binnen zijn. Viel de beslissing in deze tikken, dan
+  // bewaart hij eerst enkel dat: de verliezen, buit en rapporten rekent hij uit bij de volgende peiling (de browser vraagt die meteen).
+  // Samen was dat het zwaarste verzoek van de slag, en ging het over de CPU-limiet, dan was de slag al 'geclaimd' zonder uitslag.
+  if (b.state.over != null) { await finishBattle(db, world, b, now); return; }
+  stepTo(b.state, now - FB.delay, serverTicks(b.state, now - FB.delay));
+  warmUp(b.state); // (enkel tijdens de opstelling)
+  await saveBattle(db, b, now);
 }
 
 function battleRole(b, playerId) {
@@ -1662,11 +1668,12 @@ async function retry(fn) {
 // have = t0 van de slag die de browser al kent: dan zonder de vaste delen (raster, binnenkant, stadsbeeld),
 // zo blijft elke peiling klein
 // watch = een clanlid dat meekijkt (Slag om de Vallei): role is dan de kant van zijn clan
+// rev = het hoeveelste bewaarde beeld: antwoorden kunnen elkaar onderweg inhalen, de browser neemt enkel het nieuwste
 export function publicBattle(b, role, have = null, watch = false) {
   let state = b.status === 'choose' ? null : b.state; // (een vriendschappelijke slag bewaart daar zolang wie aanvaardde)
   if (state && have != null && Number(have) === state.t0) state = { ...state, grid: undefined, ins: undefined, meta: undefined, lite: 1 };
   return {
-    id: b.id, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
+    id: b.id, rev: b.version, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,
     attMode: b.att_mode, defMode: b.def_mode, state, result: b.result, ...(watch ? { watch: true } : {}),
   };
 }
@@ -1686,7 +1693,7 @@ async function setBattleModeOnce(db, world, id, playerId, mode, now, have) {
   if (role === 'att') b.att_mode = mode; else b.def_mode = mode;
   // tijdens de slag: de computer neemt het over (of geeft het bevel terug)
   if (b.status === 'live' && b.state && b.state.v === FB.v) {
-    stepTo(b.state, now - FB.delay, FB.maxTicksPerCall);
+    stepTo(b.state, now - FB.delay, serverTicks(b.state, now - FB.delay));
     queueOrder(b.state, role === 'att' ? 0 : 1, null, { ai: mode === 'auto' });
   }
   if (b.status === 'choose') {
@@ -1719,7 +1726,7 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
   if (b.status !== 'live') return publicBattle(b, role, body.have);
   if ((role === 'att' ? b.att_mode : b.def_mode) !== 'manual') throw new GameError('Je laat deze slag automatisch verlopen.');
   if (!b.state || b.state.v !== FB.v) return publicBattle(b, role, body.have);
-  stepTo(b.state, now - FB.delay, FB.maxTicksPerCall);
+  stepTo(b.state, now - FB.delay, serverTicks(b.state, now - FB.delay));
   const ids = Array.isArray(body.ids) ? body.ids.slice(0, 300).map(Number).filter(Number.isFinite) : null;
   const num = (v) => (v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
   const o = {};
@@ -1742,8 +1749,7 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
   const cid = typeof body.cid === 'string' ? body.cid.slice(0, 24) : null;
   // uitvoeren op de tik waarop de speler tikte (de server loopt iets achter, dus dat is meestal nog niet voorbij)
   queueOrder(b.state, role === 'att' ? 0 : 1, ids, o, num(body.at) ?? b.state.n, cid);
-  if (b.state.over != null) await finishBattle(db, world, b, now);
-  else await saveBattle(db, b, now);
+  await saveBattle(db, b, now); // (is de slag net beslist, dan rekent de volgende peiling de uitslag uit: zie tickBattle)
   return publicBattle(b, role, body.have);
 }
 

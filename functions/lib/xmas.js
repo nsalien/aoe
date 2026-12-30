@@ -13,7 +13,7 @@
 import { XMAS, GIFT_IDS, ARMY_UNITS, UNITS, xmasNeed, questGuards, unitValue, healPer, buffMult } from '../../public/shared/rules.js';
 import { startTrail, endTrail, startDeer, endDeer, deerHeld, giveGift, GameError } from '../../public/shared/sim.js';
 import { resolveBattle, tendWounded, countUnits, slowestSpeed, fateOf } from '../../public/shared/battle.js';
-import { generateTerrain, findSpot } from '../../public/shared/worldgen.js';
+import { lazyTerrain, findSpot } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, mutateTown, participants, sendBack, saveReplay } from './game.js';
 import { measure, questSpots } from './quest.js';
 import { herald } from './hill.js';
@@ -133,11 +133,18 @@ async function hideout(db, world, mine) {
   const cx = mine.reduce((a, p) => a + p.x, 0) / Math.max(1, mine.length); const cy = mine.reduce((a, p) => a + p.y, 0) / Math.max(1, mine.length);
   const taken = (await db.prepare("SELECT x, y FROM towns UNION ALL SELECT x, y FROM camps UNION ALL SELECT x, y FROM hills WHERE status = 'active'").all()).results;
   taken.push(...await questSpots(db), ...await xmasSpots(db));
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   return findSpot(terrain, cx, cy, taken, 3) || findSpot(terrain, cx, cy, taken, 2) || { x: Math.round(cx), y: Math.round(cy) };
 }
 // waar staat er een schuilplaats? (andere dingen op de kaart blijven ervan weg)
 export const xmasSpots = async (db) => (await db.prepare("SELECT x, y FROM xmas WHERE x IS NOT NULL AND status != 'lost'").all()).results.map((q) => ({ ...q, d: 3.2 }));
+
+// Eenmalig (ONE_OFF): de schuilplaatsen van clans die klaar zijn, van de wereldkaart halen (zonder plek tekent de browser niets, en de
+// tegel komt vrij voor iets anders). De steden blijven onaangeroerd: iedereen houdt zijn geschenk, en het verhaal blijft te lezen.
+export async function clearHideouts(db) {
+  const r = await db.prepare("UPDATE xmas SET x = NULL, y = NULL, version = version + 1 WHERE status = 'done' AND x IS NOT NULL").run();
+  return { hideouts: r.meta.changes };
+}
 
 // de Kerstman is vrij: iedereen krijgt een ander geschenk (over alle clans heen, zolang er genoeg soorten zijn)
 async function free(db, world, r, now) {

@@ -217,6 +217,7 @@ export class WorldView {
       if (this.job !== job) return; // vervangen of al afgemaakt
       // de speler schuift of zoomt (in de stad): even wachten, dan blijft dat vlot
       if (performance.now() - lastInput() < 800) { setTimeout(step, 250); return; }
+      if (document.body.classList.contains('in-battle')) { setTimeout(step, 1000); return; } // een live slag heeft alle rekentijd nodig
       const t0 = performance.now();
       while (performance.now() - t0 < 6) {
         const r = job.gen.next();

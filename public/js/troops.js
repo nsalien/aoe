@@ -15,8 +15,10 @@ const RNG_KIT = ['', 'F', 'FL', 'FLQ'];
 const CAV_KIT = ['', 'B', 'BN', 'BNH'];
 
 // opties voor A.person / A.horseman, of null als het geen gewone soldaat is; civ = volk (helm, schild en kledij, zie figmodels.js)
-export function soldierOpts(kind, look, civ = null) {
+// fight = hij slaat nu: een verkenner of edelman heeft dan een zwaard in de hand (anders rijden ze ongewapend rond)
+export function soldierOpts(kind, look, civ = null, fight = false) {
   const o = baseOpts(kind, look);
+  if (fight && (kind === 'scout' || kind === 'noble')) o.weapon = 'sword';
   return o && civ ? { ...o, civ } : o;
 }
 function baseOpts(kind, look) {

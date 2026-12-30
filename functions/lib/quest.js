@@ -19,7 +19,7 @@ import {
   resolveBattle, tendWounded, countUnits, subtractUnits, slowestSpeed, chasePlan, pickUnits, fateOf,
 } from '../../public/shared/battle.js';
 import { createBattle, battleOutcome, queueOrder, FB } from '../../public/shared/fieldbattle.js';
-import { generateTerrain, evenSpot, borderRoute } from '../../public/shared/worldgen.js';
+import { lazyTerrain, evenSpot, borderRoute } from '../../public/shared/worldgen.js';
 import {
   addReport, travelMs, mutateTown, participants, sendBack, saveReplay, saveBattle, sides, restCtx,
 } from './game.js';
@@ -146,7 +146,7 @@ export async function questSpots(db, not = 0) { // not = deze ronde niet meetell
 
 // een vrije plek dicht bij het midden van de kaart, voor beide clans zo goed als even ver (evenSpot). not = de ronde die zelf verhuist.
 async function middle(db, world, not = 0) {
-  const terrain = generateTerrain(world.seed, world.size);
+  const terrain = lazyTerrain(world.seed, world.size);
   const taken = (await db.prepare("SELECT t.x, t.y, p.team_id AS team FROM towns t JOIN players p ON p.id = t.player_id UNION ALL SELECT x, y, NULL FROM camps").all()).results;
   const sides = seasonRules(world).clans ? [...new Set(taken.map((r) => r.team).filter(Boolean))].map((t) => taken.filter((r) => r.team === t)) : [];
   const h = await db.prepare("SELECT x, y FROM hills WHERE status = 'active' LIMIT 1").first();
@@ -165,7 +165,7 @@ async function announce(db, world, q, now) {
     if (x.status !== 'planned') return false;
     x.status = 'open';
     if (x.kind === 'convoy') {
-      const { from, to } = borderRoute(world.seed, generateTerrain(world.seed, world.size), x.n, !!seasonRules(world).clans);
+      const { from, to } = borderRoute(world.seed, lazyTerrain(world.seed, world.size), x.n, !!seasonRules(world).clans);
       const units = questGuards(m.army * QUEST.convoy.guards, m.age);
       const each = Math.max(200, Math.round((m.prod * QUEST.convoy.lootHours * m.n) / RES.length / 100) * 100);
       x.data = { from, to, units, start: units, kills: {}, res: Object.fromEntries(RES.map((r) => [r, each])), leg: 1 };

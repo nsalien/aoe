@@ -5,13 +5,13 @@ import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   XMAS, isGift, deerGuards, TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
-  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult,
+  levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult, SKIRMISH,
 } from './rules.js';
 import {
-  territory, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exDecode, exEncode, revealCircle, revealSegment,
+  territory, tileAt, waterAt, ringOf, ringForAge, tileIndex, tileOf, inTerr, T_MIN, T_MAX, T_W, TILE, exHas, exDecode, exEncode, revealCircle, revealSegment,
 } from './territory.js';
-import { resolveBattle, computeLoot, carryCapacity, fateOf, tendWounded, healedText, subtractUnits } from './battle.js';
-import { combatants, runFight, fightEnd, survivorsByGroup } from './skirmish.js';
+import { resolveBattle, computeLoot, carryCapacity, fateOf, tendWounded, healedText } from './battle.js';
+import { combatants, fightTick, quickFight, tickOf, indexOf, wide, slim, fightActive, fightOrder, attacks, soldiersOf, centerOf, slotOf, maxHp, shootRange } from './skirmish.js';
 
 export class GameError extends Error {
   constructor(msg, status = 400) { super(msg); this.status = status; }
@@ -101,13 +101,13 @@ function finishBoat(s) {
 export function shoreTile(s, i, j, cl = null) {
   if (!s.terr || !inTerr(i, j)) return false;
   const terr = territory(s.terr.seed);
-  const T = terr.tiles[tileIndex(i, j)];
+  const T = tileAt(terr, i, j);
   if (T === TILE.WATER) return false;
   const set = cl || clearedSet(s);
   if (T === TILE.FOREST && !set.has(tileIndex(i, j)) && !isBuildable(s, i, j, set)) return false;
   if (ringOf(i, j) > ringForAge(age(s)) + FISH.reach) return false;
   if (reservedTile(terr, i, j)) return false;
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inTerr(i + dx, j + dy) && terr.tiles[tileIndex(i + dx, j + dy)] === TILE.WATER);
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inTerr(i + dx, j + dy) && waterAt(terr, i + dx, j + dy));
 }
 // alle tegels waar het havenhuis kan staan (om ze te tonen bij het plaatsen)
 export function shoreSpots(s, ignoreId = null) {
@@ -121,8 +121,8 @@ export function shoreSpots(s, ignoreId = null) {
 // aan welke kant ligt het water? 0 = +x, 1 = +y, 2 = -x, 3 = -y (voor de steiger van het model)
 export function shoreSide(s, i, j) {
   if (!s.terr) return 0;
-  const tiles = territory(s.terr.seed).tiles;
-  const w = (a, b) => inTerr(a, b) && tiles[tileIndex(a, b)] === TILE.WATER;
+  const terr = territory(s.terr.seed);
+  const w = (a, b) => inTerr(a, b) && waterAt(terr, a, b);
   // de kant met het meeste open water (de steiger met zijn vuurtoren is bijna 2 tegels lang); gelijk = de kant die je het best ziet
   let best = 0; let most = 0;
   for (const [k, dx, dy] of [[0, 1, 0], [1, 0, 1], [2, -1, 0], [3, 0, -1]]) { let n = 0; while (n < 4 && w(i + dx * (n + 1), j + dy * (n + 1))) n++; if (n > most) { most = n; best = k; } }
@@ -463,6 +463,9 @@ export function advance(s, t, speed = 1) {
     let lf = false; // de trouw is weer vol: vanaf dan traint het leger weer op gewone snelheid
     const full = loyaltyFullAt(s, speed);
     if (full < next) { next = full; lf = true; }
+    // een gevecht in je gebied: de tikken tot dan; gebeurt er iets (iemand wint, een groep is weg), dan stoppen we op dat moment
+    const stop = s.terr ? runFights(s, Math.min(next, t), fightWork(s, t) > workMax) : null;
+    if (stop) { accrue(s, stop.t, speed); settleFights(s, stop, speed); continue; }
     if (next > t) break;
     accrue(s, next, speed);
     if (lf) syncTraining(s, next);
@@ -546,6 +549,15 @@ export function ensureTerritory(s, seed) {
       for (const g of s.field) if (den.includes(g.fight)) g.fight = null;
     }
     for (const g of s.field) if (g.order && g.order.type === 'site') g.order = { type: 'move' };
+    // gevechten van voor 30/12 (zonder plaatsen): de groep staat naast de vijand en valt opnieuw aan
+    const old = (s.terr.fights || []).filter((f) => f.v !== SKIRMISH.v);
+    if (old.length) {
+      s.terr.fights = s.terr.fights.filter((f) => f.v === SKIRMISH.v);
+      for (const g of s.field) {
+        const f = old.find((x) => x.id === g.fight); if (!f) continue;
+        Object.assign(g, { fight: null, pending: true, x0: g.x1, y0: g.y1, t0: s.t, t1: s.t + 300, order: { type: f.foe.type, id: f.foe.id } });
+      }
+    }
   }
   if (s.terr) { growBuildings(s); return; }
   s.terr = { seed, ex: '', rv: -1, cl: [], dep: {}, boar: {}, camp: { down: 0, raids: 0, loss: 0, next: null }, log: [], lid: 0 };
@@ -582,7 +594,7 @@ function deerSpot(s) {
     const i = Math.floor(x); const j = Math.floor(y);
     if (!inTerr(i, j) || ringOf(i, j) < 6 || Math.abs(x - mid) < 2 || Math.abs(y - mid) < 2) continue;
     let bad = 0;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const T = inTerr(i + dx, j + dy) ? terr.tiles[tileIndex(i + dx, j + dy)] : TILE.WATER; if (T === TILE.WATER) bad += 50; else if (T === TILE.FOREST && !cl.has(tileIndex(i + dx, j + dy))) bad += 1; }
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const T = inTerr(i + dx, j + dy) ? tileAt(terr, i + dx, j + dy) : TILE.WATER; if (T === TILE.WATER) bad += 50; else if (T === TILE.FOREST && !cl.has(tileIndex(i + dx, j + dy))) bad += 1; }
     if (cl.has(tileIndex(i, j)) || bad >= 50) continue;
     if (terr.camp && Math.hypot(terr.camp.x - x, terr.camp.y - y) < FIELD.aggro + 2.5) continue;
     for (const p of near) { const d = Math.hypot(p.x - x, p.y - y); if (d < 2.6) bad += 6; }
@@ -608,7 +620,7 @@ export function startDeer(s, id) {
 export function endDeer(s) {
   if (!deerHeld(s)) return false;
   const ids = (s.terr.fights || []).filter((f) => f.foe.type === 'deer').map((f) => f.id);
-  for (const g of [...s.field]) { if (ids.includes(g.fight)) leaveFight(s, g, s.t); if (g.order && g.order.type === 'deer') g.order = { type: 'move' }; }
+  for (const g of [...s.field]) { if (ids.includes(g.fight)) leaveFight(s, g, s.t); if (g.order && g.order.type === 'deer') g.order = g.pending ? { type: 'move' } : null; }
   s.terr.fights = (s.terr.fights || []).filter((f) => f.foe.type !== 'deer');
   s.xm.deer = null;
   return true;
@@ -629,7 +641,7 @@ export function clearedSet(s) {
     for (const [li, lj] of s.terr.lots) {
       for (let j = lj * LAND.size; j < (lj + 1) * LAND.size; j++) {
         for (let i = li * LAND.size; i < (li + 1) * LAND.size; i++) {
-          if (!inTerr(i, j) || terr.tiles[tileIndex(i, j)] === TILE.WATER || reservedTile(terr, i, j)) continue;
+          if (!inTerr(i, j) || waterAt(terr, i, j) || reservedTile(terr, i, j)) continue;
           set.add(tileIndex(i, j));
         }
       }
@@ -1372,8 +1384,7 @@ export function isBuildable(s, i, j, cl = null) {
 // staat er (nog) een boom op tegel (i, j)?
 export function hasTree(s, i, j, cl = null) {
   if (!s.terr || !inTerr(i, j)) return false;
-  const terr = territory(s.terr.seed);
-  if (terr.tiles[tileIndex(i, j)] !== TILE.FOREST) return false;
+  if (tileAt(territory(s.terr.seed), i, j) !== TILE.FOREST) return false;
   return !isBuildable(s, i, j, cl);
 }
 
@@ -1392,7 +1403,7 @@ export function groupPos(g, t) {
   return { x: g.x0 + (g.x1 - g.x0) * f, y: g.y0 + (g.y1 - g.y0) * f };
 }
 export const groupSpeed = (g) => Math.min(...Object.keys(g.units).map((k) => FIELD.speed[k] || 1));
-export const groupVision = (g) => Math.max(...Object.keys(g.units).map((k) => FIELD.vision[k] || 3));
+export const groupVision = (g) => Math.max(...Object.keys(g.units).map((k) => Math.max(FIELD.vision[k] || 3, Math.min(4.5, shootRange(k) + 0.4)))); // (een schutter ziet zo ver als hij schiet)
 export const isVillagerGroup = (g) => Object.keys(g.units).every((k) => k === 'villager');
 
 function withEx(s, fn) {
@@ -1594,6 +1605,8 @@ export const raidNow = (s) => (s && s.terr && s.terr.camp.raid) || null;
 export const boarAlive = (s, id, t) => (s.terr.boar[id] || 0) <= t;
 // gedood maar nog niet geslacht: het ligt er tot een groep het slacht (of tot er een nieuw dier rondloopt)
 export const preyLies = (s, id, t) => !!(s.terr.prey && s.terr.prey[id]) && !boarAlive(s, id, t);
+// waar ligt het? (waar het viel: het kan je soldaten een heel eind achternagezeten hebben)
+export const preyAt = (s, b) => { const p = s.terr.prey && s.terr.prey[b.id]; return Array.isArray(p) ? { x: p[0], y: p[1] } : { x: b.x, y: b.y }; };
 export const campAlive = (s, t) => s.terr.camp.down <= t;
 
 function nextWildEvent(s, speed) {
@@ -1604,11 +1617,13 @@ function nextWildEvent(s, speed) {
       take(g.t1, { kind: 'arrive', g });
       const ta = aggroTime(s, g);
       if (ta != null) take(ta, { kind: 'ambush', g });
+      const tn = nearTime(s, g);
+      if (tn != null) take(tn, { kind: 'near', g });
     }
     if (g.work && g.work.type === 'chop') take(g.work.end, { kind: 'chopped', g });
     if (g.work && g.work.type === 'cut') take(g.work.end, { kind: 'cut', g });
   }
-  for (const f of s.terr.fights || []) take(f.end, { kind: 'fight', f });
+  for (const f of s.terr.fights || []) if (f.hit) take(f.hit + SKIRMISH.healMs, { kind: 'mend', f });
   const gs = gatherers(s);
   if (gs.size) {
     const per = gatherPerHour(s, speed);
@@ -1628,8 +1643,9 @@ function nextWildEvent(s, speed) {
 
 function applyWildEvent(s, ev, speed) {
   if (ev.kind === 'arrive') fieldArrive(s, ev.g, ev.t, speed);
-  else if (ev.kind === 'ambush') ambush(s, ev.g, ev.t);
-  else if (ev.kind === 'fight') finishFight(s, ev.f, ev.t, speed);
+  else if (ev.kind === 'ambush') engage(s, ev.g, { type: 'camp', id: 0 }, ev.t, true);
+  else if (ev.kind === 'near') engage(s, ev.g, { type: ev.g.order.type, id: ev.g.order.id || 0 }, ev.t);
+  else if (ev.kind === 'mend') mendFoes(s, ev.f, ev.t);
   else if (ev.kind === 'chopped') chopDone(s, ev.g, ev.t);
   else if (ev.kind === 'cut') cutDone(s, ev.g, ev.t);
   else if (ev.kind === 'depleted') depleted(s, ev.id, ev.t, speed);
@@ -1651,19 +1667,25 @@ function setPath(g, from, to, t, pace = null) {
 // Niemand loopt over water of door een muur; een poort is een doorgang (de deuren gaan open). Een route = A* over de
 // tegels (8 richtingen, geen hoeken afsnijden langs een hindernis), daarna zo weinig mogelijk tussenstops waar je
 // rechtdoor kan. Puur en deterministisch (zelfde uitkomst in browser en server); geen Math.hypot.
+// b = { v: per tegel 0 = nog niet bekeken, 1 = vrij, 2 = geblokkeerd; terr }: of er water ligt, wordt per tegel pas uitgerekend als een route
+// er langs komt (het hele gebied kost de server meer dan zijn ±10 ms rekentijd per verzoek).
 let blockCache = null;
 function blockGrid(s) {
   const key = `${s.terr.seed}|${(s.walls || []).join()}|${(s.gates || []).join()}`;
   if (blockCache && blockCache.key === key) return blockCache.b;
-  const tiles = territory(s.terr.seed).tiles;
-  const b = new Uint8Array(T_W * T_W);
-  for (let k = 0; k < b.length; k++) if (tiles[k] === TILE.WATER) b[k] = 1;
-  for (const w of s.walls || []) if (w >= 0 && w < b.length) b[w] = 1;
-  for (const w of s.gates || []) if (w >= 0 && w < b.length) b[w] = 0;
+  const v = new Uint8Array(T_W * T_W);
+  for (const w of s.walls || []) if (w >= 0 && w < v.length) v[w] = 2;
+  for (const w of s.gates || []) if (w >= 0 && w < v.length) v[w] = 1;
+  const b = { v, terr: territory(s.terr.seed) };
   blockCache = { key, b };
   return b;
 }
-const blockedAt = (b, i, j) => !inTerr(i, j) || b[tileIndex(i, j)] === 1;
+function blockedAt(b, i, j) {
+  if (!inTerr(i, j)) return true;
+  const k = tileIndex(i, j);
+  if (!b.v[k]) b.v[k] = waterAt(b.terr, i, j) ? 2 : 1;
+  return b.v[k] === 2;
+}
 
 // raakt het lijnstuk een geblokkeerde tegel? (elke tegel waar het door gaat; precies door een hoek = beide buren)
 // skip = tegel die mag (waar de groep nu staat, ook als daar intussen een muur kwam)
@@ -1782,10 +1804,13 @@ function aStar(b, si, sj, gi0, gj0) {
 // of is het niet te bereiken, dan eindigt de route zo dicht mogelijk erbij.
 export function routeTo(s, from, to) {
   if (!s.terr) return [{ x: to.x, y: to.y }];
-  const b = blockGrid(s);
+  return routeOn(blockGrid(s), from, to).pts;
+}
+// idem op een eigen rooster (zie fightGrid): { pts, ok } met ok = het doel is echt te bereiken
+function routeOn(b, from, to) {
   const si = Math.floor(from.x); const sj = Math.floor(from.y);
   const skip = inTerr(si, sj) ? tileIndex(si, sj) : -1;
-  if (clearLine(b, from, to, skip)) return [{ x: to.x, y: to.y }];
+  if (clearLine(b, from, to, skip)) return { pts: [{ x: to.x, y: to.y }], ok: true };
   const { path, reached } = aStar(b, si, sj, Math.floor(to.x), Math.floor(to.y));
   let end = { x: to.x, y: to.y };
   if (!reached) {
@@ -1803,7 +1828,7 @@ export function routeTo(s, from, to) {
     for (let m = pts.length - 1; m > i; m--) if (clearLine(b, a, pts[m], a === from ? skip : -1)) { k = m; break; }
     out.push(pts[k]); a = pts[k]; i = k + 1;
   }
-  return out.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+  return { pts: out.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), ok: reached };
 }
 
 // lopen van 'from' naar 'dest' langs een route rond water en muren (door een poort naar buiten of binnen)
@@ -1866,9 +1891,7 @@ function fieldArrive(s, g, t, speed) {
     else if (isVillagerGroup(g)) goHome(s, g, t);
     return;
   }
-  if (o.type === 'boar' && boarAlive(s, o.id, t)) { engage(s, g, { type: 'boar', id: o.id }, t); return; }
-  if (o.type === 'deer' && deerHeld(s)) { engage(s, g, { type: 'deer', id: 0 }, t); return; }
-  if (o.type === 'camp' && campAlive(s, t)) engage(s, g, { type: 'camp', id: 0 }, t);
+  if (foeThere(s, o, t)) { g.order = o; engage(s, g, { type: o.type, id: o.id || 0 }, t); }
 }
 
 function chopDone(s, g, t) {
@@ -1904,59 +1927,299 @@ function depleted(s, id, t, speed) {
   pushLog(s, t, 'dep', WILD.deposits[d.kind].gone || `${WILD.deposits[d.kind].name} is helemaal ontgonnen.`);
 }
 
-// ---------- gevechten in je gebied (mannetje per mannetje, zie skirmish.js) ----------
+// ---------- gevechten in je gebied (mannetje per mannetje, met echte plaatsen: zie skirmish.js) ----------
 
-// wanneer komt een lopende groep binnen het bereik van het barbarenkamp? (null = niet)
-function aggroTime(s, g) {
-  if (g.fight || !s.terr) return null;
-  const c = territory(s.terr.seed).camp;
-  if (!c) return null;
-  const R = FIELD.aggro;
+const isFoe = (type) => type === 'boar' || type === 'camp' || type === 'deer';
+// is de vijand van dit bevel er (nog)?
+const foeThere = (s, o, t) => (o.type === 'boar' ? boarAlive(s, o.id, t) : o.type === 'camp' ? campAlive(s, t) : o.type === 'deer' && deerHeld(s));
+export const fightOf = (s, type, id = 0) => (s.terr.fights || []).find((f) => f.foe.type === type && (f.foe.id || 0) === (id || 0)) || null;
+// waar woont hij?
+function foeHome(s, type, id) {
+  const terr = territory(s.terr.seed);
+  return type === 'boar' ? terr.boars.find((b) => b.id === id) || null : type === 'camp' ? terr.camp : (s.xm && s.xm.deer) || null;
+}
+
+// wanneer loopt g op haar huidige weg binnen R tegels van c? (null = niet, of ze is er al)
+function reachTime(g, c, R) {
   const dx = g.x1 - g.x0; const dy = g.y1 - g.y0;
   const fx = g.x0 - c.x; const fy = g.y0 - c.y;
   const c0 = fx * fx + fy * fy - R * R;
-  if (c0 <= 0) return null; // vertrekt binnen het bereik: die mag weg (terugtrekken)
+  if (c0 <= 0) return null;
   const A = dx * dx + dy * dy;
   if (A === 0) return null;
   const B = 2 * (fx * dx + fy * dy);
   const disc = B * B - 4 * A * c0;
   if (disc < 0) return null;
   const u = (-B - Math.sqrt(disc)) / (2 * A);
-  if (u < 0 || u > 1) return null;
-  const t = g.t0 + (g.t1 - g.t0) * u;
-  return campAlive(s, t) ? Math.round(t) : null;
+  return u < 0 || u > 1 ? null : Math.round(g.t0 + (g.t1 - g.t0) * u);
 }
 
-// de barbaren stormen hun kamp uit en vallen aan
-function ambush(s, g, t) {
-  const p = groupPos(g, t);
-  withEx(s, (b) => revealSegment(b, g.x0, g.y0, p.x, p.y, groupVision(g)));
-  g.x0 = p.x; g.y0 = p.y; g.x1 = p.x; g.y1 = p.y; g.t0 = t; g.t1 = t;
-  g.pending = false; g.order = null; g.work = null; delete g.via;
-  engage(s, g, { type: 'camp', id: 0 }, t);
+// wanneer komt een lopende groep binnen het bereik van het barbarenkamp? (null = niet; wie erbinnen vertrekt, mag weg)
+function aggroTime(s, g) {
+  if (g.fight || !s.terr) return null;
+  const c = territory(s.terr.seed).camp;
+  const t = c ? reachTime(g, c, FIELD.aggro) : null;
+  return t != null && campAlive(s, t) ? t : null;
+}
+// wanneer is een groep die aanvalt zo dicht bij haar doelwit dat haar soldaten elk apart gaan vechten?
+function nearTime(s, g) {
+  const o = g.order;
+  if (g.fight || !o || !isFoe(o.type)) return null;
+  const f = fightOf(s, o.type, o.id);
+  if (f && f.on) return null; // de vijand is niet thuis: zie joinFights
+  const h = foeHome(s, o.type, o.id);
+  const t = h ? reachTime(g, h, SKIRMISH.near) : null;
+  return t != null && foeThere(s, o, t) ? t : null;
 }
 
-const foeSide = (s, foe, t) => (foe.type === 'boar' ? combatants({ boar: 1 }) : combatants({ barbarian: Math.max(1, foe.type === 'deer' ? s.xm.deer.n : campSize(s, t)) }));
+// Waar staan de barbaren in hun kamp? [x, y, uitzicht] t.o.v. het midden, in tegels (ook het beeld gebruikt dit).
+export const CAMP_SPOTS = [[-0.28, 0.93, 0], [0.85, -0.2, 2], [-0.41, -0.73, 4], [0.37, 0.93, 1], [0.41, -1.06, 3], [-0.98, 0.65, 5],
+  [0.97, 0.49, 1], [-0.93, -0.04, 2], [1.14, -0.65, 4], [-0.57, 1.38, 3], [0.16, 0.16, 5], [0.24, -0.57, 0]];
+// de vijand op zijn plaats thuis (een gevecht dat al bezig was, houdt wie er nog leeft, met zijn wonden)
+function foeSide(s, foe, t) {
+  const h = foeHome(s, foe.type, foe.id);
+  const n = foe.type === 'boar' ? 1 : Math.max(1, foe.type === 'deer' ? s.xm.deer.n : campSize(s, t));
+  const at = (i) => {
+    if (foe.type === 'boar') return [h.x, h.y];
+    const m = Math.min(12, n); const a = (i / m) * Math.PI * 2 + 0.5; const r = 1.15 + (i % 2) * 0.28 + Math.floor(i / m) * 0.45;
+    const [dx, dy] = foe.type === 'camp' && i < 12 ? CAMP_SPOTS[i] : [Math.cos(a) * r, Math.sin(a) * r];
+    for (const k of [1, 0.6, 0.3]) { // (een kamp kan aan een meer liggen: niemand staat in het water)
+      const x = Math.round((h.x + dx * k) * 100) / 100; const y = Math.round((h.y + dy * k) * 100) / 100;
+      if (inTerr(Math.floor(x), Math.floor(y)) && !waterAt(territory(s.terr.seed), Math.floor(x), Math.floor(y))) return [x, y];
+    }
+    return [h.x, h.y];
+  };
+  return combatants({ [foe.type === 'boar' ? 'boar' : 'barbarian']: n }).map((u, i) => { const [x, y] = at(i); return { i: 0, n: i + 1, ...u, x, y, hx: x, hy: y }; });
+}
 
-// gevecht beginnen, of aansluiten bij een lopend gevecht tegen dezelfde vijand
-function engage(s, g, foe, t) {
+// Een groep begint te vechten, of sluit aan bij een gevecht tegen dezelfde vijand. ambush = ze liep te dicht bij het barbarenkamp:
+// de barbaren stormen naar buiten, maar wie ergens heen moest, loopt gewoon verder (weglopen kan dus).
+function engage(s, g, foe, t, ambush = false) {
   const terr = s.terr;
   if (!terr.fights) terr.fights = [];
-  const mine = combatants(g.units, g.hp, g.id);
-  let f = terr.fights.find((x) => x.foe.type === foe.type && x.foe.id === foe.id);
-  if (f) {
-    const now = runFight(f, t);
-    f.killed = (f.killed || 0) + now.b.filter((u) => u.hp <= 0).length;
-    f.t0 = t;
-    f.a = [...now.a.filter((u) => u.hp > 0).map(({ died, ...u }) => u), ...mine];
-    f.b = now.b.filter((u) => u.hp > 0).map(({ died, ...u }) => u);
-  } else {
+  let f = fightOf(s, foe.type, foe.id);
+  if (!f) {
     terr.fid = (terr.fid || 0) + 1;
-    f = { id: terr.fid, foe, t0: t, a: mine, b: foeSide(s, foe, t), ma: 1 + COMBAT.smithyBonus * bLevel(s, 'smithy') };
+    // (t0 en end: een browser die nog oude code draait, struikelt anders over dit gevecht)
+    f = { v: SKIRMISH.v, id: terr.fid, foe, t0: t, end: t + 1e12, n: 0, on: 0, cb: t, hit: 0, a: [], b: foeSide(s, foe, t) };
+    for (const u of f.b) u.i = ++f.n;
     terr.fights.push(f);
+  } else if (foe.type === 'camp' && !f.on && !f.a.length) {
+    // intussen groeide het kamp: de nieuwkomers erbij
+    for (const u of foeSide(s, foe, t).slice(f.b.length)) f.b.push({ ...u, i: ++f.n });
   }
-  f.end = fightEnd(f);
-  g.fight = f.id; g.work = null; g.order = null; g.pending = false;
+  f.ma = 1 + COMBAT.smithyBonus * bLevel(s, 'smithy');
+  f.jt = t;
+  if (ambush && f.on !== 1) { f.on = 1; f.up = t; }
+  const p = groupPos(g, t);
+  const to = g.pending ? (g.via && g.via.length ? g.via[g.via.length - 1] : { x: g.x1, y: g.y1 }) : null;
+  if (g.pending) withEx(s, (b) => revealSegment(b, g.x0, g.y0, p.x, p.y, groupVision(g)));
+  // iedereen op zijn plaats rond het midden van de groep
+  const G = fightGrid(s); const list = combatants(g.units, g.hp);
+  list.forEach((u, o) => {
+    const [ox, oy] = slotOf(o, list.length); let x = Math.round((p.x + ox) * 1000) / 1000; let y = Math.round((p.y + oy) * 1000) / 1000;
+    if (blockedAt(G.us, Math.floor(x), Math.floor(y))) { x = Math.round(p.x * 1000) / 1000; y = Math.round(p.y * 1000) / 1000; }
+    f.a.push({ i: ++f.n, ...u, g: g.id, o, x, y });
+  });
+  g.fight = f.id; g.work = null;
+  Object.assign(g, { x0: p.x, y0: p.y, x1: p.x, y1: p.y, t0: t, t1: t, pending: false, sx: p.x, sy: p.y }); delete g.via; delete g.mv; delete g.rt;
+  if (attacks(g, f)) return;
+  if (to) fightMove(s, g, f, to, t); else g.order = null;
+}
+
+// een groep in een gevecht loopt ergens heen (weglopen, afstand houden): iedereen naar zijn eigen plek rond (x, y)
+function fightMove(s, g, f, to, t) {
+  const mine = f.a.filter((u) => u.g === g.id);
+  fightOrder(f, g.id);
+  delete g.rt;
+  const p = mine.length ? centerOf(mine) : { x: g.x1, y: g.y1 };
+  g.mv = { p: routeOn(fightGrid(s).us, p, to).pts.map((q) => [q.x, q.y]), d: [to.x, to.y], n: mine.length };
+  f.jt = t;
+}
+
+// Waar kan je in een gevecht lopen? us = je soldaten (niet door water, muren of gebouwen; een poort gaat open), foe = de vijand (een poort
+// blijft dicht). Bewaard tot er iets verandert: of er water ligt, kost de server rekentijd (blockedAt).
+let fightCache = null;
+function fightGrid(s) {
+  const key = `${s.terr.seed}|${(s.walls || []).join()}|${(s.gates || []).join()}|${s.buildings.map((b) => (isPlaced(b) ? `${b.type}${b.x},${b.y}` : '')).join()}`;
+  if (fightCache && fightCache.key === key) return fightCache;
+  const terr = territory(s.terr.seed); const v = new Uint8Array(T_W * T_W); const w = new Uint8Array(T_W * T_W);
+  const put = (k, a, b) => { if (k >= 0 && k < v.length) { v[k] = a; w[k] = b; } };
+  for (const b of s.buildings) {
+    if (!isPlaced(b) || b.type === 'farm' || !BUILDINGS[b.type]) continue;
+    const z = BUILDINGS[b.type].size;
+    for (let i = 0; i < z; i++) for (let j = 0; j < z; j++) if (inTerr(b.x + i, b.y + j)) put(tileIndex(b.x + i, b.y + j), 2, 2);
+  }
+  for (const k of s.walls || []) put(k, 2, 2);
+  for (const k of s.gates || []) put(k, 1, 2);
+  fightCache = { key, us: { v, terr }, foe: { v: w, terr } };
+  return fightCache;
+}
+
+// Wie toekijkt (de browser) krijgt hier elk schot, elke treffer en elke misser te horen (fn = functie die de tikken laat lopen).
+let fightEar = null;
+export function hearFights(ear, fn) { fightEar = ear; try { return fn(); } finally { fightEar = null; } }
+
+// Hoeveel werk is het om de gevechten tot tijdstip t bij te rekenen (tikken x man)? De server doet er hooguit workMax in één keer.
+let workMax = Infinity;
+export const limitFights = (n) => { workMax = n; };
+function fightWork(s, t) {
+  let n = 0; for (const f of (s.terr && s.terr.fights) || []) if (fightActive(f)) n += ((f.a.length + f.b.length) * (t - s.t)) / tickOf(f);
+  return n;
+}
+// Wordt er gevochten, of trekt er iemand ten aanval? Dan geeft een peiling de stad zoals ze bewaard is, en rekent de browser zelf verder.
+export const fightsOn = (s) => !!s.terr && (s.terr.fights || []).some(fightActive);
+export const fieldHot = (s) => fightsOn(s) || (!!s.terr && (s.field || []).some((g) => g.pending && g.order && isFoe(g.order.type)));
+// Tot wanneer kan de server de stad in dit verzoek bijrekenen, met nog `left` werk over? { t, work }; t < to = straks verder (zie /field)
+export function fieldReach(s, to, left = SKIRMISH.work) {
+  const work = fightWork(s, to);
+  if (work > left) return { t: s.t + Math.max(SKIRMISH.tick * 2, Math.floor(((to - s.t) * left) / work)), work: left };
+  // een aanval die onderweg begint: tot daar kost het niets
+  const g = work ? null : (s.field || []).filter((x) => x.pending && x.order && isFoe(x.order.type) && x.t1 + 1000 < to).sort((a, b) => a.t1 - b.t1)[0];
+  return g && to - s.t > 2000 ? { t: Math.min(to, Math.max(s.t + 200, nearTime(s, g) || g.t1) + 1000), work: 0 } : { t: to, work };
+}
+// Om de hoeveel ms stuurt het spel een seintje tijdens een gevecht? (zo blijft het werk per verzoek klein)
+export function syncEvery(s) {
+  const w = fightWork(s, s.t + 1000); // werk per seconde
+  return Math.max(1500, Math.min(SKIRMISH.syncMs, w ? (SKIRMISH.work * 500) / w : SKIRMISH.syncMs));
+}
+
+// Te veel bij te rekenen voor één verzoek, dus er keek al een tijd niemand (zie SKIRMISH.work): dit gevecht is op slag beslist. Wie aan het weglopen was, raakt gewoon waar hij heen wilde.
+function endFight(s, f) {
+  const todo = []; const ids = new Set(f.a.map((u) => u.g));
+  const h = foeHome(s, f.foe.type, f.foe.id) || f.b[0]; const R = (f.foe.type === 'camp' ? FIELD.aggro : SKIRMISH.wake) + 1;
+  const stays = (id) => { const g = groupById(s, id); if (!g || attacks(g, f) || !g.mv) return true; const [x, y] = g.mv.d; return (x - h.x) * (x - h.x) + (y - h.y) * (y - h.y) < R * R; };
+  for (const u of f.a) if (!stays(u.g)) { const d = groupById(s, u.g).mv.d; u.x = d[0]; u.y = d[1]; }
+  const t = quickFight(f, s.t, stays, (u, foe) => fallen(s, f, u, foe));
+  if (!f.b.length) todo.push({ k: 'won', f });
+  else {
+    for (const id of ids) { const g = groupById(s, id); if (g) todo.push({ k: f.a.some((u) => u.g === id) ? 'left' : 'wiped', f, g }); }
+    for (const u of f.b) { u.x = u.hx; u.y = u.hy; for (const k of ['cd', 'wu', 'tg', 'at', 'rs', 'w', 'dr', 'bk']) delete u[k]; }
+    todo.push({ k: 'home', f });
+  }
+  return { t, todo };
+}
+
+// Laat de tikken lopen van s.t tot en met `to` (quick = in één keer afronden). Geeft { t, todo } terug zodra er op tijdstip t iets verandert dat de rest van de stad
+// aangaat (een winnaar, een groep die weg is); anders null. Enkel wat er in het gevecht zelf gebeurt, staat dan al in de toestand.
+export function runFights(s, to, quick = false) {
+  if (!(s.terr.fights || []).length) return null;
+  const live = s.terr.fights.filter(fightActive);
+  if (!live.length) return null;
+  if (quick) return endFight(s, live[0]);
+  const T = SKIRMISH.tick; const t1 = Math.floor(to / T) * T; let t = (Math.floor(s.t / T) + 1) * T;
+  if (t > t1) return null;
+  const G = fightGrid(s); const todo = [];
+  for (const f of live) { f.a = f.a.map(wide); f.b = f.b.map(wide); }
+  const ids = new Map(); const by = new Map(live.map((f) => [f, indexOf(f)])); let last = t;
+  const E = {
+    todo, ev: fightEar, dt: T, index: null, // (dt en index: per gevecht)
+    open: (x, y, foe) => !blockedAt(foe ? G.foe : G.us, Math.floor(x), Math.floor(y)),
+    free: (x0, y0, x1, y1, foe) => segFree(foe ? G.foe : G.us, x0, y0, x1, y1),
+    path: (a, b, foe) => { const r = routeOn(foe ? G.foe : G.us, a, b); return { p: r.pts.map((q) => [q.x, q.y]), ok: r.ok }; },
+    group: (id) => { let g = ids.get(id); if (!g) ids.set(id, g = groupById(s, id) || { id, order: null }); return g; },
+    die: (f, u, foe) => fallen(s, f, u, foe),
+  };
+  for (; t <= t1; t += T) {
+    last = t;
+    for (const f of live) {
+      E.dt = tickOf(f); if (t % E.dt) continue;
+      const on = f.on; E.index = by.get(f);
+      fightTick(f, t, E);
+      if (f.on !== on) todo.push({ k: 'mood', f }); // (wie aankomt, kijkt of de vijand thuis is: nearTime)
+    }
+    if (t % SKIRMISH.slow === 0) joinFights(s, live, t, todo);
+    if (t % 1000 === 0) seeFights(s, live);
+    if (todo.length) break;
+  }
+  // waar de groep nu is (voor de camera, het zicht en wat er na het gevecht komt)
+  for (const f of live) {
+    f.a = f.a.map((u) => slim(u, last)); f.b = f.b.map((u) => slim(u, last));
+    const gs = new Map(); for (const u of f.a) { const l = gs.get(u.g); if (l) l.push(u); else gs.set(u.g, [u]); }
+    for (const [id, l] of gs) { const g = groupById(s, id); if (g) { const c = centerOf(l); g.x0 = g.x1 = c.x; g.y0 = g.y1 = c.y; } }
+  }
+  return todo.length ? { t, todo } : null;
+}
+
+// iemand sneuvelt: hij is meteen weg uit de groep (bij het rendier is hij enkel gewond, zie painless) of uit het kamp
+function fallen(s, f, u, foe) {
+  if (foe) {
+    f.at = [u.x, u.y];
+    if (f.foe.type === 'camp') s.terr.camp.loss = (s.terr.camp.loss || 0) + 1;
+    else if (f.foe.type === 'deer') s.xm.deer.n = Math.max(1, s.xm.deer.n - 1);
+    return;
+  }
+  const L = f.lost || (f.lost = {}); const n = L[u.g] || (L[u.g] = {}); n[u.k] = (n[u.k] || 0) + 1;
+  const g = groupById(s, u.g);
+  if (g && !painless(f)) { g.units[u.k]--; if (g.units[u.k] <= 0) delete g.units[u.k]; }
+}
+
+// Soldaten die niets te doen hebben en een vijand op jacht dichtbij zien, vechten mee; wie een vijand aanvalt die niet meer thuis is, ook.
+function joinFights(s, live, t, todo) {
+  for (const f of live) {
+    if (f.on !== 1) continue;
+    for (const g of s.field) {
+      if (g.fight || isVillagerGroup(g)) continue;
+      const atk = attacks(g, f);
+      if (!atk && (g.pending || g.work || g.order)) continue;
+      const p = groupPos(g, t); const R = atk ? SKIRMISH.near : SKIRMISH.join;
+      if (f.b.some((b) => b.hp > 0 && (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y) < R * R)) todo.push({ k: 'join', f, g });
+    }
+  }
+}
+
+// wat ze onderweg zien, blijft ontdekt (om de seconde, en enkel als ze een eind verder zijn)
+function seeFights(s, live) {
+  const go = [];
+  for (const f of live) {
+    for (const g of s.field) {
+      if (g.fight !== f.id) continue;
+      const l = f.a.filter((u) => u.g === g.id); if (!l.length) continue;
+      const c = centerOf(l); const x = g.sx; const y = g.sy;
+      if ((c.x - x) * (c.x - x) + (c.y - y) * (c.y - y) < 0.6) continue;
+      g.sx = c.x; g.sy = c.y; go.push([x, y, c.x, c.y, groupVision(g)]);
+    }
+  }
+  if (go.length) withEx(s, (b) => { for (const q of go) revealSegment(b, ...q); });
+}
+
+function settleFights(s, stop, speed) {
+  const t = stop.t;
+  for (const e of stop.todo) {
+    const { f, g } = e;
+    if (e.k === 'won') finishFight(s, f, t, speed);
+    else if (e.k === 'home') restFight(s, f, t);
+    else if (e.k === 'mood') continue;
+    else if (e.k === 'join') { if (!g.fight) engage(s, g, f.foe, t); } else if (!g || g.fight !== f.id) continue;
+    else if (e.k === 'wiped') wiped(s, f, g, t);
+    else if (e.k === 'left') leaveFight(s, g, t);
+    else if (e.k === 'arrived') {
+      // aangekomen: blijven staan (en vechten met wie te dicht komt), of doen waarvoor ze kwamen
+      if (!g.order || g.order.type === 'move') { g.order = null; delete g.mv; } else leaveFight(s, g, t);
+    }
+  }
+  // niemand meer in gevecht en geen wonden om te onthouden: weg ermee
+  s.terr.fights = s.terr.fights.filter((f) => fightActive(f) || f.hit);
+}
+
+// De vijand is weer thuis. Was hij niet gewond en is er niemand meer, dan is er niets te onthouden.
+function restFight(s, f) {
+  f.on = 0; delete f.ig; delete f.sh;
+  if (!f.a.length && !f.hit) s.terr.fights = s.terr.fights.filter((x) => x !== f);
+}
+// vijf minuten geen treffer meer: zijn wonden zijn genezen (wie sneuvelde, blijft weg)
+function mendFoes(s, f, t) {
+  if (f.hit + SKIRMISH.healMs > t) return; // intussen weer geraakt
+  f.hit = 0;
+  for (const u of f.b) u.hp = maxHp(u.k);
+  if (!fightActive(f)) s.terr.fights = s.terr.fights.filter((x) => x !== f);
+}
+// levens van een vijand die nu niet vecht maar nog gewond is: { p: deel van zijn levens, at: wanneer hij weer gezond is }, of null
+export function foeWounds(s, type, id = 0) {
+  const f = s.terr && fightOf(s, type, id);
+  if (!f || !f.hit) return null;
+  let hp = 0; let max = 0; for (const u of f.b) { hp += u.hp; max += maxHp(u.k); }
+  return hp < max ? { p: hp / max, at: f.hit + SKIRMISH.healMs, n: f.b.filter((u) => u.hp < maxHp(u.k)).length } : null;
 }
 
 // Het kerstverhaal kost nooit soldaten (gevraagd 29/12: het mag de echte doelen van het spel niet in de weg zitten). Wie bij het rendier
@@ -1971,133 +2234,108 @@ function mended(units, sv) {
   return { units: { ...units }, hp };
 }
 
-// een groep trekt zich terug uit een gevecht (met wat er nog van over is)
+// Een groep is klaar met dit gevecht (buiten bereik, of er valt niets meer te vechten): ze gaat verder met haar bevel, of blijft staan.
 function leaveFight(s, g, t) {
   const f = (s.terr.fights || []).find((x) => x.id === g.fight);
-  g.fight = null;
-  if (!f) return true;
-  const r = runFight(f, t);
-  const sv = survivorsByGroup(r.a.filter((u) => u.g === g.id))[g.id];
-  const rest = r.a.filter((u) => u.g !== g.id && u.hp > 0).map(({ died, ...u }) => u);
-  f.killed = (f.killed || 0) + r.b.filter((u) => u.hp <= 0).length;
-  if (!rest.length) {
-    s.terr.fights = s.terr.fights.filter((x) => x !== f);
-    if (f.foe.type === 'camp') s.terr.camp.loss = (s.terr.camp.loss || 0) + f.killed;
-  } else {
-    f.t0 = t; f.a = rest; f.b = r.b.filter((u) => u.hp > 0).map(({ died, ...u }) => u); f.end = fightEnd(f);
+  const mine = f ? f.a.filter((u) => u.g === g.id) : [];
+  const mv = g.mv; const o = g.order;
+  if (mine.length) {
+    const c = centerOf(mine); const sv = soldiersOf(mine);
+    f.a = f.a.filter((u) => u.g !== g.id);
+    if (painless(f)) Object.assign(g, mended(g.units, sv)); else g.hp = sv.hp;
+    g.x1 = c.x; g.y1 = c.y;
   }
-  if (painless(f)) { Object.assign(g, mended(g.units, sv)); return true; }
-  if (!sv) { s.field = s.field.filter((x) => x !== g); return false; }
-  g.units = sv.units; g.hp = sv.hp;
-  return true;
+  g.fight = null; g.x0 = g.x1; g.y0 = g.y1; g.t0 = t; g.t1 = t; g.pending = false;
+  delete g.mv; delete g.rt; delete g.sx; delete g.sy;
+  if (mv && o) travel(s, g, { x: g.x1, y: g.y1 }, { x: mv.d[0], y: mv.d[1] }, t); else g.order = null;
 }
 
-// enkele soldaten uit een lopend gevecht halen (de rest van de groep vecht verder)
-function splitFromFight(s, g, take, t) {
-  const f = (s.terr.fights || []).find((x) => x.id === g.fight);
-  if (!f) { g.fight = null; return null; }
-  const r = runFight(f, t);
-  const need = { ...take };
-  const leaving = [];
-  for (const u of r.a) if (u.g === g.id && u.hp > 0 && (need[u.k] || 0) > 0) { leaving.push(u); need[u.k]--; }
-  if (!leaving.length) throw new GameError(painless(f) ? 'Die soldaten zijn gewond.' : 'Die soldaten zijn al gesneuveld.');
-  const strip = ({ died, ...u }) => u;
-  f.killed = (f.killed || 0) + r.b.filter((u) => u.hp <= 0).length;
-  f.t0 = t;
-  f.a = r.a.filter((u) => u.hp > 0 && !leaving.includes(u)).map(strip);
-  f.b = r.b.filter((u) => u.hp > 0).map(strip);
-  f.end = fightEnd(f);
-  const stay = survivorsByGroup(f.a.filter((u) => u.g === g.id))[g.id];
-  // (bij het rendier horen de gewonden nog bij de groep)
-  const left = painless(f) ? Object.fromEntries(Object.entries(subtractUnits(g.units, survivorsByGroup(leaving)[g.id].units)).filter(([, n]) => n > 0)) : null;
-  if (stay) { g.units = left || stay.units; g.hp = stay.hp; } else if (left && Object.keys(left).length) {
-    Object.assign(g, mended(left, null)); g.fight = null;
+// een hele groep is gevallen
+function wiped(s, f, g, t) {
+  if (painless(f)) {
+    const units = { ...g.units };
+    leaveFight(s, g, t);
+    Object.assign(g, mended(units, null)); goHome(s, g, t);
   } else s.field = s.field.filter((x) => x !== g);
-  if (!f.a.length) {
-    s.terr.fights = s.terr.fights.filter((x) => x !== f);
-    if (f.foe.type === 'camp') s.terr.camp.loss = (s.terr.camp.loss || 0) + f.killed;
-  }
-  return survivorsByGroup(leaving.map((u) => ({ ...u, g: 0 })))[0];
+  if (f.a.length) return; // de anderen vechten verder
+  const n = f.killed || 0;
+  f.killed = 0;
+  if (f.foe.type === 'boar') {
+    const b = beastOf(s.civ).een; const w = foeWounds(s, 'boar', f.foe.id);
+    pushLog(s, t, 'boar-lost', `${b[0].toUpperCase()}${b.slice(1)} heeft je groep verslagen.${w ? ' Het dier is wel gewond: ben je binnen 5 minuten terug, dan heeft het zijn wonden nog.' : ' Stuur een sterkere groep!'}`);
+  } else if (f.foe.type === 'deer') {
+    pushLog(s, t, 'deer-lost', `De kerstbarbaren hielden stand (${n} gesneuveld, nog ${s.xm.deer.n} over). Je soldaten trekken zich gewond terug, je verloor niemand. Probeer het opnieuw!`);
+  } else pushLog(s, t, 'camp-lost', `De barbaren hebben je groep verslagen${n ? ` (${n} barbaren gesneuveld)` : ''}.`);
 }
 
+// enkele soldaten uit een lopend gevecht een eigen bevel geven (de rest van de groep vecht verder): who = het nummer van de soldaat die
+// je aanwees. Ze blijven in het gevecht. Geeft hun aantallen terug.
+function splitFromFight(s, g, f, take, ng, who) {
+  const need = { ...take }; const go = [];
+  const grab = (u) => { if (u.g === g.id && !go.includes(u) && (need[u.k] || 0) > 0) { go.push(u); need[u.k]--; } };
+  for (const u of f.a) if (u.i === who) grab(u);
+  for (const u of f.a) grab(u);
+  if (!go.length) throw new GameError(painless(f) ? 'Die soldaten zijn gewond.' : 'Die soldaten zijn al gesneuveld.');
+  go.forEach((u, o) => { u.g = ng; u.o = o; });
+  const units = soldiersOf(go).units;
+  for (const k of Object.keys(units)) { g.units[k] -= units[k]; if (g.units[k] <= 0) delete g.units[k]; }
+  // (bij het rendier: blijven enkel de gewonden over, dan staan die er gewoon bij)
+  if (!f.a.some((u) => u.g === g.id)) {
+    if (Object.keys(g.units).length) { Object.assign(g, mended(g.units, null)); g.fight = null; g.order = null; delete g.mv; } else s.field = s.field.filter((x) => x !== g);
+  }
+  return units;
+}
+
+// de vijand is verslagen
 function finishFight(s, f, t, speed) {
-  const r = runFight(f, t);
   s.terr.fights = s.terr.fights.filter((x) => x !== f);
-  const surv = survivorsByGroup(r.a);
-  const won = r.b.every((u) => u.hp <= 0);
-  let healed = null;
-  if (won && !painless(f)) {
+  const gs = s.field.filter((x) => x.fight === f.id);
+  let healed = null; let wounded = 0;
+  const lost = (g) => (f.lost && f.lost[g.id]) || {};
+  const surv = new Map(gs.map((g) => [g, soldiersOf(f.a.filter((u) => u.g === g.id))]));
+  if (painless(f)) for (const g of gs) wounded += Object.values(lost(g)).reduce((a, b) => a + b, 0);
+  else {
     // gewonnen: de priesters die nog leven, verzorgen een deel van de gesneuvelden (tendWounded); die zijn dan nog half gewond
-    const gs = s.field.filter((x) => x.fight === f.id && surv[x.id]);
     const b = tendWounded({
-      attWins: false, groupsLeft: gs.map((g) => ({ key: g.id, units: surv[g.id].units })),
-      groupsLost: gs.map((g) => ({ key: g.id, units: subtractUnits(g.units, surv[g.id].units) })),
+      attWins: false, groupsLeft: gs.map((g) => ({ key: g.id, units: surv.get(g).units })), groupsLost: gs.map((g) => ({ key: g.id, units: { ...lost(g) } })),
     }, [0, healPer(bLevel(s, 'cathedral'), s.tech)]);
     healed = b.healed || null;
     if (healed) {
       gs.forEach((g, i) => {
-        const sv = surv[g.id]; const units = b.groupsLeft[i].units;
-        for (const k of Object.keys(units)) for (let n = sv.units[k] || 0; n < units[k]; n++) (sv.hp[k] || (sv.hp[k] = [])).push(Math.round(UNITS[k].hp / 2));
-        sv.units = units;
+        const have = surv.get(g).units; const units = b.groupsLeft[i].units; const c = f.a.find((u) => u.g === g.id);
+        for (const k of Object.keys(units)) for (let n = have[k] || 0; n < units[k]; n++) { f.a.push({ k, g: g.id, hp: Math.round(UNITS[k].hp / 2), x: c.x, y: c.y }); g.units[k] = (g.units[k] || 0) + 1; }
       });
     }
   }
   const tended = healed ? ` ${healedText(healed)}` : '';
-  let survivors = 0; let wounded = 0;
-  for (const g of s.field.filter((x) => x.fight === f.id)) {
-    g.fight = null;
-    const sv = surv[g.id];
-    if (painless(f)) {
-      const n = (u) => Object.values(u || {}).reduce((a, b) => a + b, 0);
-      wounded += n(g.units) - n(sv && sv.units); Object.assign(g, mended(g.units, sv));
-      if (!won) goHome(s, g, t);
-      continue;
-    }
-    if (!sv) { s.field = s.field.filter((x) => x !== g); continue; }
-    g.units = sv.units; g.hp = sv.hp;
-    survivors += Object.values(sv.units).reduce((a, b) => a + b, 0);
-  }
-  const killed = (f.killed || 0) + r.b.filter((u) => u.hp <= 0).length;
+  s.terr.fights.push(f); // (leaveFight zoekt het gevecht op)
+  for (const g of gs) leaveFight(s, g, t);
+  s.terr.fights = s.terr.fights.filter((x) => x !== f);
+  s.field = s.field.filter((g) => Object.keys(g.units).length); // (een groep die viel op het moment dat de laatste vijand viel)
   if (f.foe.type === 'boar') {
-    if (won) {
-      s.terr.boar[f.foe.id] = t + Math.round((WILD.boar.respawnHours * 3600000) / speed);
-      if (!s.terr.prey) s.terr.prey = {};
-      s.terr.prey[f.foe.id] = 1;
-      pushLog(s, t, 'prey', `${beastOf(s.civ).name} gedood! Laat een groep ${beastOf(s.civ).het} slachten voor ${resText(WILD.boar.loot)}.${tended}`);
-    } else {
-      const b = beastOf(s.civ).een;
-      pushLog(s, t, 'boar-lost', `${b[0].toUpperCase()}${b.slice(1)} heeft je groep verslagen. Stuur een sterkere groep!`);
-    }
+    s.terr.boar[f.foe.id] = t + Math.round((WILD.boar.respawnHours * 3600000) / speed);
+    if (!s.terr.prey) s.terr.prey = {};
+    s.terr.prey[f.foe.id] = f.at || 1; // waar het viel
+    pushLog(s, t, 'prey', `${beastOf(s.civ).name} gedood! Laat een groep ${beastOf(s.civ).het} slachten voor ${resText(WILD.boar.loot)}.${tended}`);
     return;
   }
   if (f.foe.type === 'deer') { // het gevangen rendier (kerstverhaal)
     const D = s.xm && s.xm.deer;
     if (!D || D.free) return;
-    if (won) {
-      D.free = t;
-      pushLog(s, t, 'deer', `Het rendier is vrij! Het vliegt weg naar de slee van de Kerstman.${wounded ? ` ${wounded} ${wounded === 1 ? 'soldaat is' : 'soldaten zijn'} gewond, maar je verloor niemand.` : ''}`);
-    } else {
-      D.n = Math.max(1, D.n - killed); // wie sneuvelde, komt niet terug
-      pushLog(s, t, 'deer-lost', `De kerstbarbaren hielden stand (${killed} gesneuveld, nog ${D.n} over). Je soldaten trekken zich gewond terug, je verloor niemand. Probeer het opnieuw!`);
-    }
+    D.free = t;
+    pushLog(s, t, 'deer', `Het rendier is vrij! Het vliegt weg naar de slee van de Kerstman.${wounded ? ` ${wounded} ${wounded === 1 ? 'soldaat is' : 'soldaten zijn'} gewond, maar je verloor niemand.` : ''}`);
     return;
   }
   const c = s.terr.camp;
-  if (won) {
-    // een kamp dat lang kon groeien, geeft ook meer buit
-    const grow = campGrowth(s, t);
-    const loot = scaleRes(WILD.camp.loot, ageMult(s) * grow);
-    c.down = t + Math.round((WILD.camp.respawnHours * 3600000) / speed);
-    c.loss = 0;
-    c.since = c.down; // het nieuwe kamp begint weer klein
-    if (!c.raid) scheduleRaid(s, c.down);
-    addRes(s, loot);
-    pushLog(s, t, 'camp', `Barbarenkamp verwoest! Buit: ${resText(loot)}. De overvallen stoppen voorlopig.${tended}`);
-  } else {
-    c.loss = (c.loss || 0) + killed;
-    pushLog(s, t, 'camp-lost', survivors ? `Je groep moest wijken voor de barbaren (${killed} barbaren gesneuveld).`
-      : `De barbaren hebben je groep verslagen${killed ? ` (${killed} barbaren gesneuveld)` : ''}.`);
-  }
+  // een kamp dat lang kon groeien, geeft ook meer buit
+  const grow = campGrowth(s, t);
+  const loot = scaleRes(WILD.camp.loot, ageMult(s) * grow);
+  c.down = t + Math.round((WILD.camp.respawnHours * 3600000) / speed);
+  c.loss = 0;
+  c.since = c.down; // het nieuwe kamp begint weer klein
+  if (!c.raid) scheduleRaid(s, c.down);
+  addRes(s, loot);
+  pushLog(s, t, 'camp', `Barbarenkamp verwoest! Buit: ${resText(loot)}. De overvallen stoppen voorlopig.${tended}`);
 }
 
 export function towerDefense(s) {
@@ -2285,7 +2523,8 @@ export function doFieldSend(s, spec, from, to, target, now, pace = null) {
 
 // Een deel van een groep apart een opdracht geven (bv. 1 soldaat aanklikken in een groep van 8).
 // units = { soort: aantal } die meegaan; is dat de hele groep, dan krijgt gewoon de hele groep de opdracht.
-export function doFieldSplit(s, id, units, to, target, now, pace = null) {
+// In een gevecht: who = het nummer van de soldaat die je aanwees (skirmish.js), zodat net die ene wegloopt.
+export function doFieldSplit(s, id, units, to, target, now, pace = null, who = 0) {
   const g = groupById(s, id);
   if (!g) throw new GameError('Die groep bestaat niet meer.');
   const take = {};
@@ -2298,18 +2537,23 @@ export function doFieldSplit(s, id, units, to, target, now, pace = null) {
   if (!Object.keys(take).length) throw new GameError('Kies wie er op pad gaat.');
   if (all) return doFieldOrder(s, id, to, target, now, pace);
   if (s.field.length >= FIELD.maxGroups) throw new GameError(FIELD_FULL);
-  let part;
-  if (g.fight) {
-    part = splitFromFight(s, g, take, now);
-    if (!part) return doFieldSplit(s, id, units, to, target, now, pace);
-  } else {
-    part = { units: take, hp: {} };
-    for (const k of Object.keys(take)) {
-      const list = (g.hp && g.hp[k]) || [];
-      if (list.length) { part.hp[k] = list.slice(0, take[k]); g.hp[k] = list.slice(take[k]); }
-      g.units[k] -= take[k];
-      if (!g.units[k]) { delete g.units[k]; if (g.hp) delete g.hp[k]; }
-    }
+  const f = g.fight && (s.terr.fights || []).find((x) => x.id === g.fight);
+  if (f) {
+    planOrder(s, { ...g, units: take }, to, target, now); // mag dat? (anders verandert er niets)
+    const p = groupPos(g, now);
+    const ng = { id: s.nextId, units: {}, job: null, x0: p.x, y0: p.y, x1: p.x, y1: p.y, t0: now, t1: now, pending: false, order: g.order, work: null, fight: f.id, sx: p.x, sy: p.y };
+    ng.units = splitFromFight(s, g, f, take, ng.id, who);
+    s.nextId++;
+    s.field.push(ng);
+    doFieldOrder(s, ng.id, to, target, now, pace);
+    return ng;
+  }
+  const part = { units: take, hp: {} };
+  for (const k of Object.keys(take)) {
+    const list = (g.hp && g.hp[k]) || [];
+    if (list.length) { part.hp[k] = list.slice(0, take[k]); g.hp[k] = list.slice(take[k]); }
+    g.units[k] -= take[k];
+    if (!g.units[k]) { delete g.units[k]; if (g.hp) delete g.hp[k]; }
   }
   const pos = groupPos(g, now);
   const ng = { id: s.nextId++, units: part.units, job: g.job, x0: pos.x, y0: pos.y, x1: pos.x, y1: pos.y, t0: now, t1: now, pending: false, order: null, work: null };
@@ -2319,74 +2563,99 @@ export function doFieldSplit(s, id, units, to, target, now, pace = null) {
   return ng;
 }
 
-// Geef een groep in het veld een nieuwe opdracht: lopen, aanvallen, verzamelen, kappen of naar huis.
+// Geef een groep in het veld een nieuwe opdracht: lopen, aanvallen, verzamelen, kappen of naar huis. Is ze aan het vechten, dan blijft ze
+// in het gevecht tot ze echt weg is: wegstappen, schieten en weer wegstappen kan dus zonder dat het gevecht opnieuw begint.
 export function doFieldOrder(s, id, to, target, now, pace = null) {
   const g = groupById(s, id);
   if (!g) throw new GameError('Die groep bestaat niet meer.');
-  if (g.fight && !leaveFight(s, g, now)) throw new GameError('Die groep is gesneuveld.');
+  const { dest, order } = planOrder(s, g, to, target, now);
+  const f = g.fight && (s.terr.fights || []).find((x) => x.id === g.fight);
+  if (f) {
+    g.order = order;
+    if (!attacks(g, f)) { fightMove(s, g, f, dest, now); return g; }
+    fightOrder(f, g.id); delete g.mv; delete g.rt; f.jt = now;
+    return g;
+  }
+  g.fight = null;
   const pos = groupPos(g, now);
   // wat de groep onderweg al zag, blijft ontdekt
   if (g.pending) withEx(s, (b) => revealSegment(b, g.x0, g.y0, pos.x, pos.y, groupVision(g)));
   g.work = null;
-  g.order = null;
+  g.order = order;
   g.x1 = pos.x; g.y1 = pos.y; g.pending = false;
+  travel(s, g, pos, dest, now, Number(pace) > 0 ? Number(pace) : null);
+  // staat ze al bij haar doelwit, dan begint het meteen
+  if (isFoe(order.type)) {
+    const at = foesAt(s, order.type, order.id); const R = SKIRMISH.near;
+    if (at.some((p) => (p.x - pos.x) * (p.x - pos.x) + (p.y - pos.y) * (p.y - pos.y) < R * R)) engage(s, g, { type: order.type, id: order.id || 0 }, now);
+  }
+  return g;
+}
+
+// waar is de vijand nu? (op jacht, op weg naar huis of gewoon thuis)
+function foesAt(s, type, id) {
+  const f = fightOf(s, type, id);
+  if (f && f.on) return f.b;
+  const h = foeHome(s, type, id);
+  return h ? [h] : [];
+}
+
+// Wat betekent dit bevel voor groep g: { dest, order }, of een foutmelding (verandert niets).
+function planOrder(s, g, to, target, now) {
   const terr = territory(s.terr.seed);
-  const seen = exploredNow(s, now);
-  const known = (x, y) => {
-    const i = Math.floor(x); const j = Math.floor(y);
-    if (!inTerr(i, j)) return false;
-    const k = tileIndex(i, j);
-    return ((seen[k >> 3] >> (k & 7)) & 1) === 1;
-  };
+  // al ontdekt? Eerst kijken in wat bewaard is; het zicht van nu (exploredNow, duur) enkel als het daar niet in staat
+  const known = (x, y) => { const i = Math.floor(x); const j = Math.floor(y); return exHas(exDecode(s.terr.ex), i, j) || exHas(exploredNow(s, now), i, j); };
   const tt = target && target.type;
-  let dest;
+  // naar de vijand toe: naar zijn plaats thuis, of als hij op jacht is naar de dichtste
+  const foeDest = (type, id, x, y) => {
+    const f = fightOf(s, type, id); if (!f || !f.on) return { x, y };
+    const p = groupPos(g, now); let best = null; let bd = Infinity;
+    for (const b of f.b) { const d = (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y); if (d < bd) { bd = d; best = b; } }
+    return best ? { x: best.x, y: best.y } : { x, y };
+  };
   if (tt === 'home') {
     const d = tcDoor();
-    dest = { x: d.gx, y: d.gy };
-    g.order = { type: 'home' };
-  } else if (tt === 'boar') {
+    return { dest: { x: d.gx, y: d.gy }, order: { type: 'home' } };
+  }
+  if (tt === 'boar') {
     const boar = terr.boars.find((b) => b.id === Number(target.id));
     if (!boar || !known(boar.x, boar.y)) throw new GameError(`Je hebt ${beastOf(s.civ).dat} nog niet ontdekt.`);
     checkCanFight(g);
     if (!boarAlive(s, boar.id, now)) throw new GameError(`${beastOf(s.civ).name}: dat dier is er niet meer.`);
-    dest = { x: boar.x - 0.4, y: boar.y + 0.4 };
-    g.order = { type: 'boar', id: boar.id };
-  } else if (tt === 'prey') {
+    return { dest: foeDest('boar', boar.id, boar.x - 0.4, boar.y + 0.4), order: { type: 'boar', id: boar.id } };
+  }
+  if (tt === 'prey') {
     const boar = terr.boars.find((b) => b.id === Number(target.id));
     if (!boar || !preyLies(s, boar.id, now)) throw new GameError('Hier ligt geen gedood dier meer.');
-    dest = { x: boar.x - 0.45, y: boar.y + 0.45 };
-    g.order = { type: 'prey', id: boar.id };
-  } else if (tt === 'deer') {
+    const p = preyAt(s, boar);
+    return { dest: { x: p.x - 0.45, y: p.y + 0.45 }, order: { type: 'prey', id: boar.id } };
+  }
+  if (tt === 'deer') {
     if (!deerHeld(s)) throw new GameError('Het rendier is al vrij.');
     checkCanFight(g);
-    dest = { x: s.xm.deer.x - 0.8, y: s.xm.deer.y + 0.8 };
-    g.order = { type: 'deer' };
-  } else if (tt === 'camp') {
+    return { dest: foeDest('deer', 0, s.xm.deer.x - 0.8, s.xm.deer.y + 0.8), order: { type: 'deer' } };
+  }
+  if (tt === 'camp') {
     if (!terr.camp || !known(terr.camp.x, terr.camp.y)) throw new GameError('Dat kamp heb je nog niet ontdekt.');
     checkCanFight(g);
     if (!campAlive(s, now)) throw new GameError('Het kamp ligt in puin.');
-    dest = { x: terr.camp.x - 0.8, y: terr.camp.y + 0.8 };
-    g.order = { type: 'camp' };
-  } else if (tt === 'dep') {
+    return { dest: foeDest('camp', 0, terr.camp.x - 0.8, terr.camp.y + 0.8), order: { type: 'camp' } };
+  }
+  if (tt === 'dep') {
     const d = terr.deposits.find((x) => x.id === Number(target.id));
     if (!d || !known(d.x, d.y)) throw new GameError('Die bron heb je nog niet ontdekt.');
     if (!isVillagerGroup(g)) throw new GameError('Enkel dorpelingen kunnen verzamelen.');
     if (depLeft(s, d) <= 0) throw new GameError(depGrowth(s, d, now) ? 'Die bron is leeg. Ze groeit terug, nog even geduld.' : 'Die bron is uitgeput.');
-    dest = { x: d.x + 0.5, y: d.y + 0.5 };
-    g.order = { type: 'gather', id: d.id };
-  } else if (tt === 'tree') {
+    return { dest: { x: d.x + 0.5, y: d.y + 0.5 }, order: { type: 'gather', id: d.id } };
+  }
+  if (tt === 'tree') {
     const i = Math.floor(Number(target.i)); const j = Math.floor(Number(target.j));
     if (!isVillagerGroup(g)) throw new GameError('Enkel dorpelingen kunnen bomen kappen.');
     if (!canChop(s, i, j)) throw new GameError('Die boom kan je (nog) niet kappen: kap het bos vanaf de rand van je stad.');
-    dest = { x: i + 0.85, y: j + 0.85 };
-    g.order = { type: 'chop', i, j };
-  } else {
-    if (!to || !Number.isFinite(Number(to.x)) || !Number.isFinite(Number(to.y))) throw new GameError('Kies een plek.');
-    dest = clampToTerr(Number(to.x), Number(to.y));
-    g.order = { type: 'move' };
+    return { dest: { x: i + 0.85, y: j + 0.85 }, order: { type: 'chop', i, j } };
   }
-  travel(s, g, pos, dest, now, Number(pace) > 0 ? Number(pace) : null);
-  return g;
+  if (!to || !Number.isFinite(Number(to.x)) || !Number.isFinite(Number(to.y))) throw new GameError('Kies een plek.');
+  return { dest: clampToTerr(Number(to.x), Number(to.y)), order: { type: 'move' } };
 }
 
 function checkCanFight(g) {

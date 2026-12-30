@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Rijken">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <!-- meteen beginnen: de spelgegevens ophalen en alle scripts tegelijk laden (niet één na één) -->
-  <script>(function () { var o = { credentials: "same-origin" }; var q = "?v=1"; try { var c = JSON.parse(localStorage.getItem("rvs-chat-seen")) || {}; q += "&cw=" + (c.world || 0) + "&ct=" + (c.team || 0); } catch (e) { /* privé-venster */ } try { window.__boot = { info: fetch("/api/info", o), state: fetch("/api/state" + q, o) }; } catch (e) { /* oude browser */ } })();</script>
+  <script>(function () { var o = { credentials: "same-origin" }; var q = "?v=1"; try { var c = JSON.parse(localStorage.getItem("rvs-chat-seen")) || {}; q += "&cw=" + (c.world || 0) + "&ct=" + (c.team || 0); } catch (e) { /* privé-venster */ } var g = function (u) { return fetch(u, o).then(function (r) { r.at = Date.now(); return r; }); }; try { window.__boot = { at: Date.now(), info: g("/api/info"), state: g("/api/state" + q) }; } catch (e) { /* oude browser */ } })();</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -23,7 +23,9 @@
   <link rel="modulepreload" href="/js/main.js">
   <link rel="modulepreload" href="/js/api.js">
   <link rel="modulepreload" href="/js/humancheck.js">
+  <link rel="modulepreload" href="/js/build.js">
   <link rel="modulepreload" href="/js/sprite3d.js">
+  <link rel="modulepreload" href="/js/fieldview.js">
   <link rel="modulepreload" href="/js/town.js">
   <link rel="modulepreload" href="/js/world.js">
   <link rel="modulepreload" href="/js/ui.js">

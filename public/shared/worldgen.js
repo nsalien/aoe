@@ -94,6 +94,22 @@ export function generateTerrain(seed, size) {
   return { size, tiles, elev };
 }
 
+// Hetzelfde terrein, tegel per tegel uitgerekend (en onthouden) zodra iemand ernaar kijkt. Voor de server: de hele kaart kost in een pas
+// gestarte server meer dan de helft van de ±10 ms per verzoek, terwijl een plek zoeken maar enkele tegels bekijkt.
+export function lazyTerrain(seed, size) {
+  const regions = teamRegions(seed, size); const seen = new Map();
+  return {
+    size,
+    at(x, y) {
+      const k = y * size + x; let t = seen.get(k);
+      if (t === undefined) { const [e, m] = fieldAt(seed, size, regions, x, y); t = terrainType(e, m); seen.set(k, t); }
+      return t;
+    },
+  };
+}
+// de soort tegel, uit een volledige kaart (generateTerrain) of een luie (lazyTerrain)
+export const typeAt = (terrain, x, y) => (terrain.at ? terrain.at(x, y) : terrain.tiles[y * terrain.size + x]);
+
 export const isLand = (t) => t >= T.SAND && t <= T.HILL;
 export const isBuildable = (t) => t === T.GRASS || t === T.FOREST || t === T.SAND || t === T.HILL;
 
@@ -130,12 +146,12 @@ export function clanSide(seed, size, x, y) {
 // clans (even ver voor beide); zonder vaste clans in een richting die per ronde n verschilt. Begin en einde op land; de rijrichting
 // wisselt per ronde. Geeft { from, to } (tegels).
 export function borderRoute(seed, terrain, n, clans) {
-  const { size, tiles } = terrain;
+  const { size } = terrain;
   const a = (clans ? sideAngle(seed, 0) : hash2(11, n, seed) * Math.PI) + Math.PI / 2;
   const end = (dir) => {
     for (let r = size; r > 4; r -= 0.5) {
       const x = Math.round(size / 2 + Math.cos(a) * r * dir); const y = Math.round(size / 2 + Math.sin(a) * r * dir);
-      if (x < 1 || y < 1 || x >= size - 1 || y >= size - 1 || !isBuildable(tiles[y * size + x])) continue;
+      if (x < 1 || y < 1 || x >= size - 1 || y >= size - 1 || !isBuildable(typeAt(terrain, x, y))) continue;
       return { x, y };
     }
     return { x: Math.round(size / 2 + 5 * dir), y: Math.round(size / 2) };
@@ -146,7 +162,7 @@ export function borderRoute(seed, terrain, n, clans) {
 
 // zoek in een spiraal de dichtstbijzijnde geldige plek
 export function findSpot(terrain, cx, cy, taken, minDist) {
-  const { size, tiles } = terrain;
+  const { size } = terrain;
   for (let r = 0; r < size; r++) {
     let best = null;
     let bestD = Infinity;
@@ -155,9 +171,9 @@ export function findSpot(terrain, cx, cy, taken, minDist) {
         if (x < 2 || y < 2 || x >= size - 2 || y >= size - 2) continue;
         const d = Math.hypot(x - cx, y - cy);
         if (d > r || d < r - 1.5) continue;
-        if (!isBuildable(tiles[y * size + x])) continue;
-        if (taken.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || minDist))) continue;
-        if (d < bestD) { bestD = d; best = { x, y }; }
+        if (d >= bestD || taken.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || minDist))) continue;
+        if (!isBuildable(typeAt(terrain, x, y))) continue;
+        bestD = d; best = { x, y };
       }
     }
     if (best) return best;
@@ -170,12 +186,12 @@ export function findSpot(terrain, cx, cy, taken, minDist) {
 export function evenSpot(terrain, cx, cy, taken, minDist, sides, slack = 1.5) {
   const near = findSpot(terrain, cx, cy, taken, minDist);
   if (!near || sides.length !== 2) return near;
-  const { size, tiles } = terrain; const R = Math.hypot(near.x - cx, near.y - cy) + slack;
+  const { size } = terrain; const R = Math.hypot(near.x - cx, near.y - cy) + slack;
   const far = (list, x, y) => list.reduce((a, p) => a + Math.hypot(p.x - x, p.y - y), 0) / list.length;
   let best = near; let bestD = Infinity;
   for (let y = Math.max(2, Math.floor(cy - R)); y <= Math.min(size - 3, Math.ceil(cy + R)); y++) {
     for (let x = Math.max(2, Math.floor(cx - R)); x <= Math.min(size - 3, Math.ceil(cx + R)); x++) {
-      if (Math.hypot(x - cx, y - cy) > R || !isBuildable(tiles[y * size + x])) continue;
+      if (Math.hypot(x - cx, y - cy) > R || !isBuildable(typeAt(terrain, x, y))) continue;
       if (taken.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || minDist))) continue;
       const d = Math.abs(far(sides[0], x, y) - far(sides[1], x, y));
       if (d < bestD - 1e-9) { bestD = d; best = { x, y }; }
@@ -233,10 +249,10 @@ export function generateCamps(seed, size, terrain, extra) {
 // bij het midden. Lukt dat niet, dan eender waar het mag. towns: [{ x, y, score }], camps/hills: [{ x, y }], rnd() in [0, 1).
 export function campSpot({ terrain, size, level, towns, camps, hills = [], rnd = Math.random }) {
   const half = size / 2;
-  const free = (x, y) => x >= 2 && y >= 2 && x < size - 2 && y < size - 2 && isBuildable(terrain.tiles[y * size + x])
-    && !towns.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minTown)
+  const free = (x, y) => !towns.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minTown)
     && !camps.some((p) => Math.hypot(p.x - x, p.y - y) < (p.d || CAMP.minCamp))
-    && !hills.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minHill);
+    && !hills.some((p) => Math.hypot(p.x - x, p.y - y) < CAMP.minHill)
+    && isBuildable(typeAt(terrain, x, y));
   const nearest = (x, y) => towns.reduce((m, p) => Math.min(m, Math.hypot(p.x - x, p.y - y)), Infinity);
   let zone;
   if (CAMP.near[level] && towns.length) {
@@ -248,14 +264,17 @@ export function campSpot({ terrain, size, level, towns, camps, hills = [], rnd =
     const c = CAMP.center[level] ?? 1;
     zone = (x, y) => nearest(x, y) >= CAMP.farTown && Math.hypot(x - half, y - half) <= c * half;
   }
-  const inZone = []; const anywhere = [];
-  for (let y = 2; y < size - 2; y++) {
-    for (let x = 2; x < size - 2; x++) {
-      if (!free(x, y)) continue;
-      anywhere.push({ x, y });
-      if (zone(x, y)) inZone.push({ x, y });
-    }
+  return pickTile(size, (x, y) => zone(x, y) && free(x, y), rnd) || pickTile(size, free, rnd);
+}
+
+// een willekeurige tegel (niet aan de rand) waarvoor ok(x, y) klopt, of null: telkens een andere tegel prikken tot er een past. Elke
+// geschikte tegel heeft evenveel kans, zonder ze eerst allemaal na te kijken.
+function pickTile(size, ok, rnd) {
+  const w = size - 4; const left = Array.from({ length: w * w }, (_, i) => i);
+  for (let n = left.length; n > 0; n--) {
+    const k = Math.min(n - 1, Math.floor(rnd() * n)); const q = left[k]; left[k] = left[n - 1];
+    const x = 2 + (q % w); const y = 2 + Math.floor(q / w);
+    if (ok(x, y)) return { x, y };
   }
-  const list = inZone.length ? inZone : anywhere;
-  return list.length ? list[Math.min(list.length - 1, Math.floor(rnd() * list.length))] : null;
+  return null;
 }

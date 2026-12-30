@@ -398,7 +398,7 @@ export class SiegeView extends TownView {
       ctx.restore();
     }
     // waar je net een bevel gaf
-    const m = bv.mark;
+    const m = bv.tapAt;
     if (m && performance.now() - m.at < 900) {
       const f = (performance.now() - m.at) / 900;
       const p = toWorld(m.x, m.y);
@@ -478,7 +478,9 @@ export class SiegeView extends TownView {
     if (tg) look = FIG.octant(tg.x - u.x, tg.y - u.y, look);
     else if (reg && reg.st === 'wall' && bv.state.walls[reg.tw]) look = FIG.octant(bv.state.walls[reg.tw].i + 0.5 - u.x, bv.state.walls[reg.tw].j + 0.5 - u.y, look);
     else if (reg && Math.abs(reg.fx) + Math.abs(reg.fy) > 0.15) look = FIG.octant(reg.fx, reg.fy, look);
-    if (u.hp > 0) m.step(p.x, p.y, bt, gaitOf(u.k), 1.05, look);
+    // in het gedrang duwen soldaten elkaar traag opzij: wie zelf geen stap zet (u.gs), staat. Anders wisselt hij telkens tussen stappen en slaan
+    const still = bv.state.phase === 'battle' && !(u.gs != null && bv.state.n - u.gs <= 2);
+    if (u.hp > 0) m.step(p.x, p.y, bt, gaitOf(u.k), 1.05, look, still);
     const face = m.face != null ? m.face : look;
     const moving = u.hp > 0 && m.moving;
     if (u.hp <= 0) {
@@ -503,15 +505,14 @@ export class SiegeView extends TownView {
     if (bv.isSel(u)) { ctx.strokeStyle = 'rgba(255,228,90,0.95)'; ctx.lineWidth = 1.8; ring(cav ? 12 : 9, cav ? 5.6 : 4.4); ctx.stroke(); }
     if (bv.hoverU === u || bv.targets.has(u.id)) { ctx.strokeStyle = 'rgba(235,60,40,0.95)'; ctx.lineWidth = 1.8; ring(11, 5); ctx.stroke(); }
     const age = bt - (u.at ?? -1e9);
-    const swing = u.at >= 0 && age >= 0 && age < 340 && !isRangedK(u.k) && !moving ? Math.sin((age / 340) * Math.PI) : 0;
-    const fv = swing ? FIG.faceVec(face) : null;
-    const lx = swing ? fv[0] * swing * 3 : 0; const ly = swing ? fv[1] * swing * 3 : 0;
-    // aanvalsbeweging: fase in de cyclus tussen twee slagen (0 = de slag of het schot); wacht hij nog, dan in de aanslag
+    // aanvalsbeweging: fase in de cyclus tussen twee slagen (0 = de slag of het schot); wacht hij nog, dan in de aanslag. Die beweging
+    // is alles: de figuur zelf verschuift niet (ze stond vroeger bij elke slag even naar voren en terug: een dubbele aanval)
     let atk = null;
     if (!moving && FIG.hasAttackAnim(u.k)) {
       const tk = bv.state.tk && bv.state.tk[u.s];
       const R = ((UNITS[u.k] && UNITS[u.k].rate) || 1500) * (isRangedK(u.k) && tk && tk.volley ? 0.85 : 1);
-      if (u.at != null && u.at >= 0 && age >= 0 && age < R) atk = age / R;
+      const gap = Math.ceil(R / FB.tick) * FB.tick; // een slag valt altijd op een tik
+      if (u.at != null && u.at >= 0 && age >= 0 && age < gap) atk = FIG.attackPhase(u.k, age, R, gap);
       else if (u.tg != null || (reg && reg.eng)) atk = FIG.attackReady(u.k);
     }
     // schilddak: de figuur houdt zijn eigen schild boven het hoofd (niet op de muur, niet op de vlucht)
@@ -521,7 +522,7 @@ export class SiegeView extends TownView {
     // vaandrig: de vlag van zijn kant waait boven zijn hoofd (achter hem als hij naar je toe kijkt)
     const flag = this.std && this.std.get(u.sq) === u.id && reg && reg.st !== 'rout' && gaitOf(u.k) !== 'c' && gaitOf(u.k) !== 'g' && gaitOf(u.k) !== 'r' && gaitOf(u.k) !== 'e' && !(UNITS[u.k] && UNITS[u.k].support);
     if (flag) standard(ctx, x, y, color, t + u.id * 70, A.civEmb(this.sideCiv(u.s)), cav);
-    this.figure(ctx, u, x + lx, y + ly, t, o, color);
+    this.figure(ctx, u, x, y, t, o, color);
     if (up && d.f >= 0.95) this.drawParapet(ctx, d, x, y);
     // levens en aantal
     const max = u.hp0 * (u.n || 1);
@@ -577,14 +578,14 @@ export class SiegeView extends TownView {
     if (k === 'stonethrower') {
       const flip = FIG.sideOf(face) < 0;
       if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-      A.stoneThrower(ctx, x, y, 0.8, t);
+      A.stoneThrower(ctx, x, y, 0.8, t, atk);
       if (flip) ctx.restore();
     } else if (k === 'catapult') A.catapult(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk, face, fire: !!(this.bv.state.tk && this.bv.state.tk[u.s] && this.bv.state.tk[u.s].firestones) });
     else if (k === 'bombard') A.bombard(ctx, x, y, 1.3, { team, walking: moving, phase: o.phase, attack: atk, face });
     else if (k === 'barbarian') A.person(ctx, x, y, { ...o, body: u.id % 2 ? '#4f3a2a' : '#5b4636', weapon: u.id % 3 === 2 ? 'spear' : 'sword', barb: true, skin: 1 + (u.id % 3), team: null });
     else if (k === 'villager') A.person(ctx, x, y, { ...o, s: 0.95, body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'axe', civ: this.sideCiv(u.s) });
     else if (!FIG.uniqueUnit(ctx, k, x, y, o)) {
-      const look = soldierOpts(k, this.sideLook(u.s), this.sideCiv(u.s));
+      const look = soldierOpts(k, this.sideLook(u.s), this.sideCiv(u.s), atk != null);
       if (look && look.fig === 'h') A.horseman(ctx, x, y, { ...look, team, walking: moving, run: o.run, phase: o.phase, attack: atk, die: o.die, breath: o.breath, face });
       else if (look) A.person(ctx, x, y, { ...o, ...look });
       else switch (k) {

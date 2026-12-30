@@ -14,7 +14,8 @@ bevriest nooit. Hoe het seizoen eindigt, wordt later bepaald; `world.war_ms` is 
    - **cherry-pick** van de nieuwe commits naar `main` (`scripts/promote.sh`); botst dat, maar loste je branch het conflict al op, dan komt de branch met een merge-commit op `main`
    - **deploy** van `main` naar Cloudflare (`scripts/deploy.sh`): database-migraties, Pages-project, publicatie.
 3. Na ±2 minuten staat het op https://rijken-van-de-vallei.pages.dev
-   (`deploy.sh` schrijft `public/version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild` in `main.js`)
+   (`deploy.sh` schrijft `public/version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild` in `main.js`; hetzelfde nummer komt in `public/js/build.js`
+   (`BUILD`, leeg in git: niet zelf invullen), want een gsm die een gesloten pagina herstelt, start met oude scripts uit zijn cache)
 
 Daarom:
 
@@ -65,6 +66,13 @@ Daarom:
   vooraf-test in plaats van overal `Math.hypot`, exact dezelfde uitkomst) en `advance()` van veel steden: overzichten van alle
   steden (`/map`, `/leaderboard`) gebruiken `settleBuilds` in plaats van `advance`. Elke D1-vraag is een rondreis: voeg vragen
   samen waar het kan (zoals in `/state`).
+- **Een pas gestarte server is de maatstaf** (29/12, 'De server is even overbelast'): warm kost bijna alles 1 ms, maar het eerste verzoek in een nieuwe isolate ±6-8 ms; er kan dus
+  amper iets bij. `territory(seed)` geeft bronnen, wild en kamp meteen, maar rekent `tiles`/`trees` (heel het gebied, koud ±12 ms) pas uit als iemand ze vraagt: gebruik op de server
+  `tileAt(terr, i, j)` of `waterAt(terr, i, j)` voor losse tegels, nooit `terr.tiles` in een gewone actie of peiling (`tests/cputime.test.js` bewaakt dat). Ook duur: `homeSight`/`exploredNow`
+  (±4-12 ms) en de eerste `localeCompare`/`toLocaleString` (±5 ms: sorteer in SQL of in de browser). Een voorwaarde voor een titel (`STATE` in `titles.js`) loopt bij **elke** peiling.
+  Ook de **wereldkaart** (30/12): `generateTerrain` rekent 3136 tegels uit (koud ±15 ms). Zoekt de server een plek, dan `lazyTerrain(seed, size)` (zelfde tegels, pas uitgerekend als iemand kijkt) met
+  `findSpot`/`evenSpot`/`campSpot`/`hillSpot`; losse tegel = `typeAt(terrain, x, y)`, afstanden eerst nakijken en het terrein laatst. Wat in `advance()` bij een aankomst gebeurt (`fieldArrive`), rekent elke
+  peiling opnieuw tot de stad bewaard wordt, ook bij wie het Team-venster opent. `nav` van een slag wordt bij elke `/battle` opnieuw gemaakt: `lab0`/`lab1` zijn daarom lui.
 - De browser peilt elke 20 s; verhoog dat niet zonder reden.
 
 ## Waar staat wat
@@ -341,9 +349,18 @@ Daarom:
   anders verstuurd werd; spelers die een week weg zijn niet. Browser: `raidIncoming`/`offerRaid`/`defendRaid` in `main.js`,
   `raidAskHtml` in `ui.js` (in `#battleAsk` met `data-id="raid"`), rode balk (actie `raidAsk`), `raidParty` in `town.js`
   (verzamelen bij het kamp, de laatste 90 s optrekken), uitslag in `battleview.js` (`kind === 'raid'`, geen rapport).
-- Gevechten in het eigen gebied: `public/shared/skirmish.js` speelt ze mannetje per mannetje af (hp, dmg, rate per eenheid
-  in `rules.js`), deterministisch. Lopende gevechten staan in `state.terr.fights`; `advance()` verwerkt hinderlagen
-  (binnen `FIELD.aggro` van het barbarenkamp) en het einde van een gevecht. De browser tekent het verloop met `runFight(f, nu)`.
+- **Gevechten in het eigen gebied** (`public/shared/skirmish.js`, regels `SKIRMISH` in `rules.js`; sinds 30/12 met echte plaatsen, gevraagd: "zorg dat je gevechten kan 'juken'"): elke
+  soldaat, elk dier en elke barbaar loopt, mikt (`wu`) en herlaadt (`cd`) apart, op vaste tikken van de klok (100 ms, boven `big` man 200 ms), dus browser en server rekenen hetzelfde uit, ook in stukjes
+  (geen `Math.hypot`, sinus of cosinus zonder afronden; wat het verloop bepaalt, staat in de toestand; `tests/skirmish.test.js` vergelijkt 60 gevechten met willekeurige bevelen). `advance()` laat de tikken lopen met
+  `runFights(s, tot)`; gebeurt er iets dat de rest aangaat (winnaar, groep weg, vijand wakker), dan stopt hij daar en doet `settleFights` de rest. Een gevecht staat in `state.terr.fights` (velden: kop van `skirmish.js`), ook als er
+  even niemand vecht: de vijand houdt zijn wonden tot `SKIRMISH.healMs` (5 min) na de laatste treffer (`foeWounds`, `mendFoes`; gevraagd), en wie sneuvelde, is meteen weg (`camp.loss`).
+  Een bevel tijdens een gevecht (`doFieldOrder` → `fightMove`, `g.mv`) laat de groep **in** het gevecht: ze is er pas uit als niemand haar nog achternazit (`leaves`). `doFieldSplit(…, who)` = net die ene soldaat.
+  Schutters (`SKIRMISH.range`) kunnen een klap ontwijken door weg te stappen, wie van dichtbij vecht nooit (gevraagd). Pas `speed`, `aim`, `foeSwing` of `slack` niet aan zonder te meten: 1 boogschutter verliest stilstaand van een dier en wint als hij goed gestuurd wordt.
+  **Rekentijd**: een peiling (`/state`) rekent geen gevecht uit: is `fieldHot(state)`, dan geeft ze de stad zoals ze bewaard is en rekent de browser zelf verder. De server doet het enkel bij `/field`, hooguit `SKIRMISH.work` per
+  verzoek (`fieldReach`; meer = `{ behind, done }`, het spel stuurt de rest meteen opnieuw). Tijdens een gevecht stuurt het spel daarom een seintje (`{ action: 'sync' }`, `fightSync` in `main.js`, om de `syncEvery` ms).
+  Moet een ander verzoek toch veel bijrekenen (het spel ging dicht), dan beslist `quickFight` (formule). Bevelen gaan per bundel naar de server (`FIELD_GAP` 2,5 s, `pumpField`); `post()` stuurt eerst wat klaarstaat.
+  In de tikken nooit `delete` op een mannetje (maakt objecten traag, daarom `wide`/`slim`). Tekenen: `fieldview.js` (`FieldView`: vloeiend tussen de tikken, pijlen, ring die volloopt tijdens het herladen, bereik, 'Mis!');
+  `liveField` rekent de stad elk beeld bij zolang er iets gebeurt. Het gedode dier ligt waar het viel (`preyAt`), niet op zijn oude plek.
 - Veldslagen op de wereldkaart = **belegeringen in de echte stad** van de verdediger: komt een aanval aan terwijl aanvaller of
   verdediger online is, dan maakt `resolveMarch()` een rij in de tabel `battles` (status `choose`, het leger krijgt status `battle`).
   Beide kanten kozen vooraf `manual` of `auto` (zie Zelf besturen; tijdens de slag wisselen: `/battle/mode`). Bestuurt niemand zelf: automatisch via `resolveBattle` (`battle.js`). Anders een live
@@ -373,12 +390,14 @@ Daarom:
   `FB.home` (1,2) x zoveel schade en krijgt er zoveel keer minder (soldaten onder elkaar, niet op muren en torens), en vlucht pas onder `FB.homeRout`. **Felheid** (`gritTick`, `st.gr`, beide kanten):
   schade / wortel van wat er nog leeft, hooguit x `FB.grit`: zonder dat won de grootste groep te goedkoop. Doel (gevraagd): zelf besturen geeft een klein voordeel en wie goed stuurt haalt er meer uit, maar een veel te klein
   leger wint geen stad. Pas deze cijfers niet aan zonder te meten (context.md §7 punt 194). Tests: `tests/homebattle.test.js`.
+  **Achtervolgen** (30/12, `keepUp` in `fightUnit`): loopt het doelwit (`u.gs` = tik van zijn laatste eigen stap, gezet in `walk`), dan loopt wie van dichtbij vecht even snel mee in plaats van te stoppen en weer in te halen (ruiters haperden zo).
+  In beeld staat wie zelf geen stap zet (`still` in `Mover.step`), ook als hij opzij geduwd wordt. Tests: `tests/chase.test.js`.
   Bevelen gelden voor het hele regiment van de meegestuurde soldaten; vluchtende regimenten luisteren niet. Een bevel van de speler
   (lopen, vijand, muur) zet `r.po`: tot het klaar is, slaan ze onderweg niemand anders (geen tak C in `actUnit`, `pickFoe`/`shoot`
   enkel het doelwit, niet vastgepind); `resetReg` wist het. De computer gebruikt geen `giveOrder` en dus geen `po`.
   Bevelen gaan via `/battle/order` met de tik `at` in een wachtrij (`queueOrder`, `st.q`); de server rekent `FB.delay` achter op de
   klok zodat ze op dezelfde tik uitgevoerd worden als in de browser. De browser (`battleview.js` + `siegeview.js`, een `TownView`
-  met `battleMode`) peilt `/battle?id=&have=t0` elke `FB.pollMs` (0,6 s; met `have` laat de server de vaste delen `grid`/`ins`/`meta`
+  met `battleMode`) peilt `/battle?id=&have=t0` elke `FB.pollMs` (0,4 s; met `have` laat de server de vaste delen `grid`/`ins`/`meta`
   weg), rekent zelf verder en laat verschillen bijglijden (max. 2,5 tegels/s). Kiezen gebeurt per regiment (kaartje, vaandel of soldaat),
   rechts slepen (of de knop Lijn op een gsm) trekt een lijn (`cam.onRightDrag` / `cam.lineMode` in `iso.js`; een tweede vinger
   = knijpen). Zoomen: knoppen `.bt-zoom` (in, uit, `fitAll` = hele slagveld, `focus` = je troepen; toetsen + - 0 C), `fitLimits`
@@ -388,7 +407,11 @@ Daarom:
   soldaat = enkel die troep, 2 tikken = die soort, ingedrukt = heel leger, kaartje/vaandel = heel regiment, knop Klaar = keuze weg.
   De keuze is een set soldaten (`selU`); krijgt een deel van een regiment een bevel, dan splitst `giveOrder` het af (`splitRegs`).
   Met troepen gekozen is een tik naast een eigen soldaat een bevel (muis: ook rechts klikken). De server rekent per verzoek
-  hooguit `FB.maxTicksPerCall` (10) tikken: een achterstand haalt hij in stukjes in. **CPU-limiet (±10 ms/verzoek, gratis plan)**:
+  hooguit `FB.maxTicksPerCall` (10) tikken: een achterstand haalt hij in stukjes in. **Rekentijd van een peiling** (30/12, `tests/battlecpu.test.js`): `serverTicks` = hoeveel tikken dit verzoek mag (een pas gestarte
+  server 2, 3, 4, daarna `WARMUP.steady`), `warmUp` = tijdens de opstelling een kopie voorspelen zodat de code al vertaald is, `navBase` = raster en samenhang bewaard over verzoeken heen (nooit in `nv.p0`/`p1` schrijven),
+  `roll` = wie leeft er, per tik maar opnieuw als er iemand viel (verander `u.sq` of een lijst uit `M` dus niet zelf). In `pickEnemy` eerst de afstand, dan de rest. Een beslissing (`st.over`) wordt eerst enkel bewaard; de
+  volgende peiling rekent de uitslag uit (`tickBattle`; de browser vraagt die meteen, vangnet `OVER_GRACE`). Verander je iets aan de motor voor de snelheid: vergelijk elke stand letterlijk met de oude code.
+  **CPU-limiet (±10 ms/verzoek, gratis plan)**:
   het slagveld opbouwen (`createBattle`, warm ±4 ms, in een koude worker 25-30 ms) gebeurt enkel in de peiling van de slag zelf
   (`/battle` → `tickBattle`, een GET die de browser vanzelf opnieuw probeert) of, als niemand de slag opent, `START_GRACE` (20 s)
   later in de cron-worker. Nooit in `/battle/mode` (zet bij een zelf bestuurde slag enkel `choose_until` = nu), nooit bij het
@@ -697,6 +720,8 @@ Daarom:
   **Elke wereld begint met een schone lei** (gevraagd 25/12): spelers zien enkel de vaste artikels (`pin: true` = het filmpje, enkel de Nederlandse versie: blok
   `{ film, only: true }`) en wat er na `world.startAt` bij kwam (`visibleUpdates(since)`). Een artikel dat je publiceert **vóór** de start van een wereld, ziet daar dus
   niemand: hoort het in het filmpje of de hulp, zet het daar. De artikels 1-99 staan enkel nog in git; een volgend artikel krijgt nr. 100.
+  `updates.js` laadt later dan de rest en kan dus nieuwer zijn dan de code die draait (oude scripts uit de cache): gebruik er niets in wat een oude `films.js` of `icons.js` niet kent zonder
+  terugval (`filmBlock`), anders ziet zo'n speler geen nieuws.
   In het spel: knop Nieuws in het menu (`#badgeNews`), venster `openModal('updates')`; `main.js` laadt `updates.js` pas 4 s na
   het opstarten met een dynamische `import()` (`checkNews`: getal + één melding per nieuw artikel). Gelezen/gemeld wordt per wereld en per speler onthouden (`newsKey`,
   localStorage `rvs-news-seen-<seed>-<speler>`): in een nieuwe wereld staat er dus weer '1' op de knop. Artikels van vóór de start van de speler tellen niet als nieuw,
@@ -887,8 +912,10 @@ Daarom:
   (`SWORD_ARM`/`SWORD_ROT`), speer en lans (`SPEAR_X`, stoten), boog (`BOW_DRAW`: pijl uit de koker, op de pees, spannen,
   loslaten), werpspeer, bijl; ruiters doen het op het paard. Geef `attack` (fase 0..1 in de cyclus) mee aan `A.person`,
   `A.horseman` of `FIG.uniqueUnit`; `modeOf` in `figures.js` kiest dan `atk`. De fase komt uit de laatste slag en de
-  `rate` van de eenheid: in de belegering `u.at` (`siegeview.js`), in je gebied `lastSwing` (`drawFighter` in `town.js`).
+  `rate` van de eenheid: in de belegering `u.at` (`siegeview.js`), in je gebied `u.at` en `u.wu` (`FieldView.swing`).
   Wie een doelwit heeft maar nog wacht, staat in de aanslag (`attackReady`). `hasAttackAnim` = welke eenheden dit kunnen.
+  Bereken de fase altijd met `attackPhase(soort, ms sinds de slag, rate, ms tot de volgende slag)`: één beweging per slag. **Verschuif een figuur nooit naar haar doelwit** (gemeld 29/12: 'dubbele animatie');
+  heeft een nieuwe eenheid geen eigen aanval, maak er dan een. Tests: `tests/attackanim.test.js` (elke eenheid).
 - **Grond van de stad** (`town.js` + `groundhd.js`): `bakeGround` bereidt alles voor en maakt een tekenfunctie
   `paintGround(g, R, S)` (g in wereldcoördinaten op schaal S, R = uitsnede in wereldpixels). Daarmee wordt de grond één keer
   op `BAKE` gebakken (uitgezoomd); ingezoomd tekent `drawGroundHD` het zichtbare deel in stukken op schermresolutie
@@ -1007,6 +1034,10 @@ Daarom:
 
 ## Snelheid (laden en tekenen) — hou dit zo
 
+- **De klok van de server** (30/12, 'het bewoog in stoten'): `app.now()` = `Date.now() + clock.offset` (`api.js`). `syncClock(now, sent, got)` loopt bij **elk** antwoord met `now` en houdt het snelste; bereken het verschil nooit zelf bij het
+  verwerken (na het laden is dat seconden te laat). Loopt de klok meer dan `FB.delay` achter, dan is de server verder dan het scherm en springt een live slag bij elke peiling. In een slag: `agrees` (`battleview.js`) vergelijkt de stand van de
+  server met wat de browser op die tik toonde (`stateSum`, bevelen in `known`) en doet dan niets; nieuw veld in de toestand dat het verloop bepaalt? Zet het in `stateSum`. `rev` = een ouder antwoord dat later aankomt, telt niet. Tests: `tests/battleclock.test.js`.
+  Het einde: `apply` → `take` (de stand) en altijd `finish` (de uitslag, ook als `take` mislukt of de uitslag nog `pending` is). Geef een eigenschap nooit de naam van een functie van dezelfde klasse (`tests/battleend.test.js` kijkt dat na).
 - **Foutpagina's van Cloudflare** (te veel rekentijd/verzoeken, geen JSON): `api.js` probeert GET-verzoeken en het aanmelden
   vanzelf opnieuw (600 ms, 1,8 s) en toont anders "De server is even overbelast" (geen "Ongeldig antwoord").
 - **Laden**: `index.html` vraagt alle modules tegelijk (`<link rel="modulepreload">`) en start `/info` + `/state` al vóór de

@@ -4,7 +4,19 @@
 const BUSY = 'De server is even overbelast. Probeer het over enkele seconden opnieuw.';
 const RETRY_MS = [600, 1800];
 
-async function handle(rp) {
+// De klok van de server: offset = zoveel ms loopt ze voor op die van dit toestel (app.now() in main.js). Elk antwoord met `now` zegt
+// iets: de server schreef het na het versturen (sent) en voor de aankomst (got), dus het echte verschil ligt tussen now - got en
+// now - sent. We houden de grootste ondergrens (= het snelste antwoord); zo loopt het spel nooit voor op de server en hooguit één
+// antwoordtijd achter. Klopt een nieuw antwoord niet met wat we hadden (de klok van het toestel versprong), dan opnieuw beginnen.
+// Meet `got` nooit pas bij het verwerken: na het laden van de 3D-beelden was dat tot 2,5 s te laat, en een live slag bewoog dan in schokken.
+export const clock = { offset: 0, known: false };
+export function syncClock(now, sent, got) {
+  if (![now, sent, got].every(Number.isFinite)) return;
+  const lo = now - got;
+  if (!clock.known || lo > clock.offset || now - sent < clock.offset) { clock.offset = lo; clock.known = true; }
+}
+
+async function handle(rp, sent = Date.now()) {
   let r;
   try {
     r = await rp;
@@ -13,6 +25,7 @@ async function handle(rp) {
     e.status = 0; e.retry = true;
     throw e;
   }
+  const got = r.at || Date.now(); // (at: genoteerd in index.html, voor de scripts er waren)
   let j = null;
   try { j = await r.json(); } catch { /* geen JSON: een foutpagina van Cloudflare */ }
   if (!j || typeof j !== 'object') {
@@ -28,6 +41,7 @@ async function handle(rp) {
     if (r.status === 428 && j.human) { e.human = true; e.info = j; } // 'Speel je nog?' (zie onHuman)
     throw e;
   }
+  syncClock(j.now, sent, got);
   return j;
 }
 
@@ -68,6 +82,7 @@ export async function api(method, path, body) {
 
 async function send(method, path, body) {
   const opts = { method, credentials: 'same-origin', headers: {} };
+  if (path === '/field') opts.keepalive = true; // het laatste bevel komt ook aan als je net het spel sluit
   if (body !== undefined) {
     opts.headers['content-type'] = 'application/json';
     opts.body = JSON.stringify(body);
@@ -94,7 +109,7 @@ export async function early(name, path) {
   const p = b && b[name];
   if (p) {
     b[name] = null;
-    try { return await handle(p); } catch (e) {
+    try { return await handle(p, b.at); } catch (e) {
       if (e.human) await needHuman(e.info); // eerst 'Speel je nog?', daarna opnieuw vragen
       else if (!e.retry && !e.stale) throw e;
     }

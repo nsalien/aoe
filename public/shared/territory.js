@@ -25,12 +25,14 @@ export const tileOf = (idx) => ({ i: (idx % T_W) + T_MIN, j: Math.floor(idx / T_
 
 const cache = new Map();
 
+// Het gebied van een stad. De server heeft ±10 ms rekentijd per verzoek (gratis plan) en begint vaak met een lege cache: alle tegels en
+// bomen samen kosten er daar al meer. Daarom wordt dat deel (`tiles`, `trees`) pas uitgerekend als iemand het vraagt. Bronnen, wild en
+// het kamp zijn er altijd meteen, en voor één of enkele tegels is er tileAt(terr, i, j): exact dezelfde uitkomst, zonder de rest.
 export function territory(seed) {
   let t = cache.get(seed);
   if (t) return t;
   const N = TOWN_GRID;
   const mid = N / 2;
-  const tiles = new Uint8Array(T_W * T_W);
   const rnd = mulberry32(seed * 7919 + 13);
 
   // vaste plekjes net buiten het grootste bouwvierkant: vijver, grondstofplekken en weide
@@ -49,17 +51,14 @@ export function territory(seed) {
   const taken = [{ x: pond.x, y: pond.y, r: 4 }, { x: pasture.x, y: pasture.y, r: 3.5 },
     ...Object.values(near).map((p) => ({ x: p.x, y: p.y, r: 3 }))];
   const road = (x, y) => Math.abs(x - mid) < 1.2 || Math.abs(y - mid) < 1.2;
-  // ruis één keer per tegel berekenen (zuinig met rekentijd op de server)
+  // een meer (enkel ver van de stad): per tegel één keer berekend, en enkel als iemand ernaar vraagt (0 = nog niet, 1 = nee, 2 = ja)
   const lakeArr = new Uint8Array(T_W * T_W);
-  const forestN = new Float32Array(T_W * T_W);
-  for (let j = T_MIN; j < T_MAX; j++) {
-    for (let i = T_MIN; i < T_MAX; i++) {
-      const idx = tileIndex(i, j);
-      forestN[idx] = fbm(i / 6 + 30, j / 6 + 30, seed + 5, 2);
-      if (ringOf(i, j) > 9 && fbm(i / 6 + 80, j / 6 + 80, seed + 9, 2) > 0.71) lakeArr[idx] = 1;
-    }
-  }
-  const lake = (i, j) => inTerr(i, j) && lakeArr[tileIndex(i, j)] === 1;
+  const lake = (i, j) => {
+    if (!inTerr(i, j)) return false;
+    const idx = tileIndex(i, j);
+    if (!lakeArr[idx]) lakeArr[idx] = ringOf(i, j) > 9 && fbm(i / 6 + 80, j / 6 + 80, seed + 9, 2) > 0.71 ? 2 : 1;
+    return lakeArr[idx] === 2;
+  };
   function place(rMin, rMax, space) {
     for (let k = 0; k < 400; k++) {
       const x = T_MIN + 2 + rnd() * (T_W - 4);
@@ -89,42 +88,67 @@ export function territory(seed) {
   // tegels: water, zand, bos, gras
   const clearOf = [...deposits.map((d) => ({ x: d.x, y: d.y, r: d.kind === 'wood' ? 1.6 : 1.5 })),
     ...boars.map((b) => ({ x: b.x, y: b.y, r: 1.2 })), ...(camp ? [{ x: camp.x, y: camp.y, r: 2.8 }] : [])];
-  const trees = [];
   // Snelheid (server: ±10 ms CPU per verzoek): Math.hypot is traag, dus eerst een test met het vierkant eromheen
   // (hypot(dx, dy) >= max(|dx|, |dy|)). De uitkomst is exact dezelfde als vroeger.
   const nearList = Object.values(near);
   const within = (dx, dy, r) => dx < r && dx > -r && dy < r && dy > -r && Math.hypot(dx, dy) < r;
-  for (let j = T_MIN; j < T_MAX; j++) {
-    for (let i = T_MIN; i < T_MAX; i++) {
-      const idx = tileIndex(i, j);
-      const cx = i + 0.5; const cy = j + 0.5;
-      const ring = ringOf(i, j);
-      const pdx = cx - pond.x; const pdy = (cy - pond.y) / 0.8;
-      const nearPond = within(pdx, pdy, pond.r + 0.9); // binnen de vijver of zijn oever
-      if (nearPond && Math.hypot(pdx, pdy) < pond.r) { tiles[idx] = TILE.WATER; continue; }
-      if (lake(i, j)) { tiles[idx] = TILE.WATER; continue; }
-      if (lake(i + 1, j) || lake(i - 1, j) || lake(i, j + 1) || lake(i, j - 1)) { tiles[idx] = TILE.SAND; continue; }
-      if (ring === 0 || road(cx, cy)) continue;
-      if (nearPond) continue;
-      if (within(cx - pasture.x, cy - pasture.y, 2.6)) continue;
-      if (nearList.some((p) => within(cx - p.x, cy - p.y, 2))) continue;
-      if (clearOf.some((p) => within(cx - p.x, cy - p.y, p.r))) continue;
-      const n = forestN[idx];
-      let p;
-      if (ring <= 8) p = Math.min(0.9, 0.2 + ring * 0.12) * (0.55 + 0.45 * n * 1.4);
-      else p = n > 0.56 ? 0.88 : n > 0.47 ? 0.3 : 0.05;
-      if (hash2(i, j, seed + 77) < p) {
-        tiles[idx] = TILE.FOREST;
+  const kind = (i, j) => {
+    const cx = i + 0.5; const cy = j + 0.5;
+    const ring = ringOf(i, j);
+    const pdx = cx - pond.x; const pdy = (cy - pond.y) / 0.8;
+    const nearPond = within(pdx, pdy, pond.r + 0.9); // binnen de vijver of zijn oever
+    if (nearPond && Math.hypot(pdx, pdy) < pond.r) return TILE.WATER;
+    if (lake(i, j)) return TILE.WATER;
+    if (lake(i + 1, j) || lake(i - 1, j) || lake(i, j + 1) || lake(i, j - 1)) return TILE.SAND;
+    if (ring === 0 || road(cx, cy)) return TILE.GRASS;
+    if (nearPond) return TILE.GRASS;
+    if (within(cx - pasture.x, cy - pasture.y, 2.6)) return TILE.GRASS;
+    if (nearList.some((p) => within(cx - p.x, cy - p.y, 2))) return TILE.GRASS;
+    if (clearOf.some((p) => within(cx - p.x, cy - p.y, p.r))) return TILE.GRASS;
+    const n = Math.fround(fbm(i / 6 + 30, j / 6 + 30, seed + 5, 2));
+    let p;
+    if (ring <= 8) p = Math.min(0.9, 0.2 + ring * 0.12) * (0.55 + 0.45 * n * 1.4);
+    else p = n > 0.56 ? 0.88 : n > 0.47 ? 0.3 : 0.05;
+    return hash2(i, j, seed + 77) < p ? TILE.FOREST : TILE.GRASS;
+  };
+  // enkel de vraag 'is het water?' (vijver of meer), zonder bos en de rest
+  const wet = (i, j) => {
+    const pdx = i + 0.5 - pond.x; const pdy = (j + 0.5 - pond.y) / 0.8;
+    return (within(pdx, pdy, pond.r + 0.9) && Math.hypot(pdx, pdy) < pond.r) || lake(i, j);
+  };
+  let land = null;
+  const all = () => {
+    if (land) return land;
+    const tiles = new Uint8Array(T_W * T_W);
+    const trees = [];
+    for (let j = T_MIN; j < T_MAX; j++) {
+      for (let i = T_MIN; i < T_MAX; i++) {
+        const idx = tileIndex(i, j);
+        tiles[idx] = kind(i, j);
+        if (tiles[idx] !== TILE.FOREST) continue;
         const ox = (hash2(i, j, seed + 5) - 0.5) * 0.5; const oy = (hash2(i, j, seed + 6) - 0.5) * 0.5;
         const conif = hash2(Math.floor(i / 4), Math.floor(j / 4), seed + 8) < 0.45;
-        trees.push({ idx, i, j, gx: cx + ox, gy: cy + oy, v: (conif ? 0 : 4) + Math.floor(hash2(i, j, seed + 9) * 4) });
+        trees.push({ idx, i, j, gx: i + 0.5 + ox, gy: j + 0.5 + oy, v: (conif ? 0 : 4) + Math.floor(hash2(i, j, seed + 9) * 4) });
       }
     }
-  }
-  t = { seed, tiles, trees, pond, near, pasture, camp, deposits, boars };
+    land = { tiles, trees };
+    return land;
+  };
+  t = {
+    seed, pond, near, pasture, camp, deposits, boars,
+    get tiles() { return all().tiles; },
+    get trees() { return all().trees; },
+    get painted() { return !!land; }, // is het zware deel al uitgerekend? (tests/cputime.test.js)
+    at: (i, j) => (land ? land.tiles[tileIndex(i, j)] : kind(i, j)),
+    wet,
+  };
   cache.set(seed, t);
   return t;
 }
+
+// wat ligt er op tegel (i, j) van het gebied (TILE)? Rekent enkel die tegel uit; ga je over het hele gebied, gebruik dan `tiles`.
+export const tileAt = (terr, i, j) => terr.at(i, j);
+export const waterAt = (terr, i, j) => terr.wet(i, j); // is het water? (nog goedkoper dan tileAt)
 
 // ---------- ontdekte tegels (oorlogsmist) als compacte bitset ----------
 
@@ -151,17 +175,24 @@ export function exHas(b, i, j) {
   return ((b[k >> 3] >> (k & 7)) & 1) === 1;
 }
 
-export function revealCircle(b, x, y, r) {
-  for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) {
-    for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) {
-      if (!inTerr(i, j) || Math.hypot(i + 0.5 - x, j + 0.5 - y) > r) continue;
-      const k = tileIndex(i, j);
-      b[k >> 3] |= 1 << (k & 7);
+export function revealCircle(b, x, y, r) { revealSegment(b, x, y, x, y, r); }
+
+// Alles binnen r van de weg van (x0, y0) naar (x1, y1), gemeten vanaf punten om de halve tegel. Dit loopt bij elke aankomst van een groep, dus
+// ook bij elke peiling zolang de stad niet bewaard werd: daarom elke tegel één keer (met de punten het dichtst erbij) in plaats van een
+// cirkel per punt, en wat al ontdekt is, slaan we meteen over (terug naar huis = alles).
+export function revealSegment(b, x0, y0, x1, y1, r) {
+  const dx = x1 - x0; const dy = y1 - y0; const len2 = dx * dx + dy * dy;
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.5));
+  const near = (k, tx, ty) => { const ax = tx - (x0 + (dx * k) / n); const ay = ty - (y0 + (dy * k) / n); const d = ax * ax + ay * ay - r * r; return d < -1e-6 || (d < 1e-6 && Math.hypot(ax, ay) <= r); };
+  const i0 = Math.max(T_MIN, Math.floor(Math.min(x0, x1) - r)); const i1 = Math.min(T_MAX - 1, Math.ceil(Math.max(x0, x1) + r));
+  const j1 = Math.min(T_MAX - 1, Math.ceil(Math.max(y0, y1) + r));
+  for (let j = Math.max(T_MIN, Math.floor(Math.min(y0, y1) - r)); j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const q = tileIndex(i, j);
+      if (b[q >> 3] & (1 << (q & 7))) continue;
+      const tx = i + 0.5; const ty = j + 0.5;
+      const k = len2 > 0 ? Math.min(n - 1, Math.max(0, Math.floor((((tx - x0) * dx + (ty - y0) * dy) / len2) * n))) : 0;
+      if (near(k, tx, ty) || near(k + 1, tx, ty)) b[q >> 3] |= 1 << (q & 7);
     }
   }
-}
-
-export function revealSegment(b, x0, y0, x1, y1, r) {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.5));
-  for (let k = 0; k <= n; k++) revealCircle(b, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, r);
 }

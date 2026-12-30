@@ -14,9 +14,38 @@
 //   body   lijst van blokken: { film } = een filmpje uit films.js (only: true = zonder taalkeuze), { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
 // In teksten mag <b>…</b> en <i>…</i>; de rest van de opmaak doet updatesHtml.
 import { icon } from './icons.js';
-import { filmHtml } from './films.js';
+import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
+  {
+    id: 109,
+    at: '2026-12-30T14:35:00+01:00',
+    tag: 'Gevechten',
+    icon: 'target',
+    title: 'Schiet, stap weg en schiet opnieuw',
+    intro: 'Vechten tegen wilde dieren en barbaren in je eigen gebied vraagt nu wat handigheid. Stuur je je schutters goed, dan raakt de vijand hen amper.',
+    body: [
+      { h: 'Hoe werkt het?', icon: 'target', ul: [
+        'Kies je boogschutters en <b>tik op het dier</b> of op het barbarenkamp. Ze schieten zodra ze dichtbij genoeg zijn. De stippellijn toont hoe ver dat is.',
+        'Na een schot moeten ze herladen. De <b>ring onder hun voeten</b> loopt dan vol.',
+        '<b>Tik intussen op de grond</b>: ze stappen weg, met de vijand achter zich aan.',
+        'Is de ring vol? Tik weer op de vijand, en begin opnieuw. Haalt een klap je net niet, dan zie je <b>Mis!</b>',
+      ] },
+      { h: 'En met zwaarden of speren?', icon: 'swords', p: [
+        'Ook zij kunnen wegstappen, maar ze moeten vlak bij de vijand komen om te slaan. Dan krijgen ze zelf ook een klap. Is er iemand zwaar gewond, tik dan op die ene soldaat en daarna op de grond: enkel hij stapt weg.',
+      ] },
+      { h: 'De vijand houdt zijn wonden', icon: 'heart', ul: [
+        'Trek je je terug, dan begint het gevecht <b>niet meer van nul</b>. Een gewond dier blijft gewond, en je ziet zijn levens boven zijn hoofd.',
+        'Je hebt <b>5 minuten</b> om terug te komen. Pas als er zo lang niemand hem raakt, is de vijand weer gezond.',
+        'Barbaren die sneuvelen, blijven weg, ook als je je terugtrekt.',
+      ] },
+      { h: 'Goed om te weten', icon: 'eye', ul: [
+        'Heb je geen zin om te sturen? Val gewoon aan en kijk toe: dat gaat ongeveer zoals vroeger.',
+        'Een dier of een bende barbaren jaagt op je tot je ver genoeg weg bent. Laat je hen met rust, dan keren ze na een tijdje om.',
+        'Doodde je een dier ver van zijn plek? Dan ligt het daar ook om te slachten.',
+      ] },
+    ],
+  },
   {
     id: 108,
     at: '2026-12-29T14:00:00+01:00',
@@ -269,7 +298,8 @@ export const UPDATES = [
 
 // Wat een speler te zien krijgt: de vaste artikels, en wat er sinds de start van zijn wereld (since) bij kwam.
 // Een artikel met xmas: true wacht tot het kerstverhaal in deze wereld aanstaat (newsOptions, uit de gegevens van de server).
-let xmasOn = true;
+// Oude code (nog in de cache van een gsm) zegt niets: dan niet tonen.
+let xmasOn = false;
 export const newsOptions = ({ xmas }) => { xmasOn = !!xmas; };
 export const visibleUpdates = (since = 0) => UPDATES.filter((u) => (u.pin || Date.parse(u.at) >= since) && (xmasOn || !u.xmas));
 export const latestUpdate = (since = 0) => visibleUpdates(since)[0] || null;
@@ -286,8 +316,13 @@ const paras = (p) => (Array.isArray(p) ? p : p ? [p] : []).map((t) => `<p>${t}</
 const videoHtml = (b) => `<figure class="upd-video"><video controls playsinline preload="none"${b.poster ? ` poster="${b.poster}"` : ''}>
   <source src="${b.video}" type="video/mp4"></video>${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`;
 
+// Dit bestand laadt later dan de rest van het spel: draait een browser nog oude code uit zijn cache, dan kent zijn films.js een nieuw
+// filmpje nog niet. Eén blok mag nooit het hele nieuws tegenhouden.
+const filmBlock = (b) => (FILMS[b.film] ? filmHtml(b.film, { only: b.only })
+  : '<p class="upd-wait">Dit filmpje zie je zodra je <a href="/">het spel opnieuw laadt</a>.</p>');
+
 function articleHtml(u, isNew, open) {
-  const body = u.body.map((b) => (b.film ? filmHtml(b.film, { only: b.only }) : b.video ? videoHtml(b)
+  const body = u.body.map((b) => (b.film ? filmBlock(b) : b.video ? videoHtml(b)
     : `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`)).join('');
   return `<article class="upd${isNew ? ' new' : ''}" id="update-${u.id}">
     <details ${open ? 'open' : ''}><summary>

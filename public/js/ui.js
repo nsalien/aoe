@@ -9,7 +9,7 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS, buffMult,
-  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, curfewFor, nextCurfew, hourText,
+  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, curfewFor, nextCurfew, hourText, SKIRMISH,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
@@ -473,10 +473,9 @@ export function awayArmies(app, live) {
     if (!n) continue;
     const moving = g.pending && now < g.t1;
     const home = moving && g.order && g.order.type === 'home';
-    const f = g.fight ? ((live.terr && live.terr.fights) || []).find((x) => x.id === g.fight) : null;
     const dest = home ? 'keert terug' : g.fight ? 'vecht' : moving ? 'onderweg' : 'wacht op een bevel';
-    out.push({ key: `g${g.id}`, icon: 'map', tone: 'field', label: 'In je gebied', dest, note: home ? 'thuis over' : moving ? 'aankomst over' : f ? 'gevecht nog' : '', units: g.units, n,
-      end: moving ? g.t1 : f ? f.end : null, act: home ? null : { action: 'fieldHome', id: g.id, label: g.fight ? 'Terugtrekken' : 'Naar huis' }, go: { what: 'field', id: g.id } });
+    out.push({ key: `g${g.id}`, icon: 'map', tone: 'field', label: 'In je gebied', dest, note: home ? 'thuis over' : moving ? 'aankomst over' : '', units: g.units, n,
+      end: moving ? g.t1 : null, act: home ? null : { action: 'fieldHome', id: g.id, label: g.fight ? 'Terugtrekken' : 'Naar huis' }, go: { what: 'field', id: g.id } });
   }
   return out;
 }
@@ -842,6 +841,10 @@ export function raidAskHtml(live, raid, now) {
 // waar is een groep in het veld mee bezig?
 export function groupStatus(live, g, now, speed = 0) {
   const o = g.order ? g.order.type : null;
+  if (g.fight) {
+    const f = ((live.terr && live.terr.fights) || []).find((x) => x.id === g.fight); const foe = f && f.foe.type === 'boar' ? beastOf(live.civ).het : 'de barbaren';
+    return g.mv ? `wijkt uit voor ${foe}` : `vecht met ${foe}`;
+  }
   if (g.pending && now < g.t1) {
     const eta = ` <span class="muted">(<span data-end="${g.t1}"></span>)</span>`;
     if (o === 'home') return `keert terug naar huis${eta}`;
@@ -3276,8 +3279,15 @@ export function helpHtml(w, peaceEnd, rounds) {
     <p>Elke eenheid heeft <b>levenspunten</b> (${icon('heart')}): een dorpeling ${UNITS.villager.hp}, een speerdrager ${UNITS.spear.hp},
     een ridder ${UNITS.knight.hp}, een oorlogsolifant ${UNITS.elephant.hp}. In je eigen gebied zie je elk gevecht gebeuren: de mannetjes
     slaan om de beurt toe, verliezen bij elke klap levens (de balk boven hun hoofd) en vallen als die leeg is.
-    Barbaren vallen <b>meteen aan</b> wie hun dorp nadert, ook dorpelingen. Geef een vechtende groep een andere opdracht om te vluchten.
-    Gewonde eenheden genezen zodra ze terug thuis zijn.</p>
+    Barbaren vallen <b>meteen aan</b> wie hun dorp nadert, ook dorpelingen. Gewonde eenheden genezen zodra ze terug thuis zijn.</p>
+    <p><b>Schieten en wegstappen.</b> In je eigen gebied loopt, mikt en slaat iedereen apart. Met schutters kan je een vijand dus voor blijven:</p>
+    <ul><li>Tik op het dier of het kamp: je schutters komen binnen bereik (de stippellijn) en schieten.</li>
+    <li>Na elk schot herladen ze. De <b>ring onder hun voeten</b> loopt dan vol. Tik intussen <b>op de grond</b>: ze stappen weg, met de vijand achter zich aan.</li>
+    <li>Is de ring vol, tik dan weer op de vijand (of laat ze gewoon staan: wie dichtbij komt, krijgt vanzelf een pijl). Haalt een klap je net niet, dan zie je <b>Mis!</b></li>
+    <li>Loop je weg terwijl ze nog mikken, dan gaat dat schot niet door.</li>
+    <li>Wie van dichtbij vecht, kan ook weglopen, maar moet binnen het bereik van de vijand komen om te slaan. Die klap ontwijk je dus niet.</li>
+    <li>Is er iemand zwaar gewond? Tik op die ene soldaat en daarna op de grond: enkel hij stapt weg.</li>
+    <li>De vijand <b>houdt zijn wonden</b>. Trek je je terug, dan heb je <b>${Math.round(SKIRMISH.healMs / 60000)} minuten</b> om terug te komen. Pas als er zo lang niemand hem raakt, is hij weer gezond. Barbaren die sneuvelden, komen niet terug.</li></ul>
     <p>Zodra je het barbarenkamp ontdekt hebt, staat erboven hoeveel barbaren er wonen: een handvol, iets meer in een later tijdperk.
     Ongeveer evenveel soldaten volstaan om het te verwoesten. Stuur je leger liefst samen: wie alleen aankomt, vecht alleen.
     Wacht niet te lang: <b>het kamp groeit elke dag</b> dat je het met rust laat (tot drie keer zo sterk), en hoe groter het wordt,

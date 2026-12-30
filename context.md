@@ -165,8 +165,8 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
   enkel met soldaten thuis) of automatisch (`resolveBattle` met muur, torens en dorpelingen). Niets kiezen = automatisch.
   Gemeten (tijdperk 3, kamp nooit aangevallen): 1e overval rond dag 1,8 met ±17 barbaren, daarna om de ±19 u, na een
   week om de ±13 u met 32 barbaren.
-- Gevechten in je gebied mannetje per mannetje (`skirmish.js`): eerst 1,5 s stormloop, tempo ×1,5, telkens met
-  minstens twee op dezelfde vijand.
+- Gevechten in je gebied mannetje per mannetje, met echte plaatsen (`skirmish.js`, sinds 30/12): schutters schieten, stappen weg terwijl ze herladen
+  en schieten opnieuw. De vijand jaagt, en houdt zijn wonden tot hij 5 minuten met rust gelaten werd. Zie §7 punt 207.
 
 **Muren en poorten**
 - Stadsmuur-gebouw (niveau 1–5) bepaalt de sterkte; muren plaats je zelf tegel per tegel (`s.walls`).
@@ -388,6 +388,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
   als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
   met `?v=1` (`api.js`, `index.html`); een browser zonder `v` (code van vóór 3/12) krijgt 401 en laadt zichzelf opnieuw.
+  **Ook net na het openen kan de code oud zijn**: een gsm die een gesloten pagina herstelt, of 'terug' in de browser, haalt de scripts
+  zonder navragen uit zijn cache, ondanks `must-revalidate`. Wat later geladen wordt (`updates.js`), is dan wel nieuw. Daarom staat het
+  versienummer ook in de code (`build.js`) en vergelijkt `checkBuild` daarmee: verschilt het, dan meteen herladen (hooguit één keer per versie). Zie §7 punt 200.
+  Naspelen in Chromium: oude versie openen, naar een andere pagina, bestanden wisselen, `page.goBack()` (met `--disable-features=BackForwardCache`).
 
 ## 7. Wat er al gebouwd is (geschiedenis, nieuwste onderaan)
 
@@ -2483,10 +2487,97 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     - **Rustig uit te spelen** (gevraagd 29/12: "dat het event een tijdje duurt zodat spelers dit op gemak kunnen uitspelen zonder dat ze andere events van buffs moeten laten vallen"): 14 dagen in plaats van 6 (19 was te lang), hoofdstuk 1 en 2 hooguit 2 en 3 dagen,
       nooit echte verliezen (schuilplaats: `XMAS.camp.back` = 1; rendier: `painless`/`mended` in `sim.js`), nieuwsartikel pas zichtbaar als het verhaal aanstaat (`xmas: true`, `newsOptions`), en een clanuitdaging of heuvelstad gaat voor in de balk bovenaan (`xmasFirst`).
 
+200. **Nieuws opende niet bij sommige spelers** (gemeld 29/12 met een schermafbeelding: "undefined is not an object (evaluating 'f.other')"; uitdrukkelijk **geen nieuwsartikel**).
+    - Oorzaak: na de update met het kerstfilmpje draaide hun gsm nog oude scripts uit de cache, met een verse `updates.js` die een filmpje noemt dat de oude `films.js` niet kent. Eén fout hield het hele
+      nieuws tegen, en `checkBuild` merkte niets omdat `version.txt` bij de start al nieuw was. Nagespeeld in Chromium.
+    - Nu: een onbekend filmpje wordt een zin met een link om te herladen, het spel vergelijkt met zijn eigen versie (`build.js`, zie §6), het verborgen kerstartikel blijft verborgen voor oude code
+      (`xmasOn` begint op `false`), en als het nieuws toch niet laadt, staat er een gewone zin in plaats van een technische fout. Tests: `tests/updates.test.js`.
+201. **Geen dubbele aanval meer** (gemeld 29/12: janitsaar en boogschutter schieten "maar ze doen ook altijd een rare beweging waar ze naar voor springen en dan terug naar achter",
+     idem de speer; "check voor alle troepen"). Bij elke slag schoof de hele figuur nog eens naar voren en terug, een restant van voor de aanvalsbewegingen: in je gebied bij iedereen (`drawFighter`),
+     in een live slag bij wie van dichtbij vecht (`drawUnit`). Weg. Daarnaast staken troepen in je gebied per slag twee keer: de beweging duurde `rate`, de volgende slag valt pas na `rate` x
+     `FIELD.fightPace`; nu wachten ze in de aanslag en halen ze pas vlak voor de slag uit (`attackPhase` in `figures.js`). Schutters laten los op het moment dat hun pijl vertrekt (`SHOT_MS`).
+     Verkenner en edelman (zwaard), priester (staf) en stenenwerper (werparm) hadden geen eigen aanval en kregen er een. Enkel beeld. Tests: `tests/attackanim.test.js`.
+202. **Weer 'De server is even overbelast': het gebied rond een stad werd te vaak uitgerekend** (gemeld 29/12, twee keer op een avond: "Ga oorzaak na", "Ga opnieuw na en los oorzaak op").
+     - Nagekeken: geen storing bij Cloudflare, geen live slag, geen achterstand, cron draaide. De echte wereld (alleen lezen via de D1-API, zonder wachtwoorden, sessies en privéberichten) nagespeeld in
+       `node:sqlite`, elk verzoek in een vers proces (`--single-threaded`): de meeste ±7 ms, maar een speler met dorpelingen bij een bron 17-20 ms bij élk verzoek (peilen, ruilen, …), idem het Team-venster van
+       zijn clan. Reden: `nextWildEvent` → `depositById` → `territory()` = alle 2116 tegels (±12 ms). Sinds die middag ook de nieuwe titel De Ontdekkingsreiziger: vanaf 80% verkend berekende `/state` elke
+       20 s het hele zicht (`exploredNow`, tot 21 ms) tot de titel er was (95%); drie spelers zaten daar tussenin. Ook gekochte grond (`clearedSet`) en elk bevel in het gebied (`blockGrid`).
+       Een POST wordt niet vanzelf herhaald, dus daar zag je de melding meteen.
+     - Opgelost, met exact dezelfde uitkomst (1500 gebieden, 3,2 miljoen tegels, 39.000 vergelijkingen van routes, kapbare bomen, bouwplaatsen en zicht): `territory()` rekent tegels en bomen pas uit als iemand ze
+       vraagt, `tileAt`/`waterAt` = één tegel, `blockGrid`/`blockedAt` kijkt per tegel, `known` in `doFieldOrder` kijkt eerst in wat bewaard is, de titel telt enkel wat bewaard is, `/visit` sorteert in SQL.
+       Koud gemeten (ms, oud → nieuw): `/state` 17-21 → 7-8, `/team` 17 → 8, ruilen 15 → 6, verplaatsen 16 → 6, grond kopen 16 → 6, troepen sturen 20 → 9 (een heel leger ver weg 23 → 12).
+     - Foutcijfers van Cloudflare (1102) blijven onzichtbaar vanuit een sessie: de oorzaak is gemeten, niet afgelezen. Wat zwaar blijft: het slagveld opbouwen (koud ±54 ms, zie §132; die peiling probeert het opnieuw).
+       Tests: `tests/cputime.test.js`.
+
+203. **Opnieuw naar de performantie gekeken** (gevraagd 30/12: "Check opnieuw naar performantie. Hoe zit server belasting nu"; geen nieuwsartikel, spelers merken er enkel minder kans op een foutmelding van).
+     - Belasting (echte wereld, dag 4, 8 spelers, alleen lezen; geschat uit speeltijd, `towns.version` en `rows_read` per vraag): een peiling leest ±75 rijen en schrijft er hooguit 1, de cron in rust ±46 per minuut.
+       Per dag ±10% van de verzoeken, < 10% van de gelezen en < 20% van de geschreven rijen van het gratis plan. Cron op tijd, geen achterstand, geen 'dood' kamp (97 verslagen, 97 nieuwe): zware verzoeken werden dus
+       niet halverwege afgekapt. Enkel rekentijd is krap.
+     - Drie zware stukken gevonden en opgelost, met dezelfde uitkomst (60.000 wegen, 1.400 plekken, 126 slagen van 65.000 tikken vergeleken met de oude code). Koud gemeten, om en om (ms, oud → nieuw):
+       een roverskamp verslagen 37 → 12-15 en in de cron 36 → 8 (`spawnCamp` rekende heel de wereldkaart uit; nu `lazyTerrain` + `pickTile`: willekeurig prikken, elke plek evenveel kans);
+       peiling van wie groepen naar huis stuurde 12 → 9, Team-venster 14 → 10, bezoek 11 → 7 (`revealSegment`: elke tegel één keer, al ontdekte tegels overslaan);
+       live slagveld opbouwen 46 → 22 (`labels` pas op vraag en vlakker geschreven, enkel de tegels van het slagveld in plaats van het hele gebied).
+     - Wat overblijft: aankomst bij een stad ±15 ms (allemaal opstartwerk, geen enkele zware plek), gewone peiling ±7-9, een slagveld ±22 (die peiling probeert het vanzelf opnieuw).
+       Meten: om en om oud/nieuw (`git worktree` van `origin/main`), elk verzoek in een vers proces, mediaan van 7-9: na elkaar meten gaf 1-2 ms ruis. Tests: `tests/cputime.test.js`.
+
+204. **Live slag bewoog in stoten** (gemeld 30/12 door Mohammed na een zelf bestuurde aanval op rovers: "veel meer laggy dan gewoonlijk … Het bewoog in stoten, niet vloeiend"; geen nieuwsartikel).
+     - Oorzaak: de klok van het spel (`app.now()`). Die werd bij het opstarten gelijkgezet op het moment van **verwerken**, dus pas na de scripts en de 3D-beelden (tot 2,5 s na het antwoord), en een fout onder 1,5 s bleef
+       staan tot de volgende herlading. Liep ze meer dan ±0,8 s achter, dan was de server (die 0,7 s achterloopt) verder dan het scherm: elke peiling (0,6 s) een ruk vooruit, daarna stilstand. Zo oud als het spel, maar enkel
+       na een trage start, vandaar 'meer dan gewoonlijk'. In zijn slag (nr. 2, bewaarde stand): zijn scherm liep ±1,4 s achter op zijn gsm; bij de andere speler van die ochtend ±0,4 s.
+     - Nagespeeld met hetzelfde kamp en leger: klok 0,05 s achter = 0 correcties; 0,95 s = bij elke peiling, tot 0,8 tegel; 1,25 s = tot 2 tegels. De server haalde al zijn peilingen en de code werd sinds 24/12 niet trager (vier versies gemeten).
+     - Opgelost: `syncClock` (`api.js`) bij elk antwoord met `now`, met het tijdstip van aankomst (ook voor de vroege vraag in `index.html`). Ook gevonden en opgelost: haalde een peiling een bevel in, dan was dat bevel
+       even weg en versprong heel het leger (`rev` in `publicBattle`); elke peiling rekende slagveld en tien tikken opnieuw (nu enkel als de server iets anders zegt: `agrees`, 2,8 → 0,1 ms op een pc); de kerstsneeuw en het
+       bakken van de wereldkaart liepen onder het slagveld door.
+     - Ruiters die in het gevecht achter een vluchter aanzaten, stapten en stopten om de tik: opgelost in punt 205. Tests: `tests/battleclock.test.js`.
+
+205. **Ruiters haperen niet meer in de achtervolging** (gevraagd 30/12: "Los ook het haperen van de ruiters op"; geen nieuwsartikel).
+     - Oorzaak: een ruiter (0,16-0,24 tegel per tik) is sneller dan wie vlucht (0,13). Zodra hij binnen bereik was, stond hij stil; de volgende tik was het doelwit te ver en deed hij een volle stap, tot 5 keer per seconde.
+       Nu loopt hij even snel mee en slaat hij ondertussen, en wie aankomt, loopt door tot zijn gewone afstand (`keepUp`, `u.gs` in `fieldbattle.js`; geldt voor iedereen die van dichtbij vecht).
+     - Ook: in het gedrang duwen soldaten elkaar traag opzij, net op de grens waar het beeld hen laat stappen; ze wisselden telkens tussen stappen en slaan. Wie zelf geen stap zet, staat nu (`still` in `motion.js`).
+     - Gemeten (tikken stil tussen twee stappen): ridder 5,3 → 1,6%, lichte ruiter 5,6 → 1,6%, kameel 6,9 → 1,5%, strijdwagen 9,1 → 2,0%, verkenner 12,8 → 0,9%. Balans gelijk: 80 bijna gelijke slagen (veld en stad), 39 tegen 39 keer
+       gewonnen door de aanvaller, wat er overblijft verschilt 1-3%. `CAL.v` = 9 (replays rekenen hun kalibratie één keer opnieuw). Tests: `tests/chase.test.js`.
+
+206. **Kerstdorpen van de kaart** (gevraagd 30/12: "Haal dorpen van kerstman weg, het evenement is door iedereen afgerond. Iedereen behoudt wel zijn cadeaus"; geen nieuwsartikel).
+     - Vooraf nagekeken in de echte wereld (alleen lezen): beide clans `done`, alle 8 spelers hebben hun geschenk en zetten het al in hun stad, geen legers of slagen meer bij een schuilplaats.
+     - Eenmalige opdracht `kerstdorpen-weg-3012` (`hideouts` in `ONE_OFF`, `clearHideouts` in `xmas.js`): wist enkel de plek (`x`, `y`) van clans die klaar zijn. De steden blijven onaangeroerd.
+       Bewust niet `stopXmas`: dan verdwijnen ook het nieuwsartikel en het verhaal. De sneeuw stopt vanzelf, 48 u na de bevrijding. Tests: `tests/xmas.test.js`.
+
+207. **'Juken' tegen wild en barbaren** (gevraagd 30/12: "Bv als je iemand stuurt met boog, moet je kunnen schieten, beetje weglopen voor afstand te bewaren, terug schieten … Troepen met Melee kunnen hetzelfde doen,
+     maar komen in aanvals range … Dus niet zoals het nu is dat … het gevecht altijd vanaf 0 terug begint … Als er langer dan 5 minuten geen aanval meer binnen komt, komen de levens van de vijand terug. Bewaar de cloudflare limieten").
+     - Vroeger lag een gevecht bij het begin al vast (`runFight`, zonder plaatsen) en wiste elk nieuw bevel het. Nu een echte simulatie met plaatsen (`skirmish.js` herschreven, `SKIRMISH` in `rules.js`), nieuwsartikel 109, hulptekst, tip bij de eerste twee gevechten.
+     - Gekozen: gesneuvelde barbaren blijven weg (zoals vroeger), enkel de wonden genezen na 5 min; een klap ontwijken kan enkel een schutter; na een bevel om weg te lopen blijven ze daar staan en schieten ze vanzelf op wie dichtbij komt;
+       een tik tijdens een gevecht is altijd een bevel (ook op een gebouw of een wandelaar), behalve op je eigen mannetjes en het stadscentrum (naar huis).
+     - Balans gemeten tegen het oude gevecht: zonder sturen ongeveer dezelfde uitkomst (2 speerdragers winnen van een dier, 8 zwaardvechters van een kamp met 12). Met sturen: 4 boogschutters winnen van 8-12 barbaren (vroeger kansloos), 1 boogschutter van een dier
+       zolang hij binnen ±0,6 s reageert.
+     - Rekentijd (Node, zonder SQLite): warm bevel 2-6 ms, seintje 1,4-3 ms, peiling tijdens een gevecht 0,7-1 ms; koud (eerste verzoek ooit) 5-9 ms voor een peiling (vroeger 11-25) en 13-19 ms voor een bevel of seintje (vroeger 7-13).
+       Verzoeken: hooguit een per 2,5 s terwijl je klikt, anders een per 3-6 s zolang het gevecht duurt. Met 250 ms vertraging nooit een verschil of een sprong tussen browser en server.
+     - Een cronbeurt kon door meldingen over overvallen en de botcontrole aan 47-50 databasevragen geraken: boven 34 wachten die een minuut (`notifyAll`, `cronTick`).
+
+208. **'this.mark is not a function' en een slag die op 'Voorbij' bleef staan** (gemeld 30/12, live slag tegen rovers op een gsm; geen nieuwsartikel).
+     - Oorzaak van allebei: punt 'Live slag vloeiend' van dezelfde dag gaf `BattleView` een functie `mark()`, maar `this.mark` bestond al als de plek van je laatste tik. Na de eerste tik op het slagveld was de functie weg en
+       mislukte elk antwoord van de server: je bevelen kwamen wel aan, maar de stand van de server (ook bevelen van een tegenstander) en de uitslag niet. De slag zelf, buit en rapport klopten altijd. De tik heet nu `tapAt`.
+     - Ook dicht gemaakt: `apply` toont de uitslag altijd (`finish`), ook als de laatste stand niets nieuws zegt of een fout geeft; staat de slag op voorbij maar rekent de server de uitslag nog uit (`pending`, `claimBattle`), dan blijft de browser
+       vragen en verwijst hij na 10 s naar de rapporten (`showNoResult`). Een gewonnen kamp zegt nu 'Het kamp is verslagen'.
+     - Tests: `tests/battleend.test.js` (tikken tot en met het eindscherm, en geen enkele klasse in de browser mag een eigen functie overschrijven). Nagespeeld in Chromium (Pixel 7): vroeger 196 fouten en geen eindscherm, nu 0 en wel.
+
+209. **Mail van Cloudflare 'Workers CPU limit exceeded' (100+ in 24 uur): zelf bestuurde slagen lichter** (gevraagd 30/12: "Maak de zelf bestuurde slagen alvast lichter zonder het spel of speelervaring te beïnvloeden"; geen nieuwsartikel,
+     er is niets van te zien).
+     - Oorzaak zoeken: de mail geldt voor heel het account (er staan nog twee andere apps op) en het token van een sessie mag de foutcijfers niet lezen. Nagemeten met de echte wereld: per zelf bestuurde slag gingen 3-5 peilingen over 10 ms en
+       een tiental tussen 7 en 10 (13 slagen in die 24 uur); daarnaast wat gisteravond en vanochtend al opgelost werd (punten 202 en 203).
+     - De motor doet minder werk per tik: een kamp en een stad ±de helft (ms per 6 tikken zonder vertaalde code: 6,1 → 4,0-4,7 en 3,6 → 1,9; in een rustig kamp 1,2 → 0,4 per tik). Zwaarst waren: elke soldaat die eerst de hoogte van elke vijand
+       nakeek en dan pas de afstand (`pickEnemy`), heel het raster aflopen voor elke route naar een muur (`nearestLab`), de samenhang van het raster bij elke peiling opnieuw (`navBase`), en de lijsten van wie leeft bij elke tik (`roll`).
+       Exact dezelfde uitkomst: 156 willekeurige slagen (stad, kamp, open veld, bevelen van beide kanten; ±150.000 tikken) en 16 replays met hun kalibratie, elke stand letterlijk vergeleken. `FB.v` en `CAL.v` bleven dus gelijk.
+     - Per verzoek minder ineens: peilen om de 0,4 s in plaats van 0,6 (4 tikken), kleine happen op een pas gestarte server (`serverTicks`), opwarmen tijdens de opstelling (`warmUp`), en de uitslag in een eigen verzoek (`tickBattle`).
+     - Gemeten, hele slag vanaf een pas gestarte server (ms, oud → nieuw): zwaarste peiling kamp 13-15 → 6,5-8, stad 16-17 → 7-10; peilingen boven 10 ms: kamp 3-4 → 0, stad 1 → 0 (enkel de uitslag zelf nog ±15-20, één keer). In Chromium
+       (pc en Pixel 7): alle 225 peilingen op de pc eens met de server, geen enkele correctie, uitslag even snel als vroeger.
+     - Wat zwaar blijft: het slagveld opbouwen (kamp ±17, stad ±33, één keer per slag, de browser probeert het vanzelf opnieuw). Kan nog in twee verzoeken gesplitst worden. Niet gedaan: opwarmen bij het opstarten van de worker (Cloudflare
+       zegt niet of die tijd bij het eerste verzoek geteld wordt). Workers Paid ($5) blijft de definitieve oplossing: uitgavenlimiet onder Billing › Spend Management (dekt D1 niet), PayPal kan pas weg na opzeggen.
+     - Tests: `tests/battlecpu.test.js`, `tests/battlestart.test.js`.
+
 ## 8. Bekende beperkingen en ideeën
 
-- **Rekentijd van live slagen** (zie §132): warm kost een peiling (6 tikken) in een grote slag 1,5-4 ms, een inhaalbeurt nu
-  hooguit 10 tikken; in een koude worker 2-3x meer. Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
+- **Rekentijd van live slagen** (zie §132 en §209): warm kost een peiling (4 tikken) in een grote slag 1-3 ms, een inhaalbeurt
+  hooguit 10 tikken; in een koude worker 2-3x meer (en dan hooguit 2-4 tikken). Een uitschieter (fout 1102) blijft mogelijk: de peiling probeert het dan
   gewoon opnieuw. Nakijken in het Cloudflare-dashboard (Workers & Pages › rijken-van-de-vallei › Metrics); definitieve
   oplossing: Workers Paid (30 s CPU) of de slag zelf lichter maken (minder figuren per kant, `FB.maxPerSide`).
 - **Live was te gunstig voor de aanvaller van een stad** (gemeten 24/12 en 28/12): bijgestuurd met het thuisvoordeel, zie punt 194. Wat overblijft: ±8% met de computer aan beide kanten, plus wat de speler er zelf uit haalt.
