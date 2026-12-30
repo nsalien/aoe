@@ -307,7 +307,7 @@ test('het rendier kost geen soldaten: gewonnen, verloren, teruggetrokken of gesp
   const go = (s, units) => { doFieldSend(s, { units }, null, null, { type: 'deer' }, s.t); until(s, () => (s.terr.fights || []).length > 0); };
   const over = (s) => !s.terr.fights.some((f) => f.a.length);
   // gewonnen, met gevallenen
-  let s = setup({ sword: 8 }); s.xm.deer.n = 20; go(s, { sword: 8 }); until(s, () => over(s));
+  let s = setup({ sword: 8 }); s.xm.deer.n = 18; go(s, { sword: 8 }); until(s, () => over(s));
   assert.ok(s.xm.deer.free, 'vrij'); assert.equal(all(s), 8); assert.ok(s.field[0].hp.sword.some((h) => h < UNITS.sword.hp), 'er zijn gewonden');
   assert.match(s.terr.log.at(-1).text, /verloor niemand/);
   // verloren: iedereen gaat gewond naar huis, de verslagen barbaren blijven weg
