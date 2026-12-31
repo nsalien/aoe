@@ -4,8 +4,11 @@
 // lemen burchten (tulou), een wachttoren van de Grote Muur, een windmolen met jonkzeilen, een erepoort (paifang) voor het
 // gilde, de Verboden Stad als Adelshof, een tempel met een porseleinen pagode en de Tempel van de Hemel als monument.
 import { K, hull, prism, turned, pane, plant, batter, shore } from './civkit.js';
-import { catapult as figCatapult } from './figmodels.js';
+import { catapult } from './figmodels.js';
+import { solid } from './storey.js';
 import { tuftOf } from './propmodels.js';
+
+const figCatapult = solid(catapult);
 
 const rgb = (c) => K.rgb(c);
 const plain = (c) => K.mat.plain(c);
@@ -719,5 +722,8 @@ function farm(s, st, L) {
   if (L === 1) bambooGrove(s, -0.38, -0.38, 3, 0.36, 0.05); if (L >= 2) { s.box(-0.02, 0.42, 0, 0.1, 0.475, 0.05, K.mat.stone('#a39e92')); }
   return A;
 }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+lion = solid(lion); urn = solid(urn); rocketCart = solid(rocketCart); dragonDance = solid(dragonDance); dragonCannon = solid(dragonCannon); censer = solid(censer); crane = solid(crane); buddha = solid(buddha);
 
 export const CHINESE = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, mill, tc, court, cathedral, monument, guild, academy, lodge, harbor, farm };

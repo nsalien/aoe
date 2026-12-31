@@ -2,6 +2,7 @@
 // zonneschermen en windvangers op het dak, papyruszuilen, koepelvormige graanschuren, een tempel met twee pylonen als
 // burcht en een piramide met een gouden top als monument.
 import { K, M, batter, flatRoof, plant, hull, pane, shore } from './civkit.js';
+import { solid, low } from './storey.js';
 
 const C = {
   white: '#efe8d8', grey: '#e2dccb', mud: '#b8936a', mudL: '#c6a477', sand: '#d8bf8a', sandL: '#e6d3a8',
@@ -1241,5 +1242,8 @@ function townHouse(s, L) {
   if (L >= 4) { const a0 = cx + w + 0.03; s.box(a0, -0.36, 0, 0.46, 0.08, 0.27, wm(0, 0.3, '#e6cfa4')); flatRoof(s, a0, -0.36, 0.46, 0.08, 0.27, wm(0.2, 0.4, '#e6cfa4'), 0.025, 0.04); pane(s, '+y', 0.08, a0 + 0.1, a0 + 0.2, 0, 0.19, doorM()); grid(s, '+x', 0.46, -0.24, 0.12); grid(s, '+x', 0.46, -0.05, 0.12); grid(s, '-y', -0.36, (a0 + 0.46) / 2, 0.12); shade(s, a0 + 0.05, -0.3, 0.42, 0.02, 0.29, 0.42); for (const x of [0.2, 0.42]) s.cyl(x, 0.3, 0.01, 0, 0.3, K.mat.wood(C.post)); s.cap([0.18, 0.3, 0.29], [0.44, 0.3, 0.29], 0.009, K.mat.wood(C.post)); s.box(0.22, 0.296, 0.07, 0.4, 0.304, 0.285, K.mat.cloth('#efe6d0', C.blue, true)); } else plant.palm(s, 0.36, -0.28, 0.66);
   if (g) { for (const x of [cx - 0.22, cx + 0.02]) K.brazier(s, x - 0.04, cy + w + 0.1); } return { smoke: [cx - 0.1, cy - 0.1, z + 0.02], ...(g ? { glow: [cx, cy, z + 0.24] } : {}) };
 }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+jars = solid(jars); granary = solid(granary); yardWall = low(yardWall); chariot = solid(chariot); sphinx = solid(sphinx); pharaoh = solid(pharaoh); greatSphinx = solid(greatSphinx); colossus = solid(colossus);
 
 export const EGYPT = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc, harbor, mill, academy, guild, lodge, court, cathedral };

@@ -10,7 +10,9 @@
 //
 // Alles in tegels rond het midden van het gebouw (zoals het model, na het draaien); tijden in ms. Geen Math.random: hetzelfde
 // gebouw heeft altijd hetzelfde draaiboek, ook in een scherpere versie van zijn beeld.
-import { CYCLE } from './gaits.js';
+import { CYCLE, MAN } from './gaits.js';
+
+const H = 0.42 * MAN; // schouderhoogte van wie hier rondloopt
 
 const OCT = Math.PI / 4;
 const octOf = (dx, dy) => ((Math.round(Math.atan2(dy, dx) / OCT) % 8) + 8) % 8;
@@ -38,7 +40,7 @@ function rng(str) {
 // ---------- de vrije grond ----------
 const C = 0.04; // grootte van een vakje
 class Yard {
-  constructor(prims, half, see, tall = 0.42) { // tall = zo hoog is wie hier rondloopt (wat hoger hangt, telt niet)
+  constructor(prims, half, see, tall = H) { // tall = zo hoog is wie hier rondloopt (wat hoger hangt, telt niet)
     this.h = half; this.tall = tall; this.n = Math.round((2 * half) / C); this.see = see;
     const n = this.n; this.hard = new Uint8Array(n * n);
     for (const p of prims) {
@@ -99,9 +101,9 @@ class Yard {
   }
 
   // welk deel van iemand op deze plek ziet de speler? (0..1)
-  vis(x, y, z = 0, tall = 0.42) {
+  vis(x, y, z = 0, tall = H) {
     const key = `${Math.round(x * 25)},${Math.round(y * 25)},${z},${tall}`; let v = this.vc.get(key);
-    if (v === undefined) { v = 0; for (const q of [0.12, 0.28, tall]) if (this.see(x, y, z + q)) v += 1 / 3; this.vc.set(key, v); }
+    if (v === undefined) { v = 0; for (const q of [0.12 * MAN, 0.28 * MAN, tall]) if (this.see(x, y, z + q)) v += 1 / 3; this.vc.set(key, v); }
     return v;
   }
 
@@ -215,7 +217,7 @@ export { Yard }; // (voor de tests)
 export function planLife(scene, see, { type, size, seed = '' }) {
   const src = scene.actors || [];
   if (!src.length) return null;
-  const half = size / 2; const Y = new Yard(scene.prims, half, see, type === 'mill' ? 0.33 : 0.42); const rnd = rng(`${type}|${seed}`);
+  const half = size / 2; const Y = new Yard(scene.prims, half, see, type === 'mill' ? 0.33 * MAN : H); const rnd = rng(`${type}|${seed}`);
   const list = src.map((a, i) => ({ ...a, i, role: roleOf(a, type), seg: null, looks: [a.L] }));
   const by = (r) => list.filter((a) => a.role === r && !a.seg);
   const at = (a) => [a.x, a.y];
@@ -381,7 +383,7 @@ export function planLife(scene, see, { type, size, seed = '' }) {
   const q = []; const seenAt = new Map();
   const ask = (a, x, y) => {
     const key = `${a.k}${a.s.toFixed(1)}|${Math.round(x * 25)}|${Math.round(y * 25)}|${Math.round(a.z * 20)}`; let i = seenAt.get(key);
-    if (i === undefined) { i = q.length; seenAt.set(key, i); const v = Y.vis(x, y, a.z, a.k === 'p' ? 0.42 : 0.36) + (a.k !== 'p' ? Y.vis(x + 0.14, y - 0.14, a.z, 0.3) + Y.vis(x - 0.14, y + 0.14, a.z, 0.3) : 0); q.push({ x, y, z: a.z, k: a.k, s: a.s, r: a.k === 'h' && !a.L.noRider, hid: v < 0.01 }); }
+    if (i === undefined) { i = q.length; seenAt.set(key, i); const v = Y.vis(x, y, a.z, a.k === 'p' ? H : 0.36 * MAN) + (a.k !== 'p' ? Y.vis(x + 0.12, y - 0.12, a.z, 0.3 * MAN) + Y.vis(x - 0.12, y + 0.12, a.z, 0.3 * MAN) : 0); q.push({ x, y, z: a.z, k: a.k, s: a.s, r: a.k === 'h' && !a.L.noRider, hid: v < 0.01 }); }
     return i;
   };
   const out = [];

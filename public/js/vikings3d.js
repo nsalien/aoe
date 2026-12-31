@@ -4,8 +4,11 @@
 // omgekeerd schip als kazerne, een wal van koopmanshuizen, een staafkerk en de wereldboom als monument.
 import { K, batter, plant, shore } from './civkit.js';
 import { mapSkin, mapClip } from './render3d.js';
-import { ram as figRam } from './figmodels.js';
+import { ram } from './figmodels.js';
+import { solid } from './storey.js';
 import { tuftOf, plants as PL } from './propmodels.js';
+
+const figRam = solid(ram);
 
 const C = {
   red: '#a8402c', redD: '#7c2e20', ochre: '#cf9a3c', honey: '#b07c46', tar: '#4c3726', tarD: '#2e2118', blue: '#4f7a92', green: '#5d7a52',
@@ -1045,5 +1048,8 @@ export function vikingGate(G) {
   if (L >= 3) for (const sg of [-1, 1]) { const [x, y] = xy(sg * (u0 + 0.05), tv + 0.12); s.cyl(x, y, 0.016, 0, 0.17, iron('#3a3c40')); s.cyl(x, y, 0.036, 0.17, 0.195, g ? gold() : iron('#3a3c40')); flame(s, x, y, 0.185, 0.75); }
   return Ht + 0.76;
 }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+campfire = solid(campfire); flowers = solid(flowers); firewood = solid(firewood); longship = solid(longship);
 
 export const VIKINGS = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, mill, academy, guild, lodge, tc, court, cathedral, monument, harbor, farm };

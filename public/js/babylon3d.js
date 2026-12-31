@@ -3,6 +3,7 @@
 // Niveaus: 1 riet en leem, klein; 2 groter op een voet, een bovenkamer; 3 blauwe band met rozetten en nissen;
 // 4 een aanbouw (gewelf) opzij of vooraan, vaandels; 5 goud op de kantelen, leeuwen en vuurschalen.
 import { K, M, batter, stepCrenels, plant, hull, pane, lamassu, shore } from './civkit.js';
+import { solid } from './storey.js';
 
 const C = { mud: '#b9935f', mud2: '#c9a46c', foot: '#9c7a4c', dark: '#8d6c44', blue: '#2c5fae', glaze: '#2f62b4', jar: '#a85a32' };
 const mud = (c = C.mud) => M.mud(c);
@@ -63,7 +64,7 @@ function vault(s, ax, x0, y0, x1, y1, z, m = mud(C.mud2)) {
   if (ax === 'x') s.hcyl('x', (y0 + y1) / 2, z, (y1 - y0) / 2, x0, x1, m);
   else s.hcyl('y', (x0 + x1) / 2, z, (x1 - x0) / 2, y0, y1, m);
 }
-const jar = (s, x, y, z = 0, k = 1) => { s.ell(x, y, z + 0.045 * k, 0.035 * k, 0.035 * k, 0.045 * k, plain(C.jar)); s.cyl(x, y, 0.014 * k, z + 0.08 * k, z + 0.1 * k, plain('#8e4a28')); };
+const jar = solid((s, x, y, z = 0, k = 1) => { s.ell(x, y, z + 0.045 * k, 0.035 * k, 0.035 * k, 0.045 * k, plain(C.jar)); s.cyl(x, y, 0.014 * k, z + 0.08 * k, z + 0.1 * k, plain('#8e4a28')); });
 // palm op hoogte z0 (op een dak of terras)
 const palm = (s, x, y, z0, h = 0.42) => plant.palm(s, x, y, h, z0);
 // vuurschaal op een voet; geeft de plaats van het vuur
@@ -378,14 +379,14 @@ function market(s, st, L) {
 // hijsbalk; 4 een gestreept afdak met kruiken opzij; 5 gouden kantelen op de gevels, een leeuw en een vuurschaal.
 function storage(s, st, L) {
   const n = L >= 3 ? 3 : L >= 2 ? 2 : 1; const w = 0.2; const x0 = -0.42; const y0 = -0.4; const y1 = L >= 2 ? 0.2 : 0.1;
-  const H = 0.2 + L * 0.03; const z0 = L >= 2 ? 0.04 : 0;
+  const H = 0.3 + L * 0.03; const z0 = L >= 2 ? 0.04 : 0;
   const x1 = x0 + n * w;
   if (L >= 2) block(s, x0 - 0.02, y0 - 0.02, x1 + 0.02, y1 + 0.02, 0, z0, C.foot);
   for (let k = 0; k < n; k++) {
     const a0 = x0 + k * w; const a1 = a0 + w;
     block(s, a0, y0, a1, y1, z0, H);
     vault(s, 'y', a0, y0, a1, y1, H, L <= 1 ? K.mat.hay() : mud(C.mud2));
-    door(s, 'y', y1, (a0 + a1) / 2 - 0.04, (a0 + a1) / 2 + 0.04, z0, z0 + 0.1, L, true);
+    door(s, 'y', y1, (a0 + a1) / 2 - 0.05, (a0 + a1) / 2 + 0.05, z0, z0 + 0.22, L, true);
     win(s, 'y', y0 - 0.008, (a0 + a1) / 2, H * 0.5, 0.04, 0.06);
   }
   win(s, 'x', x1, (y0 + y1) / 2, H * 0.45, 0.06, 0.08); win(s, 'x', x0 - 0.008, (y0 + y1) / 2, H * 0.45, 0.06, 0.08);

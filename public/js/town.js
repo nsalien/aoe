@@ -49,7 +49,7 @@ const nlNum = (n) => Math.ceil(n).toLocaleString('nl-BE');
 
 const WORK_W = 0.0046; // tempo van het werken (radialen per ms: een slag om de 1,4 s)
 const NIGHT_WIN = 6; // 's nachts: hooguit zoveel ramen gloed per tegel grondvlak (drawNightLights)
-const SPRITE_H = { tc: 120, tower: 115, monument: 130, cathedral: 165, court: 95, barracks: 70, house: 60, workshop: 60, smithy: 70 };
+const SPRITE_H = { tc: 122, tower: 122, monument: 132, cathedral: 168, court: 102, barracks: 78, house: 68, workshop: 68, smithy: 76 };
 // gereedschap per soort werk
 const TOOL = { food: 'hoe', wood: 'axe', stone: 'pick', gold: 'pick' };
 
@@ -2076,7 +2076,7 @@ export class TownView {
     }
     const c = toWorld(m.x + m.size / 2, m.y + m.size / 2);
     const b = this.state.buildings.find((q) => q.id === m.id);
-    const h = b && b.level > 0 ? (SPRITE_H[b.type] || 55) : 30;
+    const h = b && b.level > 0 ? (SPRITE_H[b.type] || 63) : 30;
     const onFoot = g.gx >= m.x - 0.15 && g.gx < m.x + m.size + 0.15 && g.gy >= m.y - 0.15 && g.gy < m.y + m.size + 0.15;
     const onSprite = Math.abs(w.x - c.x) < m.size * 24 && w.y < c.y + 6 && w.y > c.y - h;
     if (!onFoot && !onSprite) return false;
@@ -2870,7 +2870,7 @@ export class TownView {
       const job = jobs.get(b.id);
       if (!job || !isPlaced(b)) continue;
       const c = this.footprintCenter(b);
-      this.drawProgress(ctx, c.x, c.y - (b.level === 0 ? 50 : (SPRITE_H[b.type] || 60)), job, now);
+      this.drawProgress(ctx, c.x, c.y - (b.level === 0 ? 50 : (SPRITE_H[b.type] || 68)), job, now);
     }
     if (wall && jobs.has(wall.id)) this.drawWallProgress(ctx, jobs.get(wall.id), now);
     if (s.wq) { // het muurstuk waar de metselaars aan werken
@@ -2912,7 +2912,7 @@ export class TownView {
     } else if (this.selected != null) {
       const b = s.buildings.find((x) => x.id === this.selected);
       if (!b || !isPlaced(b)) return;
-      p = this.footprintCenter(b); h = (b.level > 0 ? (SPRITE_H[b.type] || 58) : 36) + 8;
+      p = this.footprintCenter(b); h = (b.level > 0 ? (SPRITE_H[b.type] || 66) : 36) + 8;
     }
     if (!p) return;
     if (this.selWall) {

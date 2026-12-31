@@ -3,7 +3,10 @@
 // raampjes, potloodminaretten, banden van rode baksteen en tegels uit Iznik. Elk soort gebouw heeft zijn eigen voorbeeld: een
 // karavanserai als gildehuis, het Topkapı-paleis als Adelshof, het Mevlana-klooster met zijn turkooise kegel, de Galatatoren.
 import { K, hull, prism, turned, pane, plant, batter, shore } from './civkit.js';
-import { bombard as figBombard } from './figmodels.js';
+import { bombard } from './figmodels.js';
+import { solid } from './storey.js';
+
+const figBombard = solid(bombard);
 
 const rgb = (c) => K.rgb(c);
 const plain = (c) => K.mat.plain(c);
@@ -381,7 +384,7 @@ function court(s, st, L) {
 // ---------- kathedraal (3x3, ontworpen op -1..1): het klooster van Mevlana ----------
 // 1 een mausoleum met een turkooise geribde kegel en een minaret; 2 een gebedszaal met koepels, cellen met schoorstenen en een wasfontein; 3 een
 // hoge kegel met goud, een tweede minaret en de dansende derwisjen.
-function dervish(s0, x, y, a = 0, k = 1.05) { const s = K.figXf(s0, x, y, k); const w = plain('#f4f0e6'); s.frustum(0, 0, 0.115, 0.03, 0.045, 0.2, { k: 'wool', c: rgb('#f2ede0'), fold: 1.2 }, null, true); s.cyl(0, 0, 0.012, 0, 0.06, plain('#3a2a20')); s.rcone([0, 0, 0.19], [0, 0, 0.29], 0.036, 0.032, w); s.cyl(0, 0, 0.037, 0.2, 0.215, plain('#1f1a18')); s.ell(0, 0, 0.345, 0.026, 0.026, 0.03, plain('#c99a72')); s.frustum(0, 0, 0.027, 0.022, 0.36, 0.435, plain('#a8794a'), null, true); const c = Math.cos(a); const q = Math.sin(a); s.rcone([c * 0.03, q * 0.03, 0.285], [c * 0.11, q * 0.11, 0.36], 0.017, 0.013, w); s.rcone([-c * 0.03, -q * 0.03, 0.285], [-c * 0.12, -q * 0.12, 0.3], 0.017, 0.013, w); s.ell(c * 0.115, q * 0.115, 0.375, 0.012, 0.012, 0.014, plain('#c99a72')); s.ell(-c * 0.128, -q * 0.128, 0.3, 0.012, 0.012, 0.012, plain('#c99a72')); }
+function dervish(s0, x, y, a = 0, k = 0.9) { const s = K.figXf(s0, x, y, k); const w = plain('#f4f0e6'); s.frustum(0, 0, 0.115, 0.03, 0.045, 0.2, { k: 'wool', c: rgb('#f2ede0'), fold: 1.2 }, null, true); s.cyl(0, 0, 0.012, 0, 0.06, plain('#3a2a20')); s.rcone([0, 0, 0.19], [0, 0, 0.29], 0.036, 0.032, w); s.cyl(0, 0, 0.037, 0.2, 0.215, plain('#1f1a18')); s.ell(0, 0, 0.345, 0.026, 0.026, 0.03, plain('#c99a72')); s.frustum(0, 0, 0.027, 0.022, 0.36, 0.435, plain('#a8794a'), null, true); const c = Math.cos(a); const q = Math.sin(a); s.rcone([c * 0.03, q * 0.03, 0.285], [c * 0.11, q * 0.11, 0.36], 0.017, 0.013, w); s.rcone([-c * 0.03, -q * 0.03, 0.285], [-c * 0.12, -q * 0.12, 0.3], 0.017, 0.013, w); s.ell(c * 0.115, q * 0.115, 0.375, 0.012, 0.012, 0.014, plain('#c99a72')); s.ell(-c * 0.128, -q * 0.128, 0.3, 0.012, 0.012, 0.012, plain('#c99a72')); }
 function cathedral(s, st, L) {
   const g = L >= 3; const A = {}; K.paving(s, -0.99, -0.99, 0.99, 0.99, '#c9bea6', 0.01); const E = 0.95; const W = (a, b, d, e) => { const x0 = Math.min(a, d) - 0.014; const x1 = Math.max(a, d) + 0.014; const y0 = Math.min(b, e) - 0.014; const y1 = Math.max(b, e) + 0.014; s.box(x0, y0, 0, x1, y1, 0.1, stone('#d8ccb2', 0.04)); s.box(x0 - 0.006, y0 - 0.006, 0.1, x1 + 0.006, y1 + 0.006, 0.112, plain('#b9ad95')); }; W(-E, E, 0.12, E); W(0.4, E, E, E); W(E, -E, E, E); W(-E, -E, -E, E); W(-E, -E, E, -E); const turq = (cx, cy, ribs) => ({ k: 'glaze', c: rgb('#178a86'), ribs, cx, cy });
   // mausoleum met de turkooise toren
@@ -529,5 +532,8 @@ function farm(s, st, L) {
   return A;
 }
 function plantVine(s, x, y, z, i) { s.ell(x, y, z, 0.05, 0.05, 0.028, { k: 'foliage', c: rgb(i % 2 ? '#5f8a3a' : '#4f7a34'), f: 50 }); if (i % 3 === 0) s.rcone([x + 0.02, y + 0.02, z - 0.02], [x + 0.02, y + 0.02, z - 0.07], 0.018, 0.006, plain('#5a2a5a')); }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+jug = solid(jug); copper = solid(copper); kazan = solid(kazan); dervish = solid(dervish); tulips = solid(tulips);
 
 export const TURKS = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, mill, tc, court, cathedral, monument, guild, academy, lodge, harbor, farm };

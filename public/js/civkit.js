@@ -16,6 +16,7 @@ import { person, at } from './figmodels.js';
 import { buildBoat } from './boats3d.js';
 import { plants } from './propmodels.js';
 import { hull, prism, turned } from './shapes.js';
+import { mark, solid } from './storey.js';
 
 // bladgroen iets minder fel dan het gekozen kleurtje: natuurlijker naast het gras en de bomen
 const mute = (c) => { const v = rgb(c); const l = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11; return v.map((x) => (x + (l - x) * 0.3) * 0.92); };
@@ -107,8 +108,9 @@ export function jpRoof(s, x0, y0, x1, y1, z, h, o = {}) {
     top = zr + hh;
   }
   // nok
-  const L0 = along === 'x' ? a0 + 0.02 : b0 + 0.02; const L1 = along === 'x' ? a1 - 0.02 : b1 - 0.02;
+  let L0 = along === 'x' ? a0 + 0.02 : b0 + 0.02; let L1 = along === 'x' ? a1 - 0.02 : b1 - 0.02;
   const cm = along === 'x' ? (b0 + b1) / 2 : (a0 + a1) / 2; const rw = 0.018;
+  if (kind === 'hip') { const c = (L0 + L1) / 2; const q = Math.abs((x1 - x0) - (y1 - y0)) / 2 + 0.03; L0 = Math.max(L0, c - q); L1 = Math.min(L1, c + q); } // enkel zo lang als de nok van het schilddak
   if (kind !== 'hip' || Math.abs((x1 - x0) - (y1 - y0)) > 0.05) {
     if (along === 'x') s.box(L0, cm - rw, top - 0.02, L1, cm + rw, top + 0.025, rm); else s.box(cm - rw, L0, top - 0.02, cm + rw, L1, top + 0.025, rm);
     // opgezette nokuiteinden (onigawara) of gouden dakvissen
@@ -131,7 +133,7 @@ export function columns(s, x0, y0, x1, y1, n, z, h, r, m, capM = null) {
 }
 
 // Boompjes en planten voor erven en pleinen: dezelfde bladeren als de bomen in het bos (propmodels.js)
-export const plant = {
+export const plant = Object.fromEntries(Object.entries({
   palm: plants.palm,
   crop: plants.crop,
   cypress: plants.cypress,
@@ -141,7 +143,7 @@ export const plant = {
   bush: (s, x, y, r = 0.06, c = '#4b6b30') => plants.bush(s, x, y, r, c),
   birch: plants.birch,
   spruce: plants.spruce,
-};
+}).map(([n, f]) => [n, solid(f)]));
 
 // ---------- vrije vormen (shapes.js) ----------
 export { hull, prism, turned };
@@ -164,9 +166,10 @@ export function figureStatue(s, x, y, z, k, L, m, o = {}) {
   person(q, L, o.mode || 'idle', o.f || 0); if (o.extra) o.extra(q);
   const P = s.prims; for (let i = i0; i < P.length; i++) { const p = P[i]; p.mat = typeof m === 'function' ? m(p.mat) : m; if (p.t === 9) { p.tint = false; p.mm = null; } }
   if (o.yaw) { const c = s.pt([x, y, 0]); poseRange(P, i0, P.length, rotZ(o.yaw), c); }
+  mark(P, i0);
 }
 // Lamassu: een gevleugelde stier met het hoofd van een koning. f = kijkrichting: 'y' (naar +y) of 'x'; k = grootte (1 = ±0,5 hoog)
-export function lamassu(s, x, y, k, m, f = 'y', gm = null) {
+export const lamassu = solid((s, x, y, k, m, f = 'y', gm = null) => {
   const g = gm || m; const Q = (a, b, z) => (f === 'y' ? [x + b * k, y + a * k, z * k] : [x + a * k, y + b * k, z * k]); // a = vooruit, b = opzij
   const b0 = Q(-0.2, -0.09, 0); const b1 = Q(0.2, 0.09, 0); s.box(Math.min(b0[0], b1[0]), Math.min(b0[1], b1[1]), 0, Math.max(b0[0], b1[0]), Math.max(b0[1], b1[1]), 0.035 * k, m);
   s.rcone(Q(-0.12, 0, 0.21), Q(0.09, 0, 0.225), 0.068 * k, 0.074 * k, m); s.rcone(Q(0.09, 0, 0.23), Q(0.125, 0, 0.33), 0.066 * k, 0.045 * k, m);
@@ -174,7 +177,7 @@ export function lamassu(s, x, y, k, m, f = 'y', gm = null) {
   s.ell(...Q(0.15, 0, 0.385), 0.042 * k, 0.042 * k, 0.05 * k, m); const h0 = Q(0.165, -0.032, 0); const h1 = Q(0.2, 0.032, 0); s.box(Math.min(h0[0], h1[0]), Math.min(h0[1], h1[1]), 0.27 * k, Math.max(h0[0], h1[0]), Math.max(h0[1], h1[1]), 0.365 * k, m); // baard
   const c = Q(0.14, 0, 0); s.cyl(c[0], c[1], 0.044 * k, 0.41 * k, 0.49 * k, g); s.cyl(c[0], c[1], 0.049 * k, 0.41 * k, 0.425 * k, g); s.cyl(c[0], c[1], 0.049 * k, 0.475 * k, 0.49 * k, g); s.cap(Q(-0.17, 0, 0.24), Q(-0.2, 0, 0.08), 0.013 * k, m);
   for (const b of [-1, 1]) for (let i = 0; i < 6; i++) s.rcone(Q(0.07 - i * 0.008, b * 0.072, 0.235 + i * 0.014), Q(-0.12 - i * 0.012, b * 0.08, 0.27 + i * 0.045), 0.018 * k, 0.012 * k, g);
-}
+});
 
 // ---------- haven ----------
 // Eigen assen voor een havenhuis: u = naar het water, v = opzij (variant 0..3 = het water ligt aan +x, +y, -x, -y). Het water ligt op
@@ -218,12 +221,12 @@ export function shore(s, variant = 0) {
     // hijskraan op (u, v): paal, arm naar het water, last aan een touw
     crane: (u, v, z, h, o = {}) => { const m = o.m || K.mat.wood('#7a5230'); const r = o.r || 0.2; const a = o.a || 0; const eu = u + r * Math.cos(a); const ev = v + r * Math.sin(a); const top = z + h; K2.cyl(u, v, 0.022, z, top, m); K2.cap([u - (eu - u) * 0.35, v - (ev - v) * 0.35, top - 0.05], [eu, ev, top + 0.05], 0.014, m); K2.cap([u, v, top - 0.2], [u + (eu - u) * 0.6, v + (ev - v) * 0.6, top + 0.01], 0.01, m); K2.cap([eu, ev, top + 0.04], [eu, ev, z + h * 0.44], 0.0045, K.mat.plain('#cdbb92')); const [x, y] = U(eu, ev); if (o.load) o.load(eu, ev, z + h * 0.44); else s.box(x - 0.038, y - 0.038, z + h * 0.44 - 0.07, x + 0.038, y + 0.038, z + h * 0.44, K.mat.wood('#a8743f')); },
     // iemand op de kade: kijkt naar yaw (0 = het water), staat stil in het beeld (still) of leeft op het erf
-    man: (u, v, z, yaw, L, mode = 'idle', f = 0) => { const [x, y] = U(u, v); const i0 = s.prims.length; const q = K.figXf(s, x, y); person(at(q, 0, 0, z), { civ: o2.civ, ...L }, mode, f); const a = turn(yaw); if (a) poseRange(s.prims, i0, s.prims.length, rotZ(a), s.pt([x, y, 0])); },
+    man: (u, v, z, yaw, L, mode = 'idle', f = 0) => { const [x, y] = U(u, v); const i0 = s.prims.length; const q = K.figXf(s, x, y); K.man(at(q, 0, 0, z), { civ: o2.civ, ...L }, mode, f); const a = turn(yaw); if (a) poseRange(s.prims, i0, s.prims.length, rotZ(a), s.pt([x, y, 0])); },
     // visser met een hengel op het einde van de steiger; b = kant (1 of -1) waar hij uitgooit
     angler: (u, v, z, b, L = {}) => { K2.man(u, v, z, b * 1.25, L, 'idle', 0); K2.cap([u + 0.04, v + b * 0.06, z + 0.2], [u + 0.18, v + b * 0.34, z + 0.44], 0.0055, K.mat.wood('#c9a05e')); K2.cap([u + 0.18, v + b * 0.34, z + 0.44], [u + 0.2, v + b * 0.4, 0.0], 0.002, K.mat.plain('#e8e2d0')); },
     // een boot op het droge (helling, botenhuis): midden op (u, v), z hoog, de boeg naar yaw, k = grootte
     // (pitch: boeg naar beneden)
-    boat: (civ, kind, u, v, z, yaw, k = 1, pitch = 0) => { const [x, y] = U(u, v); const i0 = s.prims.length; buildBoat(K.xf(s, k, x, y), civ, kind, 0); poseRange(s.prims, i0, s.prims.length, mulM(rotZ(turn(yaw)), rotY(pitch)), s.pt([x, y, 0]), [0, 0, z]); },
+    boat: (civ, kind, u, v, z, yaw, k = 1, pitch = 0) => { const [x, y] = U(u, v); const i0 = s.prims.length; buildBoat(K.xf(s, k, x, y), civ, kind, 0); poseRange(s.prims, i0, s.prims.length, mulM(rotZ(turn(yaw)), rotY(pitch)), s.pt([x, y, 0]), [0, 0, z]); mark(s.prims, i0); },
     live: (u, v, L, mode = 'idle', f = 0) => { const [x, y] = U(u, v); K.fig(s, x, y, L, mode, f); },
   };
   const o2 = { civ: undefined }; K2.as = (civ) => { o2.civ = civ; return K2; };

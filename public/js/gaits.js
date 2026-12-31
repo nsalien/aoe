@@ -1,7 +1,11 @@
 // Gangen: hoe benen bewegen en hoe ver een figuur per pas vooruit komt. Gedeeld door de 3D-modellen (figmodels.js, in de
 // werker) en het spel (motion.js), zodat de voet die op de grond staat ook echt op zijn plaats blijft terwijl het lijf
-// eroverheen gaat. Alles in tegels; een mens is ±0,46 hoog.
-//
+// eroverheen gaat. Alles in tegels; het model van een mens is ±0,46 hoog.
+
+// Hoe groot mensen en dieren in het spel staan t.o.v. hun model (sinds 31/12: naast de gebouwen waren ze veel te groot). Alles wat figuren
+// tekent of plaatst, rekent hiermee: figures.js, de erven (models3d.js), de lengte van een pas (CYCLE). Een mens is dus ±0,39 hoog.
+export const MAN = 0.84;
+
 // Een been: u = plaats in de cyclus (0..1). Van 0 tot D staat de voet op de grond en schuift hij gelijkmatig van f (voor de
 // heup) naar -b (erachter): precies even snel als het lichaam vooruit gaat. Daarna zwaait hij terug naar voren.
 //   D = welk deel van de cyclus de voet staat, f/b = hoe ver voor en achter de heup, up = hoe hoog de voet opzwaait,
@@ -38,7 +42,7 @@ export function legAt(u, g) {
 // Hoe ver een figuur per cyclus van zijn beelden vooruit komt, per soort (zelfde letters als figureScene) en gang.
 // Wielen (r, c, g) draaien per cyclus RIM vakken van hun spaken door: zo zie je de draairichting nog.
 export const SPOKE = Math.PI / 4;
-export const CYCLE = {
+const STEP = {
   p: { walk: strideOf(GAITS.walk), run: strideOf(GAITS.run) },
   h: { walk: strideOf(GAITS.trot), run: strideOf(GAITS.gallop) },
   k: { walk: strideOf(GAITS.pace), run: strideOf(GAITS.pace) },
@@ -50,5 +54,6 @@ export const CYCLE = {
   c: { walk: strideOf(GAITS.walk), run: strideOf(GAITS.walk) },
   g: { walk: strideOf(GAITS.walk), run: strideOf(GAITS.walk) },
 };
+export const CYCLE = Object.fromEntries(Object.entries(STEP).map(([k, c]) => [k, { walk: c.walk * MAN, run: c.run * MAN }]));
 // vanaf welke snelheid (tegels per seconde) een soort begint te lopen of te galopperen
 export const RUN_AT = { p: 0.72, h: 1.45, w: 1.45, k: 9, e: 9, s: 9, a: 1.1, r: 9, c: 9, g: 9 };

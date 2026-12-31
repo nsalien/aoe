@@ -4,6 +4,7 @@
 // Niveaus: 1 zandkleurige leem, klein; 2 groter, licht pleister op een stenen voet; 3 wit met een blauwe tegelband en
 // een iwan; 4 een aanbouw rechts of vooraan en vaandels; 5 turkooise koepels met goud, lantaarns.
 import { K, M, plant, pane, prism, turned, stepCrenels, lamassu, shore } from './civkit.js';
+import { solid } from './storey.js';
 
 const C = { turq: '#1f9a9a', dome: '#2aa3a3', blue: '#2a64a8', niche: '#1f3550', base: '#c4ad86', white: '#f4efe4', pot: '#b0643a', wood: '#6b4523' };
 const WALL = [null, '#d4bb8a', '#e2cfa6', '#ece1c7', '#f0e8d5', '#f5f0e5'];
@@ -1072,5 +1073,8 @@ function domeHouse(s, L) {
   if (L === 2) { badgir(s, 2, 0.24, -0.3, 0.05, h, h + 0.32); pots(s, 0.3, 0.3, 3); s.box(-0.44, 0.38, 0, 0.1, 0.41, 0.12, wm); } else { // waterkelder (ab anbar): grote platte koepel, trap omlaag en windtorens
     const cx = 0.3; const cy = 0.28; s.cyl(cx, cy, 0.165, 0, 0.08, wm); s.ell(cx, cy, 0.08, 0.165, 0.165, 0.15, g ? K.mat.glaze('#2a8fa8', cx, cy) : wm, 0.08); s.ell(cx, cy, 0.24, 0.014, 0.014, 0.02, g ? gold() : K.mat.plain('#8a6a42')); s.box(-0.02, 0.24, 0, 0.13, 0.36, 0.14, wm); pane(s, '+y', 0.36, 0.01, 0.1, 0, 0.12, { k: 'door', sh: 1, c: K.rgb('#1f1812'), wc: K.rgb(c), frame: K.rgb('#1f9a9a') }); badgir(s, L, 0.34, -0.02, 0.065, 0, 0.82); s.box(0.275, -0.085, 0.45, 0.405, 0.045, 0.475, tile(C.turq)); if (L >= 4) { badgir(s, L, 0.34, -0.3, 0.05, 0, 0.66); badgir(s, L, -0.36, -0.32, 0.045, h, h + 0.3); s.box(-0.45, 0.36, 0, -0.1, 0.4, 0.13, wm); cypress(s, -0.38, 0.28, 0.42); K.wallBanner(s, 'y', 0.18, 0.09, 0.07, 0.03, 0.09, C.turq, '#d4a017'); } else pots(s, -0.34, 0.3, 3); if (g) { lantern(s, -0.22, 0.34); A.glow = [cells[3][0], cells[3][1], h + 0.14]; } } A.smoke = [cells[0][0], cells[0][1], h + 0.12]; return A;
 }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+pots = solid(pots);
 
 export const PERSIA = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc, harbor, mill, academy, guild, lodge, court, cathedral };
