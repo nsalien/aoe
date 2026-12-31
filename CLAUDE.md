@@ -887,7 +887,11 @@ Daarom:
   (gewone eerst), hooguit `HI_FIG` pixels scherpe figuren in het geheugen (zie 'Figuren altijd scherp'). Figuren krijgen anti-aliasing (`aa`) in `render()`.
   `render3d.js` versnelt exact met rasters (`buildAccel`: schermvakken, zonrichting, 3D-raster voor omgevingsschaduw).
   Materialen voor figuren: `cloth`, `leather`, `mail` (maliën), `plain`/`metal`/`gold`, `fur` (vacht van paard en kameel).
-  **Schaal** (mensen ±0,46 hoog, `FIG_K` = 1 in `figures.js`, `FK` = 1 in `models3d.js`): grote gebouwen torenen boven de stad uit
+  **Mensenmaat** (31/12, gevraagd: "de npc's en kamelen komen gewoon met hoofd boven het gebouw uit"): mensen en dieren staan op `MAN` (0,84, `gaits.js`) x hun model = ±0,39 hoog; `FIG_K`, de erven (`live`) en de
+  lengte van een pas (`CYCLE`) volgen, enkel kaartjes (`thumb`) en de wereldkaart (`map: 1`) niet. Gebouwen: `storey.js`. Na elk ontwerp zoekt `raise()` in `build()` zelf hoe hoog het gelijkvloers moet zijn (deur en vrije hoogte onder een
+  luifel ≥ `HEAD` 0,47): alles onder die hoogte rekt mee, wat erboven staat schuift enkel omhoog; losse kramen en hekjes krijgen hun eigen hoogte, daarna `doors()` voor de deurtjes van aanbouwen. **Nieuw model? Ontwerp gewoon zoals vroeger**, maar
+  verpak losse spullen en beelden in `solid(fn)` (rekken niet uit) en een muurtje rond het erf in `low(fn)`. Lukt meten niet: `FLOOR` in `models3d.js`. Veranderen alle gebouwen (en niet de mensen of bomen)? Verhoog `BUILD_REV` in `sprite3d.js`. Tests: `tests/storey.test.js`.
+  **Schaal** (model van een mens ±0,46 hoog): grote gebouwen torenen boven de stad uit
   via `TALL` in `models3d.js` (enkel de hoogte, `xf(s, k, dx, dy, kz)`; kathedraal 1,4, wereldwonder 1,75, Adelshof 1,2,
   stadscentrum 1,15). Figuren op een (geschaald) erf gaan via `figXf` en zijn dus altijd even groot als in het spel. `SPRITE_H` in
   `town.js` (hoogte voor voortgangsbalk en vastpakken) volgt mee.
