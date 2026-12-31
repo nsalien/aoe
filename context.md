@@ -1346,7 +1346,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
       verplaatsen knop Draaien in de balk of toets R (spookbeeld = het 3D-gebouw in die richting + pijltje aan de deur).
     - Schaal: figuren op een erf waren 1,15× (`FK`) en lopende figuren ook (`FIG_K`): nu 1. Grote gebouwen hoger (`TALL`: kathedraal
       1,4, wonder 1,75, Adelshof 1,2, stadscentrum 1,15; enkel de hoogte), torens van de kathedraal hoger. Figuren op een
-      geschaald erf blijven even groot (`figXf`). Een mens ±0,46, een huis 0,8-1,4, de kathedraal tot ±6.
+      geschaald erf blijven even groot (`figXf`). Een mens ±0,46, een huis 0,8-1,4, de kathedraal tot ±6. (Sinds 31/12 kleinere mensen en een hoger gelijkvloers: punt 212.)
     - Vlaggen: 3D-vaandels (materiaal `banner`: plooien, boord, franje, embleem per volk) met een punt (`bannerPlate`) aan een paal
       met dwarslat en gouden knop; 2D-wapperende vlag als zwaluwstaart met schaduw, boord en embleem (gecachet per fase).
     - Figuren: per volk eigen kledij, hoofddeksels, schilden en pantser (`CIV_P`), elite-looks (`LOOK_C`), vlakke schilden in plaats
@@ -2586,6 +2586,14 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Gemeten (ms, pas gestarte server, zwaarste verzoek, oud → nieuw): kamp 17 → 7, stad 36 → 20. Die 20 is enkel nog het eerste verzoek bij een verdediger die al uren weg is en groepen in zijn gebied had (de stad bijrekenen, `advance`); de rest ≤ 6.
        De stad in schijven bijrekenen gaf maar 4 ms winst (de zware momenten vallen samen) en is er weer uit.
      - Wie tijdens het opbouwen voor de computer kiest, krijgt gewoon de automatische slag; gaat het spel dicht, dan maakt de cron het in één keer af (zoals vroeger). 1500 slagvelden vergeleken met de oude code: gelijk. Tests: `tests/battlestart.test.js`, `tests/battlecpu.test.js`.
+
+212. **Gebouwen op mensenmaat** (gevraagd 31/12 met een foto van het Turkse gildehuis: "Dit is niet oké. Check alle gebouwen van alle volkeren. De npc's en kamelen komen gewoon met hoofd boven het gebouw uit. De ratio is niet realistisch").
+     - Gemeten: het zat niet in één gebouw. De meeste deuren waren ±0,25 tegel hoog, een mens 0,46. Kamelen en paarden staken boven muren en daken uit, kramen hingen op borsthoogte.
+     - Twee stappen (keuze van Claude): mensen en dieren 16% kleiner (`MAN`), en bij elk gebouw het gelijkvloers hoger tot een mens door de deur kan en rechtop onder luifel en kraam staat (`storey.js`, automatisch; techniek in CLAUDE.md, Mensenmaat).
+       Daken, koepels en verdiepingen houden hun vorm. De voet, de plaats op de kaart en de spelregels veranderen niet.
+     - Met de hand bijgewerkt: silo's en hutje op de Egyptische en Babylonische akker, Babylonische opslagplaats, Turkse stal niveau 2, nok van het Japanse schilddak (stak voorbij het dak).
+     - Nagekeken: bladen van alle 20 soorten x alle niveaus x 8 volkeren en de gewone stijl, alle poorten met een mens en een ruiter erbij (die klopten al), en in het spel een Turkse stad op gsm en pc, oefenslag (aanval en verdediging) en de wereldkaart.
+     - Een toestel maakt de beelden van zijn gebouwen één keer opnieuw (±20% meer rekenwerk per beeld, want de muren zijn hoger). Nieuwsartikel nr. 110.
 
 ## 8. Bekende beperkingen en ideeën
 
