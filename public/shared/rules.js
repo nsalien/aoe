@@ -1192,8 +1192,9 @@ export const QUEST = {
   },
   // Bouwwerk: elke clan levert `need` van elke grondstof (questNeed). hours = zoveel uur productie van een gemiddelde clan, maar
   // nooit meer dan een clan in `trips` ritten per speler kan brengen; een karavaan ernaartoe laadt `load` keer zoveel als een gewone
-  // (siteShip); het einde is de volgende avond om endAt.
-  site: { hours: 16, trips: 7, load: 2, min: 1000, round: 1000, endAt: 21.5 * QH, refund: 0.5 },
+  // (siteShip); het einde is de volgende avond om endAt. trips = zoveel keer kan een speler vertrekken voor het gedaan is: ook hier
+  // hooguit één karavaan per MARKET.tradeGapMs (siteWait), dus 0, 8, 16 en 24 uur na het begin.
+  site: { hours: 16, trips: 4, load: 2, min: 1000, round: 1000, endAt: 21.5 * QH, refund: 0.5 },
   spotGap: 4.6, // zo ver staan het bouwwerk, het veld en een heuvelstad of roverskamp minstens van elkaar (tegels)
   // Slag om de Vallei: na maxMs (FB) wint het leger dat het meest waard is; zo lang wacht de slag op een bevelhebber
   field: { waitMs: 3 * 60000, noUnits: ['noble', 'ram', 'scout'] },
@@ -1209,6 +1210,9 @@ export function questNeed(prod, ship, n) {
 }
 // zoveel laadt een karavaan naar het bouwwerk (server en browser)
 export const siteShip = (level, tech, buffs = null) => shipMax(level, tech, buffs) * QUEST.site.load;
+// Zolang moet een speler nog wachten voor zijn volgende karavaan naar het bouwwerk (ms, 0 = het mag): evenveel als naar eenzelfde speler,
+// geteld vanaf het vertrek van zijn vorige (sentAt).
+export const siteWait = (sentAt, now) => (sentAt ? Math.max(0, sentAt + MARKET.tradeGapMs - now) : 0);
 // Hoe ver staat het bouwwerk van een clan? got = wat ze leverde, need = wat er van elke grondstof nodig is. Deel van het geheel (0..1),
 // waarbij te veel van één grondstof niet helpt, en de bouwfase: 0 = nog niets, 1-8 onderweg, SITE_DONE = alles geleverd (royal3d.js).
 export const SITE_DONE = 9;

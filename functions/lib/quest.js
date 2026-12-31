@@ -5,6 +5,8 @@
 //   questTick (cron, of een gewoon verzoek zonder cron) zet een ronde een stap verder; na ronde 6 is world.quests = 2.
 // - site   Het Koninklijke Bouwwerk: karavanen (marches kind 'trade', target_kind 'quest') vullen de teller van hun clan. Niemand kan
 //          ze onderweg tegenhouden, en een clan ziet enkel haar eigen teller en karavanen (questPublic): laat nergens iets doorsijpelen.
+//          Een speler stuurt er hooguit één per 8 uur (siteWait), geteld vanaf het vertrek: zolang ze rijdt, staat dat in haar mars, daarna
+//          in data.sent = { speler: vertrek }.
 // - field  De Slag om de Vallei: legers (kind 'support', target_kind 'quest') wachten op het veld (quest_troops); op start_at één
 //          grote open veldslag tussen twee bevelhebbers (battles.target_kind = 'valley', target_id = de ronde).
 // - convoy De Koninklijke Karavaan: rijdt over de kaart; aanvallen (kind 'attack', target_kind 'quest') halen haar onderweg in
@@ -12,7 +14,7 @@
 // - Wie wint, krijgt de buff in de stad van elk clanlid (s.buffs, handOut): zo rekenen advance() en de browser ze vanzelf mee.
 // Een ronde wijzigen gaat altijd met versiecontrole (mutateQuest); wat erop volgt (legers terug, buffs, berichten) gebeurt daarna.
 import {
-  QUEST, BUFFS, RES, UNITS, ARMY_UNITS, MARKET, WAR, shipMax, siteShip, buffMult, unitValue, questNeed, questGuards, nextWeekly, nextDayAt, healPer, seasonRules, fmtDuration,
+  QUEST, BUFFS, RES, UNITS, ARMY_UNITS, MARKET, WAR, shipMax, siteShip, siteWait, buffMult, unitValue, questNeed, questGuards, nextWeekly, nextDayAt, healPer, seasonRules, fmtDuration,
 } from '../../public/shared/rules.js';
 import { bLevel, rates, settleWar, GameError } from '../../public/shared/sim.js';
 import {
@@ -402,8 +404,9 @@ async function arriveSite(db, world, q0, m, t) {
     took = {}; won = false;
     if (x.status !== 'active' || t > x.end_at) return false;
     const d = x.data; const got = d.got[m.team_id] || {};
+    d.sent = { ...(d.sent || {}), [m.player_id]: m.depart_at }; // vanaf hier telt de wachttijd (vóór goHome: dan is de mars weg)
     for (const r of RES) { const a = Math.min(Math.max(0, d.need - (got[r] || 0)), m.res[r] || 0); if (a > 0) { took[r] = a; got[r] = (got[r] || 0) + a; } }
-    if (!sumRes(took)) return false;
+    if (!sumRes(took)) return true;
     d.got[m.team_id] = got; d.last[m.team_id] = t;
     d.by[m.player_id] = { ...plus({ ...(d.by[m.player_id] || {}), t: 0 }, took), t: m.team_id };
     if (RES.every((r) => (got[r] || 0) >= d.need)) { won = true; return close(x, m.team_id, tm.name, t); }
@@ -682,6 +685,8 @@ const takeUnits = (s, units) => {
   for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
 };
 
+const tooSoon = (ms) => new GameError(`Je stuurde al een karavaan naar het bouwwerk. Dat kan maar één keer per ${MARKET.tradeGapMs / 3600000} uur${ms > 0 ? `: de volgende kan over ${fmtDuration(ms)}` : ''}.`, 409);
+
 // Naar een uitdaging: een karavaan (bouwwerk, zonder soldaten: niemand kan ze overvallen), een leger (veld) of een aanval (karavaan).
 export async function marchToQuest({ db, world, player, now }, body, kind) {
   const q = await loadQuest(db, int(body.targetId));
@@ -697,6 +702,8 @@ export async function marchToQuest({ db, world, player, now }, body, kind) {
   const res = {};
   let to = { x: q.x, y: q.y }; let dur;
   if (q.kind === 'site') {
+    const wait = siteWait((q.data.sent || {})[player.id], now);
+    if (wait > 0) throw tooSoon(wait);
     for (const r of RES) { const v = int(body.res && body.res[r]); if (v > 0) res[r] = v; }
     if (!sumRes(res)) throw new GameError('Kies grondstoffen om te sturen.');
     const got = q.data.got[player.team_id] || {};
@@ -726,15 +733,19 @@ export async function marchToQuest({ db, world, player, now }, body, kind) {
     takeUnits(s, units);
     for (const r of Object.keys(res)) s.res[r] -= res[r];
   });
-  // één karavaan tegelijk naar het bouwwerk (in dezelfde opdracht gecontroleerd: twee tikken tegelijk lukken niet)
-  const one = q.kind === 'site' ? "WHERE NOT EXISTS (SELECT 1 FROM marches WHERE player_id = ? AND target_kind = 'quest' AND target_id = ? AND kind = 'trade' AND status = 'out')" : 'WHERE ? IS NOT NULL AND ? IS NOT NULL';
+  // Eén karavaan per 8 uur naar het bouwwerk, in dezelfde opdracht gecontroleerd (twee tikken tegelijk lukken niet): er rijdt er geen
+  // meer, en wie intussen aankwam, vertrok lang genoeg geleden.
+  const mine = "FROM marches WHERE player_id = ? AND target_kind = 'quest' AND target_id = ? AND kind = 'trade' AND status = 'out'";
+  const [one, args] = q.kind === 'site' ? [`WHERE NOT EXISTS (SELECT 1 ${mine}) AND NOT EXISTS (SELECT 1 FROM quests WHERE id = ? AND json_extract(data, ?) > ?)`,
+    [player.id, q.id, q.id, `$.sent."${player.id}"`, now - MARKET.tradeGapMs]] : ['', []];
   const ins = await db.prepare(
     `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y, units, res, depart_at, arrive_at, status)
      SELECT ?, ?, ?, ?, ?, ?, 'quest', ?, 0, ?, ?, ?, ?, ?, ?, 'out' ${one}`,
-  ).bind(player.id, player.team_id, kind, home.id, home.x, home.y, q.id, to.x, to.y, JSON.stringify(units), JSON.stringify(res), now, now + dur, player.id, q.id).run();
+  ).bind(player.id, player.team_id, kind, home.id, home.x, home.y, q.id, to.x, to.y, JSON.stringify(units), JSON.stringify(res), now, now + dur, ...args).run();
   if (!ins.meta.changes) {
     await mutateTown(db, world, home.id, now, (s) => { s.units = plus(s.units, units); for (const r of Object.keys(res)) s.res[r] += res[r]; });
-    throw new GameError('Je hebt al een karavaan onderweg naar het bouwwerk. Zodra die aankomt, kan je de volgende sturen.', 409);
+    const last = await db.prepare(`SELECT MAX(depart_at) AS at ${mine}`).bind(player.id, q.id).first();
+    throw tooSoon(siteWait(last && last.at, now));
   }
   return { ok: true, arriveAt: now + dur };
 }
@@ -798,6 +809,7 @@ export async function questPublic(db, world, player) {
     const d = q.data; const c = { id: q.id, n: q.n, kind: q.kind, buff: q.buff, status: q.status, startAt: q.start_at, endAt: q.end_at, x: q.x, y: q.y };
     if (q.kind === 'site') {
       c.need = d.need; c.got = (d.got && d.got[player.team_id]) || {};
+      c.sentAt = (d.sent && d.sent[player.id]) || 0; // vertrek van je eigen laatste karavaan die al aankwam (wachttijd)
     } else if (q.kind === 'field') {
       const tr = await questTroops(db, q.id);
       c.armies = {};
