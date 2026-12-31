@@ -1,7 +1,7 @@
 // Clanuitdagingen in de browser (functions/lib/quest.js, QUEST en BUFFS in rules.js): buffbord, balk bovenaan, panelen op de wereldkaart,
 // de vensters om karavanen en legers te sturen, en de rapporten. app.data.quests komt met elke peiling mee (questPublic).
 import {
-  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, hourText, siteShip, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
+  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, hourText, siteShip, siteWait, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
 } from '../shared/rules.js';
 import { bLevel, isVassal, protectAmount } from '../shared/sim.js';
 import { chasePlan, slowestSpeed, countUnits, attackPower, healedText } from '../shared/battle.js';
@@ -13,6 +13,7 @@ import {
 const quests = (app) => (app && app.data && app.data.quests) || null;
 export const questById = (app, id) => { const q = quests(app); return (q && q.cur.find((x) => x.id === id)) || null; };
 const K = (q) => QUEST.kinds[q.kind];
+const GAP = MARKET.tradeGapMs / 3600000;
 // hoe het Koninklijke Bouwwerk eruitziet in elke bouwfase (questStage in rules.js, modellen in royal3d.js)
 const SITE_STAGES = ['Het terrein is afgebakend', 'De funderingen liggen er', 'Het terras is klaar', 'De muren komen boven de grond', 'De eerste verdieping staat', 'De tweede verdieping staat',
   'De koepel krijgt zijn trommel', 'Het houten geraamte van de koepel staat', 'De daken liggen erop', 'Het paleis is klaar'];
@@ -68,7 +69,7 @@ export function questRulesHtml(rounds = []) {
   };
   return `<ul class="small">
     <li><b>${icon('hammer')} ${QUEST.kinds.site.name}</b>${start('site')}: in het midden van de kaart levert elke clan grondstoffen. Wie als eerste alles bij elkaar heeft, wint. Je hebt een <b>markt</b> nodig en kan
-      maar <b>één karavaan tegelijk</b> onderweg hebben, die wel <b>dubbel zoveel</b> laadt als een gewone. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
+      maar <b>één karavaan per ${GAP} uur</b> sturen, die wel <b>dubbel zoveel</b> laadt als een gewone. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
       Op de kaart groeit er met elke levering een <b>paleis</b>. Je ziet enkel dat van je <b>eigen clan</b>: hoe ver de andere staat, blijft geheim tot de ronde voorbij is.
       De verliezer krijgt ${Math.round(S.refund * 100)}% van zijn lading terug. Is er de avond erna om ${hourText(S.endAt)} niemand klaar, dan wint wie het meest leverde.</li>
     <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b>${start('field')}: vanaf ${QUEST.kinds.field.ahead / 3600000} uur vooraf stuur je troepen naar het veld in het midden van de kaart. Elke clan duidt één <b>bevelhebber</b> aan, die het hele leger
@@ -158,6 +159,14 @@ function standHtml(app, q) {
 // ---------- paneel van een uitdaging op de wereldkaart ----------
 
 const myCaravan = (app, q) => app.data.marches.find((m) => m.own && m.kind === 'trade' && m.to.kind === 'quest' && m.to.id === q.id && m.status === 'out');
+// Naar het bouwwerk hooguit één karavaan per GAP uur, geteld vanaf het vertrek (de server controleert het ook). Geeft een zin over de
+// wachttijd, of '' als je er een mag sturen.
+function siteWaitText(app, q) {
+  const mc = myCaravan(app, q); const wait = siteWait(Math.max(q.sentAt || 0, mc ? mc.departAt : 0), app.now());
+  if (!mc && !wait) return '';
+  return `${mc ? `Je karavaan komt aan over ${timer(mc.arriveAt)}.` : `Je stuurde al een karavaan.`} ${app.now() + wait >= q.endAt ? 'Een volgende kan je deze ronde niet meer sturen.'
+    : wait ? `Je kan er één per ${GAP} uur sturen: de volgende <b>${clockTime(Date.now() + wait)}</b> (nog ${fmtDuration(wait)}).` : 'Daarna kan je de volgende sturen.'}`;
+}
 const myTroops = (app, q) => (q.troops || []).find((t) => t.playerId === app.data.me.id);
 export const myField = (app) => { const Q = quests(app); const q = Q && Q.cur.find((x) => x.kind === 'field'); const t = q && myTroops(app, q); return t ? { q, units: t.units } : null; };
 
@@ -178,10 +187,10 @@ export function questPanelHtml(app, q0) {
       <p class="hill-count">${q.status === 'open' ? `Begint over <b>${timer(q.startAt)}</b>` : q.kind === 'field' ? '<b>De slag is bezig</b>' : `Nog <b>${timer(q.kind === 'convoy' ? q.arr : q.endAt)}</b>`}</p>
       ${standHtml(app, q)}</div>`;
   if (q.kind === 'site') {
-    const mc = myCaravan(app, q); const L = bLevel(app.live, 'market');
-    html += `<p class="desc">Wie als eerste ${fmt(q.need)} van elke grondstof levert, wint. Een karavaan naar het bouwwerk laadt dubbel zoveel als anders. Niemand kan je karavanen onderweg tegenhouden. Met elke levering groeit het paleis op de kaart.</p>
-      <div class="actions"><button class="btn primary" data-action="questSend" data-id="${q.id}" data-kind="trade" ${act || (q.status !== 'active' || mc || !L ? 'disabled' : '')}>${icon('cart')} Karavaan sturen</button></div>
-      ${!L ? '<p class="req">Je hebt een markt nodig om karavanen te sturen.</p>' : mc ? `<p class="small muted">${icon('hourglass')} Je karavaan komt aan over ${timer(mc.arriveAt)}. Daarna kan je de volgende sturen.</p>` : q.status === 'open' ? '<p class="small muted">Spaar alvast: karavanen kunnen pas vertrekken als het bouwwerk begint.</p>' : ''}`;
+    const wait = siteWaitText(app, q); const L = bLevel(app.live, 'market');
+    html += `<p class="desc">Wie als eerste ${fmt(q.need)} van elke grondstof levert, wint. Een karavaan naar het bouwwerk laadt dubbel zoveel als anders, en je kan er één per ${GAP} uur sturen. Niemand kan je karavanen onderweg tegenhouden. Met elke levering groeit het paleis op de kaart.</p>
+      <div class="actions"><button class="btn primary" data-action="questSend" data-id="${q.id}" data-kind="trade" ${act || (q.status !== 'active' || wait || !L ? 'disabled' : '')}>${icon('cart')} Karavaan sturen</button></div>
+      ${!L ? '<p class="req">Je hebt een markt nodig om karavanen te sturen.</p>' : wait ? `<p class="small muted">${icon('hourglass')} ${wait}</p>` : q.status === 'open' ? '<p class="small muted">Spaar alvast: karavanen kunnen pas vertrekken als het bouwwerk begint.</p>' : ''}`;
   }
   if (q.kind === 'field') {
     const me = myTroops(app, q); const open = q.status === 'open';
@@ -225,9 +234,9 @@ export function questSendHtml(app, live, target) {
   if (q.kind === 'site') {
     const L = bLevel(live, 'market'); const cap = siteShip(L, live.tech, live.buffs); const g = q.got;
     if (!L) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">Je hebt een markt nodig om karavanen te sturen.</p>`;
-    const mc = myCaravan(app, q);
-    if (mc) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">${icon('hourglass')} Je hebt al een karavaan onderweg. Ze komt aan over ${timer(mc.arriveAt)}.</p>`;
-    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Naar het bouwwerk laadt je karavaan <b>dubbel zoveel</b> als anders: <b>${fmt(cap)}</b> grondstoffen. Je mag er één tegelijk onderweg hebben. Niemand kan ze onderweg tegenhouden.</p>
+    const wait = siteWaitText(app, q);
+    if (wait) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">${icon('hourglass')} ${wait}</p>`;
+    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Naar het bouwwerk laadt je karavaan <b>dubbel zoveel</b> als anders: <b>${fmt(cap)}</b> grondstoffen. Je kan er één per ${GAP} uur sturen. Niemand kan ze onderweg tegenhouden.</p>
       <div class="actions recall-quick"><button class="btn small" data-action="questFill" data-cap="${cap}">${icon('scales')} Vul de karavaan</button></div>
       ${RES.map((r) => { const left = Math.max(0, q.need - (g[r] || 0)); const max = Math.min(Math.floor(live.res[r]), left);
     return `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${left ? `nog ${fmt(left)} nodig · ${fmt(live.res[r])} beschikbaar` : 'klaar: niets meer nodig'}</div></div>

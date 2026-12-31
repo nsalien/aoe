@@ -2594,6 +2594,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Met de hand bijgewerkt: silo's en hutje op de Egyptische en Babylonische akker, Babylonische opslagplaats, Turkse stal niveau 2, nok van het Japanse schilddak (stak voorbij het dak).
      - Nagekeken: bladen van alle 20 soorten x alle niveaus x 8 volkeren en de gewone stijl, alle poorten met een mens en een ruiter erbij (die klopten al), en in het spel een Turkse stad op gsm en pc, oefenslag (aanval en verdediging) en de wereldkaart.
      - Een toestel maakt de beelden van zijn gebouwen één keer opnieuw (±20% meer rekenwerk per beeld, want de muren zijn hoger). Nieuwsartikel nr. 110.
+213. **Bouwwerk: één karavaan per 8 uur** (gevraagd 31/12: "Er moet een gewoonlijke wachttijd zoals anders zijn"; uitdrukkelijk geen nieuwsartikel).
+     - Tot dan mocht er één tegelijk onderweg zijn en kon de volgende meteen na de aankomst (±85 minuten) weg. Nu dezelfde `MARKET.tradeGapMs` als naar een speler, geteld vanaf het vertrek (`siteWait` in `rules.js`).
+     - Ronde 1 liep net 20 minuten, met vijf karavanen op weg. Daarom staat het vertrek in de mars zelf en na de aankomst in `data.sent` van de ronde: wie al gestuurd had, wacht even lang als wie later stuurt.
+     - Een speler kan nu hooguit 4 keer vertrekken (0, 8, 16 en 24 uur na het begin). `QUEST.site.trips` ging mee van 7 naar 4 (keuze van Claude): anders vraagt ronde 4 meer dan een clan kan brengen. Ronde 1 blijft 40.000 van elke grondstof.
+     - De aanval op de Koninklijke Karavaan (rondes 3 en 6) heeft geen wachttijd, zoals elke andere aanval.
 
 ## 8. Bekende beperkingen en ideeën
 
