@@ -18,6 +18,26 @@ import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
+    id: 110,
+    at: '2026-12-31T15:46:00+01:00',
+    tag: 'Grafisch',
+    icon: 'home',
+    title: 'Gebouwen op mensenmaat',
+    intro: 'Mensen, paarden en kamelen staken met hun hoofd boven sommige gebouwen uit. Dat is voorbij: bij elk volk klopt de verhouding nu.',
+    body: [
+      { h: 'Wat zie je?', icon: 'eye', ul: [
+        'De <b>benedenverdieping</b> van bijna elk gebouw is hoger. Iedereen past door de deur en kan rechtop onder een afdak of kraam staan.',
+        'Mensen, paarden en kamelen zijn <b>iets kleiner</b>. Je stad oogt daardoor groter, ook tijdens een slag.',
+        'Kamelen en paarden staan nu echt <b>binnen de muren</b> van hun gildehuis of stal.',
+      ] },
+      { h: 'Goed om te weten', icon: 'star', ul: [
+        'Alle acht volkeren kregen dezelfde beurt, op elk niveau van elk gebouw.',
+        'Je gebouwen staan nog op dezelfde plek en nemen <b>evenveel plaats</b> in. Aan de spelregels verandert niets.',
+        'De eerste keer dat je het spel opent, tekent je toestel de gebouwen opnieuw. Dat kan even duren.',
+      ] },
+    ],
+  },
+  {
     id: 109,
     at: '2026-12-30T14:35:00+01:00',
     tag: 'Gevechten',
