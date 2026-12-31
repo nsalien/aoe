@@ -6,6 +6,7 @@ import { render } from '../public/js/render3d.js';
 import { figureScene } from '../public/js/figmodels.js';
 import { planLife, hasLife, ready, actorAt, arrows, lastHit, Yard, LAND } from '../public/js/yardlife.js';
 import { BUILDINGS } from '../public/shared/rules.js';
+import { MAN } from '../public/js/gaits.js';
 
 const CIVS = [null, 'yamato', 'egypt', 'greek', 'babylon', 'persia', 'chinese', 'turks', 'vikings'];
 const levels = (t) => Array.from({ length: BUILDINGS[t].maxLevel }, (_, i) => i + 1);
@@ -30,7 +31,7 @@ test('erf: elk draaiboek is een gesloten lus zonder sprongen, over vrije grond',
   for (const t of HAS_3D) for (const c of CIVS) for (const L of levels(t)) for (const rot of L % 2 ? [0, 3] : [1, 2]) {
     if (!hasLife(t, c, !!c)) continue;
     const s = build(t, L, c, 0, rot, !!c); if (!s.actors.length) continue;
-    const p = ready(plan(s, t)); const id = `${t} ${c} ${L} r${rot}`; const Y = new Yard(s.prims, s.size / 2, () => true, t === 'mill' ? 0.33 : 0.42);
+    const p = ready(plan(s, t)); const id = `${t} ${c} ${L} r${rot}`; const Y = new Yard(s.prims, s.size / 2, () => true, (t === 'mill' ? 0.33 : 0.42) * MAN);
     assert.ok(p.a.length >= s.actors.length * 0.6, `${id}: niet te veel figuren weg`);
     for (const a of p.a) {
       n++; let last = null;

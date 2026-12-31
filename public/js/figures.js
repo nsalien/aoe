@@ -26,6 +26,7 @@ function shade(hex, amt) {
 import * as S3 from './sprite3d.js';
 import { onLost } from './canvasloss.js';
 import { SWORD_ARM, SWORD_ROT, SPEAR_X } from './figmodels.js';
+import { MAN } from './gaits.js';
 
 // ---------- cache ----------
 
@@ -42,9 +43,9 @@ function resFor(ctx, s) {
   return sc <= 1.3 ? 1.3 : sc <= 2 ? 2 : sc <= 3 ? 3 : sc <= 4.5 ? 4.5 : 6.5;
 }
 
-// figuren zijn in de stad en op het slagveld iets groter dan op de kaartjes in het menu
-const FIG_K = 1.0;
-const sz = (o) => (o.s || 1) * (o.thumb ? 1 : FIG_K);
+// figuren staan in de stad en op het slagveld op mensenmaat naast de gebouwen (MAN); op kaartjes in het menu en op de wereldkaart niet
+export const FIG_K = MAN;
+const sz = (o) => (o.s || 1) * (o.thumb || o.map ? 1 : FIG_K);
 
 function sprite(key, R, box, draw, light = null) {
   let cv = cache.get(key);
@@ -820,7 +821,7 @@ function drawSheepFig(c, o, mode, f) {
 const FLEECE = [['#e8dfcc', '#4a4038'], ['#ece3cf', '#e4d6bf'], ['#7a5f49', '#33281f'], ['#b6ada0', '#4d463f'], ['#4d443d', '#241e1a']];
 export function sheepOpts(kind = 'ewe', coat = 0) { const [body, skin] = FLEECE[coat] || FLEECE[0]; return { look: kind, body, skin }; }
 export function sheep(ctx, x, y, o = {}) {
-  const s = o.s || 1; const coat = o.black ? 4 : o.coat || 0; const lamb = o.kind === 'lamb'; const k = lamb ? 0.62 : 1;
+  const s = sz(o); const coat = o.black ? 4 : o.coat || 0; const lamb = o.kind === 'lamb'; const k = lamb ? 0.62 : 1;
   if (o.face != null) footShadow(ctx, x, y, s, o.face, 0, 0.21 * k, 0.13 * k, 'rgba(20,35,10,0.24)');
   else { ctx.fillStyle = 'rgba(20,35,10,0.24)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, 7 * s * k, 2.4 * s * k, 0, 0, TAU); ctx.fill(); }
   const mode = o.walking ? 'walk' : o.lie ? 'lie' : o.graze ? 'graze' : 'idle';
@@ -893,7 +894,7 @@ function drawBeastFig(c, look, mode, f) {
 // Een wild dier. o.look = soort (BEASTS in rules.js), o.walking, o.attack (0..1, 0 = de klap), o.dead = gedood (ligt), anders
 // grazen of rondkijken (o.phase). De schaduw volgt de lengte van het dier.
 export function beast(ctx, x, y, o = {}) {
-  const s = o.s || 1; const B = BEAST2D[o.look] || BEAST2D.ibex; const len = B.l / 26;
+  const s = sz(o); const B = BEAST2D[o.look] || BEAST2D.ibex; const len = B.l / 26;
   if (o.face != null) footShadow(ctx, x, y, s, o.face, 0.02, len + 0.06, Math.max(0.08, B.r / 34), 'rgba(15,25,8,0.3)');
   else { ctx.fillStyle = 'rgba(15,25,8,0.3)'; ctx.beginPath(); ctx.ellipse(x + 1 * s, y, B.l * 1.3 * s, B.r * 0.7 * s, 0, 0, TAU); ctx.fill(); }
   let [mode, f] = modeOf(o, FR);
@@ -1309,7 +1310,7 @@ const E3D = 1.12;
 // teamkleur. Geeft false als het 3D-beeld (nog) niet klaar is: dan tekent art.js de oude versie.
 // s = dezelfde schaal als A.ram (de 3D-ram is iets breder, dus wat kleiner getekend)
 export function ram3d(ctx, x, y, s, o = {}) {
-  const s3 = s * 0.82;
+  const s3 = s * 0.82 * (o.thumb ? 1 : FIG_K);
   const [mode, f] = modeOf(o);
   const f3 = S3.getFig('r', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3), o.face);
   if (!f3) return false;
@@ -1321,7 +1322,7 @@ export function ram3d(ctx, x, y, s, o = {}) {
 
 // katapult in 3D (o.fire = brandende kei in de kom); false als het beeld nog niet klaar is
 export function catapult3d(ctx, x, y, s, o = {}) {
-  const s3 = s * 0.82;
+  const s3 = s * 0.82 * (o.thumb ? 1 : FIG_K);
   const [mode, f] = modeOf(o);
   const f3 = S3.getFig('c', { team: o.team, fire: o.fire ? 1 : undefined, thumb: o.thumb }, mode, f, needOf(ctx, s3), o.face);
   if (!f3) return false;
@@ -1333,7 +1334,7 @@ export function catapult3d(ctx, x, y, s, o = {}) {
 
 // grote bombarde in 3D; false als het beeld nog niet klaar is
 export function bombard3d(ctx, x, y, s, o = {}) {
-  const s3 = s * 0.82;
+  const s3 = s * 0.82 * (o.thumb ? 1 : FIG_K);
   const [mode, f] = modeOf(o);
   const f3 = S3.getFig('g', { team: o.team, thumb: o.thumb }, mode, f, needOf(ctx, s3), o.face);
   if (!f3) return false;

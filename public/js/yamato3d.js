@@ -1,8 +1,11 @@
 // Yamato in 3D (zie civkit.js voor de afspraken): grijze kawara-daken met een licht gebogen rand en irimoya-gevels,
 // wit pleister boven zwarte planken, opslagen met namako-tegels, latjesramen, het kasteel op een gebogen stenen voet.
 import { K, M, batter, jpRoof, plant, hull, pane, shore } from './civkit.js';
-import { ram as figRam } from './figmodels.js';
+import { ram } from './figmodels.js';
+import { solid, low } from './storey.js';
 import { tuftOf } from './propmodels.js';
+
+const figRam = solid(ram);
 
 const C = {
   dark: '#241d19', wood: '#3a2c22', brown: '#5a4030', white: '#f1ece0', stone: '#a29d93', stoneD: '#8a857b',
@@ -1203,5 +1206,8 @@ function teaHouse(s, L) {
   else { maple(s, 0.34, 0.3, 0.9); K.barrel(s, 0.32, -0.1); for (const [x, y] of [[-0.12, 0.24], [-0.1, 0.32], [-0.13, 0.4]]) s.cyl(x, y, 0.03, 0, 0.018, K.mat.rock('#a8a295')); }
   for (let i = 0; i < 8; i++) { const y = -0.4 + i * 0.07; s.cyl(0.45, y, 0.011, 0, 0.17, { k: 'bark', c: K.rgb('#b59a52') }); } s.cap([0.45, -0.42, 0.13], [0.45, 0.11, 0.13], 0.007, { k: 'bark', c: K.rgb('#8a7038') }); if (L >= 3) pine(s, 0.36, -0.3, 0.075); return A;
 }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+taiko = solid(taiko); yardWall = low(yardWall);
 
 export const YAMATO = { house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc, harbor, mill, academy, guild, lodge, court, cathedral };

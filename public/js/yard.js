@@ -3,6 +3,7 @@ import * as A from './art.js';
 import * as FIG from './figures.js';
 import * as S3 from './sprite3d.js';
 import { actorAt, arrows, lastHit, LAND } from './yardlife.js';
+import { MAN } from './gaits.js';
 
 const ZPX = 39.19; // schermpixels per eenheid hoogte (render3d.js)
 const TAU = Math.PI * 2;
@@ -83,7 +84,7 @@ function drawActor(ctx, a, o, x, y, d, t) {
 
 // trekboom van de molen: van de paal op de maalsteen naar het tuig van de ezel
 function beam(ctx, cx, cy, a, o) {
-  const [mx, my, h] = a.beam; const x0 = cx + sx(mx, my); const y0 = cy + sy(mx, my, h); const x1 = cx + sx(o.x, o.y); const y1 = cy + sy(o.x, o.y, 0.36 * a.s);
+  const [mx, my, h] = a.beam; const x0 = cx + sx(mx, my); const y0 = cy + sy(mx, my, h); const x1 = cx + sx(o.x, o.y); const y1 = cy + sy(o.x, o.y, 0.36 * MAN * a.s);
   ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(30,18,8,0.75)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   ctx.strokeStyle = '#8a5f33'; ctx.lineWidth = 0.95; ctx.beginPath(); ctx.moveTo(x0, y0 - 0.15); ctx.lineTo(x1, y1 - 0.15); ctx.stroke();
 }
@@ -112,7 +113,7 @@ function drawStuck(ctx, cx, cy, a, now) {
 }
 
 function drawFlying(ctx, cx, cy, a, now, zoom) {
-  const g = a.g[0]; const dx = a.tg[0] - g.x; const dy = a.tg[1] - g.y; const l = Math.hypot(dx, dy) || 1; const z0 = a.z + 0.37 * a.s; const x0 = g.x + (dx / l) * 0.2; const y0 = g.y + (dy / l) * 0.2;
+  const g = a.g[0]; const dx = a.tg[0] - g.x; const dy = a.tg[1] - g.y; const l = Math.hypot(dx, dy) || 1; const z0 = a.z + 0.37 * MAN * a.s; const x0 = g.x + (dx / l) * 0.2; const y0 = g.y + (dy / l) * 0.2;
   arrows(a, now, a.pr === 'arrow' ? LAND : LAND * 0.5, (r, k) => {
     if (r >= 1) return;
     const [v, w] = spread(k); const x = x0 + (a.tg[0] - (dy / l) * v - x0) * r; const y = y0 + (a.tg[1] + (dx / l) * v - y0) * r; const z = z0 + (a.tg[2] + w - z0) * r + Math.sin(r * Math.PI) * 0.03;

@@ -4,7 +4,7 @@
 // (rook, vlag, gloed) die het spel gebruikt voor bewegende stukjes.
 import { XMAS_BUILD, setXmasKit } from './xmas3d.js';
 import { Scene, rgb, rotateScene, mapSkin, mapClip } from './render3d.js';
-import { rockShape, plants } from './propmodels.js';
+import { rockShape, plants as rawPlants } from './propmodels.js';
 import { person as figPerson, horse as figHorse, ram as figRam, camel as figCamel, sheep as figSheep, at } from './figmodels.js';
 import { setKit, batter, dome, pane, shore } from './civkit.js';
 import { CIV_GATES } from './civwalls.js';
@@ -17,6 +17,9 @@ import { PERSIA } from './persia3d.js';
 import { VIKINGS } from './vikings3d.js';
 import { CHINESE } from './chinese3d.js';
 import { TURKS } from './turks3d.js';
+import { MAN } from './gaits.js';
+import { mark, solid, low, raise, doors } from './storey.js';
+const plants = Object.fromEntries(Object.entries(rawPlants).map(([n, f]) => [n, solid(f)]));
 
 const mat = {
   stone: (c = '#bdb5a6') => ({ k: 'stone', c: rgb(c) }),
@@ -819,7 +822,7 @@ function barracks(s, st, L) {
   for (let k = 0; k < 4; k++) s.box(0.36 + k * 0.025, 0.26, 0, 0.37 + k * 0.025, 0.27, 0.42, mat.wood('#6b4523'));
   s.box(0.35, 0.25, 0.3, 0.46, 0.28, 0.32, mat.wood('#5a3a1e'));
   const dummies = L >= 2 ? [[-0.3, 0.36], [-0.12, 0.38]] : [[-0.3, 0.36]];
-  for (const [x, y] of dummies) { s.cyl(x, y, 0.012, 0, 0.36, mat.wood('#6b4523')); s.ell(x, y, 0.3, 0.05, 0.05, 0.08, mat.hay()); s.box(x - 0.08, y - 0.006, 0.3, x + 0.08, y + 0.006, 0.32, mat.wood('#6b4523')); }
+  for (const [x, y] of dummies) trainingDummy(s, x, y);
   if (L >= 3) { fenceLine(s, -0.44, 0.46, 0.44, 0.46, 0.14); fenceLine(s, -0.44, 0.22, -0.44, 0.46, 0.14); }
   if (L >= 4) { // vleugel aan de rechterkant
     walls(s, st, x1 - 0.01, y0 + 0.02, 0.46, y1 - 0.18, 0.0, h * 0.72, { wall: st.wall === 'timber' ? 'stone' : st.wall });
@@ -847,8 +850,8 @@ function range(s, st, L) {
   door(s, 'y', y1 - 0.01, -0.24, -0.1, 0.06, 0.32, st);
   const targets = L >= 3 ? [[0.32, -0.24], [0.36, 0.08], [0.06, 0.36]] : L >= 2 ? [[0.32, -0.2], [0.06, 0.34]] : [[0.28, -0.1]];
   targets.forEach(([x, y], k) => {
-    s.box(x - 0.01, y - 0.01, 0, x + 0.01, y + 0.01, 0.2, mat.wood('#6b4523'));
-    s.hcyl('x', y, 0.26, 0.09, x - 0.015, x + 0.015, L >= 5 && k === 0 ? mat.gold() : { k: 'target', cy: y, cz: 0.26, r: 0.09 });
+    const i0 = s.prims.length; s.box(x - 0.01, y - 0.01, 0, x + 0.01, y + 0.01, 0.2, mat.wood('#6b4523'));
+    s.hcyl('x', y, 0.26, 0.09, x - 0.015, x + 0.015, L >= 5 && k === 0 ? mat.gold() : { k: 'target', cy: y, cz: 0.26, r: 0.09 }); mark(s.prims, i0);
   });
   if (L >= 2) { // boogrek
     s.box(-0.36, 0.14, 0, -0.34, 0.16, 0.3, mat.wood('#5a3a1e')); s.box(-0.16, 0.14, 0, -0.14, 0.16, 0.3, mat.wood('#5a3a1e'));
@@ -2325,13 +2328,13 @@ const groundM = (c) => ({ k: 'dirt', c: rgb(c) });
 function ground(s, x0, y0, x1, y1, c = '#c2a271') { s.box(x0, y0, 0, x1, y1, 0.01, groundM(c)); }
 function paving(s, x0, y0, x1, y1, c = '#bdb4a2', z = 0.016) { s.box(x0, y0, 0, x1, y1, z, { k: 'stone', c: rgb(c), row: 0.07, bw: 0.1 }); }
 // een figuur op het erf (zelfde 3D-mensen als in het spel, iets groter zodat ze even groot lijken als de lopende figuren)
-const FK = 1.0;
+const FK = 1.0; // (figXf: ware grootte in tegels; mensen en dieren worden in live() op mensenmaat gebracht, zie MAN in gaits.js)
 // Mensen en dieren op een erf komen niet in het beeld van het gebouw: build() houdt bij wie waar staat (scene.actors) en het
 // spel tekent ze levend op die plaats (yardlife.js: wat ze doen; town.js drawYard). kk = soort zoals in figureScene.
 let actors = null;
 function live(kk, bake) {
   return (s, L, mode = 'idle', f = 0) => {
-    if (!actors || L.still) { bake(s, L, mode, f); return; }
+    if (!actors || L.still) { const i0 = s.prims.length; bake(xf(s, MAN), L, mode, f); mark(s.prims, i0); return; }
     const o = s.pt([0, 0, 0]).slice(); const u = s.pt([1, 0, 0]); const v = s.pt([0, 0, 1]);
     actors.push({ k: kk, x: o[0], y: o[1], z: o[2], s: v[2] - o[2], d: ((Math.round(Math.atan2(u[1] - o[1], u[0] - o[0]) / (Math.PI / 4)) % 8) + 8) % 8, L, m: mode, f });
   };
@@ -3367,6 +3370,14 @@ const GUESTS = {
   cathedral: [[0.15, 1.25, { body: '#ece4d0', look: 'priest', weapon: 'staff' }, 'idle'], [0.45, 1.25, { body: '#4a5a7a', skin: 1 }, 'walk']],
   workshop: [[-0.2, 0.5, { body: '#8b6a43', hat: '#d8ae52', weapon: 'tool', tool: 'hammer' }, 'work']],
 };
+// Ontwerpen waar storey.js niet zelf kan meten hoe hoog het gelijkvloers moet zijn: [a, k] = alles onder a wordt k keer zo hoog.
+// Sleutel: soort, soort|volk of soort|volk|niveau
+const FLOOR = {
+  quarry: 'apart', goldmine: 'apart', // rotsen
+  'stable|turks|2': [0.32, 1.55], // paarden in een arcade zonder deuren
+  'range|babylon|4': [0.35, 1.3], 'range|babylon|5': [0.35, 1.3], // enkel een laag torendeurtje: de muren errond waren al hoog genoeg
+};
+const floorOf = (type, civ, L) => FLOOR[`${type}|${civ}|${L}`] || FLOOR[`${type}|${civ}`] || FLOOR[type] || null;
 // stijl + kleine variatie per huis (muur- en dakkleur), zodat een straat niet eentonig is
 // own = het eigen ontwerp van het volk gebruiken (civkit.js, yamato3d.js, ...); enkel in een seizoen met civLook (sprite3d.js)
 export function build(type, level, civ = null, variant = 0, rot = 0, own0 = false, baked = false) {
@@ -3401,11 +3412,13 @@ export function build(type, level, civ = null, variant = 0, rot = 0, own0 = fals
     dressHigh(s, st, L, type);
   }
   if (fit !== 1 || kz !== 1) for (const k of Object.keys(anchors)) anchors[k] = xfPoint(anchors[k], { k: fit, kz, dx: 0, dy: 0 });
-  finishFacades(s0); // ook de gevels die je pas ziet als het gebouw gedraaid staat
   s0.anchors = anchors;
+  const z = SIZE[type] || 1; s0.size = z; s0.actors = actors || [];
+  if (!type.startsWith('gift')) doors(raise(s0, floorOf(type, st.civ, L), type === 'harbor' ? 0.1 : 0)); // het gelijkvloers op mensenmaat (storey.js)
+  anchors = s0.anchors;
+  finishFacades(s0); // ook de gevels die je pas ziet als het gebouw gedraaid staat
   if (actors && !actors.length && GUESTS[type]) for (const [x, y, L2, m] of GUESTS[type]) fig(s0, x, y, L2, m); // een erf zonder volk
   s0.actors = actors || []; actors = null;
-  const z = SIZE[type] || 1; s0.size = z;
   s0.apron = z > 1 ? z / 2 + 0.05 : type === 'quarry' || type === 'goldmine' ? 0.55 : 0.52;
   // in een van de vier richtingen (rot = aantal kwartslagen met de klok mee, zie rotateScene)
   return rot ? rotateScene(s0, rot) : s0;
@@ -3435,11 +3448,17 @@ export const GALLERY = [
   ['kathedraal', () => build('cathedral', 3), { apron: 1.55 }],
 ];
 
+// losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+barrel = solid(barrel); crate = solid(crate); sacks = solid(sacks); logPile = solid(logPile); blocks = solid(blocks); lampPost = solid(lampPost); rocks = solid(rocks); trainingDummy = solid(trainingDummy);
+weaponRack = solid(weaponRack); target = solid(target); trough = solid(trough); cart = solid(cart); fountain = solid(fountain); statue = solid(statue); brazier = solid(brazier); fenceLine = low(fenceLine); yardFence = low(yardFence);
+
+// een figuur die in het beeld zelf staat (geen leven op het erf), op mensenmaat
+const manAt = (s, L, mode, f) => { const i0 = s.prims.length; figPerson(xf(s, MAN), L, mode, f); mark(s.prims, i0); };
 // hulpfuncties voor de gebouwen per volk (civkit.js K)
 setXmasKit({ person: figPerson, figXf });
 setKit({
   mat, rgb, tint, xf, xfPoint, figXf, fig, ground, paving, walls, roof, door, window2, barrel, crate, sacks, logPile, planks,
   blocks, hoist, lampPost, goldVane, fenceLine, trainingDummy, weaponRack, target, trough, stallAt, cart, fountain, statue,
   brazier, water, pyramid, bannerPlate, bannerCloth, wallBanner, flagPole, crown, dressHigh, rocks,
-  person: livePerson, horse: liveHorse, camel: liveCamel, sheep: liveSheep, donkey, lift: at, ram: figRam, cnRoof, alem,
+  person: livePerson, horse: liveHorse, camel: liveCamel, sheep: liveSheep, donkey, lift: at, man: manAt, ram: solid(figRam), cnRoof, alem,
 });

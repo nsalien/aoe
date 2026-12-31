@@ -54,10 +54,10 @@ function irrigated(s, st, L, civ) {
   shaduf(s, 0.3, 0.42);
   if (L >= 2) plant.palm(s, 0.44, -0.44, 0.55);
   if (L >= 3) { // Egypte: koepelvormige graanschuurtjes, Babylon: een rieten hut met een gewelf
-    if (egypt) { for (const [x, y] of [[-0.36, -0.36], [-0.2, -0.36]]) { s.cyl(x, y, 0.07, 0.016, 0.14, M.white('#ece4d2', 0, 0.3)); s.ell(x, y, 0.14, 0.07, 0.07, 0.09, M.white('#ece4d2', 0, 0.3), 0.14); } }
-    else { s.hcyl('x', -0.32, 0.016, 0.12, -0.44, -0.16, K.mat.thatch()); s.box(-0.44, -0.44, 0, -0.16, -0.2, 0.016, dirt('#7a5c36')); }
+    if (egypt) { for (const [x, y] of [[-0.36, -0.36], [-0.2, -0.36]]) { s.cyl(x, y, 0.076, 0.016, 0.3, M.white('#ece4d2', 0, 0.5)); s.ell(x, y, 0.3, 0.076, 0.076, 0.14, M.white('#ece4d2', 0, 0.5), 0.3); s.box(x - 0.022, y + 0.045, 0.3, x + 0.022, y + 0.075, 0.35, K.mat.plain('#3a2a1e')); } }
+    else { s.box(-0.44, -0.43, 0.016, -0.16, -0.21, 0.36, { k: 'wicker', c: K.rgb('#b8965a') }); s.hcyl('x', -0.32, 0.36, 0.12, -0.45, -0.15, K.mat.thatch()); s.box(-0.165, -0.37, 0.016, -0.152, -0.27, 0.38, K.mat.plain('#2a1a12')); s.box(-0.44, -0.44, 0, -0.16, -0.2, 0.016, dirt('#7a5c36')); }
   }
-  if (L >= 4) { const m = egypt ? M.white('#efe8d8', 0, 0.4) : M.mud('#c49a62'); batter(s, -0.44, -0.2, -0.16, -0.08, 0.016, 0.22, 0.02, 0.01, m); }
+  if (L >= 4) { const m = egypt ? M.white('#efe8d8', 0, 0.4) : M.mud('#c49a62'); batter(s, -0.44, -0.2, -0.16, -0.06, 0.016, 0.44, 0.02, 0.008, m); s.box(-0.35, -0.062, 0.016, -0.25, -0.052, 0.38, K.mat.door('#4a2e18')); }
   if (L >= 5) { s.ell(0.3, 0.42, 0.44, 0.02, 0.02, 0.02, K.mat.gold()); a.glow = [-0.3, -0.14, 0.3]; }
   return a;
 }

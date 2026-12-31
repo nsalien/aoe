@@ -819,7 +819,7 @@ export class WorldView {
       const dx = pos.vx * (pos.dir < 0 ? -1 : 1); const dy = pos.vy; const r = m.res || {}; const mx = Math.max(r.food || 0, r.gold || 0);
       const load3 = (r.wood || 0) > Math.max(mx, r.stone || 0) ? 1 : (r.stone || 0) > mx ? 2 : 0; // hout, steen of zakken
       ctx.fillStyle = 'rgba(16,20,10,0.16)'; ctx.beginPath(); ctx.ellipse(0, 1, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
-      const parts = [{ y: dy * 11, draw: () => A.horseman(ctx, dx * 11, dy * 11, { s: 0.55, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' }) }];
+      const parts = [{ y: dy * 11, draw: () => A.horseman(ctx, dx * 11, dy * 11, { map: 1, s: 0.55, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' }) }];
       for (let i = 0; i < carts; i++) { const u = -7 - i * 19; parts.push({ y: dy * u, draw: () => A.prop3d(ctx, 'cart', load3, dx * u, dy * u + 1, 0.62) }); }
       const s3 = A.propReady(ctx, 'cart', load3, 0.62);
       if (s3) { parts.sort((a, b) => a.y - b.y); for (const q of parts) q.draw(); }
@@ -830,11 +830,11 @@ export class WorldView {
         ctx.fillStyle = '#3a2716'; ctx.beginPath(); ctx.arc(x - 4, -2.5, 2.4, 0, 7); ctx.arc(x + 4, -2.5, 2.4, 0, 7); ctx.fill();
         if (i) { ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 6, -5); ctx.lineTo(x + 9, -5); ctx.stroke(); }
       }
-      if (!s3) A.horseman(ctx, 11, 0, { s: 0.5, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' });
+      if (!s3) A.horseman(ctx, 11, 0, { map: 1, s: 0.5, walking: true, phase: ph, face, body: '#8b6a43', hat: '#d8ae52' });
     } else if (m.kind === 'royal') {
       this.drawRoyal(ctx, pos, t, ph, face, col, now0 < m.departAt);
     } else if (m.kind === 'scout') {
-      A.horseman(ctx, 0, 0, { s: 0.6, walking: true, phase: ph, face, team: col, body: '#8a6a43', hat: '#6b4a2b' });
+      A.horseman(ctx, 0, 0, { map: 1, s: 0.6, walking: true, phase: ph, face, team: col, body: '#8a6a43', hat: '#6b4a2b' });
     } else {
       // een kleine stoet: vaandel in het midden, rijen soldaten ervoor en erachter (van een vijand zie je nooit wat hij meeheeft)
       const units = m.units || {};
@@ -843,12 +843,12 @@ export class WorldView {
       // langs de weg (u) en ernaast (v), in schermpixels; ctx is al gespiegeld als de stoet naar links trekt
       const dx = pos.vx * (pos.dir < 0 ? -1 : 1); const dy = pos.vy; const at = (u, v) => [dx * u - dy * v * 1.6, dy * u + dx * v * 0.62];
       const list = [];
-      const foot = (u, v, k) => list.push({ p: at(u, v), draw: (x, y) => A.person(ctx, x, y, { s: 0.6, walking: true, phase: ph + k, face, team: col, body: k % 2 ? '#5b6b85' : '#7b5a3a', helmet: k % 2 ? '#aab1bb' : '#8e959f', weapon: k % 2 ? 'sword' : 'spear', shield: k % 2 === 1 }) });
-      const horse = (u, v, k) => list.push({ p: at(u, v), draw: (x, y) => A.horseman(ctx, x, y, { s: 0.58, walking: true, phase: ph + k, face, team: col, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' }) });
+      const foot = (u, v, k) => list.push({ p: at(u, v), draw: (x, y) => A.person(ctx, x, y, { map: 1, s: 0.6, walking: true, phase: ph + k, face, team: col, body: k % 2 ? '#5b6b85' : '#7b5a3a', helmet: k % 2 ? '#aab1bb' : '#8e959f', weapon: k % 2 ? 'sword' : 'spear', shield: k % 2 === 1 }) });
+      const horse = (u, v, k) => list.push({ p: at(u, v), draw: (x, y) => A.horseman(ctx, x, y, { map: 1, s: 0.58, walking: true, phase: ph + k, face, team: col, body: '#7a2b2b', helmet: '#8e959f', weapon: 'spear' }) });
       if (cav) { horse(13, -3.4, 0); horse(13, 3.4, 1.4); } else { foot(12, -3.2, 1); foot(12, 3.2, 3); }
       foot(5, -3.4, 0); foot(5, 3.4, 2); foot(-6, -3.4, 2); foot(-6, 3.4, 4);
       if (siege) list.push({ p: at(-19, 0), draw: (x, y) => A[siege](ctx, x, y, 0.5, { team: col, walking: true, phase: ph, face }) });
-      list.push({ p: at(-0.5, 0), draw: (x, y) => { A.person(ctx, x, y, { s: 0.62, walking: true, phase: ph + 1, face, team: col, body: '#6b2f2a', helmet: '#8e959f' }); A.flag(ctx, x + 1, y - 4, 23, col, t, 0.8); } });
+      list.push({ p: at(-0.5, 0), draw: (x, y) => { A.person(ctx, x, y, { map: 1, s: 0.62, walking: true, phase: ph + 1, face, team: col, body: '#6b2f2a', helmet: '#8e959f' }); A.flag(ctx, x + 1, y - 4, 23, col, t, 0.8); } });
       ctx.fillStyle = 'rgba(16,20,10,0.16)'; ctx.beginPath(); ctx.ellipse(0, 1, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
       list.sort((a, b) => a.p[1] - b.p[1]);
       for (const q of list) q.draw(q.p[0], q.p[1]);
@@ -861,8 +861,8 @@ export class WorldView {
     const dx = pos.vx * (pos.dir < 0 ? -1 : 1); const dy = pos.vy; const at = (u, v) => [dx * u - dy * v * 1.6, dy * u + dx * v * 0.62];
     const walk = !still; const list = [];
     const put = (u, v, draw) => { const p = at(u, v); list.push({ p, draw: () => draw(p[0], p[1]) }); };
-    for (const [u, v, k] of [[34, -4, 0], [34, 4, 1.4], [-40, -4, 2], [-40, 4, 3]]) put(u, v, (x, y) => A.horseman(ctx, x, y, { s: 0.6, walking: walk, phase: ph + k, face, team: col, body: '#7a2b2b', helmet: '#d8b04a', weapon: 'spear' }));
-    for (const [u, v, k] of [[20, -8, 0], [20, 8, 2], [6, -9, 1], [6, 9, 3], [-10, -9, 2], [-10, 9, 4], [-26, -8, 0], [-26, 8, 1]]) put(u, v, (x, y) => A.person(ctx, x, y, { s: 0.62, walking: walk, phase: ph + k, face, team: col, body: '#6b2f2a', helmet: '#d8b04a', weapon: k % 2 ? 'sword' : 'spear', shield: k % 2 === 1 }));
+    for (const [u, v, k] of [[34, -4, 0], [34, 4, 1.4], [-40, -4, 2], [-40, 4, 3]]) put(u, v, (x, y) => A.horseman(ctx, x, y, { map: 1, s: 0.6, walking: walk, phase: ph + k, face, team: col, body: '#7a2b2b', helmet: '#d8b04a', weapon: 'spear' }));
+    for (const [u, v, k] of [[20, -8, 0], [20, 8, 2], [6, -9, 1], [6, 9, 3], [-10, -9, 2], [-10, 9, 4], [-26, -8, 0], [-26, 8, 1]]) put(u, v, (x, y) => A.person(ctx, x, y, { map: 1, s: 0.62, walking: walk, phase: ph + k, face, team: col, body: '#6b2f2a', helmet: '#d8b04a', weapon: k % 2 ? 'sword' : 'spear', shield: k % 2 === 1 }));
     for (const [u, v] of [[14, 0], [-5, 1], [-24, 0]]) put(u, 0, (x, y) => A.prop3d(ctx, 'cart', v, x, y + 1, 0.7));
     put(24, 0, (x, y) => A.flag(ctx, x, y, 30, col, t, 1)); put(-33, 0, (x, y) => A.flag(ctx, x, y, 26, col, t + 400, 0.9));
     ctx.fillStyle = 'rgba(16,20,10,0.16)'; ctx.beginPath(); ctx.ellipse(0, 1, 40, 11, 0, 0, Math.PI * 2); ctx.fill();
@@ -920,7 +920,7 @@ export class WorldView {
     const [fx, fy] = at(-1.6, 1.6); A.flag(ctx, fx, fy, 22, this.teamColor(this.myTeamId), t, 0.85);
     if (q.status !== 'active' || !st || this.cam.zoom < 0.7) return;
     // werklui: ze dragen van een stapel naar de trap en lopen terug om de volgende lading (enkel uit de klok), en één hakt stenen
-    const civ = (this.towns.find((o) => o.id === this.myTownId) || {}).civ; const man = (x, y, o) => { const [X, Y] = at(x, y); return { y: Y, go: () => A.person(ctx, X, Y, { s: 0.5, civ, ...o }) }; };
+    const civ = (this.towns.find((o) => o.id === this.myTownId) || {}).civ; const man = (x, y, o) => { const [X, Y] = at(x, y); return { y: Y, go: () => A.person(ctx, X, Y, { map: 1, s: 0.5, civ, ...o }) }; };
     const crew = [];
     SITE_CREW.slice(0, st > 4 ? 4 : st > 1 ? 3 : 2).forEach(([a, b, load, body], i) => {
       if (!questPile(q.got[load], q.need)) return;
@@ -1036,7 +1036,7 @@ export class WorldView {
     const s3 = (0.21 + c.level * 0.022) * (1 + (g.troops - 1) * 0.12);
     const inside = () => {
       A.fire(ctx, p.x - 1, p.y + 1, s3 * 1.5, t + c.id * 300, this.cam.zoom * this.cam.dpr < 1.6);
-      if (this.cam.zoom > 0.8) for (let i = 0; i < Math.min(4, 1 + Math.ceil(c.level / 2)); i++) { const [dx, dy] = [[-30, 10], [26, 12], [6, 22], [34, -8]][i]; A.person(ctx, p.x + dx * s3, p.y + dy * s3, { s: 0.5, body: i % 2 ? '#4f3a2a' : '#5b4636', weapon: i % 2 ? 'spear' : 'sword', barb: true, skin: 1 + (i % 3), face: FIG.octantScreen(-dx, -dy) }); }
+      if (this.cam.zoom > 0.8) for (let i = 0; i < Math.min(4, 1 + Math.ceil(c.level / 2)); i++) { const [dx, dy] = [[-30, 10], [26, 12], [6, 22], [34, -8]][i]; A.person(ctx, p.x + dx * s3, p.y + dy * s3, { map: 1, s: 0.5, body: i % 2 ? '#4f3a2a' : '#5b4636', weapon: i % 2 ? 'spear' : 'sword', barb: true, skin: 1 + (i % 3), face: FIG.octantScreen(-dx, -dy) }); }
       if (rich) A.lootPile(ctx, p.x + 30 * s3, p.y + 6 * s3, 0.55 + rich * 0.1, rich, t + c.id * 500);
     };
     if (WT.camp(ctx, p.x, p.y, s3, inside)) {

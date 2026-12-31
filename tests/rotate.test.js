@@ -1,4 +1,5 @@
 // Gebouwen in vier richtingen (b.r = kwartslagen met de klok mee) en de 3D-modellen die meedraaien.
+import { MAN } from '../public/js/gaits.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newTownState, ensureTerritory, doBuild, doMove, checkMove, doRotate, checkRotate, canRotate, rotOf, canPlaceAt } from '../public/shared/sim.js';
@@ -125,5 +126,5 @@ test('schaal: figuren op het erf zijn even groot, hoe het gebouw ook geschaald i
   // hetzelfde gebouw mét de figuren in het beeld (baked)
   const ps = build('cathedral', 1, null, 0, 0, false, true).prims.filter((p) => p.bb[0] > 0.95 && p.bb[3] < 1.25 && p.bb[1] > -0.15 && p.bb[4] < 0.15);
   const ref = top(figureScene('p', { body: '#ece4d0', look: 'priest', weapon: 'staff' }, 'idle', 0)); const ph = Math.max(...ps.map((p) => p.bb[5]));
-  assert.ok(ps.length > 10 && Math.abs(ph - ref) < 0.03, `ook als hij in het beeld staat (${ph.toFixed(3)} / ${ref.toFixed(3)})`);
+  assert.ok(ps.length > 10 && Math.abs(ph - ref * MAN) < 0.03, `ook als hij in het beeld staat (${ph.toFixed(3)} / ${(ref * MAN).toFixed(3)})`);
 });

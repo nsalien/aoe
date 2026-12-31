@@ -3,6 +3,7 @@
 // Niveaus: 1 leem en een klein huis; 2 gewit op een stenen voet, groter; 3 een blauwe band, zuilen en een extra vleugel;
 // 4 een aanbouw, een rode fries en vaandels; 5 een torentje, goud en lantaarns.
 import { K, M, batter, columns, plant, hull, pane, prism, turned, figureStatue, shore } from './civkit.js';
+import { solid } from './storey.js';
 import { tuftOf } from './propmodels.js';
 
 const C = {
@@ -1018,6 +1019,9 @@ function megaron(s, L) {
     block(s, x1 + 0.03, -0.42, 0.45, -0.26, 0, 0.27, L); colRow(s, x1 + 0.08, -0.13, 0.43, -0.13, 4, 0.014, 0.25, L, 0.013); s.box(x1 + 0.04, -0.16, 0.26, 0.45, -0.1, 0.285, K.mat.plaster('#f8f5ee', 0.2, 0.3)); hull(s, [[x1 + 0.03, -0.44, 0.38], [0.47, -0.44, 0.38], [x1 + 0.03, -0.44, 0.365], [0.47, -0.44, 0.365], [x1 + 0.03, -0.07, 0.285], [0.47, -0.07, 0.285], [x1 + 0.03, -0.07, 0.27], [0.47, -0.07, 0.27]], tileM(C.roof, 0.28)); for (const a of [0.18, 0.34]) win(s, 'y', -0.26, a, 0.1); win(s, 'x', 0.45, -0.34, 0.12); win(s, '-y', -0.42, 0.26, 0.12); s.box(0.2, 0.1, 0, 0.32, 0.2, 0.1, K.mat.stone('#e4ddcd')); s.box(0.19, 0.09, 0.1, 0.33, 0.21, 0.12, K.mat.stone('#f4f0e6')); s.ell(0.26, 0.15, 0.135, 0.03, 0.03, 0.03, K.mat.plain('#ff9d2e')); lowWall(s, 0.14, 0.42, 0.45, 0.45, 0.11, L); plant.cypress(s, 0.4, 0.33, 0.5); if (g) { K.statue(s, 0.17, 0.32, true, 0.3); A.glow = [0.26, 0.15, 0.17]; K.lampPost(s, -0.44, 0.42, 0.26); } } else { amph(s, 0.37, 0.12); amph(s, 0.41, 0.2, 0.8); if (L === 3) { plant.cypress(s, -0.4, 0.36, 0.5); plant.olive(s, 0.38, -0.26, 0.09); } else { plant.olive(s, -0.39, 0.2, 0.09); } }
   return A;
 }
+
+// beelden en losse spullen rekken niet uit als het gelijkvloers hoger wordt (storey.js)
+amph = solid(amph); athena = solid(athena); quern = solid(quern); flowersOf = solid(flowersOf);
 
 export const GREEK = {
   house, barracks, range, stable, smithy, market, storage, lumber, tower, workshop, monument, tc,

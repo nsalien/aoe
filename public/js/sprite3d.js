@@ -288,6 +288,9 @@ const OWN_REV = { chinese: 2, turks: 2, egypt: 2, greek: 2, yamato: 2, babylon: 
 // Kreeg één soort gebouw nieuwe modellen (bij elk volk)? Verhoog dan enkel dit
 const TYPE_REV = { harbor: '|h2' };
 
+// Kreeg elk gebouw een ander model, maar de mensen, bomen en muren niet? Verhoog dan dit (m1: het gelijkvloers op mensenmaat, storey.js)
+const BUILD_REV = '|m1';
+
 // Gebouwen met figuren op hun erf: verhoog dit als hun draaiboeken (yardlife.js) veranderen, dan maakt elk toestel enkel die opnieuw
 const LIFE_REV = '|y1';
 
@@ -299,7 +302,7 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   const variant = type === 'house' ? Math.abs(id) % 3 : v || 0;
   const r = rot & 3;
   const own = !!lookCiv(civ); // eigen gebouwen van het volk (civkit.js) of de gewone stijl van het volk
-  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}${TYPE_REV[type] || ''}${hasLife(type, civ, own) ? LIFE_REV : ''}`, { type, level, civ, variant, rot: r, own }, need);
+  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}${TYPE_REV[type] || ''}${BUILD_REV}${hasLife(type, civ, own) ? LIFE_REV : ''}`, { type, level, civ, variant, rot: r, own }, need);
 }
 
 // Wachtrij. Voorrang: 0 = gewone beelden, 1 = scherpe figuren die nu in beeld zijn, 2 = scherpe gebouwen en spullen,
