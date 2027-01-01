@@ -122,6 +122,13 @@
   </div>
 
   <div class="box">
+    <h2>Wachtwoord kwijt</h2>
+    <p class="note">Geeft een speler een tijdelijk wachtwoord en meldt hem overal af. Geef het hem zelf door: het staat nergens bewaard. Hij wijzigt het daarna in het spel (knop Account).</p>
+    <div class="row"><input id="pwName" class="field grow" placeholder="login of naam in het spel"><button class="btn" id="btnPw">Tijdelijk wachtwoord</button></div>
+    <div id="pwOut" class="note"></div>
+  </div>
+
+  <div class="box">
     <h2>Speler verwijderen</h2>
     <p class="note">Voor wie niet meer speelt: de speler, zijn stad en zijn legers verdwijnen; legers van anderen naar zijn stad keren om en zijn vazallen zijn vrij. Wordt zijn clan zo leeg, dan verdwijnt ook die. Geef de naam van de speler of van zijn stad. Dit kan je niet ongedaan maken.</p>
     <div class="row"><input id="remName" class="field grow" placeholder="naam van de speler of van zijn stad"><button class="btn" id="btnRemove">Verwijderen</button></div>
@@ -148,14 +155,14 @@ const call = async (method, path, body) => {
 const toLocal = (ms) => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 $('#r-start').value = toLocal(Date.now());
 const f = (t) => new Date(t).toLocaleString('nl-BE');
-const esc = (t) => String(t || '').replace(/[<>&]/g, '');
+const esc = (t) => String(t || '').replace(/[<>&"']/g, '');
 const hm = (ms) => `${Math.floor((ms || 0) / 3600000)} u ${String(Math.floor(((ms || 0) % 3600000) / 60000)).padStart(2, '0')} m`;
 async function status() {
   try {
     const s = await call('GET', '/admin/status');
     if (!s.world) { $('#status').textContent = 'Er is nog geen wereld. Maak er hieronder een aan.'; return; }
     const w = s.world;
-    $('#status').innerHTML = `<p><b>Fase:</b> ${w.phase} · <b>snelheid</b> ${w.speed} · <b>teams van</b> ${w.team_size} · <b>code</b> ${w.join_code || '—'} · <b>seed</b> ${w.seed} · <b>bots</b> ${w.bots} (${['', 'makkelijk', 'normaal', 'sterk'][w.bot_level] || '?'})</p>
+    $('#status').innerHTML = `<p><b>Fase:</b> ${w.phase} · <b>snelheid</b> ${w.speed} · <b>teams van</b> ${w.team_size} · <b>code</b> ${esc(w.join_code) || '—'} · <b>seed</b> ${w.seed} · <b>bots</b> ${w.bots} (${['', 'makkelijk', 'normaal', 'sterk'][w.bot_level] || '?'})</p>
       <p>Start: ${f(w.startAt)}<br>Vrede per speler: ${+(w.peaceMs / 3600000).toFixed(2)} uur<br>Einde: ${w.ended ? `<b>afgelopen</b> op ${f(w.ended.at)} · ${w.ended.name ? `winnaar ${esc(w.ended.name)}` : 'zonder winnaar'}` : `een clan met 4 ${w.rules && w.rules.relicScoreMs ? 'relikwiepunten' : 'relikwieën'} wint (of je sluit het seizoen hieronder af)`}</p>
       ${w.rules ? `<p><b>Regels:</b> ${w.rules.v >= 2 ? 'nieuw seizoen: eerste heuvelstad 24 uur na het eerste monument' : 'seizoen van december 2026'} · nieuwe heuvelstad 24 uur na aankomst van de relikwie · ${w.rules.relicScoreMs ? `relikwie ${w.rules.relicScoreMs / 3600000} uur onafgebroken houden = een vast punt` : `relikwie ${w.rules.relicPrepMs / 3600000} uur aangekondigd${w.rules.relicCancel === false ? ' (niet af te blazen)' : ''}, daarna ${w.rules.relicStayMs / 3600000} uur blijven`} · ${w.rules.clans ? '<b>twee vaste clans</b>' : 'clans naar keuze'} · <b>relikwieën ${w.rules.hiddenRelics ? 'verborgen' : 'zichtbaar voor iedereen'}</b> · ${w.rules.civLook ? 'eigen uitzicht per volk (gebouwen, muren, grond, bomen)' : 'gewoon uitzicht (eigen uitzicht per volk vanaf het volgende seizoen)'}</p>` : ''}
       <p><b>Menscontrole:</b> enkel browsers ${s.guard.strict ? 'aan' : 'UIT'} · 'Speel je nog?' ${s.guard.human ? 'aan' : 'UIT'} · Turnstile ${s.guard.turnstile ? 'ingesteld (niet te omzeilen door scripts)' : 'NIET ingesteld (een klik volstaat)'}</p>
@@ -233,6 +240,11 @@ $('#btnTrades').onclick = async () => {
     const r = await call('GET', `/admin/trades?name=${encodeURIComponent(name)}`);
     $('#trades').innerHTML = r.players.map((p) => `<p><b>${esc(p.name)}</b> (${esc(p.town)})</p><pre>${p.trades.length ? p.trades.map((x) => `${f(x.t)}: ${num(x.n)} ${RN[x.give]} gegeven, ${num(x.m)} ${RN[x.get]} gekregen${x.x ? ` (${num(x.x)} verloren: opslag vol)` : ''}`).join('\n') : 'Nog geen ruilen bewaard.'}</pre>`).join('');
   } catch (e) { $('#trades').textContent = 'Fout: ' + e.message; }
+};
+$('#btnPw').onclick = async () => {
+  const name = $('#pwName').value.trim();
+  if (!name || !confirm(`${name} een tijdelijk wachtwoord geven? Zijn huidige werkt dan niet meer.`)) return;
+  try { const r = await call('POST', '/admin/password', { name }); $('#pwOut').textContent = `Login: ${r.login} · tijdelijk wachtwoord: ${r.password}`; $('#pwName').value = ''; } catch (e) { $('#pwOut').textContent = 'Fout: ' + e.message; }
 };
 $('#btnRemove').onclick = async () => {
   const name = $('#remName').value.trim();

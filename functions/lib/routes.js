@@ -39,6 +39,7 @@ import {
 import { armyOf } from '../../public/shared/titles.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
 import { marchRow, GoneError } from './atomic.js';
+import { tries, changePassword, logoutOthers, resetPassword } from './account.js';
 import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, lazyTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
@@ -76,7 +77,10 @@ export async function handle(context) {
     if (r.admin) {
       const key = request.headers.get('x-admin-key') || '';
       if (!env.ADMIN_KEY) throw new GameError('ADMIN_KEY is niet ingesteld op de server.', 500);
-      if (!safeEqual(key, env.ADMIN_KEY)) throw new GameError('Verkeerde beheerderssleutel.', 403);
+      if (!safeEqual(key, env.ADMIN_KEY)) { // (een rem op raden; met de juiste sleutel kost het geen vraag)
+        const t = await tries(db, request, 'admin', now); await t.fail();
+        throw new GameError('Verkeerde beheerderssleutel.', 403);
+      }
       return await r.fn(ctx);
     }
     ctx.world = await getWorld(db);
@@ -257,9 +261,11 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
     throw new GameError('Verkeerde deelnamecode.');
   }
   const login = validateName(body.name);
-  const pw = validatePassword(body.password);
+  const pw = String(body.password || '');
   const acc = await db.prepare('SELECT * FROM accounts WHERE login = ?').bind(login).first();
-  if (acc && !(await passOk(acc, pw))) throw new GameError('Die naam is al bezet. Is dit jouw account? Meld je dan aan met je eigen wachtwoord.');
+  if (!acc) validatePassword(body.password);
+  const t = acc ? await tries(db, request, login, now) : null;
+  if (acc && !(await passOk(acc, pw))) { await t.fail(); throw new GameError('Die naam is al bezet. Is dit jouw account? Meld je dan aan met je eigen wachtwoord.'); }
   const name = validateName(String(body.playerName || '').trim() || (acc && acc.name) || login);
   // geen stuurtekens of < > (het spel toont namen al veilig, maar zo kan er zeker geen HTML in een stadsnaam)
   let townName = typeof body.townName === 'string' ? body.townName.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) : '';
@@ -304,10 +310,12 @@ route('POST', '/register', { process: false }, async ({ request, env, db, world,
 route('POST', '/login', { process: false }, async ({ request, env, db, now }) => {
   const body = await readJson(request);
   const name = String(body.name || '').trim();
+  const t = await tries(db, request, name, now); // een rem op het raden van wachtwoorden (account.js)
   let acc = await findAccount(db, name);
   // wie inschreef met de vorige versie van het spel (net tijdens de update) heeft nog geen account: alsnog maken
   const old = acc ? null : await db.prepare('SELECT * FROM players WHERE name = ? AND bot = 0 AND account_id IS NULL').bind(name).first();
-  if (!(acc || old) || !(await passOk(acc || old, body.password))) throw new GameError('Naam of wachtwoord klopt niet.', 401);
+  if (!(acc || old) || !(await passOk(acc || old, body.password))) { await t.fail(); throw new GameError('Naam of wachtwoord klopt niet.', 401); }
+  await t.ok();
   if (old) {
     await db.batch([
       db.prepare('INSERT OR IGNORE INTO accounts (login, pass_hash, salt, name, created_at) VALUES (?, ?, ?, ?, ?)').bind(old.name, old.pass_hash, old.salt, old.name, old.created_at),
@@ -322,6 +330,15 @@ route('POST', '/login', { process: false }, async ({ request, env, db, now }) =>
   const sess = await createSession(db, p.id, now, turnstileSite(env) ? 0 : now);
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie(sess.token, request) });
 });
+
+// je wachtwoord wijzigen (old, password): de andere toestellen worden afgemeld
+route('POST', '/password', { auth: true, process: false }, async ({ db, request, player, now }) => {
+  const body = await readJson(request);
+  await changePassword(db, request, player, body.old, body.password, now);
+  return json({ ok: true });
+});
+// overal afmelden, behalve op dit toestel
+route('POST', '/logout/others', { auth: true, process: false }, async ({ db, player }) => json({ ok: true, n: await logoutOthers(db, player) }));
 
 route('POST', '/logout', { process: false, noWorld: true }, async ({ request, db }) => {
   await destroySession(db, request);
@@ -446,7 +463,7 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   const army = armyOf(state.units, ...(state.field || []).map((g) => g.units), ...marches.filter((m) => m.own).map((m) => m.units), ...mySupport.map((x) => x.units), myHill && myHill.units, onField && onField.units);
   return json({
     now, world: worldInfo(world, now),
-    me: { id: player.id, name: player.name, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)), ...myTitles(ctx, state, army) },
+    me: { id: player.id, name: player.name, login: player._login || null, teamId: player.team_id, killPts: player.kill_pts, peaceEnd: peaceEnd(world, player), cmd: cmdRecord(parseStats(player.stats)), ...myTitles(ctx, state, army) },
     team: team && { id: team.id, name: team.name, color: team.color },
     town: { id: townRow.id, name: townRow.name, x: townRow.x, y: townRow.y, state: saved || state },
     awayPop: away, marches, supportHere, mySupport, unseenReports: unseen.c, awayFight: preview(counts.pa), battles, vassals, myHill, relics, hill, quests, xmas,
@@ -1449,6 +1466,12 @@ route('POST', '/admin/relocate', { admin: true }, async ({ db, request, now }) =
 route('POST', '/admin/title', { admin: true }, async ({ db, request, now }) => {
   const body = await readJson(request);
   return json({ ok: true, ...(await giveTitle(db, String(body.name || '').trim(), String(body.id || ''), now)) });
+});
+
+// een speler is zijn wachtwoord kwijt: een tijdelijk wachtwoord om door te geven (hij wijzigt het daarna zelf)
+route('POST', '/admin/password', { admin: true }, async ({ db, request }) => {
+  const body = await readJson(request);
+  return json({ ok: true, ...(await resetPassword(db, String(body.name || '').trim())) });
 });
 
 // spelers die niet meer meespelen uit het spel halen (naam van de speler of van zijn stad; een lege clan verdwijnt mee)

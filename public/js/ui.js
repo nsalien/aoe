@@ -2461,6 +2461,25 @@ export function recallSummaryHtml(app, arg, units) {
   return html;
 }
 
+// Je account: wachtwoord wijzigen, andere toestellen afmelden, afmelden (knop onderaan het menu)
+export function accountHtml(app) {
+  const login = app.data.me.login;
+  return `<h2>${icon('lock')} Je account</h2>
+    <p class="desc">${login ? `Je meldt je aan met de login <b>${esc(login)}</b>. Die blijft in elk seizoen dezelfde, samen met je titels. ` : ''}In het spel heet je <b>${esc(app.data.me.name)}</b>.</p>
+    <div class="card"><h3>${icon('lock')} Wachtwoord wijzigen</h3>
+      <form id="passForm" class="auth-form" autocomplete="on">
+        <input type="text" name="username" autocomplete="username" value="${esc(login || app.data.me.name)}" hidden>
+        <label>Je huidige wachtwoord<input class="field" type="password" name="old" autocomplete="current-password" required></label>
+        <label>Nieuw wachtwoord (minstens 8 tekens)<input class="field" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="100" required></label>
+        <label>Nog eens het nieuwe<input class="field" type="password" name="again" autocomplete="new-password" minlength="8" maxlength="100" required></label>
+        <p class="req" id="passErr" hidden></p>
+        <button class="btn primary" type="submit">${icon('check')} Wijzigen</button>
+        <p class="small muted">Je andere toestellen worden dan afgemeld. Wachtwoord kwijt? Vraag de spelleider een tijdelijk.</p>
+      </form></div>
+    <div class="card"><h3>${icon('door')} Afmelden</h3>
+      <div class="actions"><button class="btn" data-action="logoutOthers">Andere toestellen afmelden</button><button class="btn danger" data-action="logout">Hier afmelden</button></div></div>`;
+}
+
 export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
   const n = ARMY_UNITS.reduce((a, k) => a + (units[k] || 0), 0);
   const v = VILL_JOBS.reduce((a, k) => a + (vill[k] || 0), 0);

@@ -1877,6 +1877,20 @@ function updateSendSummary() {
 // ---------- vensters ----------
 let chatTimer = null;
 function xmasPics(body, n = 0) { UI.fillPics(body); if (n < 200 && app.modal === 'xmas') setTimeout(() => xmasPics(body, n + 1), 500); } // de 3D-beelden komen later
+// het formulier in het venster Account
+async function changePass(e) {
+  e.preventDefault();
+  const f = e.target; const err = $('#passErr'); const btn = f.querySelector('button');
+  const say = (m) => { err.textContent = m; err.hidden = !m; };
+  if (f.password.value !== f.again.value) { say('De twee nieuwe wachtwoorden zijn niet gelijk.'); return; }
+  say(''); btn.disabled = true;
+  try {
+    await post('/password', { old: f.old.value, password: f.password.value });
+    f.reset(); toast('Je wachtwoord is gewijzigd. Je andere toestellen zijn afgemeld.', 'ok', 'lock');
+  } catch (x) { say(x.message); }
+  btn.disabled = false;
+}
+
 async function openModal(type, arg) {
   if (app.modal === 'grew' && type !== 'grew') app.grewAsked = false; // de uitleg werd weggedrukt: na dit venster opnieuw
   app.modal = type;
@@ -1909,6 +1923,7 @@ async function openModal(type, arg) {
   if (type === 'quests') body.innerHTML = UI.questBoardHtml(app);
   if (type === 'xmas') { body.innerHTML = UI.xmasHtml(app, app.live); xmasPics(body); }
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
+  if (type === 'account') { body.innerHTML = UI.accountHtml(app); $('#passForm').addEventListener('submit', changePass); }
   if (type === 'recall') { recallArg = arg; body.innerHTML = UI.recallHtml(app, arg); }
   if (type === 'grew') body.innerHTML = UI.grewHtml(app.live, app.data.team.color);
   if (type === 'wallcut') body.innerHTML = UI.wallCutHtml(app.live);
@@ -2313,6 +2328,12 @@ const actions = {
   helpJump(el) { const t = document.getElementById(el.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   news() { openModal('updates'); },
   closeModal,
+  account() { openModal('account'); },
+  async logoutOthers(el) {
+    el.disabled = true;
+    try { const r = await post('/logout/others'); toast(r.n ? 'Je andere toestellen zijn afgemeld.' : 'Je was nergens anders aangemeld.', 'ok', 'lock'); } catch (e) { toast(e.message, 'err'); }
+    el.disabled = false;
+  },
   async logout() {
     if (!confirm('Wil je afmelden?')) return;
     await post('/logout').catch(() => {});

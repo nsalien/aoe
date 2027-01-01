@@ -1739,6 +1739,12 @@ async function retry(fn) {
 // rev = het hoeveelste bewaarde beeld: antwoorden kunnen elkaar onderweg inhalen, de browser neemt enkel het nieuwste
 export function publicBattle(b, role, have = null, watch = false) {
   let state = b.status === 'choose' ? null : b.state; // (een vriendschappelijke slag bewaart daar zolang wie aanvaardde)
+  // Een bevel van de tegenstander krijg je pas als het bijna ingaat (FB.lead tikken: nodig om bij beide spelers vloeiend te lopen), nooit een bevel
+  // voor later: daaruit kon een script lezen wat hij van plan is.
+  if (state && state.q && state.q.length && !watch) {
+    const me = role === 'att' ? 0 : 1; const due = Math.ceil((Date.now() - state.t0) / FB.tick) + FB.lead;
+    state = { ...state, q: state.q.filter((q) => q.s === me || q.n <= due) };
+  }
   if (state && have != null && Number(have) === state.t0) state = { ...state, grid: undefined, ins: undefined, meta: undefined, lite: 1 };
   return {
     id: b.id, rev: b.version, title: b.title, status: b.status, role, kind: b.target_kind, chooseUntil: b.choose_until,

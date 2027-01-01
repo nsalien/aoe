@@ -124,7 +124,7 @@
       <form id="registerForm" class="auth-form" hidden>
         <p id="joinHello" class="hint join-hello" hidden></p>
         <label data-new>Loginnaam<input name="name" autocomplete="username" required minlength="3" maxlength="20"></label>
-        <label data-new>Wachtwoord<input name="password" type="password" autocomplete="new-password" required minlength="6"></label>
+        <label data-new>Wachtwoord<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
         <p class="hint" data-new>Je login blijft bestaan in elk volgend seizoen, met de titels die je verdient.</p>
         <label>Naam in het spel <span class="opt">(optioneel, anders je loginnaam)</span><input name="playerName" minlength="3" maxlength="20" autocomplete="off"></label>
         <label>Naam van je burcht <span class="opt">(optioneel)</span><input name="townName" maxlength="24" placeholder="bv. Eikenhof"></label>
@@ -157,7 +157,7 @@
       <button class="navbtn" data-action="leaderboard" title="Ranglijst"><span class="ni" data-icon="trophy"></span><span>Ranglijst</span><b id="badgeTitles" class="badge gold" hidden></b></button>
       <button class="navbtn" data-action="news" title="Nieuws: wat is er veranderd?"><span class="ni" data-icon="news"></span><span>Nieuws</span><b id="badgeNews" class="badge" hidden></b></button>
       <button class="navbtn" data-action="help" title="Hoe speel je?"><span class="ni" data-icon="book"></span><span>Hulp</span></button>
-      <button class="navbtn bottom" data-action="logout" title="Afmelden"><span class="ni" data-icon="door"></span><span>Uit</span></button>
+      <button class="navbtn bottom" data-action="account" title="Je account: wachtwoord wijzigen of afmelden"><span class="ni" data-icon="door"></span><span>Account</span></button>
     </nav>
     <main id="stage">
       <canvas id="townCanvas"></canvas>
