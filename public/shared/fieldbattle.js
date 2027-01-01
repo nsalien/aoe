@@ -45,7 +45,7 @@ export const FB = {
   zone: 12, // hooguit zo diep is de opstelplaats van de aanvaller (en minstens 4 tegels van de stad)
   // opstelling van de aanvaller: ruimte tussen twee regimenten naast elkaar en tussen twee rijen; past een rij niet in de breedte
   // van de opstelplaats, dan komt er een rij bij (groupPlan)
-  deployGap: 1.5, deployRow: 1.6,
+  deployGap: 1.5, deployRow: 1.3,
   melee: 0.85, ranged: 4.4, siegeRange: 5.6,
   // schutters op de muur (eender welk type): even ver als op de grond, maar ze doen minder schade (ze schieten schuin naar
   // beneden, tussen de kantelen door). De muur geeft hen wel dekking (wallCover).
@@ -1486,17 +1486,19 @@ function groupPlan(regs, M, cx, cy, fx, fy, o = null) {
   return out;
 }
 
-// hoe breed is de opstelplaats van de aanvaller vooraan (w, tegels), en waar ligt haar midden (mid, opzij van de lijn naar het plein)?
+// Hoe breed is de opstelplaats van de aanvaller vooraan (w, tegels), en waar ligt haar midden (mid, opzij van de lijn naar het plein)?
+// Bij een stad schuift hij niet opzij: dan komt hij schuin op de muur af, weg van de poort, en wint hij zonder rammen te vaak (gemeten 1/1 over 144
+// richtingen, 24 zwaardvechters tegen 20 man achter muur 5: 29% in plaats van 21%; zo 24%).
 function zoneFront(st, nv) {
   let lo = Infinity; let hi = -Infinity;
   for (let c = 0; c < nv.N; c++) {
     if (!inZone(st, nv, 0, c)) continue;
     const { i, j } = cellXY(st, c); const x = i + 0.5; const y = j + 0.5;
     if (proj(st, x, y) > st.zmin + 5) continue;
-    const lat = -(x - st.plaza.x) * st.dir.y + (y - st.plaza.y) * st.dir.x;
+    const lat = (y - st.plaza.y) * st.dir.x - (x - st.plaza.x) * st.dir.y;
     lo = Math.min(lo, lat); hi = Math.max(hi, lat);
   }
-  return hi > lo ? { w: R3(Math.max(6, hi - lo - 1)), mid: R3((lo + hi) / 2) } : { w: 99, mid: 0 };
+  return hi > lo ? { w: R3(Math.max(6, hi - lo - 1)), mid: st.kind === 'town' ? 0 : R3((lo + hi) / 2) } : { w: 99, mid: 0 };
 }
 
 function deployAttack(st, nv) {

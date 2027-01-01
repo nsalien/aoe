@@ -2446,7 +2446,7 @@ export function recallSummaryHtml(app, arg, units) {
   const n = soldierCount(units);
   if (!n) return '<span class="muted">Kies welke troepen naar huis gaan.</span>';
   const stay = soldierCount(src.units) - n;
-  const speed = (slowestSpeed(units) || 6) * (src.host ? 1 : buffMult(app.live && app.live.buffs, 'roads'));
+  const speed = (slowestSpeed(units, src.host || !app.live ? null : app.live.tech) || 6) * (src.host ? 1 : buffMult(app.live && app.live.buffs, 'roads')); // (met hoefijzers, zoals de server)
   const ms = Math.max(10000, (Math.hypot(src.x - d.town.x, src.y - d.town.y) / speed) * 3600000 / d.world.speed);
   // (terugsturen: de reistijd naar hun stad; zonder hun stad, bv. verdwenen, geen tijd)
   const known = Number.isFinite(src.x) && Number.isFinite(src.y);

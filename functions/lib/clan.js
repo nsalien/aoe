@@ -141,14 +141,14 @@ export async function switchClan(db, world, p, toTeam, now, opts = {}) {
     // gestationeerde troepen tussen de speler en zijn oude clan gaan naar huis
     if (oldT.length) {
       const sup = (await db.prepare(
-        `SELECT s.id, s.player_id, s.from_town, s.host_town, s.units, h.x AS hx, h.y AS hy, h.name AS hname, f.x AS fx, f.y AS fy FROM support s
+        `SELECT s.id, s.player_id, s.from_town, s.host_town, s.units, h.x AS hx, h.y AS hy, h.name AS hname, f.x AS fx, f.y AS fy, json_extract(f.state, '$.tech.horseshoes') AS shoes FROM support s
          JOIN towns h ON h.id = s.host_town JOIN towns f ON f.id = s.from_town
          WHERE (s.player_id = ? AND s.host_town IN (${qs(oldT.length)})) OR (s.host_town = ? AND s.player_id IN (${qs(oldT.length)}))`,
       ).bind(p.id, ...oldT.map((r) => r.id), town.id, ...oldT.map((r) => r.player_id)).all()).results;
       for (const sp of sup) {
         const owner = sp.player_id === p.id ? team.id : from;
         const units = JSON.parse(sp.units);
-        const dur = travelMs(world, { x: sp.hx, y: sp.hy }, { x: sp.fx, y: sp.fy }, slowestSpeed(units));
+        const dur = travelMs(world, { x: sp.hx, y: sp.hy }, { x: sp.fx, y: sp.fy }, slowestSpeed(units, { horseshoes: sp.shoes }));
         stmts.push(db.prepare('DELETE FROM support WHERE id = ?').bind(sp.id));
         stmts.push(db.prepare(
           `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,

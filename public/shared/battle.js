@@ -120,6 +120,13 @@ function survivors(units, parts, safe = false, won = false) {
 // hoeveel 'stormrammen' een leger telt tegen muren (art = extra voor katapulten en stenenwerpers: brandende projectielen)
 export const wallBreakers = (units, art = 0) => Object.keys(units || {}).reduce((a, k) => a + ((UNITS[k] && UNITS[k].walls) || 0) * (units[k] || 0) * (UNITS[k] && UNITS[k].artillery ? 1 + art : 1), 0);
 
+// Beschadigt de winnende aanvaller het monument? Genoeg overlevend belegeringstuig, en (bijna) geen muur meer. 1 = een niveau. Ook na een live slag
+// (fieldResult in game.js). ctx = { attTech, defTech, wall }, wallHit = % dat de muur in deze slag verloor.
+export function monumentHit(attLeft, ctx, wallHit) {
+  const { attTech = null, defTech = null, wall = 0 } = ctx || {};
+  return wallBreakers(attLeft, techMods(attTech).siegeWalls) * techMods(defTech).rams >= COMBAT.ramsPerMonument && wall - wallHit / 100 <= 0 ? 1 : 0;
+}
+
 // Voetvolk hakt traag op een poort (zoals in een live slag): COMBAT.footPerRam soldaten tellen als één ram, ruiters de helft,
 // hooguit COMBAT.footRams (er staat maar zoveel volk tegelijk aan een poort). Schutters, verkenners, priesters, edelmannen en
 // belegeringstuig niet.
@@ -281,7 +288,7 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
       wallHit = Math.round(Math.min(COMBAT.maxWallDamage * 100, COMBAT.wallWear + (left + footBreakers(attLeft) * td.rams) * COMBAT.ramWear));
       breaches = Math.min(COMBAT.maxBreaches, Math.floor((left + 2 + 1e-9) / 3));
     }
-    if (left >= COMBAT.ramsPerMonument && wall - wallHit / 100 <= 0) monumentDamage = 1;
+    monumentDamage = monumentHit(attLeft, { attTech, defTech, wall }, wallHit);
   }
   return {
     attWins, A: Math.round(A), D: Math.round(D), attLoss, defLoss, attLeft, groupsLeft,
