@@ -90,7 +90,8 @@ async function print(list) {
 
 // de beelden van de vorige publicatie, als die dezelfde afdruk heeft
 async function download(site, id, list, dir) {
-  const get = async (f) => { const r = await fetch(`${site}/sprites/${id}/${f}`); if (!r.ok || /text\/html/.test(r.headers.get('content-type') || '')) throw new Error(`${f}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); };
+  const one = async (f) => { const r = await fetch(`${site}/sprites/${id}/${f}`); if (!r.ok || /text\/html/.test(r.headers.get('content-type') || '')) throw new Error(`${f}: staat niet op de site`); return Buffer.from(await r.arrayBuffer()); };
+  const get = (f) => one(f).catch(() => new Promise((ok) => { setTimeout(ok, 500); }).then(() => one(f))); // (één keer opnieuw)
   const have = JSON.parse(await get('index.json')); if (JSON.stringify(have) !== JSON.stringify(list.map(([k]) => k))) throw new Error('andere lijst');
   let i = 0; await Promise.all(Array.from({ length: 24 }, async () => { while (i < list.length) { const n = i++; const b = await get(`${n}.bin`); if (b.length < 40 || b.readUInt32LE(0) > b.length) throw new Error(`${n}.bin is stuk`); writeFileSync(`${dir}/${n}.bin`, b); } }));
 }

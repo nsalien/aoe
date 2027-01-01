@@ -8,18 +8,15 @@
 # - Cloudflare Turnstile (menscontrole 'Speel je nog?', public/js/humancheck.js): enkel challenges.cloudflare.com mag een
 #   script en een frame leveren; het script wordt pas geladen als de server een Turnstile-sleutel heeft.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'sha256-8dDw5YaP1GRv4qsmj6BFvmuHi+pNVcmIjLfgVWotods=' 'sha256-DmUVG9RmS8jYNr6g7XmBKYV2ReMmPRRoCE/MmKpVPck=' 'sha256-I6Wx1TZZCIBT6NXRePJNfWYnvGWuaGU6/J3gC3fSaVI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'sha256-A8vm69ktmZhTH7BUv56S9o3NEKuWYp9ASywObFRyqt0=' 'sha256-8dDw5YaP1GRv4qsmj6BFvmuHi+pNVcmIjLfgVWotods=' 'sha256-DmUVG9RmS8jYNr6g7XmBKYV2ReMmPRRoCE/MmKpVPck=' 'sha256-I6Wx1TZZCIBT6NXRePJNfWYnvGWuaGU6/J3gC3fSaVI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
-# De gebundelde code en de vooraf gemaakte 3D-beelden (scripts/bundle.mjs en sprites.mjs): de versie zit in het adres, dus voorgoed te bewaren
-/b/*
-  Cache-Control: public, max-age=31536000, immutable
-/sprites/*
-  Cache-Control: public, max-age=31536000, immutable
+# Geen 'immutable' voor de gebundelde code (/b/) en de 3D-beelden (/sprites/), ook al zit de versie in het adres: voor een bestand dat er (nog) niet is,
+# geeft Cloudflare Pages index.html terug, en die foute versie zou een browser dan een jaar lang bewaren. De beelden bewaart het spel zelf.
 
 # De versie van het spel (gemaakt door scripts/deploy.sh): altijd vers, zodat een open spel een update meteen ziet
 /version.txt

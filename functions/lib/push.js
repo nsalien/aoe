@@ -472,6 +472,6 @@ export async function notifyAll(db, now, max = 6, world = null) {
   if (relics) return relics;
   const chats = await notifyChats(db, now, CHAT_CRON);
   if (chats) return chats;
-  if (db.ctx && db.ctx.count > 34) return 0; // bijna aan de 50 databasevragen van een beurt: een minuut later
+  if (db.ctx && db.ctx.count > 34) return 0; // deze beurt deed al veel: een minuut later
   return notifyRaids(db, world, now, 1);
 }

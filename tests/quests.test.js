@@ -73,7 +73,7 @@ async function world({ quests = true, units = { sword: 40, archer: 30 } } = {}) 
   const [T1, T2] = all('SELECT id FROM teams ORDER BY id').map((t) => t.id);
   // de cron-worker, een paar keer op dit moment (hij verwerkt hooguit 3 legers per keer)
   // (de steden springen mee zonder dat er iets gebeurt: geen overvallen, geen opbrengst)
-  // (en een beurt of verzoek doet nooit meer dan de 50 databasevragen van het gratis plan)
+  // (en een beurt of verzoek doet nooit meer dan 50 databasevragen: het gratis plan staat er 1.000 toe, maar elke vraag is een rondreis)
   const cron = async (n = 6) => { for (let i = 0; i < n; i++) { sql("UPDATE towns SET state = json_set(json_remove(state, '$.terr.camp.raid', '$.terr.camp.next'), '$.t', ?)", clock); const d = wrapDb(db); await cronTick(d, clock); peak = Math.max(peak, d.ctx.count); assert.ok(d.ctx.count <= 50, `${d.ctx.count} vragen in één beurt`); } };
   const go = async (t, n) => { clock = t; await cron(n); };
   const quest = (n) => { const q = one('SELECT * FROM quests WHERE n = ?', n); if (q) q.data = JSON.parse(q.data); return q; };
