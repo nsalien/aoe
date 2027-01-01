@@ -91,3 +91,9 @@ test('oude code uit de cache: het spel kent zijn eigen versie en laadt opnieuw',
   assert.match(main, /let buildId = BUILD \|\| null;/);
   assert.match(main, /if \(!mayReload\(newBuild\)\)/, 'nooit eindeloos herladen');
 });
+
+test('lange namen op een smal kaartje breken op een lettergreep', async () => {
+  const { shy } = await import('../public/js/ui.js'); const S = '\u00AD';
+  assert.equal(shy('Houthakkerskamp'), `Hout${S}hakkers${S}kamp`); assert.equal(shy('Opslagplaats'), `Opslag${S}plaats`); assert.equal(shy('Belegwerkplaats'), `Beleg${S}werk${S}plaats`);
+  for (const n of ['Huis', 'Kazerne', 'Grond kopen', 'Stal', 'Markt']) assert.equal(shy(n), n);
+});
