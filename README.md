@@ -145,7 +145,7 @@ Het spel is gebouwd rond de limieten van het gratis plan:
 | Workers: 10 ms CPU per verzoek | Lichte berekeningen; wachtwoorden met een bewust beperkt aantal PBKDF2-rondes. Het terrein wordt in de browser gegenereerd, niet op de server. |
 | D1: 5 miljoen gelezen rijen/dag | Elke stad is één rij (JSON). Een statusverzoek leest ±10–20 rijen dankzij indexen. |
 | D1: 100.000 geschreven rijen/dag | Er wordt enkel geschreven bij acties (bouwen, trainen, …) en hoogstens één keer per minuut "laatst gezien". |
-| D1: 50 query's per verzoek | Het verwerken van aangekomen legers stopt na ±30 query's; de rest gebeurt bij het volgende verzoek. |
+| D1: 1.000 query's per verzoek | Ruim genoeg. Toch hooguit ±50 per verzoek, want elke query is een rondreis naar de database: wat samen kan, gaat in één `batch`. |
 | Geen achtergrondtaken nodig | Productie, bouwen en gevechten worden **"lui" berekend**: pas wanneer iemand de site bezoekt, wordt alles tot op dat moment bijgewerkt — in de juiste volgorde. Ook als niemand online is, loopt het spel dus gewoon verder. |
 
 Oude rapporten (> 14 dagen) en chatberichten (> 300 per kanaal) worden automatisch opgeruimd.

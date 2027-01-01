@@ -374,7 +374,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   Geen `Math.random()` in gedeelde code.
 - **Bevelen in je gebied** (`/field`): een lijst `ops` met het tijdstip van de tik; de server rekent tot dat tijdstip
   (niet tot 'nu'). Een leger = één verzoek met gezamenlijk tempo (`pace`), in formatie. Niet terugdraaien!
-- **CPU-limiet ~10 ms per verzoek**: live veldslagen rekenen hooguit 30 tikken per verzoek.
+- **CPU-limiet ~10 ms per verzoek**: live veldslagen rekenen hooguit 10 tikken per verzoek. Een verzoek kan dus op elk moment afbreken: wat samen hoort, in één `db.batch` (`atomic.js`).
 - **D1**: één rij per stad (`towns.state` JSON). Schrijf enkel bij acties.
 - Panelen die periodiek verversen: altijd `setHTML()` (anders flitsen ze en gaan klikken verloren).
 - Iconen uit `icons.js`, geen emoji.
@@ -385,7 +385,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
   (cache, gebakken laag), meldt zich aan bij `canvasloss.js` (`onLost`: cache weggooien; voor een groot gebakken beeld ook
   `addProbe` met een pixel die altijd gekleurd is). `tests/canvasloss.test.js` controleert dat. Zie §7 punt 142.
 - **Oude code in een open spel**: wie het spel lang open laat (tabblad op de pc, app op de gsm), draait de code van toen.
-  `scripts/deploy.sh` schrijft daarom `public/version.txt` (commit; niet in git) en `main.js` (`checkBuild`) laadt opnieuw
+  `scripts/bundle.mjs` schrijft daarom bij elke publicatie `version.txt` (afdruk van alle code van de browser) en `main.js` (`checkBuild`) laadt opnieuw
   als die verandert (bij terugkomen, of na 90 s niets doen; nooit tijdens een slag of bij het plaatsen). `/state` gaat altijd
   met `?v=1` (`api.js`, `index.html`); een browser zonder `v` (code van vóór 3/12) krijgt 401 en laadt zichzelf opnieuw.
   **Ook net na het openen kan de code oud zijn**: een gsm die een gesloten pagina herstelt, of 'terug' in de browser, haalt de scripts
@@ -2599,6 +2599,20 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Ronde 1 liep net 20 minuten, met vijf karavanen op weg. Daarom staat het vertrek in de mars zelf en na de aankomst in `data.sent` van de ronde: wie al gestuurd had, wacht even lang als wie later stuurt.
      - Een speler kan nu hooguit 4 keer vertrekken (0, 8, 16 en 24 uur na het begin). `QUEST.site.trips` ging mee van 7 naar 4 (keuze van Claude): anders vraagt ronde 4 meer dan een clan kan brengen. Ronde 1 blijft 40.000 van elke grondstof.
      - De aanval op de Koninklijke Karavaan (rondes 3 en 6) heeft geen wachttijd, zoals elke andere aanval.
+214. **Grote nakijkbeurt: 1-5, 7-9 en 11-21 van de lijst** (gevraagd 1/1, na een volledige analyse: "Los alles op behalve: 6 10 … Nuttige nieuwe functies nog niets doen voorlopig. Ook zie foto van live veldslag, veld om troepen te
+     plaatsen is te klein. Bij veel troepen zijn de troepen te dicht bijeen. Er moet meer plek voorzien worden"). Bewust **niet** gedaan: voorraad verstoppen door training te annuleren (6), de repo privé maken (10), nieuwe functies.
+     - **Opstelplaats**: kamp 59 → 242 tegels, stad 160 → 255, open veld gelijk. Regimenten door elkaar: 28% → 1% (kamp), 7% → 1% (stad). Balans computer tegen computer: kamp 18 → 20 van 36, stad 29 → 28 van 36.
+       De eerste versie schoof de slagorde bij een stad opzij: aanvallers zonder ram wonnen dan 35% in plaats van 21%. Nu 24%. Drie testgrenzen gingen mee: `homebattle` (12 richtingen, hooguit 3 winst), `wallimpact` (12, hooguit 5) en
+       de katapultbres in `game.test.js` (< 65 s, was 60).
+     - **Troepen en grondstoffen kwijt of dubbel**: brak de server af tussen 'stad bewaren' en 'mars schrijven', dan verdween of verdubbelde een leger. Nu alles samen (`atomic.js`). De test breekt elk verzoek na elke vraag af.
+     - **Regels gelijkgetrokken**: het monument raakt ook in een live slag beschadigd (`monumentHit`), hoefijzers tellen ook op de terugweg, een onbekend gebouw of onderzoek geeft een nette melding, soldaten staan niet meer in het water
+       (`lakeField`: de waterlijn ligt op de tegelrand).
+     - **Aanmelden**: zie 'Aanmelden' in CLAUDE.md. Van de 737 sessies in de echte database waren er 705 verlopen. 'Speel je nog?' pas na 60 minuten (was 30).
+     - **Bevelen van de tegenstander**: `publicBattle` geeft enkel wat binnen `FB.lead` ingaat. Die 0,2 s blijft nodig, anders springen de soldaten.
+     - **Sneller**: bundel (78 bestanden van 1,28 MB → 3 van 0,6 MB), 3D-beelden vooraf (gebouwen, muren en bomen na ±4 s in plaats van > 20 s op een nieuw toestel), `/state` van 17 naar 6 databasevragen (2,8 → 1,6 ms).
+     - **Buitenstaanders en de daglimiet** (11): 100.000 verzoeken per dag geldt voor heel het account, en elk verzoek naar `/api/` telt, ook een geweigerd. Op een `pages.dev`-adres kan je niets ervoor zetten; enkel een eigen domein laat
+       een (gratis) regel van Cloudflare toe. Statische bestanden tellen niet mee.
+     - Oude database `rijken-db` (13): 11 spelers, 392 berichten, 184 privéberichten, niets heeft ze nog nodig. Voorgelegd aan de gebruiker, niet gewist.
 
 ## 8. Bekende beperkingen en ideeën
 

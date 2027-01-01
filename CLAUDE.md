@@ -14,8 +14,17 @@ bevriest nooit. Hoe het seizoen eindigt, wordt later bepaald; `world.war_ms` is 
    - **cherry-pick** van de nieuwe commits naar `main` (`scripts/promote.sh`); botst dat, maar loste je branch het conflict al op, dan komt de branch met een merge-commit op `main`
    - **deploy** van `main` naar Cloudflare (`scripts/deploy.sh`): database-migraties, Pages-project, publicatie.
 3. Na ±2 minuten staat het op https://rijken-van-de-vallei.pages.dev
-   (`deploy.sh` schrijft `public/version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild` in `main.js`; hetzelfde nummer komt in `public/js/build.js`
-   (`BUILD`, leeg in git: niet zelf invullen), want een gsm die een gesloten pagina herstelt, start met oude scripts uit zijn cache)
+   (wat online gaat is **`dist/`**, niet `public/`: zie 'Publicatie' hieronder. `bundle.mjs` schrijft er `version.txt`; een spel dat openstaat, ziet zo de nieuwe versie en laadt opnieuw, zie `checkBuild`
+   in `main.js`; hetzelfde nummer komt in `js/build.js` (`BUILD` en `SPRITES`, leeg in git: niet zelf invullen), want een gsm die een gesloten pagina herstelt, start met oude scripts uit zijn cache)
+
+**Publicatie** (sinds 1/1, `scripts/deploy.sh`): lokaal werk je gewoon met de losse bestanden in `public/`; bij de deploy maken twee scripts er `dist/` van.
+- `scripts/bundle.mjs` (esbuild) bundelt `main.js` en `render-worker.js` naar `/b/<versie>/` en past `index.html` aan. De versie = afdruk van alle js, css en html: verandert enkel de server, dan herlaadt niemand.
+  `updates.js` en andere dynamische imports worden een eigen stuk. De losse bestanden gaan ook mee (`/admin.html`, `/updates`). Gebruik in `public/js` geen andere paden naar code dan `import` en `new Worker(new URL('./render-worker.js', import.meta.url))`.
+- `scripts/sprites.mjs` maakt ±2450 **3D-beelden vooraf** (gebouwen in elk volk en niveau, muren, poorten, bomen; 2 px, niet gedraaid): `/sprites/<afdruk>/index.json` + `n.bin`. Het spel haalt ze in `fromBaked` (`sprite3d.js`); wat er
+  niet bij is (mannetjes, gedraaid, scherp), maakt het toestel zelf. De afdruk volgt uit de tekencode: niet veranderd = gewoon van de site gehaald, anders ±1,5-3 min rekenen tijdens de deploy. De sleutels komen uit `buildKey`, `wallKey`,
+  `gateKey`, `propKey`: nieuw soort beeld of een andere sleutel? Zet het ook in `jobs()`. Eén beeld uitrekenen = `renderJob` (`renderjob.js`), gedeeld door de browser en dit script. Mislukt het script, dan gaat de deploy gewoon door.
+- Een bestand dat niet bestaat, geeft op Pages `index.html` terug (status 200): zet dus nooit `immutable` op `/b/` of `/sprites/`. Het kleine script vooraan in `index.html` laadt de pagina opnieuw als de code er niet (meer) is.
+- Lokaal nakijken: `node scripts/sprites.mjs dist/sprites` (±1,5 min), `node scripts/bundle.mjs dist <afdruk>`, `npx wrangler pages dev dist --port 8789`. Tests: `tests/bundle.test.js`.
 
 Daarom:
 
@@ -46,7 +55,7 @@ Daarom:
 - De database `rijken-db-eu` staat in **West-Europa** (`weur`), dicht bij de spelers (België). De server draait bij de speler,
   dus elke D1-vraag is een rondreis naar de database: vragen na elkaar tellen op (bundel onafhankelijke vragen in één
   query of `db.batch()`; D1 weigert wel een `UNION ALL` van meer dan een paar delen: gebruik subvragen, en test SQL met
-  `npx wrangler d1 execute DB --local`, niet enkel met node:sqlite). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud).
+  `npx wrangler d1 execute DB --local`, niet enkel met node:sqlite). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud; `civs:prev` is overgenomen, niets heeft ze nog nodig. Wissen enkel na een uitdrukkelijk ja van de gebruiker: er staan privéberichten in).
   `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als er geen slag liep; wie speelde,
   zag even 'onderhoud'; legers onderweg en overvallen stonden zolang stil: `reopen` schuift `marches.depart_at/arrive_at`,
   `terr.camp.raid.start/at`, `terr.camp.next` en `towns.raid_at` op met de duur van het onderhoud, begin in `config.verhuis_pauze`).
@@ -55,7 +64,11 @@ Daarom:
 
 ## Gratis limieten (belangrijk bij nieuwe functies)
 
-- Workers: 100k verzoeken/dag, ~10 ms CPU per verzoek, **max. 50 D1-query's per verzoek** (de teller zit in `functions/lib/http.js`).
+- Workers: 100k verzoeken/dag (per account, samen met de andere projecten), **~10 ms CPU per verzoek = de grens die telt**. D1: 1.000 query's per verzoek, een `db.batch()` telt als één (nagekeken 1/1/2027; vroeger dachten we
+  50, daarop zijn sommige grenzen in de code nog afgestemd). Hou het toch ruim onder 50: elke vraag is een rondreis (teller in `functions/lib/http.js`). Meerdere leesvragen samen: `db.many([...])` (zoals in `/state`).
+- **Stad en mars altijd samen bewaren** (1/1, `functions/lib/atomic.js`): een verzoek kan op elk moment afbreken (rekentijd). Gaan troepen of grondstoffen van de ene rij naar de andere (stad, mars, versterking, heuvelstad, ronde), dan
+  moeten beide kanten in **één** `db.batch`, met een bewaker: geef ze mee als `also(result, town) = { need, after }` aan `mutateTown`/`saveTown` (idem `mutateHill`, `saveHill`, `mutateQuest`): `need` = rijen die er nog moeten zijn
+  (`still`, `marchThere`), `after` = wat erbij hoort (`marchRow`, `goneRow`, `backRow`). Klopt de versie niet, dan gebeurt er niets. Nooit eerst de stad en daarna de mars. Tests: `tests/atomic.test.js` (breekt elk verzoek na elke vraag af).
 - D1: 5M gelezen rijen/dag, 100k geschreven rijen/dag. Schrijf enkel bij acties, gebruik indexen, geen tabelscans per peiling.
 - Alles wordt "lui" berekend (`advance()` in `sim.js`, `processDue()` in `functions/lib/game.js`). De **cron-worker** (elke minuut,
   `cronTick` in `functions/lib/crontick.js`) doet het zware werk: aangekomen legers (hooguit 3 per minuut), vazallen, meldingen
@@ -623,7 +636,7 @@ Daarom:
   werken via `buffMult(s.buffs, id)`: `shipMax(level, tech, buffs)` (naar het bouwwerk `siteShip` = × `QUEST.site.load`, dubbele lading), `protectAmount` (niet als vazal; schatting negeert de bescherming altijd, bewust), `rates`, `buildTime`, `drillFactor`, en ×`roads` bij elke
   `travelMs` van een speler (nieuwe mars? ook doen), en in `boatTime`. Browser: `questui.js` (buffbord, balk, panelen, verzendvensters, rapporten `type: 'quest'`; `app.data.quests` komt mee met `/state`; menuknop **Buffs** = `#navBuffs`, enkel als `data.quests` bestaat,
   met `#badgeQuest` = aangekondigd of bezig; `myBuffsHtml` = kaartje met zes zegels in het stadsoverzicht; `questBarHtml` telt ook af naar een geplande ronde, tenzij er een heuvelstad staat of aftelt), `world.js`
-  (`setQuests`, `drawQuest`, `drawRoyal`, `royalWay` = de karavaan rijdt langs de grens en niet over de wegen, `chaseWay`). Tests: `tests/quests.test.js` (bewaakt ook de 50 databasevragen per verzoek).
+  (`setQuests`, `drawQuest`, `drawRoyal`, `royalWay` = de karavaan rijdt langs de grens en niet over de wegen, `chaseWay`). Tests: `tests/quests.test.js` (bewaakt ook dat een verzoek onder 50 databasevragen blijft).
 - **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
   `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).
   Balans van de elite en de volkeren: `tests/elite.test.js` (pas cijfers nooit aan zonder die test).
@@ -749,7 +762,7 @@ Daarom:
   uit een gewone browser komen (script, gestuurde browser) komen in `players.odd_*` en staan in `/admin.html`.
 - **Menscontrole tegen scripts en bots** (`functions/lib/human.js`, browser `public/js/humancheck.js`, migratie `0028`): (1) *strikt*:
   elk verzoek (behalve beheer) moet uit een gewone browser komen (`oddClient`: user-agent + `sec-fetch-mode`, geen `wd=1`/headless),
-  anders 403 (`NO_BROWSER`) en een regel 'geweigerd' in `players.odd_log`; (2) *mens*: een sessie geldt `HUMAN.ms` (30 min) na een
+  anders 403 (`NO_BROWSER`) en een regel 'geweigerd' in `players.odd_log`; (2) *mens*: een sessie geldt `HUMAN.ms` (60 min, sinds 1/1; vroeger 30) na een
   bevestiging (`sessions.human_at`), daarna antwoordt elk aangemeld verzoek 428 `{ human, fresh, site }` (`players.hc_n` telt het,
   geen `last_seen`). `api.js` laat dan alle verzoeken wachten (`needHuman`, `humanPending`) tot `humancheck.js` 'Speel je nog?' bevestigd
   heeft (enkel een echte klik, `isTrusted`), en stuurt ze daarna opnieuw. Wie bezig is (echte invoer, `activeAt` in `main.js` telt enkel
@@ -992,6 +1005,11 @@ Daarom:
   krijgen elk een strook (`assignLanes`; wie er al was, houdt de zijne) en elke speler een kleur (`lineColors`: vijand warm, clanlid koel, jij goud; ook het bolletje in
   'Onderweg' via `world.lineColor`). `marchAt` = `marchPos` + de strook: gebruik dat om een leger te tekenen of aan te tikken. Gekozen of aangewezen stad, leger of lijn
   (`focusLines`, `pickLine`) → de rest vervaagt. Bordjes 'wie → wie': `drawMarchTags`. Uitgezoomd liggen de stroken verder uit elkaar (`laneK`). Tests: `tests/lanes.test.js`.
+- **Opstelplaats op het slagveld** (1/1, gevraagd met een foto: "veld om troepen te plaatsen is te klein"): `FB.margin` 13, `FB.campMargin` 12 (kamp), `FB.zone` 12 tegels diep; het bos is er gekapt. `groupPlan(regs, M, cx, cy, fx, fy, o)`
+  met `o = { gap, row, max }` laat ruimte tussen de regimenten en maakt extra rijen als ze te breed worden (`zoneFront` = hoe breed de strook is). Bij een stad nooit opzij schuiven (`mid` = 0): dat gaf de aanvaller te veel voordeel.
+  Tests: `tests/deployzone.test.js`, balans `tests/homebattle.test.js` en `wallimpact.test.js`.
+- **Aanmelden** (1/1, `functions/lib/account.js`, migratie `0039` = `login_tries`): rem op het raden (`TRIES`: 8 per naam en adres, 40 per adres, 120 per naam, 8 voor het beheer, per kwartier), `POST /password` (wijzigen), `/logout/others`,
+  `/admin/password` (beheer: nieuw wachtwoord voor wie het kwijt is, op `/admin.html`), en `sweep` (elk uur in de cron: verlopen sessies en pogingen weg). Venster `account` (`accountHtml`), menuknop Account. Nieuw wachtwoord ≥ `PASS_MIN` (8).
 - **Accounts en titels** (sinds 29/12, migratie `0037`): een **account** (`accounts`: loginnaam, wachtwoord, titels) blijft bestaan, een **speler** (`players`, `account_id`) hoort bij één wereld en
   verdwijnt bij `/admin/reset`. Wis `accounts` en `seasons` dus **nooit**. De loginnaam blijft altijd dezelfde en is geheim voor anderen (enkel in `/titles` van de speler zelf); `players.name` = de naam in het spel, elk seizoen vrij te
   kiezen (niet de login van een ander, en omgekeerd). `/login` kent beide namen; speelt het account nog niet mee, dan `{ join: true }` zonder sessie → `askJoin` (main.js) → `/register` met dezelfde login (`playerName`, `townName`).
