@@ -1612,3 +1612,5 @@ body.in-battle #snow { display: none; } /* onder het slagveld ziet niemand ze, m
 }
 .hall-l .legend { padding: 3px 7px; margin: 0 -2px; border-radius: 7px; background: linear-gradient(115deg, #fff3b8, #f3c845 60%, #d99f22); }
 .toast.legend { border-color: #ffd34d; box-shadow: 0 0 18px rgba(255, 200, 60, 0.8); color: #ffe9a3; }
+/* (venster Account: op een smalle gsm onder elkaar in plaats van afgekapt) */
+.acc-out .btn { flex: 1 0 auto; }
