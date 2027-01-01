@@ -41,6 +41,8 @@ import { titleName } from '../shared/titles.js';
 export { titlesHtml, newTitles } from './titlesui.js';
 export const AGES_NAME = (a) => AGES[a].name;
 
+// een lang woord op een smal kaartje mag breken waar het hoort: Houthakkers-kamp, Opslag-plaats (een onzichtbaar streepje)
+export const shy = (s) => String(s).replace(/^(Hout|Beleg)(?=hakkers|werk)/u, '$1\u00AD').replace(/(\p{L}{4,}?)(kamp|plaats|centrum|schutter|vechter|drager|werper|wagen|ruiter|olifant|wacht|groeve|toren|loods|felijke)(?!\p{L})/gu, '$1\u00AD$2');
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fmt = (n) => Math.floor(n || 0).toLocaleString('nl-BE');
 // getal met hooguit één decimaal, op zijn Belgisch (2,5)
@@ -399,7 +401,7 @@ export function buildBarHtml(app, live, placing, team) {
     return `<button class="bcard ${locked ? 'locked' : ''} ${later ? 'later' : ''} ${poor ? 'poor' : ''} ${placing === type ? 'active' : ''}" data-action="place" data-type="${type}" title="${esc(title)}">
       ${later ? `<span class="cnt agetag">${AGES[def.age].short}tijd</span>` : `<span class="cnt">${have}/${def.max}</span>`}
       <img src="${buildingThumb(type, 1, team)}" alt="">
-      <span class="bn">${def.name}</span>
+      <span class="bn">${shy(def.name)}</span>
       <span class="bc">${RES.filter((r) => cost[r]).map((r) => `<span>${resImg(r, '')}${fmt(cost[r])}</span>`).join('')}</span>
     </button>`;
   }).join('');
@@ -560,7 +562,7 @@ export function armyBarHtml(app, live) {
     return `<div class="bcard static unit" title="${esc(`${UNITS[r.k].name}: ${parts.join(', ')}`)}">
       ${r.train ? `<span class="cnt">+${fmt(r.train)}</span>` : ''}
       <img src="${unitThumb(r.k, team)}" alt="">
-      <span class="bn">${UNITS[r.k].name}</span>
+      <span class="bn">${shy(UNITS[r.k].name)}</span>
       <b class="bnum">${fmt(r.total)}</b>
       <span class="where">${short || 'in opleiding'}</span>
     </div>`;
@@ -633,7 +635,7 @@ export function adviceBarHtml(app, live) {
     html += `<button class="bcard job" data-action="adviceGo" data-id="${b.id}" title="${esc(`${name}${b.type === 'tc' ? '' : ` → niveau ${j.to}`}: naar het gebouw`)}">
       <span class="cnt">${icon('hammer')}</span>
       <img src="${buildingThumb(b.type, j.to, team)}" alt="">
-      <span class="bn">${name}</span>
+      <span class="bn">${shy(name)}</span>
       <span class="lv">${b.type === 'tc' ? 'nieuw tijdperk' : `→ niveau ${j.to}`}</span>
       <span class="t" data-end="${j.end}">${fmtDuration(j.end - app.now())}</span>${bar(j.start, j.end)}
     </button>`;
@@ -657,7 +659,7 @@ export function adviceBarHtml(app, live) {
     return `<button class="bcard adv new ${g.err ? 'poor' : 'ready'}" data-action="place" data-type="${g.type}" title="${esc(title)}">
       <span class="cnt newtag">nieuw</span>
       <img src="${buildingThumb(g.type, 1, team)}" alt="">
-      <span class="bn">${def.name}</span>
+      <span class="bn">${shy(def.name)}</span>
       <span class="lv">nog te bouwen</span>
       <span class="bc">${RES.filter((r) => g.cost[r]).map((r) => `<span class="${(live.res[r] || 0) + 1e-6 < g.cost[r] ? 'no' : ''}">${resImg(r, '')}${fmt(g.cost[r])}</span>`).join('')}</span>
     </button>`;
@@ -669,7 +671,7 @@ export function adviceBarHtml(app, live) {
     return `<button class="bcard adv ${g.err ? 'poor' : 'ready'}" data-action="adviceGo" data-type="${g.type}" data-level="${g.level}" title="${esc(title)}">
       ${n > 1 ? `<span class="cnt">×${n}</span>` : ''}
       <img src="${buildingThumb(g.type, g.to, team)}" alt="">
-      <span class="bn">${upName(g.type, g.to)}</span>
+      <span class="bn">${shy(upName(g.type, g.to))}</span>
       <span class="lv">${g.type === 'tc' ? 'nieuw tijdperk' : `niveau ${g.level} → ${g.to}`}</span>
       <span class="bc">${RES.filter((r) => g.cost[r]).map((r) => `<span class="${(live.res[r] || 0) + 1e-6 < g.cost[r] ? 'no' : ''}">${resImg(r, '')}${fmt(g.cost[r])}</span>`).join('')}</span>
     </button>`;
@@ -2477,7 +2479,7 @@ export function accountHtml(app) {
         <p class="small muted">Je andere toestellen worden dan afgemeld. Wachtwoord kwijt? Vraag de spelleider een tijdelijk.</p>
       </form></div>
     <div class="card"><h3>${icon('door')} Afmelden</h3>
-      <div class="actions"><button class="btn" data-action="logoutOthers">Andere toestellen afmelden</button><button class="btn danger" data-action="logout">Hier afmelden</button></div></div>`;
+      <div class="actions"><button class="btn" data-action="logoutOthers">Andere toestellen</button><button class="btn danger" data-action="logout">Hier afmelden</button></div></div>`;
 }
 
 export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {

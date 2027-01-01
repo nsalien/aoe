@@ -18,6 +18,8 @@ const PREP_GAP = 150; // ms tussen twee vragen terwijl het slagveld klaargemaakt
 const PREP_KINDS = ['practice', 'raid', 'friendly', 'valley'];
 const RESULT_WAIT = 10000; // zo lang wachten we na het einde op een uitslag die de server nog aan het verwerken is
 
+// op een smal scherm enkel het kruisje: anders staat deze knop alleen op een tweede rij
+const CLOSE = `<button class="btn small ghost bt-close" data-bact="close" aria-label="Sluiten" title="Sluiten">${icon('close')}<span> Sluiten</span></button>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // gewonden die jouw priesters (kant side) na de slag verzorgden: een rij in de uitslag
 const healedRow = (r, side, list) => (r.healed && r.healed.side === side ? `<dt>Verzorgd</dt><dd>${list(r.healed.units)} <span class="muted">door ${r.healed.priests} priester${r.healed.priests === 1 ? '' : 's'}, niet meer bij je verliezen</span></dd>` : '');
@@ -861,7 +863,7 @@ export class BattleView {
       html += `<div class="bt-cmds bt-replay bt-prep">
         <div class="bt-prep-txt"><b>Replay voorbereiden…</b><span class="small">De slag wordt eerst even onzichtbaar nagespeeld, zodat de replay precies uitkomt zoals het rapport.</span>
         <div class="bt-prepbar"><i style="width:${Math.round(this.rp.prep.p * 100)}%"></i></div></div>
-        <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+        ${CLOSE}</div>`;
     } else if (this.rp && st) {
       const rp = this.rp;
       html += `<div class="bt-cmds bt-replay">
@@ -869,7 +871,7 @@ export class BattleView {
         <div class="bt-forms" role="group" aria-label="Snelheid">${SPEEDS.map((v) => `<button class="btn small bt-fbtn${v === rp.speed ? ' on' : ''}" data-bact="rpSpeed" data-speed="${v}" title="${v}× zo snel">${v}×</button>`).join('')}</div>
         <button class="btn small" data-bact="rpEnd" ${st.over != null ? 'disabled' : ''} title="Meteen naar het einde">${icon('next')} Einde</button>
         <button class="btn small" data-bact="rpAgain" title="Van bij het begin">${icon('replay')} Opnieuw</button>
-        <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+        ${CLOSE}</div>`;
     } else if (b.status === 'live' && st) {
       if (this.manual) {
         const color = this.side ? (meta.def || {}).color : (meta.att || {}).color;
@@ -899,7 +901,7 @@ export class BattleView {
             <button class="btn small" data-bact="all">${icon('people')} Alles</button>
             ${this.away && b.kind !== 'valley' ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
-            <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+            ${CLOSE}</div>`;
         } else {
           html += `${formBtns}<div class="bt-cmds">
             ${this.sel.size ? `<button class="btn small primary" data-bact="done" title="Ze blijven staan waar ze staan (Esc)">${icon('check')} Klaar</button>` : ''}
@@ -910,18 +912,18 @@ export class BattleView {
             <button class="btn small" data-bact="stop" ${this.sel.size ? '' : 'disabled'} title="Blijf staan en ga in formatie (S)">${icon('shield')} Halt</button>
             ${b.role === 'att' || b.kind === 'field' || b.kind === 'valley' ? `<button class="btn small" data-bact="retreat">${icon('back')} Terugtrekken</button>` : ''}
             <button class="btn small ghost" data-bact="auto" title="Laat de computer je troepen leiden">Automatisch</button>
-            <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+            ${CLOSE}</div>`;
         }
       } else if (b.watch) {
         html += `<div class="bt-cmds"><span class="small">${icon('play')} Je kijkt live mee: <b>${esc(this.cmdName)}</b>${(this.side ? b.defMode : b.attMode) === 'manual' ? ' voert het bevel over het leger van je clan' : ' is er niet, de computer leidt het leger van je clan'}.</span>
-          <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+          ${CLOSE}</div>`;
       } else {
         html += `<div class="bt-cmds"><span class="small">De computer leidt je troepen.</span>
           <button class="btn small primary" data-bact="manual">${icon('flag')} Zelf besturen</button>
           ${this.away && b.kind !== 'valley' ? `<button class="btn small" data-bact="nowait" title="De computer leidt de troepen van ${esc(this.away)}">${icon('hourglass')} Niet wachten</button>` : ''}
-          <button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+          ${CLOSE}</div>`;
       }
-    } else html += `<div class="bt-cmds"><button class="btn small ghost" data-bact="close">${icon('close')} Sluiten</button></div>`;
+    } else html += `<div class="bt-cmds">${CLOSE}</div>`;
     setHTML(this.bottom, html);
 
     let hint = '';

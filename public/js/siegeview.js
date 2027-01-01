@@ -666,28 +666,28 @@ export class SiegeView extends TownView {
     ctx.save();
     ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
     ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const bw = 34; const bh = 17;
+    const bh = 17; const wide = 34; const slim = 19; // een ram, katapult of priester alleen: enkel het teken, zonder '1' (zo bedekken ze elkaar minder)
     const items = [];
     for (const [id, g] of groups) {
       const r = st.regs[id - 1];
       if (!r) continue;
       const { x, top } = bannerSpot(g.at, g.x / g.c, g.y / g.c, 30 * Math.max(0.6, cam.zoom)); const yb = top - 6;
       if (x < -40 || x > cam.w + 40 || yb < -40 || yb > cam.h + 40) continue;
-      items.push({ id, g, r, x, yb, by: yb - bh - 8 });
+      items.push({ id, g, r, x, yb, by: yb - bh - 8, bw: g.n === 1 && r.m0 === 1 ? slim : wide });
     }
     // vaandels die elkaar zouden bedekken, schuiven naar boven
     items.sort((a, b) => b.by - a.by || a.id - b.id);
     for (let i = 0; i < items.length; i++) {
-      for (let pass = 0; pass < 4; pass++) {
+      for (let pass = 0; pass < 10; pass++) {
         let moved = false;
         for (let j = 0; j < i; j++) {
           const A = items[i]; const B = items[j];
-          if (Math.abs(A.x - B.x) < bw + 2 && Math.abs(A.by - B.by) < bh + 6) { A.by = B.by - bh - 7; moved = true; }
+          if (Math.abs(A.x - B.x) < (A.bw + B.bw) / 2 + 3 && Math.abs(A.by - B.by) < bh + 10) { A.by = B.by - bh - 10.5; moved = true; }
         }
         if (!moved) break;
       }
     }
-    for (const { id, g, r, x, yb, by } of items) {
+    for (const { id, g, r, x, yb, by, bw } of items) {
       const mine = r.s === bv.side; const sel = bv.sel.has(id);
       // stok en vlag
       ctx.strokeStyle = 'rgba(40,25,10,0.8)'; ctx.lineWidth = 1.5;
@@ -700,12 +700,12 @@ export class SiegeView extends TownView {
       // vluchtend: een witte vlag
       if (r.st === 'rout') { ctx.fillStyle = 'rgba(245,245,240,0.92)'; ctx.beginPath(); ctx.roundRect(x - bw / 2 + 2, by, bw, bh, 3); ctx.fill(); ctx.fillStyle = '#5a4a3a'; }
       // soort: zwaard, boog, hoefijzer of ram
-      this.glyph(ctx, UNITS[r.k] && UNITS[r.k].support ? 'sup' : role(r.k), x - bw / 2 + 10, by + bh / 2, r.st === 'rout' ? '#5a4a3a' : '#fff');
+      this.glyph(ctx, UNITS[r.k] && UNITS[r.k].support ? 'sup' : role(r.k), x - bw / 2 + (bw === wide ? 10 : 11.5), by + bh / 2, r.st === 'rout' ? '#5a4a3a' : '#fff');
       // bij een priester: een gouden zonnetje boven de vlag (minder moedverlies, vlucht later)
       // bang voor een olifant: een rood bolletje links boven de vlag (minder verdediging, sneller moedverlies)
       if (r.fear && r.st !== 'rout') { ctx.fillStyle = '#d2412f'; ctx.strokeStyle = 'rgba(60,10,6,0.85)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x - bw / 2 + 3, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       if (r.bl && r.st !== 'rout') { ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = 'rgba(90,60,10,0.8)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x + bw / 2 + 1, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      ctx.fillStyle = r.st === 'rout' ? '#5a4a3a' : '#fff'; ctx.fillText(String(g.n), x + 7, by + bh / 2 + 0.5);
+      if (bw === wide) { ctx.fillStyle = r.st === 'rout' ? '#5a4a3a' : '#fff'; ctx.fillText(String(g.n), x + 7, by + bh / 2 + 0.5); }
       // levens
       const f = Math.max(0, Math.min(1, g.hp / (g.hp0 || 1)));
       ctx.fillStyle = 'rgba(20,12,6,0.75)'; ctx.fillRect(x - bw / 2 + 2, by + bh + 1, bw, 3);

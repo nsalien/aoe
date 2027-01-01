@@ -239,7 +239,7 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
   color: var(--ink); position: relative;
 }
 .bcard img { width: 64px; height: 56px; object-fit: contain; }
-.bcard .bn { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center; }
+.bcard .bn { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center; max-width: 100%; overflow-wrap: break-word; hyphens: manual; }
 .bcard .bc { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 5px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
 .bcard .bc span { display: inline-flex; align-items: center; gap: 1px; }
 .bcard .bc img, .cost img, .chip img { width: 14px; height: 14px; }
@@ -368,7 +368,7 @@ h1, h2, h3, .cinzel { font-family: 'Cinzel', Georgia, serif; }
 .vrow .nm { font-size: 13px; font-weight: 600; line-height: 1.1; }
 .vrow .nm small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid #b89a66; border-radius: 8px; overflow: hidden; background: #fffaf0; }
-.stepper button { border: 0; background: #ead9b3; width: 26px; height: 26px; font-weight: 800; color: var(--ink); }
+.stepper button { border: 0; background: #ead9b3; width: 28px; height: 28px; font-weight: 800; color: var(--ink); }
 .stepper button:disabled { opacity: 0.4; }
 .stepper b { min-width: 30px; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
 .qitem { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px dashed #d3bb8a; }
@@ -651,7 +651,7 @@ body.in-battle .chat-pill { display: none; }
   .bb-toggle { margin-left: 10px; font-size: 11px; padding: 3px 10px 4px; }
   .bcard { width: 66px; padding: 2px 2px 4px; border-radius: 8px; }
   .bcard img { width: 44px; height: 36px; }
-  .bcard .bn { font-size: 9.5px; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bcard .bn { font-size: 9.5px; max-width: 62px; }
   .bcard .bc { font-size: 9px; gap: 1px 3px; }
   .bcard .cnt { font-size: 8.5px; top: 1px; right: 3px; }
   .bcard .cnt.agetag { font-size: 8px; padding: 0 3px; line-height: 12px; }
@@ -970,6 +970,15 @@ body.in-battle .chat-pill { display: none; }
 .bt-cmds { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-left: auto; }
 .bt-cmds .btn .ic { width: 15px; height: 15px; }
 .bt-cmds .btn.ghost { color: #e8d7b0; }
+@media (max-width: 520px) { .bt-cmds .btn.bt-close { margin-left: auto; min-width: 42px; justify-content: center; background: linear-gradient(#f7ecd3, #e3cd9e); color: var(--ink); } .bt-close span { display: none; } }
+/* op een aanraakscherm: knoppen groot genoeg voor een vinger */
+@media (pointer: coarse) {
+  .stepper button { width: 36px; height: 38px; font-size: 16px; }
+  .stepper b { min-width: 32px; }
+  .bb-toggle { min-height: 34px; }
+  .btn.small { min-height: 34px; }
+  .bt-cmds .btn, .bt-fbtn { min-height: 38px; }
+}
 .bt-result, .bt-ask { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; background: rgba(20, 14, 8, 0.55); z-index: 58; padding: 16px; }
 .bt-ask { z-index: 57; }
 .bt-ask-card, .bt-res-card { width: min(460px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; background: linear-gradient(170deg, #fbf3df, #ecdcb6); color: var(--ink); border: 2px solid #8b6a3a;
@@ -1154,7 +1163,7 @@ body.in-battle #toasts { top: 74px; }
   .buildbar { padding: 4px; gap: 4px; border-radius: 10px; }
   .bcard { width: 60px; padding: 1px 2px 3px; border-radius: 7px; gap: 0; }
   .bcard img { width: 36px; height: 26px; }
-  .bcard .bn { font-size: 9px; max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bcard .bn { font-size: 9px; max-width: 56px; }
   .bcard .bc { font-size: 8.5px; gap: 0 3px; }
   .bcard .bc img { width: 11px; height: 11px; }
   .bcard .cnt { font-size: 8px; top: 1px; right: 3px; }
