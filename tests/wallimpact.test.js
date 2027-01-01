@@ -79,9 +79,10 @@ test('live: muren maken het zonder rammen echt moeilijker; met een ram is er sne
   const open = siege({ sword: 24 }, def, town({ walls: 0 }));
   stepTo(open, 12 * 60000);
   assert.equal(open.over, 0, 'zonder muur wint 24 tegen 20');
-  const walled = siege({ sword: 24 }, def, town({ walls: 5 }));
-  stepTo(walled, 12 * 60000);
-  assert.notEqual(walled.over, 0, 'achter muur 5 houden 20 verdedigers 24 zwaardvechters tegen');
+  // (over 12 richtingen: één slag hangt van het toeval af. Gemeten over 144 richtingen: de aanvaller wint er 21 tot 24%)
+  let won = 0;
+  for (let k = 0; k < 12; k++) { const walled = siege({ sword: 24 }, def, town({ walls: 5 }), { x: Math.cos(k * 0.5236 + 0.1), y: Math.sin(k * 0.5236 + 0.1) }); stepTo(walled, 12 * 60000); if (walled.over === 0) won++; }
+  assert.ok(won <= 5, `achter muur 5 houden 20 verdedigers 24 zwaardvechters meestal tegen (${won} van de 12 keer verloren)`);
   const rams = siege({ sword: 24, ram: 2 }, def, town({ walls: 5 }));
   let breach = null;
   for (let t = 0; t < 12 * 60000 && rams.over == null; t += 1000) {

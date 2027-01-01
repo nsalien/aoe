@@ -373,3 +373,17 @@ test('automatisch: rammen die over zijn na de muur, schakelen torens uit (hoogui
   assert.equal(f({ ram: 10 }, {}, { wall: 3, towerDef: 0, baseDef: 500 }).towerCut, 0);
   assert.equal(auto({ ram: 50 }, {}, stad).attWins, false);
 });
+
+test('het monument: genoeg rammen en geen muur meer = een niveau kwijt, in de automatische en in de live slag', async () => {
+  const { monumentHit } = await import('../public/shared/battle.js');
+  const big = { ram: 8, sword: 300 }; const few = { ram: 2, sword: 300 }; const g = [{ key: 'home', units: { spear: 5 } }];
+  for (const [att, wall] of [[big, 0], [few, 0], [big, 5]]) {
+    const r = resolveBattle({ attUnits: att, groups: g, wall });
+    assert.ok(r.attWins); assert.equal(r.monumentDamage, monumentHit(r.attLeft, { wall }, r.wallHit));
+  }
+  assert.equal(monumentHit(big, { wall: 0 }, 0), 1); assert.equal(monumentHit(few, { wall: 0 }, 0), 0); assert.equal(monumentHit(big, { wall: 5 }, 60), 0);
+  assert.equal(monumentHit(big, { wall: 0.5 }, 60), 1, 'een muur die in deze slag viel');
+  // live: fieldResult gebruikt dezelfde regel
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../functions/lib/game.js', import.meta.url), 'utf8'), /monumentDamage: r\.attWins \? monumentHit\(r\.attLeft, ctx, wallHit\)/);
+});

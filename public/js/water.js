@@ -37,6 +37,8 @@ function table() {
 }
 
 // Het oeverveld: een zacht 'metaball'-veld rond de watertegels (rood = afstand tot de oever, groen = hoe diep in het meer).
+// Watertegels tellen op, landtegels af: zo ligt de waterlijn op de rand van de echte watertegels (1/1: daarvoor liep het water tot een halve
+// tegel over het land, en stonden soldaten op een slagveld in het water).
 // Geeft { img: [beeld, x, y, breedte, hoogte] in tegelruimte, field, box, comps } ; comps = per meer de golflijnen.
 // dike(gx, gy) = hoogte van het veld naast een weg op een dijk (hooguit zo hoog): daar houdt het bewegende water op.
 export function lakeField(lakes, sd, RS, dike = null) {
@@ -81,14 +83,19 @@ export function lakeField(lakes, sd, RS, dike = null) {
   const wet = new Uint8Array(TW * TH); // tegels waar iets van een meer (water of oever) te zien is
   const T = table();
   const R2 = 1.3 * 1.3;
+  const side = new Float32Array(TW * TH).fill(-1); for (const k of at.keys()) side[k] = 1;
   for (let v = 0; v < H; v++) {
     for (let u = 0; u < W; u++) {
       const gx = x0 + (u + 0.5) / RS; const gy = y0 + (v + 0.5) / RS;
       const list = near.get(Math.floor(gy - y0) * TW + Math.floor(gx - x0));
       if (!list) continue;
-      let f = 0;
-      for (let k = 0; k < list.length; k += 2) { const q = 1 - ((gx - list[k]) ** 2 + (gy - list[k + 1]) ** 2) / R2; if (q > 0) f += q * q; }
-      f += (fbm(gx * 0.8, gy * 0.8, sd + 141, 2) - 0.5) * 0.5 + (fbm(gx * 2.6, gy * 2.6, sd + 142, 2) - 0.5) * 0.14;
+      let f = 0; const ti = Math.floor(gx) - x0; const tj = Math.floor(gy) - y0;
+      for (let b = Math.max(0, tj - 1); b <= Math.min(TH - 1, tj + 1); b++) {
+        for (let a = Math.max(0, ti - 1); a <= Math.min(TW - 1, ti + 1); a++) { const q = 1 - ((gx - x0 - a - 0.5) ** 2 + (gy - y0 - b - 0.5) ** 2) / R2; if (q > 0) f += q * q * side[b * TW + a]; }
+      }
+      // (op het land een brede, zandige oever; in het water wordt het snel dieper)
+      f = SHORE - 0.02 + f * (f < 0 ? 0.3 : 0.75);
+      f += (fbm(gx * 0.8, gy * 0.8, sd + 141, 2) - 0.5) * 0.2 + (fbm(gx * 2.6, gy * 2.6, sd + 142, 2) - 0.5) * 0.1;
       F[v * W + u] = f;
       const fv = Math.max(0, Math.min(255, Math.round((f / FMAX) * 255)));
       const deep = f > SHORE ? ramp(deepAt(gx, gy) + (fbm(gx * 0.7, gy * 0.7, sd + 144, 2) - 0.5) * 0.8, 0.7, 3.2) : 0;

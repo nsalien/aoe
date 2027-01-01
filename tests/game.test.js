@@ -4066,7 +4066,7 @@ test('katapult: schiet van ver op de muur, buiten het bereik van schutters op de
     }
     assert.ok(wallShots > 0, 'katapulten beschieten de muur');
     assert.equal(far, wallShots, `elk schot van ver: ${far}/${wallShots}`);
-    assert.ok(breach != null && breach < 60000, `een bres na ${breach} ms`);
+    assert.ok(breach != null && breach < 65000, `een bres na ${breach} ms`); // (was 60 s: 59,7 s, en 60,4 s sinds de rijen bij de opstelling wat verder uit elkaar staan)
     assert.equal(hurt, 0, 'niets op of achter de muur raakt de katapulten');
   }
   assert.ok(CATAPULT.range > FB.ranged + 1 && CATAPULT.men > FB.ranged + 1 && CATAPULT.keep > towerRange(5, true) - 1, 'buiten het bereik van schutters op de muur en torens');

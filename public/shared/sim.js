@@ -2758,7 +2758,7 @@ export function canPlaceAt(s, type, x, y, ignoreId = null) {
 export const needAge = (a) => `Vereist het ${AGES[a].name}.`;
 
 export function checkBuild(s, type) {
-  const def = BUILDINGS[type];
+  const def = Object.hasOwn(BUILDINGS, type) && BUILDINGS[type]; // (hasOwn: 'constructor' is geen gebouw)
   if (!def || def.placeable === false) return 'Onbekend gebouw.';
   if (age(s) < def.age) return needAge(def.age);
   if (findType(s, type).length >= def.max) return `Je hebt al het maximum (${def.max}) van dit gebouw.`;
@@ -3130,7 +3130,7 @@ export function addUnits(s, units) {
 export const techDone = (s, id) => !!(s.tech && s.tech[id]);
 
 export function checkResearch(s, id) {
-  const T = TECHS[id];
+  const T = Object.hasOwn(TECHS, id) && TECHS[id];
   if (!T) return 'Onbekend onderzoek.';
   if (techDone(s, id)) return 'Dit heb je al onderzocht.';
   const L = bLevel(s, 'academy');

@@ -15,7 +15,7 @@ import { xmasMarch, attackXmas, xmasGuards, xmasSeed, xmasSpots, GANG } from './
 import { questSpots, questMarch, attackConvoy, convoyGuards, questSeed, buildValley, finishValley, valleyRole, valleyPresence, GUARD } from './quest.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
-  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits,
+  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits, monumentHit,
 } from '../../public/shared/battle.js';
 import { stepTo, queueOrder, buildStart, buildStep, buildCost, BUILD, battleOutcome, serverTicks, warmUp, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
@@ -1596,7 +1596,7 @@ export function restCtx(ctx, state) {
 }
 
 // uitslag van het slagveld omzetten naar de vorm van resolveBattle (voor de bestaande verwerking)
-function fieldResult(o, meta, groups, finish) {
+function fieldResult(o, meta, groups, finish, ctx = null) {
   const attLeft = o.attLeft;
   const groupsLeft = groups.map((g) => {
     const init = meta.defInit[g.key];
@@ -1624,7 +1624,9 @@ function fieldResult(o, meta, groups, finish) {
   return {
     attWins: r.attWins, A: 0, D: 0, attLeft: r.attLeft, attLost: subtractUnits(meta.attInit, r.attLeft),
     groupsLeft: r.groupsLeft, groupsLost: groups.map((g, i) => ({ key: g.key, units: subtractUnits(g.units, r.groupsLeft[i].units) })),
-    wallHit, wallsDown: r.attWins ? o.wallsDown || [] : [], monumentDamage: 0,
+    wallHit, wallsDown: r.attWins ? o.wallsDown || [] : [],
+    // het monument: zelfde regel als in de automatische slag (tot 1/1 raakte het live nooit beschadigd)
+    monumentDamage: r.attWins ? monumentHit(r.attLeft, ctx, wallHit) : 0,
   };
 }
 
@@ -1661,7 +1663,7 @@ async function finishBattle(db, world, b, now, abandoned = false) {
       const rr = resolveBattle({ ...restCtx(ctx, state), attUnits: part.attLeft, groups: part.groupsLeft.map((g) => ({ key: g.key, units: g.units })) });
       return { attWins: rr.attWins, attLeft: rr.attLeft, groupsLeft: rr.groupsLeft };
     } : null;
-    const override = { live: true, paper: paperOf(state, b, abandoned), retreat: o.retreat, dretreat: o.dretreat, towersLost: o.towersLost, build: (groups, ctx) => fieldResult(o, state.meta, groups, finish && ((part) => finish(part, ctx))) };
+    const override = { live: true, paper: paperOf(state, b, abandoned), retreat: o.retreat, dretreat: o.dretreat, towersLost: o.towersLost, build: (groups, ctx) => fieldResult(o, state.meta, groups, finish && ((part) => finish(part, ctx)), ctx) };
     if (b.target_kind === 'field') {
       const I = await loadIntercept(db, b.target_id);
       if (I) { I.units = state.meta.defInit.field || I.units; r = await fieldClash(db, world, m, I, now, override); }
@@ -1806,7 +1808,7 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
   else if (body.stop) o.stop = true;
   else if (num(body.target) != null) o.target = num(body.target);
   else if (num(body.wall) != null) o.wall = num(body.wall);
-  else if (typeof body.form === 'string') { if (!FORMS[body.form]) throw new GameError('Onbekende formatie.'); o.form = body.form; }
+  else if (typeof body.form === 'string') { if (!Object.hasOwn(FORMS, body.form)) throw new GameError('Onbekende formatie.'); o.form = body.form; }
   else if (num(body.x) != null && num(body.y) != null) {
     o.x = num(body.x); o.y = num(body.y);
     // richting en breedte van een getrokken lijn (optioneel)

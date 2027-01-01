@@ -144,6 +144,8 @@ export async function handle(context) {
     return res;
   } catch (e) {
     if (e instanceof GameError) return json({ error: e.message }, e.status || 400);
+    // onzin in plaats van een getal of tekst (bv. een object met een eigen 'toString'): geen fout van de server
+    if (e instanceof TypeError && /primitive value/.test(e.message)) return json({ error: 'Ongeldig verzoek.' }, 400);
     console.error(e && e.stack);
     return json({ error: 'Serverfout: ' + (e && e.message) }, 500);
   }
