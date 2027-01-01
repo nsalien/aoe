@@ -81,12 +81,7 @@ test('nieuws: een filmpje dat de oude code nog niet kent, houdt het nieuws niet 
 });
 
 test('oude code uit de cache: het spel kent zijn eigen versie en laadt opnieuw', () => {
-  assert.equal(BUILD, '', 'leeg in git: deploy.sh vult het in');
-  const deploy = readFileSync(new URL('../scripts/deploy.sh', import.meta.url), 'utf8');
-  const src = readFileSync(new URL('../public/js/build.js', import.meta.url), 'utf8');
-  assert.match(src, /^export const BUILD = '';$/m, 'de regel die deploy.sh zoekt');
-  const at = (s) => { const i = deploy.indexOf(s); assert.ok(i > 0, s); return i; };
-  assert.ok(at('> public/version.txt') < at('stamp "$BUILD"') && at('stamp "$BUILD"') < at('pages deploy --project-name'), 'ingevuld voor de publicatie');
+  assert.equal(BUILD, '', 'leeg in git: scripts/bundle.mjs vult het in (tests/bundle.test.js)');
   const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
   assert.match(main, /let buildId = BUILD \|\| null;/);
   assert.match(main, /if \(!mayReload\(newBuild\)\)/, 'nooit eindeloos herladen');

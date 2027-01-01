@@ -1829,12 +1829,13 @@ async function battleOrderOnce(db, world, id, playerId, body, now) {
 }
 
 // ook de Slag om de Vallei van mijn clan (watch: een clanlid voert het bevel, ik kan meekijken)
-export async function myBattles(db, playerId, now, team = null) {
-  const rows = (await db.prepare(
+// (battleRows = de vraag, battleList = wat de browser ervan krijgt: zo gaat ze in /state samen met de andere vragen mee)
+export const battleRows = (db, playerId, now, team = null) => db.prepare(
     `SELECT b.id, b.title, b.status, b.choose_until, b.att_player, b.def_player, b.att_mode, b.def_mode, b.result, b.target_kind, p.name AS att_name, d.name AS def_name, p.team_id AS att_team
      FROM battles b LEFT JOIN players p ON p.id = b.att_player LEFT JOIN players d ON d.id = b.def_player
      WHERE (b.att_player = ? OR b.def_player = ? OR (b.target_kind = 'valley' AND ? IN (p.team_id, d.team_id))) AND (b.status != 'done' OR b.updated_at > ?)`,
-  ).bind(playerId, playerId, team, now - 120000).all()).results;
+  ).bind(playerId, playerId, team, now - 120000);
+export function battleList(rows, playerId, team = null) {
   return rows.map((b) => ({
     id: b.id, title: b.title, status: b.status, chooseUntil: b.choose_until, kind: b.target_kind,
     role: b.att_player === playerId || (b.def_player !== playerId && b.att_team === team) ? 'att' : 'def', ...(b.att_player !== playerId && b.def_player !== playerId ? { watch: true } : {}), attMode: b.att_mode, defMode: b.def_mode, attName: b.att_name, defName: b.def_name,

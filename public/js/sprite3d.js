@@ -9,6 +9,7 @@
 import { HAS_3D, GATE_STATES } from './models3d.js';
 export { GATE_STATES };
 import { HAS_PROP } from './propmodels.js';
+import { SPRITES } from './build.js';
 import { onLost, addProbe, blank } from './canvasloss.js';
 import { hasLife, ready as readyLife } from './yardlife.js';
 
@@ -115,13 +116,15 @@ function finish(key, img, meta, stored = false, front = null) {
 async function loadStored(c, key) {
   const r = await c.match(urlOf(key));
   if (!r) return false;
-  const meta = JSON.parse(r.headers.get('x-meta'));
-  const bmp = await createImageBitmap(await r.blob());
+  await show(key, await r.blob(), JSON.parse(r.headers.get('x-meta')));
+  return true;
+}
+async function show(key, blob, meta) {
+  const bmp = await createImageBitmap(blob);
   if (meta.fh) { // gebouw en 'wat ervoor staat' zitten samen in één beeld
     const [a, b] = await Promise.all([createImageBitmap(bmp, 0, 0, meta.mw, meta.mh), createImageBitmap(bmp, 0, meta.mh, meta.fw, meta.fh)]);
     bmp.close(); finish(key, a, meta, true, b);
   } else finish(key, bmp, meta, true);
-  return true;
 }
 
 // ---------- verloren beelden (zie canvasloss.js) ----------
@@ -155,6 +158,30 @@ async function fromStore(key) {
   try {
     const c = await openStore();
     return c ? await loadStored(c, key) : false;
+  } catch { return false; }
+}
+
+// ---------- vooraf gemaakte beelden ----------
+// scripts/sprites.mjs maakt bij de publicatie de gewone beelden (2 px per wereldpixel) van gebouwen, muren, poorten en bomen: zwaar om te
+// rekenen, klein om te downloaden. Een nieuw toestel haalt ze op in plaats van ze zelf te maken. Staat een beeld er niet bij, of lukt het niet, dan
+// maakt een werker het, zoals altijd. index.json = de lijst met sleutels; beeld n staat in n.bin: [lengte van de tekst (4 bytes), tekst (x-meta), PNG].
+const bakedAt = `/sprites/${SPRITES}/`;
+let bakedP = null;
+const bakedIndex = () => bakedP || (bakedP = fetch(`${bakedAt}index.json`).then((r) => (r.ok ? r.json() : [])).then((l) => new Map(l.map((k, n) => [k, n]))).catch(() => new Map()));
+export function unpackBaked(buf) {
+  const n = new DataView(buf).getUint32(0, true);
+  return { meta: new TextDecoder().decode(new Uint8Array(buf, 4, n)), png: new Blob([new Uint8Array(buf, 4 + n)], { type: 'image/png' }) };
+}
+async function fromBaked(key, scale) {
+  if (!SPRITES || scale !== 2 || key.includes('@')) return false;
+  try {
+    const n = (await bakedIndex()).get(key); if (n === undefined) return false;
+    const r = await fetch(`${bakedAt}${n}.bin`); if (!r.ok) return false;
+    const { meta, png } = unpackBaked(await r.arrayBuffer());
+    await show(key, png, JSON.parse(meta));
+    // bewaren zoals een zelf gemaakt beeld: volgende keer meteen uit de cache
+    if (hasStore) openStore().then((c) => c && c.put(urlOf(key), new Response(png, { headers: { 'content-type': 'image/png', 'x-meta': meta } }))).catch(() => { /* geen plaats: niet erg */ });
+    return true;
   } catch { return false; }
 }
 
@@ -294,6 +321,12 @@ const BUILD_REV = '|m1';
 // Gebouwen met figuren op hun erf: verhoog dit als hun draaiboeken (yardlife.js) veranderen, dan maakt elk toestel enkel die opnieuw
 const LIFE_REV = '|y1';
 
+// De sleutels van de beelden (ook voor scripts/sprites.mjs, dat er vooraf maakt)
+export const buildKey = ({ type, level, civ, variant, rot, own }) => `${type}|${level}|${civ || ''}|${variant}|${rot}${own ? '|own' + (OWN_REV[civ] || '') : ''}${TYPE_REV[type] || ''}${BUILD_REV}${hasLife(type, civ, own) ? LIFE_REV : ''}`;
+export const wallKey = ({ level, m, o, t, v, civ, front }) => `wt|${level}|${m.join('')}|${o.join(',')}|${t}|${v}${civ ? '|' + civ : ''}${front ? '|f' : ''}`;
+export const gateKey = ({ level, ax, st, civ }) => `gt|${level}|${ax}|${st}${civ ? '|' + civ : ''}`;
+export const propKey = (kind, v) => `p|${kind}|${v}`;
+
 // v: variant voor gebouwen die er anders uitzien volgens de stad (Academie: welke soorten onderzoek klaar zijn)
 // need = schermpixels per wereldpixel: bij inzoomen een scherpere versie (zoals bij de figuren)
 // rot = richting (0-3 kwartslagen met de klok mee, b.r): elk een eigen beeld
@@ -302,7 +335,8 @@ export function get(type, level, civ, id = 0, v = null, need = 0, rot = 0) {
   const variant = type === 'house' ? Math.abs(id) % 3 : v || 0;
   const r = rot & 3;
   const own = !!lookCiv(civ); // eigen gebouwen van het volk (civkit.js) of de gewone stijl van het volk
-  return tiered(`${type}|${level}|${civ || ''}|${variant}|${r}${own ? '|own' + (OWN_REV[civ] || '') : ''}${TYPE_REV[type] || ''}${BUILD_REV}${hasLife(type, civ, own) ? LIFE_REV : ''}`, { type, level, civ, variant, rot: r, own }, need);
+  const job = { type, level, civ, variant, rot: r, own };
+  return tiered(buildKey(job), job, need);
 }
 
 // Wachtrij. Voorrang: 0 = gewone beelden, 1 = scherpe figuren die nu in beeld zijn, 2 = scherpe gebouwen en spullen,
@@ -357,7 +391,7 @@ function request(key, job, scale = SCALE, pri = 0, stay = false) {
   if (!worker) return;
   addPending(key, pri === 0);
   const t = performance.now(); const wasLazy = lazy;
-  fromStore(key).then((hit) => {
+  fromStore(key).then((hit) => hit || fromBaked(key, scale)).then((hit) => {
     if (hit) { delPending(key); return; }
     queue.set(key, { key, job, scale, pri, t, stay, lazy: wasLazy });
     // alles wat in dit beeld gevraagd wordt eerst verzamelen: dan pas telt de voorrang echt
@@ -370,7 +404,8 @@ function request(key, job, scale = SCALE, pri = 0, stay = false) {
 export function getWallTile(q, level, need = 0, civ0 = null, front = false) {
   if (!enabled()) return null;
   const civ = lookCiv(civ0); const v = LOW && q.v === 2 ? 1 : q.v || 0; // op een gsm één afwisseling minder
-  return tiered(`wt|${level}|${q.m.join('')}|${q.o.join(',')}|${q.t || 0}|${v}${civ ? '|' + civ : ''}${front ? '|f' : ''}`, { wall: { level, m: q.m, o: q.o, t: q.t || 0, v, civ, front } }, need);
+  const wall = { level, m: q.m, o: q.o, t: q.t || 0, v, civ, front };
+  return tiered(wallKey(wall), { wall }, need);
 }
 
 // poortgebouw in de muur (models3d.js gateScene): niveau van de muur, richting van de muur, stand van de deuren
@@ -378,12 +413,13 @@ export function getWallTile(q, level, need = 0, civ0 = null, front = false) {
 export function getGate(level, ax, st, need = 0, civ0 = null) {
   if (!enabled()) return null;
   const civ = lookCiv(civ0);
-  return tiered(`gt|${level}|${ax}|${st}${civ ? '|' + civ : ''}`, { gate: { level, ax, st, civ } }, need);
+  const gate = { level, ax, st, civ };
+  return tiered(gateKey(gate), { gate }, need);
 }
 export function peekGate(level, ax, st, civ0 = null) {
   if (!enabled()) return null;
   const civ = lookCiv(civ0);
-  return cache.get(`gt|${level}|${ax}|${st}${civ ? '|' + civ : ''}`) || null;
+  return cache.get(gateKey({ level, ax, st, civ })) || null;
 }
 
 // figuur (mens of ruiter) in 3D; L = de opties van de getekende figuur
@@ -595,7 +631,7 @@ export function getProp(kind, v = 0, need = 0) {
   // (en een boot is een groot model met bemanning: scherper dan 4x kost een gsm te veel tijd)
   if ((kind === 'sway' || kind === 'ship') && LOW) need = Math.min(need, 4.5 / needK);
   if (kind === 'critter') return getCritter(v, need);
-  return tiered(`p|${kind}|${v}`, { prop: { kind, v } }, need);
+  return tiered(propKey(kind, v), { prop: { kind, v } }, need);
 }
 
 // Dieren (critters3d.js) zijn een extraatje, zoals de figuren op een erf: ze tellen niet mee voor `busy` en komen na al het andere. Op een

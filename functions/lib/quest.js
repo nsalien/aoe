@@ -804,9 +804,10 @@ export async function questPlayerGone(db, world, playerId, now, removed = false)
 // Alle zes de rondes (buffbord) en de stand van wat aangekondigd of bezig is. Vijandelijke legers op het veld: enkel hoeveel, niet wat.
 // Het bouwwerk: enkel wat de eigen clan leverde (got = { grondstof: hoeveel }), niets over een andere clan. built = de afgewerkte
 // bouwwerken op de kaart, met de clan die ze bouwde.
-export async function questPublic(db, world, player) {
+export const questRows = (db) => db.prepare('SELECT * FROM quests ORDER BY n'); // (rows: al gelezen, zie /state)
+export async function questPublic(db, world, player, rows0 = null) {
   if (!world.quests) return null;
-  const rows = (await db.prepare('SELECT * FROM quests ORDER BY n').all()).results.map(parse);
+  const rows = (rows0 || (await questRows(db).all()).results).map(parse);
   const out = { on: world.quests, rounds: [], cur: [], built: [] };
   for (const q of rows) {
     out.rounds.push({ id: q.id, n: q.n, kind: q.kind, buff: q.buff, status: q.status, announceAt: q.announce_at, startAt: q.start_at, endAt: q.end_at, winner: q.winner_team ? { id: q.winner_team, name: q.winner_name } : null });
