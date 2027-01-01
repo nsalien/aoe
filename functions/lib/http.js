@@ -24,7 +24,8 @@ export const int = (v, def = 0) => {
   return Number.isFinite(n) ? Math.floor(n) : def;
 };
 
-// Telt D1-query's: het gratis plan staat maximaal 50 query's per verzoek toe.
+// Telt D1-query's. Het gratis plan staat er 1.000 per verzoek toe (nagekeken 1/1/2027; lang dachten we 50, daarop zijn de grenzen in de code nog
+// afgestemd). Een batch telt als één. Hou het aantal toch laag: elke vraag is een rondreis naar de database, en de rekentijd blijft ±10 ms.
 export function wrapDb(raw) {
   const ctx = { count: 0, news: [] }; // news = meldingen die na dit verzoek de deur uit moeten (tellNews in push.js)
   const wrapStmt = (st) => ({
@@ -38,5 +39,12 @@ export function wrapDb(raw) {
     ctx,
     prepare: (sql) => wrapStmt(raw.prepare(sql)),
     batch: (list) => { ctx.count += 1; return raw.batch(list.map((s) => s._st)); },
+    // Meerdere leesvragen in één rondreis naar de database (elke vraag apart kost er een): geeft per vraag haar rijen.
+    many: async (list) => {
+      ctx.count += 1;
+      const out = await raw.batch(list.map((s) => s._st));
+      // (de nagebootste database van sommige tests geeft in een batch geen rijen terug)
+      return out.every((r) => r && Array.isArray(r.results)) ? out.map((r) => r.results) : Promise.all(list.map(async (s) => (await s._st.all()).results));
+    },
   };
 }

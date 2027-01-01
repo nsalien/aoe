@@ -13,11 +13,11 @@ import { settleSeason, standings } from './season.js';
 import { switchClan, inviteToClan, requestClan, answerInvite, kickTraitor, clanInfo, freeSlot, FIXED_CLANS } from './clan.js';
 import { challengeFriendly, answerFriendly, notifyChallenge, notifyAccepted, skipWait } from './friendly.js';
 import {
-  hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, playerRelics, hillTimes, hillEndAt,
+  hillTick, activeHill, insertHillAttack, hillAttackLimit, isVassal, recallHill, moveRelic, cancelRelic, chooseRelic, hillPublic, hillBoard, relicRows, hillTimes, hillEndAt,
   hillNext, endSeason,
 } from './hill.js';
 import {
-  questTick, questPublic, marchToQuest, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs,
+  questTick, questPublic, questRows, marchToQuest, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs,
 } from './quest.js';
 import { xmasTick, xmasPublic, marchToXmas, startXmas, stopXmas, skipXmas, xmasTitle } from './xmas.js';
 import {
@@ -26,7 +26,7 @@ import {
 } from './auth.js';
 import {
   getWorld, phaseOf, worldTimes, peaceEnd, peaceBlock, loadTown, mutateTown, processDue, travelMs, awayPop, awayInfo, awayPops,
-  battleView, setBattleMode, battleOrder, myBattles, startPractice, startRaid,
+  battleView, setBattleMode, battleOrder, battleRows, battleList, startPractice, startRaid,
   freshCampState, loadReplay, turnBack, takeSupport, leaderMessage,
 } from './game.js';
 import {
@@ -83,7 +83,9 @@ export async function handle(context) {
       }
       return await r.fn(ctx);
     }
-    ctx.world = await getWorld(db);
+    // de wereld en de speler in één rondreis (ze hangen niet van elkaar af)
+    const [world0, player0] = await Promise.all([getWorld(db), r.auth ? getSessionPlayer(db, request, now) : null]);
+    ctx.world = world0;
     // onderhoud (de database wordt gekopieerd, zie scripts/deploy.sh): niets lezen of schrijven; de browser probeert later opnieuw
     if (ctx.world && ctx.world.maintenance) {
       return json({ error: MAINTENANCE, maintenance: true }, 503, { 'retry-after': '30' });
@@ -97,7 +99,7 @@ export async function handle(context) {
     // het seizoen is gedaan: één keer de titels uitdelen en de eindstand bewaren (season.js)
     if (r.auth && ctx.world && ctx.world.ended_at && !ctx.world.settled_at) await settleSeason(db, ctx.world, now).catch((e) => console.error('seizoen', e && e.stack));
     if (r.auth) {
-      ctx.player = await getSessionPlayer(db, request, now);
+      ctx.player = player0;
       if (!ctx.player) throw new GameError('Je bent niet aangemeld.', 401);
       if (odd) {
         await noteOdd(db, ctx.player, { request, url, path, now, tag: 'geweigerd' });
@@ -116,8 +118,7 @@ export async function handle(context) {
     const cronOk = !!(ctx.world && ctx.world.cron_at && now - ctx.world.cron_at < CRON_STALE);
     if (ctx.world && r.process !== false && !ctx.world.ended_at) {
       if (cronOk) {
-        const town = ctx.player ? await db.prepare('SELECT id FROM towns WHERE player_id = ?').bind(ctx.player.id).first() : null;
-        if (town) await processDue(db, ctx.world, now, 14, { max: 2, light: true, mine: { player: ctx.player.id, town: town.id } });
+        if (ctx.player && ctx.player._town) await processDue(db, ctx.world, now, 14, { max: 2, light: true, mine: { player: ctx.player.id, town: ctx.player._town } });
       } else if (!ctx.world.ended_at) {
         await processDue(db, ctx.world, now);
         // Koning van de Heuvel (zonder cron-worker): nieuwe heuvelstad, einde van een ronde, relikwieën onderweg
@@ -352,19 +353,16 @@ route('GET', '/state', { auth: true }, async (ctx) => {
   // chatmeldingen die nog moeten uitgaan: wie peilt, verstuurt er een paar (de cron doet er elke minuut ook enkele;
   // zonder cron doet notifyAll in handle() dit al)
   if (world.cron_at && now - world.cron_at < CRON_STALE) ctx.later((d) => notifyChats(d, now));
-  // stad en clan in één vraag (elke D1-vraag kost een rondreis)
-  const townRow = await db.prepare(
+  // Alles wat we nodig hebben in één rondreis naar de database (db.many; tot 1/1 waren het er elf na elkaar).
+  const teamCh = `team:${player.team_id}`;
+  const seenW = Math.max(0, int(ctx.url.searchParams.get('cw')));
+  const seenT = Math.max(0, int(ctx.url.searchParams.get('ct')));
+  const [rTown, rMarches, rHere, rMine, rCounts, rBattles, rVassals, rHill, rRelics, rHs, rQuests] = await db.many([
+    // mijn stad en clan
+    db.prepare(
     'SELECT t.*, tm.name AS team_name, tm.color AS team_color FROM towns t LEFT JOIN teams tm ON tm.id = ? WHERE t.player_id = ?',
-  ).bind(player.team_id, player.id).first();
-  const state = JSON.parse(townRow.state);
-  ensureTerritory(state, townRow.id);
-  // Vecht er iemand in zijn gebied? Dan krijgt de browser de stad zoals ze bewaard is en rekent hij het gevecht zelf verder (precies zoals de
-  // server het bij het volgende bevel of seintje doet, zie /field). Voor de rest van dit antwoord telt het gevecht niet mee: dat spaart rekentijd.
-  const saved = fieldHot(state) ? structuredClone(state) : null;
-  if (saved) { state.terr.fights = []; for (const g of state.field) if (g.fight || (g.order && /^(boar|camp|deer)$/.test(g.order.type))) { g.fight = null; g.pending = false; g.order = null; } }
-  advance(state, now, world.speed);
-  const team = townRow.team_name != null ? { id: player.team_id, name: townRow.team_name, color: townRow.team_color } : null;
-  const marches = (await db.prepare(
+  ).bind(player.team_id, player.id),
+    db.prepare(
     `SELECT m.*, p.name AS player_name, ft.name AS from_name,
             CASE WHEN m.target_kind = 'town' THEN tt.name WHEN m.target_kind = 'march' THEN 'Open veld'
                  WHEN m.target_kind = 'hill' THEN (SELECT name FROM hills WHERE id = m.target_id)
@@ -373,7 +371,55 @@ route('GET', '/state', { auth: true }, async (ctx) => {
      FROM marches m JOIN players p ON p.id = m.player_id JOIN towns ft ON ft.id = m.from_town
      LEFT JOIN towns tt ON tt.id = m.target_id AND m.target_kind = 'town'
      WHERE m.team_id = ? OR m.target_team = ?`,
-  ).bind(player.team_id, player.team_id).all()).results.map((m) => {
+  ).bind(player.team_id, player.team_id),
+    // versterking van anderen in mijn stad, en die van mij elders
+    db.prepare(
+    'SELECT s.id, s.units, p.name, f.name AS fname, f.x, f.y FROM support s JOIN players p ON p.id = s.player_id LEFT JOIN towns f ON f.id = s.from_town WHERE s.host_town = (SELECT id FROM towns WHERE player_id = ?)',
+  ).bind(player.id),
+    db.prepare(
+    'SELECT s.id, s.units, t.name, t.x, t.y FROM support s JOIN towns t ON t.id = s.host_town WHERE s.player_id = ?',
+  ).bind(player.id),
+    db.prepare(
+    `SELECT (SELECT COUNT(*) FROM reports WHERE player_id = ? AND seen = 0) AS unseen,
+            (SELECT MAX(id) FROM messages WHERE channel = 'world') AS lw,
+            (SELECT MAX(id) FROM messages WHERE channel = ?) AS lt,
+            (SELECT COUNT(*) FROM (SELECT 1 FROM messages WHERE channel = 'world' AND id > ? AND player_id != ? LIMIT 9)) AS nw,
+            (SELECT COUNT(*) FROM (SELECT 1 FROM messages WHERE channel = ? AND id > ? AND player_id != ? LIMIT 9)) AS nt,
+            (SELECT json_object('name', name, 'text', substr(text, 1, 90), 'me', player_id = ?) FROM messages WHERE channel = 'world' ORDER BY id DESC LIMIT 1) AS pw,
+            (SELECT json_object('name', name, 'text', substr(text, 1, 90), 'me', player_id = ?) FROM messages WHERE channel = ? ORDER BY id DESC LIMIT 1) AS pt,
+            (SELECT COUNT(*) FROM (SELECT 1 FROM dms WHERE to_id = ? AND seen = 0 LIMIT 9)) AS nd,
+            (SELECT json_object('id', id, 'from', from_id, 'name', name, 'text', substr(text, 1, 90)) FROM dms WHERE to_id = ? AND seen = 0 ORDER BY id DESC LIMIT 1) AS pd,
+            (SELECT COUNT(*) FROM clan_invites WHERE player_id = ? AND kind = 'invite' AND created_at > ?) AS ci,
+            (SELECT COUNT(*) FROM clan_invites WHERE team_id = ? AND kind = 'request' AND created_at > ?) AS cr,
+            (SELECT json_object('id', id, 'title', title, 'lost', json_extract(data, '$.mine.lost'))
+               FROM (SELECT id, title, data FROM reports WHERE player_id = ? AND seen = 0 ORDER BY id DESC LIMIT 5)
+               WHERE json_extract(data, '$.mine.away') = 1 ORDER BY id DESC LIMIT 1) AS pa`,
+  ).bind(player.id, teamCh, seenW, player.id, teamCh, seenT, player.id, player.id, player.id, teamCh,
+    player.id, player.id, player.id, now - CLAN.inviteMs, player.team_id, now - CLAN.inviteMs, player.id),
+    battleRows(db, player.id, now, player.team_id),
+    db.prepare(
+    'SELECT v.town_id, v.until, v.next_tribute, t.name, t.x, t.y, p.name AS pname FROM vassals v JOIN towns t ON t.id = v.town_id JOIN players p ON p.id = v.player_id WHERE v.lord_player = ?',
+  ).bind(player.id),
+    db.prepare(
+    "SELECT ht.units, h.id, h.name, h.x, h.y FROM hill_troops ht JOIN hills h ON h.id = ht.hill_id WHERE ht.player_id = ? AND h.status = 'active'",
+  ).bind(player.id),
+    relicRows(db, player.id),
+    db.prepare(
+    `SELECT h.id, h.name, h.x, h.y, h.bot, h.holder_team, h.held_since, h.times, p.name AS king, tm.name AS team, tm.color
+     FROM (SELECT 1) LEFT JOIN hills h ON h.status = 'active' LEFT JOIN players p ON p.id = h.holder_player LEFT JOIN teams tm ON tm.id = h.holder_team`,
+  ),
+    ...(world.quests ? [questRows(db)] : []),
+  ]);
+  const townRow = rTown[0];
+  const state = JSON.parse(townRow.state);
+  ensureTerritory(state, townRow.id);
+  // Vecht er iemand in zijn gebied? Dan krijgt de browser de stad zoals ze bewaard is en rekent hij het gevecht zelf verder (precies zoals de
+  // server het bij het volgende bevel of seintje doet, zie /field). Voor de rest van dit antwoord telt het gevecht niet mee: dat spaart rekentijd.
+  const saved = fieldHot(state) ? structuredClone(state) : null;
+  if (saved) { state.terr.fights = []; for (const g of state.field) if (g.fight || (g.order && /^(boar|camp|deer)$/.test(g.order.type))) { g.fight = null; g.pending = false; g.order = null; } }
+  advance(state, now, world.speed);
+  const team = townRow.team_name != null ? { id: player.team_id, name: townRow.team_name, color: townRow.team_color } : null;
+  const marches = rMarches.map((m) => {
     const own = m.team_id === player.team_id;
     // een aanval of verkenning op een stad van onze clan is vijandig, ook van een clanlid (verraad)
     const hostile = ((m.kind === 'attack' || m.kind === 'scout') && (m.target_kind === 'town' || m.target_kind === 'hill') && m.target_team === player.team_id && m.team_id !== (m.target_kind === 'hill' ? player.team_id : -1))
@@ -394,64 +440,34 @@ route('GET', '/state', { auth: true }, async (ctx) => {
     };
   });
   // versterking van anderen in mijn stad, met hun thuisstad (voor de terugweg in het venster Versterking terugsturen)
-  const supportHere = (await db.prepare(
-    'SELECT s.id, s.units, p.name, f.name AS fname, f.x, f.y FROM support s JOIN players p ON p.id = s.player_id LEFT JOIN towns f ON f.id = s.from_town WHERE s.host_town = ?',
-  ).bind(townRow.id).all()).results.map((r) => ({ id: r.id, player: r.name, from: r.fname, x: r.x, y: r.y, units: JSON.parse(r.units) }));
-  const mySupport = (await db.prepare(
-    'SELECT s.id, s.units, t.name, t.x, t.y FROM support s JOIN towns t ON t.id = s.host_town WHERE s.player_id = ?',
-  ).bind(player.id).all()).results.map((r) => ({ id: r.id, host: r.name, x: r.x, y: r.y, units: JSON.parse(r.units) }));
+  const supportHere = rHere.map((r) => ({ id: r.id, player: r.name, from: r.fname, x: r.x, y: r.y, units: JSON.parse(r.units) }));
+  const mySupport = rMine.map((r) => ({ id: r.id, host: r.name, x: r.x, y: r.y, units: JSON.parse(r.units) }));
   // ongelezen rapporten en chat in één vraag (elke deelvraag leest via een index): het laatste bericht per kanaal (met
   // naam en tekst voor een melding) en hoeveel berichten van anderen nieuwer zijn dan wat de browser al zag (cw/ct;
   // hooguit 9 geteld = '9+', zo blijft het aantal gelezen rijen per peiling klein)
-  const teamCh = `team:${player.team_id}`;
-  const seenW = Math.max(0, int(ctx.url.searchParams.get('cw')));
-  const seenT = Math.max(0, int(ctx.url.searchParams.get('ct')));
-  const counts = await db.prepare(
-    `SELECT (SELECT COUNT(*) FROM reports WHERE player_id = ? AND seen = 0) AS unseen,
-            (SELECT MAX(id) FROM messages WHERE channel = 'world') AS lw,
-            (SELECT MAX(id) FROM messages WHERE channel = ?) AS lt,
-            (SELECT COUNT(*) FROM (SELECT 1 FROM messages WHERE channel = 'world' AND id > ? AND player_id != ? LIMIT 9)) AS nw,
-            (SELECT COUNT(*) FROM (SELECT 1 FROM messages WHERE channel = ? AND id > ? AND player_id != ? LIMIT 9)) AS nt,
-            (SELECT json_object('name', name, 'text', substr(text, 1, 90), 'me', player_id = ?) FROM messages WHERE channel = 'world' ORDER BY id DESC LIMIT 1) AS pw,
-            (SELECT json_object('name', name, 'text', substr(text, 1, 90), 'me', player_id = ?) FROM messages WHERE channel = ? ORDER BY id DESC LIMIT 1) AS pt,
-            (SELECT COUNT(*) FROM (SELECT 1 FROM dms WHERE to_id = ? AND seen = 0 LIMIT 9)) AS nd,
-            (SELECT json_object('id', id, 'from', from_id, 'name', name, 'text', substr(text, 1, 90)) FROM dms WHERE to_id = ? AND seen = 0 ORDER BY id DESC LIMIT 1) AS pd,
-            (SELECT COUNT(*) FROM clan_invites WHERE player_id = ? AND kind = 'invite' AND created_at > ?) AS ci,
-            (SELECT COUNT(*) FROM clan_invites WHERE team_id = ? AND kind = 'request' AND created_at > ?) AS cr,
-            (SELECT json_object('id', id, 'title', title, 'lost', json_extract(data, '$.mine.lost'))
-               FROM (SELECT id, title, data FROM reports WHERE player_id = ? AND seen = 0 ORDER BY id DESC LIMIT 5)
-               WHERE json_extract(data, '$.mine.away') = 1 ORDER BY id DESC LIMIT 1) AS pa`,
-  ).bind(player.id, teamCh, seenW, player.id, teamCh, seenT, player.id, player.id, player.id, teamCh,
-    player.id, player.id, player.id, now - CLAN.inviteMs, player.team_id, now - CLAN.inviteMs, player.id).first();
+  const counts = rCounts[0];
   const unseen = { c: counts.unseen };
   const lastWorld = { last: counts.lw };
   const lastTeam = { last: counts.lt };
   const preview = (j) => { try { return j ? JSON.parse(j) : null; } catch { return null; } };
-  const battles = await myBattles(db, player.id, now, player.team_id);
-  const vassals = (await db.prepare(
-    'SELECT v.town_id, v.until, v.next_tribute, t.name, t.x, t.y, p.name AS pname FROM vassals v JOIN towns t ON t.id = v.town_id JOIN players p ON p.id = v.player_id WHERE v.lord_player = ?',
-  ).bind(player.id).all()).results.map((r) => ({ townId: r.town_id, town: r.name, player: r.pname, x: r.x, y: r.y, until: r.until, nextTribute: r.next_tribute }));
+  const battles = battleList(rBattles, player.id, player.team_id);
+  const vassals = rVassals.map((r) => ({ townId: r.town_id, town: r.name, player: r.pname, x: r.x, y: r.y, until: r.until, nextTribute: r.next_tribute }));
   // Koning van de Heuvel: mijn troepen in de heuvelstad en mijn relikwieën (enkel ik weet hoeveel er in mijn monument liggen)
-  const hillRow = await db.prepare(
-    "SELECT ht.units, h.id, h.name, h.x, h.y FROM hill_troops ht JOIN hills h ON h.id = ht.hill_id WHERE ht.player_id = ? AND h.status = 'active'",
-  ).bind(player.id).first();
+  const hillRow = rHill[0];
   const myHill = hillRow ? { id: hillRow.id, name: hillRow.name, x: hillRow.x, y: hillRow.y, units: JSON.parse(hillRow.units) } : null;
-  const relics = (await playerRelics(db, player.id)).map((r) => ({
+  const relics = rRelics.map((r) => ({
     id: r.id, status: r.status, here: r.town_id === townRow.id, until: r.until, toPlayer: r.to_player, arriveAt: r.arrive_at, incoming: r.to_player === player.id,
     freeAt: r.status === 'stored' && r.stored_at ? r.stored_at + seasonRules(world).relicStayMs : null, // vanaf dan mag ze weer verplaatst worden
     scoreAt: seasonRules(world).relicScoreMs && r.status === 'stored' && r.stored_at ? r.stored_at + seasonRules(world).relicScoreMs : null, // seizoen 4: dan wordt ze een vast punt
   }));
   // de heuvelstad in het kort (balk bovenaan): wie houdt ze, hoe lang nog; of wanneer de volgende verschijnt
-  const hs = await db.prepare(
-    `SELECT h.id, h.name, h.x, h.y, h.bot, h.holder_team, h.held_since, h.times, p.name AS king, tm.name AS team, tm.color
-     FROM (SELECT 1) LEFT JOIN hills h ON h.status = 'active' LEFT JOIN players p ON p.id = h.holder_player LEFT JOIN teams tm ON tm.id = h.holder_team`,
-  ).first();
+  const hs = rHs[0];
   const hill = hs && hs.id
     ? { id: hs.id, name: hs.name, x: hs.x, y: hs.y, bot: !!hs.bot, king: hs.king || null, team: hs.team || null, color: hs.color || null, teamId: hs.holder_team || null,
       endAt: hillEndAt({ holder_team: hs.holder_team, held_since: hs.held_since, times: JSON.parse(hs.times || '{}') }) }
     : world.ended_at ? null : hillNext(world, now);
   // clanuitdagingen: het buffbord, wat er bezig is en mijn troepen op het veld
-  const quests = await questPublic(db, world, player);
+  const quests = await questPublic(db, world, player, rQuests);
   const xmas = await xmasPublic(db, world, player, state.xm, now); // het kerstverhaal van mijn clan
   const field = quests && quests.cur.find((q) => q.troops);
   const onField = field && field.troops.find((r) => r.playerId === player.id);

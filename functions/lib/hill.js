@@ -941,9 +941,7 @@ export async function hillPlayerGone(db, world, playerId, t, why) {
 // ---------- relikwieën ----------
 
 // relikwieën van een speler (alles wat hij bezit of dat naar hem onderweg is)
-export async function playerRelics(db, playerId) {
-  return (await db.prepare('SELECT * FROM relics WHERE player_id = ? OR to_player = ?').bind(playerId, playerId).all()).results;
-}
+export const relicRows = (db, playerId) => db.prepare('SELECT * FROM relics WHERE player_id = ? OR to_player = ?').bind(playerId, playerId);
 
 // Relikwieën die op het moment t (een aanval of verkenning) in een stad lagen. De verwerking loopt niet altijd gelijk met de
 // klok: de cron verwerkt relikwieën vóór de legers, en een speler die peilt, verwerkt enkel zijn eigen legers. Daarom:

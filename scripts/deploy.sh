@@ -9,7 +9,7 @@
 #   3. zoekt de D1-database (of maakt ze aan in West-Europa) en vult naam + id in wrangler.toml in;
 #      staat de oude database nog in Oost-Amerika, dan wordt ze eerst verhuisd (scripts/d1-move.sh)
 #   4. voert nieuwe database-migraties uit (map migrations/)
-#   5. publiceert de map public/ + functions/ als productieversie (met public/version.txt, zie main.js)
+#   5. bundelt public/ naar dist/ (scripts/bundle.mjs, sprites.mjs) en publiceert dat + functions/ als productieversie
 #   6. zet de meldingen-worker (cron/, elke minuut) online; lukt dat niet, dan gaat de rest gewoon door
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -78,16 +78,19 @@ echo "▶ Database-migraties uitvoeren…"
 prev_civs || echo "::warning::De volkeren van vorig seizoen konden niet overgenomen worden (de volgende deploy probeert het opnieuw)."
 
 echo "▶ Publiceren…"
-# versie voor de browser: een spel dat al lang openstaat, ziet zo dat er een nieuwe versie is en laadt opnieuw (main.js)
-# hetzelfde nummer komt in de code zelf (build.js): zo merkt een browser ook dat hij oude code uit zijn cache draait
-BUILD="$(git rev-parse --short=12 HEAD 2>/dev/null || true)"
-BUILD="${BUILD:-$(date +%s)}"
-printf '%s' "$BUILD" > public/version.txt
-stamp() { sed -i.bak -E "s/^export const BUILD = '.*';/export const BUILD = '$1';/" public/js/build.js && rm -f public/js/build.js.bak; }
-stamp "$BUILD"
-"${W[@]}" pages deploy --project-name "$PROJECT" --branch main --commit-dirty=true \
+# dist/ = wat online gaat: public/ met gebundelde code (bundle.mjs) en de 3D-beelden van gebouwen, muren en bomen (sprites.mjs, van de vorige
+# publicatie gehaald als de tekencode niet veranderde). bundle.mjs zet het versienummer in dist/version.txt en in de code zelf (build.js): een spel dat
+# al lang openstaat, ziet zo dat er een nieuwe versie is en laadt opnieuw (main.js). Lukt het tekenen niet, dan maakt elk toestel zijn beelden zelf.
+DIST=dist
+rm -rf "$DIST"; mkdir -p "$DIST"
+SPRITES="$(timeout 600 node scripts/sprites.mjs "$DIST/sprites" "https://$PROJECT.pages.dev" | tee /dev/stderr | tail -n 1)" || SPRITES=""
+if ! [[ "$SPRITES" =~ ^[0-9a-f]{12}$ ]]; then
+  echo "::warning::De 3D-beelden konden niet vooraf gemaakt worden: elk toestel maakt ze zelf."
+  SPRITES=""; rm -rf "$DIST/sprites"
+fi
+node scripts/bundle.mjs "$DIST" "$SPRITES"
+"${W[@]}" pages deploy "$DIST" --project-name "$PROJECT" --branch main --commit-dirty=true \
   ${COMMIT_MSG:+--commit-message "$COMMIT_MSG"}
-stamp ''   # in git blijft het leeg
 after_publish
 
 echo "✔ Online: https://$PROJECT.pages.dev"
