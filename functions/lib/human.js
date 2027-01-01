@@ -2,18 +2,19 @@
 //
 // 1. Strikt (guard.strict): elk verzoek moet uit een gewone browser komen (user-agent en sec-fetch-mode, geen gestuurde
 //    browser, zie oddClient in stats.js). Anders 403, en het verzoek komt in het logboek van de beheerder (odd_*).
-// 2. Mens (guard.human): een sessie is HUMAN.ms (30 min) geldig na een bevestiging. Daarna krijgt elk spelverzoek 428
+// 2. Mens (guard.human): een sessie is HUMAN.ms (een uur; tot 1/1 30 min) geldig na een bevestiging. Daarna krijgt elk spelverzoek 428
 //    { human: true } en vraagt de browser 'Speel je nog?' (main.js). Wie bezig is (echte klik/toets in de browser),
 //    verlengt vanzelf vóór het einde. Een bevestiging (POST /human) geeft altijd een nieuwe sessiesleutel: een sleutel die
-//    iemand uit zijn browser kopieerde (voor een script), vervalt zo binnen 30 minuten.
+//    iemand uit zijn browser kopieerde (voor een script), vervalt zo binnen het uur.
 //    Met Cloudflare Turnstile (env TURNSTILE_SITEKEY + TURNSTILE_SECRET, als geheim in het Pages-project) moet elke
 //    bevestiging een geldig Turnstile-bewijs hebben: dat kan enkel een echte browser maken, geen script. Zonder die
 //    sleutels volstaat een klik (zwakker: een script dat zich als browser voordoet, kan dat nabootsen).
 // Standaard aan op https (het echte spel), uit lokaal en in de tests (http); het beheer kan beide uitzetten (world.guard).
 
 export const HUMAN = {
-  ms: 30 * 60000, // zo lang geldt een bevestiging
-  renewMs: 6 * 60000, // de browser verlengt stil vanaf zoveel voor het einde, als je bezig bent
+  // Zo lang geldt een bevestiging. Gemeten in de wereld van 26/12: bij 30 minuten stond het venster 18 minuten per speler per dag open.
+  ms: 60 * 60000,
+  renewMs: 35 * 60000, // de browser verlengt stil vanaf zoveel voor het einde, als je bezig bent (zo komt de vraag pas als je echt 35 min tot een uur weg was)
   oldMs: 30000, // de vorige sessiesleutel blijft nog zo lang geldig (verzoeken die al onderweg waren)
 };
 

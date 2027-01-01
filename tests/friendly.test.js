@@ -312,3 +312,11 @@ test('vriendschappelijk: de slag wacht op de uitdager; niet wachten; wie nog nie
   assert.equal(done.status, 'done');
   assert.equal(JSON.parse(done.result).auto, true);
 });
+
+test('live slag: een bevel voor later gaat niet naar de tegenstander, een bevel dat ingaat wel (anders verspringt zijn beeld)', async () => {
+  const { publicBattle } = await import('../functions/lib/game.js'); const { FB } = await import('../public/shared/fieldbattle.js');
+  const t0 = Date.now() - 5000; const n = Math.ceil(5000 / FB.tick);
+  const q = [{ n: n + FB.lead, s: 0, cid: 'nu' }, { n: n + 60, s: 0, cid: 'later' }, { n: n + 60, s: 1, cid: 'eigen' }];
+  const view = (role, watch) => publicBattle({ id: 1, version: 1, status: 'live', state: { t0, q, meta: {} } }, role, null, watch).state.q.map((x) => x.cid);
+  assert.deepEqual(view('def'), ['nu', 'eigen']); assert.deepEqual(view('att'), ['nu', 'later']); assert.equal(q.length, 3, 'de slag zelf verandert niet');
+});

@@ -14,11 +14,13 @@ import { hillTick } from './hill.js';
 import { questTick } from './quest.js';
 import { xmasTick } from './xmas.js';
 import { settleSeason } from './season.js';
+import { sweep } from './account.js';
 
 export async function cronTick(db, now) {
   const world = await getWorld(db);
   if (world && world.maintenance) return { maintenance: true }; // onderhoud: niets schrijven (zie scripts/deploy.sh)
   if (world) await db.prepare('UPDATE world SET cron_at = ? WHERE id = 1').bind(now).run();
+  if (Math.floor(now / 60000) % 60 === 17) await sweep(db, now).catch((e) => console.error('opruimen', e && e.message)); // elk uur: verlopen sessies
   const once = await runOneOff(db, world, now).catch((e) => { console.error('eenmalig', e && e.stack); return []; });
   if (once.some((d) => d.r)) return { once }; // iets verplaatst: genoeg voor deze minuut
   if (world && world.ended_at) { // het spel is gedaan (een clan heeft 4 relikwieën): enkel nog één keer de titels en de erelijst

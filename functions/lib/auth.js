@@ -104,7 +104,8 @@ export function validateName(name) {
   return n;
 }
 
+export const PASS_MIN = 8; // (enkel voor een nieuw wachtwoord: wie al een korter heeft, kan gewoon aanmelden)
 export function validatePassword(pw) {
-  if (typeof pw !== 'string' || pw.length < 6 || pw.length > 100) throw new GameError('Je wachtwoord moet minstens 6 tekens hebben.');
+  if (typeof pw !== 'string' || pw.length < PASS_MIN || pw.length > 100) throw new GameError(`Je wachtwoord moet minstens ${PASS_MIN} tekens hebben.`);
   return pw;
 }

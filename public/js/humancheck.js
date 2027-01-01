@@ -1,5 +1,5 @@
 // 'Speel je nog?' — menscontrole in de browser (de regels staan in functions/lib/human.js).
-// Een sessie geldt 30 minuten na een bevestiging. Wie bezig is (echte klik, toets of scroll: isTrusted), verlengt stil
+// Een sessie geldt een uur na een bevestiging. Wie bezig is (echte klik, toets of scroll: isTrusted), verlengt stil
 // vóór het einde. Anders antwoordt de server 428 en toont dit venster 'Speel je nog?'; alle verzoeken wachten (api.js)
 // en gaan verder zodra je bevestigt. Met Cloudflare Turnstile (de server geeft dan een publieke sleutel `site`) hoort bij
 // elke bevestiging een Turnstile-bewijs: dat script laden we enkel als het nodig is.
@@ -7,7 +7,7 @@ import { post, onHuman } from './api.js';
 import { icon } from './icons.js';
 
 const TS_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-const RENEW_MS = 6 * 60000; // stil verlengen vanaf zoveel voor het einde (HUMAN.renewMs op de server)
+const RENEW_MS = 35 * 60000; // stil verlengen vanaf zoveel voor het einde (HUMAN.renewMs op de server)
 const BUSY_MS = 3 * 60000; // 'bezig' = een echte klik/toets/scroll in de laatste 3 minuten
 
 const H = { on: false, until: 0, site: null, busy: null, open: null, active: () => 0 };
@@ -65,7 +65,7 @@ function confirmHuman(el, silent) {
     H.busy = (async () => {
       const token = H.site ? await tsToken(H.site, el, silent) : null;
       const r = await post('/human', token ? { token } : {});
-      H.until = r.until || Date.now() + 30 * 60000;
+      H.until = r.until || Date.now() + 60 * 60000;
     })().finally(() => { H.busy = null; });
   }
   return H.busy;
@@ -90,7 +90,7 @@ function ask(info = {}) {
         <h2 id="humanTitle">${icon('hourglass')} ${fresh ? 'Even bevestigen' : 'Speel je nog?'}</h2>
         <p>${fresh
     ? 'Bevestig even dat je zelf speelt. Dat vragen we af en toe, zodat niemand het spel met een script of bot speelt.'
-    : 'Je was een half uur niet bezig in het spel. Bevestig dat je zelf nog speelt, dan ga je verder waar je was.'}</p>
+    : 'Je was al een tijd niet bezig in het spel. Bevestig dat je zelf nog speelt, dan ga je verder waar je was.'}</p>
         <div class="human-ts" id="humanTs"></div>
         <p class="req human-err" hidden></p>
         <button class="btn primary big" type="button" data-h="yes">${icon('check')} Ja, ik speel nog</button>
