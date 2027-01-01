@@ -7,7 +7,7 @@ import { bLevel, isVassal, protectAmount } from '../shared/sim.js';
 import { chasePlan, slowestSpeed, countUnits, attackPower, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
 import {
-  esc, fmt, ICON, resImg, costHtml, unitThumb, unitsText, timer, clockTime, unitTable, targetMarchesHtml, rulesOf,
+  esc, fmt, ICON, resImg, cargoBox, maxBtn, costHtml, unitThumb, unitsText, timer, clockTime, unitTable, targetMarchesHtml, rulesOf,
 } from './ui.js';
 
 const quests = (app) => (app && app.data && app.data.quests) || null;
@@ -236,11 +236,11 @@ export function questSendHtml(app, live, target) {
     if (!L) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">Je hebt een markt nodig om karavanen te sturen.</p>`;
     const wait = siteWaitText(app, q);
     if (wait) return `<h2>${icon('cart')} ${K(q).name}</h2><p class="req">${icon('hourglass')} ${wait}</p>`;
-    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Naar het bouwwerk laadt je karavaan <b>dubbel zoveel</b> als anders: <b>${fmt(cap)}</b> grondstoffen. Je kan er één per ${GAP} uur sturen. Niemand kan ze onderweg tegenhouden.</p>
-      <div class="actions recall-quick"><button class="btn small" data-action="questFill" data-cap="${cap}">${icon('scales')} Vul de karavaan</button></div>
+    return `<h2>${icon('cart')} Karavaan naar ${K(q).name}</h2><p class="desc">Naar het bouwwerk laadt je karavaan <b>dubbel zoveel</b> als anders. Je kan er één per ${GAP} uur sturen. Niemand kan ze onderweg tegenhouden.</p>
+      ${cargoBox(cap)}<div class="actions recall-quick"><button class="btn small" data-action="questFill" data-cap="${cap}">${icon('scales')} Vul de karavaan</button></div>
       ${RES.map((r) => { const left = Math.max(0, q.need - (g[r] || 0)); const max = Math.min(Math.floor(live.res[r]), left);
     return `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${left ? `nog ${fmt(left)} nodig · ${fmt(live.res[r])} beschikbaar` : 'klaar: niets meer nodig'}</div></div>
-        <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${max}" ${max ? '' : 'disabled'}><span></span></div>`; }).join('')}
+        <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${max}" ${max ? '' : 'disabled'}>${maxBtn(r, !max)}</div>`; }).join('')}
       ${go('trade', 'Vertrekken')}`;
   }
   const list = have(live, q.kind === 'field' ? QUEST.field.noUnits : ['noble']);
@@ -259,12 +259,11 @@ export function questSummaryHtml(app, live, target, units, res) {
   const power = () => `<span>${icon('people')} Troepen <b>${fmt(n)}</b></span><span>${icon('swords')} Aanvalskracht <b>${fmt(attackPower(units, bLevel(live, 'smithy'), live.tech || null).total)}</b></span>`;
   const q = questById(app, target.id); if (!q) return '';
   if (q.kind === 'site') {
-    const t = sum(res); const cap = siteShip(bLevel(live, 'market'), live.tech, live.buffs);
-    if (!t) return '<span class="muted">Kies wat je wil sturen.</span>';
+    if (!sum(res)) return '<span class="muted">Kies wat je wil sturen.</span>';
     const sp = MARKET.merchantSpeed * road;
     const ms = Math.max(10000, (Math.hypot(q.x - me.x, q.y - me.y) / sp) * 3600000 / ws);
-    return `<span>${icon('cart')} Lading <b class="${t > cap ? 'req' : ''}">${fmt(t)}</b> van ${fmt(cap)}</span><span>${icon('clock')} Aankomst <b>${clockTime(now + ms - off)}</b> (over ${fmtDuration(ms)})</span>
-      ${t > cap ? '<span class="req">Zoveel kan je markt niet in één keer sturen.</span>' : ''}${now + ms > q.endAt ? '<span class="req">Te laat: ze zou pas na het einde aankomen.</span>' : ''}`;
+    return `<span>${icon('clock')} Aankomst <b>${clockTime(now + ms - off)}</b> (over ${fmtDuration(ms)})</span>
+      ${now + ms > q.endAt ? '<span class="req">Te laat: ze zou pas na het einde aankomen.</span>' : ''}`;
   }
   if (!n) return '<span class="muted">Kies je troepen.</span>';
   const sp = slowestSpeed(units, live.tech || null) * road;
