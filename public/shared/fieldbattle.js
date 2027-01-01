@@ -40,8 +40,12 @@ export const FB = {
   squad: 12, // hooguit zoveel figuren per regiment (kaartje onderaan)
   siegeSolo: 16, // belegeringstuig (rammen, katapulten, stenenwerpers): tot zoveel per kant elk een eigen figuur en regiment
   priestSolo: 8, // priesters lopen apart: tot zoveel per kant elk een eigen figuur en regiment (meer: een figuur staat voor meerdere)
-  margin: 11, // zoveel tegels rond de stad horen bij het slagveld
-  zone: 9, // hooguit zo diep is de opstelplaats van de aanvaller (en minstens 4 tegels van de stad)
+  margin: 13, // zoveel tegels rond de stad horen bij het slagveld
+  campMargin: 12, // ... en rond een roverskamp (was 5: bij een groot leger stonden de regimenten door elkaar, 1/1)
+  zone: 12, // hooguit zo diep is de opstelplaats van de aanvaller (en minstens 4 tegels van de stad)
+  // opstelling van de aanvaller: ruimte tussen twee regimenten naast elkaar en tussen twee rijen; past een rij niet in de breedte
+  // van de opstelplaats, dan komt er een rij bij (groupPlan)
+  deployGap: 1.5, deployRow: 1.6,
   melee: 0.85, ranged: 4.4, siegeRange: 5.6,
   // schutters op de muur (eender welk type): even ver als op de grond, maar ze doen minder schade (ze schieten schuin naar
   // beneden, tussen de kantelen door). De muur geeft hen wel dekking (wallCover).
@@ -119,7 +123,7 @@ export const FATE = {
 // stappen van 2^(step/4) tot het doel ingesloten is; onder 2^floor wordt de winnaar sterker in plaats van de verliezer
 // zwakker; goed genoeg binnen 'tol' (deel van het leger van de winnaar); een proefronde stopt al als de winnaar 'over'
 // meer verloor dan het doel. v: verhoog bij een wijziging (de browser bewaart kalibraties, zie battleview.js).
-export const CAL = { v: 9, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
+export const CAL = { v: 10, tries: 6, ms: 150000, lo: -6, hi: 3, floor: -3, step: 8, tol: 0.05, over: 0.25 };
 
 const SQ = (v) => v * v;
 const dist = (a, b) => Math.sqrt(SQ(a.x - b.x) + SQ(a.y - b.y));
@@ -1137,7 +1141,7 @@ function edgeStep(p) {
       const { i, j } = cellXY(st, c);
       const x = i + 0.5 - st.plaza.x; const y = j + 0.5 - st.plaza.y;
       const along = x * st.dir.x + y * st.dir.y; const lat = Math.abs(-x * st.dir.y + y * st.dir.x);
-      if (along > edge - 1 && lat <= 9 + Math.max(0, along - edge) * 0.4) { cut += '.'; continue; }
+      if (along > edge - 1 && lat <= 12 + Math.max(0, along - edge) * 0.4) { cut += '.'; continue; }
     }
     cut += ch;
   }
@@ -1269,7 +1273,7 @@ function addWall(st, idx, L, gate, iron = false, cf = 1) {
 // roverskamp: een open plek in het bos met tenten rond een kampvuur
 const TENTS = [[3, 3], [8, 2], [10, 7], [7, 10], [2, 8], [4, 6]];
 function campBox(st) {
-  const x0 = -5; const y0 = -5; const x1 = 17; const y1 = 17;
+  const M = FB.campMargin; const x0 = -M; const y0 = -M; const x1 = 12 + M; const y1 = 12 + M;
   st.box = { x0, y0, w: x1 - x0, h: y1 - y0 };
   st.plaza = { x: 6, y: 6 };
   st.tents = TENTS.map(([i, j]) => ({ i, j }));
@@ -1439,7 +1443,8 @@ function placeReg(st, nv, r, list, x, y, fx, fy, used, zone) {
 
 // waar elk regiment van een groep komt, zoals een slagorde: voetvolk vooraan, schutters erachter,
 // belegeringstuig achteraan en ruiters op de flanken. Regimenten blijven links of rechts zoals ze nu staan.
-function groupPlan(regs, M, cx, cy, fx, fy) {
+// o (bij de opstelling): gap en row = de ruimte ertussen, max = zo breed mag een rij zijn (past ze niet, dan komt er een rij bij)
+function groupPlan(regs, M, cx, cy, fx, fy, o = null) {
   if (regs.length === 1) return [{ r: regs[0], x: cx, y: cy }];
   const px = -fy; const py = fx;
   const info = regs.map((r) => {
@@ -1451,12 +1456,21 @@ function groupPlan(regs, M, cx, cy, fx, fy) {
   let lines = [info.filter((i) => i.ro === 'inf'), info.filter((i) => i.ro === 'rng'), info.filter((i) => i.ro === 'sup'), info.filter((i) => i.ro === 'siege')].filter((l) => l.length);
   let cav = info.filter((i) => i.ro === 'cav');
   if (!lines.length) { lines = [cav]; cav = []; }
-  const GAP = 0.9; const out = [];
+  const GAP = o ? o.gap : 0.9; const ROW = o ? o.row : 1.1; const out = [];
+  if (o) {
+    const wide = (l) => l.reduce((s, i) => s + i.w, 0) + GAP * (l.length - 1);
+    // de ruiters passen niet meer naast de eerste rij: een eigen rij erachter
+    if (cav.length && wide([...lines[0], ...cav]) > o.max) { lines.splice(1, 0, cav); cav = []; }
+    lines = lines.flatMap((l) => {
+      const n = Math.min(l.length, Math.ceil(wide(l) / o.max)); // in zoveel rijen, zo gelijk mogelijk
+      return Array.from({ length: n }, (_, k) => l.filter((_2, i) => i % n === k));
+    });
+  }
   let a = 0; let prevD = 0;
   const put = (i, b, aa) => out.push({ r: i.r, x: cx + fx * aa + px * b, y: cy + fy * aa + py * b });
   lines.forEach((line, li) => {
     const depth = Math.max(...line.map((i) => i.d));
-    if (li > 0) a -= prevD / 2 + 1.1 + depth / 2;
+    if (li > 0) a -= prevD / 2 + ROW + depth / 2;
     const total = line.reduce((s, i) => s + i.w, 0) + GAP * (line.length - 1);
     let b = -total / 2;
     for (const i of line) { put(i, b + i.w / 2, a); b += i.w + GAP; }
@@ -1472,17 +1486,31 @@ function groupPlan(regs, M, cx, cy, fx, fy) {
   return out;
 }
 
+// hoe breed is de opstelplaats van de aanvaller vooraan (w, tegels), en waar ligt haar midden (mid, opzij van de lijn naar het plein)?
+function zoneFront(st, nv) {
+  let lo = Infinity; let hi = -Infinity;
+  for (let c = 0; c < nv.N; c++) {
+    if (!inZone(st, nv, 0, c)) continue;
+    const { i, j } = cellXY(st, c); const x = i + 0.5; const y = j + 0.5;
+    if (proj(st, x, y) > st.zmin + 5) continue;
+    const lat = -(x - st.plaza.x) * st.dir.y + (y - st.plaza.y) * st.dir.x;
+    lo = Math.min(lo, lat); hi = Math.max(hi, lat);
+  }
+  return hi > lo ? { w: R3(Math.max(6, hi - lo - 1)), mid: R3((lo + hi) / 2) } : { w: 99, mid: 0 };
+}
+
 function deployAttack(st, nv) {
   const M = membersMap(st);
   const regs = st.regs.filter((r) => r.s === 0 && M.has(r.id));
   if (!regs.length) return;
   const f = { x: -st.dir.x, y: -st.dir.y }; // vooraan = naar de stad
-  const plan = groupPlan(regs, M, 0, 0, f.x, f.y);
+  const Z = zoneFront(st, nv);
+  const plan = groupPlan(regs, M, 0, 0, f.x, f.y, { gap: FB.deployGap, row: FB.deployRow, max: Z.w });
   // de voorste rij net achter de rand van de opstelplaats
   let lead = -Infinity;
   for (const p of plan) lead = Math.max(lead, p.x * f.x + p.y * f.y + formDims(p.r.f, M.get(p.r.id).length, p.r.wid).d / 2);
   const front = st.zmin + 0.6 + lead;
-  const base = { x: st.plaza.x + st.dir.x * front, y: st.plaza.y + st.dir.y * front };
+  const base = { x: st.plaza.x + st.dir.x * front - st.dir.y * Z.mid, y: st.plaza.y + st.dir.y * front + st.dir.x * Z.mid };
   const used = new Map();
   // katapulten (en bombardes) achteraan, buiten het bereik van de muur en de torens (de opstelplaats begint 4 tegels voor de muur)
   for (const p of plan) {
@@ -1811,7 +1839,8 @@ export function giveOrder(st, side, ids, o) {
     const face = f || (side ? { x: st.dir.x, y: st.dir.y } : { x: -st.dir.x, y: -st.dir.y });
     if (Number.isFinite(o.w) && o.w > 0) fitWidth(regs, M, o.w);
     const used = usedHomes(st, side, new Set(regs.map((r) => r.id)));
-    for (const p of groupPlan(regs, M, x, y, face.x, face.y)) placeReg(st, nv, p.r, M.get(p.r.id), p.x, p.y, face.x, face.y, used, true);
+    const room = side ? null : { gap: FB.deployGap, row: FB.deployRow, max: zoneFront(st, nv).w }; // (de aanvaller: zoals deployAttack)
+    for (const p of groupPlan(regs, M, x, y, face.x, face.y, room)) placeReg(st, nv, p.r, M.get(p.r.id), p.x, p.y, face.x, face.y, used, true);
     return;
   }
   if (o.stop) { for (const r of regs) reform(st, nv, r, M.get(r.id)); return; }
