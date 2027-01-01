@@ -18,6 +18,34 @@ import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
+    id: 111,
+    at: '2027-01-01T14:30:00+01:00',
+    tag: 'Gevechten',
+    icon: 'flag',
+    title: 'Meer plaats voor je leger, en een sneller spel',
+    intro: 'Bij een slag heb je nu veel meer ruimte om je troepen klaar te zetten. Daarnaast laadt het spel sneller, en kan je zelf je wachtwoord wijzigen.',
+    body: [
+      { h: 'Het slagveld', icon: 'swords', ul: [
+        'Het <b>gele vak</b> waar je troepen klaarzet, is bij een roverskamp vier keer zo groot. Bij een aanval op een stad is het ruim anderhalve keer zo groot.',
+        'Je regimenten staan <b>uit elkaar</b>, ook met een groot leger. Zo tik je makkelijker het juiste aan.',
+        'De vaandels bedekken elkaar minder, en op een gsm staat de knop om te sluiten nu altijd in beeld.',
+      ] },
+      { h: 'Sneller laden', icon: 'hourglass', p: [
+        'Gebouwen, muren en bomen komen nu kant-en-klaar binnen. Vooral op een nieuw toestel of een gsm staat je stad er veel vlugger, en je gsm moet minder rekenen.',
+      ] },
+      { h: 'Je account', icon: 'lock', ul: [
+        'De knop <b>Uit</b> in het menu heet nu <b>Account</b>. Daar wijzig je je wachtwoord, en kan je al je andere toestellen afmelden.',
+        'Wachtwoord vergeten? Vraag een nieuw aan de beheerder van het spel.',
+        'Na <b>8 foute pogingen</b> om aan te melden moet je een kwartier wachten. Zo kan niemand je wachtwoord raden.',
+        'De vraag <b>Speel je nog?</b> komt pas na een uur, niet meer na een half uur.',
+      ] },
+      { h: 'Twee regels die nu overal gelden', icon: 'book', ul: [
+        'Rammen en ander belegeringstuig kunnen je <b>monument</b> ook beschadigen in een slag die je zelf bestuurt. Vroeger kon dat enkel in een automatische slag.',
+        'Met het onderzoek <b>Hoefijzers</b> zijn je ruiters ook op de <b>terugweg</b> sneller.',
+      ] },
+    ],
+  },
+  {
     id: 110,
     at: '2026-12-31T15:46:00+01:00',
     tag: 'Grafisch',
