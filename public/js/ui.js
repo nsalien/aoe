@@ -2479,7 +2479,7 @@ export function accountHtml(app) {
         <p class="small muted">Je andere toestellen worden dan afgemeld. Wachtwoord kwijt? Vraag de spelleider een tijdelijk.</p>
       </form></div>
     <div class="card"><h3>${icon('door')} Afmelden</h3>
-      <div class="actions"><button class="btn" data-action="logoutOthers">Andere toestellen</button><button class="btn danger" data-action="logout">Hier afmelden</button></div></div>`;
+      <div class="actions acc-out"><button class="btn" data-action="logoutOthers">Andere toestellen</button><button class="btn danger" data-action="logout">Hier afmelden</button></div></div>`;
 }
 
 export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
