@@ -11,6 +11,7 @@
 // Vrij komen: vanzelf na VASSAL.ms (3 dagen, `until`), eerder als een clanlid van de vazal de heer verslaat (liberateByAttack),
 // of als de heer of de vazal het spel verlaat. Daarna is de stad LOYALTY.shieldMs beschermd tegen edelmannen.
 // (Vazallen van 3/12/2026 zonder einddatum (until = 0) kregen er een via migratie 0018: since + 3 dagen.)
+import { guard, marchRow } from './atomic.js';
 import { LOYALTY, VASSAL, RES, nobleHit, loyaltyAfterNobles } from '../../public/shared/rules.js';
 import { rates, isVassal, loyalty, loyaltyRegen, bLevel } from '../../public/shared/sim.js';
 import { mutateTown, addReport, travelMs } from './game.js';
@@ -213,12 +214,11 @@ export async function lordCount(db, playerId) {
   return r ? r.c : 0;
 }
 
-export async function addVassal(db, townId, playerId, s, t) {
-  await db.prepare(
-    `INSERT OR REPLACE INTO vassals (town_id, player_id, lord_player, lord_town, since, until, next_tribute)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(townId, playerId, s.vas.lord, s.vas.ltown, t, s.vas.until || 0, s.vas.until ? Math.min(s.vas.until, t + VASSAL.tributeMs) : t + VASSAL.tributeMs).run();
-}
+export const vassalRow = (townId, playerId, s, t) => ({ // (zie atomic.js)
+  sql: 'INSERT OR REPLACE INTO vassals (town_id, player_id, lord_player, lord_town, since, until, next_tribute) SELECT ?, ?, ?, ?, ?, ?, ? WHERE',
+  args: [townId, playerId, s.vas.lord, s.vas.ltown, t, s.vas.until || 0, s.vas.until ? Math.min(s.vas.until, t + VASSAL.tributeMs) : t + VASSAL.tributeMs],
+});
+export const addVassal = (db, townId, playerId, s, t) => guard(db, vassalRow(townId, playerId, s, t)).run();
 
 // Banden tussen mij en een andere speler, in één vraag: rel = 'lord' (ik ben zijn heer), 'vassal' (hij is mijn heer) of null;
 // lordTeam = de clan van mijn heer als ik vazal ben (die clan val ik niet aan), anders 0.
@@ -289,7 +289,9 @@ async function sendTribute(db, world, v, now) {
   const lordTown = await db.prepare('SELECT t.id, t.x, t.y, p.team_id FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?').bind(v.lord_town).first();
   if (!lordTown) { await db.prepare('DELETE FROM vassals WHERE town_id = ?').bind(v.town_id).run(); return; }
   const hours = VASSAL.tributeMs / 3600000;
-  const { town, result: res } = await mutateTown(db, world, v.town_id, now, (s) => {
+  const owner = await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(v.player_id).first();
+  // de stad betaalt en de karavaan vertrekt in één opdracht (atomic.js)
+  await mutateTown(db, world, v.town_id, now, (s) => {
     const r = rates(s, world.speed);
     const out = {};
     for (const k of RES) {
@@ -297,15 +299,12 @@ async function sendTribute(db, world, v, now) {
       if (amt > 0) { out[k] = amt; s.res[k] -= amt; }
     }
     return out;
-  });
-  if (!Object.keys(res).length) return;
-  const owner = await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(v.player_id).first();
-  const dur = travelMs(world, town, lordTown, MARKET.merchantSpeed);
-  await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, 'tribute', ?, ?, ?, 'town', ?, ?, ?, ?, '{}', ?, ?, ?, 'out')`,
-  ).bind(v.player_id, owner ? owner.team_id : 0, v.town_id, town.x, town.y, lordTown.id, lordTown.team_id, lordTown.x, lordTown.y,
-    JSON.stringify(res), now, now + dur).run();
+  }, (res, town) => ({
+    after: Object.keys(res).length ? [marchRow({
+      player: v.player_id, team: owner ? owner.team_id : 0, kind: 'tribute', from: { id: v.town_id, x: town.x, y: town.y }, to: lordTown, tteam: lordTown.team_id,
+      res, at: now, arrive: now + travelMs(world, town, lordTown, MARKET.merchantSpeed),
+    })] : [],
+  }));
 }
 
 // punten die een heer krijgt van zijn vazallen: { lordPlayerId: punten }

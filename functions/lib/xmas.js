@@ -17,6 +17,7 @@ import { lazyTerrain, findSpot } from '../../public/shared/worldgen.js';
 import { addReport, travelMs, mutateTown, participants, sendBack, saveReplay } from './game.js';
 import { measure, questSpots } from './quest.js';
 import { herald } from './hill.js';
+import { guard, still, marchRow, backRow } from './atomic.js';
 
 const J = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 const clean = (u) => { const o = {}; for (const k of Object.keys(u || {})) if ((u[k] || 0) > 0) o[k] = u[k]; return o; };
@@ -28,13 +29,14 @@ export const xmasSeed = (id) => 70000 + (id % 9000); // het slagveld (fieldMap)
 export const xmasTitle = 'De schuilplaats van Grimbaard';
 
 const load = async (db, id) => parse(await db.prepare('SELECT * FROM xmas WHERE id = ?').bind(id).first());
-async function mutate(db, id, fn) {
+async function mutate(db, id, fn, also = null) { // also() = rijen in dezelfde opdracht (atomic.js)
   for (let i = 0; i < 5; i++) {
     const q = await load(db, id);
     if (!q || (await fn(q)) === false) return { q, ok: false };
-    const r = await db.prepare('UPDATE xmas SET status = ?, at = ?, until = ?, x = ?, y = ?, data = ?, version = version + 1 WHERE id = ? AND version = ?')
-      .bind(q.status, q.at, q.until ?? null, q.x ?? null, q.y ?? null, JSON.stringify(q.data), q.id, q.version).run();
-    if (r.meta.changes) return { q, ok: true };
+    const up = db.prepare('UPDATE xmas SET status = ?, at = ?, until = ?, x = ?, y = ?, data = ?, version = version + 1 WHERE id = ? AND version = ?')
+      .bind(q.status, q.at, q.until ?? null, q.x ?? null, q.y ?? null, JSON.stringify(q.data), q.id, q.version);
+    const out = await db.batch([...(also ? also() : []).map((row) => guard(db, row, still('xmas', q.id, 'version', q.version))), up]);
+    if (out[out.length - 1].meta.changes) return { q, ok: true };
   }
   throw new GameError('Het is druk bij de schuilplaats, probeer opnieuw.', 409);
 }
@@ -234,11 +236,7 @@ export async function marchToXmas({ db, world, player, now }, body, kind) {
   await mutateTown(db, world, home.id, now, (s) => {
     for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
     for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
-  });
-  await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y, units, res, depart_at, arrive_at, status)
-     VALUES (?, ?, 'attack', ?, ?, ?, 'xmas', ?, 0, ?, ?, ?, '{}', ?, ?, 'out')`,
-  ).bind(player.id, player.team_id, home.id, home.x, home.y, q.id, q.x, q.y, JSON.stringify(units), now, now + dur).run();
+  }, () => ({ after: [marchRow({ player: player.id, team: player.team_id, kind: 'attack', from: home, tkind: 'xmas', to: q, units, at: now, arrive: now + dur })] }));
   return { ok: true, arriveAt: now + dur };
 }
 
@@ -266,6 +264,7 @@ const allOpen = (q, ids) => ids.every((id) => q.data.locks[id]);
 export async function attackXmas(db, world, m, t, override = null) {
   const p = await participants(db, m, t);
   const ids = (await db.prepare('SELECT id FROM players WHERE team_id = ? AND bot = 0').bind(m.team_id).all()).results.map((r) => r.id);
+  const home = () => (override ? override.build([{ key: 'guard', units: {} }], {}).attLeft : m.units); // wie er terugkeert zonder slag
   let b = null; let groups = null; let fate = null; let mode = null; let open = false; let fallen = {}; const rescued = {};
   const { q } = await mutate(db, m.target_id, (x) => {
     mode = null; open = false;
@@ -294,9 +293,9 @@ export async function attackXmas(db, world, m, t, override = null) {
     if (!x.data.locks[m.player_id] && (won || x.data.kills[m.player_id] >= XMAS.camp.share * unitValue(x.data.start))) { x.data.locks[m.player_id] = t; open = true; }
     if (won) { next(x, 'cage', t, XMAS.cage.waitMs); if (allOpen(x, ids)) x.until = t; }
     return true;
-  });
+  }, () => [backRow(m, mode === 'fight' ? b.attLeft : home(), {}, t)]);
   if (mode !== 'fight') {
-    await sendBack(db, m, override ? override.build([{ key: 'guard', units: {} }], {}).attLeft : m.units, {}, t);
+    if (!mode) await sendBack(db, m, home(), {}, t);
     if (mode === 'lock') {
       await addReport(db, m.player_id, t, 'attack', 'Jouw slot van de kooi is open!', { type: 'xmas', q: 'lock' });
       await clanSay(db, m.team_id, t, `${p.attacker ? p.attacker.name : 'Een clanlid'} heeft een slot van de kooi geopend (${ids.filter((id) => q.data.locks[id]).length} van ${ids.length}).`);
@@ -305,7 +304,6 @@ export async function attackXmas(db, world, m, t, override = null) {
     return null;
   }
   const lost = clean(b.groupsLost[0].units);
-  await sendBack(db, m, b.attLeft, {}, t);
   // (geen gevechtspunten en geen tellers voor de titels: je verliest hier niemand, dus het telt ook niet mee voor de ranglijst)
   const seed = xmasSeed(q.id);
   const replay = !override && p.attacker && !p.attacker.bot ? await saveReplay(db, {
