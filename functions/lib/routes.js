@@ -38,6 +38,7 @@ import {
 } from '../../public/shared/sim.js';
 import { armyOf } from '../../public/shared/titles.js';
 import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
+import { marchRow, GoneError } from './atomic.js';
 import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, lazyTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
@@ -836,7 +837,8 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
     if (why) throw new GameError(why);
   }
 
-  await mutateTown(db, world, home.id, now, (s) => {
+  // de troepen (of de lading) verlaten de stad en de mars vertrekt in één opdracht (atomic.js)
+  const { rows: [ins] } = await mutateTown(db, world, home.id, now, (s) => {
     if (kind === 'trade') {
       const L = bLevel(s, 'market');
       if (!L) throw new GameError('Je hebt een markt nodig om karavanen te sturen.');
@@ -856,12 +858,9 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
         if (!s.units[k]) delete s.units[k];
       }
     }
-  });
-  const ins = await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, pref_mode, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out')`,
-  ).bind(player.id, player.team_id, kind, home.id, home.x, home.y, tkind, target.id, targetTeam, target.x, target.y,
-    JSON.stringify(units), JSON.stringify(res), now, now + dur, kind === 'attack' ? modeOf(body.mode) : null).run();
+  }, () => ({
+    after: [marchRow({ player: player.id, team: player.team_id, kind, from: home, tkind, tteam: targetTeam, to: target, units, res, at: now, arrive: now + dur, mode: kind === 'attack' ? modeOf(body.mode) : null })],
+  }));
   // verraad: de clan kan je de komende dagen buitenzetten
   if (betray && kind === 'attack') await db.prepare('UPDATE players SET traitor_at = ? WHERE id = ?').bind(now, player.id).run();
   // de verdediger krijgt meteen een melding op zijn gsm (als hij die aan heeft)
@@ -893,25 +892,18 @@ async function marchToHill(ctx, body, kind, home, homeTech, road) {
   if (kind === 'scout' && Object.keys(units).some((k) => k !== 'scout')) throw new GameError('Op verkenning stuur je enkel verkenners.');
   if (units.noble) throw new GameError('Edelmannen kunnen niets doen in de heuvelstad.');
   const dur = travelMs(world, home, h, slowestSpeed(units, homeTech) * road);
-  await mutateTown(db, world, home.id, now, (s) => {
+  const leave = (s) => {
     for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
     for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
-  });
+  };
   let arriveAt = now + dur;
-  try {
-    if (kind === 'attack') {
-      const r = await insertHillAttack(db, h, { player: player.id, team: player.team_id, town: home.id, x: home.x, y: home.y, units, now, mode: modeOf(body.mode) }, now + dur);
-      arriveAt = r.arriveAt;
-    } else {
-      await db.prepare(
-        `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-           units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, 'hill', ?, ?, ?, ?, ?, '{}', ?, ?, 'out')`,
-      ).bind(player.id, player.team_id, kind, home.id, home.x, home.y, h.id, h.holder_team || 0, h.x, h.y, JSON.stringify(units), now, arriveAt).run();
-    }
-  } catch (e) {
-    // niet gelukt: de troepen blijven thuis
-    await mutateTown(db, world, home.id, now, (s) => { for (const k of Object.keys(units)) s.units[k] = (s.units[k] || 0) + units[k]; });
-    throw e;
+  if (kind === 'attack') {
+    const r = await insertHillAttack(db, h, { player: player.id, team: player.team_id, town: home.id, x: home.x, y: home.y, units, now, mode: modeOf(body.mode) }, now + dur, async (also) => {
+      try { return (await mutateTown(db, world, home.id, now, leave, () => also)).rows[0]; } catch (e) { if (e instanceof GoneError) return null; throw e; }
+    });
+    arriveAt = r.arriveAt;
+  } else {
+    await mutateTown(db, world, home.id, now, leave, () => ({ after: [marchRow({ player: player.id, team: player.team_id, kind, from: home, tkind: 'hill', tteam: h.holder_team || 0, to: h, units, at: now, arrive: arriveAt })] }));
   }
   return json({ ok: true, arriveAt, queued: arriveAt > now + dur + 1000 });
 }
@@ -942,11 +934,9 @@ route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   await mutateTown(db, world, home.id, now, (s) => {
     for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
     for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
-  });
-  await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, pref_mode, status) VALUES (?, ?, 'intercept', ?, ?, ?, 'march', ?, ?, ?, ?, ?, '{}', ?, ?, ?, 'out')`,
-  ).bind(player.id, player.team_id, home.id, home.x, home.y, m.id, m.team_id, plan.x, plan.y, JSON.stringify(units), now, plan.at, scouts ? null : modeOf(body.mode)).run();
+  }, () => ({
+    after: [marchRow({ player: player.id, team: player.team_id, kind: 'intercept', from: home, tkind: 'march', tteam: m.team_id, to: { id: m.id, x: plan.x, y: plan.y }, units, at: now, arrive: plan.at, mode: scouts ? null : modeOf(body.mode) })],
+  }));
   return json({ ok: true, meetAt: plan.at });
 });
 
@@ -962,18 +952,17 @@ route('POST', '/recall', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
   const sp = await db.prepare(
-    'SELECT s.*, h.x AS hx, h.y AS hy, h.player_id AS host_owner, f.x AS fx, f.y AS fy, json_extract(f.state, \'$.buffs.roads\') AS road, p.team_id FROM support s JOIN towns h ON h.id = s.host_town JOIN towns f ON f.id = s.from_town JOIN players p ON p.id = s.player_id WHERE s.id = ?',
+    'SELECT s.*, h.x AS hx, h.y AS hy, h.player_id AS host_owner, f.x AS fx, f.y AS fy, json_extract(f.state, \'$.buffs.roads\') AS road, json_extract(f.state, \'$.tech.horseshoes\') AS shoes, p.team_id FROM support s JOIN towns h ON h.id = s.host_town JOIN towns f ON f.id = s.from_town JOIN players p ON p.id = s.player_id WHERE s.id = ?',
   ).bind(int(body.id)).first();
   if (!sp || (sp.player_id !== player.id && sp.host_owner !== player.id)) throw new GameError('Niet gevonden.');
   const want = body.units && typeof body.units === 'object' && !Array.isArray(body.units) ? body.units : null;
-  const r = await takeSupport(db, sp.id, want);
+  // (met de hoefijzers en Snelle wegen van de eigenaar, zoals op de heenweg)
+  let dur = 0;
+  const r = await takeSupport(db, sp.id, want, (took) => {
+    dur = travelMs(world, { x: sp.hx, y: sp.hy }, { x: sp.fx, y: sp.fy }, slowestSpeed(took, { horseshoes: sp.shoes }) * buffMult({ roads: sp.road }, 'roads'));
+    return marchRow({ player: sp.player_id, team: sp.team_id, kind: 'return', from: { id: sp.from_town, x: sp.fx, y: sp.fy }, tteam: sp.team_id, to: { id: sp.host_town, x: sp.hx, y: sp.hy }, units: took, at: now, arrive: now + dur, status: 'back' });
+  });
   if (!r) throw new GameError('Niet gevonden.');
-  const dur = travelMs(world, { x: sp.hx, y: sp.hy }, { x: sp.fx, y: sp.fy }, slowestSpeed(r.took) * buffMult({ roads: sp.road }, 'roads'));
-  await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, 'return', ?, ?, ?, 'town', ?, ?, ?, ?, ?, '{}', ?, ?, 'back')`,
-  ).bind(sp.player_id, sp.team_id, sp.from_town, sp.fx, sp.fy, sp.host_town, sp.team_id, sp.hx, sp.hy,
-    JSON.stringify(r.took), now, now + dur).run();
   return json({ ok: true, units: r.took, left: r.left, arriveAt: now + dur });
 });
 

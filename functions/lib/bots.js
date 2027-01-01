@@ -18,6 +18,7 @@ import {
 import { nobleBlock } from './vassal.js';
 import { freeSlot } from './clan.js';
 import { notifyAttack } from './push.js';
+import { guard, still, marchRow } from './atomic.js';
 import { resolveBattle, slowestSpeed, countUnits } from '../../public/shared/battle.js';
 import { lazyTerrain, teamRegion, findSpot } from '../../public/shared/worldgen.js';
 import { phaseOf, peaceEnd, peaceBlock, loadTown, saveTown, mutateTown, travelMs, ConflictError } from './game.js';
@@ -252,8 +253,10 @@ export async function botTick(db, world, now) {
     plan = await military(db, world, row, town, now, { incoming, support, L, pe, speed, tier: BOT_TIERS[mem.tier] });
     did.push(...plan.log);
   }
+  // zijn legers vertrekken in dezelfde opdracht als de stad (atomic.js); een aanval op de heuvelstad gaat via de wachtrij (hieronder)
+  const go = plan ? plan.marches.filter((m) => !(m.tkind === 'hill' && m.kind === 'attack')) : []; let rows = [];
   try {
-    await saveTown(db, town);
+    rows = await saveTown(db, town, { after: go.map((m) => marchRow({ player: row.id, team: row.team_id, kind: m.kind, from: town, tkind: m.tkind, tteam: m.target.team ?? 0, to: m.target, units: m.units || {}, res: m.res || {}, at: now, arrive: now + m.dur })) });
   } catch (e) {
     if (!(e instanceof ConflictError)) throw e;
     // de stad veranderde intussen (bv. een aanval kwam aan): straks opnieuw
@@ -261,7 +264,9 @@ export async function botTick(db, world, now) {
     return { bot: row.name, conflict: true };
   }
   if (plan) {
-    for (const m of plan.marches) await insertMarch(db, row, town, m, now, world);
+    for (const m of plan.marches) if (!go.includes(m)) await hillMarch(db, row, town, m, now, world);
+    // aanval op een speler: die krijgt meteen een melding (botTick draait al op de achtergrond)
+    for (const [i, m] of go.entries()) if (m.kind === 'attack' && m.tkind === 'town') await notifyAttack(db, rows[i].meta.last_row_id, now).catch((e) => console.error('notify', e && e.message));
     for (const sp of plan.recalls) await recall(db, world, row, sp, now);
     const put = (k, v) => db.prepare('INSERT INTO config (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v).run();
     if (plan.clan) await put(`clan:${row.team_id}`, JSON.stringify(plan.clan));
@@ -273,26 +278,14 @@ export async function botTick(db, world, now) {
   return { bot: row.name, caught, did, marches: plan ? plan.marches.length : 0, tier: mem.tier, target, score: townScore(s) };
 }
 
-async function insertMarch(db, bot, town, m, now, world = null) {
-  // aanval op de heuvelstad: via de wachtrij (hooguit één aanval per 15 minuten)
-  if (m.tkind === 'hill' && m.kind === 'attack') {
-    try {
-      await insertHillAttack(db, m.hill, { player: bot.id, team: bot.team_id, town: town.id, x: town.x, y: town.y, units: m.units, now }, now + m.dur);
-    } catch (e) {
-      console.error('bot heuvel', e && e.message);
-      // niet gelukt: de troepen blijven thuis
-      await mutateTown(db, world || { speed: 1 }, town.id, now, (s) => { for (const [k, n] of Object.entries(m.units)) s.units[k] = (s.units[k] || 0) + n; }).catch(() => {});
-    }
-    return;
-  }
-  const ins = await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'out')`,
-  ).bind(bot.id, bot.team_id, m.kind, town.id, town.x, town.y, m.tkind, m.target.id, m.target.team ?? 0, m.target.x, m.target.y,
-    JSON.stringify(m.units || {}), JSON.stringify(m.res || {}), now, now + m.dur).run();
-  // aanval op een speler: die krijgt meteen een melding (botTick draait al op de achtergrond)
-  if (m.kind === 'attack' && m.tkind === 'town' && ins.meta && ins.meta.last_row_id) {
-    try { await notifyAttack(db, ins.meta.last_row_id, now); } catch (e) { console.error('notify', e && e.message); }
+// aanval op de heuvelstad: via de wachtrij (hooguit één aanval per 15 minuten)
+async function hillMarch(db, bot, town, m, now, world = null) {
+  try {
+    await insertHillAttack(db, m.hill, { player: bot.id, team: bot.team_id, town: town.id, x: town.x, y: town.y, units: m.units, now }, now + m.dur);
+  } catch (e) {
+    console.error('bot heuvel', e && e.message);
+    // niet gelukt: de troepen blijven thuis
+    await mutateTown(db, world || { speed: 1 }, town.id, now, (s) => { for (const [k, n] of Object.entries(m.units)) s.units[k] = (s.units[k] || 0) + n; }).catch(() => {});
   }
 }
 
@@ -302,13 +295,10 @@ async function recall(db, world, bot, sp, now) {
   const home = await db.prepare('SELECT id, x, y FROM towns WHERE player_id = ?').bind(bot.id).first();
   if (!host || !home) return;
   const units = JSON.parse(sp.units);
-  const del = await db.prepare('DELETE FROM support WHERE id = ?').bind(sp.id).run();
-  if (!del.meta.changes) return;
-  const dur = travelMs(world, host, home, slowestSpeed(units));
-  await db.prepare(
-    `INSERT INTO marches (player_id, team_id, kind, from_town, from_x, from_y, target_kind, target_id, target_team, to_x, to_y,
-       units, res, depart_at, arrive_at, status) VALUES (?, ?, 'return', ?, ?, ?, 'town', ?, ?, ?, ?, ?, '{}', ?, ?, 'back')`,
-  ).bind(bot.id, bot.team_id, home.id, home.x, home.y, sp.host_town, bot.team_id, host.x, host.y, sp.units, now, now + dur).run();
+  await db.batch([
+    guard(db, marchRow({ player: bot.id, team: bot.team_id, kind: 'return', from: home, tteam: bot.team_id, to: { id: sp.host_town, x: host.x, y: host.y }, units, at: now, arrive: now + travelMs(world, host, home, slowestSpeed(units)), status: 'back' }), still('support', sp.id, 'units', sp.units)),
+    db.prepare('DELETE FROM support WHERE id = ? AND units = ?').bind(sp.id, sp.units),
+  ]);
 }
 
 // ---------- leger en clan ----------
