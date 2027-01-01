@@ -55,7 +55,7 @@ Daarom:
 - De database `rijken-db-eu` staat in **West-Europa** (`weur`), dicht bij de spelers (België). De server draait bij de speler,
   dus elke D1-vraag is een rondreis naar de database: vragen na elkaar tellen op (bundel onafhankelijke vragen in één
   query of `db.batch()`; D1 weigert wel een `UNION ALL` van meer dan een paar delen: gebruik subvragen, en test SQL met
-  `npx wrangler d1 execute DB --local`, niet enkel met node:sqlite). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`, nu een reservekopie in onderhoud; `civs:prev` is overgenomen, niets heeft ze nog nodig. Wissen enkel na een uitdrukkelijk ja van de gebruiker: er staan privéberichten in).
+  `npx wrangler d1 execute DB --local`, niet enkel met node:sqlite). Tot december 2026 stond ze in Oost-Amerika (`rijken-db`; gewist op 1/1/2027 na een ja van de gebruiker, er is dus geen reservekopie van het seizoen van december meer).
   `scripts/d1-move.sh` deed die verhuis tijdens een deploy (enkel als er geen slag liep; wie speelde,
   zag even 'onderhoud'; legers onderweg en overvallen stonden zolang stil: `reopen` schuift `marches.depart_at/arrive_at`,
   `terr.camp.raid.start/at`, `terr.camp.next` en `towns.raid_at` op met de duur van het onderhoud, begin in `config.verhuis_pauze`).
@@ -602,7 +602,7 @@ Daarom:
   niemand heeft, na 8 een nieuwe ronde; wat de browser als `civ` stuurt, telt dan niet) en is **nooit het volk van vorig seizoen**: `config` `civs:prev` = `{ naam: volk }`,
   bewaard door `/admin/reset` vóór het wissen (enkel als de wereld ≥ `SEASON_MIN_MS` = 3 dagen liep), speler herkend aan `nameKey(naam)`. De loting kijkt vooruit (`risk`):
   per vrij volk het aantal spelers dat het had en nog niet inschreef, oplopend gesorteerd, i-de (vanaf 0) ≤ i = niemand kan vastlopen (nagerekend voor alle gevallen).
-  De lijst van december 2026 haalt `scripts/prev-civs.sh` één keer uit de reservekopie `rijken-db` (tijdens de deploy; nooit namen in de log of in git: die zijn openbaar). `/register` voegt speler en stad samen toe in één batch, enkel als er
+  De lijst van december 2026 haalde `scripts/prev-civs.sh` één keer uit de oude database `rijken-db` (die is intussen gewist; het script doet dan niets; nooit namen in de log of in git: die zijn openbaar). `/register` voegt speler en stad samen toe in één batch, enkel als er
   sinds het lezen niemand bij kwam (anders opnieuw kijken, hooguit 6 keer): zo krijgen twee die tegelijk inschrijven nooit hetzelfde volk of dezelfde plek.
   Browser: `fillCivPicker` (main.js) toont `civDrawHtml` in plaats van de keuze, `myCivHtml` = kaartje 'Jouw volk' bovenaan de hulp;
   `noSwitch` (clan.js) en `/march` weigeren wisselen, uitnodigen, buitenzetten en verraad. *Wachttorens* doen **altijd** mee (het
