@@ -2274,6 +2274,16 @@ export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town'
   : kind === 'intercept' && !(t.march && t.march.kind === 'scout') ? 'field' : null);
 export { sendModeHtml };
 
+// Hoeveel kan er mee met een karavaan? Het maximum geldt voor alles samen: staat groot boven de grondstoffen en telt mee terwijl je kiest
+// (updateSendSummary in main.js). maxBtn = zoveel mogelijk van deze soort, tot de karavaan vol is.
+export function cargoHtml(total, cap) {
+  const left = cap - total;
+  return `<div class="cargo-t"><span>${icon('cart')} Lading <b>${fmt(total)}</b> van <b>${fmt(cap)}</b></span><b class="cargo-n">${left < 0 ? `${fmt(-left)} te veel` : left ? `nog ${fmt(left)} vrij` : 'vol'}</b></div>
+    <div class="bar"><i style="width:${Math.min(100, cap ? (total / cap) * 100 : 0).toFixed(1)}%"></i></div>`;
+}
+export const cargoBox = (cap) => `<div id="sendCargo" class="cargo" data-cap="${cap}">${cargoHtml(0, cap)}</div>`;
+export const maxBtn = (r, off = false) => `<button class="btn small" data-action="sendmax" data-r="${r}" ${off ? 'disabled' : ''}>max</button>`;
+
 export function sendHtml(app, live, target, kind, mode = 'manual') {
   if (target.kind === 'xmas') return xmasSendHtml(app, live); // kerstverhaal
   if (target.kind === 'quest') return questSendHtml(app, live, target); // clanuitdagingen
@@ -2321,11 +2331,10 @@ export function sendHtml(app, live, target, kind, mode = 'manual') {
       return html + `<p class="req">${icon('clock')} Je stuurde ${esc(target.player || 'deze speler')} al een karavaan. Naar dezelfde speler kan je
         maar één karavaan per ${gap} uur sturen: de volgende kan <b>${clockTime(Date.now() + wait)}</b> (nog ${fmtDuration(wait)}).</p>`;
     }
-    html += `<p class="small muted">Je markt kan ${fmt(shipMax(L, live.tech, live.buffs))} grondstoffen per karavaan versturen${shipNote(live)}.
-      Naar eenzelfde speler kan maar één karavaan per ${gap} uur.</p>`;
+    html += `${cargoBox(shipMax(L, live.tech, live.buffs))}<p class="small muted">Dit maximum geldt voor alles samen${shipNote(live)}. Naar eenzelfde speler kan maar één karavaan per ${gap} uur.</p>`;
     for (const r of RES) {
       html += `<div class="sendrow"><img src="${ICON[r]}" alt=""><div><b>${RES_NAMES[r]}</b><div class="small muted">${fmt(live.res[r])} beschikbaar</div></div>
-        <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}"><span></span></div>`;
+        <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}">${maxBtn(r, live.res[r] < 1)}</div>`;
     }
   } else {
     const list = kind === 'scout' ? ['scout'] : vsScouts ? ARMY_UNITS.filter(canCatch)
@@ -2581,7 +2590,6 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
   }
   if (kind === 'attack' || kind === 'support') html += ramNote(units, kind);
   if (kind === 'attack') html += healNote(units, live);
-  if (kind === 'trade') html += `<span>Totaal <b>${fmt(Object.values(res).reduce((a, b) => a + b, 0))}</b></span>`;
   if ((kind === 'attack' || kind === 'scout') && target.kind === 'town') {
     const peace = Math.max(d.me.peaceEnd, target.peaceEnd || 0);
     if (app.now() + ms < peace) html += `<span class="req">${icon('dove')} Komt aan tijdens de vrede (die eindigt ${clockTime(peace - (app.offset || 0))}): dat mag niet.</span>`;

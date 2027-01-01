@@ -159,3 +159,15 @@ test('karavanen via de server: onderzoek Handel laat meer per karavaan toe', asy
   r = await send(p.Dirk.town, { food: 1100, gold: 1000 });
   assert.equal(r.status, 400, 'met beide max. 2000');
 });
+
+test('karavaan sturen: je ziet hoeveel er samen mee kan, en hoeveel er nog vrij is', async () => {
+  const { sendHtml, sendSummaryHtml, cargoHtml, fmt } = await import('../public/js/ui.js'); const { shipMax } = await import('../public/shared/rules.js');
+  const live = { buildings: [{ id: 1, type: 'market', level: 2, x: 0, y: 0 }, { id: 2, type: 'tc', level: 3, x: 5, y: 5 }], tech: {}, units: {}, res: { food: 12931, wood: 17636, stone: 0, gold: 18404 }, villagers: {} };
+  const app = { data: { town: { x: 0, y: 0 }, world: { speed: 1 }, team: { color: '#c33' } }, now: () => Date.now(), offset: 0, live }; const target = { kind: 'town', id: 2, playerId: 9, x: 8, y: 8, name: 'Jennië' };
+  const cap = shipMax(2, {}); const html = sendHtml(app, live, target, 'trade');
+  assert.ok(html.indexOf(`data-cap="${cap}"`) > 0 && html.indexOf('sendCargo') < html.indexOf('data-send-res'), 'het maximum staat boven de grondstoffen');
+  assert.match(html, new RegExp(`Lading <b>0</b> van <b>${fmt(cap).replace('.', '\\.')}</b>`)); assert.match(html, /geldt voor alles samen/);
+  assert.equal([...html.matchAll(/data-action="sendmax"/g)].length, 4); assert.match(html, /data-r="stone" disabled/, 'niets in voorraad: knop uit');
+  assert.match(cargoHtml(cap - 100, cap), /nog 100 vrij/); assert.match(cargoHtml(cap, cap), /vol/); assert.match(cargoHtml(cap + 250, cap), /250 te veel/); assert.match(cargoHtml(cap + 250, cap), /width:100\.0%/);
+  assert.doesNotMatch(sendSummaryHtml(app, live, target, 'trade', {}, { food: 5 }), /Totaal/, 'het totaal staat in de lading, niet nog eens onderaan');
+});

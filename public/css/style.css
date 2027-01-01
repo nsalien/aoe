@@ -1614,3 +1614,10 @@ body.in-battle #snow { display: none; } /* onder het slagveld ziet niemand ze, m
 .toast.legend { border-color: #ffd34d; box-shadow: 0 0 18px rgba(255, 200, 60, 0.8); color: #ffe9a3; }
 /* (venster Account: op een smalle gsm onder elkaar in plaats van afgekapt) */
 .acc-out .btn { flex: 1 0 auto; }
+/* lading van een karavaan: hoeveel zit erin en hoeveel kan er nog bij (cargoHtml in ui.js) */
+.cargo { margin: 8px 0; padding: 10px; border-radius: 8px; background: rgba(139, 106, 58, 0.14); font-size: 14px; }
+.cargo-t { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-variant-numeric: tabular-nums; }
+.cargo .bar { margin-top: 8px; }
+.cargo-n { color: var(--green); }
+.cargo.over .cargo-n { color: var(--red); }
+.cargo.over .bar > i { background: linear-gradient(90deg, #a8382a, #d25a3e); }

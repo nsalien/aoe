@@ -1872,6 +1872,12 @@ function updateSendSummary() {
   if (!el) return;
   const { units, res } = readSend();
   el.innerHTML = UI.sendSummaryHtml(app, app.live, sendCtx.target, sendCtx.kind, units, res);
+  // een karavaan: hoeveel zit erin, en hoeveel kan er nog bij? Leeg of te vol kan ze niet vertrekken
+  const box = $('#sendCargo');
+  if (!box) return;
+  const cap = Number(box.dataset.cap); const n = Object.values(res).reduce((a, b) => a + b, 0);
+  box.classList.toggle('over', n > cap); setHTML(box, UI.cargoHtml(n, cap));
+  const go = document.querySelector('[data-action="dosend"]'); if (go) go.disabled = !n || n > cap;
 }
 
 // ---------- vensters ----------
@@ -2644,6 +2650,12 @@ const actions = {
   sendall(el) {
     const i = document.querySelector(`[data-send-unit="${el.dataset.unit}"]`);
     if (i) { i.value = el.dataset.n; updateSendSummary(); }
+  },
+  // zoveel mogelijk van één grondstof, tot de karavaan vol is
+  sendmax(el) {
+    const i = document.querySelector(`[data-send-res="${el.dataset.r}"]`); const box = $('#sendCargo'); if (!i || !box) return;
+    const { res } = readSend(); const rest = Object.keys(res).reduce((a, r) => a + (r === el.dataset.r ? 0 : res[r]), 0);
+    i.value = Math.max(0, Math.min(Number(i.max), Number(box.dataset.cap) - rest)); updateSendSummary();
   },
   // open veldslag: een aanval op je stad tegemoet gaan (venster met troepen kiezen, zoals bij een aanval)
   intercept(el) {
