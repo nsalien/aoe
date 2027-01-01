@@ -2612,7 +2612,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - **Sneller**: bundel (78 bestanden van 1,28 MB → 3 van 0,6 MB), 3D-beelden vooraf (gebouwen, muren en bomen na ±4 s in plaats van > 20 s op een nieuw toestel), `/state` van 17 naar 6 databasevragen (2,8 → 1,6 ms).
      - **Buitenstaanders en de daglimiet** (11): 100.000 verzoeken per dag geldt voor heel het account, en elk verzoek naar `/api/` telt, ook een geweigerd. Op een `pages.dev`-adres kan je niets ervoor zetten; enkel een eigen domein laat
        een (gratis) regel van Cloudflare toe. Statische bestanden tellen niet mee.
-     - Oude database `rijken-db` (13): 11 spelers, 392 berichten, 184 privéberichten, niets heeft ze nog nodig. Voorgelegd aan de gebruiker, niet gewist.
+     - Oude database `rijken-db` (13): 11 spelers, 392 berichten, 184 privéberichten, niets had ze nog nodig. Voorgelegd aan de gebruiker en na een ja **gewist op 1/1** (kan niet ongedaan gemaakt worden).
 215. **Karavaan: zien hoeveel er mee kan** (gevraagd 1/1 met een foto van het venster: "Ik lijk niet te kunnen zien hoeveel ik nu effectief kan sturen?"; kleine verbetering, geen nieuwsartikel).
      - Het maximum stond enkel in de grijze uitleg, en onderaan stond 'Totaal 0' zonder dat maximum. Nu staat boven de grondstoffen 'Lading 0 van 9.600 · nog 9.600 vrij' met een balkje dat meetelt (`cargoHtml`, `cargoBox`), en per
        grondstof een knop **max** (`sendmax`: zoveel als er nog bij kan). Te vol of leeg = Vertrekken staat uit. Ook in het venster van het Koninklijke Bouwwerk.
