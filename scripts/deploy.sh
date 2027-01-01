@@ -83,7 +83,8 @@ echo "▶ Publiceren…"
 # al lang openstaat, ziet zo dat er een nieuwe versie is en laadt opnieuw (main.js). Lukt het tekenen niet, dan maakt elk toestel zijn beelden zelf.
 DIST=dist
 rm -rf "$DIST"; mkdir -p "$DIST"
-SPRITES="$(timeout 600 node scripts/sprites.mjs "$DIST/sprites" "https://$PROJECT.pages.dev" | tee /dev/stderr | tail -n 1)" || SPRITES=""
+OUT="$(timeout 600 node scripts/sprites.mjs "$DIST/sprites" "https://$PROJECT.pages.dev")" || OUT=""
+echo "$OUT"; SPRITES="$(tail -n 1 <<< "$OUT")"
 if ! [[ "$SPRITES" =~ ^[0-9a-f]{12}$ ]]; then
   echo "::warning::De 3D-beelden konden niet vooraf gemaakt worden: elk toestel maakt ze zelf."
   SPRITES=""; rm -rf "$DIST/sprites"

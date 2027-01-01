@@ -33,8 +33,10 @@ test('de bundel: alles in een map per versie, index.html laadt enkel die, en de 
 test('de publicatie: eerst de beelden, dan de bundel, dan dist/ online; zonder beelden gaat ze gewoon door', () => {
   const d = read(new URL('../scripts/deploy.sh', import.meta.url).pathname); const at = (s) => { const i = d.indexOf(s); assert.ok(i > 0, s); return i; };
   assert.ok(at('scripts/sprites.mjs "$DIST/sprites"') < at('scripts/bundle.mjs "$DIST" "$SPRITES"') && at('scripts/bundle.mjs "$DIST" "$SPRITES"') < at('pages deploy "$DIST"'));
-  assert.match(d, /\|\| SPRITES=""/);
-  assert.match(read(new URL('../public/_headers', import.meta.url).pathname), /\/b\/\*\n {2}Cache-Control: public, max-age=31536000, immutable\n\/sprites\/\*\n {2}Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(d, /\|\| OUT=""[\s\S]*=~ \^\[0-9a-f\]\{12\}\$[\s\S]*SPRITES=""; rm -rf/);
+  // (een ontbrekend bestand = index.html van Pages: dat mag een browser nooit lang bewaren)
+  assert.doesNotMatch(read(new URL('../public/_headers', import.meta.url).pathname), /^\s+Cache-Control:.*immutable/m);
+  assert.match(read(new URL('../public/index.html', import.meta.url).pathname), /addEventListener\("error", function \(e\) \{[^\n]*"module"[^\n]*rvs-code-try[^\n]*location\.reload\(\)/, 'code die er niet meer is: de pagina laadt opnieuw');
 });
 
 // een PNG weer uitpakken (enkel wat png() maakt)

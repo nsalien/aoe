@@ -114,7 +114,7 @@ export async function handle(context) {
     }
     // Draait de cron-worker (elke minuut, world.cron_at), dan doet die de bots, de meldingen, de vazallen en de meeste
     // aangekomen legers; een gewoon verzoek verwerkt dan enkel nog hooguit 2 legers van of naar deze speler.
-    // Zo blijft elk verzoek ruim binnen ±10 ms CPU en 50 query's (gratis plan). Zonder cron: alles zoals vroeger.
+    // Zo blijft elk verzoek ruim binnen de ±10 ms CPU van het gratis plan. Zonder cron: alles zoals vroeger.
     const cronOk = !!(ctx.world && ctx.world.cron_at && now - ctx.world.cron_at < CRON_STALE);
     if (ctx.world && r.process !== false && !ctx.world.ended_at) {
       if (cronOk) {
