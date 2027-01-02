@@ -1,7 +1,7 @@
 // Clanuitdagingen in de browser (functions/lib/quest.js, QUEST en BUFFS in rules.js): buffbord, balk bovenaan, panelen op de wereldkaart,
 // de vensters om karavanen en legers te sturen, en de rapporten. app.data.quests komt met elke peiling mee (questPublic).
 import {
-  QUEST, BUFFS, RES, RES_NAMES, UNITS, ARMY_UNITS, MARKET, hourText, siteShip, siteWait, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
+  QUEST, BUFFS, RES, RES_NAMES, UNITS, MARCH_UNITS, MARKET, hourText, siteShip, siteWait, buffMult, hasBuff, fmtDuration, SITE_DONE, questStage, questPart,
 } from '../shared/rules.js';
 import { bLevel, isVassal, protectAmount } from '../shared/sim.js';
 import { chasePlan, slowestSpeed, countUnits, attackPower, healedText } from '../shared/battle.js';
@@ -270,7 +270,7 @@ function watchHtml(app) {
 const unitRows = (app, live, list) => list.map((k) => `<div class="sendrow"><img src="${unitThumb(k, app.data.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(live.units[k])} thuis</div></div>
   <input class="num" type="number" min="0" max="${live.units[k]}" value="0" data-send-unit="${k}"><button class="btn small" data-action="sendall" data-unit="${k}" data-n="${live.units[k]}">alle</button></div>`).join('');
 const go = (kind, text, cls = 'primary') => `<div id="sendSummary" class="summary"></div><div class="actions"><button class="btn ${cls} big" data-action="dosend" data-kind="${kind}">${text}</button></div>`;
-const have = (live, not) => ARMY_UNITS.filter((k) => live.units[k] > 0 && !not.includes(k));
+const have = (live, not) => MARCH_UNITS.filter((k) => live.units[k] > 0 && !not.includes(k));
 const allBtn = `<div class="actions recall-quick"><button class="btn small" data-action="sendWhole">${icon('check')} Heel mijn leger</button></div>`;
 
 export function questSendHtml(app, live, target) {
@@ -314,7 +314,7 @@ export function questSummaryHtml(app, live, target, units, res) {
   const sp = slowestSpeed(units, live.tech || null) * road;
   if (q.kind === 'field') {
     const ms = Math.max(10000, (Math.hypot(q.x - me.x, q.y - me.y) / sp) * 3600000 / ws); const late = now + ms > q.startAt;
-    const left = ARMY_UNITS.reduce((a, k) => a + (live.units[k] || 0), 0) - n;
+    const left = MARCH_UNITS.reduce((a, k) => a + (live.units[k] || 0), 0) - n;
     return `<span>${icon('clock')} Op het veld <b>${clockTime(now + ms - off)}</b> (over ${fmtDuration(ms)})</span>${power()}<span>${icon('castle')} Blijven thuis <b>${fmt(left)}</b></span>
       ${late ? `<span class="req">Te laat: de slag begint ${clockTime(q.startAt - off)}.</span>` : ''}`;
   }

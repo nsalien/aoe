@@ -10,7 +10,7 @@
 //   done   de Kerstman is vrij: elk clanlid krijgt een ander verzamelstuk (GIFTS, giveGift)
 // Wat er in een stad gebeurt (cadeau opgehaald, rendier vrij), meldt /state (xmasReport): de stad zelf weet niets van de clan.
 // Een hoofdstuk gaat enkel verder in xmasTick (cron): wie iets afrondt, zet `until` op nu. Een rij wijzigen: altijd mutate (versie).
-import { XMAS, GIFT_IDS, ARMY_UNITS, UNITS, xmasNeed, questGuards, unitValue, healPer, buffMult } from '../../public/shared/rules.js';
+import { XMAS, GIFT_IDS, MARCH_UNITS, UNITS, xmasNeed, questGuards, unitValue, healPer, buffMult } from '../../public/shared/rules.js';
 import { startTrail, endTrail, startDeer, endDeer, deerHeld, giveGift, GameError } from '../../public/shared/sim.js';
 import { resolveBattle, tendWounded, countUnits, slowestSpeed, fateOf } from '../../public/shared/battle.js';
 import { lazyTerrain, findSpot } from '../../public/shared/worldgen.js';
@@ -225,7 +225,7 @@ export async function marchToXmas({ db, world, player, now }, body, kind) {
   if (kind !== 'attack') throw new GameError('Dat kan je hier niet doen.');
   if (q.status !== 'camp' && q.status !== 'cage') throw new GameError(q.status === 'done' ? 'De Kerstman is al vrij.' : 'De schuilplaats is nog niet gevonden.');
   const units = {};
-  for (const k of ARMY_UNITS) { if (k === 'noble') continue; const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
+  for (const k of MARCH_UNITS) { if (k === 'noble') continue; const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
   if (!countUnits(units)) throw new GameError('Kies troepen.');
   if (q.status === 'cage') {
     if (q.data.locks[player.id]) throw new GameError('Jouw slot is al open. Nu de anderen nog!');

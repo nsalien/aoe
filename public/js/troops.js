@@ -1,7 +1,7 @@
 // Uitzicht van de troepen: de smidse bepaalt de uitrusting (leer en brons, ijzer en maliën, plaatharnas),
 // het onderzoek in de Academie geeft herkenbare details (groot schild, pluim, vuurpijlen, lange boog, kleed, lans, ...).
 // Gedeeld door de stad (town.js) en het slagveld (siegeview.js).
-import { gearOf, techTier } from '../shared/rules.js';
+import { gearOf, techTier, CATCHERS } from '../shared/rules.js';
 
 const HELM = ['#b0803a', '#9aa3ad', '#dfe4ea']; // brons, ijzer, staal
 
@@ -17,9 +17,15 @@ const CAV_KIT = ['', 'B', 'BN', 'BNH'];
 // opties voor A.person / A.horseman, of null als het geen gewone soldaat is; civ = volk (helm, schild en kledij, zie figmodels.js)
 // fight = hij slaat nu: een verkenner of edelman heeft dan een zwaard in de hand (anders rijden ze ongewapend rond)
 export function soldierOpts(kind, look, civ = null, fight = false) {
+  if (kind === 'catcher') return catcherOpts(civ);
   const o = baseOpts(kind, look);
   if (fight && (kind === 'scout' || kind === 'noble')) o.weapon = 'sword';
   return o && civ ? { ...o, civ } : o;
+}
+// de spionnenvanger: bij elk volk een eigen figuur met een lantaarn (look in figmodels.js); hat = enkel voor de getekende terugval
+export function catcherOpts(civ) {
+  const C = CATCHERS[civ] || CATCHERS.vikings;
+  return { fig: 'p', body: C.body, ...(C.leg ? { leg: C.leg } : {}), ...(C.skin ? { skin: C.skin } : {}), look: C.look, hat: C.body };
 }
 function baseOpts(kind, look) {
   const L = look || { gear: 0, inf: 0, rng: 0, cav: 0 };

@@ -4,7 +4,7 @@
 // bij een aanval blijven dus gewoon staan. Elk dorp krijgt een eigen VisitTown met een eigen canvas; vertrek je, dan gaat die helemaal weg
 // (dispose), zodat er niets van het vorige dorp blijft hangen en een gsm zijn geheugen terugkrijgt.
 import { TownView } from './town.js';
-import { BUILDINGS, AGES, UNITS, ARMY_UNITS, RES_NAMES } from '../shared/rules.js';
+import { BUILDINGS, AGES, ARMY_UNITS, RES_NAMES, unitName } from '../shared/rules.js';
 import { bLevel, wallWork, wallCount, runFights } from '../shared/sim.js';
 import { icon } from './icons.js';
 import { titleTag } from './titlesui.js';
@@ -130,7 +130,7 @@ function visitOverviewHtml(app, d) {
     <div class="card"><h3>${icon('cart')} Voorraad</h3>${costHtml(f.res) || '<p class="empty">Alles is op.</p>'}</div>
     ${worksHtml(s, team.color)}
     <div class="card"><h3>${icon('shield')} Leger thuis <span class="right">${fmt(n)}</span></h3>${army.length
-    ? `<div class="unitgrid">${army.map((k) => `<div class="ucell"><img src="${unitThumb(k, team.color)}" alt=""><b>${fmt(s.units[k])}</b>${UNITS[k].name}</div>`).join('')}</div>`
+    ? `<div class="unitgrid">${army.map((k) => `<div class="ucell"><img src="${unitThumb(k, team.color, s.civ)}" alt=""><b>${fmt(s.units[k])}</b>${unitName(k, s.civ)}</div>`).join('')}</div>`
     : '<p class="empty">Er zijn geen soldaten thuis.</p>'}</div>
     ${others.length ? `<div class="card"><h3>${icon('team')} Andere dorpen van je clan</h3>${others.map((c) => `<div class="row small"><span class="grow">${esc(c.player)} — ${esc(c.town)}</span>
       <button class="btn small" data-action="visit" data-id="${c.id}">${icon('eye')} Bezoeken</button></div>`).join('')}</div>` : ''}

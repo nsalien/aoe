@@ -3,7 +3,7 @@
 // dezelfde code om grondstoffen en timers vloeiend te laten doortellen.
 import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
-  XMAS, isGift, deerGuards, TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
+  XMAS, isGift, deerGuards, TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, FIELD_UNITS, soldiers, spies, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
   LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, UPGRADES, ELITE_UP, LOYALTY, SIZE_V, grewSince,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult, SKIRMISH,
 } from './rules.js';
@@ -2378,11 +2378,11 @@ export function raidDefense(s) {
 
 function raidAuto(s, t) {
   const n = s.terr.camp.raid.n;
-  const groups = [{ key: 'home', units: { ...s.units } }];
+  const groups = [{ key: 'home', units: soldiers(s.units) }]; // (verkenners en spionnenvangers doen niet mee)
   const smithy = bLevel(s, 'smithy');
   // hield het dorp stand, dan verzorgen je priesters een deel van je gewonden
   const r = tendWounded(resolveBattle({ ...raidDefense(s), attUnits: { barbarian: n }, groups }), [0, healPer(bLevel(s, 'cathedral'), s.tech)]);
-  const loot = applyRaid(s, t, r.attWins, r.attLeft, r.groupsLeft[0].units, r.healed);
+  const loot = applyRaid(s, t, r.attWins, r.attLeft, { ...r.groupsLeft[0].units, ...spies(s.units) }, r.healed);
   // recept voor de replay (24 uur achteraf te bekijken in de browser, met de stad zoals ze dan is)
   const e = s.terr.log[s.terr.log.length - 1];
   if (e && e.t === t && /^raid-/.test(e.kind)) e.rp = { n, home: groups[0].units, smithy, fate: fateOf(r, groups), loot, ...(r.healed ? { healed: r.healed } : {}) };
@@ -2502,7 +2502,7 @@ export function doFieldSend(s, spec, from, to, target, now, pace = null) {
     s.villagers[job] -= n;
     units.villager = n;
   } else {
-    for (const k of ARMY_UNITS) {
+    for (const k of FIELD_UNITS) { // (een spionnenvanger blijft thuis)
       const n = Math.floor(Number(spec && spec.units && spec.units[k]) || 0);
       if (n <= 0) continue;
       if ((s.units[k] || 0) < n) throw new GameError(`Je hebt niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);

@@ -194,8 +194,14 @@ export const UNITS = {
   },
   scout: {
     name: 'Verkenner', type: 'cav', building: 'stable', bl: 1, age: 2, cost: { food: 70 }, time: 180,
-    atk: 0, def: { inf: 4, cav: 4, rng: 4 }, speed: 24, carry: 0, pop: 1, scout: true,
-    desc: 'Bespioneert vijanden. Verkenners van de verdediger vangen de jouwe.',
+    atk: 0, def: { inf: 4, cav: 4, rng: 4 }, speed: 24, carry: 0, pop: 1, scout: true, spy: true,
+    desc: 'Bespioneert een stad zonder dat de vijand hem ziet komen, en brengt een foto mee. Spionnenvangers kunnen hem betrappen. Hij vecht niet mee in een slag.',
+  },
+  // de spionnenvanger (2/1): per volk een eigen naam en uiterlijk, zie CATCHERS hieronder. Blijft altijd thuis.
+  catcher: {
+    name: 'Spionnenvanger', type: 'inf', building: 'barracks', bl: 1, age: 2, cost: { food: 70 }, time: 180,
+    atk: 0, def: { inf: 4, cav: 4, rng: 4 }, speed: 9, carry: 0, pop: 1, catcher: true, spy: true,
+    desc: 'Blijft thuis en betrapt vijandelijke verkenners: elke vanger dobbelt tegen een verkenner. Hij vecht niet mee in een slag.',
   },
   rider: {
     name: 'Ruiter', type: 'cav', building: 'stable', bl: 1, age: 2, cost: { food: 90, gold: 50 }, time: 300,
@@ -449,7 +455,7 @@ UNITS.bombard.artillery = true;
 // Levenspunten (hp), schade per slag (dmg) en tijd tussen twee slagen (rate, ms) voor gevechten in je eigen gebied.
 // Hoe beter de eenheid, hoe meer levenspunten. ranged = schiet van op afstand.
 const HP = {
-  villager: [25, 3, 1500], spear: [45, 5, 1500], sword: [60, 8, 1500], archer: [35, 6, 1800, true], scout: [45, 2, 1500],
+  villager: [25, 3, 1500], spear: [45, 5, 1500], sword: [60, 8, 1500], archer: [35, 6, 1800, true], scout: [45, 2, 1500], catcher: [45, 2, 1500],
   rider: [75, 9, 1600], knight: [120, 13, 1600], ram: [150, 2, 2500], catapult: [110, 12, 3400, true],
   chariot: [125, 12.4, 1600], camel: [123, 10.4, 1500], hoplite: [66, 6.3, 1500], peltast: [63, 9.1, 1700, true],
   samurai: [62, 8.7, 1400], yabusame: [104, 13, 1700, true], lionguard: [78, 7.4, 1500], stonethrower: [100, 14, 3000, true],
@@ -479,7 +485,32 @@ export const RIVALS = {
 export const rivalEdge = (a, b) => [RIVALS[a] && RIVALS[a].foe === b ? RIVAL : 0, RIVALS[b] && RIVALS[b].foe === a ? RIVAL : 0];
 
 export const UNIQUE_UNITS = CIV_IDS.flatMap((c) => CIVS[c].units);
-export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'rider', 'knight', 'ram', 'catapult', ...UNIQUE_UNITS, 'priest', 'noble'];
+export const ARMY_UNITS = ['spear', 'sword', 'archer', 'scout', 'catcher', 'rider', 'knight', 'ram', 'catapult', ...UNIQUE_UNITS, 'priest', 'noble'];
+// Verkenners en spionnenvangers (spy): hun enige strijd is het dobbelduel (spyDuel in battle.js). In een slag doen ze niet mee en sneuvelen ze nooit.
+export const SPY_UNITS = ARMY_UNITS.filter((k) => UNITS[k].spy);
+// MARCH_UNITS = wie met een leger mee kan naar een andere plek op de wereldkaart; FIELD_UNITS = wie je door je eigen gebied kan sturen
+export const MARCH_UNITS = ARMY_UNITS.filter((k) => !UNITS[k].spy);
+export const FIELD_UNITS = ARMY_UNITS.filter((k) => !UNITS[k].catcher);
+// het leger zonder verkenners en spionnenvangers, en enkel die twee: wat in een stad vecht, en wat daar buiten blijft
+export const soldiers = (units) => { const o = { ...(units || {}) }; for (const k of SPY_UNITS) delete o[k]; return o; };
+export const spies = (units) => { const o = {}; for (const k of SPY_UNITS) if (units && units[k] > 0) o[k] = units[k]; return o; };
+
+// Hoe de spionnenvanger bij elk volk heet en eruitziet. look = het figuur (figmodels.js), body/skin = kledij en huid (ook voor de getekende
+// terugval), who = wie dat echt waren (hulp en uitleg). Allemaal dragen ze een lantaarn: daaraan herken je de rol.
+export const CATCHERS = {
+  egypt: { look: 'medjay', name: 'Medjay', many: 'Medjay', body: '#ece4d0', skin: 3, who: 'Verkenners uit Nubië die de politie en de wacht van de farao werden.' },
+  greek: { look: 'kryptes', name: 'Kryptes', many: 'Kryptai', body: '#6a5a46', skin: 0, who: 'Jonge Spartanen van de Krypteia, die zich overdag verborgen. Vaak een geheime politie genoemd.' },
+  yamato: { look: 'shinobi', name: 'Shinobi', many: 'Shinobi', body: '#22314a', leg: '#22314a', skin: 0, who: 'De mannen uit Iga bewaakten het kasteel van Edo.' },
+  babylon: { look: 'bairu', name: 'Ba’iru', many: 'Ba’iru', body: '#a8642e', skin: 1, who: 'Een soort soldaat in de wetten van Hammurabi, in vertalingen meestal ‘visser’. Vandaar zijn net.' },
+  persia: { look: 'kingseye', name: 'Oog van de Koning', many: 'Ogen van de Koning', body: '#5a3a78', skin: 1, who: 'De inspecteurs die de grote koning onverwacht langs stuurde.' },
+  chinese: { look: 'jinyiwei', name: 'Jinyiwei', many: 'Jinyiwei', body: '#d9a62e', skin: 0, who: '‘Wacht in brokaat’: de geheime politie van de Ming-keizers.' },
+  turks: { look: 'bostanci', name: 'Bostancı', many: 'Bostancı’s', body: '#8a1f1c', skin: 1, who: '‘Tuinman’: de wacht van het paleis van de sultan.' },
+  vikings: { look: 'gestr', name: 'Gestr', many: 'Gestir', body: '#4f6258', skin: 0, who: '‘Gast’: verkenners en geheime politie van de Noorse koning. Aan zijn tafel mochten ze enkel met Kerstmis en Pasen.' },
+};
+// de naam van een eenheid bij een volk: 'Zwaardvechter', 'Medjay' (enkel de spionnenvanger heet overal anders; zonder volk gewoon 'Spionnenvanger')
+export const unitName = (k, civ = null) => (k === 'catcher' && CATCHERS[civ] ? CATCHERS[civ].name : UNITS[k].name);
+// 'Je Medjay vingen …', 'Je 4 Kryptai …' (n = hoeveel; eigennamen houden hun hoofdletter)
+export const catcherWord = (civ, n) => (CATCHERS[civ] ? CATCHERS[civ][n === 1 ? 'name' : 'many'] : n === 1 ? 'spionnenvanger' : 'spionnenvangers');
 
 // Priesters (kathedraal): steun voor het leger. In een live slag krijgen regimenten van hun kant binnen `aura` tegels
 // van een levende priester moed: ze verliezen minder moed (`moLoss`), slaan pas onder `rout` op de vlucht (normaal 30)
@@ -498,8 +529,8 @@ export const PRIEST = { aura: 5, moLoss: 0.6, rout: 15, regen: 2, per: 30, auto:
 export const RECALL_KINDS = ['attack', 'scout', 'support', 'intercept'];
 
 // Open veldslag: een aanval op je stad onderweg tegemoet gaan. Niet meer als het leger binnen `minMs` (echte tijd) aankomt.
-// Ook een verkenning kan je tegemoet gaan (zonder slag): elke soldaat vangt één verkenner, behalve `noCatch` (catchScouts in battle.js).
-export const INTERCEPT = { minMs: 60000, seed: 80000, noCatch: ['noble', 'priest'] };
+// Een verkenning zie je niet komen: die kan je dus niet tegemoet gaan (tot 2/1 wel).
+export const INTERCEPT = { minMs: 60000, seed: 80000 };
 
 // Katapult (live slag): brandende projectielen (onderzoek 'firestones') doen `fire`× zoveel schade aan muren, poorten en torens;
 // bij een treffer op soldaten krijgt wie binnen `splash` tegels van de inslag staat `splashK` van die schade (vlammen).
@@ -514,7 +545,7 @@ export function faith(units) {
   const p = (units && units.priest) || 0;
   if (p <= 0) return 0;
   let n = 0;
-  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].scout && !UNITS[k].noble && !UNITS[k].wallsOnly) n += units[k] || 0;
+  for (const k of Object.keys(units)) if (k !== 'priest' && UNITS[k] && !UNITS[k].spy && !UNITS[k].noble && !UNITS[k].wallsOnly) n += units[k] || 0;
   return n > 0 ? Math.min(1, (p * PRIEST.per) / n) : 0;
 }
 
@@ -522,15 +553,18 @@ export function faith(units) {
 // slagveld van een live slag), ook niet wie thuis is als de stad aangevallen wordt (sinds 25/12). Wint hun leger, dan leven ze allemaal
 // (na een aanval komen ze de stad in en verlagen ze de trouw); verliest het, dan sneuvelen ze allemaal.
 // withoutNobles = het leger dat echt vecht; noblesAfter = de overlevenden met de edelmannen erbij (won = dit leger won).
+// Ook verkenners en spionnenvangers (spy) vechten niet mee; die leven altijd, ook als hun leger verliest (sinds 2/1).
 export function withoutNobles(units) {
-  if (!units || !units.noble) return units || {};
-  const out = { ...units };
+  if (!units || !(units.noble || SPY_UNITS.some((k) => units[k]))) return units || {};
+  const out = soldiers(units);
   delete out.noble;
   return out;
 }
 export function noblesAfter(left, init, won) {
   const n = (init && init.noble) || 0;
-  return n > 0 ? { ...left, noble: won ? n : 0 } : left;
+  const out = n > 0 ? { ...left, noble: won ? n : 0 } : left;
+  const safe = spies(init);
+  return Object.keys(safe).length ? { ...out, ...safe } : out;
 }
 
 // Eenheden die je zelf door je gebied stuurt (echte tijd: dit is je eigen terrein, er zijn geen andere spelers).
@@ -1062,7 +1096,6 @@ export function campUnits(level) {
   if (L >= 2) u.archer = Math.round(3 * Math.pow(L, 1.7));
   if (L >= 3) u.sword = Math.round(3 * Math.pow(L, 1.6));
   if (L >= 4) u.knight = Math.round(2 * Math.pow(L, 1.5));
-  if (L >= 2) u.scout = 2 * L;
   return u;
 }
 
@@ -1294,7 +1327,7 @@ export const QUEST = {
   site: { hours: 16, trips: 4, load: 2, min: 1000, round: 1000, endAt: 21.5 * QH, refund: 0.5 },
   spotGap: 4.6, // zo ver staan het bouwwerk, het veld en een heuvelstad of roverskamp minstens van elkaar (tegels)
   // Slag om de Vallei: na maxMs (FB) wint het leger dat het meest waard is; zo lang wacht de slag op een bevelhebber
-  field: { waitMs: 3 * 60000, noUnits: ['noble', 'ram', 'scout'] },
+  field: { waitMs: 3 * 60000, noUnits: ['noble', 'ram'] },
   // Karavaan: rijdt in rideMs over de grens; ontsnapt ze, dan de volgende dag om backAt terug in backMs. Haar wachters zijn samen
   // zoveel waard als `guards` gemiddelde legers (minstens `min` soldaten); buit = lootHours uur productie van een gemiddelde clan.
   convoy: { rideMs: 14 * QH, backAt: 10 * QH, backMs: 11.5 * QH, guards: 2, min: 40, lootHours: 3 },

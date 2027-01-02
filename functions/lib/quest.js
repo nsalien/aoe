@@ -15,7 +15,7 @@
 // - Wie wint, krijgt de buff in de stad van elk clanlid (s.buffs, handOut): zo rekenen advance() en de browser ze vanzelf mee.
 // Een ronde wijzigen gaat altijd met versiecontrole (mutateQuest); wat erop volgt (legers terug, buffs, berichten) gebeurt daarna.
 import {
-  QUEST, BUFFS, RES, UNITS, ARMY_UNITS, MARKET, WAR, shipMax, siteShip, siteWait, buffMult, unitValue, questNeed, questGuards, nextWeekly, nextDayAt, healPer, seasonRules, fmtDuration,
+  QUEST, BUFFS, RES, UNITS, MARCH_UNITS, MARKET, WAR, shipMax, siteShip, siteWait, buffMult, unitValue, questNeed, questGuards, nextWeekly, nextDayAt, healPer, seasonRules, fmtDuration,
 } from '../../public/shared/rules.js';
 import { bLevel, rates, settleWar, GameError } from '../../public/shared/sim.js';
 import {
@@ -704,7 +704,7 @@ export const GUARD = { name: 'De Koninklijke Wacht', color: '#b8860b' };
 // ---------- opdrachten van spelers ----------
 
 const homeOf = async (db, id) => { const h = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(id).first(); if (h) h.state = J(h.state, {}); return h; };
-const chosen = (body, not) => { const u = {}; for (const k of ARMY_UNITS) { if (not.includes(k)) continue; const v = int(body.units && body.units[k]); if (v > 0) u[k] = v; } return u; };
+const chosen = (body, not) => { const u = {}; for (const k of MARCH_UNITS) { if (not.includes(k)) continue; const v = int(body.units && body.units[k]); if (v > 0) u[k] = v; } return u; };
 const takeUnits = (s, units) => {
   for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
   for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }

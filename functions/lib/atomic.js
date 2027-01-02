@@ -38,5 +38,10 @@ export const marchThere = (m) => ({ sql: `EXISTS (SELECT 1 FROM marches WHERE id
 export const reportStmt = (db, player, t, kind, title, data) => db.prepare('INSERT INTO reports (player_id, created_at, kind, title, data) VALUES (?, ?, ?, ?, ?)')
   .bind(player, t, kind, title, JSON.stringify(data));
 
+// een rapport als rij van een batch (also.after), met de voorwaarde die guard eraan hangt
+export const reportRow = (player, t, kind, title, data) => ({
+  sql: 'INSERT INTO reports (player_id, created_at, kind, title, data) SELECT ?, ?, ?, ?, ? WHERE', args: [player, t, kind, title, JSON.stringify(data)],
+});
+
 // De voorwaarde van saveTown gold niet (meer): iemand anders verwerkte dit al, of het mag intussen niet meer.
 export class GoneError extends Error {}

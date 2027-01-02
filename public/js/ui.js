@@ -5,7 +5,7 @@ import * as S3 from './sprite3d.js';
 import { SHIP_NAMES, shipV, SAIL } from './boats3d.js';
 import { kindOf, fleetCiv } from './fleet.js';
 import {
-  isGift, RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
+  isGift, RES, RES_NAMES, BUILDINGS, BUILD_ORDER, UNITS, ARMY_UNITS, MARCH_UNITS, FIELD_UNITS, CATCHERS, unitName, catcherWord, soldiers, AGES, AGE_UP, MARKET, shipMax, shipMult, BONUS, WILD, FIELD, CIVS, CIV_IDS, beastOf, RIVAL, RIVALS, CASTLE_LEVEL, levelCost, levelTime,
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS, buffMult,
@@ -24,8 +24,9 @@ import {
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/territory.js';
-import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
+import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, spyOdds, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
+import { catcherOpts } from './troops.js';
 import { filmHtml, chapterBtn } from './films.js';
 import { paperHtml, sendModeHtml, commandersHtml, whyHtml, recordHtml, eliteNote, BTN_SELF, WHY, CHOICE_MIN } from './command.js';
 
@@ -139,7 +140,7 @@ export function civPickerHtml() {
       <img src="${buildingThumb('tc', CASTLE_LEVEL, v.color, c)}" alt="">
       <span class="civ-name">${civEmblem(c, 16)} ${v.name}</span>
       <span class="civ-desc">${v.desc}</span>
-      <span class="civ-units">${v.units.map((k) => `<img src="${unitThumb(k, v.color)}" alt="" title="${esc(UNITS[k].name)}">`).join('')}${v.units.map((k) => UNITS[k].name).join(' · ')}</span>
+      <span class="civ-units">${v.units.map((k) => `<img src="${unitThumb(k, v.color)}" alt="" title="${esc(uName(k))}">`).join('')}${v.units.map((k) => uName(k)).join(' · ')}</span>
       <span class="civ-rival">${rivalText(c)}</span>
     </label>`;
   }).join('');
@@ -159,13 +160,16 @@ function myCivHtml(sr) {
   return `<div class="card my-civ"><img src="${buildingThumb('tc', CASTLE_LEVEL, v.color, myCiv)}" alt="">
     <div class="grow"><h3>${civEmblem(myCiv, 18)} Jouw volk: ${v.name}</h3>
     <p class="small">${sr.drawCiv ? 'Elke speler heeft dit seizoen een ander volk. ' : ''}${v.desc}</p>
-    <p class="civ-units">${v.units.map((k) => `<span><img src="${unitThumb(k, v.color)}" alt="">${UNITS[k].name}</span>`).join('')}</p>
+    <p class="civ-units">${v.units.map((k) => `<span><img src="${unitThumb(k, v.color)}" alt="">${uName(k)}</span>`).join('')}</p>
     <p class="small muted">${rivalText(myCiv)}</p></div></div>`;
 }
 
 // volk van de eigen stad (bepaalt de bouwstijl van de afbeeldingen in de panelen)
 let myCiv = null;
 export function setCiv(civ) { myCiv = civ; }
+// naam van een eenheid (de spionnenvanger heet bij elk volk anders), ook midden in een zin: 'zwaardvechter', maar 'Medjay'
+export const uName = (k, civ = myCiv) => unitName(k, civ);
+export const uLow = (k, civ = myCiv) => (k === 'catcher' ? unitName(k, civ) : UNITS[k].name.toLowerCase());
 
 // Kaartje van een gebouw: eerst de getekende versie, daarna het echte 3D-gebouw van het volk (zoals het in de stad staat). Dat komt
 // één voor één op de achtergrond, en enkel als de stad zelf geen beelden meer nodig heeft.
@@ -189,13 +193,13 @@ const thumb3d = new Map(); // sleutel -> wat nog gevraagd moet worden, of null a
 let thumb3dT = null;
 function nextThumb3d() {
   thumb3dT = null;
-  let key = null; let q = null; for (const [k, v] of thumb3d) if (v && (!q || v.ship !== undefined)) { key = k; q = v; if (v.ship !== undefined) break; } // (de boten in het open paneel eerst)
+  let key = null; let q = null; for (const [k, v] of thumb3d) if (v && (!q || v.ship !== undefined || v.fig)) { key = k; q = v; if (v.ship !== undefined || v.fig) break; } // (de boten in het open paneel eerst)
   if (!q || !S3.enabled()) return;
   let wait = 400;
   if ((q.asked || !S3.busy()) && thumbs.has(key)) { // (eerst moet de getekende versie er staan)
     q.asked = true;
-    const s = q.ship !== undefined ? S3.getProp('ship', q.ship) : S3.get(q.type, q.lv, q.civ);
-    if (s && s.d3) { thumb3d.set(key, null); try { showThumb(key, (q.ship !== undefined ? drawShipThumb(s) : draw3d(s, q.type)).toDataURL()); } catch { /* geen canvas */ } wait = 40; } else if (++q.n > 80) thumb3d.set(key, null);
+    const s = q.fig ? S3.getFig('p', q.fig, 'idle', 0, 4, 1) : q.ship !== undefined ? S3.getProp('ship', q.ship) : S3.get(q.type, q.lv, q.civ);
+    if (s && (s.d3 || q.fig)) { thumb3d.set(key, null); try { showThumb(key, (q.fig ? drawFigThumb(s) : q.ship !== undefined ? drawShipThumb(s) : draw3d(s, q.type)).toDataURL()); } catch { /* geen canvas */ } wait = 40; } else if (++q.n > 80) thumb3d.set(key, null);
   }
   thumb3dT = setTimeout(nextThumb3d, wait);
 }
@@ -225,8 +229,21 @@ function showThumb(key, url) {
   if (old && typeof document !== 'undefined') for (const img of document.images) if (img.getAttribute('src') === old) img.setAttribute('src', url);
 }
 
-export function unitThumb(unit, team = '#3f7fd9') {
-  return lazyThumb(`u:${unit}:${team}`, () => makeUnitThumb(unit, team));
+export function unitThumb(unit, team = '#3f7fd9', civ = myCiv) {
+  if (unit !== 'catcher') return lazyThumb(`u:${unit}:${team}`, () => makeUnitThumb(unit, team));
+  // de spionnenvanger ziet er bij elk volk anders uit: eerst de getekende versie, daarna zijn 3D-figuur
+  const C = CATCHERS[civ] || CATCHERS.vikings; const key = `u:${unit}:${C.look}:${team}`;
+  const url = lazyThumb(key, () => {
+    const cv = document.createElement('canvas'); cv.width = 88; cv.height = 88; const ctx = cv.getContext('2d'); ctx.scale(2, 2);
+    A.person(ctx, 20, 40, { ...catcherOpts(civ), s: 2.1, team, thumb: true }); return cv;
+  });
+  if (S3.enabled() && !thumb3d.has(key)) { thumb3d.set(key, { fig: { ...catcherOpts(civ), team }, n: 0 }); if (!thumb3dT) thumb3dT = setTimeout(nextThumb3d, 300); }
+  return url;
+}
+// een figuur van op zijn hoed tot aan zijn knieën, met de lantaarn in beeld
+function drawFigThumb(s) {
+  const cv = document.createElement('canvas'); cv.width = 88; cv.height = 88; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  const k = 88 / 20; g.drawImage(s.cv, 42 - s.ax * k, 88 - (s.ay - 4.5) * k, s.w * k, s.h * k); return cv; // (20 beeldpunten hoog, vanaf 4,5 boven de voeten)
 }
 
 function makeUnitThumb(unit, team) {
@@ -512,7 +529,7 @@ const awayWhen = (app, a) => (a.end ? `<span class="aw-note">${a.note} </span><s
 function unitChips(units, team, max = 3) {
   const ks = ARMY_UNITS.filter((k) => units[k] > 0);
   const rest = ks.slice(max).reduce((a, k) => a + units[k], 0);
-  return ks.slice(0, max).map((k) => `<span class="uc" title="${esc(UNITS[k].name)}"><img src="${unitThumb(k, team)}" alt="">${fmt(units[k])}</span>`).join('')
+  return ks.slice(0, max).map((k) => `<span class="uc" title="${esc(uName(k))}"><img src="${unitThumb(k, team)}" alt="">${fmt(units[k])}</span>`).join('')
     + (rest ? `<span class="uc more">+${fmt(rest)}</span>` : '');
 }
 
@@ -559,10 +576,10 @@ export function armyBarHtml(app, live) {
   return head + awayHtml + guestCardsHtml(app, team) + rows.map((r) => {
     const parts = ARMY_WHERE.filter(([f]) => r[f]).map(([f, l]) => `${fmt(r[f])} ${l}`);
     const short = [r.home && `${fmt(r.home)} thuis`, r.field && `${fmt(r.field)} veld`, r.away && `${fmt(r.away)} weg`].filter(Boolean).join(' · ');
-    return `<div class="bcard static unit" title="${esc(`${UNITS[r.k].name}: ${parts.join(', ')}`)}">
+    return `<div class="bcard static unit" title="${esc(`${uName(r.k)}: ${parts.join(', ')}`)}">
       ${r.train ? `<span class="cnt">+${fmt(r.train)}</span>` : ''}
       <img src="${unitThumb(r.k, team)}" alt="">
-      <span class="bn">${shy(UNITS[r.k].name)}</span>
+      <span class="bn">${shy(uName(r.k))}</span>
       <b class="bnum">${fmt(r.total)}</b>
       <span class="where">${short || 'in opleiding'}</span>
     </div>`;
@@ -767,7 +784,7 @@ export function townOverviewHtml(app, live) {
   const gone = awayArmies(app, live);
   const awayN = gone.reduce((s, a) => s + a.n, 0);
   html += `<div class="card army-card"><h3>${icon('shield')} Leger <span class="right"><span class="ac-home">${fmt(homeN)} thuis</span>${awayN ? ` · <span class="ac-away">${fmt(awayN)} weg</span>` : ''}</span></h3>`;
-  html += units.length ? `<div class="unitgrid">${units.map((k) => `<div class="ucell"><img src="${unitThumb(k, d.team.color)}" alt=""><b>${fmt(live.units[k])}</b>${UNITS[k].name}</div>`).join('')}</div>
+  html += units.length ? `<div class="unitgrid">${units.map((k) => `<div class="ucell"><img src="${unitThumb(k, d.team.color)}" alt=""><b>${fmt(live.units[k])}</b>${uName(k)}</div>`).join('')}</div>
     <div class="actions"><button class="btn small" data-action="dismissOpen" ${canAct ? '' : 'disabled'} title="Plaats maken in je bevolking">${icon('minus')} Troepen ontslaan</button></div>`
     : `<p class="empty">${awayN ? 'Er zijn geen soldaten thuis.' : 'Nog geen soldaten. Bouw een kazerne!'}</p>`;
   if (gone.length) {
@@ -822,9 +839,9 @@ export function raidRisk(live, now) {
 // keuzevenster: de barbaren trekken naar je dorp (15 minuten om de slag zelf te spelen)
 export function raidAskHtml(live, raid, now) {
   const left = Math.max(0, Math.ceil((raid.at - now) / 1000));
-  const soldiers = Object.values(live.units || {}).reduce((a, b) => a + b, 0);
+  const men = countUnits(soldiers(live.units)); // (verkenners en spionnenvangers verdedigen niet)
   const wall = bLevel(live, 'wall'); const towers = findType(live, 'tower').length;
-  const def = [soldiers ? `${soldiers} soldaten thuis` : 'geen soldaten thuis', wall ? `muur niveau ${wall}` : 'geen muur', towers ? `${towers} ${towers === 1 ? 'toren' : 'torens'}` : ''].filter(Boolean).join(' · ');
+  const def = [men ? `${men} soldaten thuis` : 'geen soldaten thuis', wall ? `muur niveau ${wall}` : 'geen muur', towers ? `${towers} ${towers === 1 ? 'toren' : 'torens'}` : ''].filter(Boolean).join(' · ');
   return `<div class="bt-ask-card" role="dialog" aria-modal="true">
     <div class="bt-ask-crest">${icon('swords')}</div>
     <h2>${raid.n} barbaren vallen je dorp aan!</h2>
@@ -832,10 +849,10 @@ export function raidAskHtml(live, raid, now) {
     voor de poort. Of laat je soldaten, muur en torens het gevecht automatisch uitvechten.</p>
     <p class="small"><b>Jouw verdediging:</b> ${def}</p>
     <div class="bt-ask-btns">
-      <button class="btn primary big" data-bact="raid" data-mode="manual"${soldiers ? '' : ' disabled'}>${icon('flag')} Zelf verdedigen</button>
+      <button class="btn primary big" data-bact="raid" data-mode="manual"${men ? '' : ' disabled'}>${icon('flag')} Zelf verdedigen</button>
       <button class="btn big" data-bact="raid" data-mode="auto">${icon('hourglass')} Automatisch</button>
     </div>
-    ${soldiers ? '' : '<p class="small muted">Zelf verdedigen kan enkel met soldaten thuis.</p>'}
+    ${men ? '' : '<p class="small muted">Zelf verdedigen kan enkel met soldaten thuis.</p>'}
     <p class="small muted">Nog <b data-askend="${raid.at}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> om te kiezen, daarna verloopt het gevecht automatisch.</p>
   </div>`;
 }
@@ -950,11 +967,11 @@ function fieldCardHtml(app, live) {
   }
   if (groups.length >= FIELD.maxGroups) html += `<p class="small muted">Meer dan ${FIELD.maxGroups} groepen kan niet. Groepen die naast elkaar staan, trekken vanzelf samen verder als er plaats nodig is.</p>`;
   if (canAct && groups.length < FIELD.maxGroups) {
-    const home = ARMY_UNITS.filter((k) => live.units[k]);
+    const home = FIELD_UNITS.filter((k) => live.units[k]);
     html += `<details class="field-send"><summary>${icon('plus')} Een groep samenstellen</summary><div class="field-send-body">`;
     html += `<div class="row small"><span class="grow">Dorpeling (kapt en ontgint)</span><button class="btn small" data-action="fieldVillager" ${homeVillagers(live) > 0 ? '' : 'disabled'}>Stuur 1</button></div>`;
     for (const k of home) {
-      html += `<div class="row small"><img src="${unitThumb(k, app.data.team.color)}" alt="" class="ico"><span class="grow">${UNITS[k].name} <span class="muted">(${fmt(live.units[k])} thuis)</span></span>
+      html += `<div class="row small"><img src="${unitThumb(k, app.data.team.color)}" alt="" class="ico"><span class="grow">${uName(k)} <span class="muted">(${fmt(live.units[k])} thuis)</span></span>
         <input class="field num" type="number" min="0" max="${live.units[k]}" value="0" data-field-unit="${k}" inputmode="numeric"></div>`;
     }
     html += home.length ? `<div class="actions"><button class="btn primary small" data-action="fieldSend">Soldaten op pad</button></div>` : '<p class="small muted">Geen soldaten thuis.</p>';
@@ -992,7 +1009,7 @@ function bonusCardHtml(app, live) {
 }
 
 export function unitsText(units) {
-  const parts = Object.keys(units || {}).filter((k) => units[k] > 0 && UNITS[k]).map((k) => `${fmt(units[k])} ${UNITS[k].name.toLowerCase()}`);
+  const parts = Object.keys(units || {}).filter((k) => units[k] > 0 && UNITS[k]).map((k) => `${fmt(units[k])} ${k === 'catcher' ? catcherWord(myCiv, units[k]) : uLow(k)}`);
   return parts.length ? parts.join(', ') : '—';
 }
 
@@ -1243,7 +1260,7 @@ function trainQueueHtml(app, queues) {
       const ref = (n) => RES.filter((r) => UNITS[it.unit].cost[r]).map((r) => `${fmt(trainCancelRefund(it.unit, n)[r] || 0)} ${RES_NAMES[r].toLowerCase()}`).join(', ');
       const qa = `data-key="${key}" data-id="${it.id || 0}" data-i="${i}" data-unit="${it.unit}" ${app.canAct ? '' : 'disabled'}`;
       html += `<div class="qitem qcancel"><img src="${unitThumb(it.unit, app.data.team.color)}" alt="">
-        <div><div class="nm">${left}× ${UNITS[it.unit].name} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>
+        <div><div class="nm">${left}× ${uName(it.unit)} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>
         ${i === 0 ? `<div class="small muted">volgende over ${timer(it.start + (it.done + 1) * it.dur)}</div>` : '<div class="small muted">wacht in de rij</div>'}</div>
         ${timer(end)}<span class="qx">${left > 1 ? `<button class="btn small" data-action="trainCancel" data-n="1" ${qa} title="Eén minder (${ref(1)} terug)">−1</button>` : ''}<button class="btn small" data-action="trainCancel" ${qa} title="${left > 1 ? `Alle ${left} annuleren` : 'Annuleren'} (${ref(left)} terug)" aria-label="Annuleren">${icon('cross')}</button></span></div>`;
       t = end;
@@ -1271,12 +1288,12 @@ function trainRows(rows, notes, live, nx, units, lvlNow, lvlNext, speed) {
     if (u.bl > lvlNext) continue;
     if (u.bl > lvlNow) {
       // het stadscentrum toont nieuwe eenheden al bij 'Ontgrendelt'
-      if (u.building !== 'tc') notes.push(`<b>Nieuw:</b> ${u.name}${age(nx) < u.age ? ` (vraagt het ${AGES[u.age].name})` : ''}.`);
+      if (u.building !== 'tc') notes.push(`<b>Nieuw:</b> ${uName(k)}${age(nx) < u.age ? ` (vraagt het ${AGES[u.age].name})` : ''}.`);
       continue;
     }
     if (age(live) < u.age) continue;
     const lv = (x) => (u.queue === 'castle' ? x - CASTLE_LEVEL + 1 : x);
-    rows.push([`${u.name} trainen`, fmtDuration(unitTime(k, lv(lvlNow), speed) * drillFactor(live, k)), fmtDuration(unitTime(k, lv(lvlNext), speed) * drillFactor(live, k))]);
+    rows.push([`${uName(k)} trainen`, fmtDuration(unitTime(k, lv(lvlNow), speed) * drillFactor(live, k)), fmtDuration(unitTime(k, lv(lvlNext), speed) * drillFactor(live, k))]);
   }
 }
 
@@ -1471,7 +1488,7 @@ function castleHtml(app, live, b) {
   if (!castle) {
     return `<div class="card castle-card"><h3>${head}</h3>
       <p class="small muted" style="margin:0 0 6px">Zodra je stadscentrum een kasteel wordt (${AGES[CASTLE_LEVEL].name}), train je hier de elite van je volk:</p>
-      ${civ.units.map((k) => `<div class="row small castle-preview"><img src="${unitThumb(k, app.data.team.color)}" alt=""><span class="grow"><b>${UNITS[k].name}</b><br><span class="muted">${UNITS[k].desc}</span></span></div>`).join('')}</div>`;
+      ${civ.units.map((k) => `<div class="row small castle-preview"><img src="${unitThumb(k, app.data.team.color)}" alt=""><span class="grow"><b>${uName(k)}</b><br><span class="muted">${UNITS[k].desc}</span></span></div>`).join('')}</div>`;
   }
   return trainHtml(app, live, b, civ.units, head, 'castle-card');
 }
@@ -1486,10 +1503,10 @@ function unlocksHtml(app, live, a) {
   const rows = BUILD_ORDER.filter((t) => BUILDINGS[t].age === a).map((t) => row(buildingThumb(t, 1, team, civ), BUILDINGS[t].name, BUILDINGS[t].desc));
   for (const k of Object.keys(UNITS)) {
     const u = UNITS[k];
-    if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team), u.name, `${u.tech ? `Na het onderzoek ${TECHS[u.tech].name} in de Academie. ` : ''}${u.desc || ''}`));
+    if (u.age === a && u.building && !u.unique && !u.civ) rows.push(row(unitThumb(k, team, civ), k === 'catcher' ? `${uName(k, civ)} <span class="muted small">(spionnenvanger)</span>` : u.name, `${u.tech ? `Na het onderzoek ${TECHS[u.tech].name} in de Academie. ` : ''}${u.desc || ''}`));
   }
   if (a === CASTLE_LEVEL && CIVS[civ]) {
-    for (const k of CIVS[civ].units) rows.push(row(unitThumb(k, team), `${UNITS[k].name} <span class="elite-tag">elite</span>`, `In het kasteel. ${UNITS[k].desc}`));
+    for (const k of CIVS[civ].units) rows.push(row(unitThumb(k, team), `${uName(k)} <span class="elite-tag">elite</span>`, `In het kasteel. ${UNITS[k].desc}`));
   }
   const more = [];
   more.push(`Gebouwen kunnen naar <b>niveau ${a}</b> (bv. huizen +${BUILDINGS.house.pop} bevolking, meer werkplekken, sterkere muren en torens)`);
@@ -1824,6 +1841,10 @@ function unitStatsHtml(u) {
   </div>`;
 }
 
+// verkenner en spionnenvanger: geen gevechtscijfers, want ze vechten niet mee
+const spyStatsHtml = (u) => `<div class="stats">${u.scout ? `<span class="us" title="Vakjes per uur op de wereldkaart">${icon('horse')} Snelheid <b>${u.speed}</b></span>` : `<span class="us">${icon('home')} Blijft <b>altijd thuis</b></span>`}
+    <span class="us" title="Hij doet niet mee in een slag en sneuvelt er ook niet">${icon('shield')} Vecht <b>niet mee</b></span></div>`;
+
 // bij de eenheid zelf: welke elite-upgrade heeft ze?
 function eliteUnitHtml(live, k) {
   const U = UPGRADES[eliteOf(live.tech)];
@@ -1843,8 +1864,8 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
     const lvl = u.queue === 'castle' ? b.level - CASTLE_LEVEL + 1 : b.level;
     const t = Math.round((u.time * Math.pow(0.85, Math.max(0, lvl - 1))) / d.world.speed * trainFactor(live, k) * drillFactor(live, k));
     html += `<div class="urow"><img src="${unitThumb(k, d.team.color)}" alt="">
-      <div><div class="nm">${u.name}${u.unique ? ` <span class="elite-tag">${icon('star')} elite</span>` : ''}</div>
-      ${u.atk !== undefined && ARMY_UNITS.includes(k) ? unitStatsHtml(u) : ''}
+      <div><div class="nm">${uName(k)}${k === 'catcher' ? ' <span class="muted small">(spionnenvanger)</span>' : ''}${u.unique ? ` <span class="elite-tag">${icon('star')} elite</span>` : ''}</div>
+      ${u.spy ? spyStatsHtml(u) : u.atk !== undefined && ARMY_UNITS.includes(k) ? unitStatsHtml(u) : ''}
       ${u.desc ? `<div class="small muted">${u.desc}</div>` : ''}${eliteUnitHtml(live, k)}
       <div class="row small" style="margin-top:3px">${costHtml(u.cost, live.res)}<span class="muted">${icon('clock')} ${fmtDuration(t * 1000)}</span></div>
       ${locked ? `<p class="req">${err}</p>` : `<div class="trainrow">
@@ -1914,34 +1935,11 @@ function marchPanelHtml(app, m) {
   const back = m.status === 'back';
   const [ic, nm] = KIND[m.kind] || ['flag', m.kind];
   const mineTown = m.to.kind === 'town' && m.to.id === d.town.id;
-  const foe = m.kind === 'intercept' ? interceptTarget(app, m) : null; // het leger (of de verkenners) waar dit naartoe gaat
-  const vs = foe && foe.kind === 'scout' ? 'verkenners' : 'leger';
-  const title = m.kind === 'intercept' ? (m.ally ? `Je troepen gaan ${vs === 'leger' ? 'een leger' : 'verkenners'} tegemoet` : `${esc(m.player)} gaat je ${vs} tegemoet`)
+  const title = m.kind === 'intercept' ? (m.ally ? 'Je troepen gaan een leger tegemoet' : `${esc(m.player)} gaat je leger tegemoet`)
     : !m.ally ? `${m.betray ? 'Verraad: ' : ''}${nm} van ${esc(m.player)}` : `${m.own ? 'Jouw' : esc(m.player)} ${nm.toLowerCase()}${back ? ' (terug)' : ''}`;
-  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)}${vs === 'leger' ? ' · open veldslag' : ''}` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
+  const where = m.kind === 'intercept' ? `vanuit ${esc(m.from.name)} · open veldslag` : `${esc(m.from.name)} → ${esc(m.to.name)}`;
   let html = `<div class="ph"><div><h2>${icon(ic)} ${title}</h2><div class="lvl">${where}</div></div></div>
     <div class="card">${marchItem(m, app, !canIntercept(app, m))}</div>`;
-  if (!m.ally && m.kind === 'scout' && mineTown && m.status !== 'back') {
-    // verkenners: tegemoet gaan (elke soldaat vangt er één) of thuis met verkenners opvangen
-    const mine = myIntercept(app, m);
-    const n = (app.live && app.live.units.scout) || 0;
-    if (mine) {
-      html += `<div class="card"><h3>${icon('shield')} Je troepen zijn onderweg</h3><p class="small" style="margin:0">Ze ontmoeten deze verkenners
-        ${clockTime(mine.arriveAt - (app.offset || 0))} (over ${timer(mine.arriveAt)}). ${marchCargo(mine)}</p></div>`;
-    } else if (canIntercept(app, m)) {
-      html += `<div class="card"><h3>${icon('magnifier')} Verkenners vangen</h3>
-        <p class="small" style="margin:0 0 6px">Ga ze tegemoet met troepen van thuis: <b>elke soldaat vangt één verkenner</b> (priesters, edelmannen
-        en belegeringstuig niet). Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal en ziet ${esc(m.player)} niets.
-        Anders vang je er een deel en trekt de rest verder naar je stad. Hoeveel het er zijn, weet je niet.</p>
-        <div class="actions"><button class="btn primary" data-action="intercept" data-id="${m.id}" ${app.canAct ? '' : 'disabled'}>${icon('shield')} Tegemoet gaan</button></div></div>`;
-    } else if (m.status === 'out' && m.fought) {
-      html += `<p class="small muted">${icon('shield')} Je ging deze verkenners al tegemoet: een tweede keer kan niet.</p>`;
-    } else if (m.status === 'out') {
-      html += `<p class="small muted">${icon('clock')} Te laat om deze verkenners nog tegemoet te gaan: ze staan bijna aan je poort.</p>`;
-    }
-    html += `<p class="small muted">${icon('magnifier')} Ook verkenners in je stad vangen ze: zijn het er minstens evenveel, dan worden ze allemaal
-      gevangen. Je hebt er nu <b>${fmt(n)}</b> thuis.</p>`;
-  }
   if (!m.ally && m.kind === 'attack' && mineTown && m.status !== 'back') {
     const mine = myIntercept(app, m);
     if (mine) {
@@ -1958,11 +1956,6 @@ function marchPanelHtml(app, m) {
     } else if (m.status === 'out') {
       html += `<p class="small muted">${icon('clock')} Te laat om dit leger nog tegemoet te gaan: het staat bijna aan je poort.</p>`;
     }
-  }
-  // vijandelijke verkenners naar een clanlid: enkel hij kan ze tegemoet gaan; verkenners als versterking vangen ze mee (resolveScouting)
-  if (!m.ally && m.kind === 'scout' && m.to.kind === 'town' && !mineTown && m.status === 'out') {
-    html += `<p class="small muted">${icon('magnifier')} Verkenners in ${esc(m.to.name)} vangen ze: zijn het er minstens evenveel, dan worden ze
-      allemaal gevangen. Stuur verkenners als versterking: daar tellen ze mee.</p>`;
   }
   return html + `<div class="actions"><button class="btn ghost" data-action="deselect">← Overzicht</button></div>`;
 }
@@ -2004,7 +1997,7 @@ function campPanelHtml(app, c) {
     </dl>
     ${weak ? `<p class="small">${icon('shield')} <b>Verzwakt</b> door een afgeslagen aanval: nog ${fmt(countUnits(u))} van de ${fmt(countUnits(cn.full))} rovers. Ze vullen hun rangen weer aan (volle sterkte over ${timer(cn.healAt)}).</p>` : ''}
     ${c.extra && sumOf(c.extra) ? `<p class="small muted">De rovers raapten de uitrusting van gesneuvelde aanvallers op: die zit nu ook in de buit.</p>` : ''}</div>
-    <div class="card"><h3>Bezetting nu</h3><div class="unitgrid">${Object.keys(cn.full).filter((k) => cn.full[k]).map((k) => `<div class="ucell"><img src="${unitThumb(k, '#333333')}" alt=""><b>${fmt(u[k])}${weak ? `<small> / ${fmt(cn.full[k])}</small>` : ''}</b>${UNITS[k].name}</div>`).join('')}</div>
+    <div class="card"><h3>Bezetting nu</h3><div class="unitgrid">${Object.keys(cn.full).filter((k) => cn.full[k]).map((k) => `<div class="ucell"><img src="${unitThumb(k, '#333333')}" alt=""><b>${fmt(u[k])}${weak ? `<small> / ${fmt(cn.full[k])}</small>` : ''}</b>${uName(k)}</div>`).join('')}</div>
       <p class="small muted" style="margin:8px 0 2px">Buit (alles gaat mee als je wint):</p>${costHtml(cn.res)}
       <p class="small muted" style="margin:8px 0 2px">Plus krijgsbuit als je alle rovers verslaat (${Math.round(WAR.bounty * 100)}% van hun uitrusting):</p>${costHtml(bounty)}
       ${most > room ? `<p class="req small">${icon('cart')} Je opslag heeft nog maar plaats voor ${fmt(room)} per grondstof: wat te veel is, gaat verloren als je leger thuiskomt.</p>` : ''}</div>
@@ -2106,10 +2099,10 @@ const KIND = { attack: ['swords', 'Aanval'], scout: ['magnifier', 'Verkenning'],
 // Open veldslag: een aanval op je eigen stad die je nog tegemoet kan gaan (en de troepen die je er al naartoe stuurde)
 export const myIntercept = (app, m) => (app.data.marches || []).find((x) => x.own && x.kind === 'intercept' && x.to.kind === 'march' && x.to.id === m.id && x.status !== 'back');
 // (maar één keer per leger: wie het al ontmoette, `fought`, kan het niet opnieuw tegemoet gaan)
-export const canIntercept = (app, m) => !m.ally && (m.kind === 'attack' || m.kind === 'scout') && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
+export const canIntercept = (app, m) => !m.ally && m.kind === 'attack' && m.status === 'out' && m.to.kind === 'town' && m.to.id === app.data.town.id
   && !m.fought && m.arriveAt - app.now() > INTERCEPT.minMs && !myIntercept(app, m);
 // het leger waartegen een onderschepping onderweg is (in de lijst van legers)
-const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && (x.kind === 'attack' || x.kind === 'scout'));
+const interceptTarget = (app, m) => (app.data.marches || []).find((x) => x.id === m.to.id && x.kind === 'attack');
 
 export function marchesHtml(app) {
   const d = app.data;
@@ -2124,11 +2117,10 @@ function marchItem(m, app = null, btns = true, go = false) {
   const hostile = !m.ally;
   const back = m.status === 'back';
   const foe = m.kind === 'intercept' && app ? interceptTarget(app, m) : null;
-  const sc = foe && foe.kind === 'scout';
   const label = m.kind === 'intercept' && !back
-    ? (hostile ? (sc ? `<b style="color:var(--red)">${esc(m.player)} gaat je verkenners tegemoet</b>` : `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`)
-      : sc ? `Tegemoet: de verkenners van ${esc(foe.player)}` : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
-    : hostile && back ? (m.recalled ? `<b>${esc(m.player)} trok zich terug</b>: geen ${m.kind === 'scout' ? 'verkenning' : 'aanval'} op ${esc(m.to.name)}` : `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`)
+    ? (hostile ? `<b style="color:var(--red)">${esc(m.player)} gaat je leger tegemoet</b> (open veldslag)`
+      : `Tegemoet: ${foe ? `het leger van ${esc(foe.player)}` : 'een vijandelijk leger'} (open veldslag)`)
+    : hostile && back ? (m.recalled ? `<b>${esc(m.player)} trok zich terug</b>: geen aanval op ${esc(m.to.name)}` : `Het leger van ${esc(m.player)} keert terug van ${esc(m.to.name)}`)
     : hostile ? `<b style="color:var(--red)">${m.betray ? 'Verraad! ' : ''}${nm} van ${esc(m.player)}</b> op ${esc(m.to.name)}`
     : m.betray && !back ? `<b style="color:var(--red)">Verraad:</b> ${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`
     : back ? `${m.own ? '' : `${esc(m.player)}: `}Terug van ${esc(m.to.name)}` : `${m.own ? '' : `${esc(m.player)}: `}${nm} → ${esc(m.to.name)}`;
@@ -2175,8 +2167,7 @@ export function targetMarchesHtml(app, kind, id) {
 function marchCargo(m) {
   const res = m.res && RES.filter((r) => m.res[r] > 0).map((r) => `${fmt(m.res[r])} ${RES_NAMES[r].toLowerCase()}`).join(', ');
   if (m.kind === 'trade' || m.kind === 'tribute') return `lading: ${res || '—'}`;
-  // een verkenning bestaat enkel uit verkenners (de server weigert iets anders): enkel het aantal is onbekend
-  const units = m.units ? unitsText(m.units) : m.kind === 'scout' ? 'onbekend aantal verkenners' : 'onbekende troepen';
+  const units = m.units ? unitsText(m.units) : 'onbekende troepen';
   return res ? `${units} · buit: ${res}` : units;
 }
 
@@ -2310,10 +2301,30 @@ function worldOverviewHtml(app) {
 }
 
 // ---------- leger sturen ----------
+// Een verkenning: enkel verkenners, en je kiest zelf hoeveel. Hoe groot je kans is, staat eronder (sendSummaryHtml): hoeveel
+// spionnenvangers er echt staan, weet enkel de server.
+function scoutSendHtml(app, live, target) {
+  const n = live.units.scout || 0; const town = target.kind === 'town';
+  const how = town ? `<p class="small">${icon('eye')} De verdediger krijgt <b>geen melding</b> en ziet je verkenners niet komen. Heeft hij <b>spionnenvangers</b> thuis, dan dobbelen ze tegen je verkenners, één tegen één:
+      de hoogste worp wint, bij gelijk wint de vanger. Blijft er een verkenner over, dan krijg je een rapport van het leger en een <b>foto</b> van de stad. Anders keert niemand terug.</p>
+      <p class="small"><button class="btn small" data-action="guide" data-id="spy">Hoe werkt verkennen?</button></p>` : `<p class="small">${icon('eye')} Hier staan geen spionnenvangers: één verkenner volstaat, en ze keren allemaal terug.</p>`;
+  if (!n) return `${how}<p class="req">Je hebt geen verkenners thuis (train ze in de stal).</p>`;
+  const v = Math.min(n, town ? 5 : 1);
+  return `${how}<div class="sendrow spy-row"><img src="${unitThumb('scout', app.data.team.color)}" alt=""><div><b>Verkenners</b><div class="small muted">${fmt(n)} thuis</div></div>
+      <input class="num" type="number" min="1" max="${n}" value="${v}" data-send-unit="scout" aria-label="Aantal verkenners">
+      <button class="btn small" data-action="sendall" data-unit="scout" data-n="${n}">alle</button>
+      ${n > 1 ? `<input class="spy-range" type="range" min="1" max="${n}" value="${v}" data-send-range="scout" aria-label="Aantal verkenners">` : ''}</div>
+    <div id="sendSummary" class="summary"></div>
+    <div class="actions"><button class="btn primary big" data-action="dosend" data-kind="scout">Vertrekken</button></div>`;
+}
+const pctOdds = (p) => (p >= 0.995 && p < 1 ? '>99%' : p > 0 && p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
+// 'zonder vangers 100% · tegen 2: 86% …' (spyOdds: exact uitgerekend)
+const oddsHtml = (n) => `<span class="spy-odds">${icon('eye')} Je kans met ${fmt(n)} verkenner${n === 1 ? '' : 's'}: ${[[0, 'zonder vangers'], [2, 'tegen 2'], [5, 'tegen 5'], [10, 'tegen 10'], [20, 'tegen 20']].map(([d, l]) => `<i>${l} <b>${pctOdds(spyOdds(Math.min(n, 400), d))}</b></i>`).join(' ')}</span>`;
+
 // Kies je bij het vertrek al hoe de slag verloopt? 'town' (een stad), 'hill' (de heuvelstad), 'field' (een leger tegemoet) of null
-// (roverskampen, verkenners, ...: dan komt de vraag 5 minuten voor de aankomst)
+// (roverskampen: dan komt de vraag 5 minuten voor de aankomst)
 export const sendModeFor = (t, kind) => (kind === 'attack' && (t.kind === 'town' || t.kind === 'hill') ? t.kind
-  : kind === 'intercept' && !(t.march && t.march.kind === 'scout') ? 'field' : null);
+  : kind === 'intercept' ? 'field' : null);
 export { sendModeHtml };
 
 // Hoeveel kan er mee met een karavaan? Het maximum geldt voor alles samen: staat groot boven de grondstoffen en telt mee terwijl je kiest
@@ -2333,13 +2344,7 @@ export function sendHtml(app, live, target, kind, mode = 'manual') {
   const me = d.town;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
   const titles = { attack: `${icon('swords')} Aanvallen`, scout: `${icon('magnifier')} Verkennen`, support: `${icon('shield')} Troepen sturen`, trade: `${icon('cart')} Grondstoffen sturen`, intercept: `${icon('shield')} Tegemoet gaan` };
-  const vsScouts = kind === 'intercept' && target.march && target.march.kind === 'scout';
-  let html = vsScouts
-    ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
-      <p class="desc">Stuur troepen de verkenners tegemoet. <b>Elke soldaat vangt één verkenner</b> (priesters, edelmannen en belegeringstuig niet).
-      Stuur je er minstens evenveel als er verkenners zijn, dan vang je ze allemaal; anders vang je er een deel en trekt de rest verder.
-      Hoeveel verkenners het zijn, weet je niet. Je troepen keren daarna ongedeerd terug.</p>`
-    : kind === 'intercept'
+  let html = kind === 'intercept'
     ? `<h2>${titles[kind]}: ${esc(target.name)}</h2>
       <p class="desc">Stuur troepen het leger tegemoet voor een <b>open veldslag</b>, zonder muren of torens. Win je, dan keert het vijandelijke
       leger terug en blijft je stad (en je voorraad) gespaard. Verlies je, dan kan de vijand met wat overblijft verder naar je stad:
@@ -2379,15 +2384,15 @@ export function sendHtml(app, live, target, kind, mode = 'manual') {
         <input class="num" type="number" min="0" value="0" data-send-res="${r}" max="${Math.floor(live.res[r])}">${maxBtn(r, live.res[r] < 1)}</div>`;
     }
   } else {
-    const list = kind === 'scout' ? ['scout'] : vsScouts ? ARMY_UNITS.filter(canCatch)
-      : kind === 'intercept' || target.kind === 'hill' ? ARMY_UNITS.filter((k) => k !== 'noble') : ARMY_UNITS;
+    if (kind === 'scout') return html + scoutSendHtml(app, live, target);
+    const list = kind === 'intercept' || target.kind === 'hill' ? MARCH_UNITS.filter((k) => k !== 'noble') : MARCH_UNITS;
     const avail = list.filter((k) => live.units[k] > 0);
-    if (!avail.length) return html + `<p class="req">${kind === 'scout' ? 'Je hebt geen verkenners thuis (train ze in de stal).' : 'Je hebt geen troepen thuis.'}</p>`;
+    if (!avail.length) return html + `<p class="req">Je hebt geen troepen thuis.</p>`;
     for (const k of avail) {
       // één edelman per aanval (LOYALTY.perAttack): de trouw verder verlagen = een nieuwe aanval
       const one = kind === 'attack' && UNITS[k].noble;
       const max = one ? Math.min(live.units[k], LOYALTY.perAttack) : live.units[k];
-      html += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(live.units[k])} thuis${one ? ' · één per aanval' : ''}</div></div>
+      html += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${uName(k)}</b><div class="small muted">${fmt(live.units[k])} thuis${one ? ' · één per aanval' : ''}</div></div>
         <input class="num" type="number" min="0" max="${max}" value="0" data-send-unit="${k}">
         <button class="btn small" data-action="sendall" data-unit="${k}" data-n="${max}">${one ? 'één' : 'alle'}</button></div>`;
     }
@@ -2419,7 +2424,7 @@ export function dismissHtml(app, live, opt = {}) {
   let html = `<h2>${icon('minus')} Ontslaan</h2>
     <p class="desc">Soldaten en dorpelingen die je ontslaat, gaan naar huis: hun plaats in je bevolking komt meteen vrij en ze geven
     ${Math.round(DISMISS.refund * 100)}% van hun kosten terug. Enkel wie thuis is.</p>
-    <p class="small">${icon('people')} Bevolking: <b class="${free < 0 ? 'lost' : ''}">${fmt(popCap(live) - free)}/${fmt(popCap(live))}</b>${nu ? ` · een ${nu.name.toLowerCase()} vraagt <b>${nu.pop}</b> plaats${nu.pop > 1 ? 'en' : ''}` : ''}</p>`;
+    <p class="small">${icon('people')} Bevolking: <b class="${free < 0 ? 'lost' : ''}">${fmt(popCap(live) - free)}/${fmt(popCap(live))}</b>${nu ? ` · een ${uLow(need)} vraagt <b>${nu.pop}</b> plaats${nu.pop > 1 ? 'en' : ''}` : ''}</p>`;
   let army = `<h3>${icon('shield')} Soldaten</h3>`;
   if (!list.length) army += '<p class="small muted">Je hebt geen soldaten thuis.</p>';
   for (const k of list) {
@@ -2482,7 +2487,7 @@ export function recallHtml(app, arg) {
       <button class="btn small" data-action="recallFill">Niets</button></div>`;
   for (const k of list) {
     const n = src.units[k];
-    html += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(n)} in ${esc(src.where)}</div></div>
+    html += `<div class="sendrow"><img src="${unitThumb(k, d.team.color)}" alt=""><div><b>${uName(k)}</b><div class="small muted">${fmt(n)} in ${esc(src.where)}</div></div>
       <input class="num" type="number" min="0" max="${n}" value="${pre[k] || 0}" data-recall-unit="${k}">
       <button class="btn small" data-action="recallUnit" data-unit="${k}" data-n="${n}">alle</button></div>`;
   }
@@ -2556,10 +2561,10 @@ export function dismissSummaryHtml(app, live, units, need = null, vill = {}) {
     <span class="refund">Terug: ${costHtml(dismissRefund(units, vill))}</span>
     ${lossHtml}
     ${short ? `<span class="req">Hou minstens ${DISMISS.minVillagers} dorpelingen over.</span>` : ''}
-    ${nu ? `<span class="${free >= nu.pop ? 'ok' : 'req'}">${free >= nu.pop ? `Genoeg plaats voor ${Math.floor(free / nu.pop) > 1 ? `${Math.floor(free / nu.pop)} ${nu.name.toLowerCase()}s` : `een ${nu.name.toLowerCase()}`}` : `Nog ${nu.pop - free} plaats${nu.pop - free > 1 ? 'en' : ''} te weinig voor een ${nu.name.toLowerCase()}`}</span>` : ''}`;
+    ${nu ? `<span class="${free >= nu.pop ? 'ok' : 'req'}">${free >= nu.pop ? `Genoeg plaats voor ${Math.floor(free / nu.pop) > 1 ? `${Math.floor(free / nu.pop)} ${uLow(need)}s` : `een ${uLow(need)}`}` : `Nog ${nu.pop - free} plaats${nu.pop - free > 1 ? 'en' : ''} te weinig voor een ${uLow(need)}`}</span>` : ''}`;
 }
 
-// Zit er iemand bij die tegen soldaten vecht? (niet: stormram, verkenner, priester, edelman)
+// Zit er iemand bij die tegen soldaten vecht? (niet: stormram, priester, edelman)
 const canFight = (units) => Object.keys(units || {}).some((k) => units[k] > 0 && UNITS[k] && UNITS[k].atk > 0 && !UNITS[k].noble && !UNITS[k].support);
 // stormrammen zonder soldaten verliezen altijd, en als versterking helpen ze niet
 // priesters mee: hoeveel gewonden verzorgen ze als dit leger wint (hooguit, als ze het allemaal overleven)?
@@ -2587,14 +2592,11 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     const far = Math.hypot(p.x - me.x, p.y - me.y);
     let html = `<span>${icon('clock')} Ontmoeting <b>${clockTime(p.at - (app.offset || 0))}</b> (over ${fmtDuration(p.at - now)})</span>
       <span>${icon('flag')} Op <b>${far.toFixed(1)}</b> tegels van je stad</span>`;
-    if (m.kind === 'scout') html += `<span>${icon('magnifier')} Vangt tot <b>${fmt(catchers(units))}</b> verkenners</span>`;
-    else {
-      const pw = attackPower(units, bLevel(live, 'smithy'), live.tech || null);
-      html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
+    const pw = attackPower(units, bLevel(live, 'smithy'), live.tech || null);
+    html += `<span>${icon('swords')} Aanvalskracht <b>${fmt(pw.total)}</b></span>
       <span>${icon('shield')} Verdediging <b>${fmt(averageDefense(units))}</b></span>`;
-    }
-    if (m.kind !== 'scout') html += ramNote(units, kind) + healNote(units, live);
-    if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: ${m.kind === 'scout' ? 'de verkenners staan' : 'het leger staat'} al bijna aan je poort.</span>`;
+    html += ramNote(units, kind) + healNote(units, live);
+    if (p.left < INTERCEPT.minMs) html += `<span class="req">Te laat: het leger staat al bijna aan je poort.</span>`;
     return html;
   }
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
@@ -2610,8 +2612,9 @@ export function sendSummaryHtml(app, live, target, kind, units, res) {
     arrive = new Date(at);
   }
   let html = `<span>${icon('clock')} Reistijd <b>${fmtDuration(ms + queued)}</b></span><span>${icon('clock')} Aankomst <b>${arrive.toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>`;
+  if (kind === 'scout' && target.kind === 'town') html += oddsHtml(units.scout || 0);
   // hoeveel troepen je stuurt (en bij versterking van de heuvelstad: hoeveel er daarna in de stad zitten)
-  if (kind !== 'trade') {
+  if (kind !== 'trade' && kind !== 'scout') {
     const n = soldierCount(units);
     html += `<span>${icon('people')} Troepen <b>${fmt(n)}</b></span>`;
     if (target.kind === 'hill' && kind === 'support') {
@@ -2741,7 +2744,7 @@ function healedHtml(d, kind) {
 }
 
 export function unitTable(rows, teamColor) {
-  return `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${rows.map(([k, n, l]) => `<tr><td><img src="${unitThumb(k, teamColor)}" alt="">${UNITS[k].name}</td><td>${fmt(n)}</td><td class="${l ? 'lost' : ''}">${l ? fmt(l) : '0'}</td></tr>`).join('')}</table>`;
+  return `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${rows.map(([k, n, l]) => `<tr><td><img src="${unitThumb(k, teamColor)}" alt="">${uName(k)}</td><td>${fmt(n)}</td><td class="${l ? 'lost' : ''}">${l ? fmt(l) : '0'}</td></tr>`).join('')}</table>`;
 }
 
 // knop 'Bekijk de replay' bij een automatisch verlopen slag (24 uur lang)
@@ -2775,7 +2778,7 @@ function ownLossHtml(d, who) {
   else text = `<b>${fmt(l)}</b> van ${who ? 'de' : 'je'} <b>${fmt(n)}</b> troepen ${l === 1 ? 'is' : 'zijn'} <b>gesneuveld</b>. De ${left === 1 ? 'laatste' : `andere <b>${fmt(left)}</b>`} ${stay(left)}.`;
   const rows = Object.keys(units).filter((k) => units[k] > 0 && UNITS[k]).map((k) => {
     const x = lost[k] || 0;
-    return `<tr><td><img src="${unitThumb(k, '#3f7fd9')}" alt="">${UNITS[k].name}</td><td>${fmt(units[k])}</td><td class="${x ? 'lost' : ''}">${fmt(x)}</td><td>${fmt(units[k] - x)}</td></tr>`;
+    return `<tr><td><img src="${unitThumb(k, '#3f7fd9')}" alt="">${uName(k)}</td><td>${fmt(units[k])}</td><td class="${x ? 'lost' : ''}">${fmt(x)}</td><td>${fmt(units[k] - x)}</td></tr>`;
   }).join('');
   const helpers = (d.helpers || []).map((h) => {
     const hn = soldierCount(h.units); const hl = soldierCount(h.lost);
@@ -2869,7 +2872,7 @@ export function reportDetailHtml(r, opts = {}) {
     const attHtml = d.intel === 'none'
       ? `<p class="empty">Niemand van je troepen keerde terug: je weet niet wat voor leger het was.</p>`
       : d.intel === 'partial'
-        ? `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${attRows.map(([k, n]) => `<tr><td><img src="${unitThumb(k, '#d64545')}" alt="">${UNITS[k].name}</td><td>${n === '?' ? '?' : `±${fmt(n)}`}</td><td>?</td></tr>`).join('')}</table>
+        ? `<table class="bt"><tr><th>Eenheid</th><th>Aantal</th><th>Verloren</th></tr>${attRows.map(([k, n]) => `<tr><td><img src="${unitThumb(k, '#d64545')}" alt="">${uName(k)}</td><td>${n === '?' ? '?' : `±${fmt(n)}`}</td><td>?</td></tr>`).join('')}</table>
           <p class="small muted">Je troepen zagen het leger maar vluchtig, in paniek: dit is een ruwe schatting en er kunnen nog meer troepen bij geweest zijn.</p>`
         : unitTable(attRows, '#d64545');
     const defRows = Object.keys(d.defUnits || {}).filter((k) => d.defUnits[k]).map((k) => [k, d.defUnits[k], (d.defLost || {})[k] || 0]);
@@ -2890,11 +2893,17 @@ export function reportDetailHtml(r, opts = {}) {
       ${bountySum(d.bounty) ? `<h3>Krijgsbuit</h3><p class="small muted">${d.attWins ? 'De aanvaller' : 'De verdediger'} hield het slagveld en neemt de wapens en uitrusting van de gesneuvelden mee naar huis (${Math.round(WAR.bounty * 100)}% van hun waarde).</p>${costHtml(d.bounty)}` : ''}`;
   }
   if (d.type === 'scout') {
-    let html = `<p class="outcome ${d.success ? 'win' : 'lose'}">${d.success ? 'Verkenning geslaagd' : 'Verkenners gevangen'}</p><p class="small muted">${when} · ${esc(d.target)} · ${d.left}/${d.sent} verkenners terug</p>`;
+    // sinds 2/1 (v 2): gedobbeld tegen de spionnenvangers, en een foto van de stad; oudere rapporten blijven leesbaar
+    if (d.v === 2 && !d.success) {
+      return `<p class="outcome lose">Niemand keerde terug</p><p class="small muted">${when} · ${esc(d.target)}</p>
+        <p>${d.sent === 1 ? 'Je verkenner is dood' : `Je ${d.sent} verkenners zijn dood`}: er staan spionnenvangers in ${esc(d.target)}. Hoeveel het er zijn en of er sneuvelden, weet je niet.</p>`;
+    }
+    let html = `<p class="outcome ${d.success ? 'win' : 'lose'}">${d.success ? 'Verkenning geslaagd' : 'Verkenners gevangen'}</p><p class="small muted">${when} · ${esc(d.target)} · ${d.left}/${d.sent} verkenners terug${d.slain ? ` · ${d.slain} ${esc(catcherWord(d.civ, d.slain))} uitgeschakeld` : ''}</p>`;
+    if (d.photo) html += `<button class="spy-photo" data-action="photo" aria-label="Foto van ${esc(d.target)} groot bekijken"><span class="sp-wait">De foto wordt ontwikkeld…</span></button>`;
     if (d.success) {
       const u = d.units || {};
       const keys = Object.keys(u).filter((k) => u[k]);
-      html += `<h3>Troepen</h3>${keys.length ? `<div class="unitgrid">${keys.map((k) => `<div class="ucell"><img src="${unitThumb(k, '#888888')}" alt=""><b>${fmt(u[k])}</b>${UNITS[k].name}</div>`).join('')}</div>` : '<p class="empty">Geen troepen.</p>'}`;
+      html += `<h3>Troepen</h3>${keys.length ? `<div class="unitgrid">${keys.map((k) => `<div class="ucell"><img src="${unitThumb(k, '#888888')}" alt=""><b>${fmt(u[k])}</b>${uName(k)}</div>`).join('')}</div>` : '<p class="empty">Geen troepen.</p>'}`;
       if (d.support && Object.keys(d.support).length) html += `<p class="small">Plus versterking: ${unitsText(d.support)}</p>`;
       if (d.res) html += `<h3>Grondstoffen</h3>${costHtml(d.res)}${d.protect ? `<p class="small muted">Waarvan ${fmt(d.protect)} per soort verborgen in de opslag.</p>` : ''}`;
       if (d.levels) html += `<h3>Gebouwen</h3><p class="small">${Object.keys(d.levels).map((k) => `${BUILDINGS[k].name} ${d.levels[k]}`).join(' · ')}</p>`;
@@ -2910,7 +2919,7 @@ export function reportDetailHtml(r, opts = {}) {
       <p>${d.winner ? `${esc(d.winner)} versloeg de rovers` : 'Iemand anders versloeg de rovers'} vóór ${d.scout ? 'je verkenners' : 'je leger'} er ${d.early ? 'was' : 'aankwam'}:
       het kamp is weg. ${d.early ? 'Je troepen keerden meteen om' : 'Je troepen keren'} ongedeerd terug. Elders op de kaart doken nieuwe rovers op.</p>`;
   }
-  if (d.type === 'scoutfield') { // verkenners onderweg tegemoet gegaan (catchScouts)
+  if (d.type === 'scoutfield') { // verkenners onderweg tegemoet gegaan (kon tot 2/1)
     const att = d.side === 'att';
     const all = !d.left;
     const head = att ? (all ? 'Verkenners gevangen' : 'Verkenners opgewacht') : (all ? 'Spionnen gevangen!' : 'Spionnen deels gevangen');
@@ -2925,6 +2934,15 @@ export function reportDetailHtml(r, opts = {}) {
   if (d.type === 'retreat') { // een aanval op je stad die onderweg teruggeroepen werd (turnBack in game.js)
     return `<p class="outcome win">${icon('shield')} De aanval gaat niet door</p><p class="small muted">${when}</p>
       <p><b>${esc(d.attacker)}</b>${d.from ? ` (${esc(d.from)})` : ''} trok zich terug: het leger dat onderweg was naar <b>${esc(d.town)}</b>, keerde ${d.fought ? 'na de open veldslag alsnog om' : 'om'} naar huis.</p>`;
+  }
+  if (d.type === 'scouted' && d.v === 2) { // enkel wie vangers had, hoort iets: betrapt met naam, gelukt zonder
+    const w = (n) => `${fmt(n)} ${esc(catcherWord(d.civ, n))}`;
+    return d.success ? `<p class="outcome lose">${icon('eye')} Iemand bespioneerde je stad</p><p class="small muted">${when}</p>
+        <p>Je ${w(d.lost)} werd${d.lost === 1 ? '' : 'en'} dood gevonden. Wie de verkenners stuurde, weet je niet, maar die kent nu je leger en de opbouw van je stad.</p>
+        <p class="small muted">Je hebt geen spionnenvangers meer: train er nieuwe in de kazerne, anders lukt de volgende verkenning zeker.</p>`
+      : `<p class="outcome win">${icon('eye')} Spionnen gevangen!</p><p class="small muted">${when}</p>
+        <p>Je ${esc(catcherWord(d.civ, d.lost + d.left))} ving${d.lost + d.left === 1 ? '' : 'en'} ${d.sent === 1 ? 'een verkenner' : `alle ${fmt(d.sent)} verkenners`} van <b>${esc(d.attacker)}</b>. Die krijgt niets te zien.</p>
+        <p class="small muted">${d.lost ? `Je verloor ${w(d.lost)}; er ${d.left === 1 ? 'blijft' : 'blijven'} nog ${w(d.left)} over.` : 'Je verloor niemand.'}</p>`;
   }
   if (d.type === 'scouted') return `<p class="outcome ${d.success ? 'lose' : 'win'}">${d.success ? 'Je werd bespioneerd' : 'Spionnen gevangen!'}</p><p>${esc(d.attacker)} stuurde ${d.sent} verkenners.</p>`;
   if (d.type === 'support') return `<p class="outcome win">Versterking aangekomen</p><p>${esc(d.from)} stuurde: ${unitsText(d.units)}.</p>`;
@@ -3204,12 +3222,13 @@ function buildingWiki() {
     storage: `${fmt(B.storage.storage)} opslag per niveau (hooguit ${B.storage.max}). Is je opslag vol, dan gaat wat je dorpelingen verzamelen verloren.
       Ze verbergt ook ${B.storage.protect} van elke grondstof per niveau voor plunderaars (bovenop de ${BASE_PROTECT} die altijd veilig is).`,
     barracks: `Train <b>voetvolk</b>: speerdragers (sterk tegen ruiters) en vanaf niveau 2 zwaardvechters. Elk niveau traint 15% sneller.
+      Vanaf het ${AGES[UNITS.catcher.age].name} train je hier ook <b>spionnenvangers</b>: zij betrappen vijandelijke verkenners.
       Voetvolk is het enige dat in een belegering op een muur kan klimmen (na een bres) en de schutters daar aanvallen.`,
     wall: `Bepaalt hoe sterk je muur is (niveau 1-2 een houten palissade, vanaf 3 steen); de muurstukken en <b>poorten</b> (2 tegels breed) plaats je zelf, tegel per tegel, in één ring rond je stad. Verbeteren maakt alle muurstukken tegelijk sterker: je betaalt voor elk stuk dat er staat.
       Een helemaal gesloten ring verdedigt volledig, een open muur maar 30%. Je eigen troepen gaan enkel via een poort naar binnen en buiten.
       In een belegering staan je schutters en voetvolk <b>op de muur</b>: de aanvaller geraakt pas aan hen als hij een bres slaat of de poort ramt, en dan klimt enkel zijn voetvolk naar boven (geen ruiters, olifanten of rammen).`,
     range: `Train <b>boogschutters</b>: sterk in de verdediging. Op de muur zijn ze moeilijker te raken, maar ze schieten er minder hard en er is maar plaats voor een paar per muurtegel. Betere bogen en vuurpijlen onderzoek je in de Academie.`,
-    stable: `Train <b>verkenners</b> (bespioneren andere steden), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
+    stable: `Train <b>verkenners</b> (bespioneren andere steden en brengen een foto mee), <b>ruiters</b> en (vanaf niveau 2) <b>ridders</b>: snel en hard in de aanval, maar ze kunnen niet op een muur.`,
     smithy: `+5% aanval en verdediging per niveau voor al je troepen, en betere uitrusting die je ook ziet: leer en brons, dan ijzer en maliën (niveau 3), dan plaatharnas (niveau 5).`,
     market: `Ruil een overschot voor wat je mist: handelaars geven ${pctW(MARKET.rate)} (+${pctW(MARKET.ratePerLevel)} per niveau) van wat je dorpelingen er zelf in dezelfde tijd van zouden maken. Zelf verzamelen levert dus altijd meer op dan ruilen. Stuur ook <b>karavanen</b> met grondstoffen naar bondgenoten (tot ${fmt(MARKET.shipPerLevel)} per niveau per karavaan; met het onderzoek <b>Handel</b> in de Academie tot ${fmt(shipMax(1, { carts: 1, oxwagons: 1 }))} per niveau).`,
     tower: `Hooguit ${B.tower.max}. Schiet in een veldslag op de dichtstbijzijnde vijand (bereik ${dec(TOWER.range[1])} tot ${dec(TOWER.range[5])} tegels) en versterkt je verdediging in een automatische slag.
@@ -3273,7 +3292,7 @@ export function helpHtml(w, peaceEnd, rounds) {
     <h3>Volkeren</h3>
     <p>Elk rijk hoort bij een volk met een eigen bouwstijl. Zodra je stadscentrum een <b>kasteel</b> wordt (${AGES[CASTLE_LEVEL].name}),
     train je daar twee elite-eenheden die enkel jouw volk heeft:</p>
-    <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${CIVS[c].units.map((k) => `<b>${UNITS[k].name}</b> (${UNITS[k].desc.charAt(0).toLowerCase()}${UNITS[k].desc.slice(1).replace(/\.$/, '')})`).join(' en ')}.</li>`).join('')}</ul>
+    <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${CIVS[c].units.map((k) => `<b>${uName(k)}</b> (${UNITS[k].desc.charAt(0).toLowerCase()}${UNITS[k].desc.slice(1).replace(/\.$/, '')})`).join(' en ')}.</li>`).join('')}</ul>
     <p>Die eigenschappen werken in elke slag: automatisch én als je zelf bestuurt. Een <b>rood bolletje</b> bij een vaandel betekent:
     dat regiment is bang voor een olifant (minder verdediging, sneller op de vlucht). Bij taaie eenheden blijkt na de slag een deel
     van de gevallenen enkel gewond.</p>
@@ -3335,10 +3354,10 @@ export function helpHtml(w, peaceEnd, rounds) {
     ${sr.relicScoreMs ? `<li>Ligt een relikwie daarna <b>${hrsTxt(sr.relicScoreMs)} onafgebroken</b> in een stad van dezelfde clan, dan wordt ze een <b>vast punt</b>: ze verdwijnt uit het spel en
       dat punt raakt de clan nooit meer kwijt. Verdedig die stad dus samen! Wordt de relikwie in die tijd gestolen, dan begint de klok van ${hrsTxt(sr.relicScoreMs)} opnieuw, bij de dief.
       Een aanval die op tijd aankomt, telt nog mee, ook als de slag wat later gedaan is. Zelf een relikwie verplaatsen kan niet.</li>
-    <li>${sr.hiddenRelics ? `<b>Relikwieën zijn verborgen.</b> Enkel je eigen clan ziet op de kaart waar haar relikwieën liggen. Val je een stad aan of verken je ze (ook als je verliest),
+    <li>${sr.hiddenRelics ? `<b>Relikwieën zijn verborgen.</b> Enkel je eigen clan ziet op de kaart waar haar relikwieën liggen. Val je een stad aan (ook als je verliest) of lukt een verkenning,
       dan zie je of er een relikwie ligt, en vanaf dan ziet je hele clan daar een glinstering met een vraagteken, tot je die stad opnieuw aanvalt of verkent of tot de relikwie een punt werd.
       Bij een diefstal hoort iedereen welke clan ze stal, maar niet bij wie of waarheen.` : 'Iedereen ziet op de kaart <b>wie</b> een relikwie heeft (een gouden glinstering), niet hoeveel.'}</li>`
-    : sr.hiddenRelics ? `<li><b>Relikwieën zijn verborgen.</b> Enkel je eigen clan ziet op de kaart waar haar relikwieën liggen. Val je een stad aan of verken je ze (ook als je verliest),
+    : sr.hiddenRelics ? `<li><b>Relikwieën zijn verborgen.</b> Enkel je eigen clan ziet op de kaart waar haar relikwieën liggen. Val je een stad aan (ook als je verliest) of lukt een verkenning,
       dan zie je of er een relikwie ligt, en vanaf dan ziet je hele clan daar een glinstering met een vraagteken. Wordt de relikwie intussen verplaatst, dan blijf je ze
       daar zien tot je die stad opnieuw aanvalt of verkent. Zo kan je elkaar om de tuin leiden. De ranglijst toont wel hoeveel relikwieën elke clan heeft.</li>
     <li>Verplaatsen kan naar een clanlid met een monument: iedereen hoort <b>${hrsTxt(sr.relicPrepMs)} vooraf</b> dat er een relikwie verplaatst wordt, maar niet wie of waarheen
@@ -3406,6 +3425,16 @@ export function helpHtml(w, peaceEnd, rounds) {
     <h3>3. Oorlog</h3>
     <p>${w.peaceMs > 0 ? 'Na je vrede mag je' : 'Je mag'} vijandelijke steden aanvallen en plunderen, en zij jou (niet tijdens de avondklok).${w.peaceMs > 0 ? ` Wie later begint, krijgt ook ${pt} vrede:
     zo'n stad toont op de kaart hoelang nog.` : ''} Stuur eerst <b>verkenners</b>. Rammen beschadigen muren en monumenten. Een opslagplaats verbergt een deel van je grondstoffen.</p>
+    <h3 id="help-spy">${icon('eye')} Verkennen en spionnenvangers</h3>
+    <p>Met <b>Verkennen</b> stuur je enkel verkenners, zoveel je wil. De verdediger krijgt geen melding, ziet ze niet op de kaart en kan ze niet tegemoet gaan. Of het lukt, beslissen de
+    <b>spionnenvangers</b> die hij thuis heeft (kazerne, vanaf het ${AGES[UNITS.catcher.age].name}): verkenner en vanger gooien elk een dobbelsteen, de hoogste wint en <b>bij gelijk wint de vanger</b>. Wie verliest, is dood; wie wint,
+    neemt de volgende. Dat gaat door tot een kant op is.</p>
+    <ul><li><b>Gelukt</b>: je krijgt een rapport van het leger en de voorraad, en een <b>foto</b> van de stad. Zonder vangers lukt het altijd.</li>
+    <li><b>Mislukt</b>: geen enkele verkenner keert terug, en de verdediger hoort wie ze stuurde.</li>
+    <li>Werd je zelf bespioneerd, dan merk je dat enkel aan je vangers: die werden dan dood gevonden. Wie het was, weet je niet.</li>
+    <li>Verkenners en spionnenvangers vechten nooit mee in een slag en sneuvelen er ook niet. Vangers blijven altijd thuis.</li></ul>
+    <p>Bij elk volk heten ze anders: ${CIV_IDS.map((c) => `<b>${CATCHERS[c].name}</b> (${civName(c)})`).join(', ')}. Je herkent ze aan hun lantaarn.</p>
+    <div class="actions"><button class="btn" data-action="guide" data-id="spy">${icon('eye')} Bekijk de uitleg met beelden</button></div>
     <p>${icon('moon')} <b>Avondklok:</b> van zondag- tot en met donderdagavond kunnen spelers elkaar niet aanvallen tussen <b>${hourText(CURFEW.from)} en ${hourText(CURFEW.to)}</b> de volgende ochtend
     (Belgische tijd). Dat geldt ook voor de heuvelstad zolang er een speler koning is. <b>Roverskampen</b> kan je dag en nacht aanvallen, net als de Wachters in de heuvelstad: daar verdedigt de computer.
     Op vrijdag- en zaterdagavond is er geen avondklok. Een leger dat al onderweg is, komt gewoon aan.

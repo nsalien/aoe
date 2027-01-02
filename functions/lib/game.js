@@ -15,14 +15,16 @@ import { xmasMarch, attackXmas, xmasGuards, xmasSeed, xmasSpots, GANG } from './
 import { questSpots, questMarch, attackConvoy, convoyGuards, questSeed, buildValley, finishValley, valleyRole, valleyPresence, GUARD } from './quest.js';
 import { tileIndex, territory } from '../../public/shared/territory.js';
 import {
-  resolveBattle, resolveScouting, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, catchScouts, pickUnits, monumentHit,
+  resolveBattle, spyDuel, carryCapacity, computeLoot, countUnits, subtractUnits, fateOf, tendWounded, slowestSpeed, pickUnits, monumentHit,
 } from '../../public/shared/battle.js';
 import { stepTo, queueOrder, buildStart, buildStep, buildCost, BUILD, battleOutcome, serverTicks, warmUp, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
   RES, UNITS, CAMP, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, eliteOf, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
+  soldiers, spies, catcherWord,
 } from '../../public/shared/rules.js';
 import { lazyTerrain, campSpot } from '../../public/shared/worldgen.js';
-import { guard, still, marchRow, goneRow, backRow, marchThere, reportStmt, GoneError } from './atomic.js';
+import { photoState } from '../../public/shared/photo.js';
+import { guard, still, marchRow, goneRow, backRow, marchThere, reportStmt, reportRow, GoneError } from './atomic.js';
 
 export class ConflictError extends Error {}
 
@@ -234,7 +236,7 @@ async function resolveMarch(db, world, m, now = m.arrive_at) {
   if (m.kind === 'intercept' && m.status !== 'back') return interceptArrive(db, world, m, now);
   // troepen die dit leger tegemoet gingen en het al onderweg ontmoetten (maar dat werd nog niet verwerkt, bv. omdat enkel de
   // aanvaller peilde): eerst die ontmoeting; daarna wordt dit leger opnieuw bekeken met wat overbleef
-  if (m.status === 'out' && (m.kind === 'attack' || m.kind === 'scout') && m.target_kind === 'town') {
+  if (m.status === 'out' && m.kind === 'attack' && m.target_kind === 'town') {
     const I = await db.prepare("SELECT * FROM marches WHERE target_kind = 'march' AND target_id = ? AND kind = 'intercept' AND status = 'out' AND arrive_at < ?")
       .bind(m.id, m.arrive_at).first();
     if (I) {
@@ -517,7 +519,8 @@ async function attackTown(db, world, m, t, override = null) {
   // wordt het verzoek afgebroken, dan is de hele slag gebeurd of niets ervan.
   let fought;
   try { fought = await mutateTown(db, world, m.target_id, t, (s) => {
-    const groups = [{ key: 'home', units: { ...s.units } }, ...supRows.map((r) => ({ key: r.id, units: r.unitsObj }))];
+    // verkenners en spionnenvangers thuis blijven buiten de slag (en buiten het rapport: wat de aanvaller zo niet hoort, is hoeveel vangers er zijn)
+    const groups = [{ key: 'home', units: soldiers(s.units) }, ...supRows.map((r) => ({ key: r.id, units: r.unitsObj }))];
     // alles wat de stad verdedigt (ook nodig als een live slag verlaten wordt en de rest automatisch verloopt)
     const ctx = {
       attSmithy: smithy, defSmithy: bLevel(s, 'smithy'), wall: effectiveWall(s), towerDef: towerDefense(s), baseDef: townBaseDef(s),
@@ -536,7 +539,7 @@ async function attackTown(db, world, m, t, override = null) {
       tw.level -= 1;
       if (tw.level <= 0) { s.buildings = s.buildings.filter((x) => x !== tw); s.builds = s.builds.filter((j) => j.bid !== id); }
     }
-    s.units = b.groupsLeft[0].units;
+    s.units = { ...b.groupsLeft[0].units, ...spies(s.units) };
     for (const k of Object.keys(s.units)) if (!s.units[k]) delete s.units[k];
     let loot = { food: 0, wood: 0, stone: 0, gold: 0 };
     let wallDamage = 0; // niveaus die de muur verloor
@@ -832,57 +835,68 @@ async function scoutCamp(db, world, m, t) {
     await campGoneReport(db, m.player_id, t, null, 'scout', null, false);
     return;
   }
-  const r = resolveScouting(m.units.scout || 0, c.now.units.scout || 0);
-  const name = campName(c);
-  await sendBack(db, m, { scout: r.left }, {}, t);
-  await addReport(db, m.player_id, t, 'scout', r.success ? `Verkenning van ${name}` : `Verkenners gevangen bij ${name}`, {
-    type: 'scout', success: r.success, target: name, sent: m.units.scout || 0, left: r.left,
-    units: r.success ? c.now.units : null, res: r.success ? floorRes(c.now.res) : null,
-    rovers: r.success ? { ...roverInfo(c.now.grow), healAt: c.now.healAt } : null,
+  // rovers hebben geen spionnenvangers: dit lukt altijd
+  const name = campName(c); const n = m.units.scout || 0;
+  await sendBack(db, m, { scout: n }, {}, t);
+  await addReport(db, m.player_id, t, 'scout', `Verkenning van ${name}`, {
+    type: 'scout', success: true, target: name, sent: n, left: n, units: c.now.units, res: floorRes(c.now.res), rovers: { ...roverInfo(c.now.grow), healAt: c.now.healAt },
   });
 }
 
+// een worp met één dobbelsteen: echt toeval (1 tot 6, allemaal even waarschijnlijk). In de tests een vaste reeks (setDice).
+let roll = () => { const b = new Uint8Array(1); do crypto.getRandomValues(b); while (b[0] >= 252); return 1 + (b[0] % 6); };
+const realRoll = roll;
+export function setDice(f) { roll = f || realRoll; }
+
+// Een verkenning komt aan bij een stad (docs/verkennen.md): de verkenners dobbelen één tegen één tegen de spionnenvangers die de verdediger
+// thuis heeft (spyDuel). Slagen ze, dan zijn al die vangers dood en krijgt de aanvaller een rapport met een foto van de stad; anders keert niemand
+// terug. De verdediger weet niets van een verkenning die onderweg is, en hoort achteraf enkel iets als hij vangers had: betrapt = met de naam van de
+// aanvaller, gelukt = zonder naam. De stad, de mars en de rapporten gaan in één opdracht (atomic.js).
 async function scoutTown(db, world, m, t) {
-  const def = await loadTown(db, m.target_id);
+  const def = await db.prepare(
+    `SELECT t.id, t.name, t.x, t.y, t.player_id, p.team_id, tm.color, a.name AS aname, a.team_id AS ateam, (SELECT json_group_array(json(units)) FROM support WHERE host_town = t.id) AS sup
+     FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN teams tm ON tm.id = p.team_id LEFT JOIN players a ON a.id = ? WHERE t.id = ?`,
+  ).bind(m.player_id, m.target_id).first();
   if (!def) { await sendBack(db, m, m.units, {}, t); return; }
-  ensureTerritory(def.state, def.id);
-  advance(def.state, t, world.speed);
-  const s = def.state;
-  const supRows = (await db.prepare('SELECT units FROM support WHERE host_town = ?').bind(m.target_id).all()).results;
   const support = {};
-  for (const row of supRows) {
-    const u = JSON.parse(row.units);
-    for (const k of Object.keys(u)) support[k] = (support[k] || 0) + u[k];
-  }
-  const defScouts = (s.units.scout || 0) + (support.scout || 0);
-  const r = resolveScouting(m.units.scout || 0, defScouts);
-  await sendBack(db, m, { scout: r.left }, {}, t);
-  const attacker = await db.prepare('SELECT name, team_id FROM players WHERE id = ?').bind(m.player_id).first();
+  for (const u of JSON.parse(def.sup || '[]')) for (const k of Object.keys(u)) support[k] = (support[k] || 0) + u[k];
+  const sent = m.units.scout || 0; const who = def.aname || '?';
   // Relikwieën verborgen: een geslaagde verkenning ziet of er een relikwie ligt; de clan onthoudt het (zoals bij een aanval)
-  let relic;
-  if (r.success && seasonRules(world).hiddenRelics) {
-    relic = !!(await relicsAt(db, world, def, t));
-    const team = attacker ? attacker.team_id : m.team_id;
-    const owner = await db.prepare('SELECT team_id FROM players WHERE id = ?').bind(def.player_id).first();
-    if (team && (!owner || owner.team_id !== team)) await noteRelicIntel(db, team, def.id, relic, m.player_id, t);
-  }
+  const relic = seasonRules(world).hiddenRelics ? !!(await relicsAt(db, world, def, t)) : undefined;
+  let out;
+  try {
+    out = await mutateTown(db, world, def.id, t, (s) => {
+      const had = s.units.catcher || 0;
+      const r = spyDuel(sent, had, roll);
+      if (r.guards) s.units.catcher = r.guards; else delete s.units.catcher;
+      return { ...r, had };
+    }, (r, { state: s }) => {
+      const levels = {};
+      if (r.success) for (const b of s.buildings) if (b.level > 0) levels[b.type] = Math.max(levels[b.type] || 0, b.level);
+      const base = { type: 'scout', v: 2, success: r.success, target: def.name, sent, left: r.left };
+      const lost = r.had - r.guards;
+      return {
+        need: marchThere(m),
+        after: [
+          backRow(m, { scout: r.left }, {}, t),
+          reportRow(m.player_id, t, 'scout', r.success ? `Verkenning van ${def.name}` : `Geen verkenner keerde terug van ${def.name}`, r.success ? {
+            ...base, slain: lost, civ: s.civ || null, units: s.units, support, res: floorRes(s.res), levels, villagers: totalVillagers(s), protect: protectAmount(s),
+            ...(relic !== undefined ? { relic } : {}), ...(eliteOf(s.tech) ? { elite: s.tech.elite } : {}), photo: photoState(s, def.id, def.color),
+          } : base),
+          !r.had ? null : reportRow(def.player_id, t, 'scout', r.success
+            ? `Je ${r.had === 1 ? '' : `${r.had} `}${catcherWord(s.civ, r.had)} werd${r.had === 1 ? '' : 'en'} dood gevonden`
+            : `Je ${catcherWord(s.civ, r.had)} ving${r.had === 1 ? '' : 'en'} ${sent === 1 ? 'een verkenner' : `${sent} verkenners`} van ${who}`,
+          { type: 'scouted', v: 2, success: r.success, civ: s.civ || null, lost, left: r.guards, town: def.name, ...(r.success ? {} : { attacker: who, sent }) }),
+        ],
+      };
+    });
+  } catch (e) { if (e instanceof GoneError) return; throw e; } // (een ander verzoek deed deze verkenning al)
+  if (!out.result.success) return;
+  const team = def.ateam || m.team_id;
+  if (relic !== undefined && team && def.team_id !== team) await noteRelicIntel(db, team, def.id, relic, m.player_id, t);
   // titel De Meesterspion: enkel bij een echte speler van een andere clan
-  if (r.success) await db.prepare("UPDATE players SET stats = json_set(stats, '$.spied', IFNULL(json_extract(stats, '$.spied'), 0) + 1) WHERE id = ? AND EXISTS (SELECT 1 FROM players o WHERE o.id = ? AND o.bot = 0 AND o.team_id != players.team_id)").bind(m.player_id, def.player_id).run();
-  const levels = {};
-  for (const b of s.buildings) if (b.level > 0) levels[b.type] = Math.max(levels[b.type] || 0, b.level);
-  await addReport(db, m.player_id, t, 'scout', r.success ? `Verkenning van ${def.name}` : `Verkenners gevangen bij ${def.name}`, {
-    type: 'scout', success: r.success, target: def.name, sent: m.units.scout || 0, left: r.left,
-    units: r.success ? s.units : null, support: r.success ? support : null,
-    res: r.success ? floorRes(s.res) : null, levels: r.success ? levels : null,
-    villagers: r.success ? totalVillagers(s) : null, protect: r.success ? protectAmount(s) : null,
-    ...(relic !== undefined ? { relic } : {}), ...(r.success && eliteOf(s.tech) ? { elite: s.tech.elite } : {}),
-  });
-  if (defScouts > 0) {
-    await addReport(db, def.player_id, t, 'scout',
-      r.success ? `Vijandelijke verkenners bespioneerden ${def.name}` : `Je verkenners vingen spionnen van ${attacker ? attacker.name : '?'}`, {
-        type: 'scouted', success: r.success, attacker: attacker ? attacker.name : '?', sent: m.units.scout || 0,
-      });
-  }
+  await db.prepare("UPDATE players SET stats = json_set(stats, '$.spied', IFNULL(json_extract(stats, '$.spied'), 0) + 1) WHERE id = ? AND EXISTS (SELECT 1 FROM players o WHERE o.id = ? AND o.bot = 0 AND o.team_id != players.team_id)").bind(m.player_id, def.player_id).run();
+  await pruneReports(db, m.player_id, t);
 }
 
 // ---------- hulpfuncties voor handlers ----------
@@ -992,36 +1006,16 @@ const routeFrac = (A, p) => {
 
 async function interceptArrive(db, world, I, now) {
   const t = I.arrive_at;
-  const A = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind IN ('attack', 'scout') AND status IN ('out', 'battle')").bind(I.target_id).first();
+  const A = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind = 'attack' AND status IN ('out', 'battle')").bind(I.target_id).first();
   // het leger is er niet meer (teruggekeerd, al aangekomen): de troepen keren om
   if (!A || A.target_kind !== 'town' || A.target_id !== I.from_town || A.arrive_at <= t) { await sendBack(db, I, I.units, {}, t); return; }
   A.units = JSON.parse(A.units); A.res = JSON.parse(A.res);
-  if (A.kind === 'scout') return scoutClash(db, A, I, t);
   if (I.status === 'out' && await maybeOfferField(db, world, A, I, now)) return;
   // vangnet: een open slag die nooit afgerond werd, wordt alsnog automatisch uitgerekend
   if (I.status === 'battle') {
     await db.prepare("UPDATE battles SET status = 'done', version = version + 1, updated_at = ? WHERE target_kind = 'field' AND target_id = ? AND status != 'done'").bind(now, I.id).run();
   }
   await fieldClash(db, world, A, I, t);
-}
-
-// Verkenners onderweg tegemoet gegaan (geen slag, catchScouts): wie gevangen wordt, is weg; de rest trekt verder naar de stad
-// (fought = 1: ze kunnen nog terugkeren). De vangers keren ongedeerd naar huis. Beide kanten krijgen een rapport.
-async function scoutClash(db, A, I, t) {
-  const sent = A.units.scout || 0;
-  const r = catchScouts(sent, I.units);
-  await db.batch([
-    guard(db, r.left > 0 ? { sql: 'UPDATE marches SET units = ?, fought = 1 WHERE id = ? AND', args: [JSON.stringify({ scout: r.left }), A.id] } : goneRow(A.id)),
-    guard(db, backRow(I, I.units, {}, t)),
-  ]);
-  const dt = await db.prepare('SELECT t.name, p.name AS pname FROM towns t JOIN players p ON p.id = t.player_id WHERE t.id = ?').bind(I.from_town).first();
-  const att = await db.prepare('SELECT name FROM players WHERE id = ?').bind(A.player_id).first();
-  const town = dt ? dt.name : '?'; const attName = att ? att.name : '?';
-  // de verkenner weet niet welke troepen hem opwachtten (wie gevangen werd, vertelt niets; wie verder trok, keek niet om)
-  const data = { type: 'scoutfield', attacker: attName, defender: dt ? dt.pname : '?', town, sent, caught: r.caught, left: r.left };
-  await addReport(db, A.player_id, t, 'scout', r.left ? `Verkenners onderweg opgewacht bij ${town}` : `Verkenners onderweg gevangen bij ${town}`, { ...data, side: 'att' });
-  await addReport(db, I.player_id, t, 'scout', r.left ? `Verkenners van ${attName} deels gevangen` : `Verkenners van ${attName} gevangen`, { ...data, side: 'def', units: I.units });
-  return { caught: r.caught, left: r.left };
 }
 
 // wil iemand die online is zelf besturen, dan begint er meteen een live slag (zoals bij een aanval op een stad)
@@ -1287,7 +1281,7 @@ async function gatherBattle(db, world, b, now, by) {
     advance(town.state, now, world.speed);
     const s = town.state;
     const sup = (await db.prepare('SELECT id, units FROM support WHERE host_town = ? AND player_id != ?').bind(b.target_id, m.player_id).all()).results;
-    const defGroups = [{ key: 'home', units: { ...s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
+    const defGroups = [{ key: 'home', units: soldiers(s.units) }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
     setup = {
       kind: 'town', att: m.units, defGroups, smithyA, smithyD: bLevel(s, 'smithy'), town: s, townId: town.id, techA, techD: s.tech || null, civA, edge: rivalEdge(civA, s.civ),
       style: { civ: s.civ, age: bLevel(s, 'tc') },
@@ -1470,7 +1464,7 @@ export async function startRaid(db, world, player, now) {
   }
   if (busy) throw new GameError('Je zit al in een slag. Rond die eerst af.');
   if (now >= raid.at) throw new GameError('De barbaren zijn er al: het gevecht liep automatisch.');
-  if (!countUnits(s.units)) throw new GameError('Je hebt geen soldaten thuis. Je muur, torens en dorpelingen verdedigen je dorp dan automatisch.');
+  if (!countUnits(soldiers(s.units))) throw new GameError('Je hebt geen soldaten thuis. Je muur, torens en dorpelingen verdedigen je dorp dan automatisch.');
   const ins = await db.prepare(
     `INSERT INTO battles (march_id, att_player, def_player, target_kind, target_id, title, status, choose_until, att_mode, def_mode, created_at, updated_at)
      VALUES (0, 0, ?, 'raid', ?, ?, 'choose', ?, 'auto', 'manual', ?, ?)`,
@@ -1478,7 +1472,7 @@ export async function startRaid(db, world, player, now) {
   const id = ins.meta.last_row_id;
   // de overval wacht nu op de slag (geen automatisch gevecht meer, behalve als vangnet na WILD.raid.liveMs);
   // init = je soldaten thuis op het moment dat je koos: die vechten
-  Object.assign(raid, { battle: id, bt: now, init: { ...s.units } });
+  Object.assign(raid, { battle: id, bt: now, init: soldiers(s.units) });
   try {
     await saveTown(db, town);
   } catch (e) {
@@ -1508,7 +1502,7 @@ async function buildRaid(db, world, b, now) {
   const camp = territory(s.terr.seed).camp;
   const dir = camp ? { x: camp.x - (TC_POS.x + 1), y: camp.y - (TC_POS.y + 1) } : { x: -1, y: 0 };
   const att = { barbarian: raid.n };
-  const home = { ...(raid.init || s.units) };
+  const home = soldiers(raid.init || s.units);
   await prepBattle(db, b, now, {
     kind: 'town', att, defGroups: [{ key: 'home', units: home }], town: s, townId: town.id, dir, now, techD: s.tech || null, smithyD: bLevel(s, 'smithy'),
   }, {
@@ -1533,7 +1527,7 @@ async function finishRaid(db, world, b, state, now, abandoned) {
       const rr = resolveBattle({ ...restCtx(raidDefense(s), state), attUnits: o.attLeft, groups: [{ key: 'home', units: (o.defLeft && o.defLeft.home) || {} }] });
       attWins = rr.attWins; attLeft = rr.attLeft; survived = rr.groupsLeft[0].units;
     }
-    const before = raid.init || init;
+    const before = soldiers(raid.init || init);
     survived = noblesAfter(survived, before, !attWins); // edelmannen wachtten buiten
     // hield het dorp stand, dan verzorgen je priesters een deel van je gewonden
     const hb = tendWounded({ attWins, groupsLeft: [{ key: 'home', units: survived }], groupsLost: [{ key: 'home', units: subtractUnits(before, survived) }] },
@@ -1617,7 +1611,8 @@ function fieldResult(o, meta, groups, finish, ctx = null) {
   // begin van de slag opgeleid werd, was er niet bij)
   const home = (g, i) => {
     const n = groups[i].units.noble || 0; const was = Math.min(n, (meta.defInit[g.key] && meta.defInit[g.key].noble) || 0);
-    return n > 0 ? { ...g, units: { ...g.units, noble: r.attWins ? n - was : n } } : g;
+    // (verkenners die nog bij een leger zaten, stonden er ook niet op: die leven)
+    return { ...g, units: { ...g.units, ...(n > 0 ? { noble: r.attWins ? n - was : n } : {}), ...spies(groups[i].units) } };
   };
   r = { ...r, attLeft: noblesAfter(r.attLeft, meta.attInit, r.attWins), groupsLeft: r.groupsLeft.map(home) };
   // de muur van de verliezer (zoals in resolveBattle): levens voor de bestorming + per muurstuk dat de aanvaller kapotsloeg

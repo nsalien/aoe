@@ -342,6 +342,7 @@ function startGame(data) {
   setTimeout(() => openLink(opened), 600);
   maybeShowIntro();
   setTimeout(checkNews, 4000);
+  setTimeout(offerGuide, 1200);
 }
 
 // ---------- nieuwe versie van het spel ----------
@@ -392,6 +393,18 @@ function markNewsSeen(id) {
   if (id > newsSeen()) store.set(newsKey('seen'), id);
   const b = $('#badgeNews'); if (b) b.hidden = true;
 }
+// De uitleg met beelden over verkennen (spyguide.js): één keer vanzelf, de eerste keer dat je inlogt nadat ze er kwam (per speler en toestel,
+// gevraagd 2/1). Staat er iets anders open (een slag, een venster), dan even later. Wie nog maar net begint, krijgt eerst de gewone hulp: die ziet ze de volgende keer.
+const GUIDE = 'rvs-guide-spy';
+function offerGuide() {
+  const d = app.data; if (!d || !d.me) return;
+  const seen = store.get(GUIDE) || [];
+  if (seen.includes(d.me.name) || d.world.ended || app.now() - joinedAt() < 30 * 60000) return;
+  if (app.modal || document.hidden || inLiveBattle() || $('#game').hidden || document.querySelector('#battleAsk:not([hidden])')) { setTimeout(offerGuide, 4000); return; }
+  store.set(GUIDE, [...seen, d.me.name].slice(-20));
+  openModal('guide', 'spy');
+}
+
 async function checkNews() {
   try {
     const N = await import('./updates.js'); N.newsOptions(app.data.world);
@@ -470,9 +483,9 @@ function applyState(data, first = false, asked = null) {
   handleBattles(data, first);
   // inkomende aanvallen
   for (const m of data.marches) {
-    if (!m.ally && m.status === 'out' && (m.kind === 'attack' || m.kind === 'scout') && !app.knownHostile.has(m.id)) {
+    if (!m.ally && m.status === 'out' && m.kind === 'attack' && !app.knownHostile.has(m.id)) { // (een verkenning zie je niet komen)
       app.knownHostile.add(m.id);
-      if (!first) toast(`${m.betray ? `Verraad! Je bondgenoot ${m.player}` : m.player} stuurt een ${m.kind === 'scout' ? 'verkenning' : 'aanval'} naar ${m.to.name}!`, 'err', 'swords');
+      if (!first) toast(`${m.betray ? `Verraad! Je bondgenoot ${m.player}` : m.player} stuurt een aanval naar ${m.to.name}!`, 'err', 'swords');
     }
   }
   renderAll();
@@ -548,13 +561,12 @@ function retreatNews(data, first) {
   for (const m of data.marches || []) {
     if (!m.recalled || m.own || knownRecalls.has(m.id)) continue;
     knownRecalls.add(m.id);
-    if (first || !['attack', 'scout', 'intercept'].includes(m.kind)) continue;
+    if (first || !['attack', 'intercept'].includes(m.kind)) continue;
     if (m.ally) { if (m.kind === 'attack') toast(`${m.player} trekt zich terug: geen aanval op ${m.to.name}.`, '', 'back'); continue; }
     const own = m.kind === 'attack' && m.to.kind === 'town' && m.to.id === data.town.id;
     if (own) mine++;
     toast(m.kind === 'intercept' ? `De troepen van ${m.player} die een leger van je clan tegemoet gingen, trekken zich terug.`
-      : m.kind === 'scout' ? `De verkenners van ${m.player} keren om: ze komen niet naar ${m.to.name}.`
-        : `${m.player} trekt zich terug! De aanval op ${m.to.name} gaat niet door.`, 'ok long', 'shield', own ? 'reports' : null);
+      : `${m.player} trekt zich terug! De aanval op ${m.to.name} gaat niet door.`, 'ok long', 'shield', own ? 'reports' : null);
   }
   return mine;
 }
@@ -1157,7 +1169,7 @@ function renderAlert() {
   el.hidden = false;
   el.dataset.action = 'alertGo';
   el.dataset.x = m.to.x; el.dataset.y = m.to.y;
-  setHTML(el, `${UI.icon('bell')}<span class="at">${m.betray ? `Verraad door ${UI.esc(m.player)}! ` : ''}${m.kind === 'scout' ? 'Verkenners' : 'Aanval'} op ${UI.esc(m.to.name)}</span><b class="ago">over <span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span>${hostile.length > 1 ? ` (+${hostile.length - 1})` : ''}</b>`);
+  setHTML(el, `${UI.icon('bell')}<span class="at">${m.betray ? `Verraad door ${UI.esc(m.player)}! ` : ''}Aanval op ${UI.esc(m.to.name)}</span><b class="ago">over <span data-end="${m.arriveAt}">${fmtDuration(m.arriveAt - app.now())}</span>${hostile.length > 1 ? ` (+${hostile.length - 1})` : ''}</b>`);
 }
 
 // trekken de barbaren naar je dorp (en heb je nog niet gekozen om zelf te verdedigen)? { start, at, n } of null
@@ -1945,6 +1957,11 @@ async function openModal(type, arg) {
       if (UI.newTitles(app.data.me).length) { await post('/titles/seen'); app.data.me.titleSeen = app.now(); $('#badgeTitles').hidden = true; renderPanel(); }
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
+  $('#modal').classList.toggle('guide-modal', type === 'guide');
+  if (type === 'guide') {
+    body.innerHTML = '<p class="empty" style="padding:40px">Laden…</p>'; body.parentElement.scrollTop = 0;
+    try { const G = await import('./spyguide.js'); if (app.modal === 'guide') body.innerHTML = G.spyGuideHtml({ civ: app.live && app.live.civ, close: true }); G.initSpyGuide(body); } catch (e) { console.error('uitleg', e); if (app.modal === 'guide') closeModal(); }
+  }
   if (type === 'quests') body.innerHTML = UI.questBoardHtml(app);
   if (type === 'lead') body.innerHTML = UI.leadHtml(app);
   if (type === 'xmas') { body.innerHTML = UI.xmasHtml(app, app.live); xmasPics(body); }
@@ -1981,7 +1998,7 @@ async function openModal(type, arg) {
     body.parentElement.scrollTop = 0; // het venster stond nog op de chat
     try {
       const { report } = await get(`/chat/report?id=${arg}`);
-      if (app.modal === 'shared') body.innerHTML = UI.sharedReportHtml(report);
+      if (app.modal === 'shared') { body.innerHTML = UI.sharedReportHtml(report); showPhoto(body, report); }
     } catch (e) {
       body.innerHTML = `<h2>${UI.icon('scroll')} Gedeeld rapport</h2><p class="req">${UI.esc(e.message)}</p>
         <div class="actions"><button class="btn" data-action="openChat" data-chan="team">${UI.icon('back')} Terug naar de clanchat</button></div>`;
@@ -2012,6 +2029,17 @@ function closeModal() {
   if (!app.grewAsked) setTimeout(renderPlacePill, 400); // wachtte de uitleg over de grotere gebouwen op dit venster?
 }
 
+// Zit er een foto in dit rapport (een geslaagde verkenning, public/shared/photo.js)? Teken ze op haar plaats; een tik toont ze schermvullend.
+let photoUi = null;
+async function showPhoto(body, report) {
+  const d = report && report.data; const el = body.querySelector('.spy-photo');
+  if (!el || !d.photo) return;
+  app.photo = { photo: d.photo, target: d.target, when: `Foto genomen op ${new Date(d.photo.t - (app.offset || 0)).toLocaleString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` };
+  try { photoUi = await import('./photo.js'); await photoUi.fillPhoto(el, d.photo); } catch (e) { console.error('foto', e); }
+}
+// schuif en getal in het verzendvenster van een verkenning gelijk houden
+function syncRange(i) { const r = document.querySelector(`[data-send-range="${i.dataset.sendUnit}"]`); if (r) r.value = i.value; }
+
 async function showReport(id) {
   try {
     const { report } = await get(`/report?id=${id}`);
@@ -2024,7 +2052,7 @@ async function showReport(id) {
       $('#badgeReports').textContent = app.data.unseenReports;
     }
     app.report = report;
-    if (app.modal === 'reports') $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, report, app.data.me.teamId);
+    if (app.modal === 'reports') { $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, report, app.data.me.teamId); showPhoto($('#modalBody'), report); }
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -2038,7 +2066,7 @@ async function shareReport(form) {
     const r = await post('/report/share', { id, note });
     if (app.report && app.report.id === id) app.report.shared = r.shared;
     toast('Rapport gedeeld in de clanchat.', 'ok', 'team', 'openChat:team');
-    if (app.modal === 'reports' && app.report && app.report.id === id) $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, app.report, app.data.me.teamId);
+    if (app.modal === 'reports' && app.report && app.report.id === id) { $('#modalBody').innerHTML = UI.reportsHtml(app.reports, id, app.report, app.data.me.teamId); showPhoto($('#modalBody'), app.report); }
   } catch (e) { toast(e.message, 'err'); btn.disabled = false; }
 }
 
@@ -2680,7 +2708,15 @@ const actions = {
   },
   sendall(el) {
     const i = document.querySelector(`[data-send-unit="${el.dataset.unit}"]`);
-    if (i) { i.value = el.dataset.n; updateSendSummary(); }
+    if (i) { i.value = el.dataset.n; syncRange(i); updateSendSummary(); }
+  },
+  // uitleg met beelden (spyguide.js): ook één keer vanzelf, zie offerGuide
+  guide(el) { openModal('guide', el.dataset.id); },
+  // de foto in een rapport van een verkenning, schermvullend
+  async photo() {
+    const r = app.photo; if (!r) return;
+    const P = await import('./photo.js');
+    photoUi = P; P.openPhoto(r.photo, r.target, r.when);
   },
   // zoveel mogelijk van één grondstof, tot de karavaan vol is
   sendmax(el) {
@@ -2692,7 +2728,7 @@ const actions = {
   intercept(el) {
     const m = (app.data.marches || []).find((x) => x.id === Number(el.dataset.id));
     if (!m) return;
-    openSend({ kind: 'march', id: m.id, name: `${m.kind === 'scout' ? 'de verkenners' : 'het leger'} van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
+    openSend({ kind: 'march', id: m.id, name: `het leger van ${m.player}`, x: m.to.x, y: m.to.y, march: m }, 'intercept');
   },
   // een leger dat niet thuis is (tabblad Mijn leger, stadsoverzicht): de kaart erheen en het kiezen
   async armyGo(el) {
@@ -2746,7 +2782,7 @@ const actions = {
       el.disabled = true;
       try {
         await post('/intercept', { march: t.id, units, mode: sendCtx.mode });
-        toast(t.march && t.march.kind === 'scout' ? 'Je troepen gaan de verkenners tegemoet!' : 'Je troepen gaan het leger tegemoet!', 'ok');
+        toast('Je troepen gaan het leger tegemoet!', 'ok');
         closeModal();
         await refresh();
         if (app.view === 'world') { world.setMarches(app.data.marches); renderPanel(); }
@@ -2761,7 +2797,7 @@ const actions = {
     try {
       const r = await post('/march', { kind, targetKind: t.kind, targetId: t.id, units, res, betray: !!t.betray, mode: UI.sendModeFor(t, kind) ? sendCtx.mode : null });
       const at = r && r.arriveAt ? new Date(r.arriveAt - (app.offset || 0)).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : null;
-      toast(kind === 'trade' ? 'De karavaan vertrekt!' : r && r.queued ? `Je troepen zijn vertrokken. Wachtrij: ze komen aan om ${at}.` : 'Je troepen zijn vertrokken!', 'ok');
+      toast(kind === 'trade' ? 'De karavaan vertrekt!' : kind === 'scout' ? 'Je verkenners zijn stilletjes vertrokken.' : r && r.queued ? `Je troepen zijn vertrokken. Wachtrij: ze komen aan om ${at}.` : 'Je troepen zijn vertrokken!', 'ok');
       if (t.kind === 'hill') loadMap(true);
       closeModal();
       await refresh();
@@ -2923,7 +2959,8 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('input', (e) => {
-  if (e.target.matches('[data-send-unit], [data-send-res]')) updateSendSummary();
+  if (e.target.matches('[data-send-range]')) { const i = document.querySelector(`[data-send-unit="${e.target.dataset.sendRange}"]`); if (i) i.value = e.target.value; updateSendSummary(); }
+  if (e.target.matches('[data-send-unit], [data-send-res]')) { syncRange(e.target); updateSendSummary(); }
   if (e.target.matches('[data-dismiss-unit], [data-dismiss-vill]')) updateDismissSummary();
   if (e.target.matches('[data-recall-unit]')) updateRecallSummary();
 });
@@ -2931,7 +2968,8 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   if (battle && battle.open) return; // het slagveld heeft zijn eigen toetsen
   if (e.key === 'Escape') {
-    if (!$('#modal').hidden) closeModal();
+    if (photoUi && photoUi.photoOpen()) photoUi.closePhoto();
+    else if (!$('#modal').hidden) closeModal();
     else if (app.visit) { if (app.visit.sel != null) pickVisit(null); else switchView('town'); }
     else if (town && town.moveB) town.cancelMove();
     else if (app.placing) cancelPlace();

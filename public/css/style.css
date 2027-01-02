@@ -1646,3 +1646,69 @@ body.in-battle #snow { display: none; } /* onder het slagveld ziet niemand ze, m
 .cargo-n { color: var(--green); }
 .cargo.over .cargo-n { color: var(--red); }
 .cargo.over .bar > i { background: linear-gradient(90deg, #a8382a, #d25a3e); }
+
+/* ---------- uitleg met beelden: verkennen (spyguide.js), in een venster en op /verkennen ---------- */
+.guide-modal .modal-card { width: min(1120px, 100%); padding: 0; }
+.guide-modal .modal-close { position: sticky; float: right; top: 10px; z-index: 2; width: 42px; height: 42px; margin: 10px 10px -52px 0; display: grid; place-items: center; border-radius: 50%; background: #fbf3df; }
+.page-guide main { width: min(1120px, 100%); margin: 0 auto; background: var(--parchment); }
+.guide { container-type: inline-size; color: var(--ink); font-size: 15px; line-height: 1.55; }
+.guide section, .guide header, .guide footer { padding: clamp(22px, 4cqi, 46px) clamp(16px, 4.5cqi, 52px); }
+.guide h1, .guide h2, .guide h3 { font-family: 'Cinzel', Georgia, serif; line-height: 1.15; margin: 0; text-wrap: balance; }
+.guide h1 { font-size: clamp(27px, 4.6cqi, 44px); color: #fbf3df; padding-right: 34px; }
+.guide h2, .modal-card .guide h2 { display: block; font-size: clamp(21px, 3cqi, 29px); padding: 0; border: 0; margin: 0 0 8px; color: inherit; }
+.guide h3 { font-size: 16px; }
+.guide p { margin: 6px 0; max-width: 70ch; }
+.guide header { background: linear-gradient(#3f5130, #687d43); color: #fbf3df; padding-bottom: 0; }
+.guide header p { font-size: 16px; margin-top: 12px; max-width: 64ch; }
+.g-line { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 22px calc(-1 * clamp(16px, 4.5cqi, 52px)) 0; }
+.g-line figure { margin: 0; display: flex; flex-direction: column; text-align: center; }
+.g-line figure > div { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.g-line img { height: auto; display: block; }
+.g-line figcaption { background: #2a2015; color: #d6c49c; font-size: 12px; padding: 10px 3px 12px; }
+.g-line b { display: grid; place-items: center; min-height: 34px; font: 600 14px/1.2 'Cinzel', Georgia, serif; color: #fbf3df; }
+.g-line .mine b { color: var(--gold2); }
+.guide .g-wood { background: #2a2015; color: #f4e8cc; --red: #f29a88; --green: #a6d48d; --muted: #c9b48a; }
+.guide .win { color: var(--green); } .guide .lose { color: var(--red); }
+.g-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 18px; margin: 18px 0 0; padding: 14px 0 0; list-style: none; border-top: 3px solid var(--gold); }
+.g-steps p { font-size: 14px; }
+.g-sim { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px clamp(18px, 4cqi, 48px); margin: 14px 0; }
+.g-sim label { display: block; font-weight: 600; } .g-sim output { float: right; font-size: 20px; color: #8a5a10; }
+.g-sim input { display: block; width: 100%; height: 40px; margin: 0; accent-color: var(--gold); }
+.g-odds { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 12px; } .g-odds b { font: 700 42px/1 'Cinzel', Georgia, serif; font-variant-numeric: lining-nums; }
+.g-duel { display: grid; grid-template-columns: minmax(0, 1fr) 36px 36px minmax(0, 1fr); gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid #d3bb8a; font-size: 14px; }
+.g-duel svg { width: 36px; height: 36px; display: block; } .g-duel span:last-child { text-align: right; } .g-duel .out { opacity: 0.55; text-decoration: line-through; }
+.g-res { font-size: 17px; font-weight: 600; }
+.g-two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; margin: 16px 0 8px; align-items: start; }
+.g-rep { background: #3a2c1c; border: 1px solid #5e492d; border-radius: 10px; overflow: hidden; } .g-rep + .g-rep { margin-top: 12px; }
+.g-rep > div { padding: 12px 16px; } .g-rep img { display: block; width: 100%; height: auto; } .g-rep p { font-size: 14px; } .g-rep small { color: #c9b48a; font-weight: 600; }
+.g-civs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; margin-top: 12px; }
+.g-civs > div { border-top: 1px solid #d3bb8a; padding: 11px 0; } .g-civs p { font-size: 14px; margin: 3px 0; } .g-civs small { font: 500 13px 'Inter', sans-serif; color: var(--muted); }
+.g-list { margin: 10px 0; padding-left: 20px; max-width: 74ch; } .g-list li { margin: 7px 0; }
+.guide footer { text-align: center; } .guide footer .btn { text-decoration: none; display: inline-flex; justify-content: center; }
+@container (max-width: 720px) {
+  .g-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .g-sim, .g-two { grid-template-columns: minmax(0, 1fr); }
+  .g-line { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; }
+}
+@container (max-width: 480px) { .g-steps, .g-civs { grid-template-columns: minmax(0, 1fr); } .g-line b { font-size: 12.5px; } }
+.upd-guide { display: block; margin-top: 12px; border-radius: 12px; overflow: hidden; border: 1px solid #b48a45; text-decoration: none; background: #2a2015; }
+.upd-guide img { display: block; width: 100%; height: auto; }
+.upd-guide span { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-weight: 700; color: #fbf3df; }
+
+/* ---------- de foto van een verkenning (photo.js) ---------- */
+.spy-photo { position: relative; display: block; width: 100%; aspect-ratio: 30 / 19; padding: 0; margin: 10px 0 14px; border: 1px solid #8b6a3a; border-radius: 10px; overflow: hidden; background: #20262b; color: #e9dfc8; cursor: zoom-in; }
+.spy-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sp-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; }
+.sp-zoom { position: absolute; right: 8px; bottom: 8px; background: rgba(20, 14, 8, 0.72); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+.photo-dark { position: fixed; left: -3000px; top: 0; width: 900px; height: 570px; visibility: hidden; pointer-events: none; }
+.photo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.photo-view { position: fixed; inset: 0; z-index: 60; background: #1b2024; }
+.pv-stage { position: absolute; inset: 0; overflow: hidden; }
+.pv-head, .pv-cap { position: absolute; left: max(12px, env(safe-area-inset-left)); background: rgba(20, 14, 8, 0.74); color: #fbf3df; border-radius: 10px; padding: 8px 14px; pointer-events: none; max-width: calc(100% - 84px); }
+.pv-head { top: max(12px, env(safe-area-inset-top)); } .pv-head b { display: block; font: 700 18px/1.2 'Cinzel', Georgia, serif; } .pv-head small { color: #d6c49c; }
+.pv-cap { bottom: max(14px, env(safe-area-inset-bottom)); font-size: 14px; }
+.pv-close { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #fbf3df; cursor: pointer; }
+
+/* verkenners sturen: een schuif en je kans */
+.spy-range { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: var(--gold); }
+.summary .spy-odds { display: block; white-space: normal; } .spy-odds i { display: inline-block; margin-right: 12px; font-style: normal; white-space: nowrap; }

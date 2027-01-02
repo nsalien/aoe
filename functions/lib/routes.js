@@ -37,13 +37,13 @@ import {
   tradeWait, noteTrade,
 } from '../../public/shared/sim.js';
 import { armyOf } from '../../public/shared/titles.js';
-import { slowestSpeed, countUnits, interceptPlan, canCatch, catchers } from '../../public/shared/battle.js';
+import { slowestSpeed, countUnits, interceptPlan } from '../../public/shared/battle.js';
 import { marchRow, GoneError } from './atomic.js';
 import { tries, changePassword, logoutOthers, resetPassword } from './account.js';
 import { drawCiv, prevCivs, PREV_KEY, SEASON_MIN_MS } from './civdraw.js';
 import { generateTerrain, lazyTerrain, generateCamps, teamRegion, findSpot, clanSeats } from '../../public/shared/worldgen.js';
 import {
-  RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
+  RES, UNITS, ARMY_UNITS, MARCH_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, MAX_TEAMS, WORLD_SIZE, CAMP_EXTRA, JOBS, CLAN, fmtDuration, INTERCEPT, HILL, campNow,
   seasonRules, SEASON_V, LOYALTY, CURFEW, curfewFor, hourText, buffMult, QUEST,
   SKIRMISH,
 } from '../../public/shared/rules.js';
@@ -370,8 +370,8 @@ route('GET', '/state', { auth: true }, async (ctx) => {
             CASE WHEN m.target_kind = 'hill' THEN (SELECT holder_player FROM hills WHERE id = m.target_id AND status = 'active') END AS king
      FROM marches m JOIN players p ON p.id = m.player_id JOIN towns ft ON ft.id = m.from_town
      LEFT JOIN towns tt ON tt.id = m.target_id AND m.target_kind = 'town'
-     WHERE m.team_id = ? OR m.target_team = ?`,
-  ).bind(player.team_id, player.team_id),
+     WHERE m.player_id = ?1 OR (m.team_id = ?2 AND (m.kind != 'scout' OR m.target_team != ?2)) OR (m.target_team = ?2 AND m.kind != 'scout')`,
+  ).bind(player.id, player.team_id),
     // versterking van anderen in mijn stad, en die van mij elders
     db.prepare(
     'SELECT s.id, s.units, p.name, f.name AS fname, f.x, f.y FROM support s JOIN players p ON p.id = s.player_id LEFT JOIN towns f ON f.id = s.from_town WHERE s.host_town = (SELECT id FROM towns WHERE player_id = ?)',
@@ -811,6 +811,15 @@ function checkCurfew(now, human) {
   throw new GameError(`Het is avondklok: tussen ${hourText(CURFEW.from)} en ${hourText(CURFEW.to)} kunnen spelers elkaar niet aanvallen. Vanaf ${hourText(CURFEW.to)} kan het weer. Roverskampen kan je altijd aanvallen.`);
 }
 
+// Wie vertrekt er? Op verkenning gaan enkel verkenners, met elk ander leger (aanval, versterking) nooit verkenners of spionnenvangers.
+function marchUnits(units, body, kind) {
+  for (const k of ARMY_UNITS) { const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
+  if (!countUnits(units)) throw new GameError('Kies troepen.');
+  if (kind === 'scout' && Object.keys(units).some((k) => k !== 'scout')) throw new GameError('Op verkenning stuur je enkel verkenners.');
+  if (units.catcher) throw new GameError('Spionnenvangers blijven altijd thuis.');
+  if (kind !== 'scout' && units.scout) throw new GameError('Verkenners gaan niet mee met een leger. Stuur ze op verkenning.');
+}
+
 route('POST', '/march', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
@@ -858,9 +867,7 @@ route('POST', '/march', { auth: true, active: true }, async (ctx) => {
     for (const r of RES) { const v = int(body.res && body.res[r]); if (v > 0) res[r] = v; }
     if (!Object.keys(res).length) throw new GameError('Kies grondstoffen om te sturen.');
   } else {
-    for (const k of ARMY_UNITS) { const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
-    if (!countUnits(units)) throw new GameError('Kies troepen.');
-    if (kind === 'scout' && Object.keys(units).some((k) => k !== 'scout')) throw new GameError('Op verkenning stuur je enkel verkenners.');
+    marchUnits(units, body, kind);
   }
   if (units.noble && kind !== 'attack' && kind !== 'support') throw new GameError('Een edelman gaat enkel mee met een aanval of als versterking.');
   // één edelman per aanval: de trouw nog eens verlagen kan enkel met een nieuwe aanval (applyNobles telt er ook maar één)
@@ -924,9 +931,7 @@ async function marchToHill(ctx, body, kind, home, homeTech, road) {
   // hooguit HILL.maxAttacks aanvallen tegelijk onderweg (insertHillAttack controleert het nog eens, atomair)
   if (kind === 'attack') { const full = await hillAttackLimit(db, h, player.id, now); if (full) throw new GameError(full, 409); }
   const units = {};
-  for (const k of ARMY_UNITS) { const v = int(body.units && body.units[k]); if (v > 0) units[k] = v; }
-  if (!countUnits(units)) throw new GameError('Kies troepen.');
-  if (kind === 'scout' && Object.keys(units).some((k) => k !== 'scout')) throw new GameError('Op verkenning stuur je enkel verkenners.');
+  marchUnits(units, body, kind);
   if (units.noble) throw new GameError('Edelmannen kunnen niets doen in de heuvelstad.');
   const dur = travelMs(world, home, h, slowestSpeed(units, homeTech) * road);
   const leave = (s) => {
@@ -946,25 +951,24 @@ async function marchToHill(ctx, body, kind, home, homeTech, road) {
 }
 
 // open veldslag: een aanval op je stad onderweg tegemoet gaan (troepen van thuis; geen edelman).
-// Ook een verkenning: dan geen slag maar vangen (catchScouts), enkel met soldaten die verkenners kunnen vangen.
+// Een verkenning niet: die ziet niemand aankomen.
 route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
   const { db, world, player, now } = ctx;
   const body = await readJson(ctx.request);
   const home = await db.prepare('SELECT id, x, y, state FROM towns WHERE player_id = ?').bind(player.id).first();
-  const m = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind IN ('attack', 'scout') AND status = 'out' AND target_kind = 'town' AND target_id = ?")
+  const m = await db.prepare("SELECT * FROM marches WHERE id = ? AND kind = 'attack' AND status = 'out' AND target_kind = 'town' AND target_id = ?")
     .bind(int(body.march), home.id).first();
   if (!m) throw new GameError('Dit leger valt jouw stad niet (meer) aan.');
-  // een leger (of verkenning) ga je maar één keer tegemoet: wie het onderweg al ontmoette en verloor, kan het niet opnieuw
-  if (m.fought) throw new GameError(m.kind === 'scout' ? 'Je ging deze verkenners al tegemoet: een tweede keer kan niet.' : 'Je ging dit leger al tegemoet: een tweede keer kan niet.');
+  // een leger ga je maar één keer tegemoet: wie het onderweg al ontmoette en verloor, kan het niet opnieuw
+  if (m.fought) throw new GameError('Je ging dit leger al tegemoet: een tweede keer kan niet.');
   const busy = await db.prepare("SELECT id FROM marches WHERE kind = 'intercept' AND target_kind = 'march' AND target_id = ? AND status IN ('out', 'battle')").bind(m.id).first();
   if (busy) throw new GameError('Je stuurde al troepen naar dit leger.');
-  const scouts = m.kind === 'scout';
   const units = {};
-  for (const k of ARMY_UNITS) {
-    if (k === 'noble' || (scouts && !canCatch(k))) continue;
+  for (const k of MARCH_UNITS) {
+    if (k === 'noble') continue;
     const v = int(body.units && body.units[k]); if (v > 0) units[k] = v;
   }
-  if (scouts ? !catchers(units) : !countUnits(units)) throw new GameError('Kies troepen.');
+  if (!countUnits(units)) throw new GameError('Kies troepen.');
   const { tech = null, buffs } = JSON.parse(home.state);
   const plan = interceptPlan({ fx: m.from_x, fy: m.from_y, tx: m.to_x, ty: m.to_y, dep: m.depart_at, arr: m.arrive_at }, home, slowestSpeed(units, tech) * buffMult(buffs, 'roads'), now, world.speed);
   if (plan.left < INTERCEPT.minMs) throw new GameError('Te laat: dit leger staat al bijna aan je poort.');
@@ -972,7 +976,7 @@ route('POST', '/intercept', { auth: true, active: true }, async (ctx) => {
     for (const k of Object.keys(units)) if ((s.units[k] || 0) < units[k]) throw new GameError(`Niet genoeg ${UNITS[k].name.toLowerCase()}s thuis.`);
     for (const k of Object.keys(units)) { s.units[k] -= units[k]; if (!s.units[k]) delete s.units[k]; }
   }, () => ({
-    after: [marchRow({ player: player.id, team: player.team_id, kind: 'intercept', from: home, tkind: 'march', tteam: m.team_id, to: { id: m.id, x: plan.x, y: plan.y }, units, at: now, arrive: plan.at, mode: scouts ? null : modeOf(body.mode) })],
+    after: [marchRow({ player: player.id, team: player.team_id, kind: 'intercept', from: home, tkind: 'march', tteam: m.team_id, to: { id: m.id, x: plan.x, y: plan.y }, units, at: now, arrive: plan.at, mode: modeOf(body.mode) })],
   }));
   return json({ ok: true, meetAt: plan.at });
 });
