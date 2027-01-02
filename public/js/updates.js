@@ -18,6 +18,25 @@ import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
+    id: 112,
+    at: '2027-01-02T12:00:00+01:00',
+    tag: 'Clans',
+    icon: 'swords',
+    title: 'De Slag om de Vallei: geheime legers, en kies nu al je bevelhebber',
+    intro: 'De andere clan ziet niet meer hoeveel troepen jullie naar het veld sturen. En je clan beslist vooraf wie het leger leidt, niet pas als de slag begint.',
+    body: [
+      { h: 'Je leger blijft geheim', icon: 'eye', ul: [
+        'Tot de slag begint, zie je enkel het leger van je <b>eigen clan</b>. Of de andere clan troepen stuurt, en hoeveel, weet je niet.',
+        'Ook je <b>punten</b> verraden niets meer: wie naar het veld vertrekt, blijft meetellen op de kaart en in de ranglijst.',
+      ] },
+      { h: 'Wie leidt jullie leger?', icon: 'flag', p: [
+        'Eén speler bestuurt het leger van de hele clan. Zodra de slag aangekondigd is, vraagt het spel wie dat wordt. Elk clanlid mag kiezen, en de clanchat meldt het.',
+        'Later beslissen of iemand anders kiezen? Dat kan tot de slag begint, in het kaartje <b>De Slag om de Vallei</b> op de wereldkaart. Kiezen jullie niemand, dan leidt wie de meeste troepen op het veld heeft.',
+        'De bevelhebber heeft het spel best open als de slag begint. Is die er na 3 minuten nog niet, dan leidt de computer het leger.',
+      ] },
+    ],
+  },
+  {
     id: 111,
     at: '2027-01-01T14:30:00+01:00',
     tag: 'Gevechten',
