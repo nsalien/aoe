@@ -40,7 +40,7 @@ test('dobbelen: de kans in het verzendvenster klopt met de regel, en opsplitsen 
 test('spionnenvanger: in de kazerne, op hetzelfde moment als de verkenner in de stal, met een eigen naam en figuur per volk', () => {
   const [c, s] = [UNITS.catcher, UNITS.scout];
   assert.deepEqual([c.building, c.bl, c.age], ['barracks', 1, 2]); assert.deepEqual([s.building, s.bl, s.age], ['stable', 1, 2]);
-  assert.deepEqual([c.cost, c.time, c.pop], [s.cost, s.time, s.pop]);
+  assert.equal(c.pop, s.pop); // (kost en duur verschillen sinds 2/1, zie hieronder)
   assert.ok(ARMY_UNITS.includes('catcher') && !MARCH_UNITS.includes('catcher') && !MARCH_UNITS.includes('scout') && !FIELD_UNITS.includes('catcher') && FIELD_UNITS.includes('scout'));
   assert.deepEqual(Object.keys(CATCHERS).sort(), [...CIV_IDS].sort());
   assert.equal(new Set(Object.values(CATCHERS).map((x) => x.look)).size, CIV_IDS.length); assert.equal(new Set(Object.values(CATCHERS).map((x) => x.name)).size, CIV_IDS.length);
@@ -73,6 +73,12 @@ test('spionnenvanger: trainen kan vanaf het Bronstijdperk, en je stuurt hem nerg
   s.units.spear = 1;
   assert.throws(() => doFieldSend(s, { units: { catcher: 1 } }, null, { x: 6, y: 20 }, null, s.t), /Kies wie/);
   assert.equal(s.units.catcher, 2);
+});
+
+// gevraagd 2/1: "Nu is het te makkelijk om snel veel verkenners aan te vallen"
+test('een verkenner kost veel meer tijd, voedsel en goud dan de vanger die hem tegenhoudt', () => {
+  const a = UNITS.scout; const d = UNITS.catcher;
+  assert.ok(a.time >= 3 * d.time && a.cost.food > d.cost.food && a.cost.gold > 0);
 });
 
 test('in een slag doen verkenners en vangers niet mee: ze maken geen verschil en sneuvelen nooit', () => {

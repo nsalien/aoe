@@ -1269,7 +1269,7 @@ function trainQueueHtml(app, queues) {
       const startNext = i === 0 ? it.start + it.done * it.dur : t;
       const end = startNext + (it.n - it.done) * it.dur;
       const left = it.n - it.done;
-      const ref = (n) => RES.filter((r) => UNITS[it.unit].cost[r]).map((r) => `${fmt(trainCancelRefund(it.unit, n)[r] || 0)} ${RES_NAMES[r].toLowerCase()}`).join(', ');
+      const ref = (n) => { const o = trainCancelRefund(it.unit, n, it); return RES.filter((r) => o[r]).map((r) => `${fmt(o[r])} ${RES_NAMES[r].toLowerCase()}`).join(', '); };
       const qa = `data-key="${key}" data-id="${it.id || 0}" data-i="${i}" data-unit="${it.unit}" ${app.canAct ? '' : 'disabled'}`;
       html += `<div class="qitem qcancel"><img src="${unitThumb(it.unit, app.data.team.color)}" alt="">
         <div><div class="nm">${left}× ${uName(it.unit)} <span class="muted small">(${key === 'castle' ? 'Kasteel' : BUILDINGS[key].name})</span></div>

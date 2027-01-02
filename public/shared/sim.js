@@ -3003,7 +3003,8 @@ export function doTrain(s, unit, n, now, speed, awayPop = 0, awayNobles = 0) {
   const lvl = u.queue === 'castle' ? bLevel(s, 'tc') - CASTLE_LEVEL + 1 : bLevel(s, u.building);
   const dur = Math.round(unitTime(unit, lvl, speed) * drillFactor(s, unit));
   s.qid = (s.qid || 0) + 1; // nummer van de opdracht: zo annuleer je de juiste, ook als de rij intussen opschoof
-  q.push({ id: s.qid, unit, n, done: 0, dur, start: q.length ? null : now });
+  // pv: betaald aan de prijs van nu (enkel bij een eenheid die ooit een andere prijs had, zie UNITS[unit].was)
+  q.push({ id: s.qid, unit, n, done: 0, dur, start: q.length ? null : now, ...(u.was ? { pv: 1 } : {}) });
   syncTraining(s, now);
 }
 
@@ -3011,10 +3012,12 @@ export function doTrain(s, unit, n, now, speed, awayPop = 0, awayNobles = 0) {
 // in de rij en unit moet kloppen), n = hoeveel (standaard alles wat nog moet komen). Je verliest er de nog niet afgewerkte
 // troepen van; wie al klaar is, blijft. De laatste in de rij gaan eerst: wie nu getraind wordt, gaat pas weg als je alles
 // annuleert. Annuleer je de opdracht die bezig was, dan begint de volgende in de rij meteen. Geeft terug wat je terugkrijgt.
-export function trainCancelRefund(unit, n) {
+// it = de opdracht: wie nog aan een oude prijs betaalde (UNITS[unit].was), krijgt die terug en niet de nieuwe.
+export function trainCancelRefund(unit, n, it = null) {
   const out = {};
   const u = UNITS[unit];
-  if (u && n > 0) for (const r of RES) if (u.cost[r]) out[r] = Math.floor(u.cost[r] * n * TRAIN_CANCEL.refund);
+  const cost = u && (it && u.was && !it.pv ? u.was : u.cost);
+  if (u && n > 0) for (const r of RES) if (cost[r]) out[r] = Math.floor(cost[r] * n * TRAIN_CANCEL.refund);
   return out;
 }
 function findQueued(s, key, id, i, unit) {
@@ -3041,7 +3044,7 @@ export function doCancelTrain(s, key, id, i, unit, n, now) {
     if (idx === 0 && q[0]) q[0].start = now;
     if (!q.length) delete s.queues[key];
   }
-  const refund = trainCancelRefund(it.unit, k);
+  const refund = trainCancelRefund(it.unit, k, it);
   addRes(s, refund);
   return { unit: it.unit, n: k, refund };
 }
