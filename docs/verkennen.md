@@ -31,13 +31,14 @@ iedereen weet waar het over gaat: **Medjay** (spionnenvanger).
 |---|---|---|
 | Waar | stal, niveau 1 | **kazerne, niveau 1** |
 | Vanaf | Tijdperk van het Brons | **Tijdperk van het Brons** |
-| Kost | 70 voedsel | 70 voedsel |
-| Duur (snelheid 1) | 3 minuten | 3 minuten |
+| Kost | 120 voedsel + 80 goud (tot 2/1: 70 voedsel) | 70 voedsel |
+| Duur (snelheid 1, gebouw op niveau 1) | 10 minuten (tot 2/1: 3 minuten) | 3 minuten |
 | Bevolking | 1 | 1 |
 | Vecht mee in een slag | nee (nieuw) | nee |
 
 - Hij is altijd **thuis**: je stuurt hem nergens naartoe, ook niet naar een clanlid **(keuze)**. Zo telt precies wat je zelf thuis hebt.
 - Kazerne en stal werken naast elkaar: je kan verkenners en vangers tegelijk trainen.
+- Een verkenner is met opzet duurder en trager dan een vanger (gevraagd 2/1: "Nu is het te makkelijk om snel veel verkenners aan te vallen en een succesvolle scouting te hebben").
 - Geen maximum. De grens is je bevolking: elke vanger is een soldaat minder.
 
 ### Naam en uiterlijk per volk
