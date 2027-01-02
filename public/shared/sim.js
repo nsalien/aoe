@@ -273,13 +273,21 @@ function accrue(s, t, speed) {
   s.t = t;
 }
 
-function placeVillager(s) {
+// Waar gaat een nieuwe dorpeling werken? Eerst naar de gekozen taak (s.rally), zit die vol dan naar de eerste andere met plaats
+// ('auto' = meteen die volgorde). null = nergens plaats: hij blijft zonder werk.
+const AUTO_JOBS = ['fish', 'food', 'wood', 'gold', 'stone'];
+export function newVillagerJob(s) {
   const sl = slots(s);
-  const order = s.rally && s.rally !== 'auto' ? [s.rally] : ['fish', 'food', 'wood', 'gold', 'stone'];
-  for (const r of order) {
-    if ((s.villagers[r] || 0) < (sl[r] || 0)) { s.villagers[r] = (s.villagers[r] || 0) + 1; return; }
-  }
-  s.villagers.idle++;
+  return [s.rally, ...AUTO_JOBS].find((r) => (s.villagers[r] || 0) < (sl[r] || 0)) || null;
+}
+function placeVillager(s) {
+  const r = newVillagerJob(s) || 'idle';
+  s.villagers[r] = (s.villagers[r] || 0) + 1;
+}
+// waar nieuwe dorpelingen heen gaan; de verdeling van nu verandert niet
+export function setRally(s, rally) {
+  if (rally !== 'auto' && !JOBS.includes(rally)) throw new GameError('Onbekende taak.');
+  s.rally = rally;
 }
 
 function finishBuild(s, job) {
