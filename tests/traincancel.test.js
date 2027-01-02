@@ -51,6 +51,23 @@ test('annuleren: een deel of alles, de kosten komen terug, de volgende in de rij
   assert.match(checkCancelTrain(s, 'barracks', b.id, 0, 'spear'), /al klaar/);
 });
 
+// 2/1: de verkenner werd duurder. Wie er nog een aantal aan de oude prijs in de rij had, mag er geen winst op maken.
+test('annuleren na een prijswijziging: je krijgt terug wat je betaalde', () => {
+  const s = town();
+  s.age = 2; s.buildings.find((b) => b.type === 'tc').level = 2;
+  s.buildings.push({ id: 92, type: 'stable', x: 5, y: 2, level: 1 });
+  const before = { ...s.res };
+  doTrain(s, 'scout', 2, s.t, 1);
+  for (const r of ['food', 'gold']) assert.equal(s.res[r], before[r] - 2 * UNITS.scout.cost[r]);
+  assert.equal(s.queues.stable[0].dur, UNITS.scout.time * 1000);
+  doCancelTrain(s, 'stable', s.queues.stable[0].id, 0, 'scout', null, s.t);
+  assert.deepEqual(s.res, before, 'een nieuwe bestelling: alles van nu terug');
+  s.queues.stable = [{ id: 7, unit: 'scout', n: 3, done: 0, dur: 180000, start: s.t }]; // een bestelling van voor 2/1
+  const r = doCancelTrain(s, 'stable', 7, 0, 'scout', null, s.t);
+  assert.deepEqual(r.refund, { food: 210 });
+  assert.equal(s.res.gold, before.gold, 'geen goud dat je nooit betaalde');
+});
+
 test('annuleren: de juiste opdracht ook als de rij intussen opschoof; oude opdrachten zonder nummer; fouten', () => {
   const s = town();
   doTrain(s, 'spear', 1, s.t, 1);

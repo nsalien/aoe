@@ -18,7 +18,7 @@ const die = (n, mine, won) => `<svg viewBox="0 0 40 40" role="img" aria-label="$
 
 // civ = je eigen volk (dan staat jouw vanger vooraan in de tekst), close = met een knop om het venster te sluiten
 export function spyGuideHtml({ civ = null, close = false } = {}) {
-  const C = UNITS.catcher; const mine = CATCHERS[civ]; const age = AGES[C.age].name;
+  const C = UNITS.catcher; const V = UNITS.scout.cost; const mine = CATCHERS[civ]; const age = AGES[C.age].name;
   return `<div class="guide">
     <header><h1>Verkennen met dobbelstenen</h1>
       <p>Een verkenning is voortaan onzichtbaar. Of ze lukt, hangt af van de spionnenvangers die de verdediger thuis heeft: verkenner tegen vanger, één tegen één, hoogste worp wint. Elk volk heeft zijn eigen vanger, te herkennen aan de lantaarn.</p>
@@ -27,7 +27,7 @@ export function spyGuideHtml({ civ = null, close = false } = {}) {
       <p><b>Train spionnenvangers.</b> ${mine ? `Bij jouw volk heten ze <b>${mine.many}</b>. ` : ''}Je vindt ze in de <b>kazerne</b> (vanaf niveau 1 en het ${age}): ${C.cost.food} voedsel en 1 plaats in je bevolking per stuk. Zonder vangers lukt elke verkenning van je stad, en je merkt er niets van.</p></section>
     <section class="g-wood"><h2>Wat er gebeurt als je verkent</h2>
       <ol class="g-steps">
-        <li><h3>Je kiest hoeveel</h3><p>Knop Verkennen, enkel verkenners, van 1 tot alles wat thuis is. In een aanval of als versterking kunnen ze niet meer mee.</p></li>
+        <li><h3>Je kiest hoeveel</h3><p>Knop Verkennen, enkel verkenners, van 1 tot alles wat thuis is. Ze zijn duur (${V.food} voedsel en ${V.gold} goud) en traag te trainen, dus kies goed. In een aanval of als versterking kunnen ze niet meer mee.</p></li>
         <li><h3>Niemand ziet ze</h3><p>Jij en je clan volgen ze op de kaart. De verdediger krijgt geen melding, ziet geen leger en kan ze dus niet tegemoet gaan.</p></li>
         <li><h3>De dobbelstenen vallen</h3><p>Achter de schermen, bij aankomst. De winnaar van een duel blijft staan, tot een kant op is. Gelijk? Dan wint de vanger.</p></li>
         <li><h3>Foto of stilte</h3><p>Win je, dan krijg je het leger in de stad en een foto van haar opbouw. Verlies je, dan komt niemand terug.</p></li>

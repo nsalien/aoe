@@ -193,7 +193,8 @@ export const UNITS = {
     desc: 'Verdedigt goed tegen voetvolk en schutters.',
   },
   scout: {
-    name: 'Verkenner', type: 'cav', building: 'stable', bl: 1, age: 2, cost: { food: 70 }, time: 180,
+    name: 'Verkenner', type: 'cav', building: 'stable', bl: 1, age: 2, cost: { food: 120, gold: 80 }, time: 600,
+    was: { food: 70 }, // de prijs tot 2/1/2027: wat toen besteld werd, geeft bij annuleren dat terug (trainCancelRefund)
     atk: 0, def: { inf: 4, cav: 4, rng: 4 }, speed: 24, carry: 0, pop: 1, scout: true, spy: true,
     desc: 'Bespioneert een stad zonder dat de vijand hem ziet komen, en brengt een foto mee. Spionnenvangers kunnen hem betrappen. Hij vecht niet mee in een slag.',
   },
