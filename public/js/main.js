@@ -13,7 +13,7 @@ import { VisitTown, visitStale, visitBarHtml, visitPanelHtml } from './visit.js'
 import { advance, groupPos, isVillagerGroup, tcDoor, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin, fieldRoom, preyAt, fightsOn, syncEvery, doMove, doRotate, canRotate, doMoveWalls, wallRun, wallQueue, wallJobAt, wallWork, wallEnclosed, gateList, raidNow, slots as townSlots, toPlace, tradeWait } from '../shared/sim.js';
 import { tileIndex, tileOf } from '../shared/territory.js';
 import { isLegend, titleName, withTitle } from '../shared/titles.js';
-import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, SKIRMISH, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart } from '../shared/rules.js';
+import { RES, RES_NAMES, BUILDINGS, BONUS, UNITS, FIELD, SKIRMISH, fmtDuration, JOBS, SIZE_V, CURFEW, COMMAND, curfewEnd, hourText, questStage, questPart, UPGRADES, unitLow } from '../shared/rules.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -2590,6 +2590,12 @@ const actions = {
       toast(`${c.n}× ${UNITS[c.unit].name} geannuleerd${back ? `: ${back} terug` : ''}.`, 'ok');
     } else el.disabled = false;
   },
+  // een elite-upgrade kies je maar één keer: eerst bevestigen
+  eliteUp(el) {
+    const U = UPGRADES[el.dataset.id];
+    if (!U || !confirm(`${U.name} voor je ${unitLow(U.unit)}? Je kiest één van de vier, voor de rest van het seizoen: de andere drie kan je daarna niet meer nemen.`)) return;
+    act('/research', { id: el.dataset.id }, `${U.name}: de smeden en geleerden gaan aan het werk`);
+  },
   research(el) {
     act('/research', { id: el.dataset.id }, 'Onderzoek gestart');
   },
@@ -2730,7 +2736,7 @@ const actions = {
     sendCtx.mode = el.dataset.mode === 'auto' ? 'auto' : 'manual';
     store.set('rvs-sendmode', sendCtx.mode);
     const box = $('#sendMode');
-    if (box) setHTML(box, UI.sendModeHtml(sendCtx.mode, UI.sendModeFor(sendCtx.target, sendCtx.kind)));
+    if (box) setHTML(box, UI.sendModeHtml(sendCtx.mode, UI.sendModeFor(sendCtx.target, sendCtx.kind), app.live && app.live.tech));
   },
   async dosend(el) {
     const { units, res } = readSend();

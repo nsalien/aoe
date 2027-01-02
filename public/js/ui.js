@@ -9,13 +9,13 @@ import {
   JOBS, FISH, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE, TC_STORAGE_PER_AGE, BASE_PROTECT,
   LAND, landCost, WALL_TILE, TOWER, TECHS, TECH_IDS, TECH_LINES, TECH_LINE_IDS, techAt, towerRange, LOYALTY, VASSAL, nobleHit, loyaltyAfterNobles, MAX_AGE, gearOf,
   fmtDuration, campNow, CAMP, unitValue, unitTime, COMBAT, levelAge, WAR, carryMult, bountyOf, REPLAY, CLAN, DISMISS, PRIEST, CATAPULT, INTERCEPT, WALLS, RECALL_KINDS, buffMult,
-  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, CURFEW, curfewEnd, curfewFor, nextCurfew, hourText, SKIRMISH,
+  HILL, FRIENDLY, seasonRules, WALL_HP, healPer, UPGRADES, ELITE_UP, upgradesOf, eliteOf, unitLow, CURFEW, curfewEnd, curfewFor, nextCurfew, hourText, SKIRMISH,
 } from '../shared/rules.js';
 import {
   age, slots, popCap, capacity, homePop, rates, checkBuild, checkUpgrade, checkTrain, findType, bLevel,
   canAfford, protectAmount, totalVillagers, marketRate, tradeRate, maxBuilds, checkHarvest, homeVillagers,
   depositById, depLeft, depositInfo, depGrowth, gatherPerHour, depTotal, campAlive, campSize, exploredNow, wallEnclosed, campGrowth, raidChance, raidNow,
-  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor, drillFactor,
+  checkDemolish, demolishRefund, checkPlaceGate, buildTime, checkResearch, checkElite, researchTime, techDone, loyalty, loyaltyRegen, trainSlowed, trainFactor, drillFactor,
   isVassal, noblesOwned, noblesMax, boost, townScore, townBaseDef, towerDefense, effectiveWall, wallRun, tooBig,
   maxBoats, boatsReady, checkBoat, boatTime, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
@@ -27,7 +27,7 @@ import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/ter
 import { attackPower, carryCapacity, slowestSpeed, interceptPlan, averageDefense, canCatch, catchers, resolveBattle, countUnits, tendWounded, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
 import { filmHtml, chapterBtn } from './films.js';
-import { paperHtml, sendModeHtml, commandersHtml, whyHtml, BTN_SELF, WHY, CHOICE_MIN } from './command.js';
+import { paperHtml, sendModeHtml, commandersHtml, whyHtml, recordHtml, eliteNote, BTN_SELF, WHY, CHOICE_MIN } from './command.js';
 
 import {
   questCardHtml, questPanelHtml, questSendHtml, questSummaryHtml, questReportHtml, questRulesHtml, myBuffsHtml, myField, shipBuffNote,
@@ -1003,8 +1003,9 @@ function queuesHtml(app, live) {
 function researchQueueHtml(app, live) {
   const r = live.research;
   if (!r) return '';
-  return `<div class="card"><h3>${icon('book')} Onderzoek</h3><div class="qitem"><span class="qicon">${icon(LINE_ICON[TECHS[r.id].line])}</span>
-    <div><div class="nm">${TECHS[r.id].name} <span class="muted small">(Academie)</span></div>${bar(r.start, r.end)}</div>${timer(r.end)}</div></div>`;
+  const U = UPGRADES[r.id];
+  return `<div class="card"><h3>${icon('book')} Onderzoek</h3><div class="qitem"><span class="qicon">${icon(U ? 'star' : LINE_ICON[TECHS[r.id].line])}</span>
+    <div><div class="nm">${U ? `${U.name}: elite-upgrade` : TECHS[r.id].name} <span class="muted small">(Academie)</span></div>${bar(r.start, r.end)}</div>${timer(r.end)}</div></div>`;
 }
 
 // ---------- trouw en vazallen ----------
@@ -1070,7 +1071,7 @@ const techFx = (T) => (T.live
 function academyHtml(app, live, b) {
   const d = app.data;
   const L = b.level;
-  let html = `<div class="card"><h3>${icon('book')} Onderzoek <span class="right">${Object.keys(live.tech || {}).length}/${TECH_IDS.length}</span></h3>
+  let html = `<div class="card"><h3>${icon('book')} Onderzoek <span class="right">${TECH_IDS.filter((id) => techDone(live, id)).length}/${TECH_IDS.length}</span></h3>
     <p class="small muted" style="margin:0 0 8px">Eén onderzoek tegelijk. Elke rij vraagt een hoger niveau van de Academie; per soort werk je van links naar rechts.
     Wat je onderzoekt, zie je aan je troepen (en aan de Academie). Elk onderzoek voor de strijd werkt in een live slag én in een
     automatisch uitgerekende slag: bij elk onderzoek staat wat het in beide doet.</p><div class="techgrid">`;
@@ -1095,6 +1096,40 @@ function academyHtml(app, live, b) {
   }
   html += '</div>';
   if (L < 3) html += `<p class="small muted" style="margin:8px 0 0">Rij ${L + 1} komt vrij met Academie niveau ${L + 1} (${AGES[L + 3].name}).</p>`;
+  return html + '</div>' + eliteUpHtml(app, live);
+}
+
+// De elite-upgrade (UPGRADES in rules.js): één van de vier van je volk, voor de rest van het seizoen, en ze werkt enkel als je zelf bestuurt.
+const UP_KIND = { att: ['swords', 'Aanval'], def: ['shield', 'Verdediging'] };
+function eliteUpHtml(app, live) {
+  const ids = upgradesOf(live.civ);
+  if (!ids.length) return '';
+  const d = app.data; const mine = eliteOf(live.tech); const busy = live.research && UPGRADES[live.research.id] ? live.research.id : null;
+  const need = [[age(live) >= ELITE_UP.age, AGES[ELITE_UP.age].name], [bLevel(live, 'academy') >= ELITE_UP.academy, `Academie ${ELITE_UP.academy}`], [bLevel(live, 'smithy') >= ELITE_UP.smithy, `Smidse ${ELITE_UP.smithy}`]];
+  const open = need.every(([ok]) => ok);
+  let html = `<div class="card elite-up"><h3>${icon('star')} Elite-upgrade <span class="right">${mine ? 'gekozen' : busy ? 'bezig' : 'kies 1 van 4'}</span></h3>
+    <p class="small" style="margin:0 0 6px">Werkt <b>enkel als jij de slag zelf bestuurt</b>, als aanvaller én als verdediger. In een automatische slag, of zolang de computer je troepen leidt, doet ze niets.</p>`;
+  if (!mine && !busy) {
+    html += `<p class="small muted" style="margin:0 0 6px">Je kiest er <b>één</b>, voor de rest van het seizoen. Denk dus na over hoe je graag vecht.${d.me.cmd ? ` ${recordHtml(d.me.cmd)}` : ''}</p>
+      <div class="row small eu-need">${need.map(([ok, t]) => `<span class="${ok ? 'ok' : 'req'}">${icon(ok ? 'check' : 'lock')} ${t}</span>`).join('')}</div>
+      <div class="row small" style="margin:4px 0 8px">${costHtml(ELITE_UP.cost, live.res)}<span class="muted">${icon('clock')} ${fmtDuration(researchTime(ids[0], d.world.speed))}</span></div>`;
+  }
+  for (const unit of CIVS[live.civ].units) {
+    html += `<div class="eu-unit"><img src="${unitThumb(unit, d.team.color)}" alt=""><b>${UNITS[unit].name}</b></div><div class="techgrid eu-grid">`;
+    for (const id of ids.filter((i) => UPGRADES[i].unit === unit)) {
+      const U = UPGRADES[id]; const [ic, kind] = UP_KIND[U.kind];
+      const err = mine || busy ? null : checkElite(live, id);
+      html += `<div class="tech ${mine === id ? 'done' : busy === id ? 'busy' : mine || busy || !open ? 'locked' : ''}">
+        <div class="tn">${mine === id ? icon('star') : ''}${U.name}</div>
+        <div class="small eu-kind">${icon(ic)} ${kind}</div>
+        <div class="small">${U.desc}</div>
+        <div class="small eu-gain">${icon('flag')} ${U.gain[0].toUpperCase()}${U.gain.slice(1)}</div>
+        ${mine === id ? '<div class="small ok">Jouw keuze</div>' : busy === id ? `${bar(live.research.start, live.research.end)}<div class="small">klaar over ${timer(live.research.end)}</div>`
+        : mine || busy || !open ? '' : `<button class="btn small primary" data-action="eliteUp" data-id="${id}" ${!app.canAct || err ? 'disabled' : ''}>Kiezen</button>${err ? `<p class="req">${err}</p>` : ''}`}
+      </div>`;
+    }
+    html += '</div>';
+  }
   return html + '</div>';
 }
 
@@ -1463,6 +1498,7 @@ function unlocksHtml(app, live, a) {
     const L = acad + 1;
     more.push(`<b>Academie niveau ${L}</b>: ${L === 1 ? 'eerste' : L === 2 ? 'tweede' : 'derde'} rij onderzoek (${rowNames(L)})`);
   }
+  if (a === ELITE_UP.age) more.push(`één <b>elite-upgrade</b> voor wie zelf bestuurt (in de Academie, met Academie ${ELITE_UP.academy} en Smidse ${ELITE_UP.smithy})`);
   more.push('+10% opbrengst van al je dorpelingen');
   if (a === 3) more.push('een derde bouwer');
   if (ringForAge(a) > ringForAge(a - 1)) more.push('meer <b>bouwgrond</b> (een ring rond je stad)');
@@ -1788,6 +1824,12 @@ function unitStatsHtml(u) {
   </div>`;
 }
 
+// bij de eenheid zelf: welke elite-upgrade heeft ze?
+function eliteUnitHtml(live, k) {
+  const U = UPGRADES[eliteOf(live.tech)];
+  return U && U.unit === k ? `<div class="small elite-note">${icon('star')} <span><b>${U.name}</b>: ${U.desc} <span class="muted">(enkel als je zelf bestuurt)</span></span></div>` : '';
+}
+
 function trainHtml(app, live, b, units, title = null, cls = '') {
   const d = app.data;
   const canAct = app.canAct;
@@ -1803,7 +1845,7 @@ function trainHtml(app, live, b, units, title = null, cls = '') {
     html += `<div class="urow"><img src="${unitThumb(k, d.team.color)}" alt="">
       <div><div class="nm">${u.name}${u.unique ? ` <span class="elite-tag">${icon('star')} elite</span>` : ''}</div>
       ${u.atk !== undefined && ARMY_UNITS.includes(k) ? unitStatsHtml(u) : ''}
-      ${u.desc ? `<div class="small muted">${u.desc}</div>` : ''}
+      ${u.desc ? `<div class="small muted">${u.desc}</div>` : ''}${eliteUnitHtml(live, k)}
       <div class="row small" style="margin-top:3px">${costHtml(u.cost, live.res)}<span class="muted">${icon('clock')} ${fmtDuration(t * 1000)}</span></div>
       ${locked ? `<p class="req">${err}</p>` : `<div class="trainrow">
         <input class="num" type="number" min="1" max="${Math.max(1, max)}" value="${Math.min(Math.max(1, max), k === 'villager' ? 5 : 10)}" id="tn-${k}">
@@ -2230,7 +2272,7 @@ export function arrivalAskHtml(app, m) {
     <div class="bt-ask-crest">${icon(def ? 'bell' : 'swords')}</div>
     <h2>${arrivalText(m)}</h2>
     <p>Over <b data-askend="${m.arriveAt}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> begint de slag. ${text}</p>
-    ${whyHtml(app.data.me.cmd)}
+    ${whyHtml(app.data.me.cmd)}${eliteNote(app.live && app.live.tech)}
     <div class="bt-ask-btns">${preBtns(m, true)}</div>
     <p class="small muted">Zelf besturen? Zorg dat je in het spel bent als de slag begint: er wordt niet gewacht. Kies je niets, dan verloopt ze automatisch.</p>
     <button class="btn small" data-action="askLater">Later kiezen</button>
@@ -2352,7 +2394,7 @@ export function sendHtml(app, live, target, kind, mode = 'manual') {
   }
   const slag = sendModeFor(target, kind);
   html += `<div id="sendSummary" class="summary"></div>
-    ${slag ? `<div id="sendMode">${sendModeHtml(mode, slag)}</div>` : ''}
+    ${slag ? `<div id="sendMode">${sendModeHtml(mode, slag, live.tech)}</div>` : ''}
     ${kind === 'attack' && (app.pushState !== 'on' || app.pushNote) ? pushCardHtml(app) : ''}
     <div class="actions"><button class="btn ${kind === 'attack' ? 'danger' : 'primary'} big" data-action="dosend" data-kind="${kind}">${kind === 'intercept' ? 'Tegemoet gaan' : 'Vertrekken'}</button></div>`;
   return html;
@@ -2856,6 +2898,7 @@ export function reportDetailHtml(r, opts = {}) {
       if (d.support && Object.keys(d.support).length) html += `<p class="small">Plus versterking: ${unitsText(d.support)}</p>`;
       if (d.res) html += `<h3>Grondstoffen</h3>${costHtml(d.res)}${d.protect ? `<p class="small muted">Waarvan ${fmt(d.protect)} per soort verborgen in de opslag.</p>` : ''}`;
       if (d.levels) html += `<h3>Gebouwen</h3><p class="small">${Object.keys(d.levels).map((k) => `${BUILDINGS[k].name} ${d.levels[k]}`).join(' · ')}</p>`;
+      if (UPGRADES[d.elite]) html += `<p class="small">${icon('star')} Elite-upgrade: <b>${UPGRADES[d.elite].name}</b> (${unitLow(UPGRADES[d.elite].unit)}), enkel als die speler zelf bestuurt.</p>`;
       if (d.villagers) html += `<p class="small">Dorpelingen: ${d.villagers}</p>`;
       if (d.relic != null) html += `<p class="small">${icon('relic')} ${d.relic ? '<b>Er ligt een relikwie</b> in het monument. Je clan ziet ze nu op de kaart (tot jullie die stad opnieuw aanvallen of verkennen).' : 'Er ligt geen relikwie.'}</p>`;
       if (d.rovers) html += `<p class="small">${icon('tent')} Het kamp staat er ${roverAge(d.rovers.days)} en groeide: ${growTxt(d.rovers)}.${d.rovers.healAt && d.rovers.healAt > Date.now() ? ` Het herstelt nog van een afgeslagen aanval (vol over ${timer(d.rovers.healAt)}).` : ''} Win je, dan gaat alles mee.</p>`;
@@ -3234,6 +3277,11 @@ export function helpHtml(w, peaceEnd, rounds) {
     <p>Die eigenschappen werken in elke slag: automatisch én als je zelf bestuurt. Een <b>rood bolletje</b> bij een vaandel betekent:
     dat regiment is bang voor een olifant (minder verdediging, sneller op de vlucht). Bij taaie eenheden blijkt na de slag een deel
     van de gevallenen enkel gewond.</p>
+    <h3 id="help-upgrade">${icon('star')} Elite-upgrade</h3>
+    <p>In het ${AGES[ELITE_UP.age].name} kies je in de Academie (niveau ${ELITE_UP.academy}, met een smidse op niveau ${ELITE_UP.smithy}) <b>één van de vier</b> upgrades van je volk: voor elk van je twee elite-eenheden een
+    aanvallende en een verdedigende. De keuze geldt voor de rest van het seizoen. Een upgrade werkt <b>enkel als jij de slag zelf bestuurt</b>, als aanvaller én als verdediger: in een automatische slag, of zolang de computer
+    je troepen leidt, doet ze niets. Een <b>gouden ster</b> bij een vaandel betekent dat ze meevecht, ook bij je tegenstander. Verkenners zien welke upgrade een stad koos.</p>
+    ${CIV_IDS.map((c) => `<details class="eu-help"><summary>${civEmblem(c, 15)} <b>${CIVS[c].name}</b>: ${upgradesOf(c).map((id) => UPGRADES[id].name).join(', ')}</summary><ul>${upgradesOf(c).map((id) => `<li><b>${UPGRADES[id].name}</b> (${unitLow(UPGRADES[id].unit)}, ${UPGRADES[id].kind === 'att' ? 'aanval' : 'verdediging'}): ${UPGRADES[id].desc}</li>`).join('')}</ul></details>`).join('')}
     <p><b>Oude rivalen:</b> elk volk is ${RIV}% sterker tegen één ander volk en ${RIV}% zwakker tegen nog een ander, naar wat er echt gebeurde. Dat telt voor het volk van de
     aanvaller tegen het volk van de stad (alle troepen, aanval én verdediging), automatisch én als je zelf bestuurt, ook in een open veldslag. Niet tegen rovers, barbaren of de heuvelstad.</p>
     <ul>${CIV_IDS.map((c) => `<li>${civEmblem(c, 15)} <b>${civName(c)}</b> tegen ${civEmblem(RIVALS[c].foe, 15)} <b>${civName(RIVALS[c].foe)}</b>. ${RIVALS[c].why}</li>`).join('')}</ul>

@@ -23,6 +23,7 @@ export class BattleFX {
 
   reset(key) {
     this.key = key; this.last = new Map(); this.shots = []; this.arrows = []; this.marks = []; this.burn = [];
+    this.vol = new Map(); this.charge = new Map(); // elite-upgrades: laatste pijl uit een boog op de rug, laatste vuurzee
     this.quake = 0; this.walls = new Map(); this.dead = new Set(); this.first = true; this.bt = null;
   }
 
@@ -51,6 +52,10 @@ export class BattleFX {
           else if (u.hp > 0 && Math.random() < (LOW ? 0.18 : 0.4)) this.clash(u, toW(u.ax ?? u.x, u.ay ?? u.y));
         }
       }
+      // boog op de rug (onsterfelijke): een pijl los van zijn speer
+      if (u.vt != null && u.vt !== this.vol.get(u.id) && bt >= u.vt) { this.vol.set(u.id, u.vt); if (!skip && bt - u.vt < 1200) this.shoot(st, u, u.vt, from(u), toW(u.vx, u.vy)); }
+      // vuurzee (vuurlansier): de stormloop zet de grond rond het doelwit in brand
+      if (u.cv != null && u.k === 'firelancer' && u.cv !== this.charge.get(u.id)) { this.charge.set(u.id, u.cv); if (!skip) this.blaze(toW(u.ax ?? u.x, u.ay ?? u.y)); }
       // net gevallen
       if (u.hp <= 0 && u.died != null && !this.dead.has(u.id)) {
         this.dead.add(u.id);
@@ -133,6 +138,12 @@ export class BattleFX {
       if (this.arrows.length > (LOW ? 50 : 170)) this.arrows.shift();
     }
     if (s.kind === 'fire') P.sparks(x, y, 2);
+  }
+
+  blaze(w) {
+    this.p.add({ kind: 'flash', x: w.x, y: w.y - 8, life: 240, size: 40, color: FX.FIRE }); this.p.sparks(w.x, w.y - 8, LOW ? 3 : 8);
+    this.burn.push({ x: w.x, y: w.y, t: this.bt, ms: 1900 });
+    if (this.burn.length > 14) this.burn.shift();
   }
 
   clash(u, w) {

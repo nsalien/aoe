@@ -2,6 +2,7 @@
 // zelf gevoerde slag tonen wat de automatische berekening ervan gemaakt had. (Slagen tussen spelers: steden, open veld, heuvelstad;
 // de vergelijking staat ook bij een roverskamp.) Bij aankomst begint de slag meteen: er wordt op niemand gewacht.
 import { resolveBattle, tendWounded, countUnits } from '../../public/shared/battle.js';
+import { eliteUsed } from '../../public/shared/fieldbattle.js';
 
 const pick = (v) => (v === 'manual' || v === 'auto' ? v : null);
 
@@ -40,7 +41,7 @@ export function paperOf(state, b, abandoned) {
   if (abandoned || !state.meta || !state.meta.defInit) return null;
   return {
     att: state.meta.attInit, groups: Object.entries(state.meta.defInit).map(([key, units]) => ({ key, units: { ...units } })),
-    cmd: [b.att_mode === 'manual', b.def_mode === 'manual'],
+    cmd: [b.att_mode === 'manual', b.def_mode === 'manual'], elite: eliteUsed(state),
   };
 }
 
@@ -52,7 +53,7 @@ export function onPaper(override, ctx, heal) {
   const b = tendWounded(resolveBattle({ ...ctx, attUnits: p.att, groups: p.groups }), heal);
   const defLost = {};
   for (const g of b.groupsLost) for (const k of Object.keys(g.units)) if (g.units[k] > 0) defLost[k] = (defLost[k] || 0) + g.units[k];
-  return { attWins: !!b.attWins, attLost: b.attLost, defLost, cmd: p.cmd };
+  return { attWins: !!b.attWins, attLost: b.attLost, defLost, cmd: p.cmd, ...(p.elite ? { elite: p.elite } : {}) };
 }
 
 // Tellers voor de staat van dienst van wie zelf het bevel voerde (players.stats, zie stats.js). Een aftocht telt niet: anders
