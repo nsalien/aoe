@@ -2617,6 +2617,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Het maximum stond enkel in de grijze uitleg, en onderaan stond 'Totaal 0' zonder dat maximum. Nu staat boven de grondstoffen 'Lading 0 van 9.600 · nog 9.600 vrij' met een balkje dat meetelt (`cargoHtml`, `cargoBox`), en per
        grondstof een knop **max** (`sendmax`: zoveel als er nog bij kan). Te vol of leeg = Vertrekken staat uit. Ook in het venster van het Koninklijke Bouwwerk.
      - Wat de ontvanger niet kan opslaan, gaat verloren (`addResources`); de verzender ziet dat vooraf niet.
+216. **Slag om de Vallei: geheim leger en de bevelhebber vooraf kiezen** (gevraagd 2/1, op de dag van de eerste: "zorg dat andere clan niet ziet hoeveel troepen je hebt gestuurd. Alsook, laat de beslissing nu al gebeuren wie de aanval [gaat] leiden").
+     - `questPublic` gaf het aantal soldaten van beide clans. Nu enkel dat van de eigen clan. De punten verrieden het ook: `townScore` telt enkel wie thuis is (in de test zakte een score van 853 naar 669 bij het vertrek). Zie `QUEST_ARMY` in CLAUDE.md.
+     - Kiezen kon al vanaf de aankondiging, maar stond onderaan in een paneel op de wereldkaart. Nu vraagt een venster het één keer per ronde en per toestel, staat de keuze bovenaan zolang niemand koos, en krijgt de clan een chatmelding (ook op de gsm).
+     - Keuze van Claude: de laatste keuze telt, geen stemming.
 
 ## 8. Bekende beperkingen en ideeën
 
