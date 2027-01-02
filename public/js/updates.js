@@ -18,6 +18,31 @@ import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
+    id: 113,
+    at: '2027-01-02T14:45:00+01:00',
+    tag: 'Gevechten',
+    icon: 'star',
+    title: 'Elite-upgrades: één keuze, enkel voor wie zelf bestuurt',
+    intro: 'Elk volk kan in het Tijdperk van de Kroon één van zijn elite-eenheden blijvend sterker maken. Je kiest er één uit vier, en ze werkt alleen als jij zelf het bevel voert.',
+    body: [
+      { h: 'Kies één van de vier', icon: 'star', p: [
+        'Elk volk heeft twee elite-eenheden, en voor elk daarvan zijn er twee upgrades: een om aan te vallen en een om te verdedigen. Ze doen telkens iets heel anders.',
+        'De Turken kiezen bijvoorbeeld tussen janitsaren die een tegel verder schieten, janitsaren waar ruiters op stuklopen, een grote bombarde die veel sneller klaarstaat, of een bombarde achter manden vol aarde.',
+        'Je kiest er <b>maar één</b>, voor de rest van het seizoen. Denk dus na over hoe je graag vecht.',
+      ] },
+      { h: 'Enkel als je zelf bestuurt', icon: 'flag', ul: [
+        'Je upgrade vecht mee in elke slag die <b>jij zelf bestuurt</b>, als aanvaller én als verdediger.',
+        'In een automatische slag, of zolang de computer je troepen leidt, doet ze niets. Dat geldt ook voor je tegenstander.',
+        'Een <b>gouden ster</b> bij een vaandel of een kaartje toont welke troepen hun upgrade gebruiken. In het rapport staat achteraf welke meespeelden.',
+      ] },
+      { h: 'Waar en hoeveel?', icon: 'book', ul: [
+        'Onderaan in de <b>Academie</b>. Je hebt het Tijdperk van de Kroon, een Academie op niveau 3 en een smidse op niveau 5 nodig.',
+        'Ze kost 20.000 voedsel, 15.000 hout, 10.000 steen en 25.000 goud, en het duurt een hele tijd (hoelang precies, staat in de Academie). Zolang kunnen je geleerden niets anders onderzoeken.',
+        'Alle 32 upgrades staan in de <b>hulp</b> bij de volkeren. Wat een tegenstander koos, zie je als je zijn stad verkent.',
+      ] },
+    ],
+  },
+  {
     id: 112,
     at: '2027-01-02T12:00:00+01:00',
     tag: 'Clans',
