@@ -8,7 +8,8 @@
 //          Een speler stuurt er hooguit één per 8 uur (siteWait), geteld vanaf het vertrek: zolang ze rijdt, staat dat in haar mars, daarna
 //          in data.sent = { speler: vertrek }.
 // - field  De Slag om de Vallei: legers (kind 'support', target_kind 'quest') wachten op het veld (quest_troops); op start_at één
-//          grote open veldslag tussen twee bevelhebbers (battles.target_kind = 'valley', target_id = de ronde).
+//          grote open veldslag tussen twee bevelhebbers (battles.target_kind = 'valley', target_id = de ronde). De andere clan ziet tot dan niet
+//          hoeveel troepen er staan (questPublic), ook niet aan de punten (QUEST_ARMY). De bevelhebber kiest een clan vanaf de aankondiging.
 // - convoy De Koninklijke Karavaan: rijdt over de kaart; aanvallen (kind 'attack', target_kind 'quest') halen haar onderweg in
 //          (chasePlan). Gesneuvelde wachters komen niet terug (data.units).
 // - Wie wint, krijgt de buff in de stad van elk clanlid (s.buffs, handOut): zo rekenen advance() en de browser ze vanzelf mee.
@@ -105,6 +106,16 @@ export async function hurryQuest(db, world, min, now) {
   if (!r) throw new GameError('Er is geen ronde meer die nog moet beginnen.');
   const { q } = await mutateQuest(db, r.id, (x) => { x.announce_at = Math.min(x.announce_at, now); x.start_at = now + Math.max(0, min) * 60000; });
   return q;
+}
+
+// De troepen van een speler die naar een uitdaging zijn (op het veld, of onderweg heen of terug), als kolommen in een vraag over players p.
+// De punten tellen enkel wie thuis is: op de wereldkaart en de ranglijst tellen deze dus mee (withQuestArmy), anders leest de andere clan aan
+// een zakkende score af hoeveel iemand naar de Slag om de Vallei stuurde.
+export const QUEST_ARMY = `(SELECT json_group_array(json(units)) FROM quest_troops WHERE player_id = p.id) AS qfield,
+  (SELECT json_group_array(json(units)) FROM marches WHERE player_id = p.id AND target_kind = 'quest') AS qroad`;
+export function withQuestArmy(s, row) {
+  for (const u of [...J(row.qfield, []), ...J(row.qroad, [])]) s.units = plus(s.units, u);
+  return s;
 }
 
 const allDone = async (db) => !(await db.prepare("SELECT 1 AS x FROM quests WHERE status != 'done' OR give = 1 LIMIT 1").first());
@@ -423,9 +434,11 @@ async function refund(db, world, q, t, part) {
 
 // ---------- 2. De Slag om de Vallei ----------
 
-const questTroops = async (db, id) => (await db.prepare(
+const troopRows = (db, id) => db.prepare(
   `SELECT q.id, q.player_id, q.from_town, q.units, p.name, p.team_id, p.last_seen FROM quest_troops q JOIN players p ON p.id = q.player_id WHERE q.quest_id = ? ORDER BY q.id`,
-).bind(id).all()).results.map((r) => ({ ...r, units: J(r.units, {}) }));
+).bind(id);
+const readTroops = (rows) => rows.map((r) => ({ ...r, units: J(r.units, {}) }));
+const questTroops = async (db, id) => readTroops((await troopRows(db, id).all()).results);
 
 async function arriveField(db, world, q, m, t) {
   // te laat (of afgeblazen): het leger keert terug
@@ -463,11 +476,8 @@ async function beginField(db, world, q, now) {
   const two = teams.slice(0, 2).sort((a, b) => a - b);
   if (q.n % 4 === 1) two.reverse(); // wie van welke kant komt, wisselt per ronde (voor de slag zelf maakt het niets uit)
   const side = await Promise.all(two.map(async (tm) => {
-    const chosen = q.data.cmd && by[tm].find((r) => r.player_id === q.data.cmd[tm]);
-    // geen bevelhebber aangeduid (of hij is geen clanlid meer): wie de meeste troepen stuurde
-    const cmd = chosen || (q.data.cmd && q.data.cmd[tm] && await db.prepare('SELECT id AS player_id, name FROM players WHERE id = ? AND team_id = ?').bind(q.data.cmd[tm], tm).first())
-      || [...by[tm]].sort((a, b) => unitValue(b.units) - unitValue(a.units) || a.player_id - b.player_id)[0];
-    return { team: tm, cmd: cmd.player_id, name: cmd.name };
+    const c = leaderOf(q, tm, by[tm], (await clanMates(db, tm).all()).results);
+    return { team: tm, cmd: c.id, name: c.name };
   }));
   const { q: act, ok } = await mutateQuest(db, q.id, (x) => {
     if (x.status !== 'open') return false;
@@ -482,6 +492,15 @@ async function beginField(db, world, q, now) {
   ).bind(now, now, now, q.id).run();
   await makeValley(db, act, now);
   await herald(db, now, 'quest', `De Slag om de Vallei begint! ${side[0].name} en ${side[1].name} voeren het bevel. Hun clanleden kunnen live meekijken.`, true);
+}
+// Wie leidt het leger van een clan? Wie ze aanduidde (als hij nog in de clan zit), anders wie de meeste troepen stuurde: { id, name, chosen }.
+// rows = haar troepen op het veld, mates = haar spelers [{ id, name }]. null = niemand aangeduid en nog geen troepen.
+const clanMates = (db, team) => db.prepare('SELECT id, name FROM players WHERE team_id = ? AND bot = 0 ORDER BY id').bind(team);
+function leaderOf(q, team, rows, mates) {
+  const c = mates.find((p) => p.id === ((q.data.cmd || {})[team] || 0));
+  if (c) return { id: c.id, name: c.name, chosen: true };
+  const top = [...rows].sort((a, b) => unitValue(b.units) - unitValue(a.units) || a.player_id - b.player_id)[0];
+  return top ? { id: top.player_id, name: top.name, chosen: false } : null;
 }
 const armyValue = (list) => list.reduce((a, r) => a + unitValue(r.units), 0);
 
@@ -755,15 +774,19 @@ export async function marchToQuest({ db, world, player, now }, body, kind) {
   return { ok: true, arriveAt: now + dur };
 }
 
-// de bevelhebber van je clan aanduiden (elk clanlid mag; de laatste keuze telt)
+// de bevelhebber van je clan aanduiden (elk clanlid mag, vanaf de aankondiging tot de slag begint; de laatste keuze telt). De clanchat meldt het.
 export async function chooseCommander({ db, player, now }, body) {
   const p = await db.prepare('SELECT id, name, team_id, bot FROM players WHERE id = ?').bind(int(body.player)).first();
   if (!p || p.team_id !== player.team_id || p.bot) throw new GameError('Kies iemand van je eigen clan.');
+  let same = false;
   const { ok } = await mutateQuest(db, int(body.id), (x) => {
-    if (x.kind !== 'field' || x.status !== 'open') return false;
+    if (x.kind !== 'field' || x.status !== 'open' || now >= x.start_at) return false;
+    same = (x.data.cmd || {})[player.team_id] === p.id;
+    if (same) return false;
     x.data.cmd = { ...(x.data.cmd || {}), [player.team_id]: p.id };
     return true;
   });
+  if (same) return { ok: true, same: true };
   if (!ok) throw new GameError('Een bevelhebber kiezen kan enkel tussen de aankondiging en het begin van de slag.');
   await db.prepare("INSERT INTO messages (channel, player_id, name, text, created_at) VALUES (?, 0, 'Clan', ?, ?)")
     .bind(`team:${player.team_id}`, `${player.name} duidde ${p.id === player.id ? 'zichzelf' : p.name} aan als bevelhebber voor de Slag om de Vallei.`, now).run();
@@ -801,7 +824,8 @@ export async function questPlayerGone(db, world, playerId, now, removed = false)
 
 // ---------- wat de browser te zien krijgt ----------
 
-// Alle zes de rondes (buffbord) en de stand van wat aangekondigd of bezig is. Vijandelijke legers op het veld: enkel hoeveel, niet wat.
+// Alle zes de rondes (buffbord) en de stand van wat aangekondigd of bezig is. Het veld: enkel het leger van de eigen clan, en wie het leidt
+// (lead). Dat een andere clan troepen stuurde, en hoeveel, blijft geheim tot de slag begint.
 // Het bouwwerk: enkel wat de eigen clan leverde (got = { grondstof: hoeveel }), niets over een andere clan. built = de afgewerkte
 // bouwwerken op de kaart, met de clan die ze bouwde.
 export const questRows = (db) => db.prepare('SELECT * FROM quests ORDER BY n'); // (rows: al gelezen, zie /state)
@@ -818,11 +842,12 @@ export async function questPublic(db, world, player, rows0 = null) {
       c.need = d.need; c.got = (d.got && d.got[player.team_id]) || {};
       c.sentAt = (d.sent && d.sent[player.id]) || 0; // vertrek van je eigen laatste karavaan die al aankwam (wachttijd)
     } else if (q.kind === 'field') {
-      const tr = await questTroops(db, q.id);
-      c.armies = {};
-      for (const r of tr) c.armies[r.team_id] = (c.armies[r.team_id] || 0) + countUnits(r.units);
-      c.troops = tr.filter((r) => r.team_id === player.team_id).map((r) => ({ playerId: r.player_id, player: r.name, units: r.units }));
-      c.cmd = (d.cmd && d.cmd[player.team_id]) || null;
+      const [all, mates] = await db.many([troopRows(db, q.id), clanMates(db, player.team_id)]); // (één rondreis)
+      const tr = readTroops(all).filter((r) => r.team_id === player.team_id);
+      c.armies = { [player.team_id]: tr.reduce((a, r) => a + countUnits(r.units), 0) };
+      c.troops = tr.map((r) => ({ playerId: r.player_id, player: r.name, units: r.units }));
+      c.mates = mates; c.lead = leaderOf(q, player.team_id, tr, mates);
+      c.cmd = c.lead && c.lead.chosen ? c.lead.id : null;
       if (d.side) c.side = d.side;
     } else Object.assign(c, { from: d.from, to: d.to, dep: d.dep || null, arr: d.arr || null, leg: d.leg, units: d.units, start: countUnits(d.start), res: d.res, kills: d.kills });
     out.cur.push(c);

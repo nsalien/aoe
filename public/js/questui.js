@@ -72,7 +72,7 @@ export function questRulesHtml(rounds = []) {
       maar <b>één karavaan per ${GAP} uur</b> sturen, die wel <b>dubbel zoveel</b> laadt als een gewone. Niemand kan ze onderweg tegenhouden. Hoeveel er nodig is, hangt af van hoever jullie staan.
       Op de kaart groeit er met elke levering een <b>paleis</b>. Je ziet enkel dat van je <b>eigen clan</b>: hoe ver de andere staat, blijft geheim tot de ronde voorbij is.
       De verliezer krijgt ${Math.round(S.refund * 100)}% van zijn lading terug. Is er de avond erna om ${hourText(S.endAt)} niemand klaar, dan wint wie het meest leverde.</li>
-    <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b>${start('field')}: vanaf ${QUEST.kinds.field.ahead / 3600000} uur vooraf stuur je troepen naar het veld in het midden van de kaart. Elke clan duidt één <b>bevelhebber</b> aan, die het hele leger
+    <li><b>${icon('swords')} ${QUEST.kinds.field.name}</b>${start('field')}: vanaf ${QUEST.kinds.field.ahead / 3600000} uur vooraf stuur je troepen naar het veld in het midden van de kaart. Hoeveel de andere clan stuurt, blijft <b>geheim</b> tot de slag begint. Vanaf dan kiest elke clan ook haar <b>bevelhebber</b>, die het hele leger
       bestuurt in één grote open veldslag. De anderen kijken live mee. De <b>verliezen zijn echt</b>, en wat je stuurt, verdedigt je stad niet. Smidse en onderzoek zijn die van de bevelhebber.
       Staan er na 10 minuten nog twee legers, dan wint het leger dat het meest waard is.</li>
     <li><b>${icon('cart')} ${QUEST.kinds.convoy.name}</b>${start('convoy')}: een karavaan met een leger rijdt in ${C.rideMs / 3600000} uur over de grens tussen de clans. Gesneuvelde wachters komen niet terug: val aan in <b>golven</b>.
@@ -105,7 +105,7 @@ export function questCardHtml(app) {
   if (q) {
     return `<div class="card quest-card"><h3>${icon(K(q).icon)} ${K(q).name}</h3>
       <p class="small" style="margin:0 0 6px">${q.status === 'open' ? `Begint over <b>${timer(q.startAt)}</b>` : q.kind === 'field' ? 'De slag is bezig' : `Nog <b>${timer(q.kind === 'convoy' ? q.arr : q.endAt)}</b>`} · te winnen: <b>${BUFFS[q.buff].name}</b> (${BUFFS[q.buff].short})</p>
-      ${standHtml(app, q)}
+      ${standHtml(app, q)}${leadLine(app, q)}
       <div class="actions"><button class="btn primary" data-action="questGo" data-id="${q.id}">${icon('map')} Op de kaart</button>${board}</div></div>`;
   }
   const next = Q.rounds.find((r) => r.status !== 'done');
@@ -147,7 +147,10 @@ function standHtml(app, q) {
       <p class="small muted" style="margin:6px 0 0">${others.length === 1 ? `Hoe ver ${esc(others[0].name)} staat, blijft geheim.` : 'Hoe ver een andere clan staat, blijft geheim.'}</p>`;
   }
   if (q.kind === 'field') {
-    return `<div class="qs-stand">${clans(app, Object.keys(q.armies)).map((t) => `<div class="qs-clan"><div class="qs-head">${pill(t)}<b>${fmt(q.armies[t.id] || 0)} soldaten</b></div></div>`).join('')}</div>`;
+    // enkel de eigen clan: van een andere clan stuurt de server niets mee
+    const t = app.data.team; const others = clans(app).filter((x) => !x.mine); const n = (q.armies || {})[t.id] || 0;
+    return `<div class="qs-clan"><div class="qs-head">${pill(t)}<b>${fmt(n)} ${n === 1 ? 'soldaat' : 'soldaten'}</b></div></div>
+      ${q.status === 'open' ? `<p class="small muted" style="margin:6px 0 0">${icon('eye')} Hoeveel troepen ${others.length === 1 ? esc(others[0].name) : 'een andere clan'} stuurt, blijft geheim tot de slag begint.</p>` : ''}`;
   }
   const n = countUnits(q.units); const by = {};
   for (const k of Object.values(q.kills || {})) by[k.t] = (by[k.t] || 0) + k.v;
@@ -194,15 +197,12 @@ export function questPanelHtml(app, q0) {
   }
   if (q.kind === 'field') {
     const me = myTroops(app, q); const open = q.status === 'open';
-    html += open ? `<p class="desc">Stuur je troepen naar het veld: ze moeten er zijn vóór <b>${day(q.startAt)}</b>. Hoeveel troepen de andere clan heeft, zie je; welke niet.</p>
+    const need = needLeader(app, q); // nog niet beslist: dan staat de keuze bovenaan
+    if (need) html += leadCard(app, q);
+    html += open ? `<p class="desc">Stuur je troepen naar het veld: ze moeten er zijn vóór <b>${day(q.startAt)}</b>. De andere clan ziet niet of je troepen stuurt, en ook niet hoeveel.</p>
       <div class="actions"><button class="btn primary" data-action="questSend" data-id="${q.id}" data-kind="support" ${act}>${icon('swords')} Troepen sturen</button>
       ${me ? `<button class="btn" data-action="questRecall" ${act}>${icon('home')} Terughalen</button>` : ''}</div>` : watchHtml(app);
-    const cmd = (q.side || []).find((s) => s.team === app.data.me.teamId);
-    const mates = ((app.map && app.map.towns) || []).filter((t) => t.teamId === app.data.me.teamId && !t.bot);
-    html += `<div class="card"><h3>${icon('flag')} Bevelhebber van je clan</h3>${open ? `
-      <p class="small muted" style="margin:0 0 6px">Die bestuurt het hele leger. Spreek af dat de bevelhebber dan het spel open heeft: na 3 minuten neemt de computer het over. Duiden jullie niemand aan, dan wordt het wie de meeste troepen stuurde.</p>
-      <div class="qp-cmd">${mates.map((t) => `<button class="btn small${q.cmd === t.playerId ? ' primary' : ''}" data-action="questCmd" data-id="${q.id}" data-player="${t.playerId}" ${act}>${q.cmd === t.playerId ? icon('crown') : ''} ${esc(t.player)}</button>`).join('')}</div>`
-      : `<p style="margin:0"><b>${esc(cmd ? cmd.name : '?')}</b></p>`}</div>`;
+    if (!need) html += leadCard(app, q);
     html += `<div class="card"><h3>${icon('team')} Leger van je clan</h3>${(q.troops || []).length ? q.troops.map((t) => `<div class="row small"><span class="grow"><b>${esc(t.player)}</b>: ${unitsText(t.units)}</span></div>`).join('') : '<p class="empty">Er staan nog geen troepen op het veld.</p>'}</div>`;
   }
   if (q.kind === 'convoy') {
@@ -215,6 +215,51 @@ export function questPanelHtml(app, q0) {
   }
   return html + targetMarchesHtml(app, 'quest', q.id) + back;
 }
+// ---------- de bevelhebber (Slag om de Vallei) ----------
+
+// Moet je clan nog beslissen wie het leger leidt? (te kiezen vanaf de aankondiging tot de slag begint)
+export const needLeader = (app, q) => !!q && q.kind === 'field' && q.status === 'open' && !q.cmd && app.canAct && app.now() < q.startAt;
+export const fieldOpen = (app) => { const Q = quests(app); return (Q && Q.cur.find((x) => x.kind === 'field' && x.status === 'open')) || null; };
+// een knop per clanlid, met hoeveel soldaten hij al stuurde (op het veld of nog onderweg erheen)
+function leadButtons(app, q) {
+  const n = (p) => [...(q.troops || []).filter((x) => x.playerId === p.id), ...(app.data.marches || []).filter((m) => m.player === p.name && m.units && m.kind === 'support' && m.status === 'out' && m.to.kind === 'quest' && m.to.id === q.id)]
+    .reduce((a, x) => a + countUnits(x.units), 0);
+  return `<div class="qp-cmd">${(q.mates || []).map((p) => `<button class="btn${q.cmd === p.id ? ' primary' : ''}" data-action="questCmd" data-id="${q.id}" data-player="${p.id}" ${app.canAct ? '' : 'disabled'}>
+    ${q.cmd === p.id ? icon('crown') : ''}<span><b>${p.id === app.data.me.id ? 'Ik' : esc(p.name)}</b><small>${n(p) ? `${fmt(n(p))} gestuurd` : 'nog geen troepen'}</small></span></button>`).join('')}</div>`;
+}
+// wat er gebeurt als niemand kiest
+const leadElse = (q) => (q.lead && !q.lead.chosen ? `Kiezen jullie niemand, dan wordt het wie de meeste troepen op het veld heeft: nu is dat <b>${esc(q.lead.name)}</b>.` : 'Kiezen jullie niemand, dan wordt het wie de meeste troepen op het veld heeft.');
+function leadCard(app, q) {
+  if (q.status !== 'open') {
+    const c = (q.side || []).find((s) => s.team === app.data.me.teamId);
+    return `<div class="card"><h3>${icon('flag')} Bevelhebber van je clan</h3><p style="margin:0"><b>${esc(c ? c.name : '?')}</b></p></div>`;
+  }
+  const need = needLeader(app, q);
+  // (het startuur is voorbij en de slag wordt klaargezet: kiezen kan niet meer)
+  if (!need && app.now() >= q.startAt) return `<div class="card"><h3>${icon('flag')} Bevelhebber van je clan</h3><p style="margin:0"><b>${q.lead ? esc(q.lead.name) : 'Niemand'}</b></p></div>`;
+  return `<div class="card${need ? ' qp-need' : ''}"><h3>${icon('flag')} ${need ? 'Wie leidt jullie leger?' : 'Bevelhebber van je clan'}</h3>
+    <p class="small" style="margin:0 0 6px">${need ? 'Beslis het nu al: één speler bestuurt straks het leger van de hele clan.' : q.cmd ? `<b>${q.cmd === app.data.me.id ? 'Jij leidt' : `${esc(q.lead.name)} leidt`}</b> het leger van de hele clan.` : ''}
+      De bevelhebber moet het spel open hebben op <b>${day(q.startAt)}</b>: na ${Math.round(QUEST.field.waitMs / 60000)} minuten neemt de computer het over.</p>
+    ${leadButtons(app, q)}
+    <p class="small muted" style="margin:6px 0 0">${need ? leadElse(q) : 'Iemand anders kiezen kan tot de slag begint.'}</p></div>`;
+}
+// in het kaartje van het overzicht: wie leidt het leger, of de knop om te kiezen
+function leadLine(app, q) {
+  if (q.kind !== 'field' || q.status !== 'open') return '';
+  if (q.cmd) return `<p class="small" style="margin:6px 0 0">${icon('crown')} Bevelhebber: <b>${q.cmd === app.data.me.id ? 'jij' : esc(q.lead.name)}</b></p>`;
+  return needLeader(app, q) ? `<div class="actions"><button class="btn primary" data-action="questLead">${icon('flag')} Kies jullie bevelhebber</button></div>` : '';
+}
+// het venster: één keer vanzelf na de aankondiging (leadNews in main.js), daarna via het kaartje
+export function leadHtml(app) {
+  const q = fieldOpen(app);
+  if (!q) return '<p class="empty">Er is nu geen slag waarvoor je een bevelhebber kan kiezen.</p>';
+  return `<h2>${icon('swords')} Wie leidt jullie leger?</h2>
+    <p class="desc"><b>${K(q).name}</b> begint ${day(q.startAt)} (over ${timer(q.startAt)}). Eén speler bestuurt dan het leger van de hele clan. Beslis het nu al, zodat die zich kan vrijmaken.</p>
+    ${leadButtons(app, q)}
+    <p class="small muted">${q.cmd ? `Nu leidt <b>${q.cmd === app.data.me.id ? 'jij' : esc(q.lead.name)}</b> het leger. Iemand anders kiezen kan tot de slag begint.` : `Elk clanlid mag kiezen, en veranderen kan tot de slag begint. ${leadElse(q)}`}</p>
+    <div class="actions"><button class="btn" data-action="questGo" data-id="${q.id}">${icon('map')} Naar het veld</button><button class="btn ghost" data-action="closeModal">${q.cmd ? 'Sluiten' : 'Later beslissen'}</button></div>`;
+}
+
 function watchHtml(app) {
   const b = (app.data.battles || []).find((x) => x.kind === 'valley' && x.status !== 'done');
   return b ? `<div class="actions"><button class="btn primary big" data-action="battleGo" data-id="${b.id}">${icon(b.watch ? 'play' : 'swords')} ${b.watch ? 'Live meekijken' : 'Naar de slag'}</button></div>` : '';

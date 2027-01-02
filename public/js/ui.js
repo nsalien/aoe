@@ -35,7 +35,7 @@ import {
 export { icon };
 import { xmasCardHtml, xmasPanelHtml, xmasSendHtml, xmasSummaryHtml, xmasReportHtml } from './xmasui.js';
 export { xmasBarHtml, xmasFirst, xmasHtml, xmasLive, deerTeam, fillPics } from './xmasui.js';
-export { questBoardHtml, questBarHtml, questById, siteStageName } from './questui.js';
+export { questBoardHtml, questBarHtml, questById, siteStageName, needLeader, fieldOpen, leadHtml } from './questui.js';
 import { titleTag, titleCardHtml } from './titlesui.js';
 import { titleName } from '../shared/titles.js';
 export { titlesHtml, newTitles } from './titlesui.js';

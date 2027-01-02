@@ -464,13 +464,14 @@ test('slag om de vallei: legers verzamelen, bevelhebber, echte verliezen verdeel
   assert.match((await w.call('POST', '/quest/commander', { id: q.id, player: w.pl(w.B[1]).id }, w.P[w.A[0]])).data.error, /eigen clan/);
   await w.go(clock + 6 * H);
   assert.equal(w.one('SELECT COUNT(*) AS c FROM quest_troops').c, 7);
-  // de bevolking blijft tellen, en de vijand ziet enkel hoeveel, niet wat
+  // de bevolking blijft tellen, en de vijand ziet niets van wat er staat
   const st = (await w.call('GET', '/state?v=1', null, w.P[w.B[0]])).data;
   assert.ok(st.awayPop >= 20);
   const c = st.quests.cur[0];
-  assert.equal(c.armies[w.T1], 280);
+  assert.deepEqual(c.armies, { [w.T2]: 60 });
   assert.ok(c.troops.every((t) => w.B.includes(t.player)), 'enkel de troepen van de eigen clan in detail');
   assert.equal(c.cmd, null);
+  assert.equal(c.lead.chosen, false, 'niemand gekozen: voorlopig wie de meeste troepen stuurde');
   // een deel terughalen kan nog
   assert.equal((await w.call('POST', '/quest/recall', { units: { sword: 5 } }, w.P[w.B[0]])).status, 200);
   assert.equal(JSON.parse(w.one('SELECT units FROM quest_troops WHERE player_id = ?', w.pl(w.B[0]).id).units).sword, 15);
@@ -515,6 +516,96 @@ test('slag om de vallei: legers verzamelen, bevelhebber, echte verliezen verdeel
       if (alive) assert.equal(countUnits(JSON.parse(home.units)), alive, 'wie overleefde, gaat naar huis');
     }
   }
+});
+
+test('slag om de vallei: de andere clan komt nergens te weten of je troepen stuurde, ook niet aan je punten', async () => {
+  const w = await world({ units: { sword: 137, archer: 71 } });
+  w.sql("UPDATE quests SET status = 'done' WHERE n = 1");
+  await w.go(w.quest(2).announce_at + 1000);
+  const q = w.quest(2); const [spy] = w.B; const [me, mate] = w.A;
+  const look = async (n) => {
+    const get = async (p) => (await w.call('GET', p, null, w.P[n])).data;
+    const st = await get('/state?v=1'); const map = await get('/map'); const lb = await get('/leaderboard');
+    return { st, c: st.quests.cur[0], map: map.towns.find((t) => t.player === me).score, lb: lb.players.find((p) => p.name === me).score, clan: lb.teams.find((t) => t.id === w.T1).score, raw: JSON.stringify([st.quests, st.marches, lb]) };
+  };
+  const same = async (b, when) => {
+    const a = await look(spy);
+    assert.deepEqual([a.map, a.lb, a.clan], [b.map, b.lb, b.clan], `punten gelijk ${when}`);
+    assert.deepEqual(a.c, { ...b.c }, `niets te zien van het veld ${when}`);
+    assert.equal(a.st.marches.length, 0);
+    assert.ok(!a.raw.includes('137') && !a.raw.includes('"sword"'), when);
+    assert.ok(!(w.T1 in a.c.armies) && !a.c.troops.length);
+  };
+  const before = await look(spy);
+  assert.equal((await march(w, me, { kind: 'support', targetKind: 'quest', targetId: q.id, units: { sword: 137, archer: 71 } })).status, 200);
+  assert.ok(!w.state(me).units.sword);
+  await same(before, 'onderweg');
+  const away = (await look(mate)).st;
+  assert.match((await import('../public/js/questui.js')).leadHtml({ data: away, live: away.town.state, map: null, canAct: true, now: () => clock }), /208 gestuurd/);
+  assert.ok((await look(mate)).st.marches.some((m) => m.units && m.units.sword === 137), 'je eigen clan ziet het leger wel');
+  await w.go(clock + 5 * H);
+  assert.equal(w.one('SELECT COUNT(*) AS c FROM quest_troops').c, 1);
+  await same(before, 'op het veld');
+  const own = (await look(mate)).c;
+  assert.deepEqual(own.armies, { [w.T1]: 208 });
+  assert.deepEqual(own.troops.map((t) => [t.player, t.units]), [[me, { sword: 137, archer: 71 }]]);
+  // de punten in het Team-venster zijn dezelfde als op de kaart, met de soldaten die echt thuis zijn
+  const m = (await w.call('GET', '/team', null, w.P[mate])).data.members.find((x) => x.player === me);
+  assert.equal(m.score, before.map); assert.ok(!m.units.sword);
+  // de spelleider is ook een speler
+  assert.ok(!JSON.stringify((await w.call('GET', '/admin/status')).data.quests).includes('208'));
+  assert.equal((await w.call('POST', '/quest/recall', {}, w.P[me])).status, 200);
+  await same(before, 'op de terugweg');
+});
+
+test('slag om de vallei: je kiest de bevelhebber meteen na de aankondiging, en kan dat veranderen tot de slag begint', async () => {
+  const UI = await import('../public/js/questui.js');
+  const w = await world();
+  w.sql("UPDATE quests SET status = 'done' WHERE n = 1");
+  const field = async (n) => (await w.call('GET', '/state?v=1', null, w.P[n])).data.quests.cur.find((x) => x.kind === 'field');
+  const pick = (by, who) => w.call('POST', '/quest/commander', { id: w.quest(2).id, player: w.pl(who).id }, w.P[by]);
+  const chat = () => w.all("SELECT text FROM messages WHERE channel = ? AND name = 'Clan'", `team:${w.T1}`).map((r) => r.text);
+  await w.go(w.quest(2).announce_at - 60000);
+  assert.match((await pick(w.A[0], w.A[1])).data.error, /aankondiging/);
+  await w.go(w.quest(2).announce_at + 1000);
+  const q = w.quest(2);
+  // nog niets gestuurd: alle clanleden staan klaar om te kiezen, niemand leidt
+  let c = await field(w.A[0]);
+  assert.deepEqual(c.mates.map((p) => p.name).sort(), [...w.A].sort());
+  assert.equal(c.lead, null); assert.equal(c.cmd, null);
+  // een browser die vraagt wie het leger leidt, en wat hij toont
+  const app = (st) => ({ data: st, live: st.town.state, map: null, canAct: true, now: () => clock });
+  const see = async (n) => app((await w.call('GET', '/state?v=1', null, w.P[n])).data);
+  let a = await see(w.A[0]);
+  assert.equal(UI.needLeader(a, UI.fieldOpen(a)), true);
+  const ask = UI.leadHtml(a);
+  for (const n of w.A.slice(1)) assert.ok(ask.includes(`>${n}<`), n);
+  for (const n of w.B) assert.ok(!ask.includes(n), `${n} is van de andere clan`);
+  assert.equal((await pick(w.A[0], w.A[1])).status, 200);
+  c = await field(w.A[2]);
+  assert.deepEqual(c.lead, { id: w.pl(w.A[1]).id, name: w.A[1], chosen: true });
+  a = await see(w.A[2]);
+  assert.equal(UI.needLeader(a, UI.fieldOpen(a)), false);
+  assert.ok(UI.questPanelHtml(a, UI.fieldOpen(a)).includes(`${w.A[1]} leidt`));
+  // de andere clan ziet niets van die keuze
+  assert.equal((await field(w.B[0])).lead, null);
+  assert.ok(!JSON.stringify(await field(w.B[0])).includes(w.A[1]));
+  // twee keer dezelfde keuze = één bericht; iemand anders kiezen kan nog
+  assert.equal((await pick(w.A[3], w.A[1])).status, 200);
+  assert.equal(chat().length, 1);
+  assert.equal((await pick(w.A[3], w.A[3])).status, 200);
+  assert.match(chat()[1], /zichzelf/);
+  // hij stuurde zelf geen troepen en wordt toch de bevelhebber
+  for (const n of [w.A[0], w.B[0]]) assert.equal((await march(w, n, { kind: 'support', targetKind: 'quest', targetId: q.id, units: { sword: 20 } })).status, 200);
+  await w.go(clock + 6 * H);
+  assert.equal((await field(w.B[1])).lead.name, w.B[0], 'niemand gekozen: wie de meeste troepen stuurde');
+  clock = q.start_at + 500;
+  assert.match((await pick(w.A[0], w.A[0])).data.error, /begin van de slag/);
+  // (het paneel in de minuten tussen het startuur en de slag, ook bij een clan die niemand koos)
+  for (const n of [w.A[0], w.B[1]]) { const x = await see(n); x.data.quests.cur[0].status = 'open'; x.data.quests.cur[0].lead = null; x.data.quests.cur[0].cmd = null; assert.match(UI.questPanelHtml(x, { id: q.id }), /Niemand/); }
+  await w.go(q.start_at + 1000, 1);
+  const b = w.one("SELECT att_player, def_player FROM battles WHERE target_kind = 'valley'");
+  assert.deepEqual([b.att_player, b.def_player].sort((x, y) => x - y), [w.pl(w.A[3]).id, w.pl(w.B[0]).id].sort((x, y) => x - y));
 });
 
 test('slag om de vallei: één clan op het veld wint zonder slag, niemand = geen buff', async () => {

@@ -17,7 +17,7 @@ import {
   hillNext, endSeason,
 } from './hill.js';
 import {
-  questTick, questPublic, questRows, marchToQuest, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs,
+  questTick, questPublic, questRows, marchToQuest, chooseCommander, recallQuest, planQuests, stopQuests, hurryQuest, teamBuffs, QUEST_ARMY, withQuestArmy,
 } from './quest.js';
 import { xmasTick, xmasPublic, marchToXmas, startXmas, stopXmas, skipXmas, xmasTitle } from './xmas.js';
 import {
@@ -509,10 +509,11 @@ route('POST', '/human', { auth: true, anyHuman: true, process: false }, async ({
 
 route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
   const towns = (await db.prepare(
-    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.peace_until, p.bot, a.title FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id',
+    `SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.team_id, p.last_seen, p.created_at, p.peace_until, p.bot, a.title, ${QUEST_ARMY}
+     FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id`,
   ).all()).results.map((r) => {
     // geen volledige advance() per stad (te veel rekentijd): enkel afgewerkte bouwwerken (tijdperk, niveaus, punten)
-    const s = settleBuilds(JSON.parse(r.state), now);
+    const s = withQuestArmy(settleBuilds(JSON.parse(r.state), now), r);
     return {
       id: r.id, name: r.name, x: r.x, y: r.y, playerId: r.pid, player: r.pname, title: r.title || null, teamId: r.team_id, civ: s.civ,
       online: !r.bot && now - r.last_seen < 5 * 60000, bot: !!r.bot, botTier: r.bot && s.bot ? s.bot.tier || null : null,
@@ -535,7 +536,8 @@ route('GET', '/map', { auth: true }, async ({ db, world, player, now }) => {
 
 route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
   const rows = (await db.prepare(
-    'SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at, p.bot, a.title FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id WHERE p.team_id = ?',
+    `SELECT t.id, t.name, t.x, t.y, t.state, p.id AS pid, p.name AS pname, p.last_seen, p.kill_pts, p.traitor_at, p.bot, a.title, ${QUEST_ARMY}
+     FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id WHERE p.team_id = ?`,
   ).bind(player.team_id).all()).results;
   const away = await awayPops(db, rows.map((r) => r.pid));
   const members = rows.map((r) => {
@@ -552,7 +554,7 @@ route('GET', '/team', { auth: true }, async ({ db, world, player, now }) => {
       lastSeen: r.last_seen, killPts: r.kill_pts, res, units: s.units, villagers: totalVillagers(s), bot: !!r.bot, pop,
       // viel de laatste dagen een clanlid aan: de clan kan hem buitenzetten
       traitor: !!(r.traitor_at && now - r.traitor_at < CLAN.traitorMs),
-      ...publicSummary(s),
+      ...publicSummary(withQuestArmy({ ...s }, r)), // (dezelfde punten als op de kaart)
     };
   });
   return json({ members, clan: await clanInfo(db, world, player, now) });
@@ -1030,8 +1032,13 @@ route('POST', '/relic/choose', { auth: true, active: true }, async (ctx) => {
 
 // ---------- clanuitdagingen (quest.js) ----------
 
-// de bevelhebber van je clan voor de Slag om de Vallei
-route('POST', '/quest/commander', { auth: true, active: true }, async (ctx) => json(await chooseCommander(ctx, await readJson(ctx.request))));
+// de bevelhebber van je clan voor de Slag om de Vallei (de clan krijgt het ook als chatmelding op de gsm)
+route('POST', '/quest/commander', { auth: true, active: true }, async (ctx) => {
+  const { db, player, now, later } = ctx;
+  const out = await chooseCommander(ctx, await readJson(ctx.request));
+  if (!out.same) { await markChat(db, { chan: 'team', from: player.id, team: player.team_id, now }); later((d) => notifyChats(d, now)); }
+  return json(out);
+});
 // eigen troepen terughalen van het veld (units = enkel die troepen)
 route('POST', '/quest/recall', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
