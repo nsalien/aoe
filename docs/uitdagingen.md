@@ -50,8 +50,9 @@ De dagen in de tabel zijn het vaste ritme van een nieuwe wereld. In de wereld va
 
 - Woensdag 20 u tot donderdag 20 u stuurt iedereen zelf zijn leger naar het veld in het midden van de kaart. Wie te laat aankomt, keert terug.
 - **Geen limieten** ("gezien het altijd 4v4 is") en **echte verliezen**.
-- De clan duidt één **bevelhebber** aan, die het hele leger zelf bestuurt in één grote open veldslag. Duidt niemand iemand aan, dan is het wie
-  de meeste troepen stuurde. Is de bevelhebber er niet, dan leidt de computer het leger (hij kan het nog overnemen).
+- **Geheim** (gevraagd 2/1): tot de slag begint, ziet een clan enkel haar eigen leger. Of de andere clan troepen stuurt en hoeveel, weet ze niet, ook niet aan de punten: wie naar het veld is, telt daar mee alsof hij thuis is.
+- De clan duidt één **bevelhebber** aan, die het hele leger zelf bestuurt in één grote open veldslag. Dat gebeurt **vooraf** (gevraagd 2/1): vanaf de aankondiging vraagt het spel elk clanlid één keer wie het wordt; veranderen kan tot de slag begint.
+  Duidt niemand iemand aan, dan is het wie de meeste troepen op het veld heeft. Is de bevelhebber er niet, dan leidt de computer het leger (hij kan het nog overnemen).
 - De andere clanleden kijken live mee.
 - Winnen: het leger dat overblijft. Na 10 minuten: het leger dat het meest waard is.
 - Stuurt maar één clan een leger, dan wint die zonder slag.
@@ -70,7 +71,7 @@ De dagen in de tabel zijn het vaste ritme van een nieuwe wereld. In de wereld va
 ## Keuzes van Claude bij het bouwen (nog niet voorgelegd)
 
 - De karavaan van zaterdag en de Slag om de Vallei kan je zelf besturen.
-- Van het vijandelijke leger op het veld (Slag om de Vallei) zie je hoeveel, niet wat. Van het bouwwerk en de karavanen van de andere clan zie je niets.
+- Elk clanlid mag de bevelhebber kiezen en de laatste keuze telt (geen stemming); de andere clan ziet die keuze niet.
 - Het afgewerkte paleis van een gewonnen bouwwerk blijft de rest van het seizoen staan. Het heeft verder geen effect.
 - Smidse, onderzoek en kathedraal in de Slag om de Vallei zijn die van de bevelhebber. Het voordeel tussen rivaliserende volkeren telt daar niet.
 - Edelmannen, rammen en verkenners gaan niet mee naar het veld.
