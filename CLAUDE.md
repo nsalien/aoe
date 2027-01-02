@@ -143,9 +143,7 @@ Daarom:
   replay en geen toegang tot de replay; `intel` in het rapport, `reportDetailHtml`). In een live open slag kan ook de verdediger zich
   terugtrekken (`giveOrder` retreat aan kant 1 enkel bij `kind: 'field'` → `st.over = 0`, `st.dretreat`; `battleOrderOnce`, knop in
   `battleview.js`): zijn overlevenden keren naar huis, de aanvaller trekt verder.
-  Ook een **verkenning** op je stad kan je tegemoet gaan (zelfde route en mars), maar zonder slag: `scoutClash` met `catchScouts`
-  (`battle.js`: elke soldaat vangt één verkenner, niet `INTERCEPT.noCatch` of belegeringstuig; minder vangers = een deel, de rest
-  trekt verder met `fought = 1`); rapport `type: 'scoutfield'`. Komt een aanval/verkenning aan terwijl haar onderschepping (die
+  Een **verkenning** kan je niet tegemoet gaan (sinds 2/1: de verdediger ziet ze niet, zie Verkennen). Komt een aanval aan terwijl haar onderschepping (die
   eerder ontmoette) nog niet verwerkt is, dan doet `resolveMarch` eerst die ontmoeting.
   **Terugroepen** (`turnBack` in `game.js`, `RECALL_KINDS` in `rules.js`: aanval, verkenning, versterking, tegemoet; geen karavaan of
   schatting): enkel je eigen leger met status `out` dat nog niet aankwam (`arrive_at > now`, ook in de UPDATE: een aangekomen maar nog niet
@@ -206,6 +204,17 @@ Daarom:
   `drawShoreSpots` tijdens het plaatsen, `showShore` kijkt naar de dichtste plek. Paneel `harborHtml`, rij 'Vissers' bij de dorpelingen. Geen mist in een
   vierkant van `FISH.sight` (3) tegels rond het havenhuis (`homeSight`, dus ook `exploredNow` en `updateFog`). Bots bouwen
   (nog) geen havenhuis; `doAssign` zonder `fish` laat de vissers staan.
+- **Verkennen en spionnenvangers** (2/1, gevraagd; spelregels in `docs/verkennen.md`): op verkenning gaan enkel verkenners, en ze gaan nooit mee met een ander leger (`marchUnits` in `routes.js`). **Niemand aan de andere kant mag er iets van zien**: `/state` laat
+  zo'n mars al in de SQL weg (ook op de terugweg en na terugroepen), dus ook geen melding, geen rode balk en geen onderschepping; laat ze nergens anders doorsijpelen. Bij aankomst (`scoutTown`) dobbelen ze één tegen één tegen de **spionnenvangers** thuis
+  (`spyDuel` in `battle.js`: hoogste wint, bij gelijk de vanger, tot een kant op is; `spyOdds` = exacte kans voor het verzendvenster; `setDice` = vaste worpen in een test). De stad, de mars en beide rapporten gaan in één batch (`reportRow` in `atomic.js`). De verdediger hoort
+  enkel iets als hij vangers had: betrapt = met naam, gelukt = zonder naam. Mislukt = de aanvaller weet niet hoeveel vangers er zijn. Roverskampen en de heuvelstad: lukt altijd.
+  **Eén eenheid** `UNITS.catcher` (kazerne 1, tijdperk 2), met per volk een naam en figuur in `CATCHERS`: toon dus `uName(k)`/`unitName(k, civ)` in plaats van `UNITS[k].name`, `catcherWord(civ, n)` in een zin, en geef `unitThumb` het volk mee als het niet je eigen stad is.
+  Lijsten: `ARMY_UNITS` = alles wat je traint, `MARCH_UNITS` = wat met een leger mee kan, `FIELD_UNITS` = wat door je eigen gebied kan. **In een slag doen verkenners en vangers niet mee en ze sneuvelen er nooit**: geef een stad als `soldiers(s.units)` aan een slag en zet
+  `spies(s.units)` er achteraf weer bij (nieuwe soort slag? ook doen); zo staan ze ook niet in een rapport van de aanvaller. `withoutNobles`/`noblesAfter` doen hetzelfde voor wie nog in een oud leger zat.
+  **Foto** (`public/shared/photo.js`, in `reports.data.photo`, ±3 kB): `photoState` kiest wat erop staat (nooit soldaten, voorraad, bronnen of wanneer iets klaar is), `photoTown` maakt er weer een stad van, `public/js/photo.js` tekent ze met `VisitTown` (`lightAt` = altijd daglicht):
+  een beeld in het rapport (`fillPhoto`), schermvullend met `openPhoto`. Figuren: `SPY` en `lantern()` in `figmodels.js`, aan de poorten in `computeSoldierSpots`. Nieuw veld nodig om een stad te tekenen? Zet het ook in `photoState`.
+  **Uitleg met beelden** (`public/js/spyguide.js`, beelden in `public/media/spy/`): in een venster (`openModal('guide')`), los op `/verkennen` (`guidepage.js`), via het nieuwsartikel (blok `{ guide: 'spy' }`) en de hulp, en één keer vanzelf bij het inloggen (`offerGuide` in
+  `main.js`, localStorage `rvs-guide-spy`). Tests: `tests/spy.test.js`, `tests/atomic.test.js`.
 - **Edelmannen en vazallen** (`functions/lib/vassal.js`, tabel `vassals`, migratie `0007`): trouw `s.loy` (ontbreekt = 100,
   herstelt in `accrue`, niet als vazal), `LOYALTY`/`VASSAL` in `rules.js`. Adelshof: `BUILDINGS.court.nobles` = [2, 3, 3]
   edelmannen per niveau (`noblesMax`). **Edelmannen blijven achter de linies** (sinds 17/12, `withoutNobles`/`noblesAfter` in
@@ -230,7 +239,7 @@ Daarom:
   **Automatische slag, soort tegen soort** (`resolveBattle`, sinds 22/12): per soort aanvaller `deel = p / total(u, felt)` = haar kracht / de hele
   verdediging tegen dat soort (`defenseVs`: troepen met `def[type]`, onderzoek en bonussen; daarbij dorpelingen, torens, muur); som van de delen > 1 =
   aanvaller wint. Bonussen `bonus`/`techVs` van de aanvaller delen enkel de verdediging van de soorten voor wie ze gelden. Nooit terug naar gemiddelden over
-  het hele leger (speerdrager `antiCav: 0.8` = +80% aanval tegen ruiters, als aanvaller; niet aan elite geven, zie `tests/elite.test.js`): dan maken extra troepen (of verkenners) een leger zwakker (`tests/autobattle.test.js` bewaakt dat).
+  het hele leger (speerdrager `antiCav: 0.8` = +80% aanval tegen ruiters, als aanvaller; niet aan elite geven, zie `tests/elite.test.js`): dan maken extra troepen een leger zwakker (`tests/autobattle.test.js` bewaakt dat).
   **Stormram** (`wallsOnly`, `atk: 0`): enkel muren, poorten en torens; telt nergens als strijder (`defenseVs`, `faith`, `hitDamage` = 0), ook niet als verdediger.
   **Angst voor olifanten** (`fear`): enkel troepen (geen belegeringstuig, torens, muur of dorpelingen), aan beide kanten (`fearD`/`fearA`), geloof neemt ze weg. Uitslag: `A` = kracht met
   bonussen, `D` = A / som van de delen, dus A > D blijft 'aanvaller wint'. `attackPower`/`averageDefense` = een leger op zich (verzendvenster; geef altijd het onderzoek mee).

@@ -1,8 +1,10 @@
-# Verkennen: dobbelen tegen spionnenvangers (ontwerp, nog niet gebouwd)
+# Verkennen: dobbelen tegen spionnenvangers
+
+**Gebouwd op 2/1/2027**, nadat de gebruiker alle voorstellen onder 'Beslist' goedkeurde. Dit is het ontwerp; waar alles in de code staat: CLAUDE.md, Verkennen en spionnenvangers.
 
 Gevraagd door de gebruiker op 2/1/2027: verkenners vallen niet meer aan, een verkenning is onzichtbaar voor de verdediger, en of ze lukt, beslissen
-dobbelstenen zoals in Risk: verkenner tegen anti-verkenner, één tegen één. De anti-verkenner krijgt per volk een eigen naam en uiterlijk. Dit is het
-voorstel; er is nog niets van gebouwd. Wat met **(keuze)** gemerkt is, vroeg de gebruiker niet letterlijk: zie 'Te beslissen' onderaan.
+dobbelstenen zoals in Risk: verkenner tegen anti-verkenner, één tegen één. De anti-verkenner krijgt per volk een eigen naam en uiterlijk.
+Wat met **(keuze)** gemerkt is, vroeg de gebruiker eerst niet letterlijk: zie 'Beslist' onderaan.
 
 ![De acht spionnenvangers](verkennen-figuren.jpg)
 
@@ -13,7 +15,7 @@ voorstel; er is nog niets van gebouwd. Wat met **(keuze)** gemerkt is, vroeg de 
 3. Bij aankomst dobbelt elke verkenner tegen de **spionnenvangers** die de verdediger thuis heeft, tot een van de twee kanten op is.
 4. Winnen de verkenners, dan krijg je een rapport van het leger in de stad en een **foto** van de stad. Winnen de vangers, dan komt niemand terug.
 
-## Hoe het nu is
+## Hoe het was (tot 2/1)
 
 - Verkenners kunnen mee in elk leger (aanval, versterking, tegemoet, heuvelstad) en tellen in een slag mee met verdediging 4.
 - De verdediger ziet een verkenning aankomen en kan ze met gewone soldaten tegemoet gaan (`scoutClash`, `catchScouts`).
@@ -56,7 +58,7 @@ uitgezoomd. 's Avonds geeft ze licht. Een sjerp of hoofdband draagt de kleur van
 | Vikingen | Gestr (Gestir) | 'Gast': verkenners en geheime politie van de Noorse koning; aan zijn tafel mochten ze enkel met Kerstmis en Pasen | Wolvenvel over het hoofd, jachthoorn, bijl |
 
 Nagekeken op het web: Medjay, Krypteia, Iga, Ogen van de Koning, Jinyiwei, Bostancı en gestir. Ba'iru niet teruggevonden (enkel de vertaling 'visser' in wet
-26): kijk dat na voor het in een tekst voor spelers komt. Liever een Atheense naam bij de Grieken? **Peripolos**, de grenswacht van Attica.
+26): in het spel staat daarom enkel dat hij meestal als visser vertaald wordt. Liever een Atheense naam bij de Grieken? **Peripolos**, de grenswacht van Attica.
 
 ## Een verkenning van begin tot einde
 
@@ -181,13 +183,17 @@ Geen migratie nodig: vangers zijn gewone `s.units`, de foto zit in `reports.data
 
 Later, als het bevalt: een titel voor wie veel verkenners ving, en 'Laatste foto' bij een stad op de wereldkaart.
 
-## Te beslissen
+## Beslist (2/1, door de gebruiker)
 
-| Vraag | Voorstel | Anders |
+| Vraag | Gekozen | Niet gekozen |
 |---|---|---|
 | Gelijke worp | De vanger wint, zoals in Risk | Opnieuw gooien: elk duel 50/50 |
 | Weet de verdediger het achteraf? | Gevangen = met naam; geslaagd = enkel dat zijn vangers dood zijn; geen vangers = niets | Nooit iets, of altijd met naam |
 | Vechten verkenners en vangers mee in een slag? | Nee, en ze sneuvelen er ook niet | Zoals nu: zwakke verdedigers die mee sneuvelen |
 | Vangers naar een clanlid sturen? | Nee, enkel wat je zelf thuis hebt telt | Ja, ze dobbelen mee bij je clanlid |
 | Roverskampen | Verkennen lukt altijd | De rovers dobbelen met 4 tot 10 eigen vangers |
-| Namen | Zoals in de tabel | Bij de Grieken eventueel Peripolos |
+| Namen | Zoals in de tabel (niets anders gevraagd) | Bij de Grieken eventueel Peripolos |
+
+## Uitleg voor de spelers
+
+Gevraagd samen met het akkoord: een nieuwsartikel, en de uitleg met beelden (de figuren, een dobbelsimulator, voorbeeldrapporten) één keer vanzelf zodra een speler inlogt. Ze staat daarna in het artikel, in de hulp, in het verzendvenster en op `/verkennen`.
