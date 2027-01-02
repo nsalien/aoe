@@ -20,7 +20,7 @@ import {
   maxBoats, boatsReady, checkBoat, boatTime, fishMult, dismissRefund, trainCancelRefund, toPlace, VILL_JOBS, tradeWait, wallCount, wallCap,
   unitsPop, canRotate, wallCond, wallRepairCost, checkRepairWall, preyLies,
   wallWork, wallQueue, wallJobAt, wallTileTime, wallFixTime, wallWholeIn, wallMoveBlock, breachCost, checkFixBreach, plannedWalls,
-  wallTileCost, gateCost, upgradeCost, gateSpan,
+  wallTileCost, gateCost, upgradeCost, gateSpan, newVillagerJob,
 } from '../shared/sim.js';
 import { wallHp, FB } from '../shared/fieldbattle.js';
 import { territory, exHas, MAX_RING, ringForAge, tileIndex } from '../shared/territory.js';
@@ -720,6 +720,17 @@ export function grewHtml(live, team) {
     : '<p>Al je gebouwen passen nog op hun plek.</p>'}`;
 }
 
+// Zit de taak die je voor nieuwe dorpelingen koos vol, zeg dan waar ze wel heen gaan en hoe je plaats bijmaakt
+const MORE_ROOM = { food: 'een boerderij', wood: 'een houthakkerskamp', stone: 'een steengroeve', gold: 'een goudmijn', fish: 'een bootje' };
+function rallyNoteHtml(live, alloc, jobs, sl, idle) {
+  const name = (k) => (k === 'fish' ? 'Vissen' : RES_NAMES[k]);
+  const want = jobs.includes(live.rally) ? live.rally : null; // null = automatisch
+  const to = newVillagerJob({ ...live, villagers: alloc });
+  if (!to) return idle > 0 ? '' : '<p class="small muted rally-note">Alle werkplekken zijn bezet: nieuwe dorpelingen hebben pas werk als je plaats bijmaakt.</p>';
+  if (!want || to === want) return '';
+  return `<p class="small muted rally-note">${name(want)} zit vol (${alloc[want] || 0}/${sl[want]}): nieuwe dorpelingen gaan zolang naar <b>${name(to)}</b>. Meer plaats krijg je met ${MORE_ROOM[want]}${want === 'fish' ? '' : ' (bouwen of verbeteren)'}.</p>`;
+}
+
 export function townOverviewHtml(app, live) {
   const d = app.data;
   const sl = slots(live);
@@ -770,6 +781,7 @@ export function townOverviewHtml(app, live) {
     <select class="field" data-change="rally" ${canAct ? '' : 'disabled'} style="width:auto">
       ${[['auto', 'Automatisch'], ...jobs.map((k) => [k, k === 'fish' ? 'Vissen' : RES_NAMES[k]])].map(([v, n]) => `<option value="${v}" ${live.rally === v ? 'selected' : ''}>${n}</option>`).join('')}
     </select></div>
+    ${rallyNoteHtml(live, alloc, jobs, sl, idle)}
     ${idle > 0 ? `<p class="req">${idle} dorpeling(en) doen niets! Bouw werkplaatsen (boerderij, kampen) of verdeel ze.</p>` : ''}
     ${villDismissable(live) ? `<div class="actions"><button class="btn small" data-action="dismissOpen" data-first="vill" ${canAct ? '' : 'disabled'} title="Plaats maken in je bevolking, bv. voor soldaten">${icon('minus')} Dorpelingen ontslaan</button></div>` : ''}
   </div>`;
