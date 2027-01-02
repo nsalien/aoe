@@ -18,6 +18,27 @@ import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
   {
+    id: 115,
+    at: '2027-01-02T19:20:00+01:00',
+    tag: 'Balans',
+    icon: 'eye',
+    title: 'Verkenners zijn duurder en trager te trainen',
+    intro: 'Het was te makkelijk om snel een grote groep verkenners te sturen en zo altijd te slagen. Een verkenner vraagt nu meer voedsel, ook goud, en meer tijd.',
+    body: [
+      { h: 'Wat verandert er?', icon: 'eye', ul: [
+        'Een verkenner kost <b>120 voedsel en 80 goud</b>. Dat was 70 voedsel.',
+        'Hij traint <b>10 minuten</b> in een stal van niveau 1. Dat was 3 minuten. Een hogere stal traint nog altijd sneller.',
+        '<b>Spionnenvangers blijven goedkoop</b>: 70 voedsel en 3 minuten in een kazerne van niveau 1.',
+      ] },
+      { h: 'Wat betekent dat voor jou?', icon: 'shield', ul: [
+        'Met enkele spionnenvangers thuis ben je nu veel moeilijker te bespioneren.',
+        'Je verkenners die er al zijn, hou je. Wat al in je wachtrij stond, gaat door aan de oude prijs en de oude snelheid.',
+        'Een roverskamp of de heuvelstad verkennen lukt nog altijd met één verkenner.',
+      ] },
+      { guide: 'spy', p: 'Hoe verkennen werkt, met dobbelstenen om je kans zelf te proberen:' },
+    ],
+  },
+  {
     id: 114,
     at: '2027-01-02T15:45:00+01:00',
     tag: 'Verkennen',
