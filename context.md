@@ -2639,6 +2639,10 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - "Toon ook het artefact zoals je dat hier toont van zodra spelers voor eerste keer inloggen. In het online artikel kunnen ze het ook terug vinden": `spyguide.js`, één keer per speler en toestel. Wie net begon (30 min), krijgt eerst de gewone hulp.
      - Keuzes van Claude: de namen (historisch nagekeken; Ba'iru = 'vanger' niet bevestigd, daarom staat in het spel enkel dat hij meestal als 'visser' vertaald wordt), een lantaarn als herkenningsteken, een foto is altijd bij daglicht, computerspelers houden 1, 3 of 6 vangers.
      - Gemeten: de foto van een volle stad is ±2 tot 3 kB en staat op een pc na ±5 s in het rapport (daarna bewaard zolang het spel open is). Nagekeken in het spel op pc, gsm rechtop en liggend. Nieuwsartikel 114. Tests: `tests/spy.test.js`.
+219. **'Nieuwe dorpelingen gaan naar' leek niet te werken** (gemeld 2/1). Twee fouten: (1) een keuzelijst in het paneel houdt na je keuze de focus, en zolang een veld in het paneel
+   de focus heeft, ververst het niet (`isBusy` in `main.js`): de aantallen bleven staan tot je ergens anders klikte. De luisteraar op `change` laat elke keuzelijst in `#panel` nu los (`blur` + `release`).
+   (2) Zat de gekozen taak vol, dan kreeg een nieuwe dorpeling stilletjes geen werk. Nu kiest `newVillagerJob(s)` (`sim.js`) eerst de gekozen taak, dan de eerste andere met plaats (dezelfde volgorde als
+   'Automatisch'), en zegt het paneel dat (`rallyNoteHtml` in `ui.js`). De browser stuurt enkel nog `{ rally }` (`setRally`): de verdeling op de server blijft zoals ze is. Wie al zonder werk stond, blijft dat tot je hem verdeelt.
 
 ## 8. Bekende beperkingen en ideeën
 

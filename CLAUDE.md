@@ -772,6 +772,7 @@ Daarom:
   bewaart, meldt zich aan met `onLost` (test in `tests/canvasloss.test.js`).
 - `public/js/dom.js` — `setHTML()` werkt panelen bij zonder ze te vervangen. Gebruik dit (geen `innerHTML`) voor alles
   wat periodiek ververst, anders flitst het en gaan klikken verloren.
+  Het paneel ververst niet zolang een veld erin de focus heeft (`isBusy` in `main.js`); een keuzelijst wordt daarom na een keuze losgelaten (`change` in `main.js`).
 - `functions/lib/routes.js` — alle API-routes; `game.js` — legers, gevechten, rapporten; `auth.js` — sessies.
 - Seizoensoverzicht (`functions/lib/stats.js`): tellers per speler in `players.stats` (speeltijd, aanvallen, verliezen, buit, …).
   Tel ze bij een gevecht op met `tally()` (samen met `kill_pts`, één query); ze komen pas mee met `/leaderboard` als het spel gedaan is.
