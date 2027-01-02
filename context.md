@@ -2642,6 +2642,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 - Voor de poort wachten (`att_mode` 'wait') bestaat enkel voor aanvallen op een stad, niet voor de heuvelstad (wachtrij), open veld of roverskampen.
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
+- Verkennen met dobbelstenen en spionnenvangers per volk: zie `docs/verkennen.md` (gevraagd 2/1, ontwerp, nog niet gebouwd; wacht op de keuzes onder 'Te beslissen').
 - Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
   clanleden; een uitdaging aan iemand van een andere clan of een computerspeler kan (nog) niet.
 - Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart volgen legers
