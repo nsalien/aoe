@@ -4,6 +4,7 @@
 // clan wordt Kampioen, de tellers gaan naar het account (career) en de stand naar de tabel seasons. Dat gebeurt bij het eerste verzoek of
 // de eerste cron-tik nadat het spel gedaan is, en in elk geval vóór /admin/reset iets wist: zo gaat er niets meer verloren.
 import { settleBuilds, townScore } from '../../public/shared/sim.js';
+import { QUEST_ARMY, withQuestArmy } from './quest.js';
 import { SEASON_TITLES, TITLE_RULES, seasonLegends, titlesOn } from '../../public/shared/titles.js';
 import { vassalShare } from './vassal.js';
 import { parseStats, STAT_KEYS } from './stats.js';
@@ -13,13 +14,13 @@ import { SEASON_MIN_MS } from './civdraw.js';
 // alle spelers met hun punten (hoogste eerst) en de clans
 export async function standings(db, now) {
   const rows = (await db.prepare(
-    `SELECT t.id, t.state, t.name AS town, p.id AS pid, p.name, p.team_id, p.kill_pts, p.bot, p.stats, p.account_id, a.title
+    `SELECT t.id, t.state, t.name AS town, p.id AS pid, p.name, p.team_id, p.kill_pts, p.bot, p.stats, p.account_id, a.title, ${QUEST_ARMY}
      FROM towns t JOIN players p ON p.id = t.player_id LEFT JOIN accounts a ON a.id = p.account_id`,
   ).all()).results;
   const teams = (await db.prepare('SELECT id, name, color FROM teams').all()).results;
   const vrows = (await db.prepare('SELECT player_id, lord_player FROM vassals').all()).results;
   const players = rows.map((r) => {
-    const s = settleBuilds(JSON.parse(r.state), now); // zie /map: geen volledige advance() per stad
+    const s = withQuestArmy(settleBuilds(JSON.parse(r.state), now), r); // zie /map: geen volledige advance() per stad
     const build = townScore(s);
     return {
       id: r.pid, account: r.account_id, name: r.name, title: r.title || null, town: r.town, teamId: r.team_id, build, kills: r.kill_pts, score: build + r.kill_pts, bot: !!r.bot,

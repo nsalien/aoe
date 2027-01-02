@@ -453,7 +453,7 @@ function applyState(data, first = false, asked = null) {
   const qk = data.quests ? data.quests.cur.map((q) => `${q.id}${q.status}`).join('|') : '';
   if (app.questKey != null && app.questKey !== qk) setTimeout(() => loadMap(true), 0);
   app.questKey = qk;
-  siteNews(data.quests, first);
+  siteNews(data.quests, first); leadNews(data, first);
   world.setXmas(data.xmas); xmasNews(data, first);
   // knop Buffs in het menu; het goudkleurige uitroepteken staat er zolang een uitdaging aangekondigd of bezig is
   $('#navBuffs').hidden = !data.quests; $('#badgeQuest').hidden = !(data.quests && data.quests.cur.length && !data.world.ended);
@@ -500,6 +500,25 @@ function titleNews(data) {
   store.set('rvs-titles-told', { [key]: [...old, ...now].slice(-80) });
   const top = now.find(isLegend); // een legendarische titel krijgt een eigen, gouden melding
   toast(top ? `Legendarische titel verdiend: ${titleName(top)}!` : now.length === 1 ? `Nieuwe titel verdiend: ${titleName(now[0])}!` : `${now.length} nieuwe titels verdiend, onder andere ${titleName(now[0])}!`, `ok long${top ? ' legend' : ''}`, 'medal', 'titles');
+}
+
+// De Slag om de Vallei is aangekondigd: één keer per ronde (en per toestel) vragen wie het leger van de clan leidt, zolang niemand koos.
+// Duidde een clanlid jou aan, dan hoor je het meteen.
+function leadNews(data, first) {
+  const q = UI.fieldOpen(app); if (!q) return;
+  const key = `${data.world.startAt}|${q.id}`;
+  if (q.cmd) {
+    const told = `${key}|${q.cmd}`; const mine = q.cmd === data.me.id;
+    if (mine && store.get('rvs-lead-me') !== told) toast('Jij leidt het leger van je clan in de Slag om de Vallei! Zorg dat je het spel open hebt als de slag begint.', 'ok long', 'crown', `questGo:${q.id}`);
+    store.set('rvs-lead-me', mine ? told : null);
+    return;
+  }
+  if (!UI.needLeader(app, q) || store.get('rvs-lead-ask') === key || app.modal) return; // (is er een venster open, dan bij een volgende peiling)
+  setTimeout(() => {
+    const now = UI.fieldOpen(app);
+    if (app.modal || inLiveBattle() || $('#game').hidden || !UI.needLeader(app, now)) return;
+    store.set('rvs-lead-ask', key); openModal('lead');
+  }, first ? 3000 : 600);
 }
 
 // Het Koninklijke Bouwwerk van je clan kwam een bouwfase verder (tik = ernaartoe op de kaart)
@@ -1927,6 +1946,7 @@ async function openModal(type, arg) {
     } catch (e) { body.innerHTML = `<p class="req">${UI.esc(e.message)}</p>`; }
   }
   if (type === 'quests') body.innerHTML = UI.questBoardHtml(app);
+  if (type === 'lead') body.innerHTML = UI.leadHtml(app);
   if (type === 'xmas') { body.innerHTML = UI.xmasHtml(app, app.live); xmasPics(body); }
   if (type === 'dismiss') body.innerHTML = UI.dismissHtml(app, app.live, arg || {});
   if (type === 'account') { body.innerHTML = UI.accountHtml(app); $('#passForm').addEventListener('submit', changePass); }
@@ -2284,8 +2304,13 @@ const actions = {
   },
   questRecall() { openModal('recall', { kind: 'quest' }); },
   async questCmd(el) {
-    if (await act('/quest/commander', { id: Number(el.dataset.id), player: Number(el.dataset.player) }, 'Bevelhebber aangeduid')) { await refresh(); renderPanel(); }
+    const mine = Number(el.dataset.player) === app.data.me.id;
+    if (!await act('/quest/commander', { id: Number(el.dataset.id), player: Number(el.dataset.player) }, mine ? 'Jij leidt het leger van je clan' : 'Bevelhebber aangeduid')) return;
+    if (mine) store.set('rvs-lead-me', `${app.data.world.startAt}|${el.dataset.id}|${app.data.me.id}`); // (geen tweede melding, leadNews)
+    await refresh(); renderPanel();
+    if (app.modal === 'lead') closeModal();
   },
+  questLead() { openModal('lead'); },
   // heel het leger aanvinken in het verzendvenster, of de karavaan gelijk vullen
   sendWhole() { for (const i of document.querySelectorAll('[data-send-unit]')) i.value = i.max; updateSendSummary(); },
   questFill(el) {
