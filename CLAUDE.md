@@ -639,6 +639,12 @@ Daarom:
   `travelMs` van een speler (nieuwe mars? ook doen), en in `boatTime`. Browser: `questui.js` (buffbord, balk, panelen, verzendvensters, rapporten `type: 'quest'`; `app.data.quests` komt mee met `/state`; menuknop **Buffs** = `#navBuffs`, enkel als `data.quests` bestaat,
   met `#badgeQuest` = aangekondigd of bezig; `myBuffsHtml` = kaartje met zes zegels in het stadsoverzicht; `questBarHtml` telt ook af naar een geplande ronde, tenzij er een heuvelstad staat of aftelt), `world.js`
   (`setQuests`, `drawQuest`, `drawRoyal`, `royalWay` = de karavaan rijdt langs de grens en niet over de wegen, `chaseWay`). Tests: `tests/quests.test.js` (bewaakt ook dat een verzoek onder 50 databasevragen blijft).
+- **Elite-upgrades** (2/1, `UPGRADES`, `ELITE_UP`, `upgradesOf(civ)`, `eliteOf(tech)` in `rules.js`): per volk vier (elke elite-eenheid een `att` en een `def`), een speler kiest er **één per seizoen**. Kroontijd, Academie 3, Smidse 5;
+  loopt via het onderzoek (`checkResearch` → `checkElite`, `s.research.id` = de upgrade, route `/research`) en staat daarna in `s.tech.elite` = id: zo reist ze overal mee waar het onderzoek gaat (`techA`/`techD`; heuvelstad: die van de koning, in `gatherBattle`).
+  Tel dus nooit `Object.keys(s.tech)` als 'aantal onderzoeken'. **Ze werkt enkel voor wie zelf bestuurt** (gevraagd): `UP(st, kant, soort)` in `fieldbattle.js` geeft haar effecten (`fx`, uitleg boven `UPGRADES`) of null als de computer die kant leidt
+  (`st.ai`), en altijd null in een replay. `resolveBattle` kent ze niet. Effecten op een klap: `punch` (wie slaat) en `soak` (wie geraakt wordt); elke tik: `upgradeTick`. Nieuw veld in de toestand (`u.sl` gif, `u.cv` herladen, `u.vt` pijl)? Ook in `stateSum`.
+  Cijfers aanpassen = opnieuw meten: `_t.upgradesForAll(true)` zet ze ook aan voor de computer (enkel voor metingen), en meet ook een speler die goed stuurt (wegrijden, telkens opnieuw inrijden). Beeld: gouden ster (`star` in `siegeview.js`, `.bt-star`).
+  Tekst: `eliteUpHtml` (Academie), `eliteNote`/`eliteUsedHtml` (`command.js`). Tests: `tests/eliteup.test.js`.
 - **Rivalen** (`RIVALS`, `RIVAL` = 6%, `rivalEdge(a, b)` in `rules.js`): een kring: elk volk is sterker tegen één ander (`foe`) en zwakker tegen één. Geef
   `edge` mee aan `resolveBattle` én `createBattle` (stad, open veld, vriendschappelijk; niet: kampen, overval, heuvel, oefenslag).
   Balans van de elite en de volkeren: `tests/elite.test.js` (pas cijfers nooit aan zonder die test).

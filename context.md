@@ -2621,6 +2621,16 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - `questPublic` gaf het aantal soldaten van beide clans. Nu enkel dat van de eigen clan. De punten verrieden het ook: `townScore` telt enkel wie thuis is (in de test zakte een score van 853 naar 669 bij het vertrek). Zie `QUEST_ARMY` in CLAUDE.md.
      - Kiezen kon al vanaf de aankondiging, maar stond onderaan in een paneel op de wereldkaart. Nu vraagt een venster het één keer per ronde en per toestel, staat de keuze bovenaan zolang niemand koos, en krijgt de clan een chatmelding (ook op de gsm).
      - Keuze van Claude: de laatste keuze telt, geen stemming.
+217. **Elite-upgrades: één keuze uit vier, enkel voor wie zelf bestuurt** (gevraagd 2/1: "iets toevoegen waarbij spelers kunnen kiezen om één van hun elite troepen up te graden … elke upgrade compleet verschillend … Kroontijd, max academie en max smid …
+     best wel kostelijk"). Onderweg bijgestuurd door de gebruiker: eerst een focus automatisch of manueel, dan "Ontwerp alleen upgrades voor manuele aanvallen. Geen automatische. Motiveert mensen om manueel aan te vallen", en "Enkel voor wie zelf bestuurt he".
+     - Regels: één van de vier per volk, definitief voor het seizoen, 70.000 grondstoffen (20/15/10/25 duizend), 24 uur bij snelheid 1, bezet de Academie. Telt als onderzoek mee voor de punten. Versterking bij een ander vecht onder het bevel van de gastheer: enkel diens upgrade telt.
+     - Gemeten in open veld, gelijke waarde, computer tegen computer, alle onderzoek, tegen alle andere elite en de gewone troepen (sterkte = omgekeerde van de verhouding waarbij ze net wint): zeiswielen +14%, schilddrager +13, khopesh +9, paardenschrik +13, grote duw +13,
+       gesloten falanx +13, verre worp +13, lange speren +13 (tegen ruiters +43), eerste snede +15, bushido +16, fluitende pijlen +13, o-yoroi +15, leeuwen van Ishtar +9 (als aanvaller ±18), paleiswacht +10 (als verdediger ±20), schubben +16, boog op de rug +14, tienduizend +12,
+       dubbel magazijn +13, gifpijlen +12, vuurzee +11, lamellen +10, lange loop +13, wagenburg +13 (tegen ruiters +35), bloedroes +15, berenvel +14, Deense bijl +13, schildburcht +14. Iedereen met een upgrade tegen elkaar: 95 tot 107 (zonder: 92 tot 106).
+     - Belegering (muur 4, 3 torens, zoveel kleiner mag het leger zijn): ossenspan 11%, schanskorven 7%, hagelschot 7%, lange arm 2% (houdt vooral de machines heel), muurbreker: 12 olifanten breken een poort in ±30 s in plaats van ruim 4 minuten.
+     - Verworpen na het meten: 'schieten in volle rit' voor de yabusame (een speler die goed wegrijdt, versloeg bijna 5 keer zijn eigen waarde), extra snelheid voor de peltast (idem, +60%), meer schade in de flank voor de kameel (de vijand draait zich om: geen verschil).
+       Vuurzee en eerste snede moeten herladen (30 en 20 s), anders loont telkens opnieuw inrijden te veel. De bombarde krijgt geen extra snelheid op de kaart (voorstel van de gebruiker): dat hielp ook wie automatisch aanvalt.
+     - Zonder upgrade (of onder leiding van de computer) verloopt elke slag letterlijk zoals vroeger (32 slagen vergeleken, stand per stand). Nagekeken met twee spelers in Playwright (pc, gsm rechtop en liggend). Tests: `tests/eliteup.test.js`, `tests/command.test.js`. Nieuwsartikel nr. 113.
 
 ## 8. Bekende beperkingen en ideeën
 
