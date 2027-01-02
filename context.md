@@ -2643,6 +2643,11 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
    de focus heeft, ververst het niet (`isBusy` in `main.js`): de aantallen bleven staan tot je ergens anders klikte. De luisteraar op `change` laat elke keuzelijst in `#panel` nu los (`blur` + `release`).
    (2) Zat de gekozen taak vol, dan kreeg een nieuwe dorpeling stilletjes geen werk. Nu kiest `newVillagerJob(s)` (`sim.js`) eerst de gekozen taak, dan de eerste andere met plaats (dezelfde volgorde als
    'Automatisch'), en zegt het paneel dat (`rallyNoteHtml` in `ui.js`). De browser stuurt enkel nog `{ rally }` (`setRally`): de verdeling op de server blijft zoals ze is. Wie al zonder werk stond, blijft dat tot je hem verdeelt.
+220. **Verkenners duurder en trager** (gevraagd 2/1: "Maak verkenners langere train tijden, alsook duurder, zowel voedsel, als goud. Nu is het te makkelijk om snel veel verkenners aan te vallen en een succesvolle
+   scouting te hebben"). Van 70 voedsel en 3 min naar 120 voedsel + 80 goud en 10 min (`UNITS.scout`; cijfers gekozen door Claude). De vanger bleef 70 voedsel en 3 min. Voor een kans van de helft tegen 10 vangers (700 voedsel,
+   30 min) heb je 14 verkenners nodig: vroeger 980 voedsel en 42 min, nu 1.680 voedsel + 1.120 goud en 2 u 20 (stal en kazerne niveau 1). Te streng of te zwak? Draai eerst aan de tijd: die telt het meest in een late stad.
+   **Een prijs veranderen**: annuleren geeft 100% terug, dus wie nog aan de oude prijs in de rij had, zou er winst op maken. Daarom `was` (oude prijs) bij de eenheid en `pv: 1` bij elke nieuwe opdracht
+   (`doTrain`, `trainCancelRefund(unit, n, it)`). Verander je ooit een andere prijs, doe dan hetzelfde. Tests: `tests/traincancel.test.js`, `tests/spy.test.js`. Nieuwsartikel 115.
 
 ## 8. Bekende beperkingen en ideeën
 
