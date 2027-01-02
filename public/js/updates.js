@@ -11,12 +11,41 @@
 //   tag    kort label (bv. 'Clans', 'Gevechten', 'Grafisch')
 //   icon   naam uit icons.js
 //   title  kop, intro = korte samenvatting (1 tot 3 zinnen)
-//   body   lijst van blokken: { film } = een filmpje uit films.js (only: true = zonder taalkeuze), { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
+//   body   lijst van blokken: { guide: 'spy', p } = tekst met een grote knop naar de uitleg met beelden (spyguide.js, los op /verkennen), { film } = een filmpje uit films.js (only: true = zonder taalkeuze), { h, icon, p } = tussenkop met tekst (p mag een lijst van alinea's zijn), { ul: [...] } = opsomming
 // In teksten mag <b>…</b> en <i>…</i>; de rest van de opmaak doet updatesHtml.
 import { icon } from './icons.js';
 import { filmHtml, FILMS } from './films.js';
 
 export const UPDATES = [
+  {
+    id: 114,
+    at: '2027-01-02T15:45:00+01:00',
+    tag: 'Verkennen',
+    icon: 'eye',
+    title: 'Verkennen met dobbelstenen: train nu je spionnenvangers',
+    intro: 'Een verkenning zie je niet meer aankomen, en ze levert een foto van de stad op. Enkel spionnenvangers houden verkenners tegen, en die heeft nog niemand. Train er dus meteen enkele.',
+    body: [
+      { guide: 'spy', p: 'Alles op een rij, met de figuren van de acht volkeren en dobbelstenen om het zelf te proberen:' },
+      { h: 'Doe dit eerst', icon: 'shield', ul: [
+        'Train <b>spionnenvangers</b> in je <b>kazerne</b>. Dat kan vanaf het Tijdperk van het Brons, voor 70 voedsel per stuk. Bij elk volk heten ze anders: Medjay, Shinobi, Gestr…',
+        'Je <b>verkenners thuis bewaken je stad niet meer</b>. Zonder spionnenvangers lukt elke verkenning, en je merkt er niets van.',
+      ] },
+      { h: 'Zo werkt verkennen', icon: 'eye', ul: [
+        'Je stuurt enkel verkenners, zoveel je wil. Met een aanval of als versterking gaan ze niet meer mee.',
+        'De verdediger krijgt <b>geen melding</b>, ziet niets op de kaart en kan je verkenners niet tegemoet gaan.',
+        'Bij aankomst gooien één verkenner en één vanger elk een dobbelsteen. De hoogste wint, <b>bij gelijk wint de vanger</b>. Dat gaat door tot een kant op is.',
+        'Lukt het, dan krijg je een rapport van het leger en een <b>foto van de stad</b>, om in te zoomen en te delen met je clan. Lukt het niet, dan keert niemand terug.',
+      ] },
+      { h: 'Ben je zelf bespioneerd?', icon: 'bell', ul: [
+        'Vangen je spionnenvangers de verkenners, dan lees je wie ze stuurde.',
+        'Glippen ze erdoor, dan vind je enkel je dode vangers. Wie het was, weet je niet. Train dan nieuwe, want je hebt er geen meer.',
+      ] },
+      { h: 'Nog dit', icon: 'scroll', ul: [
+        'Verkenners en spionnenvangers vechten nooit mee in een slag en sneuvelen er ook niet.',
+        'Roverskampen en de heuvelstad verkennen lukt altijd, met één verkenner.',
+      ] },
+    ],
+  },
   {
     id: 113,
     at: '2027-01-02T14:45:00+01:00',
@@ -413,8 +442,11 @@ const videoHtml = (b) => `<figure class="upd-video"><video controls playsinline 
 const filmBlock = (b) => (FILMS[b.film] ? filmHtml(b.film, { only: b.only })
   : '<p class="upd-wait">Dit filmpje zie je zodra je <a href="/">het spel opnieuw laadt</a>.</p>');
 
+// de uitleg met beelden: in het spel opent ze in een venster (main.js, actie guide), op /updates is het een gewone link
+const guideBlock = (b) => `<section>${paras(b.p)}<a class="upd-guide" href="/verkennen" data-action="guide" data-id="${b.guide}"><img src="/media/spy/groep.webp" width="1200" height="400" alt="De acht spionnenvangers, een voor elk volk"><span>${icon('eye')} Bekijk de uitleg met beelden</span></a></section>`;
+
 function articleHtml(u, isNew, open) {
-  const body = u.body.map((b) => (b.film ? filmBlock(b) : b.video ? videoHtml(b)
+  const body = u.body.map((b) => (b.guide ? guideBlock(b) : b.film ? filmBlock(b) : b.video ? videoHtml(b)
     : `<section>${b.h ? `<h4>${b.icon ? icon(b.icon) : ''}${b.h}</h4>` : ''}${paras(b.p)}${b.ul ? `<ul>${b.ul.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`)).join('');
   return `<article class="upd${isNew ? ' new' : ''}" id="update-${u.id}">
     <details ${open ? 'open' : ''}><summary>
