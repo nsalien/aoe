@@ -132,7 +132,7 @@ waarde, kampen 1 per 50) + 1 punt per 250 geplunderde grondstoffen. Roverskampen
 'Roverskampen groeien en verhuizen' hieronder; het barbarenkamp ×2 buit. Regel: per plaats in de bevolking brengt een plunderende soldaat (4 u heen en terug) minstens zoveel op als een
 dorpeling (test). De verborgen voorraad (opslagplaats) blijft het tegengif.
 
-**Troepen** (hp tussen haakjes): dorpeling (25), speerdrager (45), zwaardvechter (60), boogschutter (35), verkenner (45),
+**Troepen** (hp tussen haakjes): dorpeling (25), speerdrager (45), zwaardvechter (60), boogschutter (35), verkenner (45), spionnenvanger (vecht niet, per volk een eigen naam),
 ruiter (75), ridder (120), stormram (150). Elk volk heeft 2 elite-eenheden (kasteel, IJzertijdperk):
 - Egyptenaren: strijdwagen, kamelenruiter · Grieken: hopliet, peltast · Yamato: samoerai, yabusame
 - Babyloniërs: leeuwenwacht, stenenwerper · Perzen: oorlogsolifant (250), onsterfelijke
@@ -200,7 +200,8 @@ Vanaf het seizoen na 18/12/2026 (`civLook`) hebben de eerste vijf ook eigen gebo
 - **Avondklok** (sinds 23/12, §7 punt 162): zondag- t/m donderdagavond van 21.30 u tot 6 u vallen spelers elkaar niet aan (Belgische tijd). Waar de computer
   verdedigt (roverskampen, de Wachters, computerspelers), mag het altijd (sinds 28/12, punt 189).
 - Roverskampen (niveau 1–5; aan te vallen, ook tijdens je vrede) en steden. Legers marcheren in echte tijd
-  (`marches`), komen aan, vechten, keren terug met buit. Verkenners verkennen.
+  (`marches`), komen aan, vechten, keren terug met buit.
+- **Verkennen** (sinds 2/1, §7 punt 218): onzichtbaar voor de verdediger; verkenners dobbelen tegen zijn spionnenvangers; gelukt = rapport en foto.
 - **Roverskampen groeien en verhuizen** (sinds 9/12, zie §7 punt 108; `CAMP`, `campNow`, `campLoot` in `rules.js`):
   troepen +20%/speldag tot ×2,5, buit +50%/speldag tot ×5 (8 dagen), gerekend vanaf `state.born`. Wie wint, neemt de
   **hele schat** mee (niet beperkt door draagvermogen) + krijgsbuit; het kamp verdwijnt en meteen verschijnt elders een nieuw
@@ -840,7 +841,7 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
     proefslagen op het open veld: legers starten ±8-10 tegels uit elkaar, een slag duurt ±15-50 s. Bots gaan (nog) niemand tegemoet.
     Tests: ontmoetingspunt, echte routes (tegemoet, verliezen, winnen en doorstoten, terugkeren, live keuze, verlaten slag afgerond),
     replay. Nieuwsartikel nr. 13. Nagekeken in het spel (wereldkaart gsm en pc, venster, keuze, live slag, rapport, replay).
-    **Verkenningen tegemoet gaan** (gevraagd 5/12: "je kan verkenners tegemoet gaan met gewoon leger ook"; uitdrukkelijk **geen
+    **Verkenningen tegemoet gaan** (kan niet meer sinds 2/1, zie 218; gevraagd 5/12: "je kan verkenners tegemoet gaan met gewoon leger ook"; uitdrukkelijk **geen
     nieuwsartikel**): dezelfde knop 'Tegemoet gaan' bij een vijandelijke verkenning op je eigen stad. Geen slag: `catchScouts` in
     `battle.js` = elke soldaat vangt één verkenner (niet: edelman, priester, belegeringstuig; `INTERCEPT.noCatch`, `canCatch`).
     Minstens evenveel vangers = allemaal gevangen; anders een deel (zoals `resolveScouting`) en de rest trekt verder (`fought = 1`),
@@ -2631,6 +2632,13 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
      - Verworpen na het meten: 'schieten in volle rit' voor de yabusame (een speler die goed wegrijdt, versloeg bijna 5 keer zijn eigen waarde), extra snelheid voor de peltast (idem, +60%), meer schade in de flank voor de kameel (de vijand draait zich om: geen verschil).
        Vuurzee en eerste snede moeten herladen (30 en 20 s), anders loont telkens opnieuw inrijden te veel. De bombarde krijgt geen extra snelheid op de kaart (voorstel van de gebruiker): dat hielp ook wie automatisch aanvalt.
      - Zonder upgrade (of onder leiding van de computer) verloopt elke slag letterlijk zoals vroeger (32 slagen vergeleken, stand per stand). Nagekeken met twee spelers in Playwright (pc, gsm rechtop en liggend). Tests: `tests/eliteup.test.js`, `tests/command.test.js`. Nieuwsartikel nr. 113.
+218. **Verkennen met dobbelstenen en spionnenvangers** (gevraagd 2/1: "Je kan niet meer 'aanvallen' met verkenners … De verdediger krijgt geen melding … Er wordt achterliggend gewoon een dobbelsteen gegooid … Op de manier zoals dat in risk verloopt … Altijd 1v1 en de
+     hoogste rol wint"). Eerst enkel een ontwerp (`docs/verkennen.md`, met getekende figuren en een pagina), daarna gebouwd na de keuzes van de gebruiker.
+     - Beslist door de gebruiker: gelijk = de vanger wint; de verdediger hoort het achteraf enkel als hij vangers had (betrapt met naam, gelukt zonder naam); verkenners en vangers vechten en sneuvelen niet in een slag; vangers blijven thuis; roverskampen lukken altijd.
+     - Kansen: een verkenner wint 15 van de 36 duels (42%), dus ±1,4 keer zoveel verkenners als vangers voor een gelijke kans. Opsplitsen in kleine groepjes geeft geen voordeel.
+     - "Toon ook het artefact zoals je dat hier toont van zodra spelers voor eerste keer inloggen. In het online artikel kunnen ze het ook terug vinden": `spyguide.js`, één keer per speler en toestel. Wie net begon (30 min), krijgt eerst de gewone hulp.
+     - Keuzes van Claude: de namen (historisch nagekeken; Ba'iru = 'vanger' niet bevestigd, daarom staat in het spel enkel dat hij meestal als 'visser' vertaald wordt), een lantaarn als herkenningsteken, een foto is altijd bij daglicht, computerspelers houden 1, 3 of 6 vangers.
+     - Gemeten: de foto van een volle stad is ±2 tot 3 kB en staat op een pc na ±5 s in het rapport (daarna bewaard zolang het spel open is). Nagekeken in het spel op pc, gsm rechtop en liggend. Nieuwsartikel 114. Tests: `tests/spy.test.js`.
 
 ## 8. Bekende beperkingen en ideeën
 
@@ -2642,7 +2650,6 @@ relikwie die 24 u onafgebroken bij een clan ligt, wordt een vast punt; eerste cl
 - Voor de poort wachten (`att_mode` 'wait') bestaat enkel voor aanvallen op een stad, niet voor de heuvelstad (wachtrij), open veld of roverskampen.
 
 - Belegering (uithongeren, uitval in open veld): zie `docs/idee-belegering.md` (voorstel, nog niet gebouwd).
-- Verkennen met dobbelstenen en spionnenvangers per volk: zie `docs/verkennen.md` (gevraagd 2/1, ontwerp, nog niet gebouwd; wacht op de keuzes onder 'Te beslissen').
 - Vriendschappelijke slag: de aanvaller komt altijd met al zijn soldaten die thuis staan (geen keuze per soort) en enkel tussen
   clanleden; een uitdaging aan iemand van een andere clan of een computerspeler kan (nog) niet.
 - Haven, boten en eilanden: zie `docs/idee-haven.md` (voorstel, nog niet gebouwd). Op de wereldkaart volgen legers
