@@ -30,7 +30,7 @@ import {
   freshCampState, loadReplay, turnBack, takeSupport, leaderMessage,
 } from './game.js';
 import {
-  newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, doTrade, doHarvest, bLevel, publicSummary, doResearch,
+  newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, setRally, doTrade, doHarvest, bLevel, publicSummary, doResearch,
   totalVillagers, unitsPop, ensureTerritory, settleBuilds, fieldHot, fieldReach, limitFights, doFieldSend, doFieldOrder, doFieldSplit, doFieldJoin,
   doBuyLot, doPlaceWalls, doRemoveWalls, doPlaceGate, doDemolish, doMove, doRotate, doMoveWalls, doBoat, doDismiss, doCancelTrain, VILL_JOBS,
   doRepairWall, doFixBreach, homePop, popCap,
@@ -716,6 +716,8 @@ route('POST', '/research', { auth: true, active: true }, async (ctx) => {
 
 route('POST', '/villagers', { auth: true, active: true }, async (ctx) => {
   const body = await readJson(ctx.request);
+  // enkel waar nieuwe dorpelingen heen gaan: de verdeling blijft zoals ze op de server staat
+  if (body.rally && !JOBS.some((r) => body[r] !== undefined)) return townAction(ctx, (s) => setRally(s, String(body.rally)));
   const alloc = {};
   for (const r of JOBS) if (body[r] !== undefined || r !== 'fish') alloc[r] = int(body[r], -1);
   return townAction(ctx, (s) => doAssign(s, alloc, body.rally));

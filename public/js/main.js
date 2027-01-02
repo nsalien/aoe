@@ -2952,10 +2952,10 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   const el = e.target;
-  if (el.dataset.change === 'rally') {
-    const v = app.live.villagers;
-    act('/villagers', { food: v.food, wood: v.wood, stone: v.stone, gold: v.gold, rally: el.value }, 'Instelling bewaard');
-  }
+  // Een keuzelijst houdt na je keuze de focus, en dan ververst het paneel niet meer (isBusy): laat ze los, ook als het
+  // loslaten van de muis in de open lijst verloren ging.
+  if (el.tagName === 'SELECT' && el.closest('#panel')) { el.blur(); release(); }
+  if (el.dataset.change === 'rally') act('/villagers', { rally: el.value }, 'Instelling bewaard').then((r) => { if (!r) el.value = app.live.rally || 'auto'; });
 });
 
 document.addEventListener('input', (e) => {

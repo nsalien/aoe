@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, slots, popCap, capacity, rates, bLevel,
+  newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, setRally, newVillagerJob, slots, popCap, capacity, rates, bLevel,
   totalVillagers, checkTrain, canPlaceAt, townScore, GameError,
 } from '../public/shared/sim.js';
 import { resolveBattle, computeLoot, carryCapacity } from '../public/shared/battle.js';
@@ -77,6 +77,29 @@ test('nieuwe dorpelingen gaan aan het werk', () => {
   advance(s, H, 1);
   assert.equal(totalVillagers(s), 8);
   assert.equal(s.villagers.idle, 0);
+});
+
+test('nieuwe dorpelingen gaan naar de gekozen taak, en is die vol naar een andere plek met werk', () => {
+  const s = newTownState(0); // stadscentrum: 2 plaatsen voor goud, 3/5 boeren, 3/5 houthakkers
+  setRally(s, 'gold');
+  assert.deepEqual([s.villagers.food, s.villagers.wood, s.villagers.gold], [3, 3, 0], 'de verdeling van nu blijft');
+  s.res.food = 9999;
+  doTrain(s, 'villager', 4, 0, 1);
+  advance(s, H, 1);
+  assert.equal(s.villagers.gold, 2, 'eerst de gekozen taak');
+  assert.equal(s.villagers.food, 5, 'vol: dan waar er nog plaats is');
+  assert.equal(s.villagers.idle, 0, 'niemand staat stil zolang er ergens werk is');
+  assert.equal(newVillagerJob(s), 'wood');
+  doBuild(s, 'goldmine', 1, 1, H, 1);
+  advance(s, 2 * H, 1);
+  assert.equal(newVillagerJob(s), 'gold', 'weer plaats: opnieuw naar goud');
+  // vissen gekozen maar geen havenhuis (meer): zoals automatisch
+  setRally(s, 'fish');
+  assert.equal(newVillagerJob(s), 'wood');
+  // nergens plaats: zonder werk
+  s.villagers = { ...slots(s), idle: 0 };
+  assert.equal(newVillagerJob(s), null);
+  assert.throws(() => setRally(s, 'idle'), /taak/);
 });
 
 test('bevolkingslimiet wordt afgedwongen', () => {
@@ -3543,6 +3566,12 @@ test('havenhuis: via de server (bouwen aan het water, bootje, vissers verdelen)'
   assert.equal(bt.status, 200, JSON.stringify(bt.data));
   assert.ok(bt.data.state.boatJob);
   assert.equal((await call('POST', '/boat', {}, a.cookie)).status, 400, 'één tegelijk');
+  // enkel kiezen waar nieuwe dorpelingen heen gaan: de verdeling verandert niet; een onbekende taak wordt geweigerd
+  const was = bt.data.state.villagers;
+  const ra = await call('POST', '/villagers', { rally: 'gold' }, a.cookie);
+  assert.equal(ra.data.state.rally, 'gold');
+  assert.deepEqual(ra.data.state.villagers, was);
+  assert.equal((await call('POST', '/villagers', { rally: 'idle' }, a.cookie)).status, 400);
 });
 
 test('havenhuis: geen oorlogsmist in een vierkant van FISH.sight tegels rond het havenhuis', () => {
