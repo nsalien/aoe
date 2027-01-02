@@ -118,3 +118,19 @@ test('saveTown: een voorwaarde die niet meer geldt of een stad die net veranderd
   const [none, r] = await saveTown(w.db, t, { after: [null, row] });
   assert.equal(none, null); assert.ok(r.meta.last_row_id); assert.equal(w.one('SELECT units FROM marches').units, '{"sword":39}');
 });
+
+test('een verkenning: de vangers sneuvelen één keer, de verkenners keren één keer terug en elk rapport komt er één keer', quiet(async () => {
+  const { setDice } = await import('../functions/lib/game.js');
+  // verkenner wint, vanger wint, verkenner wint, verkenner wint: 3 van de 4 terug, alle 3 de vangers dood
+  const rolls = [6, 1, 1, 1, 6, 1, 6, 1];
+  const n = await everyCut(async (w) => {
+    w.sql("UPDATE towns SET state = json_set(state, '$.units.scout', 4)"); w.sql("UPDATE towns SET state = json_set(state, '$.units.catcher', 3) WHERE id = ?", w.town('Bert'));
+    await march(w, { kind: 'scout', targetKind: 'town', targetId: w.town('Bert'), units: { scout: 4 } }); arrive(w);
+  }, (w) => { let i = 0; setDice(() => rolls[i++ % rolls.length]); return look('Anna')(w); }, (w) => {
+    const u = (who) => JSON.parse(w.one('SELECT state FROM towns WHERE id = ?', w.town(who)).state).units; const m = w.all("SELECT units FROM marches WHERE kind = 'scout'");
+    assert.equal(u('Bert').catcher, undefined); assert.equal((u('Anna').scout || 0) + m.reduce((a, r) => a + JSON.parse(r.units).scout, 0), 3);
+    assert.equal(w.one("SELECT COUNT(*) AS n FROM reports WHERE kind = 'scout'").n, 2, 'een rapport voor elk van beiden');
+  });
+  setDice(null);
+  assert.ok(n > 3);
+}));

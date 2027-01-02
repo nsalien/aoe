@@ -23,12 +23,12 @@ import { vapidKeys, notifyPlayer } from './push.js';
 import { ensureTerritory, advance, bLevel, effectiveWall, towerDefense, townBaseDef } from '../../public/shared/sim.js';
 import { resolveBattle, countUnits, subtractUnits, tendWounded } from '../../public/shared/battle.js';
 import { battleOutcome, stepTo, queueOrder, FB } from '../../public/shared/fieldbattle.js';
-import { FRIENDLY, UNITS, noblesAfter, rivalEdge, healPer } from '../../public/shared/rules.js';
+import { FRIENDLY, UNITS, soldiers, noblesAfter, rivalEdge, healPer } from '../../public/shared/rules.js';
 
 const roleOf = (b, pid) => (b.att_player === pid ? 'att' : b.def_player === pid ? 'def' : null);
 // wie daagde uit? (die kant heeft al een modus; het uitgedaagde clanlid kiest bij het aanvaarden)
 const challengerRole = (b) => (b.att_mode ? 'att' : 'def');
-const troops = (u) => Object.entries(u || {}).reduce((a, [k, n]) => a + (UNITS[k] && n > 0 ? n : 0), 0);
+const troops = (u) => Object.entries(soldiers(u)).reduce((a, [k, n]) => a + (UNITS[k] && n > 0 ? n : 0), 0);
 const sumGroups = (groups) => {
   const o = {};
   for (const g of groups) for (const [k, n] of Object.entries(g || {})) if (n > 0) o[k] = (o[k] || 0) + n;
@@ -164,11 +164,11 @@ export async function buildFriendly(db, world, b, now) {
   const A = S[b.att_player]; const D = S[b.def_player];
   if (!A || !D || A.team_id !== D.team_id) return end();
   const att = {};
-  for (const [k, n] of Object.entries(A.s.units || {})) if (n > 0 && UNITS[k]) att[k] = n;
+  for (const [k, n] of Object.entries(soldiers(A.s.units))) if (n > 0 && UNITS[k]) att[k] = n;
   if (troops(att) <= 0) return end();
   // de verdediger: zijn troepen thuis + versterking van anderen in zijn stad (zoals bij een echte aanval)
   const sup = (await db.prepare('SELECT id, units FROM support WHERE host_town = ? AND player_id != ?').bind(D.id, A.pid).all()).results;
-  const defGroups = [{ key: 'home', units: { ...D.s.units } }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
+  const defGroups = [{ key: 'home', units: soldiers(D.s.units) }, ...sup.map((r) => ({ key: r.id, units: JSON.parse(r.units) }))];
   const ctx = {
     attSmithy: bLevel(A.s, 'smithy'), defSmithy: bLevel(D.s, 'smithy'), wall: effectiveWall(D.s), towerDef: towerDefense(D.s), baseDef: townBaseDef(D.s),
     attTech: A.s.tech || null, defTech: D.s.tech || null, edge: rivalEdge(A.s.civ, D.s.civ),

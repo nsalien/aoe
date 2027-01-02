@@ -8,7 +8,7 @@ import { Mover } from '../public/js/motion.js';
 const make = (att, def, seed = 50129) => createBattle({ kind: 'field', att, defGroups: [{ key: 'field', units: def }], campSeed: seed, dir: { x: -1, y: 0.1 }, aiAtt: true, aiDef: true, now: 0 });
 const step = (st, p) => { const x = p.x; const y = p.y; stepTo(st, st.t + FB.tick, 1); return Math.hypot(p.x - x, p.y - y); };
 
-for (const k of ['knight', 'rider', 'camel', 'chariot', 'scout']) {
+for (const k of ['knight', 'rider', 'camel', 'chariot']) {
   test(`${k} achter een vluchter: elke tik een even grote stap, en hij blijft erbij`, () => {
     const st = make({ [k]: 1 }, { spear: 1, sword: 1 }); // (de zwaardvechter blijft staan: anders is de slag gewonnen zodra de speerdrager vlucht)
     while (st.phase === 'deploy') stepTo(st, st.t + FB.tick, 1);

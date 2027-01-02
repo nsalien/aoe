@@ -3,7 +3,7 @@
 import * as A from './art.js';
 import * as FX from './fx.js';
 import { Camera, isoFns, hashInt } from './iso.js';
-import { beastOf, BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, ARMY_UNITS, landCost, WALL_TILE, techTier, FISH, fmtDuration } from '../shared/rules.js';
+import { beastOf, BUILDINGS, TOWN_GRID, RES, BONUS, RES_NAMES, WILD, UNITS, FIELD, LAND, FIELD_UNITS, landCost, WALL_TILE, techTier, FISH, fmtDuration } from '../shared/rules.js';
 import { soldierOpts, lookOf } from './troops.js';
 import { wallPieces } from './wallring.js';
 import {
@@ -1185,7 +1185,7 @@ export class TownView {
     for (const q of this.homeGuard) { if (!old.has(q.kind)) old.set(q.kind, []); old.get(q.kind).push(q); }
     const first = !this.spotCache;
     const door = want.length ? want.door : null;
-    const patrols = this.battleMode ? 0 : Math.min(3, Math.floor(want.filter((q) => gaitOf(q.kind) === 'p' && q.kind !== 'priest').length / 7));
+    const patrols = this.battleMode ? 0 : Math.min(3, Math.floor(want.filter((q) => gaitOf(q.kind) === 'p' && q.kind !== 'priest' && q.kind !== 'catcher').length / 7));
     const next = [];
     let guard = 0;
     for (const q of want) {
@@ -1195,9 +1195,9 @@ export class TownView {
         so = { id, kind: q.kind, gx: first ? q.gx : door.gx, gy: first ? q.gy : door.gy, m: new Mover(`s${id}`) };
         if (first) so.m.face = so.m.want = 1;
       }
-      so.hx = q.gx; so.hy = q.gy;
+      so.hx = q.gx; so.hy = q.gy; so.look = q.look;
       so.beat = null;
-      if (guard < patrols * 2 && gaitOf(q.kind) === 'p' && q.kind !== 'priest') { so.beat = guard >> 1; so.rank = guard & 1; guard++; }
+      if (guard < patrols * 2 && gaitOf(q.kind) === 'p' && q.kind !== 'priest' && q.kind !== 'catcher') { so.beat = guard >> 1; so.rank = guard & 1; guard++; }
       next.push(so);
     }
     this.homeGuard = next;
@@ -1220,7 +1220,7 @@ export class TownView {
       const P = so.beat != null ? this.patrol(so.beat, so, grid, dt, t, so.rank === 0) : null;
       let to = P ? pathAt(P.path, P.d - so.rank * 0.34) : { x: so.hx, y: so.hy };
       if (halt) to = null;
-      let face = 1;
+      let face = so.look ?? 1;
       if (to) {
         const dx = to.x - so.gx; const dy = to.y - so.gy; const d = Math.hypot(dx, dy);
         if (P && d < 1.2) { const q = Math.min(1, (v * (d > 0.1 ? 1.4 : 1.02) * dt * 0.001) / (d || 1)); so.gx += dx * q; so.gy += dy * q; so.path = null; if (P.wait > 0) face = P.look; } else if (d > 0.02) {
@@ -1266,7 +1266,7 @@ export class TownView {
     const order = ['elephant', 'chariot', 'camel', 'yabusame', 'firelancer', 'knight', 'rider', 'samurai', 'hoplite', 'lionguard', 'immortal', 'huskarl', 'berserker', 'janissary',
       'sword', 'spear', 'peltast', 'chukonu', 'archer', 'scout', 'priest', 'stonethrower', 'catapult', 'bombard', 'ram'];
     const total = order.reduce((a, k) => a + (units[k] || 0), 0);
-    if (!total) return [];
+    if (!total && !units.catcher) return [];
     const show = Math.min(total, FX.LOW_POWER ? 28 : 44);
     const list = [];
     for (const k of order) {
@@ -1277,6 +1277,16 @@ export class TownView {
     const size = BUILDINGS[anchor.type].size;
     const ax = anchor.x + size / 2; const ay = anchor.y + size / 2;
     const grid = this.walkGrid();
+    const N2 = N / 2; const out = [];
+    // spionnenvangers houden de wacht net binnen de poorten (zonder poorten: waar de straten het dorp uit gaan), twee per poort
+    const gates = gateList(s).map((g) => g.tiles.reduce((a, [i, j]) => [a[0] + (i + 0.5) / g.tiles.length, a[1] + (j + 0.5) / g.tiles.length], [0, 0]));
+    const posts = gates.length ? gates : [[N2, N - 0.6], [N - 0.6, N2], [N2, 0.6], [0.6, N2]];
+    for (let i = 0; i < Math.min(units.catcher || 0, posts.length * 2, 8); i++) {
+      const [x, y] = posts[i % posts.length]; const along = Math.abs(x - N2) < Math.abs(y - N2); // de poort ligt boven of onder (of opzij)
+      const side = (i < posts.length ? 1 : -1) * 0.95; const inn = gates.length ? 0.95 : 0;
+      const p = grid.free(along ? x + side : x - Math.sign(x - N2) * inn, along ? y - Math.sign(y - N2) * inn : y + side);
+      out.push({ kind: 'catcher', gx: p.x, gy: p.y, look: FIG.octant(along ? 0 : x - N2, along ? y - N2 : 0) });
+    }
     const open = (x, y) => { const k = inTerr(x, y) ? tileIndex(x, y) : -1; return k >= 0 && !grid.own[k] && grid.soft[k] <= 1; };
     const free = [];
     const k = buildRing(s); const mid = N / 2;
@@ -1288,7 +1298,6 @@ export class TownView {
       free.push({ x, y, d: Math.hypot(x + 0.5 - ax, y + 0.5 - ay) + (y < ay ? 0.3 : 0) + (road ? 2.5 : 0) + (9 - room) * 0.45 });
     }
     free.sort((a, b) => a.d - b.d);
-    const out = [];
     let ti = 0;
     for (let i = 0; i < list.length;) {
       const tile = free[ti++];
@@ -1950,7 +1959,7 @@ export class TownView {
   armySel() {
     const s = this.state;
     const home = {};
-    for (const k of ARMY_UNITS) if ((s.units || {})[k] > 0) home[k] = s.units[k];
+    for (const k of FIELD_UNITS) if ((s.units || {})[k] > 0) home[k] = s.units[k];
     const ids = (s.field || []).filter((g) => !isVillagerGroup(g)).map((g) => g.id);
     const n = Object.values(home).reduce((a, b) => a + b, 0)
       + (s.field || []).filter((g) => ids.includes(g.id)).reduce((a, g) => a + Object.values(g.units).reduce((x, y) => x + y, 0), 0);
@@ -2263,7 +2272,7 @@ export class TownView {
       const only = (g) => Object.keys(g.units).length === 1;
       const { joins, field } = sel.type === 'kind'
         ? fieldRoom(s, now, (f) => (!goingHome && (s.units || {})[sel.kind] > 0 ? 1 : 0) + f.filter((g) => g.units[sel.kind] && !only(g)).length, (g) => !!g.units[sel.kind] && only(g))
-        : fieldRoom(s, now, () => (!goingHome && ARMY_UNITS.some((k) => (s.units || {})[k] > 0) ? 1 : 0), (g) => !isVillagerGroup(g));
+        : fieldRoom(s, now, () => (!goingHome && FIELD_UNITS.some((k) => (s.units || {})[k] > 0) ? 1 : 0), (g) => !isVillagerGroup(g));
       if (sel.type === 'kind') {
         const home = sel.kind === 'villager' ? 0 : (s.units || {})[sel.kind] || 0;
         if (home && !goingHome) parts.push({ op: { action: 'send', spec: { units: { [sel.kind]: home } }, from: { x: sel.gx, y: sel.gy } }, pos: { x: sel.gx, y: sel.gy }, units: { [sel.kind]: home } });
@@ -2274,7 +2283,7 @@ export class TownView {
         }
       } else {
         const home = {};
-        for (const k of ARMY_UNITS) if ((s.units || {})[k] > 0) home[k] = s.units[k];
+        for (const k of FIELD_UNITS) if ((s.units || {})[k] > 0) home[k] = s.units[k];
         if (Object.keys(home).length && !goingHome) parts.push({ op: { action: 'send', spec: { units: home } }, pos: { x: door.gx, y: door.gy }, units: home });
         for (const g of field) if (!isVillagerGroup(g)) parts.push({ op: { action: 'order', id: g.id }, pos: groupPos(g, now), units: g.units });
       }
@@ -2395,6 +2404,7 @@ export class TownView {
     let best = null; let bd = Infinity;
     const tol = Math.max(9, 12 / this.cam.zoom);
     for (const so of this.soldierSpots()) {
+      if (so.kind === 'catcher') continue; // die blijft op zijn post: je stuurt hem nergens heen
       const p = toWorld(so.gx, so.gy);
       if (Math.abs(w.x - p.x) < tol && w.y < p.y + 5 && w.y > p.y - 24) {
         const d = Math.abs(w.x - p.x) + Math.abs(w.y - (p.y - 10));
@@ -2680,7 +2690,7 @@ export class TownView {
     this.liveField(now);
     this.frameT = t;
     dt = Math.min(dt, 100);
-    if (Math.floor(t / 1000) !== this.lightSecond) { this.lightSecond = Math.floor(t / 1000); this.light = FX.daylight(); }
+    if (Math.floor(t / 1000) !== this.lightSecond) { this.lightSecond = Math.floor(t / 1000); this.light = FX.daylight(this.lightAt); } // (lightAt: een foto, altijd bij daglicht)
     const light = this.light;
     const night = light.dark;
     const calm = this.calm && !this.battleMode;
@@ -3764,6 +3774,12 @@ export class TownView {
     for (const g of s.field || []) {
       const pos = this.squad(g).head; const p = toWorld(pos.x, pos.y);
       FX.drawGlow(ctx, p.x + 3, p.y - 10, 12, FX.WARM, night * 0.7);
+    }
+    // de lantaarn van elke spionnenvanger aan de poort
+    if (cover && !this.battleMode && this.showSoldiers()) for (const so of this.soldierSpots()) {
+      if (so.kind !== 'catcher') continue;
+      const p = toWorld(so.gx, so.gy);
+      if (this.onScr(p.x - 14, p.y - 24, 32, 32)) FX.drawGlow(ctx, p.x + 2, p.y - 9, 15, FX.WARM, night * (0.75 + Math.sin(t * 0.006 + so.id) * 0.07) * cover.free(p.x + 2, p.y - 9, 10, so.gx + so.gy));
     }
     // dorpelingen met lantaarns (in een rustige stad zijn ze er niet)
     if (!this.calm || this.battleMode) for (const w of this.walkers) {

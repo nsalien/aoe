@@ -5,7 +5,7 @@ import {
   newTownState, advance, doBuild, doUpgrade, doTrain, doAssign, slots, popCap, capacity, rates, bLevel,
   totalVillagers, checkTrain, canPlaceAt, townScore, GameError,
 } from '../public/shared/sim.js';
-import { resolveBattle, computeLoot, carryCapacity, resolveScouting } from '../public/shared/battle.js';
+import { resolveBattle, computeLoot, carryCapacity } from '../public/shared/battle.js';
 import { generateTerrain, generateCamps, teamRegion, findSpot, isBuildable } from '../public/shared/worldgen.js';
 import { levelCost, levelTime, unitTime, GATHER_RATE, MAX_TEAMS } from '../public/shared/rules.js';
 
@@ -176,12 +176,6 @@ test('buit wordt eerlijk verdeeld en past in de rugzak', () => {
   assert.ok(loot.food + loot.wood + loot.stone + loot.gold <= 900);
   assert.ok(loot.food >= 420);
   assert.equal(carryCapacity({ spear: 10, rider: 2 }), 10 * 40 + 2 * 100);
-});
-
-test('verkenners: meer verkenners wint', () => {
-  assert.equal(resolveScouting(10, 3).success, true);
-  assert.equal(resolveScouting(3, 3).success, false);
-  assert.equal(resolveScouting(5, 0).left, 5);
 });
 
 test('wereld is deterministisch en startgebieden zijn bebouwbaar', () => {

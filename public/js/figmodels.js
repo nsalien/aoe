@@ -93,8 +93,42 @@ const LOOK_C = {
   janissary: { ...CIV_P.turks, long: true },
   berserker: { ...CIV_P.vikings, wraps: '#6a5a44' },
   huskarl: { ...CIV_P.vikings },
+  medjay: { ...CIV_P.egypt, sash: '#b8322a' },
+  kryptes: { ...CIV_P.greek, greaves: false, hem: '#8a7a5a', sash: '#b8322a' },
+  shinobi: { ...CIV_P.yamato, sash: '#b8322a', lapel: '#0f1722' },
+  bairu: { ...CIV_P.babylon, long: false, sash: '#b8322a' },
+  kingseye: { ...CIV_P.persia, long: true, sash: '#b8322a' },
+  jinyiwei: { ...CIV_P.chinese, long: true, lapel: null, sash: '#b8322a' },
+  bostanci: { ...CIV_P.turks, long: true, sash: '#b8322a' },
+  gestr: { ...CIV_P.vikings, sash: '#b8322a' },
   mahout: { ...CIV_P.none, bare: true, foot: 'sandal', short: true },
 };
+const SPY = new Set(['medjay', 'kryptes', 'shinobi', 'bairu', 'kingseye', 'jinyiwei', 'bostanci', 'gestr']);
+const DARKM = (c = '#3a3026') => metal(c);
+// lantaarn aan de hand: p = ring; soort per volk
+function lantern(s, h, kind) {
+  const [x, y, z0] = h; const z = z0 - 0.022; const glow = { k: 'plain', c: [1.9, 1.35, 0.55] };
+  s.cap([x, y, z0 + 0.004], [x, y, z], 0.0022, DARKM());
+  if (kind === 'paper' || kind === 'silk') {
+    const c = kind === 'silk' ? { k: 'plain', c: [1.7, 0.42, 0.22] } : glow; const k = kind === 'silk' ? '#c99a3a' : '#1c1a1e';
+    s.ell(x, y, z - 0.034, 0.0265, 0.0265, 0.0285, c);
+    for (let i = -2; i <= 2; i++) { const q = i * 0.0098; const r = 0.0265 * Math.sqrt(Math.max(0, 1 - (q / 0.0285) ** 2)) + 0.0006; s.cyl(x, y, r, z - 0.034 + q - 0.0007, z - 0.034 + q + 0.0007, plain(kind === 'silk' ? '#7a1f16' : '#b98a3a')); }
+    s.cyl(x, y, 0.0125, z - 0.009, z - 0.003, plain(k, true)); s.cyl(x, y, 0.0125, z - 0.066, z - 0.06, plain(k, true));
+    if (kind === 'silk') s.cap([x, y, z - 0.066], [x, y, z - 0.086], 0.003, cloth('#c0392b'));
+  } else if (kind === 'oil') { // bronzen olielampje in een open korfje
+    const b = metal('#b98a3c'); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; s.cap([x + Math.cos(a) * 0.02, y + Math.sin(a) * 0.02, z - 0.05], [x + Math.cos(a) * 0.006, y + Math.sin(a) * 0.006, z - 0.002], 0.0019, b); }
+    s.frustum(x, y, 0.013, 0.0225, z - 0.06, z - 0.046, b); s.ell(x, y, z - 0.034, 0.0105, 0.0105, 0.0165, glow); s.ell(x, y, z - 0.041, 0.014, 0.014, 0.008, glow);
+  } else { // ijzeren of koperen lantaarn met hoornen ruitjes
+    const b = kind === 'brass' ? metal('#c99a3a') : DARKM('#4a443e');
+    s.cyl(x, y, 0.0175, z - 0.056, z - 0.02, glow); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.3; s.cap([x + Math.cos(a) * 0.019, y + Math.sin(a) * 0.019, z - 0.056], [x + Math.cos(a) * 0.019, y + Math.sin(a) * 0.019, z - 0.02], 0.0022, b); }
+    s.cyl(x, y, 0.0225, z - 0.063, z - 0.055, b); s.cone(x, y, 0.0245, z - 0.021, z + 0.002, b); if (kind === 'brass') s.ell(x, y, z + 0.002, 0.005, 0.005, 0.007, GOLD);
+  }
+}
+function dagger(s, hand, rot, L = 0.1) {
+  const d = [Math.sin(rot), 0, Math.cos(rot)]; const e = [Math.cos(rot), 0, -Math.sin(rot)]; const P = (q, o = 0) => add(hand, add(mul(d, q), mul(e, o)));
+  planeShield(s, [[-0.0075, 0.01], [0.0075, 0.01], [0.0085, L * 0.6], [0, L], [-0.0062, L * 0.6]], hand, e, d, [0, 1, 0], -0.002, 0.002, metal('#dfe5ec'));
+  s.cap(P(0.008, -0.014), P(0.008, 0.014), 0.0042, metal('#b08a3a')); s.cap(P(0.004), P(-0.022), 0.0054, leather('#3a2414')); s.ell(...P(-0.026), 0.0068, 0.006, 0.0068, GOLD);
+}
 const civOf = (L) => (L.look ? LOOK_C[L.look] || CIV_P.none : (!L.barb && CIV_P[L.civ]) || CIV_P.none);
 
 // rond schild: een schijf naar +y (vlak y = y0 .. y0 + 0,012) met rand, beschildering en embleem (materiaal 'shield')
@@ -702,6 +736,53 @@ function head(s, L, hz, skin, capped = false) {
     }
     return;
   }
+  if (L.look === 'medjay') {
+    hairCap(s, hz, '#15100c', true, 0.004);
+    const P = []; for (let r = 0; r < 4; r++) for (let k = 0; k < 11; k++) { const a = (k / 11) * TAU + r * 0.3; const q = [0.0335, 0.0295, 0.0205, 0.008][r]; P.push({ c: [-0.003 + Math.cos(a) * q, Math.sin(a) * q * 0.95, hz + [0.022, 0.0335, 0.0425, 0.047][r]], r: [0.0066, 0.0066, 0.0058] }); }
+    s.skin(P.filter((q) => q.c[0] < 0.027), hairM('#15100c'), 0.003);
+    s.frustum(0, 0, 0.0402, 0.0395, hz + 0.0155, hz + 0.0245, cloth(L.team || '#b8322a'), [1, 0.95, 1], true); s.ell(0.0395, 0, hz + 0.02, 0.003, 0.006, 0.006, GOLD);
+    for (const [y, h, lean, w, c] of [[0.02, 0.15, 0.05, 1, '#f6f1e6'], [0.027, 0.1, 0.075, 0.8, '#c0392b']]) { // struisvogelveren, schuin naar achter
+      const q = (u) => [-0.024 - lean * u * u, y + 0.03 * u, hz + 0.018 + (h - 0.018) * u]; const r = (u) => (0.004 + 0.0115 * Math.sin(Math.min(1, u * 1.08) * Math.PI * 0.82)) * w;
+      s.skin([0, 1, 2, 3, 4].map((i) => ({ a: q(0.16 + i * 0.168), b: q(0.16 + (i + 1) * 0.168), ra: r(0.16 + i * 0.168), rb: r(0.16 + (i + 1) * 0.168), sc: [1, 0.4, 1], k: 0.005 })), hairM(c), 0.005);
+      for (let i = 0; i < 5; i++) s.cap(q(i * 0.2), q((i + 1) * 0.2 - 0.02), 0.0015, plain('#7a6a4a')); }
+    return;
+  }
+  if (L.look === 'kryptes') { shortBeard(s, hz, '#2a1c12'); hood(s, hz, '#3a3540', true);
+    s.skin([{ a: [0.0265, 0.021, hz + 0.024], b: [0.0265, -0.021, hz + 0.024], ra: 0.004, rb: 0.004 }], hairM('#2a1c12', [0, 1, 0]), 0.002); return; }
+  if (L.look === 'shinobi') {
+    const m = cloth('#1d2a3c'); const H = [{ c: [-0.003, 0, hz + 0.0105], r: [0.0402, 0.0378, 0.04] }, { c: [0.006, 0, hz - 0.022], r: [0.0325, 0.0315, 0.026] }, { c: [-0.02, 0, hz - 0.024], r: [0.0225, 0.0335, 0.027] }, { c: [0.032, 0, hz - 0.011], r: [0.0105, 0.0125, 0.012], k: 0.008 }];
+    s.skin(H, m, 0.011, { clip: [[0, 0, -1, -(hz + 0.0125)]] }); s.skin(H, m, 0.011, { clip: [[0, 0, 1, hz - 0.0045]] }); s.skin(H, m, 0.011, { clip: [[1, 0, 0, 0.004], [0, 0, 1, hz + 0.0135], [0, 0, -1, -(hz - 0.0055)]] });
+    s.frustum(0, 0, 0.0418, 0.0408, hz + 0.0145, hz + 0.0265, cloth(L.team || '#b8322a'), [1, 0.945, 1], true);
+    s.skin([{ c: [0.0405, 0, hz + 0.0205], r: [0.0042, 0.0165, 0.0078] }], metal('#aab1bb'), 0.002); // voorhoofdplaatje
+    for (const [y, dy] of [[0.006, 0.014], [-0.006, -0.01]]) s.skin([{ a: [-0.041, y, hz + 0.02], b: [-0.064, y + dy, hz + 0.004], ra: 0.0062, rb: 0.0075, sc: [1, 0.5, 1] }, { a: [-0.064, y + dy, hz + 0.004], b: [-0.074, y + dy * 1.7, hz - 0.026], ra: 0.0075, rb: 0.0058, sc: [1, 0.5, 1], k: 0.005 }], cloth(L.team || '#b8322a'), 0.004);
+    return;
+  }
+  if (L.look === 'bairu') { curlBeard(s, hz, '#1f1a16', 0.036); fillet(s, hz, '#1f1a16', L.team || '#b8322a'); return; }
+  if (L.look === 'kingseye') {
+    const c = '#e3c98a'; bashlyk(s, hz, c);
+    s.skin([{ c: [0.016, 0, hz - 0.024], r: [0.0245, 0.0285, 0.0215] }, { c: [0.033, 0, hz - 0.013], r: [0.0088, 0.012, 0.01], k: 0.008 }], cloth('#3d2754'), 0.01, { clip: [[0, 0, 1, hz - 0.0065]] }); // doek over mond en neus
+    s.ell(0.0405, 0, hz + 0.0245, 0.0035, 0.0105, 0.0068, GOLD); s.ell(0.0432, 0, hz + 0.0245, 0.0022, 0.0052, 0.0042, plain('#1f8f8f', true)); return;
+  }
+  if (L.look === 'jinyiwei') { // zwarte gazen hoed met twee vleugels
+    const bk = { k: 'plain', c: rgb('#17151a'), shiny: true }; hairCap(s, hz, '#1f1a16'); s.skin([{ a: [0.0385, 0.001, hz - 0.0135], b: [0.034, 0.0135, hz - 0.024], ra: 0.0026, rb: 0.0012 }, { a: [0.0385, -0.001, hz - 0.0135], b: [0.034, -0.0135, hz - 0.024], ra: 0.0026, rb: 0.0012 }], hairM('#1f1a16'), 0.002);
+    s.skin([{ c: [0, 0, hz + 0.02], r: [0.0412, 0.0388, 0.028] }, { c: [-0.014, 0, hz + 0.042], r: [0.027, 0.032, 0.029], k: 0.008 }], bk, 0.008, { clip: [[0, 0, -1, -(hz + 0.0105)]] });
+    s.frustum(0, 0, 0.0428, 0.0418, hz + 0.009, hz + 0.0155, GOLD, [1, 0.945, 1], true); s.ell(0.0415, 0, hz + 0.0265, 0.0035, 0.007, 0.007, plain('#2f9e5b', true));
+    for (const y of [1, -1]) { s.cap([-0.03, y * 0.018, hz + 0.02], [-0.033, y * 0.05, hz + 0.022], 0.002, bk); s.skin([{ c: [-0.034, y * 0.072, hz + 0.0225], r: [0.0032, 0.0285, 0.0115] }], bk, 0.002); }
+    return;
+  }
+  if (L.look === 'bostanci') { // hoge rode vilten muts die naar achter valt
+    beard(s, hz, '#1f1a16', false); hairCap(s, hz, '#1f1a16'); const rd = cloth('#b3221c');
+    s.skin([{ a: [0, 0, hz + 0.02], b: [-0.004, 0, hz + 0.075], ra: 0.041, rb: 0.036 }, { a: [-0.004, 0, hz + 0.075], b: [-0.026, 0.004, hz + 0.112], ra: 0.036, rb: 0.027, k: 0.014 }, { a: [-0.026, 0.004, hz + 0.112], b: [-0.066, 0.01, hz + 0.088], ra: 0.026, rb: 0.017, k: 0.012 }, { a: [-0.066, 0.01, hz + 0.088], b: [-0.074, 0.013, hz + 0.046], ra: 0.017, rb: 0.0095, k: 0.008 }], rd, 0.012, { clip: [[0, 0, -1, -(hz + 0.0085)]] });
+    s.frustum(0, 0, 0.0432, 0.0424, hz + 0.0045, hz + 0.0165, cloth('#efe9dc'), [1, 0.945, 1], true); s.ell(0.0425, 0, hz + 0.0305, 0.004, 0.0085, 0.0085, GOLD); return;
+  }
+  if (L.look === 'gestr') { // wolvenvel met de kop boven het voorhoofd
+    beard(s, hz, '#b98a50', true); const fu = { k: 'bristle', c: rgb('#6a6e72'), c2: rgb('#b9bdbf'), vert: true }; const fd = { k: 'bristle', c: rgb('#4a4e54'), c2: rgb('#8a8e92'), vert: true };
+    s.skin([{ c: [-0.006, 0, hz + 0.0185], r: [0.0445, 0.0425, 0.0395] }, { c: [-0.022, 0, hz - 0.018], r: [0.028, 0.0405, 0.033] }, { c: [0.016, 0, hz + 0.045], r: [0.0275, 0.0265, 0.0185], k: 0.01 }, { a: [0.032, 0, hz + 0.042], b: [0.061, 0, hz + 0.0335], ra: 0.0155, rb: 0.0088, k: 0.01 }], fu, 0.01, { clip: [[0.86, 0, -0.51, 0.86 * 0.021 - 0.51 * (hz - 0.004) + 0.006]] });
+    s.skin([{ c: [0.016, 0, hz + 0.046], r: [0.0285, 0.0268, 0.0188] }, { a: [0.03, 0, hz + 0.043], b: [0.063, 0, hz + 0.0345], ra: 0.0158, rb: 0.0085, k: 0.01 }], fu, 0.008);
+    s.ell(0.0705, 0, hz + 0.0365, 0.0052, 0.0062, 0.0052, plain('#15110f', true));
+    for (const y of [1, -1]) { s.skin([{ a: [-0.002, y * 0.0235, hz + 0.053], b: [-0.008, y * 0.0285, hz + 0.0855], ra: 0.0105, rb: 0.0018, sc: [0.55, 1, 1] }], fd, 0.003); s.ell(0.0385, y * 0.0125, hz + 0.0515, 0.0034, 0.0034, 0.003, plain('#e0b030', true)); }
+    return;
+  }
   if (L.look === 'hoplite') { corinth(s, hz, '#c8963e', capped ? null : L.team || '#b03a2e'); return; }
   if (L.look === 'samurai' || L.look === 'yabusame') { kabuto(s, hz, capped); return; }
   if (L.look === 'noble') { // edelman: gouden kroon
@@ -817,7 +898,7 @@ export function person(s, L, mode, f, seated = null) {
   const body = (vill && C.vill ? C.vill[(L.skin || 0) % C.vill.length] : L.body) || '#8b6a43';
   const pants = L.leg || C.leg || shade(body, -0.42);
   const bare = !!C.bare; const shoe = C.foot || 'boot';
-  const chest = (vill && C.chest && (L.skin || 0) % 2 === 0) || L.look === 'berserker'; // blote borst (Egypte, berserker)
+  const chest = (vill && C.chest && (L.skin || 0) % 2 === 0) || L.look === 'berserker' || L.look === 'medjay'; // blote borst (Egypte, berserker)
   const greaves = C.greaves && !vill && (L.armor || L.look === 'hoplite');
   const base = seated ? seated : 0;
   const boots = '#3a2a1c';
@@ -932,11 +1013,11 @@ export function person(s, L, mode, f, seated = null) {
   // priester: een lange pij tot op de voeten, met een donkere zoom
   if (priest) low(s.skin([{ pl: 1, c: [0, 0], z0: 0.012, z1: hipZ + 0.034, r0: 0.0665, r1: 0.044, sc: [0.88 + spread * 5, 1.06], amp: 0.055, n: 10, ph: 0.9 + sw * 0.8, sh: sway }, ...over2], hemM(shade(body, -0.05), '#b08a3a', 0.012, 0.013), 0.003, { clip: [[0, 0, -1, -0.012], [0, 0, 1, hipZ + 0.034]] }));
   // mantel in de teamkleur: hangt in plooien van de schouders, omsluit de rug en waait op bij het lopen
-  const cape = L.team && !L.barb && (L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'huskarl' || (L.look === 'noble'));
+  const cape = L.team && !L.barb && (L.weapon === 'spear' || L.weapon === 'sword' || L.look === 'hoplite' || L.look === 'huskarl' || (L.look === 'noble') || L.look === 'kryptes' || L.look === 'gestr' || L.look === 'kingseye');
   if (cape) {
-    const cc = L.look === 'noble' ? '#5b2a7a' : shade(L.team, -0.16); const cb = run ? 0.07 + 0.012 * Math.sin(2 * TAU * ph) : walk ? 0.018 + 0.008 * Math.sin(2 * TAU * ph) : atk ? 0.018 : 0;
+    const cc = L.look === 'noble' ? '#5b2a7a' : L.look === 'kryptes' ? '#3a3540' : L.look === 'gestr' ? '#6a6e72' : shade(L.team, -0.16); const cb = run ? 0.07 + 0.012 * Math.sin(2 * TAU * ph) : walk ? 0.018 + 0.008 * Math.sin(2 * TAU * ph) : atk ? 0.018 : 0;
     const zl = (seated ? hipZ - 0.03 : hipZ - 0.09) + cb * 0.4; const bx = armM && armM.k === 'steel' ? -0.044 : armM ? -0.04 : -0.036; const o0 = [bx, 0, shZ + 0.003]; const e = [(seated ? -0.058 : -0.07) - open * 0.9 - cb, 0.006 * sw, zl]; const Ln = len3(sub(e, o0));
-    const m = L.look === 'noble' ? hemM(cc, '#e9e2d4', zl, 0.018) : cloth(cc, { fold: 1.1 });
+    const m = L.look === 'gestr' ? { k: 'bristle', c: rgb('#63676b'), c2: rgb('#b0b4b6'), vert: true } : L.look === 'kryptes' ? hemM(cc, L.team, zl, 0.01) : L.look === 'kingseye' ? hemM(cc, '#d0a040', zl, 0.014) : L.look === 'noble' ? hemM(cc, '#e9e2d4', zl, 0.018) : cloth(cc, { fold: 1.1 });
     s.skin([{ sh: 1, o: o0, U: [0, 1, 0], V: sub(e, o0), w0: 0.05, w1: run ? 0.066 : 0.072, L: Ln, th: 0.0032, amp: run ? 0.0085 : 0.0068, n: 3, ph: 0.6 + (walk ? TAU * ph * (run ? 1 : 0.5) * 2 : br * 0.2), bend: run ? 0.02 : 0, cup: -0.03 },
       { a: [-0.02, 0.05, shZ + 0.001], b: [bx + 0.004, 0, shZ + 0.0065], ra: 0.0105, rb: 0.0125, k: 0.01 }, { a: [-0.02, -0.05, shZ + 0.001], b: [bx + 0.004, 0, shZ + 0.0065], ra: 0.0105, rb: 0.0125, k: 0.01 },
       { a: [-0.02, 0.05, shZ + 0.001], b: [0.021, 0.0345, shZ - 0.007], ra: 0.0095, rb: 0.0062, k: 0.008 }, { a: [-0.02, -0.05, shZ + 0.001], b: [0.021, -0.0345, shZ - 0.007], ra: 0.0095, rb: 0.0062, k: 0.008 }], m, 0.009);
@@ -981,7 +1062,7 @@ export function person(s, L, mode, f, seated = null) {
   } else if (!priest) s.skin([{ a: [0.0215, 0, shZ - 0.0045], b: [0.0115, 0.0225, shZ + 0.006], ra: 0.0062, rb: 0.0062 }, { a: [0.0215, 0, shZ - 0.0045], b: [0.0115, -0.0225, shZ + 0.006], ra: 0.0062, rb: 0.0062 }, { a: [0.0115, 0.0225, shZ + 0.006], b: [-0.0165, 0, shZ + 0.0145], ra: 0.0062, rb: 0.0068 }, { a: [0.0115, -0.0225, shZ + 0.006], b: [-0.0165, 0, shZ + 0.0145], ra: 0.0062, rb: 0.0068 }], chest ? leather('#5a3a1e') : cloth(shade(body, -0.3)), 0.005); // halsboord
   if (C.lapel && !L.armor) for (const y of [1, -1]) { const q = strap([0, 0.86, y * 0.5], [0.03, 0, shZ - 0.052], 0.0046, 0.0022, cloth(C.lapel)); q.clip.push([-1, 0, 0, -0.004], [0, 0, -1, -(hipZ + 0.036)], [0, 0, 1, shZ + 0.004]); } // overslag van de kimono
   if (C.sash && !L.armor) { // Yamato, Turken: brede sjerp met een knoop en afhangende punten (janitsaar: in de teamkleur)
-    const sc = L.look === 'janissary' && L.team ? L.team : C.sash; const m = cloth(sc, { c2: rgb(shade(sc, -0.12)), sw: 0.006, zs: true, fold: 0.5 });
+    const sc = (L.look === 'janissary' || SPY.has(L.look)) && L.team ? L.team : C.sash; const m = cloth(sc, { c2: rgb(shade(sc, -0.12)), sw: 0.006, zs: true, fold: 0.5 });
     skirt(0, m, hipZ + 0.008, hipZ + 0.042, 0.0498, 0.0478, 0);
     low(s.skin([{ c: [0.034, -0.028, hipZ + 0.022], r: [0.0095, 0.009, 0.0085] }, { a: [0.036, -0.028, hipZ + 0.018], b: [0.043 + open * 0.2, -0.033, hipZ - 0.032], ra: 0.0062, rb: 0.0085, sc: [0.6, 1, 1] }, { a: [0.036, -0.024, hipZ + 0.018], b: [0.046 + open * 0.2, -0.019, hipZ - 0.022], ra: 0.0062, rb: 0.0082, sc: [0.6, 1, 1] }], cloth(shade(sc, -0.06)), 0.005));
   } else {
@@ -1016,6 +1097,30 @@ export function person(s, L, mode, f, seated = null) {
     s.skin([{ sh: 1, o: [0, y * 0.056, shZ + 0.004], U: [1, 0, 0], V: [0, y * 0.34, -1], w0: 0.024, w1: 0.028, L: L.look === 'samurai' ? 0.07 : 0.056, th: 0.0038, cup: y * -0.005 }], armM, 0.003);
   if (L.look === 'nemes') skirt(0.002, hemM('#e9e2d0', '#2a5fa8', hipZ - 0.055, 0.009), hipZ - 0.055, hipZ + 0.028, 0.0605, 0.0445, 0.045, 13);
   if (L.look === 'janissary') { strap([0, 1, 0], [0, 0, 0], 0.0066, 0.0018, GOLD).clip.push([-1, 0, 0, 0], [0, 0, 1, shZ - 0.012]); for (let i = 0; i < 5; i++) s.ell(0.0415 - i * 0.0002, 0, shZ - 0.034 - i * 0.0125, 0.0024, 0.0034, 0.0034, metal('#8a5a24')); } // knopen van de kaftan
+  if (L.look === 'medjay') { // luipaardvel schuin over de borst, met vlekken; gouden armbanden
+    strap([0, 0.66, 0.75], [0, 0, shZ - 0.062], 0.0165, 0.003, cloth('#d6a24c', { fold: 0.3 }));
+    for (let i = 0; i < 26; i++) { const a = (i * 2.399) % TAU; const o = ((i * 37) % 11) / 11 - 0.5; const y = Math.sin(a) * 0.05; const z = shZ - 0.062 - y * 0.88 + o * 0.03; const x = Math.cos(a) * 0.0415; if (z > shZ - 0.006 || z < hipZ + 0.034) continue; s.ell(x, y * 0.98, z, 0.0038, 0.0038, 0.0038, plain('#3a2414')); }
+    low(s.skin([{ sh: 1, o: [0.012, 0.052, hipZ + 0.03], U: [1, 0, 0], V: [0, 0.16, -1], w0: 0.02, w1: 0.012, L: 0.085, th: 0.003, amp: 0.003, n: 2 }], cloth('#d6a24c'), 0.003)); for (const [x, z] of [[0.004, 0.012], [0.018, 0.0], [0.008, -0.016], [0.016, -0.03]]) low(s.ell(x, 0.0585 + (0.03 - z) * 0.16, hipZ + z, 0.0036, 0.0036, 0.0042, plain('#3a2414')));
+  }
+  if (L.look === 'shinobi') { // zwaard op de rug, werpsterren aan de riem
+    s.cap([-0.046, 0.05, shZ - 0.115], [-0.05, -0.034, shZ + 0.022], 0.0072, plain('#15141a', true)); s.cap([-0.05, -0.034, shZ + 0.022], [-0.0515, -0.066, shZ + 0.073], 0.0056, leather('#6a1f1a')); s.box(-0.06, -0.044, shZ + 0.02, -0.04, -0.026, shZ + 0.026, metal('#4a4a52'));
+    strap([0, 0.64, 0.77], [0, 0, shZ - 0.056], 0.0042, 0.003, leather('#15120f'));
+  }
+  if (L.look === 'bairu') { for (const z of [0.0, 0.0]) strap([0, -0.66, 0.75], [0, 0, shZ - 0.06], 0.0058, 0.003, leather('#4a2e18')); }
+  if (L.look === 'kingseye') { // gouden oog op een ketting
+    for (const y of [1, -1]) for (let i = 0; i < 5; i++) s.ell(0.0345 + i * 0.0015, y * (0.021 - i * 0.0042), shZ - 0.012 - i * 0.0072, 0.0026, 0.0026, 0.0026, GOLD);
+    s.ell(0.0435, 0, shZ - 0.058, 0.0035, 0.0165, 0.0105, GOLD); s.ell(0.0462, 0, shZ - 0.058, 0.0026, 0.0118, 0.0068, plain('#f4efe2', true)); s.ell(0.0482, 0, shZ - 0.058, 0.0022, 0.0055, 0.0058, plain('#1f8f8f', true)); s.ell(0.05, 0, shZ - 0.058, 0.0012, 0.0026, 0.0028, plain('#15110f', true));
+  }
+  if (L.look === 'jinyiwei') { // geborduurd borststuk (vliegende vis) in rood, blauw en goud
+    const q = (y, z, r, c) => s.ell(0.0405 - Math.abs(y) * 0.28, y, shZ - 0.05 + z, 0.0028, r, r, plain(c));
+    for (const [y, z, r, c] of [[0, 0.02, 0.0075, '#c0392b'], [0.011, 0.014, 0.0068, '#2c6fbf'], [0.0175, 0.003, 0.0064, '#c0392b'], [0.0135, -0.01, 0.0064, '#2c6fbf'], [0.002, -0.015, 0.0064, '#c0392b'], [-0.01, -0.01, 0.0058, '#2c6fbf'], [-0.0145, 0.0, 0.005, '#c0392b'], [-0.0085, 0.009, 0.0042, '#2f9e5b']]) q(y, z, r, c);
+    over(0.0022, [[0, 0, 1, shZ - 0.006], [0, 0, -1, -(shZ - 0.013)]], cloth('#a8281e'));
+  }
+  if (L.look === 'bostanci') { strap([0, 1, 0], [0, 0, 0], 0.0072, 0.0018, GOLD).clip.push([-1, 0, 0, 0], [0, 0, 1, shZ - 0.012]); low(s.rcone([0.046, 0.03, hipZ + 0.05], [0.05, -0.026, hipZ + 0.012], 0.0052, 0.0042, metal('#c99a3a'))); low(s.ell(0.046, 0.034, hipZ + 0.0535, 0.0075, 0.0075, 0.0075, plain('#efe9dc', true))); }
+  if (L.look === 'gestr') { // jachthoorn aan een riem
+    strap([0, 0.64, 0.77], [0, 0, shZ - 0.056], 0.0045, 0.003, leather('#4a2e18'));
+    low(s.skin([{ a: [0.03, 0.05, hipZ + 0.022], b: [0.008, 0.062, hipZ - 0.004], ra: 0.0135, rb: 0.0108 }, { a: [0.008, 0.062, hipZ - 0.004], b: [-0.02, 0.062, hipZ + 0.006], ra: 0.0108, rb: 0.0055, k: 0.005 }], plain('#d9c9a2', true), 0.004)); low(s.cap([0.0335, 0.0485, hipZ + 0.0265], [0.0315, 0.0495, hipZ + 0.024], 0.0148, GOLD));
+  }
   if (L.look === 'berserker') { // berenvel over de rug, met de poten over de schouders
     const fu = { k: 'bristle', c: rgb('#46301f'), c2: rgb('#8a6a48'), vert: true };
     s.skin([{ sh: 1, o: [-0.031, 0, shZ + 0.012], U: [0, 1, 0], V: [-0.09 - (run ? 0.3 : 0), 0, -1], w0: 0.052, w1: 0.058, L: 0.215, th: 0.0085, amp: 0.007, n: 3, cup: -0.026, k: 0.012 },
@@ -1215,6 +1320,9 @@ export function person(s, L, mode, f, seated = null) {
     }
   } else if (twoHand) {
     // (de linkerhand houdt de kruisboog of het roer vast: zie hieronder)
+  } else if (SPY.has(L.look)) { // de lantaarn hoog, om in het donker te zoeken
+    const h = armTo(s, shL, [0.088, 0.078 + (walk ? sw * 0.004 : 0), shZ - 0.018], sleeve, skin, [-0.3, 0.7, -1]);
+    lantern(s, h, { medjay: 'oil', kryptes: 'oil', shinobi: 'paper', bairu: 'oil', kingseye: 'brass', jinyiwei: 'silk', bostanci: 'brass', gestr: 'iron' }[L.look]);
   } else if (L.look === 'berserker') { // een tweede bijl in de linkerhand
     const g = cloth(L.team || '#b8322a');
     const f2 = (f + 4) % 8;
@@ -1229,7 +1337,21 @@ export function person(s, L, mode, f, seated = null) {
     else arm(s, shL, leftAng, sleeve, skin, carry === 'wood' ? 0.2 : elb);
   }
   // rechts: wapen of gereedschap
-  if (L.look === 'chukonu') {
+  if (SPY.has(L.look)) {
+    const hand = arm(s, shR, walk ? 0.5 + sw * 0.15 : 0.5, sleeve, skin, 0.85);
+    if (L.look === 'medjay') pole(s, hand, [0.06, 0, 1], hand[2] - 0.02, 0.3);
+    else if (L.look === 'kryptes') dagger(s, hand, 1.0, 0.105);
+    else if (L.look === 'shinobi') { const d = norm([0.75, 0, 0.66]); s.cap(hand, add(hand, mul(d, 0.05)), 0.005, wood('#3a2a1e')); s.cap(add(hand, mul(d, -0.02)), hand, 0.005, wood('#3a2a1e')); const q = add(hand, mul(d, 0.05)); planeShield(s, [[-0.004, 0], [0.018, 0.012], [0.05, 0.0], [0.03, 0.02], [0.008, 0.026], [-0.006, 0.016]], q, norm([0.66, 0, -0.75]), d, [0, 1, 0], -0.0018, 0.0018, metal('#dfe5ec')); // sikkel met ketting
+      const ch = (u) => [hand[0] - 0.008 + u * 0.05, hand[1] - 0.006 - Math.sin(u * Math.PI) * 0.006, hand[2] - 0.016 - Math.sin(u * Math.PI * 0.62) * 0.1]; for (let i = 0; i < 12; i++) { s.cap(ch(i / 12), ch((i + 0.7) / 12), 0.0026, metal(i % 2 ? '#aab1bb' : '#7d848d')); } s.ell(...ch(1.02), 0.0095, 0.0095, 0.0115, metal('#5c626a')); }
+    else if (L.look === 'bairu') { // werpnet met loden gewichtjes, en een knots aan de riem
+      const R = plain('#cdb98a'); const N = 7; const M = 8; const G = (i, j) => { const u = i / (N - 1) - 0.5; const v = j / (M - 1); const w = 0.018 + v * 0.085; return [hand[0] + 0.004 + u * w * 1.7 + v * 0.01, hand[1] - 0.006 - Math.cos(u * 5 + v) * 0.012 * v - v * 0.012, hand[2] - 0.002 - v * (0.15 - u * u * 0.09)]; };
+      for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { if (i + 1 < N && j + 1 < M) { s.cap(G(i, j), G(i + 1, j + 1), 0.0013, R); s.cap(G(i + 1, j), G(i, j + 1), 0.0013, R); } if (j === M - 1) { const q = G(i, j); s.ell(q[0], q[1], q[2] - 0.003, 0.0042, 0.0042, 0.0055, metal('#7a7f88')); } }
+      s.cap(add(hand, [0, 0, 0.008]), add(hand, [0, 0, -0.008]), 0.0085, plain('#b89f6a')); }
+    else if (L.look === 'kingseye') { const x = hand[0] + 0.012; const y = hand[1]; s.cap([x - 0.01, y, 0.015], [x + 0.012, y, 0.6], 0.0058, wood('#5a3a1e')); s.cyl(x + 0.012, y, 0.0085, 0.588, 0.604, GOLD); const z = 0.62; const X = x + 0.013; s.skin([{ c: [X, y, z], r: [0.007, 0.036, 0.022] }], GOLD, 0.002); s.ell(X + 0.0055, y, z, 0.0045, 0.0265, 0.0145, plain('#f4efe2', true)); s.ell(X + 0.0085, y, z, 0.0035, 0.0118, 0.0122, plain('#1f8f8f', true)); s.ell(X + 0.0112, y, z, 0.002, 0.0056, 0.006, plain('#15110f', true)); s.cone(X, y, 0.006, z + 0.018, z + 0.04, GOLD); }
+    else if (L.look === 'jinyiwei') { swordAt(s, hand, 0.62, '#e8edf2', true); low(s.cap([-0.006, -0.062, hipZ + 0.03], [-0.07, -0.07, hipZ - 0.08], 0.008, plain('#17151a', true))); }
+    else if (L.look === 'bostanci') { const d = norm([0.42, 0, 1]); s.rcone(add(hand, mul(d, -0.06)), add(hand, mul(d, 0.17)), 0.0062, 0.0125, wood('#6b4523')); for (const q of [0.11, 0.14, 0.165]) s.cap(add(hand, mul(d, q - 0.003)), add(hand, mul(d, q + 0.003)), 0.0126, metal('#8a9099')); s.ell(...add(hand, mul(d, 0.176)), 0.0125, 0.0125, 0.0125, metal('#8a9099')); }
+    else axeAt(s, hand, 0.45, 0.17, false);
+  } else if (L.look === 'chukonu') {
     const O = atk ? [-0.005, -0.03, shZ - 0.035] : [0.0, -0.032, hipZ + 0.075 + (walk ? sw * 0.004 : 0)];
     const xb = xbow(s, O, atk ? 0.04 : -0.12, atk ? K(LEVER, f) : 0);
     armTo(s, shL, xb.grip, sleeve, skin, [0.2, 1, -0.6]);

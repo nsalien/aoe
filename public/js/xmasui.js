@@ -1,6 +1,6 @@
 // Het kerstverhaal in de browser (functions/lib/xmas.js, XMAS in rules.js): de balk bovenaan, het kaartje in de stad en op de wereldkaart,
 // het verhaalvenster per hoofdstuk, het paneel van de schuilplaats, het verzendvenster en de rapporten. app.data.xmas komt met elke peiling mee.
-import { XMAS, BUILDINGS, UNITS, ARMY_UNITS, buffMult, fmtDuration } from '../shared/rules.js';
+import { XMAS, BUILDINGS, UNITS, MARCH_UNITS, buffMult, fmtDuration } from '../shared/rules.js';
 import { checkHarvest, deerHeld, bLevel, toPlace } from '../shared/sim.js';
 import { countUnits, slowestSpeed, attackPower, healedText } from '../shared/battle.js';
 import { icon } from './icons.js';
@@ -63,7 +63,7 @@ function crewHtml(app, x, k) {
 // soldaten genoeg om het rendier te bevrijden: de sterkste die thuis zijn, samen ruim de baas
 export function deerTeam(live) {
   const n = live.xm && live.xm.deer ? live.xm.deer.n : 0; let left = Math.ceil(n * 1.6) + 2; const out = {};
-  const ok = ARMY_UNITS.filter((k) => live.units[k] > 0 && UNITS[k].atk > 0 && !UNITS[k].siege && !UNITS[k].support && !UNITS[k].noble && !['scout', 'ram', 'catapult', 'bombard'].includes(k)).sort((a, b) => UNITS[b].atk - UNITS[a].atk);
+  const ok = MARCH_UNITS.filter((k) => live.units[k] > 0 && UNITS[k].atk > 0 && !UNITS[k].siege && !UNITS[k].support && !UNITS[k].noble && !['ram', 'catapult', 'bombard'].includes(k)).sort((a, b) => UNITS[b].atk - UNITS[a].atk);
   for (const k of ok) { const t = Math.min(left, live.units[k]); if (t > 0) { out[k] = t; left -= t; } if (!left) break; }
   return out;
 }
@@ -149,7 +149,7 @@ export function xmasPanelHtml(app) {
 
 export function xmasSendHtml(app, live) {
   const x = st(app); if (!x || !['camp', 'cage'].includes(x.status)) return '<p class="empty">De schuilplaats is leeg.</p>';
-  const cage = x.status === 'cage'; const list = ARMY_UNITS.filter((k) => live.units[k] > 0 && k !== 'noble');
+  const cage = x.status === 'cage'; const list = MARCH_UNITS.filter((k) => live.units[k] > 0 && k !== 'noble');
   return `<h2>${icon(cage ? 'lock' : 'swords')} ${cage ? 'Jouw slot openen' : 'De schuilplaats aanvallen'}</h2>
     <p class="desc">${cage ? `Er zijn geen wachters meer. Stuur minstens <b>${XMAS.cage.crew} soldaten</b>: ze openen jouw slot en keren meteen terug.` : `Nog <b>${fmt(countUnits(x.units))}</b> kerstbarbaren: ${unitsText(x.units)}. Win je niet, dan blijven de wachters die je versloeg toch weg. Je verliest niemand: ook wie gewond raakt, keert naar huis.`}</p>
     ${list.length ? `${cage ? '' : `<div class="actions recall-quick"><button class="btn small" data-action="sendWhole">${icon('check')} Heel mijn leger</button></div>`}${list.map((k) => `<div class="sendrow"><img src="${unitThumb(k, app.data.team.color)}" alt=""><div><b>${UNITS[k].name}</b><div class="small muted">${fmt(live.units[k])} thuis</div></div>

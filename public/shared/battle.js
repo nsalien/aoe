@@ -1,5 +1,5 @@
 // Gevechtsberekening (gedeeld zodat de browser een simulator kan tonen).
-import { UNITS, BUILDINGS, COMBAT, RES, TECHS, PRIEST, CATAPULT, INTERCEPT, ELITE, carryMult, faith, withoutNobles, noblesAfter, unitValue } from './rules.js';
+import { UNITS, BUILDINGS, COMBAT, RES, TECHS, PRIEST, CATAPULT, ELITE, carryMult, faith, withoutNobles, noblesAfter, unitValue } from './rules.js';
 
 const TYPES = ['inf', 'cav', 'rng'];
 
@@ -74,7 +74,7 @@ function defenseVs(u, units, ta, td, fear = 0) {
 // verdeeld volgens need[k] = hoeveel soldaten van soort k je zou nodig hebben om deze vijand alleen aan te kunnen. Ridders tegen
 // boogschutters: weinig, dus ze verliezen weinig; speerdragers tegen boogschutters: veel, dus veel. Zo gaat het ook in een live slag
 // (gemeten op 900 slagen: het verlies per soort volgt need bijna één op één). Hooguit COMBAT.lossSpread keer meer of minder dan
-// gemiddeld, nooit meer dan alles. Wie niet in need staat (verkenners, priesters, belegeringstuig, edelmannen), verliest het gemiddelde.
+// gemiddeld, nooit meer dan alles. Wie niet in need staat (priesters, belegeringstuig, edelmannen), verliest het gemiddelde.
 // Geeft per soort het deel dat sneuvelt.
 export function lossSpread(units, loss, need) {
   const ks = Object.keys(need || {}).filter((k) => (units[k] || 0) > 0 && need[k] > 0 && need[k] < Infinity);
@@ -98,7 +98,7 @@ export function lossSpread(units, loss, need) {
   return out;
 }
 // Wie telt mee in die verdeling: soldaten die echt vechten.
-const bleeds = (u) => u.atk > 0 && !u.siege && !u.support && !u.noble && !u.scout;
+const bleeds = (u) => u.atk > 0 && !u.siege && !u.support && !u.noble;
 
 // parts: per soort het deel dat sneuvelt (lossSpread), of één getal voor iedereen.
 // safe: de aanvaller won, dus zijn katapulten stonden buiten bereik: ze verliezen maar CATAPULT.safe van de rest
@@ -128,13 +128,13 @@ export function monumentHit(attLeft, ctx, wallHit) {
 }
 
 // Voetvolk hakt traag op een poort (zoals in een live slag): COMBAT.footPerRam soldaten tellen als één ram, ruiters de helft,
-// hooguit COMBAT.footRams (er staat maar zoveel volk tegelijk aan een poort). Schutters, verkenners, priesters, edelmannen en
+// hooguit COMBAT.footRams (er staat maar zoveel volk tegelijk aan een poort). Schutters, verkenners, spionnenvangers, priesters, edelmannen en
 // belegeringstuig niet.
 export function footBreakers(units) {
   let n = 0;
   for (const k of Object.keys(units || {})) {
     const u = UNITS[k];
-    if (!u || u.siege || u.ranged || u.scout || u.support || u.noble) continue;
+    if (!u || u.siege || u.ranged || u.spy || u.support || u.noble) continue;
     n += (units[k] || 0) * (u.type === 'cav' ? 0.5 : 1);
   }
   return Math.min(COMBAT.footRams, n / COMBAT.footPerRam);
@@ -206,7 +206,7 @@ export function pickUnits(have, want) {
 // boogschutter thuis was). A en D in de uitslag: A = de aanvalskracht met de bonussen, D = A / alle delen samen.
 export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, wall = 0, towerDef = 0, baseDef = 0, attTech = null, defTech = null, edge = null }) {
   const defAll = {};
-  // edelmannen wachten buiten, aan beide kanten: enkel de rest van het leger vecht (zie withoutNobles in rules.js)
+  // edelmannen wachten buiten en verkenners en spionnenvangers doen niet mee, aan beide kanten (zie withoutNobles in rules.js)
   for (const g of groups) for (const [k, n] of Object.entries(withoutNobles(g.units))) defAll[k] = (defAll[k] || 0) + (n || 0);
   const ta = techMods(attTech); const td = techMods(defTech);
   const fight = withoutNobles(attUnits);
@@ -271,7 +271,8 @@ export function resolveBattle({ attUnits, attSmithy = 0, groups, defSmithy = 0, 
     attLoss = 1;
     defLoss = D > 0 && A > 0 ? Math.pow(A / D, COMBAT.lossExponent) : 0;
   }
-  // de edelmannen stonden achteraan: na een overwinning leven ze allemaal, na een nederlaag sneuvelen ze allemaal (noblesAfter)
+  // de edelmannen stonden achteraan: na een overwinning leven ze allemaal, na een nederlaag sneuvelen ze allemaal; verkenners en
+  // spionnenvangers leven altijd (noblesAfter)
   const attLeft = noblesAfter(survivors(attUnits, lossSpread(attUnits, attLoss, needA), attWins && wall > 0, attWins), attUnits, attWins);
   const defParts = lossSpread(defAll, defLoss, needD); // de versterking verliest per soort evenveel als de eigen troepen
   const groupsLeft = groups.map((g) => ({ key: g.key, units: noblesAfter(survivors(g.units, defParts, false, !attWins), g.units, !attWins) }));
@@ -345,12 +346,29 @@ export function fateOf(b, groups) {
   return { win: b.attWins ? 0 : 1, left };
 }
 
-export function resolveScouting(attScouts, defScouts) {
-  if (attScouts > defScouts) {
-    const loss = defScouts > 0 ? Math.pow(defScouts / attScouts, COMBAT.lossExponent) : 0;
-    return { success: true, left: Math.max(0, Math.round(attScouts * (1 - loss))) };
+// ---------- verkennen: het dobbelduel ----------
+// Verkenners tegen de spionnenvangers die de verdediger thuis heeft, zoals in Risk maar altijd één tegen één (gevraagd 2/1): allebei gooien ze
+// een dobbelsteen, de hoogste wint en bij gelijk wint de vanger (de verdediger). De verliezer is dood, de winnaar blijft staan en gooit opnieuw tegen de volgende, tot
+// een kant op is. roll() = een worp (1 tot 6), op de server echt toeval: niemand kan het vooraf weten.
+// Geeft { success, left: verkenners over, guards: vangers over, rolls: [[verkenner, vanger], …] }.
+export function spyDuel(scouts, catchers, roll) {
+  let a = Math.max(0, Math.floor(scouts) || 0); let d = Math.max(0, Math.floor(catchers) || 0); const rolls = [];
+  while (a > 0 && d > 0) {
+    const x = roll(); const y = roll();
+    rolls.push([x, y]);
+    if (x > y) d--; else a--;
   }
-  return { success: false, left: 0 };
+  return { success: a > 0, left: a, guards: d, rolls };
+}
+// Hoe groot is de kans dat zoveel verkenners langs zoveel vangers raken? Exact uitgerekend (een verkenner wint 15 van de 36 duels).
+export function spyOdds(scouts, catchers) {
+  const p = 15 / 36; let row = new Array(catchers + 1).fill(0); // row[d] = kans met a verkenners tegen d vangers
+  for (let a = 1; a <= scouts; a++) {
+    const next = [1];
+    for (let d = 1; d <= catchers; d++) next[d] = p * next[d - 1] + (1 - p) * row[d];
+    row = next;
+  }
+  return row[catchers];
 }
 
 // age = tijdperk van de aanvaller: hoe later, hoe meer buit je troepen meedragen (WAR.carry); zonder age het ruwe getal
@@ -390,24 +408,6 @@ export function slowestSpeed(units, tech = null) {
     s = Math.min(s, UNITS[k].speed * (hs && UNITS[k].type === 'cav' && !UNITS[k].noble ? 1.1 : 1));
   }
   return s === Infinity ? 0 : s;
-}
-
-// ---------- verkenners onderweg tegemoet gaan ----------
-// Kan deze soort verkenners vangen? Niet: edelman, priester en belegeringstuig (rammen, katapulten, stenenwerpers).
-export const canCatch = (k) => !!UNITS[k] && !UNITS[k].siege && !INTERCEPT.noCatch.includes(k);
-export function catchers(units) {
-  let n = 0;
-  for (const k of Object.keys(units || {})) if (canCatch(k)) n += units[k] || 0;
-  return n;
-}
-// Elke soldaat vangt één verkenner: zijn er minstens evenveel vangers als verkenners, dan worden ze allemaal gevangen;
-// anders een deel (zoals resolveScouting in de stad) en de rest trekt verder. De vangers verliezen niets (verkenners vechten niet).
-export function catchScouts(scouts, units) {
-  const c = catchers(units);
-  if (scouts <= 0) return { caught: 0, left: 0 };
-  if (c >= scouts) return { caught: scouts, left: 0 };
-  const caught = Math.min(scouts, Math.round(scouts * Math.pow(c / scouts, COMBAT.lossExponent)));
-  return { caught, left: scouts - caught };
 }
 
 // ---------- open veldslag: een aanval onderweg tegemoet gaan ----------

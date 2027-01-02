@@ -10,7 +10,7 @@
 //   - roverskampen plunderen
 //   - Koning van de Heuvel: de heuvelstad aanvallen (alleen of met de clan in golven), versterken als de clan ze houdt,
 //     relikwieën stelen (enkel met een eigen monument). Zie botHill.
-import { RES, UNITS, ARMY_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campNow } from '../../public/shared/rules.js';
+import { RES, UNITS, MARCH_UNITS, MARKET, shipMax, CIV_IDS, TEAM_NAMES, TEAM_COLORS, campNow } from '../../public/shared/rules.js';
 import {
   newTownState, advance, ensureTerritory, bLevel, capacity, age, townScore, loyalty,
   tradeWait, noteTrade, isVassal,
@@ -305,7 +305,7 @@ async function recall(db, world, bot, sp, now) {
 
 function armyHome(s, withSiege = true) {
   const u = {};
-  for (const k of ARMY_UNITS) if ((s.units[k] || 0) > 0 && k !== 'scout' && (withSiege || !UNITS[k].siege)) u[k] = s.units[k];
+  for (const k of MARCH_UNITS) if ((s.units[k] || 0) > 0 && (withSiege || !UNITS[k].siege)) u[k] = s.units[k];
   return u;
 }
 const part = (units, f) => { const o = {}; for (const [k, n] of Object.entries(units)) { const m = Math.floor(n * f); if (m > 0) o[k] = m; } return o; };

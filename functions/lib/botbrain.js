@@ -293,14 +293,21 @@ export function armyPlan(s) {
 // troepen (thuis + onderweg + in opleiding) per soort, in bevolking
 function armyPop(s, away) {
   const out = {};
-  const add = (k, n) => { if (k !== 'villager' && k !== 'noble' && UNITS[k]) out[k] = (out[k] || 0) + n * UNITS[k].pop; };
+  const add = (k, n) => { if (k !== 'villager' && k !== 'noble' && UNITS[k] && !UNITS[k].spy) out[k] = (out[k] || 0) + n * UNITS[k].pop; };
   for (const [k, n] of Object.entries(s.units || {})) add(k, n);
   for (const [k, n] of Object.entries(away || {})) add(k, n);
   for (const q of Object.values(s.queues)) for (const it of q) add(it.unit, it.n - it.done);
   return out;
 }
 
+// Zoveel spionnenvangers houdt een bot thuis (volgens zijn sterkte): wie hem wil verkennen, moet er dus wat voor over hebben
+const BOT_CATCHERS = { zwak: 1, gemiddeld: 3, sterk: 6 };
+
 function trainArmy(s, t, speed, out, target, opt) {
+  const guards = (s.units.catcher || 0) + Object.values(s.queues).reduce((a, q) => a + q.reduce((b, it) => b + (it.unit === 'catcher' ? it.n - it.done : 0), 0), 0);
+  if (guards < (BOT_CATCHERS[s.bot && s.bot.tier] || BOT_CATCHERS.gemiddeld) && !checkTrain(s, 'catcher', 1, opt.awayPop || 0)) {
+    attempt(out, 'train 1 catcher', () => doTrain(s, 'catcher', 1, s.t, speed, opt.awayPop || 0));
+  }
   const plan = armyPlan(s);
   const have = armyPop(s, opt.away);
   let total = Object.values(have).reduce((a, b) => a + b, 0);
@@ -528,7 +535,7 @@ export function savingFor(s) {
 // sterkte van een leger (voor beslissingen): som van aanval en verdediging
 export function armyValue(units) {
   let v = 0;
-  for (const [k, n] of Object.entries(units || {})) if (UNITS[k] && k !== 'villager' && k !== 'scout' && k !== 'noble') v += (UNITS[k].atk || 0) * n;
+  for (const [k, n] of Object.entries(units || {})) if (UNITS[k] && k !== 'villager' && !UNITS[k].spy && k !== 'noble') v += (UNITS[k].atk || 0) * n;
   return v;
 }
 

@@ -10,7 +10,7 @@ import { attackPhase, hasAttackAnim } from '../public/js/figures.js';
 import { Movers } from '../public/js/motion.js';
 
 const { SiegeView } = await import('../public/js/siegeview.js');
-const ALL = [...ARMY_UNITS, 'noble', 'priest', 'scout', 'barbarian', 'villager', 'boar'].filter((k, i, a) => UNITS[k] && a.indexOf(k) === i);
+const ALL = [...ARMY_UNITS, 'noble', 'priest', 'scout', 'barbarian', 'villager', 'boar'].filter((k, i, a) => UNITS[k] && !UNITS[k].catcher && a.indexOf(k) === i); // (een spionnenvanger vecht nooit)
 
 // een canvas dat niets tekent
 const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ctx), set: (o, k, v) => { o[k] = v; return true; } });
