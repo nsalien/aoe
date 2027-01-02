@@ -12,7 +12,7 @@
 // stormlopen en de formatie veranderen de schade.
 // Vaste tikken van 100 ms en volledig deterministisch (geen Math.random, Math.hypot of goniometrie), zodat de
 // server (gezaghebbend) en de browser (vloeiend, rekent zelf verder) exact hetzelfde verloop zien.
-import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, towerRange, withoutNobles, noblesAfter, costValue } from './rules.js';
+import { UNITS, BUILDINGS, FIELD, TOWER, TC_POS, TECH_IDS, TECH_LIVE, REPLAY, PRIEST, CATAPULT, ELITE, WALL_HP, UPGRADES, eliteOf, towerRange, withoutNobles, noblesAfter, costValue } from './rules.js';
 import { subtractUnits, tendWounded } from './battle.js';
 import { hitDamage } from './skirmish.js';
 import { territory, tileIndex, tileOf, ringOf, ringForAge, tileAt, waterAt, T_MIN, T_MAX, TILE } from './territory.js';
@@ -136,13 +136,38 @@ const isArt = (k) => !!K(k).artillery;
 // schutters (bogen, werpsperen, kruisbogen, buksen, schutters te paard), geen geschut
 const shooter = (k) => !!K(k).ranged && !isSiege(k);
 const isCav = (k) => K(k).type === 'cav';
+// Welke elite-upgrades spelen mee? [aanvaller, verdediger], elk een id of null, of undefined als er geen enkele meespeelt. Enkel van wie zelf het
+// bevel voert en die eenheid op het slagveld had (rapport en eindscherm).
+export function eliteUsed(st) {
+  const on = [0, 1].map((s) => { const id = liveUpgrade(st, s); return id && st.units.some((u) => u.s === s && u.k === UPGRADES[id].unit) ? id : null; });
+  return on[0] || on[1] ? on : undefined;
+}
 // geschut dat muren van ver beschiet en afstand houdt: de katapult (CATAPULT) en de bombarde (wallRange, afstand 1,6 minder)
-const farGun = (k) => (k === 'catapult' ? CATAPULT : K(k).wallRange ? { range: K(k).wallRange, keep: K(k).wallRange - 1.6 } : null);
+// (en de stenenwerper van wie Lange arm koos)
+const farGun = (st, s, k) => {
+  if (k === 'catapult') return CATAPULT;
+  const x = UP(st, s, k); const r = (x && x.wallRange) || K(k).wallRange;
+  return r ? { range: r, keep: r - 1.6 } : null;
+};
 // mag op de muur: enkel wie op twee benen loopt (geen ruiters, olifanten, wagens, schutters te paard of belegeringstuig)
 export const climbs = (k) => !isCav(k) && !isSiege(k) && !K(k).mount;
 const meleeK = (k) => !isRangedK(k) && k !== 'ram';
 export const mobile = (u) => u.k !== 'tower';
-const speedOf = (k) => FIELD.speed[k] || 1;
+const speedOf = (st, u) => { const x = UP(st, u.s, u.k); return (FIELD.speed[u.k] || 1) * ((x && x.speed) || 1); };
+// Elite-upgrade (UPGRADES in rules.js): st.el = [aanvaller, verdediger], de keuze van wie aan die kant het bevel heeft. Ze werkt enkel zolang
+// die speler zelf bestuurt (niet als de computer leidt, dus ook niet voor hij de slag opent) en nooit in een replay. UP = wat ze doet voor
+// eenheid k van kant s, of null. elAll: enkel voor de tests, die computer tegen computer meten.
+let elAll = false;
+function UP(st, s, k) {
+  const id = st.el && st.el[s];
+  if (!id || st.fate || (st.ai[s] && !elAll)) return null;
+  const U = UPGRADES[id];
+  return U && U.unit === k ? U.fx : null;
+}
+// (voor het beeld: wat de upgrade van deze eenheid doet)
+export const upgradeFx = UP;
+// welke upgrade werkt er nu aan kant s? (id of null; voor het scherm en het rapport)
+export const liveUpgrade = (st, s) => { const id = st.el && st.el[s]; return id && UPGRADES[id] && UP(st, s, UPGRADES[id].unit) ? id : null; };
 // onderzoek van de Academie: st.tk = [aanvaller, verdediger], elk { id: 1 }
 const TK = (st, s, id) => !!(st.tk && st.tk[s] && st.tk[s][id]);
 const pickTech = (t) => { const o = {}; for (const id of TECH_IDS) if (t && t[id]) o[id] = 1; return o; };
@@ -787,7 +812,7 @@ function fateTick(st, nv, M) {
         if (!list || !list.length || fateFull(f, list[0])) continue;
         const c = centroid(list); const e = nearestTo(foes, c);
         const fv = unitVec(e.x - c.x, e.y - c.y, { x: r.fx, y: r.fy });
-        regMove(st, nv, r, list, e.x, e.y, fv.x, fv.y, regSpeed(r), null);
+        regMove(st, nv, r, list, e.x, e.y, fv.x, fv.y, regSpeed(st, r), null);
       }
     }
   }
@@ -1081,7 +1106,7 @@ function openStep(p) {
     v: FB.v, kind: o.kind, t0: o.now, t: o.now, n: 0, phase: 'deploy', ph1: null, nv: 0,
     ma: (1 + 0.05 * (o.smithyA || 0)) * (1 + ((o.edge && o.edge[0]) || 0)), md: (1 + 0.05 * (o.smithyD || 0)) * (1 + ((o.edge && o.edge[1]) || 0)),
     units: [], regs: [], walls: [], q: [], ack: [], ai: [!!o.aiAtt, !!o.aiDef], ready: [!!o.aiAtt, !!o.aiDef],
-    cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)],
+    cap: 0, over: null, retreat: false, uid: 1, aiF: -1, tk: [pickTech(o.techA), pickTech(o.techD)], el: [eliteOf(o.techA), eliteOf(o.techD)],
     cv: [o.civA || null, o.civD || (o.town && o.town.civ) || null], // volk van elke kant (enkel voor het uitzicht van de soldaten)
   };
   // geen plein te veroveren: 1 = twee gelijke kanten (Slag om de Vallei), na maxMs wint het leger dat het meest waard is; 2 = de
@@ -1366,7 +1391,7 @@ export function membersMap(st) {
   }
   return M;
 }
-const regSpeed = (r) => speedOf(r.k) * (fxOf(r).speed || 1) * (r.sp || 1);
+const regSpeed = (st, r) => speedOf(st, r) * (fxOf(r).speed || 1) * (r.sp || 1);
 // waar een soldaat in de formatie hoort, rond het vaandel van zijn regiment
 export const slotPos = (r, u) => ({ x: r.x + r.fx * u.oa - r.fy * u.ob, y: r.y + r.fy * u.oa + r.fx * u.ob });
 
@@ -1517,7 +1542,7 @@ function deployAttack(st, nv) {
   // katapulten (en bombardes) achteraan, buiten het bereik van de muur en de torens (de opstelplaats begint 4 tegels voor de muur)
   for (const p of plan) {
     let x = base.x + p.x; let y = base.y + p.y;
-    const gun = farGun(p.r.k);
+    const gun = farGun(st, p.r.s, p.r.k);
     if (gun && st.kind === 'town') {
       const far = st.zmin - 4 + gun.keep + 0.8;
       const back = far - ((x - st.plaza.x) * st.dir.x + (y - st.plaza.y) * st.dir.y);
@@ -1687,7 +1712,7 @@ function spreadOnWall(st, nv, regs, M, tc, x, y, tele) {
     const used = usedHomes(st, regs[0].s, new Set(behindRegs.map((r) => r.id)));
     for (const p of groupPlan(behindRegs, M, b.x, b.y, f.x, f.y)) {
       if (tele) placeReg(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, used, true);
-      else regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), sideAt(st, nv, b.x, b.y));
+      else regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(st, p.r), sideAt(st, nv, b.x, b.y));
     }
   }
 }
@@ -1719,7 +1744,7 @@ function regMove(st, nv, r, list, gx, gy, fx, fy, pace, side) {
   r.path = lp && lp.pts.length ? lp.pts.map((p) => [p[0], p[1]]) : [];
   const last = r.path[r.path.length - 1];
   if (!last || last[0] !== r.gx || last[1] !== r.gy) r.path.push([r.gx, r.gy]);
-  r.st = 'move'; r.pace = R3(Math.min(pace || regSpeed(r), regSpeed(r)));
+  r.st = 'move'; r.pace = R3(Math.min(pace || regSpeed(st, r), regSpeed(st, r)));
   const used = usedHomes(st, r.s, new Set([r.id]));
   side = sideAt(st, nv, r.gx, r.gy);
   for (const { u, o } of assignSlots(r, list, r.fx, r.fy)) {
@@ -1875,7 +1900,7 @@ export function giveOrder(st, side, ids, o) {
   const pace = mob.length ? Math.min(...mob.map(regSpeed)) : null;
   const wside = sideAt(st, nv, x, y);
   for (const p of groupPlan(regs, M, x, y, face.x, face.y)) {
-    regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, face.x, face.y, role(p.r.k) === 'siege' ? regSpeed(p.r) : pace, wside);
+    regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, face.x, face.y, role(p.r.k) === 'siege' ? regSpeed(st, p.r) : pace, wside);
     obey(p.r);
   }
 }
@@ -1894,12 +1919,12 @@ function fitWidth(regs, M, w) {
 
 // ---------- de slag zelf ----------
 function reachOf(st, nv, u, e) {
-  let r;
+  let r; const x = UP(st, u.s, u.k);
   if (u.k === 'tower') r = towerRange(u.L, TK(st, u.s, 'xbow')); // hogere torens schieten verder
   else if (u.k === 'catapult') return e && (e.wall || e.k === 'tower') ? CATAPULT.range : CATAPULT.men; // muren en torens van ver, soldaten minder ver
-  else if (K(u.k).wallRange && e && (e.wall || e.k === 'tower')) return K(u.k).wallRange; // bombarde: muren en torens van ver
-  else if (isArt(u.k)) r = K(u.k).menRange || FB.siegeRange; // stenenwerper, bombarde (menRange)
-  else if (isRangedK(u.k)) r = FB.ranged + (TK(st, u.s, 'yew') ? 1 : 0) + (K(u.k).range || 0); // op de muur even ver als op de grond
+  else if (e && (e.wall || e.k === 'tower') && ((x && x.wallRange) || K(u.k).wallRange)) return (x && x.wallRange) || K(u.k).wallRange; // bombarde: muren en torens van ver
+  else if (isArt(u.k)) r = (x && x.menRange) || K(u.k).menRange || FB.siegeRange; // stenenwerper, bombarde (menRange)
+  else if (isRangedK(u.k)) r = FB.ranged + (TK(st, u.s, 'yew') ? 1 : 0) + (K(u.k).range || 0) + ((x && x.range) || 0); // op de muur even ver als op de grond
   else r = FB.melee;
   if (e && (e.k === 'tower' || e.wall)) r += 0.55; // groot doelwit
   return r;
@@ -1962,9 +1987,50 @@ function gritTick(st) {
   st.gr = v.map((x, s) => (x > 0 && st.gr0[s] > 0 ? R3(Math.max(1, Math.min(FB.grit, 1 / Math.sqrt(x / st.gr0[s])))) : 1));
 }
 // onder zoveel moed slaat een regiment op de vlucht: later bij een priester, en later in je eigen stad
-const routAt = (st, r) => Math.min(r.bl ? PRIEST.rout : FB.rout, st.hm && r.s === 1 ? FB.homeRout : FB.rout);
+const routAt = (st, r) => ((UP(st, r.s, r.k) || {}).brave ? 0 : Math.min(r.bl ? PRIEST.rout : FB.rout, st.hm && r.s === 1 ? FB.homeRout : FB.rout));
+
+// Wat de elite-upgrades met een klap of schot doen: die van wie slaat (punch) en die van wie geraakt wordt (soak). miss = van ver.
+function punch(st, u, e) {
+  let m = 1; const x = UP(st, u.s, u.k); const ru = regOf(st, u);
+  if (x) {
+    if (x.dmg && e.k !== 'tower') m *= x.dmg;
+    if (x.vs && x.vs[K(e.k).type]) m *= x.vs[K(e.k).type];
+    if (x.form && ru && (ru.f === 'line' || ru.f === 'block')) m *= x.form;
+    if (x.blood) m *= 1 + x.blood * (1 - u.hp / (u.hp0 * (u.n || 1)));
+    if (x.lead && u.s === 0) m *= x.lead;
+    if (x.hold && u.s === 1) m *= x.hold / K(u.k).defMult;
+  }
+  if (ru && ru.fc) m *= ru.fc; // een ruiter die schrikt van kamelen
+  if (u.sl > st.n) m *= poison(st, u).hit; // gifpijlen
+  return m;
+}
+function soak(st, ku, e, miss) {
+  let m = 1; const x = UP(st, e.s, e.k); const re = regOf(st, e);
+  if (x) {
+    if (x.taken) m *= x.taken;
+    if (miss && x.miss) m *= x.miss;
+    if (!miss && x.melee) m *= x.melee;
+    if (x.from && x.from[K(ku).type]) m *= x.from[K(ku).type];
+    if (x.lead && e.s === 0) m /= 1 + (x.lead - 1) * 0.6;
+    if (x.hold && e.s === 1) m /= 1 + (x.hold / K(e.k).defMult - 1) * 0.6;
+  }
+  if (miss && re && re.sb) m *= re.sb; // schildburcht
+  return m;
+}
+const poison = (st, u) => UPGRADES[st.el[1 - u.s]].fx.slow; // (enkel gifpijlen zetten u.sl)
+const cooled = (st, u, x) => u.cv == null || st.n - u.cv >= (x.cool || 0); // is de speciale stormloop herladen?
 
 function damage(st, nv, u, e) {
+  const d = rawDamage(st, nv, u, e);
+  if (!st.el || (!st.el[0] && !st.el[1])) return d;
+  if (e.wall) {
+    const x = UP(st, u.s, u.k); // muurbreker: bovenop zijn eigen klap zoveel als x.walls stormrammen
+    return x && x.walls ? d + (x.walls * K('ram').dmg * RAM_WALL * (K(u.k).rate || 1500) * aliveN(u) * (u.s ? st.md : st.ma)) / K('ram').rate : d;
+  }
+  if (u.k === 'tower') return d * soak(st, u.k, e, true);
+  return d * punch(st, u, e) * (e.k === 'tower' ? 1 : soak(st, u.k, e, isRangedK(u.k)));
+}
+function rawDamage(st, nv, u, e) {
   const mult = u.s ? st.md : st.ma;
   // een priester loopt alleen: van een figuur die voor meer soldaten staat, slaan er hooguit zoveel op hem als er priesters staan
   const n = !e.wall && isSup(e.k) ? Math.min(aliveN(u), aliveN(e)) : aliveN(u);
@@ -1986,7 +2052,9 @@ function damage(st, nv, u, e) {
     return TOWER.dmg[u.L] * (TK(st, u.s, 'xbow') ? 1.2 : 1) * (FIELD.armorK / (FIELD.armorK + def)) * cover(st, nv, e) * (fe.missile || 1) * shield;
   }
   if (e.k === 'tower') return (K(u.k).dmg || 2) * n * mult * (isSiege(u.k) ? 6 * burn : isRangedK(u.k) ? 0.15 * fire : 0.5);
-  let d = hitDamage(u.k, e.k, mult, eliteArm(u, e, re)) * counter(u.k, e.k) * n * FB.pace;
+  const xu = UP(st, u.s, u.k); const xe = UP(st, e.s, e.k);
+  const arm = eliteArm(u, e, re) * (xu && xu.pierce ? (1 - xu.pierce) / (1 - (K(u.k).pierce || 0)) : 1); // lange loop, Deense bijl
+  let d = hitDamage(u.k, e.k, mult, arm) * counter(u.k, e.k) * n * FB.pace;
   if (st.hm) d *= (u.s ? FB.home : 1 / FB.home) * (st.gr ? st.gr[u.s] : 1); // thuisvoordeel en felheid (zie FB)
   if (u.s === 1 && K(u.k).defMult) d *= K(u.k).defMult; // leeuwenwacht als verdediger: meer schade (en pantser, moed)
   d *= techHit(st, u);
@@ -1996,7 +2064,8 @@ function damage(st, nv, u, e) {
   d *= (fu.dealt || 1) * (fe.taken || 1);
   if (isCav(u.k) && fe.cav) d *= fe.cav;
   // flank en rug: wie van opzij of van achter komt, doet meer schade
-  if (re && !re.spread) {
+  const steady = xe && xe.steady && re && (re.f === 'line' || re.f === 'block'); // gesloten falanx
+  if (re && !re.spread && !steady) {
     const vx = u.x - e.x; const vy = u.y - e.y; const vl = Math.sqrt(vx * vx + vy * vy) || 1;
     const dot = (vx * re.fx + vy * re.fy) / vl;
     const fl = (fe.flank ?? 1) * (isCav(u.k) && TK(st, u.s, 'flank') ? TECH_LIVE.flank : 1); // flankrit
@@ -2004,7 +2073,7 @@ function damage(st, nv, u, e) {
   }
   // stormloop: de eerste klap na een aanloop (lansen: sterker; strijdkreet: kost de vijand moed)
   if (u.mv >= 0.8) {
-    d *= ((isCav(u.k) ? 1.8 : 1.3) + (fu.charge || 0) + (K(u.k).charge || 0)) * (isCav(u.k) && TK(st, u.s, 'lances') ? TECH_LIVE.charge : 1);
+    if (!(xe && xe.nocharge)) d *= ((isCav(u.k) ? 1.8 : 1.3) + (fu.charge || 0) + (K(u.k).charge || 0) + (xu && xu.charge && cooled(st, u, xu) ? xu.charge : 0)) * (isCav(u.k) && TK(st, u.s, 'lances') ? TECH_LIVE.charge : 1);
     if (!isCav(u.k) && re && re.st !== 'rout' && TK(st, u.s, 'warcry')) re.mo = R3(Math.max(0, (re.mo ?? 100) - TECH_LIVE.warcry / bulk(e.k)));
     u.mv = 0;
   }
@@ -2088,7 +2157,7 @@ function walk(st, nv, u, tx, ty, stop, spd) {
   if (d <= stop) return true;
   const c = cellOf(st, u.x, u.y);
   const p = u.s ? nv.p1 : nv.p0;
-  const sp = spd * (FB.tick / 1000) * (c >= 0 && p[c] === 2 ? FB.forestSlow : 1);
+  const sp = spd * (FB.tick / 1000) * (c >= 0 && p[c] === 2 ? FB.forestSlow : 1) * (u.sl > st.n ? poison(st, u).k : 1);
   const s = Math.min(d, sp);
   const nx = u.x + (dx / d) * s; const ny = u.y + (dy / d) * s;
   if (tryMove(st, nv, u, nx, ny) || tryMove(st, nv, u, nx, u.y) || tryMove(st, nv, u, u.x, ny)) {
@@ -2158,18 +2227,27 @@ function crowdCap(st, s, w, bt, d) {
 }
 
 function hit(st, nv, u, e, bt) {
+  const x = UP(st, u.s, u.k); const ran = u.mv >= 0.8 && mobile(e) && !e.wall && !isRangedK(u.k); // een stormloop (damage zet u.mv op 0)
   let dmg = damage(st, nv, u, e);
   if (st.fate) dmg = fateDmg(st, u.s, e, dmg);
-  if (e.wall && !isSiege(u.k)) dmg = crowdCap(st, u.s, e, bt, dmg);
+  if (e.wall && !isSiege(u.k) && !(x && x.walls)) dmg = crowdCap(st, u.s, e, bt, dmg);
   e.hp = R3(Math.max(0, e.hp - dmg));
   u.cd = u.k === 'tower' ? TOWER.rate : K(u.k).rate || 1500;
   if (isRangedK(u.k) && u.k !== 'tower' && !isSiege(u.k) && TK(st, u.s, 'volley')) u.cd = Math.round(u.cd * TECH_LIVE.volley); // pijlenregen
+  if (x && x.rate) u.cd = Math.round(u.cd * x.rate);
   u.at = bt; u.ax = R3(e.wall ? e.i + 0.5 : e.x); u.ay = R3(e.wall ? e.j + 0.5 : e.y);
   if (isArt(u.k) && TK(st, u.s, 'firestones')) burnSplash(st, nv, u, e, bt);
   if (K(u.k).ball) burnSplash(st, nv, u, e, bt, K(u.k).ball.r, K(u.k).ball.k);
   if (e.wall) { if (e.hp <= 0) breakWall(st, e, bt); return; }
-  if (K(u.k).multi && e.k !== 'tower') multiShot(st, nv, u, e, bt);
+  if (K(u.k).multi && e.k !== 'tower') multiShot(st, nv, u, e, bt, x && x.more);
   const re = regOf(st, e);
+  if (x && !e.wall) {
+    if (x.ball) burnSplash(st, nv, u, e, bt, x.ball.r, x.ball.k); // hagelschot
+    if (x.splash && mobile(e)) burnSplash(st, nv, u, e, bt, x.splash.r, x.splash.k); // zeiswielen
+    if (x.cool && ran && cooled(st, u, x)) { u.cv = st.n; if (x.fire) burnSplash(st, nv, u, e, bt, x.fire.r, x.fire.k); } // vuurzee, eerste snede
+    if (x.slow && mobile(e)) e.sl = st.n + x.slow.ms / FB.tick; // gifpijlen: tot die tik
+    if (x.moHit && re && re.st !== 'rout') re.mo = R3(Math.max(0, (re.mo ?? 100) - (x.moHit * aliveN(u)) / bulk(e.k))); // fluitende pijlen
+  }
   // beschoten (pijlen, stenen, torens): het regiment onthoudt wanneer en door wie (zie underFire)
   if (re && isRangedK(u.k)) { re.uf = bt; re.ush = u.id; }
   if (e.hp <= 0) { e.died = bt; return; }
@@ -2197,18 +2275,22 @@ function burnSplash(st, nv, u, e, bt, r = CATAPULT.splash, k = CATAPULT.splashK)
 }
 
 // salvo (Chu Ko Nu): de pijlenregen raakt ook de dichtste andere vijand vlak bij het doelwit (multi x de schade)
-function multiShot(st, nv, u, e, bt) {
+// more (dubbel magazijn): ook de tweede dichtste, met more x de schade
+function multiShot(st, nv, u, e, bt, more = 0) {
   let best = null; let bd = ELITE.multiR * ELITE.multiR;
+  let next = null; let nd = bd * 1.4;
   for (const o of st.units) {
     if (o === e || o.s === u.s || o.hp <= 0 || !mobile(o)) continue;
     const d2 = SQ(o.x - e.x) + SQ(o.y - e.y);
-    if (d2 < bd) { bd = d2; best = o; }
+    if (d2 < bd) { next = best; nd = best ? bd : nd; bd = d2; best = o; } else if (d2 < nd) { nd = d2; next = o; }
   }
   if (!best) return;
-  const sd = damage(st, nv, u, best) * K(u.k).multi;
-  if (sd <= 0) return;
-  best.hp = R3(Math.max(0, best.hp - (st.fate ? fateCap(st, best, sd) : sd)));
-  if (best.hp <= 0) best.died = bt;
+  for (const [o, k] of more && next ? [[best, K(u.k).multi], [next, more]] : [[best, K(u.k).multi]]) {
+    const sd = damage(st, nv, u, o) * k;
+    if (sd <= 0) continue;
+    o.hp = R3(Math.max(0, o.hp - (st.fate ? fateCap(st, o, sd) : sd)));
+    if (o.hp <= 0) o.died = bt;
+  }
 }
 
 // berserkers genezen tijdens de slag: enkel hun wonden (een figuur die voor meer soldaten staat, wekt geen doden op), niet in
@@ -2216,7 +2298,7 @@ function multiShot(st, nv, u, e, bt) {
 function regenTick(st, alive) {
   if (st.fate || !st.regs.some((r) => K(r.k).regen)) return;
   for (const u of alive) {
-    const r = K(u.k).regen;
+    const r = (UP(st, u.s, u.k) || {}).heal || K(u.k).regen;
     if (!r || u.hp <= 0) continue;
     const cap = aliveN(u) * u.hp0;
     if (u.hp < cap) u.hp = R3(Math.min(cap, u.hp + r * aliveN(u) * (FB.tick / 1000)));
@@ -2264,7 +2346,7 @@ function fightUnit(st, nv, u, e, leash, bt, spd) {
 }
 
 function fightWall(st, nv, u, w, bt, spd, reg = null) {
-  if (farGun(u.k)) { fightWallFar(st, nv, u, w, bt, spd, reg); return; }
+  if (farGun(st, u.s, u.k)) { fightWallFar(st, nv, u, w, bt, spd, reg); return; }
   const wx = w.i + 0.5; const wy = w.j + 0.5;
   const r = reachOf(st, nv, u, { wall: true });
   const d2 = SQ(u.x - wx) + SQ(u.y - wy);
@@ -2277,7 +2359,7 @@ function fightWall(st, nv, u, w, bt, spd, reg = null) {
 // veilig raken, dan schiet hij op het stuk binnen bereik dat het dichtst bij zijn doel ligt; anders komt hij dichterbij.
 // Het regiment schiet samen op één stuk (reg.ct), zolang dat binnen bereik ligt.
 function fightWallFar(st, nv, u, w, bt, spd, reg = null) {
-  const gun = farGun(u.k); const r = gun.range;
+  const gun = farGun(st, u.s, u.k); const r = gun.range;
   const wx = w.i + 0.5; const wy = w.j + 0.5;
   // het dichtste muurstuk (afstand houden) en, binnen bereik, het stuk het dichtst bij zijn doel (zo schieten ze samen)
   let near = null; let nd = Infinity; let alt = null; let ad = Infinity;
@@ -2363,10 +2445,10 @@ function actUnit(st, nv, u, alive, byId, bt, r, M) {
     return;
   }
   if (!r) return;
-  if (r.st === 'rout') { u.tg = null; approach(st, nv, u, r.x + ((u.id % 5) - 2) * 0.5, r.y + ((u.id % 3) - 1) * 0.5, 0.3, speedOf(u.k) * 1.15 * (r.sp || 1)); return; }
+  if (r.st === 'rout') { u.tg = null; approach(st, nv, u, r.x + ((u.id % 5) - 2) * 0.5, r.y + ((u.id % 3) - 1) * 0.5, 0.3, speedOf(st, u) * 1.15 * (r.sp || 1)); return; }
   const uc = cellOf(st, u.x, u.y);
   const ranged = isRangedK(u.k);
-  const spd = speedOf(u.k) * (fxOf(r).speed || 1) * (r.sp || 1);
+  const spd = speedOf(st, u) * (fxOf(r).speed || 1) * (r.sp || 1);
   let e = u.tg != null ? byId.get(u.tg) : null;
   if (e && (e.hp <= 0 || fateSkip(st, u, e))) e = null;
   // een bevel van de speler (lopen, dit doelwit, deze muur) gaat voor: onderweg slaan ze niet op andere vijanden
@@ -2427,7 +2509,7 @@ function advanceAnchor(st, r, list) {
   let lag = 0;
   for (const u of list) { const p = slotPos(r, u); lag += Math.sqrt(SQ(u.x - p.x) + SQ(u.y - p.y)); }
   lag /= list.length;
-  let sp = (r.pace || regSpeed(r)) * (FB.tick / 1000) * (lag > 2.4 ? 0.1 : lag > 1.2 ? 0.55 : 1);
+  let sp = (r.pace || regSpeed(st, r)) * (FB.tick / 1000) * (lag > 2.4 ? 0.1 : lag > 1.2 ? 0.55 : 1);
   let x = r.x; let y = r.y;
   while (sp > 1e-9 && r.path.length) {
     const [px, py] = r.path[0]; const dx = px - x; const dy = py - y; const d = Math.sqrt(dx * dx + dy * dy);
@@ -2491,7 +2573,7 @@ function regFight(st, nv, r, list, M, alive, byId) {
       // stormloop zonder bereikbare vijand: naar het plein, en als dat achter de muur ligt eerst een bres slaan
       const lead = nearestTo(list, c); const lc = cellOf(st, lead.x, lead.y); const pc = cellOf(st, st.plaza.x, st.plaza.y);
       if (lc >= 0 && nv.lab0[lc] >= 0 && nv.lab0[lc] === nv.lab0[pc]) {
-        if (role(r.k) !== 'siege') { const f = unitVec(st.plaza.x - c.x, st.plaza.y - c.y, { x: r.fx, y: r.fy }); regMove(st, nv, r, list, st.plaza.x, st.plaza.y, f.x, f.y, regSpeed(r)); }
+        if (role(r.k) !== 'siege') { const f = unitVec(st.plaza.x - c.x, st.plaza.y - c.y, { x: r.fx, y: r.fy }); regMove(st, nv, r, list, st.plaza.x, st.plaza.y, f.x, f.y, regSpeed(st, r)); }
         else reform(st, nv, r, list);
         return;
       }
@@ -2607,7 +2689,7 @@ function retreatFrom(st, nv, r, list, alive, c) {
     if (sh.every((e) => SQ(e.x - to.x) + SQ(e.y - to.y) > SQ(reachOf(st, nv, e, null) + depth))) break;
   }
   const f = unitVec(sc.x - to.x, sc.y - to.y, { x: r.fx, y: r.fy });
-  regMove(st, nv, r, list, to.x, to.y, f.x, f.y, regSpeed(r), sideAt(st, nv, c.x, c.y));
+  regMove(st, nv, r, list, to.x, to.y, f.x, f.y, regSpeed(st, r), sideAt(st, nv, c.x, c.y));
 }
 
 function regTick(st, nv, r, list, M, alive, byId) {
@@ -2652,7 +2734,7 @@ function regTick(st, nv, r, list, M, alive, byId) {
     const w = st.walls[r.tw];
     if (!w || w.hp <= 0) {
       const po = r.po; const atr = r.atr;
-      if (r.res && r.rgx != null) { regMove(st, nv, r, list, r.rgx, r.rgy, r.fx, r.fy, r.pace || regSpeed(r)); r.po = po; } else if (atr && (M.get(atr) || []).some((x) => x.hp > 0)) {
+      if (r.res && r.rgx != null) { regMove(st, nv, r, list, r.rgx, r.rgy, r.fx, r.fy, r.pace || regSpeed(st, r)); r.po = po; } else if (atr && (M.get(atr) || []).some((x) => x.hp > 0)) {
         // de bres is er: terug naar het doelwit dat de speler aanwees
         regAttack(r, { k: '', sq: atr }); r.po = 1;
       } else if (r.chg) regCharge(r);
@@ -2720,6 +2802,48 @@ function fearTick(st, alive, M) {
   }
 }
 
+// Elite-upgrades die elke tik meespelen: kamelen die ruiters doen schrikken (na fearTick: r.fear, en r.fc = hoeveel schade ze nog doen), de
+// schildburcht (r.sb) en de bogen van de onsterfelijken: wie niemand vlakbij heeft, schiet om de zoveel ms een pijl (u.vt, u.vx, u.vy: voor het beeld).
+function upgradeTick(st, nv, alive, M, bt) {
+  for (const s of [0, 1]) {
+    const id = liveUpgrade(st, s); const x = id ? UPGRADES[id].fx : null; const k = id && UPGRADES[id].unit;
+    const own = x && (x.scare || x.cover) ? alive.filter((u) => u.s === s && u.k === k && u.hp > 0) : [];
+    for (const r of st.regs) {
+      if (r.s === s && !(x && x.cover)) { if (r.sb) delete r.sb; continue; }
+      if (r.s !== s && !(x && x.scare)) { if (r.fc) delete r.fc; continue; }
+      const list = M.get(r.id); const c = list && centroid(list); const R = (r.s === s ? x.cover : x.scare).r;
+      const near = !!c && own.some((u) => SQ(u.x - c.x) + SQ(u.y - c.y) <= R * R);
+      if (r.s === s) { if (near) r.sb = x.cover.k; else delete r.sb; }
+      else if (near && isCav(r.k) && !r.bl) { r.fc = x.scare.k; r.fear = Math.max(r.fear || 0, x.scare.fear); } else delete r.fc;
+    }
+    if (x && x.volley) volleyTick(st, nv, alive, s, k, x.volley, bt);
+  }
+}
+function volleyTick(st, nv, alive, s, k, v, bt) {
+  const R = v.r + (TK(st, s, 'yew') ? 1 : 0); // taxusboog
+  for (const u of alive) {
+    if (u.s !== s || u.k !== k || u.hp <= 0 || (st.n + u.id) % 2 || (u.vt && bt - u.vt < v.ms) || (u.at >= 0 && bt - u.at < 1600)) continue;
+    const r = regOf(st, u);
+    if (r && r.st === 'rout') continue;
+    let e = null; let bd = R * R; let close = false;
+    for (const o of alive) {
+      if (o.s === s || o.hp <= 0 || !mobile(o)) continue;
+      const d = SQ(o.x - u.x) + SQ(o.y - u.y);
+      if (d < 1.2) { close = true; break; }
+      if (d < bd) { bd = d; e = o; }
+    }
+    if (close || !e) continue;
+    const re = regOf(st, e); const fe = fxOf(re);
+    const shield = re && role(e.k) === 'inf' && (re.f === 'line' || re.f === 'block') && TK(st, e.s, 'shieldwall') ? TECH_LIVE.shield : 1;
+    const home = st.hm ? (s ? FB.home : 1 / FB.home) * (st.gr ? st.gr[s] : 1) : 1;
+    const d = v.dmg * (s ? st.md : st.ma) * (FIELD.armorK / (FIELD.armorK + ((K(e.k).def || {}).rng || 0))) * aliveN(u) * FB.pace * home
+      * cover(st, nv, e) * (onWall(st, nv, u) ? FB.wallShot : 1) * (fe.missile || 1) * shield * soak(st, k, e, true);
+    u.vt = bt; u.vx = e.x; u.vy = e.y;
+    e.hp = R3(Math.max(0, e.hp - d));
+    if (e.hp <= 0) e.died = bt;
+  }
+}
+
 // De computer verdeelt de priesters over zijn regimenten: elk volgt er één (r.fo) en vecht zelf niet. Eerst het voetvolk (dat
 // slaat het vaakst op de vlucht), dan de schutters, dan de ruiters (te snel om bij te houden), telkens de grootste eerst. Een
 // priester blijft bij zijn regiment tot het verslagen is of vlucht. Hij staat FOLLOW tegels erachter: weg van de vijanden in de
@@ -2748,7 +2872,7 @@ function aiFollow(st, nv, sup, regs, M) {
     const gx = c.x - f.x * FOLLOW; const gy = c.y - f.y * FOLLOW;
     const goal = r.st === 'move' && r.gx != null ? { x: r.gx, y: r.gy } : centroid(list);
     if (SQ(goal.x - gx) + SQ(goal.y - gy) < 2) continue;
-    regMove(st, nv, r, list, gx, gy, f.x, f.y, regSpeed(r));
+    regMove(st, nv, r, list, gx, gy, f.x, f.y, regSpeed(st, r));
   }
 }
 
@@ -2787,7 +2911,7 @@ function aiDefend(st, nv, alive, M) {
     const f = unitVec(w.i + 0.5 - b.x, w.j + 0.5 - b.y, st.dir);
     const dd = formDims(toMove[0].f, M.get(toMove[0].id).length, toMove[0].wid).d / 2;
     const side = sideAt(st, nv, b.x, b.y);
-    for (const p of groupPlan(toMove, M, b.x - f.x * dd, b.y - f.y * dd, f.x, f.y)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), side); p.r.af = focus; }
+    for (const p of groupPlan(toMove, M, b.x - f.x * dd, b.y - f.y * dd, f.x, f.y)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(st, p.r), side); p.r.af = focus; }
   }
   if (focus >= 0) st.aiF = focus;
   // schutters op de muur zonder doelwit verhuizen naar de muur waar de vijand is
@@ -2830,7 +2954,7 @@ function aiAttack(st, nv, alive, M) {
       for (const u of alive) if (u.k === 'tower' && u.hp > 0 && !u.tc) { const d = SQ(u.x - c.x) + SQ(u.y - c.y); if (d < td) { td = d; tw = u; } }
       if (tw) regAttack(r, tw);
       else if (foes) continue; // blijft bij de muur (rammen beuken verder, wie wacht, blijft staan)
-      else if (SQ(c.x - st.plaza.x) + SQ(c.y - st.plaza.y) > 4) { const f = unitVec(st.plaza.x - c.x, st.plaza.y - c.y, { x: r.fx, y: r.fy }); regMove(st, nv, r, list, st.plaza.x, st.plaza.y, f.x, f.y, regSpeed(r)); }
+      else if (SQ(c.x - st.plaza.x) + SQ(c.y - st.plaza.y) > 4) { const f = unitVec(st.plaza.x - c.x, st.plaza.y - c.y, { x: r.fx, y: r.fy }); regMove(st, nv, r, list, st.plaza.x, st.plaza.y, f.x, f.y, regSpeed(st, r)); }
     }
     return;
   }
@@ -2859,12 +2983,12 @@ function aiAttack(st, nv, alive, M) {
   }
   if (escort.length) {
     const w = st.walls[focus];
-    const guns = siege.filter((r) => farGun(r.k) && r.tw === focus);
-    const art = guns.length && !siege.some((r) => !farGun(r.k) && r.tw === focus);
+    const guns = siege.filter((r) => farGun(st, r.s, r.k) && r.tw === focus);
+    const art = guns.length && !siege.some((r) => !farGun(st, r.s, r.k) && r.tw === focus);
     const f = { x: -st.dir.x, y: -st.dir.y };
     const plan = (off) => groupPlan(escort, M, w.i + 0.5 + st.dir.x * off, w.j + 0.5 + st.dir.y * off, f.x, f.y);
-    const off = art ? Math.min(...guns.map((r) => farGun(r.k).keep)) - 0.6 : standoff(st, nv, alive, escort, M, plan);
-    for (const p of plan(off)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(p.r), nv.ins ? false : null); p.r.esc = focus; }
+    const off = art ? Math.min(...guns.map((r) => farGun(st, r.s, r.k).keep)) - 0.6 : standoff(st, nv, alive, escort, M, plan);
+    for (const p of plan(off)) { regMove(st, nv, p.r, M.get(p.r.id), p.x, p.y, f.x, f.y, regSpeed(st, p.r), nv.ins ? false : null); p.r.esc = focus; }
   }
 }
 
@@ -2934,6 +3058,10 @@ function roll(st, wait) {
   ROLL.set(st, r);
   return r;
 }
+// Ossenspan: het eerste schot van de bombarde valt vroeger (de klok van u.cd loopt pas vanaf het begin van de slag)
+function preload(st) {
+  for (const u of st.units) { const x = UP(st, u.s, u.k); if (x && x.load) u.cd = Math.min(u.cd, x.load + 400 + ((u.id * 137) % 700)); }
+}
 function step(st) {
   const bt = st.n * FB.tick;
   // bevelen die voor deze tik klaarstaan
@@ -2945,7 +3073,7 @@ function step(st) {
   if (st.phase === 'deploy') {
     st.n++; st.t = st.t0 + st.n * FB.tick;
     if (st.wait) st.dw = (st.dw || 0) + 1; // wachten op een speler: de opstelling begint pas als iedereen er is
-    else if ((st.ready[0] && st.ready[1]) || (st.n - (st.dw || 0)) * FB.tick >= FB.deployMs) { st.phase = 'battle'; st.ph1 = st.n; }
+    else if ((st.ready[0] && st.ready[1]) || (st.n - (st.dw || 0)) * FB.tick >= FB.deployMs) { st.phase = 'battle'; st.ph1 = st.n; preload(st); }
     return;
   }
   let nv = nav(st);
@@ -2956,6 +3084,7 @@ function step(st) {
   if (st.ai[0] && (st.n - st.ph1) % FB.ai === 5) aiAttack(st, nv, alive, M);
   blessTick(st, alive, M);
   fearTick(st, alive, M);
+  if (st.el && (st.el[0] || st.el[1])) upgradeTick(st, nv, alive, M, bt);
   regenTick(st, alive);
   if (st.hm && (st.n - st.ph1) % 10 === 0) gritTick(st);
   for (const r of st.regs) {
@@ -3151,7 +3280,7 @@ export function battleOutcome(st) {
     let n = p.up ? Math.min(p.up, Math.max(1, Math.round(p.hp / p.hp0))) : 0;
     // taai (hopliet, onsterfelijke): een deel van de gesneuvelden was enkel gewond (zoals in battle.js). Niet in een replay:
     // daar ligt vast hoeveel er sneuvelen, en dat telt de taaiheid al mee.
-    const tough = K(p.k).tough;
+    const tough = (UP(st, p.s, p.k) || {}).tough || K(p.k).tough;
     if (tough && !st.fate && n < p.n0) n += Math.round((p.n0 - n) * tough);
     if (p.s === 0) attLeft[p.k] = (attLeft[p.k] || 0) + n;
     else { const g = defLeft[p.g] || (defLeft[p.g] = {}); g[p.k] = (g[p.k] || 0) + n; }
@@ -3164,4 +3293,4 @@ export const deployLeft = (st) => Math.max(0, FB.deployMs - (st.n - (st.dw || 0)
 export { inside as cellInside, standable, onWall };
 
 // enkel voor de tests
-export const _t = { hit: (st, u, e) => hit(st, nav(st), u, e, st.n * FB.tick), damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)), nearestLab };
+export const _t = { upgradesForAll: (v) => { elAll = !!v; }, hit: (st, u, e) => hit(st, nav(st), u, e, st.n * FB.tick), damage: (st, u, e) => damage(st, nav(st), u, e), reach: (st, u, e) => reachOf(st, nav(st), u, e), fear: (st) => fearTick(st, st.units.filter((u) => u.hp > 0), membersMap(st)), nearestLab };

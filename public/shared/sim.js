@@ -4,7 +4,7 @@
 import { beastOf,
   RES, BUILDINGS, UNITS, START, TOWN_GRID, TC_POS, GATHER_RATE, TC_SLOTS, TC_POP_PER_AGE,
   XMAS, isGift, deerGuards, TC_STORAGE_PER_AGE, BASE_PROTECT, AGE_UP, MARKET, BONUS, FIELD, WILD, COMBAT, ARMY_UNITS, CIVS, LEGACY_CIVS, CASTLE_LEVEL, AGES,
-  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, LOYALTY, SIZE_V, grewSince,
+  LAND, landCost, WALL_TILE, GATE, WALLS, DEMOLISH, DISMISS, TRAIN_CANCEL, TECHS, TECH_IDS, UPGRADES, ELITE_UP, LOYALTY, SIZE_V, grewSince,
   levelCost, levelTime, levelAge, unitTime, costValue, unitValue, JOBS, FISH, WALL_HP, healPer, buffMult, SKIRMISH,
 } from './rules.js';
 import {
@@ -3129,7 +3129,26 @@ export function addUnits(s, units) {
 
 export const techDone = (s, id) => !!(s.tech && s.tech[id]);
 
+// Een elite-upgrade (UPGRADES in rules.js) kies je één keer, voor de rest van het seizoen. Ze loopt via dezelfde plek als een onderzoek
+// (s.research, dus één tegelijk, en de route /research); klaar = s.tech.elite = id.
+export function checkElite(s, id) {
+  const U = Object.hasOwn(UPGRADES, id) && UPGRADES[id];
+  if (!U) return 'Onbekende upgrade.';
+  if (UNITS[U.unit].civ !== s.civ) return 'Deze upgrade is voor een ander volk.';
+  const now = s.tech && s.tech.elite;
+  if (now) return now === id ? 'Deze upgrade heb je al.' : `Je koos al ${UPGRADES[now] ? UPGRADES[now].name : 'een upgrade'}: één per seizoen.`;
+  if (age(s) < ELITE_UP.age) return `Vereist het ${AGES[ELITE_UP.age].name}.`;
+  const L = bLevel(s, 'academy');
+  if (L < ELITE_UP.academy) return `Vereist Academie niveau ${ELITE_UP.academy}.`;
+  if (bLevel(s, 'smithy') < ELITE_UP.smithy) return `Vereist Smidse niveau ${ELITE_UP.smithy}.`;
+  if (s.research) return 'Er loopt al een onderzoek.';
+  if (tooBig(s, ELITE_UP.cost)) return 'Je opslag is te klein hiervoor: bouw of verbeter een opslagplaats.';
+  if (!canAfford(s.res, ELITE_UP.cost)) return 'Niet genoeg grondstoffen.';
+  return null;
+}
+
 export function checkResearch(s, id) {
+  if (Object.hasOwn(UPGRADES, id)) return checkElite(s, id);
   const T = Object.hasOwn(TECHS, id) && TECHS[id];
   if (!T) return 'Onbekend onderzoek.';
   if (techDone(s, id)) return 'Dit heb je al onderzocht.';
@@ -3147,24 +3166,26 @@ export function checkResearch(s, id) {
   return null;
 }
 
-export const researchTime = (id, speed = 1) => Math.max(5000, Math.round((TECHS[id].time * 1000) / speed));
+// kost en duur van een onderzoek of een elite-upgrade
+const studyOf = (id) => (Object.hasOwn(UPGRADES, id) ? ELITE_UP : TECHS[id]);
+export const researchTime = (id, speed = 1) => Math.max(5000, Math.round((studyOf(id).time * 1000) / speed));
 
 export function doResearch(s, id, now, speed) {
   const err = checkResearch(s, id);
   if (err) throw new GameError(err);
-  pay(s.res, TECHS[id].cost);
+  pay(s.res, studyOf(id).cost);
   s.research = { id, start: now, end: now + researchTime(id, speed) };
 }
 
 function finishResearch(s) {
   if (!s.tech) s.tech = {};
-  s.tech[s.research.id] = 1;
+  if (Object.hasOwn(UPGRADES, s.research.id)) s.tech.elite = s.research.id; else s.tech[s.research.id] = 1;
   s.research = null;
 }
 
 export function townScore(s) {
   let pts = 10;
-  for (const id of Object.keys(s.tech || {})) if (TECHS[id]) pts += costValue(TECHS[id].cost) / 50;
+  for (const id of Object.keys(s.tech || {})) if (TECHS[id]) pts += costValue(TECHS[id].cost) / 50; else if (id === 'elite') pts += costValue(ELITE_UP.cost) / 50;
   for (const b of s.buildings) {
     if (isGift(b.type)) continue; // een verzamelstuk is geen gebouw
     for (let L = 1; L <= b.level; L++) {

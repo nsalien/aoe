@@ -3,7 +3,7 @@
 //   paper = { attWins, attLost, defLost, cmd: [aanvaller, verdediger] }  wat de berekening van dezelfde slag gemaakt had
 //   cmd   = { n, won, paper, lost }  jouw staat van dienst: slagen zelf bestuurd, gewonnen, soldaten verloren op papier en in het echt
 // Eerlijk blijven: valt de vergelijking tegen, dan staat dat er ook (met een tip).
-import { COMMAND, unitValue } from '../shared/rules.js';
+import { COMMAND, UPGRADES, unitLow, eliteOf, unitValue } from '../shared/rules.js';
 import { countUnits } from '../shared/battle.js';
 import { icon } from './icons.js';
 
@@ -28,6 +28,23 @@ export function recordHtml(cmd) {
 export function whyHtml(cmd) {
   const rec = recordHtml(cmd);
   return `<div class="cmd-why">${icon('flag')}<span>${rec ? `${rec} ` : ''}${WHY} Je kan het bevel tijdens de slag altijd aan de computer geven.</span></div>`;
+}
+
+// Je elite-upgrade bij de keuze 'zelf besturen of automatisch' (mode = null: nog niet gekozen). '' als je er (nog) geen hebt.
+export function eliteNote(tech, mode = null) {
+  const U = UPGRADES[eliteOf(tech)];
+  if (!U) return '';
+  const unit = unitLow(U.unit);
+  return `<p class="small elite-note${mode === 'auto' ? ' off' : ''}">${icon('star')} <span>${mode === 'auto' ? `Zo laat je <b>${U.name}</b> (${unit}, ${U.gain}) liggen: je elite-upgrade werkt enkel als je zelf bestuurt.`
+    : mode === 'manual' ? `<b>${U.name}</b> vecht mee: ${unit}, ${U.gain}.` : `Bestuur je zelf, dan vecht je elite-upgrade <b>${U.name}</b> mee (${unit}, ${U.gain}).`}</span></p>`;
+}
+
+// welke elite-upgrades speelden mee in een live slag? elite = [aanvaller, verdediger] (ids of null), side = jouw kant
+export function eliteUsedHtml(elite, side) {
+  if (!elite) return '';
+  const row = (id, who) => (UPGRADES[id] ? `<div>${icon('star')} ${who} <b>${UPGRADES[id].name}</b> (${unitLow(UPGRADES[id].unit)})</div>` : '');
+  const t = row(elite[side], 'Jouw elite-upgrade:') + row(elite[1 - side], 'Elite-upgrade van de tegenstander:');
+  return t ? `<div class="small elite-used">${t}</div>` : '';
 }
 
 const TIPS = {
@@ -78,17 +95,17 @@ export function paperHtml(o) {
   return `<div class="cmd-paper ${better ? 'good' : saved < 0 || (pWon && !o.won) ? 'bad' : ''}">
     <table><tr><th></th><th>Automatisch</th><th>${o.self ? (o.who ? esc(o.who) : 'Jij') : 'Live'}</th></tr>
       <tr><td>${icon('swords')}</td>${cell(pWon, a, !better && (saved < 0 || (pWon && !o.won)))}${cell(o.won, b, better)}</tr></table>
-    <p>${txt}</p></div>`;
+    <p>${txt}</p>${eliteUsedHtml(p.elite, o.side)}</div>`;
 }
 
 // keuze bij het vertrek: een aanval op een stad of de heuvelstad, of een leger tegemoet gaan
-export function sendModeHtml(mode, target) {
+export function sendModeHtml(mode, target, tech = null) {
   const btn = (m, ic, tx) => `<button type="button" class="btn small ${mode === m ? 'primary' : ''}" data-action="sendMode" data-mode="${m}" aria-pressed="${mode === m}">${icon(ic)} ${tx}</button>`;
   const note = mode === 'manual'
     ? `${WHY} ${CHOICE_MIN} minuten vooraf krijg je een melding. De slag begint zodra je leger er is: ben je dan niet in het spel, dan verloopt ze automatisch.`
     : 'De slag wordt meteen uitgerekend. Veranderen kan nog zolang je leger onderweg is.';
   return `<div class="send-mode"><div class="sm-row"><b>Bij ${target === 'field' ? 'de ontmoeting' : 'aankomst'}</b>${btn('manual', 'flag', BTN_SELF)}${btn('auto', 'hourglass', 'Automatisch')}</div>
-    <p class="small muted">${note}</p></div>`;
+    <p class="small muted">${note}</p>${eliteNote(tech, mode)}</div>`;
 }
 
 // ranglijst: wie bestuurde zijn slagen het best? (enkel spelers die er al minstens één zelf bestuurden)

@@ -963,6 +963,8 @@ body.in-battle .chat-pill { display: none; }
 .bot-tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #5a4a2a; background: #e9dcb8; border: 1px solid #b89a5e; border-radius: 6px; padding: 0 5px; vertical-align: 1px; }
 .bt-card .bt-form { position: absolute; left: 1px; top: 1px; width: 15px; height: 15px; background: rgba(255, 248, 228, 0.92); border-radius: 4px; display: grid; place-items: center; box-shadow: 0 0 0 1px rgba(60, 40, 15, 0.35); }
 .bt-card .bt-form .ic { width: 13px; height: 13px; }
+.bt-card .bt-star { position: absolute; left: 1px; bottom: 6px; width: 14px; height: 14px; display: grid; place-items: center; color: #e0a21c; filter: drop-shadow(0 0 1px #3c230a) drop-shadow(0 0 1px #3c230a); }
+.bt-card .bt-star .ic { width: 14px; height: 14px; }
 .bt-forms { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .bt-fbtn { display: inline-flex; gap: 4px; align-items: center; padding: 4px 8px; }
 .bt-fbtn .ic { width: 18px; height: 18px; }
@@ -1291,6 +1293,27 @@ body.in-battle #toasts { top: 74px; }
 .tech .tfx { font-size: 11.5px; line-height: 1.35; }
 .tech .tfx-k { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: #5a3a1e; margin-right: 2px; }
 .tech .tfx-k svg { width: 12px; height: 12px; }
+/* elite-upgrade: kies 1 van 4 (onderaan in de Academie) */
+.elite-up { border-color: var(--gold); background: linear-gradient(#fff6dc, #fbefd0); }
+.eu-unit { display: flex; align-items: center; gap: 8px; margin: 10px 0 5px; font-size: 14px; color: #5a3a1e; }
+.eu-unit img { width: 34px; height: 34px; }
+.eu-need { gap: 4px 12px; flex-wrap: wrap; }
+.eu-need span { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
+.eu-kind { display: flex; align-items: center; gap: 4px; color: #7a6a4a; font-weight: 600; }
+.eu-kind svg { width: 13px; height: 13px; }
+.eu-need svg, .eu-gain svg { width: 13px; height: 13px; }
+.eu-need .ok { color: var(--green); font-weight: 700; }
+.eu-gain { font-weight: 700; color: #7a4d12; display: flex; gap: 4px; align-items: flex-start; }
+.eu-gain svg { flex: none; margin-top: 2px; }
+.tech.done .tn > svg:first-child { color: #c98a12; }
+.elite-note { display: flex; gap: 5px; align-items: flex-start; margin: 5px 0 0; color: #6b4a12; }
+.elite-note svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: #c98a12; }
+.elite-note.off { color: #8a4a2a; }
+.eu-help { margin: 4px 0; font-size: 14px; line-height: 1.45; }
+.eu-help summary { cursor: pointer; }
+.eu-help ul { margin: 4px 0 8px; }
+.elite-used { margin: 6px 0 0; }
+.elite-used svg { width: 13px; height: 13px; color: #c98a12; vertical-align: -2px; }
 .loybar { position: relative; display: inline-block; width: 110px; max-width: 100%; height: 12px; border-radius: 6px; background: #4a3a28; overflow: hidden; vertical-align: middle; border: 1px solid #2e2418; }
 .loybar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#f2c95a, #c9932e); }
 .loybar.low i { background: linear-gradient(#e8735e, #b2372a); }

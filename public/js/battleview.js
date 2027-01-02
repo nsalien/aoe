@@ -4,10 +4,10 @@
 // Je bestuurt regimenten (zoals in Rome: Total War). Kiezen gaat zoals in je stad: 1 tik op een soldaat = enkel die troep
 // (krijgt hij een bevel, dan gaat hij apart als eigen regiment), 2 tikken = alle troepen van die soort, ingedrukt houden =
 // je hele leger. Een kaartje onderaan of een vaandel kiest een heel regiment. 'Klaar' laat ze staan en wist de keuze.
-import { UNITS, FRIENDLY, BUFFS } from '../shared/rules.js';
-import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, calibrateSteps, setFate, CAL, duelBattle, duelResult } from '../shared/fieldbattle.js';
+import { UNITS, FRIENDLY, BUFFS, UPGRADES } from '../shared/rules.js';
+import { stepTo, queueOrder, FB, FORMS, formsFor, mobile, aliveN, battleTime, deployLeft, nav, cellOf, inZone, replayBattle, raidReplay, onWall, breachBlock, climbs, isRangedK, upgradeFx, liveUpgrade, eliteUsed, calibrateSteps, setFate, CAL, duelBattle, duelResult } from '../shared/fieldbattle.js';
 import { healedText } from '../shared/battle.js';
-import { paperHtml, BTN_SELF } from './command.js';
+import { paperHtml, eliteUsedHtml, BTN_SELF } from './command.js';
 import { SiegeView, toWorld } from './siegeview.js';
 import { icon } from './icons.js';
 import { setHTML } from './dom.js';
@@ -42,7 +42,7 @@ export function stateSum(st) {
   const add = (v) => { h = Math.imul(h ^ ((v * 1000) | 0), 16777619); };
   add(st.n); add(st.phase === 'battle' ? 1 : 0); add(st.nv); add(st.cap); add(st.uid); add(st.dw);
   for (const k of [0, 1]) { add(st.ai[k] ? 1 : 0); add(st.ready[k] ? 1 : 0); }
-  for (const u of st.units) { add(u.x); add(u.y); add(u.hp); add(u.sq); add(u.tg); add(u.cd); add(u.gs); }
+  for (const u of st.units) { add(u.x); add(u.y); add(u.hp); add(u.sq); add(u.tg); add(u.cd); add(u.gs); add(u.sl); add(u.cv); add(u.vt); }
   for (const r of st.regs || []) {
     add(r.st.charCodeAt(0)); add(r.f ? r.f.charCodeAt(0) * 256 + r.f.charCodeAt(1) : 0);
     add(r.x); add(r.y); add(r.fx); add(r.fy); add(r.gx); add(r.gy); add(r.mo); add(r.tr); add(r.tu); add(r.tw); add(r.wid); add(r.path ? r.path.length : 0);
@@ -880,10 +880,10 @@ export class BattleView {
           let n = 0; let hp = 0; let hp0 = 0;
           for (const u of st.units) if (u.sq === r.id && u.hp > 0) { n += aliveN(u); hp += u.hp; hp0 += u.hp0 * (u.n || 1); }
           const name = UNITS[r.k] ? UNITS[r.k].name : r.k;
-          const act = doing(r);
+          const act = doing(r); const up = upgradeFx(st, this.side, r.k) ? UPGRADES[liveUpgrade(st, this.side)] : null;
           const fi = formsFor(r.k).length && !r.spread ? `<em class="bt-form">${icon(FORM_ICON[r.f] || 'fline')}</em>` : '';
-          return `<button class="bt-card${this.sel.has(r.id) ? ' on' : ''}${this.partSel(r.id) ? ' part' : ''}${r.eng ? ' fight' : ''}${r.st === 'rout' ? ' rout' : ''}" data-bact="sq" data-sq="${r.id}" title="${esc(name)} · ${FORMS[r.f] ? FORMS[r.f].name : ''} · moed ${Math.round(r.mo ?? 100)}%${r.bl ? ' · bij een priester' : ''}${r.fear ? ' · bang voor een olifant' : ''}${act ? ` · ${act}` : ''}">
-            <img src="${this.o.unitThumb(r.k, color)}" alt=""><b>${n}</b>${fi}<i style="width:${Math.round((hp / (hp0 || 1)) * 100)}%"></i></button>`;
+          return `<button class="bt-card${this.sel.has(r.id) ? ' on' : ''}${this.partSel(r.id) ? ' part' : ''}${r.eng ? ' fight' : ''}${r.st === 'rout' ? ' rout' : ''}" data-bact="sq" data-sq="${r.id}" title="${esc(name)} · ${FORMS[r.f] ? FORMS[r.f].name : ''} · moed ${Math.round(r.mo ?? 100)}%${r.bl ? ' · bij een priester' : ''}${r.fear ? (r.fc ? ' · bang voor de kamelen' : ' · bang voor een olifant') : ''}${up ? ` · elite-upgrade ${up.name}` : ''}${act ? ` · ${act}` : ''}">
+            <img src="${this.o.unitThumb(r.k, color)}" alt=""><b>${n}</b>${fi}${up ? `<em class="bt-star">${icon('star')}</em>` : ''}<i style="width:${Math.round((hp / (hp0 || 1)) * 100)}%"></i></button>`;
         }).join('');
         html += `<div class="bt-cards">${cards}</div>`;
         // formaties die alle gekozen regimenten kunnen aannemen
@@ -934,6 +934,8 @@ export class BattleView {
     } else if (st && b.status === 'live' && this.manual && st.phase === 'deploy' && !st.ready[this.side]) {
       hint = this.sel.size ? (coarse() ? 'Tik in het gekleurde gebied waar ze moeten staan, of kies een formatie.' : 'Klik in het gekleurde gebied (of sleep met de rechtermuisknop een lijn) en kies een formatie.')
         : 'Opstelling: kies troepen (tik op een soldaat, een vaandel of een kaartje), zet ze in het gekleurde gebied en druk op Start.';
+      const el = this.sel.size ? null : (eliteUsed(st) || [])[this.side];
+      if (el) hint += ` Je elite-upgrade ${UPGRADES[el].name} vecht mee (kaartje met een ster).`;
     } else if (st && b.status === 'live' && this.manual && st.phase === 'battle' && !this.sel.size && battleTime(st) < 10000 && (this.side === 0 || st.kind === 'field')) {
       // de eenvoudigste manier om te beginnen, voor wie dit nog nooit deed (gemeten: ook zo verliest de aanvaller veel minder dan automatisch)
       const siege = this.side === 0 && (st.walls || []).length > 0 && st.units.some((u) => u.s === 0 && u.hp > 0 && UNITS[u.k] && UNITS[u.k].siege);
@@ -977,6 +979,7 @@ export class BattleView {
     const init = att ? mt.attInit : Object.values(mt.defInit || {}).reduce((a, g) => { for (const [k, n] of Object.entries(g)) a[k] = (a[k] || 0) + n; return a; }, {});
     const cnt = (o) => Object.values(o || {}).reduce((a, n) => a + n, 0);
     const paper = r.paper ? paperHtml({ paper: r.paper, side, units: init, lost, won, kind: this.b.kind, self: this.manual, retreat: att ? r.retreat : r.dretreat }) : '';
+    const used = !r.paper && !duel && this.state ? eliteUsedHtml(eliteUsed(this.state), side) : ''; // (met paper staat het daar al bij)
     const pWon = r.paper && (att ? r.paper.attWins : !r.paper.attWins);
     const better = !!r.paper && (won !== pWon ? won : cnt(lost) < cnt(side ? r.paper.defLost : r.paper.attLost));
     this.resultEl.innerHTML = `<div class="bt-res-card ${won ? 'won' : 'lost'}">
@@ -985,7 +988,7 @@ export class BattleView {
       ${practice ? '<p class="small muted" style="margin:0">Oefenslag: je stad en je leger blijven zoals ze waren.</p>' : ''}
       ${duel ? '<p class="small muted" style="margin:0">Overgespeeld: er verandert niets aan je leger, je stad of het rapport.</p>' : ''}
       <p>${text}</p>
-      ${paper}
+      ${paper}${used}
       ${duel && this.manual ? `<p class="small" style="margin:4px 0 0">${better ? `Dit kan ook in het echt: kies <b>${BTN_SELF}</b> als je een leger stuurt of aangevallen wordt.` : 'Probeer het gerust nog eens: het kost niets.'}</p>` : ''}
       <dl class="kv"><dt>${this.b.kind === 'valley' ? 'Verliezen van je clan' : 'Jouw verliezen'}</dt><dd>${list(lost)}</dd>${healedRow(r, att ? 0 : 1, list)}<dt>Vijanden verslagen</dt><dd>${list(kill)}</dd>
       ${loot ? `<dt>${this.b.role === 'att' ? 'Buit' : 'Geplunderd'}</dt><dd>${loot}</dd>` : ''}

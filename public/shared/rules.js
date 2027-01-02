@@ -846,6 +846,103 @@ export const hasTech = (tech, id) => !!(tech && tech[id]);
 // kathedraal van de gastheer ook voor de versterking (zoals zijn smidse en onderzoek).
 export const healPer = (cathedral, tech) => PRIEST.heal[Math.max(1, Math.min(PRIEST.heal.length, cathedral || 1)) - 1]
   + (hasTech(tech, 'healing') ? TECHS.healing.auto.heal : 0);
+// ---------- elite-upgrades (gevraagd 2/1/2027) ----------
+// In de Kroontijd kiest elk volk één van vier upgrades: per elite-eenheid een aanvallende (att) en een verdedigende (def). De keuze is
+// definitief; ze staat in de stad als s.tech.elite = id, zodat ze overal meereist waar het onderzoek meereist.
+// Ze werkt enkel in een live slag en enkel voor wie zelf bestuurt ("Enkel voor wie zelf bestuurt he"): zie UP() in fieldbattle.js. Leidt de
+// computer je troepen, is het een automatische slag of een replay, dan doet ze niets. resolveBattle kent ze niet.
+// fx = wat ze doet (fieldbattle.js); schade x zoveel, tenzij anders vermeld:
+//   dmg   op soldaten                 vs { soort: x }   op dat soort vijand        pierce   zo'n deel van het pantser telt niet
+//   form  in Linie of Blok            lead  als aanvaller (schade en pantser)      hold     als verdediger, in plaats van defMult
+//   blood tot zoveel extra hoe zwaarder gewond (1 = dubbel)                         moHit    moed die elke treffer de vijand kost (per plaats)
+//   range tegels verder   menRange / wallRange  bereik op soldaten / op muren en torens     rate  tijd tussen twee schoten     load  ms voor het eerste schot
+//   walls telt als zoveel stormrammen   ball { r, k }  inslag rond het doelwit    splash { r, k }  een gewone klap raakt ook wie ernaast staat
+//   more  het salvo raakt nog een tweede buur, met zoveel van de schade           volley { r, ms, dmg }  een pijl om de zoveel ms zolang er niemand vlakbij is
+//   charge / fire { r, k }  extra stormloop / vlammen bij een stormloop, hooguit om de cool tikken (van 100 ms)
+//   taken / melee / miss / from { soort: x }   schade die ze zelf krijgen: van alles / van dichtbij / van pijlen, stenen en torens / van dat soort
+//   steady  niet te flankeren in Linie of Blok     nocharge  een stormloop op hen is een gewone klap     brave  vlucht nooit
+//   heal  levens per seconde terug      tough  deel van de gesneuvelden dat na de slag nog leeft     speed  looptempo op het slagveld
+//   scare { r, fear, k }  vijandelijke ruiters binnen r zijn bang (fear, zoals bij een olifant) en doen k x de schade
+//   cover { r, k }   eigen regimenten binnen r krijgen k x de schade van pijlen, stenen en torens
+//   slow { k, ms, hit }   wie geraakt is, loopt zo lang k x zo snel en doet hit x de schade
+// gain = hoeveel sterker de eenheid er gemiddeld van wordt (gemeten 2/1/2027: legers van gelijke waarde tegen alle andere elite en de
+// gewone troepen, computer tegen computer, alle onderzoek; zie context.md). Pas je een getal aan, meet dan opnieuw (tests/eliteup.test.js
+// bewaakt de grenzen) en ook met een speler die goed stuurt: wat afhangt van een stormloop of van wegrijden wordt in goede handen veel sterker.
+export const ELITE_UP = { age: 5, academy: 3, smithy: 5, cost: { food: 20000, wood: 15000, stone: 10000, gold: 25000 }, time: 24 * 3600 };
+const upgrade = (unit, kind, name, gain, fx, desc) => ({ unit, kind, name, gain, fx, desc });
+export const UPGRADES = {
+  chariot_att: upgrade('chariot', 'att', 'Zeiswielen', '±14% sterker', { splash: { r: 0.9, k: 0.15 } },
+    'Messen aan de wielen: elke klap raakt ook wie naast het doelwit staat, met 15% van de schade.'),
+  chariot_def: upgrade('chariot', 'def', 'Schilddrager', '±13% sterker', { from: { inf: 0.68 }, taken: 0.85 },
+    'Een derde man met een groot schild: ruim 40% minder schade van voetvolk en 15% minder van al de rest.'),
+  camel_att: upgrade('camel', 'att', 'Khopesh', '±9% sterker', { vs: { inf: 1.5 } },
+    'Het sikkelzwaard van de farao\'s: 50% meer schade tegen voetvolk, waar een kameel het anders moeilijk mee heeft.'),
+  camel_def: upgrade('camel', 'def', 'Paardenschrik', '±13% sterker', { scare: { r: 4, fear: 0.3, k: 0.75 }, taken: 0.85 },
+    'Vijandelijke ruiters binnen 4 tegels worden bang: ze verdedigen 30% slechter en doen 25% minder schade. Zelf krijgt hij 15% minder schade.'),
+  hoplite_att: upgrade('hoplite', 'att', 'De grote duw', '±13% sterker', { form: 1.33 },
+    'Schouder aan schouder duwen: 33% meer schade zolang ze in Linie of Blok vechten.'),
+  hoplite_def: upgrade('hoplite', 'def', 'Gesloten falanx', '±13% sterker', { steady: 1, nocharge: 1, melee: 0.77 },
+    'In Linie of Blok niet te flankeren. Een stormloop op hen is een gewone klap, en van dichtbij krijgen ze 23% minder schade.'),
+  peltast_att: upgrade('peltast', 'att', 'Verre worp', '±13% sterker', { range: 1, taken: 0.83 },
+    'Werpt een tegel verder, en krijgt dankzij de losse opstelling 17% minder schade.'),
+  peltast_def: upgrade('peltast', 'def', 'Lange speren', '±13% sterker', { vs: { cav: 1.4 }, from: { cav: 0.72 } },
+    'De speren van Iphikrates: 40% meer schade tegen ruiterij en 28% minder schade van ruiterij.'),
+  samurai_att: upgrade('samurai', 'att', 'Eerste snede', '±15% sterker', { charge: 4.5, cool: 200 },
+    'Trekken en snijden in één beweging: de eerste klap na een aanloop is ruim vier keer zo hard. Hooguit om de 20 seconden.'),
+  samurai_def: upgrade('samurai', 'def', 'Bushido', '±16% sterker', { brave: 1, taken: 0.79 },
+    'Vlucht nooit, hoe slecht het ook gaat, en krijgt 21% minder schade.'),
+  yabusame_att: upgrade('yabusame', 'att', 'Fluitende pijlen', '±13% sterker', { moHit: 0.4 },
+    'Pijlen die huilen in de lucht: elke treffer kost de vijand moed, dus hij slaat sneller op de vlucht.'),
+  yabusame_def: upgrade('yabusame', 'def', 'O-yoroi', '±15% sterker', { taken: 0.75 },
+    'Het zware harnas van de bereden samoerai: 25% minder schade van alles.'),
+  lionguard_att: upgrade('lionguard', 'att', 'Leeuwen van Ishtar', '±18% sterker als aanvaller', { lead: 1.35 },
+    'Ook ver van huis onverschrokken: 35% meer schade en een beter pantser als je aanvalt.'),
+  lionguard_def: upgrade('lionguard', 'def', 'Paleiswacht', '±20% sterker als verdediger', { hold: 1.75 },
+    'De laatste wacht van de koning: 75% sterker als je verdedigt, in plaats van 30%.'),
+  stonethrower_att: upgrade('stonethrower', 'att', 'Hagelschot', 'een stad veroveren lukt met een leger dat ±7% kleiner is', { ball: { r: 1.8, k: 0.6 }, menRange: 8, dmg: 3 },
+    'Een lading stenen in plaats van één kei: 3 keer zoveel schade aan soldaten, ook aan wie rond de inslag staat, tot 8 tegels ver.'),
+  stonethrower_def: upgrade('stonethrower', 'def', 'Lange arm', 'je stenenwerpers blijven veel vaker heel', { wallRange: 10, rate: 0.7, miss: 0.65 },
+    'Schiet van 10 tegels ver op muren, poorten en torens, dus buiten bereik van de schutters. Herlaadt 30% sneller en krijgt 35% minder schade van pijlen en torens.'),
+  elephant_att: upgrade('elephant', 'att', 'Muurbreker', '12 olifanten openen een poort in een halve minuut', { walls: 1 / 6 },
+    'Beukt muren en poorten: 6 olifanten tellen als 1 stormram. Doet niets in open veld.'),
+  elephant_def: upgrade('elephant', 'def', 'Schubbenpantser', '±16% sterker', { miss: 0.5, melee: 0.93 },
+    'Een kleed van metalen schubben: de helft minder schade van pijlen, kogels en torens, en 7% minder van dichtbij.'),
+  immortal_att: upgrade('immortal', 'att', 'Boog op de rug', '±14% sterker', { volley: { r: 3.5, ms: 1800, dmg: 31 } },
+    'Schiet onderweg pijlen, tot 3,5 tegels ver, tot de vijand vlakbij is. Daarna vecht hij met zijn speer.'),
+  immortal_def: upgrade('immortal', 'def', 'De Tienduizend', '±12% sterker', { tough: 0.5 },
+    'Voor elke gevallen man staat er een nieuwe klaar: na de slag leeft de helft van de gesneuvelden nog, in plaats van 30%.'),
+  chukonu_att: upgrade('chukonu', 'att', 'Dubbel magazijn', '±13% sterker', { more: 0.55 },
+    'Nog meer pijlen per salvo: het raakt twee buren van het doelwit in plaats van één.'),
+  chukonu_def: upgrade('chukonu', 'def', 'Gifpijlen', '±12% sterker', { slow: { k: 0.7, ms: 3000, hit: 0.55 } },
+    'Wie geraakt is, loopt 3 seconden lang 30% trager en doet bijna de helft minder schade.'),
+  firelancer_att: upgrade('firelancer', 'att', 'Vuurzee', '±11% sterker', { fire: { r: 1.2, k: 1.1 }, cool: 300 },
+    'De stormloop zet ook iedereen rond het doelwit in brand. Herladen duurt 30 seconden: rij in, trek terug en rij opnieuw in.'),
+  firelancer_def: upgrade('firelancer', 'def', 'Lamellenpantser', '±10% sterker', { melee: 0.65 },
+    'IJzeren plaatjes voor man en paard: 35% minder schade van dichtbij.'),
+  janissary_att: upgrade('janissary', 'att', 'Lange loop', '±12% sterker', { range: 1, pierce: 0.7 },
+    'Schiet een tegel verder, en zijn kogels gaan door 70% van het pantser in plaats van door de helft.'),
+  janissary_def: upgrade('janissary', 'def', 'Wagenburg', '±13% sterker', { from: { cav: 0.72 }, nocharge: 1, taken: 0.95 },
+    'Achter een kring van wagens: een stormloop op hen is een gewone klap, en ruiters doen ruim 30% minder schade.'),
+  bombard_att: upgrade('bombard', 'att', 'Ossenspan', 'een stad veroveren lukt met een leger dat ±11% kleiner is', { speed: 1.8, load: 3000 },
+    'Zestig ossen trekken haar: bijna dubbel zo snel op het slagveld, en haar eerste schot valt al na 3 seconden in plaats van 6.'),
+  bombard_def: upgrade('bombard', 'def', 'Schanskorven', 'een stad veroveren lukt met een leger dat ±7% kleiner is', { miss: 0.65, rate: 0.7 },
+    'Manden vol aarde rond het kanon: 35% minder schade van pijlen, kogels en torens, en de ploeg herlaadt 30% sneller.'),
+  berserker_att: upgrade('berserker', 'att', 'Bloedroes', '±15% sterker', { blood: 2.3 },
+    'Hoe zwaarder gewond, hoe harder hij slaat: op halve kracht al meer dan dubbel zo hard.'),
+  berserker_def: upgrade('berserker', 'def', 'Berenvel', '±14% sterker', { heal: 1.8 },
+    'Geneest zijn wonden tijdens de slag drie keer zo snel. Trek hem even terug en hij staat er weer.'),
+  huskarl_att: upgrade('huskarl', 'att', 'Deense bijl', '±13% sterker', { pierce: 0.5, vs: { cav: 1.1 } },
+    'De lange bijl klieft schild en harnas: de helft van het pantser telt niet, en 10% meer schade tegen ruiters.'),
+  huskarl_def: upgrade('huskarl', 'def', 'Schildburcht', '±14% sterker', { cover: { r: 3, k: 0.65 }, taken: 0.84 },
+    'Wie binnen 3 tegels van een huiskarel staat, krijgt 35% minder schade van pijlen, stenen en torens. Zelf krijgt hij nog eens 16% minder schade.'),
+};
+export const UPGRADE_IDS = Object.keys(UPGRADES);
+// 'janitsaar', maar 'Chu Ko Nu' blijft met hoofdletters
+export const unitLow = (k) => (k === 'chukonu' ? UNITS[k].name : UNITS[k].name.toLowerCase());
+export const upgradesOf = (civ) => UPGRADE_IDS.filter((id) => UNITS[UPGRADES[id].unit].civ === civ);
+// de gekozen upgrade van een stad (uit haar onderzoek), of null
+export const eliteOf = (tech) => (tech && Object.hasOwn(UPGRADES, tech.elite || '') ? tech.elite : null);
+
 // hoeveel grondstoffen één karavaan meekan: per marktniveau, meer met het onderzoek Handel (Grote karren, Ossenwagens)
 export const shipMult = (tech) => 1 + TECH_IDS.reduce((a, id) => a + ((tech && tech[id] && TECHS[id].ship) || 0), 0);
 // buffs = s.buffs van de stad (clanuitdagingen, zie BUFFS): Grote karavanen

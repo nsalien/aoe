@@ -13,7 +13,7 @@ import { isoFns } from './iso.js';
 import { UNITS } from '../shared/rules.js';
 import { soldierOpts, lookOf } from './troops.js';
 import { tileOf } from '../shared/territory.js';
-import { FB, nav, inZone, cellOf, isRangedK, mobile, role, aliveN } from '../shared/fieldbattle.js';
+import { FB, nav, inZone, cellOf, isRangedK, mobile, role, aliveN, upgradeFx } from '../shared/fieldbattle.js';
 
 const { toWorld, toGrid } = isoFns(A.TW, A.TH);
 const TAU = Math.PI * 2;
@@ -510,7 +510,7 @@ export class SiegeView extends TownView {
     let atk = null;
     if (!moving && FIG.hasAttackAnim(u.k)) {
       const tk = bv.state.tk && bv.state.tk[u.s];
-      const R = ((UNITS[u.k] && UNITS[u.k].rate) || 1500) * (isRangedK(u.k) && tk && tk.volley ? 0.85 : 1);
+      const R = ((UNITS[u.k] && UNITS[u.k].rate) || 1500) * (isRangedK(u.k) && tk && tk.volley ? 0.85 : 1) * ((upgradeFx(bv.state, u.s, u.k) || {}).rate || 1);
       const gap = Math.ceil(R / FB.tick) * FB.tick; // een slag valt altijd op een tik
       if (u.at != null && u.at >= 0 && age >= 0 && age < gap) atk = FIG.attackPhase(u.k, age, R, gap);
       else if (u.tg != null || (reg && reg.eng)) atk = FIG.attackReady(u.k);
@@ -534,6 +534,8 @@ export class SiegeView extends TownView {
       ctx.fillStyle = u.s === bv.side ? (frac > 0.6 ? '#62d44c' : frac > 0.3 ? '#f2c230' : '#e2452f') : (frac > 0.3 ? '#e2452f' : '#9b1c12');
       ctx.fillRect(x - bw / 2, y - tall, bw * frac, 2);
     }
+    // vergiftigd (gifpijlen): een groene druppel boven zijn hoofd
+    if (u.sl > bv.state.n) { ctx.fillStyle = '#7ec850'; ctx.strokeStyle = 'rgba(20,50,10,0.8)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(x, y - tall - 9); ctx.quadraticCurveTo(x + 3.4, y - tall - 4, x, y - tall - 3); ctx.quadraticCurveTo(x - 3.4, y - tall - 4, x, y - tall - 9); ctx.fill(); ctx.stroke(); }
   }
 
   // uitzicht van de troepen van een kant: smidse (st.ma / st.md) en onderzoek (st.tk)
@@ -705,6 +707,8 @@ export class SiegeView extends TownView {
       // bang voor een olifant: een rood bolletje links boven de vlag (minder verdediging, sneller moedverlies)
       if (r.fear && r.st !== 'rout') { ctx.fillStyle = '#d2412f'; ctx.strokeStyle = 'rgba(60,10,6,0.85)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x - bw / 2 + 3, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       if (r.bl && r.st !== 'rout') { ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = 'rgba(90,60,10,0.8)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(x + bw / 2 + 1, by - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      // een elite-upgrade die nu werkt: een gouden ster rechts onderaan
+      if (upgradeFx(st, r.s, r.k)) this.star(ctx, x + bw / 2 + 2, by + bh - 1);
       if (bw === wide) { ctx.fillStyle = r.st === 'rout' ? '#5a4a3a' : '#fff'; ctx.fillText(String(g.n), x + 7, by + bh / 2 + 0.5); }
       // levens
       const f = Math.max(0, Math.min(1, g.hp / (g.hp0 || 1)));
@@ -721,6 +725,12 @@ export class SiegeView extends TownView {
       this.banners.push({ id, s: r.s, x: x + 1, y: by, w: bw + 2, h: bh + 4 });
     }
     ctx.restore();
+  }
+
+  star(ctx, x, y, r = 5.2) {
+    ctx.fillStyle = '#ffd75e'; ctx.strokeStyle = 'rgba(80,48,8,0.9)'; ctx.lineWidth = 0.9; ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const q = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
   }
 
   glyph(ctx, ro, x, y, col = '#fff') {

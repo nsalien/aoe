@@ -336,6 +336,43 @@ test('na een zelf gevoerde slag: wat de automatische berekening gegeven had, in 
   assert.equal(lb.find((x) => x.name === 'Anna').stats, undefined, 'het seizoensoverzicht blijft verborgen tot het einde');
 });
 
+test('elite-upgrade: kiezen via de server, en het rapport zegt welke meespeelde: enkel die van wie zelf bestuurde', async () => {
+  const w = await world({ mode: 'manual', on: ['Anna'] });
+  const { call, sql, one, P, town } = w;
+  const pick = (id) => call('POST', '/research', { id }, P.Anna);
+  assert.equal((await pick('camel_att')).status, 400, 'nog geen Kroontijd');
+  sql(`UPDATE towns SET state = json_set(state, '$.buildings[0].level', 5, '$.buildings[#]', json('{"id":900,"type":"academy","x":0,"y":0,"level":3}'), '$.buildings[#]', json('{"id":901,"type":"smithy","x":0,"y":4,"level":5}'),
+    '$.buildings[#]', json('{"id":902,"type":"storage","x":4,"y":0,"level":5}'), '$.res', json('{"food":30000,"wood":30000,"stone":30000,"gold":30000}')) WHERE id = ?`, town('Anna'));
+  assert.equal((await pick('hoplite_att')).status, 400, 'van een ander volk');
+  const ok = await pick('camel_att'); assert.equal(ok.status, 200, JSON.stringify(ok.data).slice(0, 200));
+  assert.equal((await pick('camel_def')).status, 400, 'maar één');
+  assert.equal(JSON.parse(one('SELECT state FROM towns WHERE id = ?', town('Anna')).state).research.id, 'camel_att');
+  // klaar; Bert koos er ook een, maar de computer leidt zijn troepen
+  sql("UPDATE towns SET state = json_set(json_set(state, '$.research', NULL), '$.tech', json('{\"elite\":\"camel_att\"}')) WHERE id = ?", town('Anna'));
+  sql("UPDATE towns SET state = json_set(json_set(state, '$.tech', json('{\"elite\":\"hoplite_def\"}')), '$.units.hoplite', 5) WHERE id = ?", town('Bert'));
+  sql("UPDATE marches SET units = '{\"sword\":40,\"camel\":8}' WHERE kind = 'attack'");
+  w.arrive();
+  await call('GET', '/state', null, P.Anna);
+  const done = await fight(w); assert.ok(done);
+  assert.deepEqual(done.result.paper.elite, ['camel_att', null]);
+  assert.deepEqual(w.report('Anna').data.paper.elite, ['camel_att', null]);
+});
+
+test('elite-upgrade: in de heuvelstad telt die van de koning die zelf verdedigt', async () => {
+  const w = await world({ mode: 'auto', on: ['Anna', 'Bert'] });
+  const { call, sql, one, P, march, town } = w;
+  const pid = (n) => one('SELECT id FROM players WHERE name = ?', n).id;
+  sql("UPDATE towns SET state = json_set(state, '$.tech', json('{\"elite\":\"hoplite_def\"}')) WHERE id = ?", town('Bert'));
+  sql("UPDATE hills SET status = 'done'");
+  sql("INSERT INTO hills (id, round, name, civ, x, y, status, bot, bot_units, bot_at, holder_player, holder_team, held_since, created_at) VALUES (77, 9, 'Proefheuvel', 'persia', 20, 20, 'active', 0, '{}', 0, ?, (SELECT team_id FROM players WHERE name = 'Bert'), ?, 1)", pid('Bert'), Date.now());
+  sql("INSERT INTO hill_troops (hill_id, player_id, from_town, units) VALUES (77, ?, ?, '{\"hoplite\":20}')", pid('Bert'), town('Bert'));
+  sql("UPDATE marches SET target_kind = 'hill', target_id = 77, target_team = (SELECT team_id FROM players WHERE name = 'Bert'), def_mode = ?, depart_at = ?, arrive_at = ? WHERE id = ?", `manual:${pid('Bert')}`, Date.now() - 600000, Date.now() - 1000, march);
+  await call('GET', '/state', null, P.Bert);
+  const b = one("SELECT id FROM battles WHERE target_kind = 'hill'"); assert.ok(b, 'een live slag');
+  const v = (await call('GET', `/battle?id=${b.id}`, null, P.Bert)).data.battle;
+  assert.equal(v.status, 'live'); assert.deepEqual(v.state.el, [null, 'hoplite_def']); assert.equal(v.state.ai[1], false); assert.ok(v.state.tk[1].warcry, 'het onderzoek van de heuvelstad blijft volledig');
+});
+
 test('wie de aftocht blaast, spaart op papier zijn hele leger: dat telt niet in de staat van dienst', async () => {
   const w = await world({ mode: 'manual', on: ['Anna'], sword: 40, spear: 60 });
   w.arrive();

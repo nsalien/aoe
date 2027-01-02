@@ -19,7 +19,7 @@ import {
 } from '../../public/shared/battle.js';
 import { stepTo, queueOrder, buildStart, buildStep, buildCost, BUILD, battleOutcome, serverTicks, warmUp, FB, FORMS } from '../../public/shared/fieldbattle.js';
 import {
-  RES, UNITS, CAMP, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
+  RES, UNITS, CAMP, campNow, unitValue, CIV_IDS, WAR, bountyOf, TC_POS, WILD, REPLAY, INTERCEPT, RECALL_KINDS, HILL_TECH, FRIENDLY, eliteOf, rivalEdge, seasonRules, COMBAT, noblesAfter, healPer, buffMult,
 } from '../../public/shared/rules.js';
 import { lazyTerrain, campSpot } from '../../public/shared/worldgen.js';
 import { guard, still, marchRow, goneRow, backRow, marchThere, reportStmt, GoneError } from './atomic.js';
@@ -875,7 +875,7 @@ async function scoutTown(db, world, m, t) {
     units: r.success ? s.units : null, support: r.success ? support : null,
     res: r.success ? floorRes(s.res) : null, levels: r.success ? levels : null,
     villagers: r.success ? totalVillagers(s) : null, protect: r.success ? protectAmount(s) : null,
-    ...(relic !== undefined ? { relic } : {}),
+    ...(relic !== undefined ? { relic } : {}), ...(r.success && eliteOf(s.tech) ? { elite: s.tech.elite } : {}),
   });
   if (defScouts > 0) {
     await addReport(db, def.player_id, t, 'scout',
@@ -1303,8 +1303,10 @@ async function gatherBattle(db, world, b, now, by) {
     if (!h || h.status !== 'active') return autoBattle(db, world, b, now);
     const s = hillTown(h);
     const defGroups = (await hillGroups(db, h, now)).map((g) => ({ key: g.key, units: { ...g.units } }));
+    // het onderzoek van de heuvelstad is voor iedereen hetzelfde (alles), maar de elite-upgrade is die van de koning die verdedigt
+    const king = h.holder_player ? await db.prepare("SELECT json_extract(state, '$.tech.elite') AS elite FROM towns WHERE player_id = ?").bind(h.holder_player).first() : null;
     setup = {
-      kind: 'town', att: m.units, defGroups, smithyA, smithyD: 5, town: s, townId: hillSeed(h), techA, techD: HILL_TECH, civA, civD: h.civ || null,
+      kind: 'town', att: m.units, defGroups, smithyA, smithyD: 5, town: s, townId: hillSeed(h), techA, techD: king && king.elite ? { ...HILL_TECH, elite: king.elite } : HILL_TECH, civA, civD: h.civ || null,
       style: { civ: h.civ, age: 5 }, view: hillView(h),
     };
   } else if (b.target_kind === 'field') {
